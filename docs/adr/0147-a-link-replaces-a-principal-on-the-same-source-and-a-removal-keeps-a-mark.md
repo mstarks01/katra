@@ -54,18 +54,16 @@ no new account, also on an open source. An administrator clears the mark, or a
 link of that identity to the account in the mark clears it. A self-service link
 of a marked identity to any other account fails.
 
-**A removal has five rules.**
+**A removal has four rules.**
 
 1. A person can remove any of their own Principals, except the last one that
    can log in. For a bound account, only the Principal on the binding source
    can log in.
-2. During a change window, a bound account cannot remove its Principal on the
-   old source. The removal of the source takes that Principal away.
-3. An administrator can remove any Principal of any account, also the last one.
+2. An administrator can remove any Principal of any account, also the last one.
    The last-administrator guard still applies.
-4. A person can remove the Principal of the current session. The page warns
+3. A person can remove the Principal of the current session. The page warns
    first, and the session ends.
-5. Each removal keeps a Removal Mark, writes an **Audit Record** and shows the
+4. Each removal keeps a Removal Mark, writes an **Audit Record** and shows the
    banner.
 
 **Six audit events cover the flow.** Each is OCSF 1.10.0 User Management
@@ -87,7 +85,7 @@ A **Machine Account** has no web login, so this flow does not apply to it
 ## Considered options
 
 - **Refuse a link to a source with a group mapping.** Rejected: a person could
-  then move to a company provider only in a change window.
+  then never move to a company provider by themselves.
 - **Leave the account unbound after such a link.** Rejected: it gives a way past
   the directory, which ADR 0137 refuses.
 - **Many Principals for each source, with a cap.** Rejected: one person needs

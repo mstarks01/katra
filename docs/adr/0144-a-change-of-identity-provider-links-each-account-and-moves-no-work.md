@@ -33,34 +33,34 @@ digest, and lets it expire after 7 days or a revoke. The service refuses a link
 of an identity that already belongs to another account. Each link writes an
 audit record and gives a notice to the person.
 
-**An administrator links many accounts through a change window.** The
-administrator allows the new source beside the old one and marks it as the
-replacement of the old source. At each login through the old source, the
-service asks the person to link an identity from the replacement, and the
-person can skip that step until the old source goes. A window between the
-**Passkey** source and an OIDC source has an end date (ADR 0151). An
-administrator page lists each account with no Principal on the replacement,
-and one action makes a Link Code for each of them. The service gives these codes to the
-administrator once, as a file of account names and links.
+**A person links the new source by themselves while both sources are on.**
+The administrator turns on the new source beside the old one, and both stay on
+until an administrator turns the old one off. At each login, when another
+source for people is on and the account has no Principal on it, the page
+offers a link to that source, and the person can skip it. An administrator
+page lists each account with no Principal on a chosen source, and one action
+makes a Link Code for each of them. The service gives these codes to the
+administrator once, as a file of account names and links. While the
+**Passkey** source is on beside an OIDC source, each administrator page shows
+a banner (ADR 0151).
 
-**The old source stays the only authority for a mapped role until its
-removal.** An account that a group mapping binds to the old source can link a
-Principal only from the replacement. A login through the replacement keeps the
-role that the old mapping set last. At the removal of the old source, the
-binding moves to the replacement. If the replacement has no mapping, the
-account becomes unbound and keeps its last role, and the removal form states
-this before the removal.
+**A mapped account stays bound to its source until an administrator removes
+that source.** An account that a group mapping binds logs in only through that
+source (ADR 0137). A link to another source with a mapping moves the binding
+to that source (ADR 0147), and a link to a source with no mapping keeps the
+binding. At the removal of the binding source, the account becomes unbound and
+keeps its last role, until a login through a source with a mapping binds it
+again. The removal form states this before the removal.
 
-**An unknown identity on a replacement source gets a link page.** The page
-offers a login through the old source and the entry of a Link Code. On an open
-source only, it also offers a new account, with a warning that names the old
-source. The page holds the identity only in the login record of ADR 0140, and
+**An unknown identity on an open source gets a link page first.** The page
+offers a login through another way in, which links the identity to that
+account, the entry of a Link Code, and a new account. An invitation-only
+source admits an unknown identity only with an Invitation or a Link Code. The page holds the identity only in the login record of ADR 0140, and
 the service stores nothing about the person until a choice completes.
 
-**A removal or a disable of the old source warns and does not refuse.** The
-form lists the accounts with no Principal on the replacement and offers the
-file of Link Codes. Only the last-administrator guard of ADR 0143 refuses the
-change. The replacement mark ends with the removal of the old source. The
+**A removal or a disable of a source warns and does not refuse.** The form
+lists the accounts that have no other Principal and offers the file of Link
+Codes. Only the last-administrator guard of ADR 0143 refuses the change. The
 accounts and their work stay.
 
 **A Principal belongs to its source, not to an issuer string.** The source and
@@ -83,8 +83,12 @@ record.
 - **A match on a claim that the administrator trusts, such as an employee
   number.** Rejected: a person can sometimes edit such a claim in one of the
   two providers, which is the takeover path of an email match.
-- **Two mappings that both set the role during the window.** Rejected: the role
+- **Two mappings that both set the role of one account.** Rejected: the role
   changes at each login when the two mappings disagree.
+- **A change window that marks the new source as the replacement and ends on a
+  set date.** Rejected: the old source then needs an automatic turn-off, which
+  the guard of ADR 0143 can refuse when no administrator is present. A banner
+  puts the same decision in front of an administrator.
 - **A refusal to remove the old source while an account has no link.**
   Rejected: an account of a leaver never gets a link, so each such account
   would need a disable or a delete first.
@@ -95,9 +99,9 @@ record.
 
 A company whose old provider stops on a fixed date cannot use the login with
 both identities, so each person gets a Link Code. A stolen Link Code gives the
-account to the thief, as a stolen **Invitation** does. During a window, a person
-whom the old directory removes can still log in through the replacement with
-the old role, until an administrator disables the account. The issuer trial
+account to the thief, as a stolen **Invitation** does. While two sources are on,
+a person whom one directory removes can still log in through the other source,
+until an administrator turns that source off or disables the account. The issuer trial
 proves that one `sub` matches. It does not prove that every `sub` matches, so it
 catches a typing error or the wrong tenant, and it does not stop an
 administrator who points the source at a provider that reuses `sub` values.

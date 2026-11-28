@@ -59,29 +59,36 @@ it. `KATRA_RECOVERY=1` on this source makes a new `administrator` account
 through the setup of ADR 0138. The old account keeps its work and comes back
 through a Link Code. The Account page marks an account that a recovery made.
 
-**The first administrator makes a passkey at the setup, and it stays when an
-OIDC source turns on.** The setup of ADR 0138 asks for a name and a passkey,
-then asks for a second passkey, which the person can skip. The setup then asks
-which source logs other people in: the passkey source or an OIDC source. On an
-install with an OIDC source, the first administrator's passkeys stay as a
-login that does not depend on the provider. The Account page and the Accounts
-page mark them. That administrator, or any other administrator, can remove
-them, and nobody can add a passkey to the account again while the OIDC source
-is on.
+**The first administrator makes a passkey at the setup.** The setup of ADR
+0138 asks for a name and a passkey, then asks for a second passkey, which the
+person can skip. The setup then asks which source logs other people in: the
+passkey source or an OIDC source.
 
-**Apart from those passkeys, the passkey source and an OIDC source are on at
-the same time only during a change window from one to the other.** Otherwise
-the service refuses to turn on the passkey source beside an OIDC source, and
-refuses to add an OIDC source while the passkey source is on. A passkey login
-does not go through the provider, so a person whom the provider disables could
-still log in with a passkey. The administrator sets an end date when such a
-window opens, at most 30 days later. At the end date the old source turns off
-by itself, after the guard of ADR 0143 checks it. During the window, the
-Settings page states that a passkey login does not go through the provider.
-During a window to the passkey source, a person who logs in through the old
-source registers a passkey after a recent login through the session's own
-Principal. The rule covers the sources that log a person in; an install with
-the passkey source serves a program through an API Key (ADR 0146).
+**An administrator can keep a passkey account beside an OIDC account.** The
+passkeys of an `administrator` account log in also while the passkey source is
+off, so an install with an OIDC source keeps a login that does not depend on
+the provider. Any administrator can make such an account with an Invitation
+that opens a passkey registration, and the install sets no limit on their
+number. A person who holds both has two accounts: a login through an open
+provider source makes its own account, so the provider's group mapping never
+binds the passkey account (ADR 0137). The Account page and the Accounts page
+mark a passkey administrator account and show its last login. Each login to
+it writes an Audit Record and a log line that mark it for an alert. A person
+leaves one way in by a delete of the passkey account, or by a removal of the
+provider Principal, which keeps a Removal Mark so that the next provider login
+gets no new account (ADR 0147). The guard of ADR 0143 refuses a removal after
+which no administrator can log in.
+
+**The passkey source and an OIDC source can be on at the same time, and an
+administrator turns the old one off.** Both stay on while people link their
+accounts by themselves (ADR 0144). A person who logs in through an OIDC source
+registers a passkey after a recent login through the session's own Principal.
+A passkey login does not go through the provider, so while both are on, a
+person whom the provider disables can still log in with a passkey. Each
+administrator page then shows a banner that states this, gives the number of
+accounts with no Principal on the OIDC source, and links to the turn-off of
+the passkey source. An install with the passkey source serves a program
+through an API Key (ADR 0146).
 
 **A change of the Public Origin's host ends each passkey for the old host.** A
 passkey belongs to a host, not to a port. The trial of ADR 0141 gives the
@@ -147,11 +154,20 @@ Invitation, a Link Code, the Setup Code, `KATRA_RECOVERY=1` and an API Key on
 - **Attestation that allows only listed devices.** Rejected: it refuses
   passkeys that a password manager or a phone syncs, and Katra has no device
   policy to enforce.
-- **The first administrator's passkeys end when an OIDC source turns on.**
+- **Passkey administrator accounts end when an OIDC source turns on.**
   Rejected: during a provider outage the only way back is then
   `KATRA_RECOVERY=1`, which needs shell access to the container.
-- **The passkey source beside an OIDC source at any time.** Rejected: a
-  person whom the provider disables keeps a working passkey.
+- **Passkeys on an account that a provider's group mapping binds.** Rejected:
+  a passkey login would skip the directory that sets the account's role, which
+  ADR 0137 refuses.
+- **A limit on the number of passkey administrator accounts.** Rejected: no
+  outside rule needs one. Microsoft's guidance for Entra ID asks for at least
+  two emergency accounts and sets no maximum, and a personal account shows in
+  the audit log who logged in.
+- **A change window with an end date of at most 30 days, after which the old
+  source turns off by itself.** Rejected: the guard of ADR 0143 can refuse the
+  turn-off when no administrator is present, and the banner puts the same
+  decision in front of an administrator.
 - **A slow hash for an API Key, such as Argon2.** Rejected: it protects a
   secret with little entropy. Nobody can guess a 256-bit random key offline,
   and a slow hash costs CPU on each `/v1` request.
@@ -171,9 +187,11 @@ because a browser refuses a passkey on an IP address and on a page with a
 certificate warning. Firefox on Linux has no passkey store of its own, so a
 person there needs a security key or a password manager extension. A passkey
 that a phone or a password manager syncs is as safe as the account that syncs
-it, and at level 3 such a passkey may not count as a hardware factor. The first
-administrator's passkeys do not go through the provider, so an administrator
-removes them when that person leaves. The tests drive Chromium with a virtual
+it, and at level 3 such a passkey may not count as a hardware factor. A passkey
+administrator account does not go through the provider, so the offboarding of
+its holder must name it. While the passkey source is on beside an OIDC source,
+a person whom the provider disables keeps a working passkey until an
+administrator turns the passkey source off. The tests drive Chromium with a virtual
 authenticator. An expired API Key stops a CI pipeline, and Katra sends no
 email (ADR 0137), so only an administrator who opens the page sees the warning
 before the expiry. A restart clears the rate limit table. When more than one
