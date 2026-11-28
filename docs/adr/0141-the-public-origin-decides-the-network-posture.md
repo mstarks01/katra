@@ -22,8 +22,10 @@ ASVS 5.0 level 2.
 scheme, the host and the port at which people reach the web app. The bind is a
 separate setting, and it chooses only where the socket listens. The default
 origin is `http://localhost:<port>`, and the default bind is `127.0.0.1`. A
-container image binds `0.0.0.0` and keeps the `localhost` origin. The `Host`
-allowlist is the origin's host, and the OIDC redirect URI is the origin plus the
+container image binds `0.0.0.0` and keeps the `localhost` origin. The
+documented quick-start command publishes the port on the host's loopback only,
+as `docker run -p 127.0.0.1:8000:8000`, so only the host computer reaches a
+trial. The `Host` allowlist is the origin's host, and the OIDC redirect URI is the origin plus the
 callback path. No forwarded header sets the scheme or the host.
 
 **The app can serve TLS itself, and a proxy is optional.** The app reads a
@@ -91,9 +93,12 @@ The app never sends `preload`.
 - **`X-Forwarded-Proto` and `X-Forwarded-Host` from a trusted proxy.**
   Rejected: the origin already states both, and a second source of the scheme
   or the host can disagree with it.
-- **The network settings in the environment only.** Rejected: a move to the
-  network then needs a new `docker run` command. The trial removes the lockout
-  risk that made this option attractive.
+- **The network settings in the environment only.** Rejected: an install
+  outside a container then needs a restart for each network change, and the
+  trial removes the lockout risk that made this option attractive.
+- **A quick-start command that publishes the port on all host interfaces.**
+  Rejected: a program on the network can then send `Host: localhost` and reach
+  the setup and login pages over plain `http`.
 - **An `Origin` header check where `Sec-Fetch-Site` is absent.** Rejected: each
   current browser sends `Sec-Fetch-Site`, and a second accepted path is a
   second rule to keep correct.
@@ -104,9 +109,10 @@ The app cannot use a private key that only an HSM holds, because Python's `ssl`
 module loads a key from a file. Such a key needs a PKCS#11 proxy on the same
 host, with a loopback bind. A tool such as Keyfactor that delivers the
 certificate and the key as files works. In a container, a move to the network
-through the Settings page needs the first `docker run` to publish the port on
-all host interfaces. Until that move, the login and setup pages answer on the
-network, and the `Host` check refuses any other name. A proxy must append the
+needs a new `docker run` that publishes the port on the network and passes the
+certificate settings. An operator who publishes the port on all host
+interfaces with an `http` origin exposes the login and setup pages over plain
+`http`, and the `Host` check refuses only a request that names another host. A proxy must append the
 peer address to `X-Forwarded-For`, and the documentation gives the line for
 each common proxy. Each change and each revert of the network settings writes
 an audit record in the format that the audit ticket decides.
