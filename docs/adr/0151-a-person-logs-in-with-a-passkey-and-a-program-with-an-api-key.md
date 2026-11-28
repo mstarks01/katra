@@ -1,0 +1,180 @@
+# 151. A person logs in with a passkey, and a program with an API Key
+
+- **Status**: accepted
+- **Date**: 2026-11-28
+- **Effort**: [#2424](https://github.com/mstarks01/katra/issues/2424), on the
+  multi-user accounts map [#2404](https://github.com/mstarks01/katra/issues/2404)
+- **Relates to**: [ADR 0137](0137-an-identity-source-admits-people-by-invitation-or-by-group.md),
+  [ADR 0138](0138-the-first-administrator-presents-a-setup-code.md),
+  [ADR 0139](0139-a-web-app-session-is-a-server-side-record.md),
+  [ADR 0141](0141-the-public-origin-decides-the-network-posture.md),
+  [ADR 0143](0143-an-accounts-work-outlives-each-administrative-change.md),
+  [ADR 0144](0144-a-change-of-identity-provider-links-each-account-and-moves-no-work.md),
+  [ADR 0145](0145-an-audit-record-is-a-chained-row-and-a-json-log-line.md),
+  [ADR 0146](0146-v1-serves-only-machine-accounts.md),
+  [ADR 0147](0147-a-link-replaces-a-principal-on-the-same-source-and-a-removal-keeps-a-mark.md)
+
+## Context
+
+Katra must log a person in when the install has no external identity provider,
+and it must let a **Machine Account** call `/v1` (ADR 0146). In both cases the
+service is the provider: no other system checks the person or gives a second
+factor. A secret that a person can copy works from any browser until somebody
+replaces it, and a person can type it into a page that imitates Katra. A
+**Passkey** gives no such secret: the person's device keeps the private key,
+and the service stores only the public key. ASVS 5.0 level 2 is the target.
+
+## Decision
+
+**The passkey source logs a person in with WebAuthn.** The `webauthn` library
+(py_webauthn) makes the options and checks each registration and each login,
+and Katra stores the result. Each passkey row holds the credential ID, the
+public key, the sign count, the transports, a name that the person gives, and
+the times of the create and the last use. The RP ID is the host of the
+**Public Origin**, and the service checks that each response names the Public
+Origin, port included (ADR 0141). Each registration and each login uses a new
+32-byte challenge from the operating system's secure random source. The
+session record of ADR 0139 holds the challenge, and the service accepts it
+once. The options require user verification and a discoverable credential, ask
+for no attestation, and allow ES256, EdDSA and RS256. The login page has no
+name field: the credential names the account. When the stored sign count and
+the new sign count are both above zero and the new count is not larger, the
+service refuses the login and writes an Audit Record.
+
+**The passkey source gives an account one Principal, which holds at most 10
+passkeys.** A person can keep a passkey on each device, a phone and a security
+key. An added or a removed passkey is a change of credential, so it keeps no
+**Removal Mark**. The source is always invitation only and has no group
+mapping, so it never binds an account (ADR 0137). An **Invitation** and a
+**Link Code** each open a passkey registration for their account.
+
+**A person adds and removes passkeys after a recent login.** For this source a
+recent login is a passkey login (ADR 0139). A removal ends each session that
+the removed passkey started. After an add or a removal, the page offers to end
+each other session of the account (ASVS 7.4.3). The service refuses to remove
+the last passkey of an account that has no other Principal. An administrator
+removes any passkey of any account directly. For a lost device, the
+administrator makes a Link Code, and the person registers a new passkey with
+it. `KATRA_RECOVERY=1` on this source makes a new `administrator` account
+through the setup of ADR 0138. The old account keeps its work and comes back
+through a Link Code. The Account page marks an account that a recovery made.
+
+**The first administrator makes a passkey at the setup, and it stays when an
+OIDC source turns on.** The setup of ADR 0138 asks for a name and a passkey,
+then asks for a second passkey, which the person can skip. The setup then asks
+which source logs other people in: the passkey source or an OIDC source. On an
+install with an OIDC source, the first administrator's passkeys stay as a
+login that does not depend on the provider. The Account page and the Accounts
+page mark them. That administrator, or any other administrator, can remove
+them, and nobody can add a passkey to the account again while the OIDC source
+is on.
+
+**Apart from those passkeys, the passkey source and an OIDC source are on at
+the same time only during a change window from one to the other.** Otherwise
+the service refuses to turn on the passkey source beside an OIDC source, and
+refuses to add an OIDC source while the passkey source is on. A passkey login
+does not go through the provider, so a person whom the provider disables could
+still log in with a passkey. The administrator sets an end date when such a
+window opens, at most 30 days later. At the end date the old source turns off
+by itself, after the guard of ADR 0143 checks it. During the window, the
+Settings page states that a passkey login does not go through the provider.
+During a window to the passkey source, a person who logs in through the old
+source registers a passkey after a recent login through the session's own
+Principal. The rule covers the sources that log a person in; an install with
+the passkey source serves a program through an API Key (ADR 0146).
+
+**A change of the Public Origin's host ends each passkey for the old host.** A
+passkey belongs to a host, not to a port. The trial of ADR 0141 gives the
+administrator a one-time code on the old origin, and the administrator
+registers a passkey on the new origin with it. That registration is the login
+that confirms the trial. When the trial ends with the confirmation, the
+service removes each passkey of the old host, and each person who then has no
+Principal comes back through a Link Code. The Settings page states the number
+of those accounts before the change.
+
+**An API Key is a random value that the service stores as a digest.** The key
+is `katra_api_` and 256 bits from the operating system's secure random source,
+as 52 lowercase base32 characters. The service stores the SHA-256 of the full
+key under a unique index, and the last 4 characters as a hint, such as
+`katra_api_…x7qd`. One function issues a key and one function resolves a
+presented key. `/v1` reads the key from `Authorization: Bearer` and tells it
+from a JWT by the prefix. An unknown key and a revoked key get the same
+refusal. A key goes only in that header, never in a URL, a cookie or a log
+line. The page shows a new key once, with a "Copy" button.
+
+**Each Machine Account holds at most 2 API Keys, and each API Key expires.**
+Two keys let a rotation run with no downtime. The administrator chooses 30,
+90 or 365 days at the create, and 90 is the default. The administration page
+shows each key that expires in the next 14 days, and `/v1` refuses an expired
+key with the reason `key-expired`.
+
+**A rate limit counts refused attempts for each client address in a sliding
+window.** One limiter module holds a table keyed by route. The login row
+covers a refused passkey response, Invitation and Link Code, and allows 10
+refused attempts in 10 minutes. The `/v1` row allows 30. The address comes
+from the module of ADR 0141, and an IPv6 address counts by its `/64`. The
+limiter keeps the times of the last refused attempts for each address, and
+answers `429` with a `Retry-After` until the oldest time leaves the window.
+The table lives in memory and holds at most 100,000 addresses, and a full
+table drops the oldest address. The summary Audit Record of ADR 0145 records
+each window that the limit refuses. A slow attack under the limit shows only
+in the log lines, and the build spec documents a log query that finds it.
+
+**The passkey source meets ASVS 6.3.3 at level 2.** The person holds the
+device, and the device checks the person's PIN, fingerprint or face before it
+signs. The service stores no password, so the password rows of ASVS 6.2 do not
+apply. A Link Code checks a person who lost a device the same way as the first
+Invitation (6.4.4). The build spec lists each way in: a passkey, an
+Invitation, a Link Code, the Setup Code, `KATRA_RECOVERY=1` and an API Key on
+`/v1` (6.3.4).
+
+## Considered options
+
+- **A Login Key: a random secret that the service makes and shows once.**
+  Rejected: a copy works from any browser until somebody replaces it, a person
+  can type it into a page that imitates Katra, and as one factor it does not
+  meet ASVS 6.3.3.
+- **A password that the person chooses, with a second factor.** Rejected:
+  Katra then stores password hashes, checks each password against a breached
+  list, and builds a second factor too.
+- **No login on a `localhost` origin.** Rejected: the client sets the `Host`
+  header, and inside a container a request from another computer can come from
+  the same address as a request from the host. Each process on the computer
+  could also use the install.
+- **A password or a key when a device cannot make a passkey.** Rejected: that
+  path becomes the weakest way in. A password manager extension, a security
+  key or another computer covers the case.
+- **Attestation that allows only listed devices.** Rejected: it refuses
+  passkeys that a password manager or a phone syncs, and Katra has no device
+  policy to enforce.
+- **The first administrator's passkeys end when an OIDC source turns on.**
+  Rejected: during a provider outage the only way back is then
+  `KATRA_RECOVERY=1`, which needs shell access to the container.
+- **The passkey source beside an OIDC source at any time.** Rejected: a
+  person whom the provider disables keeps a working passkey.
+- **A slow hash for an API Key, such as Argon2.** Rejected: it protects a
+  secret with little entropy. Nobody can guess a 256-bit random key offline,
+  and a slow hash costs CPU on each `/v1` request.
+- **A checksum in an API Key.** Rejected: a mistyped key already fails the
+  lookup, and a checksum is one more format rule for two readers.
+- **An API Key with no expiry.** Rejected: many people and tools read a CI
+  secret, and an expiry limits how long a leaked key works.
+- **A fixed window for the rate limit.** Rejected: an attacker who sends
+  attempts on both sides of a boundary passes two times the limit.
+- **A counter in the job store.** Rejected: each refused attempt then costs a
+  database write.
+
+## Consequences
+
+A network install needs a DNS name and a certificate that each browser trusts,
+because a browser refuses a passkey on an IP address and on a page with a
+certificate warning. Firefox on Linux has no passkey store of its own, so a
+person there needs a security key or a password manager extension. A passkey
+that a phone or a password manager syncs is as safe as the account that syncs
+it, and at level 3 such a passkey may not count as a hardware factor. The first
+administrator's passkeys do not go through the provider, so an administrator
+removes them when that person leaves. The tests drive Chromium with a virtual
+authenticator. An expired API Key stops a CI pipeline, and Katra sends no
+email (ADR 0137), so only an administrator who opens the page sees the warning
+before the expiry. A restart clears the rate limit table. When more than one
+container serves one origin, each container keeps its own table.

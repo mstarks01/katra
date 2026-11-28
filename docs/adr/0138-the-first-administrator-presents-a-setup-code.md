@@ -27,8 +27,9 @@ channel that a stranger cannot see:
   stays out of access logs. A restart makes the earlier code invalid.
 
 The setup page compares the code in constant time, under a rate limit. The
-operator then enters the first identity source and logs in through it, and that
-login becomes the first `administrator` account. The code then stops working.
+operator then makes the first `administrator` account with a passkey, and
+chooses the identity source for other people: the passkey source or an OIDC
+source (ADR 0151). The code then stops working.
 
 **Recovery uses the same path.** When no administrator can log in, the operator
 sets `KATRA_RECOVERY=1` and restarts, and the service makes a new setup code.

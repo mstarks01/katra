@@ -43,7 +43,8 @@ that names the setting, unless each of these is true:
 
 1. The origin is `http` or `https`, with a host, an optional port and nothing
    else.
-2. An `http` origin has the host `localhost`, `127.0.0.1` or `[::1]`.
+2. An `http` origin has the host `localhost`, and an `https` origin has a DNS
+   name as its host. A passkey cannot belong to an IP address (ADR 0151).
 3. An `https` origin with a non-loopback bind has a certificate file and a key
    file that match. The group and other users cannot read the key file.
 4. The trusted proxy list does not hold `0.0.0.0/0` or `::/0`.
@@ -59,8 +60,12 @@ and the trusted proxy list. The save runs the same check function as the
 startup. The app then swaps its listener in the same process, and the swap
 stops no job. The page shows the new URL and a 10-minute timer. The
 administrator confirms the change by an administrator login on the new origin.
+A passkey belongs to the old host, so the trial page gives a one-time code, and
+the administrator registers a passkey on the new origin with it (ADR 0151).
 That login proves DNS, TLS, the proxy and the identity provider's redirect URI
-together. Without the confirmation, the app goes back to the last confirmed
+together. The guide for a network install states that each browser must trust
+the certificate, because a browser refuses a passkey on a page with a
+certificate warning. Without the confirmation, the app goes back to the last confirmed
 settings, which it keeps in a separate record, and logs the revert. A process
 start ignores unconfirmed values. A network variable in the environment
 overrides the page, and the page shows that setting read-only.
