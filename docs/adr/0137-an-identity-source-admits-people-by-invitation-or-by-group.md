@@ -33,7 +33,10 @@ source, so a person whom the directory removes has no other way in.
 once and stores a digest of the code. The administrator sends the link. The
 code expires after 7 days, and the administrator can revoke it. The service
 refuses an invitation for a Principal that already has an account. It sends no
-email.
+email. An invitation can carry an optional note, such as "Priya, new analyst",
+that only administrators see in the Invitations list, so that they can tell
+waiting invitations apart. The note is not the account's name: the person
+types their own name when the invitation is used.
 
 **A refused person sees a plain refusal page, and the service stores nothing
 about them.**
