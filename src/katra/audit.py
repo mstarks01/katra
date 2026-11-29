@@ -1,11 +1,11 @@
 """The Audit Record: a chained row in ``audit_records`` and an OCSF line (ADR 0145).
 
-:func:`katra.accounts.append` is **the one writer of** ``audit_records``. It runs inside the
-caller's write transaction, so a change and its row commit together. It locks
-the one ``install`` row, reads the hash of the row before, and adds the new
-row with the SHA-256 of that hash and the row's own fields. A database trigger
-refuses each ``UPDATE`` of the table, and ``tests/test_audit.py`` fails on any
-other statement that changes it.
+:func:`katra.accounts.append` is **the one writer of** ``audit_records``. It
+runs inside the caller's write transaction, so a change and its row commit
+together. It locks the one ``install`` row, reads the hash of the row before,
+and adds the new row with the SHA-256 of that hash and the row's own fields. A
+database trigger refuses each ``UPDATE`` of the table, and
+``tests/test_audit_lints.py`` fails on any other statement that changes it.
 
 After the commit, :func:`emit` writes each row as one JSON line through the
 encoder that :data:`ENCODERS` names. The table has one row, ``ocsf``, which

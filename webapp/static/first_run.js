@@ -41,6 +41,9 @@
     if (kept && kept.account === account) {
       nameBox.value = kept.name;
       box.value = kept.description;
+      // This page kept the form when the earlier session ended, so it says so.
+      problem.textContent = "Your session ended, and this page kept your form. Start the analysis again.";
+      problem.hidden = false;
     }
   } catch {
     // Nothing kept, or no storage.

@@ -5857,6 +5857,8 @@ def test_a_session_end_keeps_the_typed_form_for_the_same_account(
     page.goto("/")
     page.wait_for_selector("#description")
     restored = page.input_value("#description")
+    note = page.text_content("#problem") or ""
     context.close()
     assert errors == []
     assert restored == ("A web app talks to a database." if kept else "")
+    assert ("kept your form" in note) is kept

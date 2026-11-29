@@ -720,9 +720,9 @@ class JobAnswers:
         """A copy of each Control that ``control_ids`` names, with the text of
         each evidence file (ADR 0127).
 
-        One read lists the Controls of ``owner_id``. A missing ID and another owner's ID get one refusal, which
-        names no ID, and so does an evidence file that a delete removed during
-        the copy.
+        One read lists the Controls of ``owner_id``. A missing ID and another
+        owner's ID get one refusal, which names no ID, and so does an evidence
+        file that a delete removed during the copy.
         """
         if not control_ids:
             return []

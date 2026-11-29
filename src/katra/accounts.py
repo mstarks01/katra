@@ -533,7 +533,8 @@ class AccountStore:
     async def owner_of(self, kind: TargetKind, object_id: str) -> str | None:
         """The owner ID of the object ``object_id`` of ``kind``, or ``None``.
 
-        **Only** :func:`katra.authorization.authorize` **calls it** (ADR 0149).
+        **Only** :func:`katra.authorization._decide`, the decision of
+        :func:`~katra.authorization.authorize`, **calls it** (ADR 0149).
         """
         t = _tables()
         table, key = {

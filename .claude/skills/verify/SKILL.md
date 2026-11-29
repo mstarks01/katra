@@ -8,8 +8,8 @@ description: Launch and drive the katra /v1 job API locally to verify changes at
 The runtime surface is the FastAPI app from `katra.api.create_app()`.
 `/v1` serves only a Machine Account. The verifier checks a token against the
 OIDC row of `identity_sources` whose issuer the token names, and the source
-and the `sub` name a Principal of a Machine Account. No route makes these rows
-yet, so the launch below writes them into the store.
+and the `sub` name a Principal of a Machine Account. The launch below writes a
+Machine Account row, a source row and a Principal row into the store.
 
 ## Launch offline
 

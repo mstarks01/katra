@@ -712,11 +712,13 @@ or the directory, then reload the page.
   override, and its Public Origin is `http://localhost:8000`. Each route needs
   a Session, which a passkey login starts. A program uses
   [`/v1`](HTTP-API.md).
-- **One run at a time.** A second submission while one is running is refused with
-  a message rather than queued.
+- **One run at a time for each account.** A second submission of an account
+  while one of its runs is running is refused with a message rather than
+  queued.
 - **At most 20 runs for each account.** The app holds at most 20 jobs of each
-  account, and it deletes the oldest finished job of that account first. A job the app cannot read has finished. A
-  job that waits for your answers is never deleted. When every held job waits
+  account, and it deletes the oldest finished job of that account first. A
+  job the app cannot read has finished. A job that waits for your answers is
+  never deleted. When every held job waits
   for answers, a new submission is refused until you answer or continue one.
   A refused submission deletes nothing.
   A deleted job leaves the usage row the store's admission reads

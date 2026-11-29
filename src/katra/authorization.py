@@ -1,8 +1,8 @@
 """The Permissions, the Roles and the one check that decides each access (ADR 0149).
 
 :func:`authorize` is **the one check**. It reads the owner of a target through
-:meth:`~katra.accounts.AccountStore.owner_of`, which only it calls, and
-returns a :class:`Grant`. A route takes an owner ID only from a grant.
+:meth:`~katra.accounts.AccountStore.owner_of`, which only its decision
+(:func:`_decide`) calls, and returns a :class:`Grant`. A route takes an owner ID only from a grant.
 
 * An object of the caller's account needs the ``_own`` form of the
   permission, and a refusal there is a 403 (:class:`Forbidden`).

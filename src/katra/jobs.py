@@ -776,8 +776,9 @@ def ended(record: Envelope) -> bool:
 # past their older jobs, and ``over_global_budget`` is a deployment-wide bound
 # that no action of theirs will clear. ``duplicate`` says the store already
 # holds this job id, which the API mints itself, so it reports a defect rather
-# than a caller error. ``parent_missing`` says the owner holds no job under the ID that the record's
-# parent names: a delete removed it after the caller read it.
+# than a caller error. ``parent_missing`` says the owner holds no job under
+# the ID that the record's parent names: a delete removed it after the caller
+# read it.
 # ``resumed_already`` says another job already resumes or amends the parent
 # and locks it. ``parent_stale`` says a save changed the parent's revision
 # after the caller read it, so the caller reads the questions again.
@@ -1061,8 +1062,8 @@ class WorkStore(JobStore, Protocol):
         **Counting and adding is one step**, as admission is, so two uploads
         cannot both pass ``limit``. The count comes first: an owner who holds
         ``limit`` files gets ``over_limit``. A name that the owner already
-        uses gets ``name_in_use``. ``file.sha256`` must be the digest of ``text``, or the call
-        raises and keeps nothing.
+        uses gets ``name_in_use``. ``file.sha256`` must be the digest of
+        ``text``, or the call raises and keeps nothing.
         """
         ...
 
@@ -1105,8 +1106,9 @@ class WorkStore(JobStore, Protocol):
         Controls gets ``over_limit``, a scope whose alias names another
         Control's scope gets ``alias_in_use``
         (:func:`~katra.controls.names_another_scope`), and a name
-        that the owner already uses gets ``name_in_use``. A text that does not fit the evidence list raises
-        (:func:`~katra.controls.check_texts`) and keeps nothing, and
+        that the owner already uses gets ``name_in_use``. A text that does not
+        fit the evidence list raises (:func:`~katra.controls.check_texts`) and
+        keeps nothing, and
         so does a Control ID that the store holds, whoever its owner is.
         """
         ...

@@ -224,7 +224,7 @@ _WRITES: tuple[WriteMethod, ...] = get_args(WriteMethod)
 _WORDS: dict[Reason, str] = {
     "setup-required": "Finish the setup first.",
     "login-required": "Log in to use Katra.",
-    "session-ended": "Your session ended. Log in again; your form is kept.",
+    "session-ended": "Your session ended. Log in again.",
     "reauth-required": "This action needs a recent login. Log in again.",
 }
 
