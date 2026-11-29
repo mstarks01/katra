@@ -69,8 +69,9 @@ class RequestIds:
     write for an unhandled error carry the ID too. A job that the request
     starts runs in the context of the request, so each line of the job
     carries the ID of that request: ``/v1`` runs the job in the task of the
-    request, and the web app starts a task that copies the context. A job
-    that another job starts carries the ID of the first job's request.
+    request, and the web app starts a task that copies the context. Where
+    the web app continues a job at its pause, the Resumed Job carries the ID
+    of the request that started the paused job.
     """
 
     def __init__(self, app: ASGIApp) -> None:

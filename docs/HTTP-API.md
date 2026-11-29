@@ -1469,11 +1469,11 @@ so each record stays on one line.
 
 Each request gets a new `request_id`, and each line that the request writes
 carries it. The service makes the ID and does not read one from the request.
-Each line of a job carries the ID of the request that started the job, and a
-job that another job starts carries the ID of the first job's request. A line
-that no request writes has the `request_id` `null`, for example a line of the
-start or the stop of the service, a line of a sweep, or a line that `uvicorn`
-writes before the app gets a request.
+Each line of a job carries the ID of the request that started the job. Where
+the web app continues a job at its pause, the **Resumed Job** carries the ID of
+the request that started the paused job. Each other line has the `request_id`
+`null`, for example a line of the start or the stop of the service, a line of a
+sweep, or a line that `uvicorn` writes before the app gets a request.
 
 The service writes its log lines through the Python `logging` module, under
 the logger `katra`. The app does not configure logging, so the

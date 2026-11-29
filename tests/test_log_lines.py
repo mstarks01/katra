@@ -137,7 +137,7 @@ def test_a_web_app_job_line_carries_a_request_id(
 
     run_to_completion(client)
 
-    # Only the POST of /analyze starts the job, so the ID is the ID of that POST.
+    # Only the POST of /analyze starts the job.
     assert only(log_lines(), "katra.test")["request_id"]
 
 
