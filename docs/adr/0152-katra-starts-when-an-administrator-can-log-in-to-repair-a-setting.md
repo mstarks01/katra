@@ -28,7 +28,7 @@ accounts, and offers the setup page on the wrong database.
 the setting. If not, Katra does not start.** The process then exits with a
 message that names the setting. The operator corrects the value in the
 environment or in `settings.env` and starts the process again. The operator
-already needs that access for `KATRA_RECOVERY=1` (ADR 0138).
+already needs that access for `KATRA_RECOVERY` (ADR 0138).
 
 **Four settings stop the start, because a login reads each of them and none
 has a safe replacement value.** They are the job store settings, the network
@@ -73,7 +73,7 @@ store.**
 
 - Login and logout work for every role: the passkey login, the OIDC callback,
   back-channel logout, an Invitation, a Link Code, the Setup Code and
-  `KATRA_RECOVERY=1`.
+  `KATRA_RECOVERY`.
 - A `member` gets a plain page on every other page. The page says that the
   service is not ready, tells the member to ask an administrator, and has a
   "Log out" control. It names no vendor and no variable.

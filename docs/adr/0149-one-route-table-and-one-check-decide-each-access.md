@@ -43,7 +43,9 @@ of another account. An `_any` access writes its Audit Record before the route
 reads the object, and the check refuses when that write fails. The check
 returns a grant, and a route takes an owner ID only from a grant. A list route
 takes an optional `account` parameter, and the check treats that account as
-its target.
+its target. A grant serves one request. A response that lasts longer, such as
+an event stream of either app, runs the check again before each batch of
+events and closes when it refuses.
 
 **A refusal for another account's object reads as "not found".** A caller who
 does not hold the `_any` permission gets the same answer as for an object that
@@ -61,8 +63,8 @@ uses.
 
 **The guard that keeps an administrator runs beside the write.** The check of
 the permission comes first. The guard of ADR 0143 then counts the
-administrators inside the store transaction that makes the change, after a
-write lock, so two parallel changes cannot both pass.
+administrators inside the store transaction that makes the change, after it
+locks the one `install` row, so two parallel changes cannot both pass.
 
 **Pages read the same table.** The module gives the set of permissions that a
 caller holds. A page shows a link or a button only when the set holds the
@@ -81,8 +83,8 @@ administrator logs the cause `administrator`, and an account delete logs
 - **One `work` family for jobs, Controls and Owner Files.** Rejected: a later
   role could not read reports without the Owner Files, which can hold call
   transcripts.
-- **A delete inside `change`.** Rejected: a Legal Hold refuses a delete and
-  allows an edit, so the two need separate verbs.
+- **A delete inside `change`.** Rejected: a later role, such as a manager,
+  could then not change work without the right to delete it.
 - **One coarse `.change` permission for each administrative family.**
   Rejected: a manager role could not disable an account without the right to
   move its work, delete it or clear a Legal Hold.

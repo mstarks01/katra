@@ -29,7 +29,10 @@ applies only to a person's login, and a **Machine Account** keeps the `member`
 role (ADR 0146). An account whose role a mapping sets logs in only through that
 source, so a person whom the directory removes has no other way in.
 
-**An invitation is a single-use code with a role.** The service shows the link
+**An invitation is a single-use code with a role.** The code is 256 bits from
+the operating system's secure random source. An administrator makes an
+invitation only after a recent login (ADR 0139), because an invitation is a way
+in that outlives the session. The service shows the link
 once and stores a digest of the code. The administrator sends the link. The
 code expires after 7 days, and the administrator can revoke it. The service
 refuses an invitation for a Principal that already has an account. It sends no

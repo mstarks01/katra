@@ -70,7 +70,12 @@ together. The guide for a network install states that each browser must trust
 the certificate, because a browser refuses a passkey on a page with a
 certificate warning. Without the confirmation, the app goes back to the last confirmed
 settings, which it keeps in a separate record, and logs the revert. A process
-start ignores unconfirmed values. A network variable in the environment
+start ignores unconfirmed values. A network change needs the permission
+`network.change`, which needs a recent login (ADR 0139), because its one-time
+code registers an administrator passkey. The one-time code names its pending
+row. A confirmation and a revert each change that row only while it is
+pending, so only one of them takes effect, and a code for an earlier change
+fails. A network variable in the environment
 overrides the page, and the page shows that setting read-only.
 
 > **Amended by [ADR 0153](0153-each-instance-reads-the-deployment-settings-from-the-job-store.md).**

@@ -32,14 +32,20 @@ operator then makes the first `administrator` account with a passkey, and
 chooses the identity source for other people: the passkey source or an OIDC
 source (ADR 0151). The code then stops working.
 
-**Recovery uses the same path.** When no administrator can log in, the operator
-sets `KATRA_RECOVERY=1` and restarts, and the service makes a new setup code.
+**Recovery uses the same path, once for each number.** When no administrator
+can log in, the operator sets `KATRA_RECOVERY` to a number larger than the
+number of the last recovery, such as `1` for the first one, and restarts. The
+service makes a new setup code, and the transaction that stores the code's
+digest also stores the number in the `install` row. A start with a number that
+is not larger than the stored number logs `recovery_ignored` at `WARNING` and
+serves the install as normal. So a value that stays set, or an instance that
+starts with no value, never opens a second recovery.
 
 > **Amended by [ADR 0153](0153-each-instance-reads-the-deployment-settings-from-the-job-store.md).**
 > The job store holds the digest of the one generated code, so each instance
 > accepts it. An instance that finds a digest makes no new code. A start with
-> `KATRA_RECOVERY=1`, or a start that finds no live instance, replaces the
-> digest.
+> a new `KATRA_RECOVERY` number, or a start that finds no live instance,
+> replaces the digest.
 
 ## Considered options
 
@@ -48,6 +54,10 @@ sets `KATRA_RECOVERY=1` and restarts, and the service makes a new setup code.
 - **A default login.** Rejected: everybody knows the default.
 - **Setup only from loopback.** Rejected: a container's port mapping makes the
   operator's browser look remote.
+- **`KATRA_RECOVERY=1` as a flag, with a record that a start without the flag
+  clears.** Rejected: with more than one instance, an instance that starts
+  without the flag clears the record, and the next start of an instance with
+  the flag opens a second recovery and logs a new setup code.
 - **A command on the host that makes the code.** Rejected: a container platform
   can give the operator no shell.
 - **A Deployment Setting that names the first administrator's issuer and

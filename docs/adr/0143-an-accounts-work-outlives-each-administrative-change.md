@@ -34,12 +34,23 @@ restores the logins only.
 **A Legal Hold keeps all of an account's work.** An administrator sets and
 clears it, separate from a disable, on an active or a disabled account. While
 it is set, retention skips the account's work, and the service refuses each
-delete of a job, a Control or an Owner File, an account delete and a move. The
+change and each delete of a job, a Control or an Owner File, an account delete
+and a move. A change can overwrite a draft, a correction or a title, so the
+refusal keeps each held version. An answer and an Amendment are changes, so a
+person on hold can submit a new job but cannot answer a paused one. Each delete
+and the retention sweep read the hold inside the transaction that deletes. The
 count bound then refuses a new job and deletes no old one.
 
 **An administrator can move all of one account's work to one other account.**
-The move copies each object to the key of the new owner ID, then deletes the
-old object. Each job keeps its ID, sources, events, answers and report. The
+While the move runs, the source account carries a mark that names the
+instance that runs the move, and the service refuses each write of the
+account's work. A mark whose instance row is older than 2 minutes counts as no
+mark (ADR 0153). The move copies each object to the key of the new owner ID,
+changes the owner of each row in one transaction, and only then deletes the
+old objects. A move that stops before that transaction leaves the work with
+the source account, and a move that stops after it leaves old objects. In both
+cases the orphan sweep removes the objects that no row names. Each job keeps
+its ID, sources, events, answers and report. The
 move refuses while a job of the source account runs or is queued, and it
 refuses when the receiver would go over its count bound. That refusal states
 the Limit Override value that lets the move pass. A moved Control or Owner File
@@ -54,10 +65,19 @@ row (ADR 0066). The delete waits until no job of the account runs or is
 queued.
 
 **One guard keeps an administrator who can log in.** It counts the
-`administrator` accounts that are enabled and have a Principal on an enabled
-identity source. It refuses each disable, delete, role change, Principal
-removal, source disable, source removal or mapping change that would bring the
-count to zero. ADR 0138's recovery path covers a removal in the directory.
+`administrator` accounts for which the one predicate `can_log_in(account)`
+holds. The predicate holds for an enabled account with a Principal that can
+log in: a Principal on an enabled OIDC source, or a passkey Principal that
+holds at least one passkey. The passkeys of an `administrator` account count
+also while the passkey source is off (ADR 0151). For a bound account, only the
+Principal on the binding source counts (ADR 0137). The guard and the removal
+rules of ADR 0147 and ADR 0151 call the same predicate. The guard locks the one
+`install` row before it reads, so two parallel changes cannot both pass on any
+database. It refuses each disable, delete, role change, Principal removal,
+passkey removal, source disable, source removal or mapping change that would
+bring the count to zero. The predicate knows only the state in the job store,
+so ADR 0138's recovery path covers a removal in the directory and a provider
+outage.
 
 **A removal in the provider needs no new mechanism.** The next login fails, a
 back-channel logout ends the sessions, and an open session ends at its idle or

@@ -26,8 +26,17 @@ the code and authenticates the client with `client_secret_basic` or
 
 **Katra's session store holds the login record.** The record holds `state`,
 `nonce`, the PKCE verifier, the identity source, the return page and a
-reference to an Invitation or a setup mark. It is single use and expires after
-10 minutes. Katra does not use `request.session`.
+reference to an Invitation or a setup mark. For a link or a test login of a
+source, it also holds the session that starts it. It is single use and expires
+after 10 minutes. Katra does not use `request.session`. The callback of a link
+or a test login runs the check of ADR 0149 again for that session, and refuses
+when the session ended or no longer holds the permission. So a person whom an
+administrator demotes or disables during the provider login cannot finish it.
+
+**A recent login checks the provider's login time.** The authorization request
+of a recent login (ADR 0139) sends `prompt=login` and `max_age=0`. The
+callback refuses an ID Token whose `auth_time` is absent, or more than 60
+seconds earlier than the login record.
 
 **The `/v1` PyJWT verifier checks each token.** One reader holds the algorithm
 allowlist and the key rules for both surfaces. The web app adds the `nonce`,

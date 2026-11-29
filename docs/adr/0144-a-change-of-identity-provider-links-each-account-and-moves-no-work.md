@@ -28,8 +28,10 @@ work to a different person.
 
 **The service accepts two proofs for a link.** The first is a login with both
 identities in one session. The second is a **Link Code**, which an
-administrator makes for one account. The service shows the code once, stores a
-digest, and lets it expire after 7 days or a revoke. The service refuses a link
+administrator makes for one account after a recent login (ADR 0139). The code
+is 256 bits from the operating system's secure random source. The service
+shows the code once, stores a digest, and lets it expire after 7 days, a
+revoke or a disable of its account. The service refuses a link
 of an identity that already belongs to another account. Each link writes an
 audit record and gives a notice to the person.
 
@@ -63,13 +65,12 @@ lists the accounts that have no other Principal and offers the file of Link
 Codes. Only the last-administrator guard of ADR 0143 refuses the change. The
 accounts and their work stay.
 
-**A Principal belongs to its source, not to an issuer string.** The source and
-the `sub` claim identify a Principal. An administrator can edit the issuer URL
-of a source, and each Principal keeps its link. The edit is a **Pending Change**, as in ADR
-0141: it takes effect only when an administrator logs in through the new issuer
-within 10 minutes and the `sub` of that login matches the administrator's own
-Principal on the source. Otherwise the edit reverts. Each edit writes an audit
-record.
+**A Principal belongs to its source, and a source keeps its issuer URL.** The
+source and the `sub` claim identify a Principal. Nobody can edit the issuer URL
+of a source. A provider with a new issuer URL is a new source, and each person
+links it by themselves while both sources are on, or with a Link Code. A `sub`
+value is unique only inside one issuer, so a login through a new issuer never
+reaches an account through a Principal of the old issuer.
 
 **A new OIDC source is a Pending Change with no time limit.** The save loads
 the discovery document and checks the exact issuer, PKCE with `S256` and the
@@ -104,8 +105,11 @@ starts it. A failed check or a failed test login changes nothing else.
 - **A refusal to remove the old source while an account has no link.**
   Rejected: an account of a leaver never gets a link, so each such account
   would need a disable or a delete first.
-- **A new source for each new issuer URL.** Rejected: each person would link
-  again when only a hostname changed.
+- **An edit of the issuer URL that keeps each Principal, kept by one
+  administrator login through the new issuer.** Rejected: the login proves
+  that one `sub` matches, not that each `sub` names the same person. A
+  provider that gives an old `sub` value to another person then gives that
+  person an existing account, with its `administrator` role.
 - **A new source that turns on at the save.** Rejected: a wrong redirect URI
   or a missing claim then shows only at the first member's login. Entra ID and
   Google name no pushed authorization request endpoint, so on them the save
@@ -124,7 +128,7 @@ A company whose old provider stops on a fixed date cannot use the login with
 both identities, so each person gets a Link Code. A stolen Link Code gives the
 account to the thief, as a stolen **Invitation** does. While two sources are on,
 a person whom one directory removes can still log in through the other source,
-until an administrator turns that source off or disables the account. The Pending Change of an
-issuer URL proves that one `sub` matches. It does not prove that every `sub` matches, so it
-catches a typing error or the wrong tenant, and it does not stop an
-administrator who points the source at a provider that reuses `sub` values.
+until an administrator turns that source off or disables the account. A
+provider that changes only its hostname makes each person link again. When the
+old hostname stops before each person links, each remaining person needs a
+Link Code.

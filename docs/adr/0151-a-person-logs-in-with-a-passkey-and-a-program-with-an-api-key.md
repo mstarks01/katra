@@ -38,9 +38,10 @@ Origin, port included (ADR 0141). Each registration and each login uses a new
 session record of ADR 0139 holds the challenge, and the service accepts it
 once. The options require user verification and a discoverable credential, ask
 for no attestation, and allow ES256, EdDSA and RS256. The login page has no
-name field: the credential names the account. When the stored sign count and
-the new sign count are both above zero and the new count is not larger, the
-service refuses the login and writes an Audit Record.
+name field: the credential names the account. When the stored sign count or
+the new sign count is above zero and the new count is not larger, the service
+refuses the login and writes an Audit Record. A passkey that always sends zero
+logs in. An update of the stored count never lowers it.
 
 **The passkey source gives an account one Principal, which holds at most 10
 passkeys.** A person can keep a passkey on each device, a phone and a security
@@ -50,14 +51,15 @@ mapping, so it never binds an account (ADR 0137). An **Invitation** and a
 **Link Code** each open a passkey registration for their account.
 
 **A person adds and removes passkeys after a recent login.** For this source a
-recent login is a passkey login (ADR 0139). A removal ends each session that
-the removed passkey started. After an add or a removal, the page offers to end
+recent login is a passkey login (ADR 0139). Each session row names the
+passkey that started it, and a removal ends each session that names the
+removed passkey. After an add or a removal, the page offers to end
 each other session of the account (ASVS 7.4.3). The service refuses to remove
 the last passkey of an account that has no other Principal. An administrator
-removes any passkey of any account directly. For a lost device, the
-administrator makes a Link Code, and the person registers a new passkey with
-it. `KATRA_RECOVERY=1` on this source makes a new `administrator` account
-through the setup of ADR 0138. The old account keeps its work and comes back
+removes any passkey of any account directly, under the guard of ADR 0143. For
+a lost device, the administrator makes a Link Code, and the person registers a
+new passkey with it. A new `KATRA_RECOVERY` number on this source makes a new
+`administrator` account through the setup of ADR 0138. The old account keeps its work and comes back
 through a Link Code. The Account page marks an account that a recovery made.
 
 **The first administrator makes a passkey at the setup.** The setup of ADR
@@ -133,7 +135,7 @@ device, and the device checks the person's PIN, fingerprint or face before it
 signs. The service stores no password, so the password rows of ASVS 6.2 do not
 apply. A Link Code checks a person who lost a device the same way as the first
 Invitation (6.4.4). The build spec lists each way in: a passkey, an
-Invitation, a Link Code, the Setup Code, `KATRA_RECOVERY=1` and an API Key on
+Invitation, a Link Code, the Setup Code, `KATRA_RECOVERY` and an API Key on
 `/v1` (6.3.4).
 
 ## Considered options
@@ -157,7 +159,7 @@ Invitation, a Link Code, the Setup Code, `KATRA_RECOVERY=1` and an API Key on
   policy to enforce.
 - **Passkey administrator accounts end when an OIDC source turns on.**
   Rejected: during a provider outage the only way back is then
-  `KATRA_RECOVERY=1`, which needs shell access to the container.
+  `KATRA_RECOVERY`, which needs shell access to the container.
 - **Passkeys on an account that a provider's group mapping binds.** Rejected:
   a passkey login would skip the directory that sets the account's role, which
   ADR 0137 refuses.
