@@ -292,3 +292,26 @@ def test_the_install_row_starts_the_chain(db):
     assert db.execute(
         "SELECT recovery_number, setup_code_sha256, audit_seq, audit_hash FROM install"
     ).fetchall() == [(0, None, 0, "0" * 64)]
+
+
+def test_the_migration_keeps_a_copy_of_each_closed_set():
+    """The migration freezes the sets that its CHECKs read; each copy equals
+    its Literal today."""
+    import importlib.util
+    from typing import get_args
+
+    from katra.account_model import AccountKind, LoginPurpose, Role
+    from katra.audit import AuditOutcome
+
+    path = (
+        Path(__file__).resolve().parents[1]
+        / "src/katra/migrations/scripts/versions/r0001_create_the_job_tables.py"
+    )
+    spec = importlib.util.spec_from_file_location("r0001", path)
+    assert spec is not None and spec.loader is not None
+    migration = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(migration)
+    assert migration.ROLES == get_args(Role)
+    assert migration.ACCOUNT_KINDS == get_args(AccountKind)
+    assert migration.LOGIN_PURPOSES == get_args(LoginPurpose)
+    assert migration.AUDIT_OUTCOMES == get_args(AuditOutcome)

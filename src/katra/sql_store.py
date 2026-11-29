@@ -102,8 +102,10 @@ from sqlalchemy.types import TypeDecorator
 from typing_extensions import override
 
 from katra import migrations
+from katra.account_model import AccountKind, LoginPurpose, Role
 from katra.accounts import AccountStore
 from katra.answer_sets import AnswerSet, SentAnswers
+from katra.audit import AuditOutcome
 from katra.aws_identity import platform_session
 from katra.budgets import BudgetPolicy
 from katra.carried_renames import ElementRename
@@ -220,7 +222,11 @@ class _Json(TypeDecorator[str]):
 
 METADATA = MetaData()
 
-_ROLES = "('administrator', 'member')"
+
+def _one_of(column: str, members: tuple[str, ...]) -> str:
+    """The SQL of a ``CHECK`` that ``column`` holds one of ``members``."""
+    quoted = ", ".join(f"'{member}'" for member in members)
+    return f"{column} IN ({quoted})"
 
 
 def _account_key(
@@ -305,8 +311,8 @@ accounts = Table(
     Column("max_running_jobs", Integer),
     Column("max_kept_jobs", Integer),
     Column("created_at", _UtcTime, nullable=False),
-    CheckConstraint("kind IN ('person', 'machine')", name="account_kind"),
-    CheckConstraint(f"role IN {_ROLES}", name="account_role"),
+    CheckConstraint(_one_of("kind", get_args(AccountKind)), name="account_kind"),
+    CheckConstraint(_one_of("role", get_args(Role)), name="account_role"),
     CheckConstraint("kind <> 'machine' OR role = 'member'", name="machine_is_member"),
 )
 
@@ -322,7 +328,7 @@ Table(
     ),
     Column("group_value", Text, primary_key=True),
     Column("role", String(16), nullable=False),
-    CheckConstraint(f"role IN {_ROLES}", name="group_role"),
+    CheckConstraint(_one_of("role", get_args(Role)), name="group_role"),
 )
 
 #: The ``principals`` table (#2428): one identity of one source, linked to
@@ -421,7 +427,7 @@ Table(
     Column("expires_at", _UtcTime, nullable=False),
     _account_key("created_by", ondelete="SET NULL"),
     Column("created_at", _UtcTime, nullable=False),
-    CheckConstraint(f"role IN {_ROLES}", name="invitation_role"),
+    CheckConstraint(_one_of("role", get_args(Role)), name="invitation_role"),
 )
 
 #: The ``link_codes`` table (ADR 0144): a digest of each open Link Code.
@@ -464,7 +470,7 @@ login_records = Table(
     Column("name", Text),
     Column("user_handle", LargeBinary),
     Column("expires_at", _UtcTime, nullable=False),
-    CheckConstraint("purpose IN ('setup', 'login', 'passkey')", name="login_purpose"),
+    CheckConstraint(_one_of("purpose", get_args(LoginPurpose)), name="login_purpose"),
 )
 
 #: The ``api_keys`` table (ADR 0151): a digest of each API Key.
@@ -566,7 +572,7 @@ audit_records = Table(
     Column("detail", _Json, nullable=False),
     Column("prev_hash", String(64), nullable=False),
     Column("hash", String(64), nullable=False),
-    CheckConstraint("outcome IN ('allowed', 'refused')", name="audit_outcome"),
+    CheckConstraint(_one_of("outcome", get_args(AuditOutcome)), name="audit_outcome"),
 )
 
 #: The one ``install`` row (ADRs 0138, 0145, 0153): the recovery number, the

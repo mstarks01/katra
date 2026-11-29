@@ -34,7 +34,19 @@ _JSON_COLUMNS = (
     "unreported_nodes",
 )
 
-_ROLES = "('administrator', 'member')"
+#: Frozen copies of the closed sets of ``katra.account_model`` and
+#: ``katra.audit``, which ``tests/test_account_schema.py`` holds to them. A
+#: migration never imports the code it migrates for.
+ROLES = ("administrator", "member")
+ACCOUNT_KINDS = ("person", "machine")
+LOGIN_PURPOSES = ("setup", "login", "passkey")
+AUDIT_OUTCOMES = ("allowed", "refused")
+
+
+def _one_of(column: str, members: tuple[str, ...]) -> str:
+    quoted = ", ".join(f"'{member}'" for member in members)
+    return f"{column} IN ({quoted})"
+
 
 #: The databases that the store runs on, by their SQLAlchemy dialect name.
 Dialect = Literal["sqlite", "postgresql"]
@@ -139,8 +151,8 @@ def _upgrade_accounts() -> None:
         sa.Column("max_running_jobs", sa.Integer()),
         sa.Column("max_kept_jobs", sa.Integer()),
         _time("created_at", nullable=False),
-        sa.CheckConstraint("kind IN ('person', 'machine')", name="account_kind"),
-        sa.CheckConstraint(f"role IN {_ROLES}", name="account_role"),
+        sa.CheckConstraint(_one_of("kind", ACCOUNT_KINDS), name="account_kind"),
+        sa.CheckConstraint(_one_of("role", ROLES), name="account_role"),
         sa.CheckConstraint(
             "kind <> 'machine' OR role = 'member'", name="machine_is_member"
         ),
@@ -155,7 +167,7 @@ def _upgrade_accounts() -> None:
         ),
         sa.Column("group_value", sa.Text(), primary_key=True),
         sa.Column("role", sa.String(16), nullable=False),
-        sa.CheckConstraint(f"role IN {_ROLES}", name="group_role"),
+        sa.CheckConstraint(_one_of("role", ROLES), name="group_role"),
     )
     op.create_table(
         "principals",
@@ -239,7 +251,7 @@ def _upgrade_accounts() -> None:
         _time("expires_at", nullable=False),
         _account("created_by", ondelete="SET NULL"),
         _time("created_at", nullable=False),
-        sa.CheckConstraint(f"role IN {_ROLES}", name="invitation_role"),
+        sa.CheckConstraint(_one_of("role", ROLES), name="invitation_role"),
     )
     op.create_table(
         "link_codes",
@@ -277,9 +289,7 @@ def _upgrade_accounts() -> None:
         sa.Column("name", sa.Text()),
         sa.Column("user_handle", sa.LargeBinary()),
         _time("expires_at", nullable=False),
-        sa.CheckConstraint(
-            "purpose IN ('setup', 'login', 'passkey')", name="login_purpose"
-        ),
+        sa.CheckConstraint(_one_of("purpose", LOGIN_PURPOSES), name="login_purpose"),
     )
     op.create_table(
         "api_keys",
@@ -368,7 +378,7 @@ def _upgrade_install() -> None:
         sa.Column("detail", sa.Text(), nullable=False),
         sa.Column("prev_hash", sa.String(64), nullable=False),
         sa.Column("hash", sa.String(64), nullable=False),
-        sa.CheckConstraint("outcome IN ('allowed', 'refused')", name="audit_outcome"),
+        sa.CheckConstraint(_one_of("outcome", AUDIT_OUTCOMES), name="audit_outcome"),
     )
     for statement in _NO_AUDIT_UPDATE[cast(Dialect, op.get_bind().dialect.name)]:
         op.execute(statement)

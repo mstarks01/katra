@@ -291,7 +291,9 @@ class AccountStore:
             )
             passkey_id = await _insert_passkey(connection, principal_id, passkey)
             await connection.execute(
-                update(t.install).values(setup_code_sha256=None, setup_by_recovery=False)
+                update(t.install).values(
+                    setup_code_sha256=None, setup_by_recovery=False
+                )
             )
             account = Account(
                 owner_id=owner_id,
