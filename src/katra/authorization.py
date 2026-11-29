@@ -295,7 +295,9 @@ class RouteRow:
     #: credential alone admits it.
     family: str | None = None
     verb: Verb | None = None
-    #: The path parameter that holds the target, and the target's kind.
+    #: The path parameter that holds the target, and the target's kind. A
+    #: kind with no parameter is the caller's own account, such as a list of
+    #: the caller's jobs; no kind is a ``create`` or an install permission.
     target: str | None = None
     kind: TargetKind | None = None
 
@@ -304,11 +306,13 @@ class RouteRow:
         """Each permission that the row can check."""
         if self.family is None or self.verb is None:
             return frozenset()
-        if self.target is None:
+        if self.kind is None:
             return frozenset({_permission(self.family, self.verb, "")})
-        return frozenset(
-            _permission(self.family, self.verb, scope) for scope in ("_own", "_any")
-        )
+        forms = {f"{self.family}.{self.verb}{scope}" for scope in ("_own", "_any")}
+        held = frozenset(name for name in PERMISSIONS if name in forms)
+        if not held:
+            raise ValueError(f"no permission {self.family}.{self.verb}_own")
+        return held
 
 
 RouteTable = Mapping[tuple[str, str], RouteRow]

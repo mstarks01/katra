@@ -12,7 +12,9 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import logging
+import os
 import re
+import time
 from contextlib import ExitStack
 from datetime import UTC, datetime, timedelta
 
@@ -21,7 +23,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select, update
 
 from katra.accounts import digest
-from katra.sql_store import accounts, audit_records, install, passkeys, sessions
+from katra.sql_store import accounts, audit_records, install, jobs, passkeys, sessions
 from tests.factories import memory_store
 from tests.passkeys import Authenticator
 from tests.test_webapp import posted, startup_for, tiers  # noqa: F401
@@ -59,7 +61,9 @@ def started(tiers):  # noqa: F811
 
         def start(store=None, **env):
             store = memory_store() if store is None else store
-            app = create_app(startup_for(tiers), Workspace(store=store), env=env)
+            app = create_app(
+                startup_for(tiers), Workspace(store=store), env={**os.environ, **env}
+            )
             client = stack.enter_context(TestClient(app, base_url=SECURE))
             return client, store
 
@@ -399,3 +403,75 @@ class TestTheRateLimit:
         )
         assert limited.status_code == 429
         assert int(limited.headers["Retry-After"]) > 0
+
+
+class TestAnEndedSession:
+    def test_the_job_runs_on(self, tiers):  # noqa: F811
+        from tests.test_webapp import HoldingRunner
+
+        runner = HoldingRunner()
+        store = memory_store()
+        workspace = Workspace(store=store)
+        app = create_app(
+            startup_for(tiers, runner),
+            workspace,
+            env={**os.environ, "KATRA_SETUP_CODE": CODE},
+        )
+        with TestClient(app, base_url=SECURE) as client:
+            set_up(client)
+            started = client.post(
+                "/analyze", json=posted("A web app."), headers=SAME_ORIGIN
+            )
+            assert started.status_code == 200, started.text
+            run = started.json()["run"]
+            assert client.post("/logout", headers=SAME_ORIGIN).status_code == 200
+            deadline = time.monotonic() + 10
+            while runner._gate is None:
+                assert time.monotonic() < deadline, "the run never started"
+                time.sleep(0.01)
+            runner.release()
+            assert client.portal is not None
+            client.portal.call(workspace.settled, run)
+        [(status,)] = rows(store, select(jobs.c.status))
+        assert status == "completed"
+
+    def test_the_stream_check_closes_with_session_ended(self, started):
+        """The check that the event stream runs before each batch (ADR 0139).
+        The test client gives the whole stream at once, so the check is
+        driven here as the stream drives it."""
+        from types import SimpleNamespace
+
+        from webapp.login import SESSION_ENDED_FRAME, access, stream_check
+
+        client, store = started(KATRA_SETUP_CODE=CODE)
+        set_up(client)
+        [session] = rows(store, select(sessions))
+        caller_row = rows(store, select(accounts))[0]
+        from katra.accounts import Account
+        from katra.authorization import Caller
+
+        request = SimpleNamespace(
+            app=client.app,
+            state=SimpleNamespace(
+                session=SimpleNamespace(id_sha256=session.id_sha256),
+                caller=Caller(
+                    account=Account(
+                        owner_id=caller_row.owner_id,
+                        kind=caller_row.kind,
+                        role=caller_row.role,
+                        name=caller_row.name,
+                        email=None,
+                        disabled_at=None,
+                        made_by_recovery=False,
+                    ),
+                    login_at=session.login_at,
+                    client_address=None,
+                    request_id=None,
+                ),
+            ),
+        )
+        assert access(request).accounts is not None
+        missing = "job-" + "d" * 32
+        assert asyncio.run(stream_check(request, missing)) == ""
+        write(store, sessions.delete())
+        assert asyncio.run(stream_check(request, missing)) == SESSION_ENDED_FRAME

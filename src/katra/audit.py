@@ -26,6 +26,7 @@ from typing import Any, Literal
 from sqlalchemy import insert, select, update
 from sqlalchemy.ext.asyncio import AsyncConnection
 
+from katra.log_lines import AUDIT_EVENT
 from katra.sources import text_digest
 
 logger = logging.getLogger("katra.audit")
@@ -222,6 +223,13 @@ ENCODERS: dict[Literal["ocsf"], Callable[[AuditRow], dict[str, Any]]] = {
 
 
 def emit(rows: list[AuditRow]) -> None:
-    """Write each committed row as one line to the log stream."""
+    """Write each committed row as one line to the log stream. The JSON
+    formatter writes the event itself as the line
+    (:data:`~katra.log_lines.AUDIT_EVENT`)."""
     for row in rows:
-        logger.info(json.dumps(ENCODERS["ocsf"](row), separators=(",", ":")))
+        logger.info(
+            "audit record %d: %s",
+            row.seq,
+            row.entry.event,
+            extra={AUDIT_EVENT: ENCODERS["ocsf"](row)},
+        )
