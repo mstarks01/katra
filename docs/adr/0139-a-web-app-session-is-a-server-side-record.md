@@ -4,6 +4,7 @@
 - **Date**: 2026-11-27
 - **Effort**: [#2410](https://github.com/mstarks01/katra/issues/2410), on the
   multi-user accounts map [#2404](https://github.com/mstarks01/katra/issues/2404)
+- **Amended by**: [ADR 0152](0152-katra-starts-when-an-administrator-can-log-in-to-repair-a-setting.md)
 
 ## Context
 
@@ -36,6 +37,10 @@ record for 10 minutes. `__Host-katra-session` holds the session ID and has no
 Settings, and the service refuses a value outside the range. At the end of a
 session the person goes back to the provider, which applies its own policy
 again.
+
+> **Amended by [ADR 0152](0152-katra-starts-when-an-administrator-can-log-in-to-repair-a-setting.md).**
+> A value outside the range in `settings.env` takes the strictest value in the
+> range, and the Settings page shows it for a repair.
 
 **An end of a session never stops a job.** The job belongs to the Account. The
 event stream reads the session row before each event and every 30 seconds, and

@@ -5,6 +5,7 @@
 - **Relates to**: map [#1760](https://github.com/mstarks01/katra/issues/1760),
   ticket [#1765](https://github.com/mstarks01/katra/issues/1765),
   [ADR 0092](0092-the-settings-directory-and-its-strict-env-file.md)
+- **Amended by**: [ADR 0152](0152-katra-starts-when-an-administrator-can-log-in-to-repair-a-setting.md)
 
 ## Context
 
@@ -60,6 +61,10 @@ that passes fills it without a restart. A swap keeps the running store. The
 check before a save still runs `build_store` on the new mapping. When the
 store keys of the running mapping and the saved mapping differ, the page
 names those keys and tells the user to restart the app.
+
+> **Amended by [ADR 0152](0152-katra-starts-when-an-administrator-can-log-in-to-repair-a-setting.md).**
+> The Settings page shows the store settings read-only, and a save refuses a
+> store key.
 
 **The gate.** The report route judges each report with the gate of the
 current cell. A save that changes `require_certified` or a tier therefore
