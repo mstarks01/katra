@@ -91,7 +91,6 @@ from katra.links import (
     with_link_answers,
 )
 from katra.pipeline import entry_of
-from katra.principals import Identity, Principal, log_created
 from katra.questions import question_fallback
 from katra.report import Report
 from katra.report_conditions import corrected_findings
@@ -119,7 +118,6 @@ __all__ = [
     "Start",
     "Started",
     "Submission",
-    "Submitter",
     "UnreadableSchema",
     "Withheld",
 ]
@@ -132,8 +130,7 @@ Start = Callable[[JobRecord, PipelineRunner], None]
 
 
 class NoSuchJob(LookupError):
-    """The owner owns no job with this ID. A foreign job reads the same, and so
-    does every job where the caller's identity holds no principal."""
+    """The owner owns no job with this ID. A foreign job reads the same."""
 
     def __init__(self, job_id: str) -> None:
         self.job_id = job_id
@@ -421,18 +418,6 @@ class Submission:
 
 
 @dataclass(frozen=True)
-class Submitter:
-    """The owner of a new submission: the owner ID its job names.
-
-    ``new`` is the principal admission creates with the job, where the
-    identity holds none yet, and ``None`` where it holds one.
-    """
-
-    owner_id: str
-    new: Principal | None
-
-
-@dataclass(frozen=True)
 class Corrected:
     """A final report's corrections once a submission landed, and the findings
     they reach."""
@@ -625,14 +610,13 @@ class JobAnswers:
         return await anyio.to_thread.run_sync(answerable.payload)
 
     async def submit(
-        self, identity: Identity, submission: Submission, *, start: Start
+        self, owner_id: str, submission: Submission, *, start: Start
     ) -> Started:
         """Create the job ``submission`` describes, admit it and start it.
 
         **The one submission of a new job, for both HTTP surfaces** (ADR
-        0077). The steps run shape before size, and every refusal comes
-        before the owner is named, so a refused submission creates no
-        principal:
+        0077). ``owner_id`` is the caller's Account, which owns the new job.
+        The steps run shape before size:
 
         1. the selection, by :func:`~katra.selection.resolve_selection`,
            which orders it in the deployment's carried order and raises
@@ -648,10 +632,9 @@ class JobAnswers:
            rung;
         3. the source limits, which raise
            :class:`~katra.answer_state.SourcesOverLimit`;
-        4. the owner, by :meth:`submitter`;
-        5. the carried answers, by :meth:`carried_from`;
-        6. the record, with the tokens the submission reserves;
-        7. the admission, by :meth:`admit`.
+        4. the carried answers, by :meth:`carried_from`;
+        5. the record, with the tokens the submission reserves;
+        6. the admission, by :meth:`admit`.
 
         The limits run before the admission because the call that reserves
         the slot is the call that inserts the record, and it needs the record.
@@ -665,8 +648,8 @@ class JobAnswers:
             raise NoCatalog()
         sources = list(submission.sources)
         self._refusing(refuse_owner_file_sources, sources)
-        sources += await self.owner_file_sources(identity, submission.owner_files)
-        controls = await self.control_copies(identity, submission.controls)
+        sources += await self.owner_file_sources(owner_id, submission.owner_files)
+        controls = await self.control_copies(owner_id, submission.controls)
         names = [framework.name for framework in selection]
         for copy in controls:
             if changes_nothing(copy, names):
@@ -676,12 +659,11 @@ class JobAnswers:
         breach = self.limits.breach(sources)
         if breach is not None:
             raise SourcesOverLimit(breach)
-        submitter = await self.submitter(identity)
         carried = await self.carried_from(
-            submission.answers_from, submitter.owner_id, asks=submission.questions
+            submission.answers_from, owner_id, asks=submission.questions
         )
         record = JobRecord.create(
-            owner_id=submitter.owner_id,
+            owner_id=owner_id,
             sources=sources,
             frameworks=selection,
             system_name=submission.system_name,
@@ -693,18 +675,17 @@ class JobAnswers:
             assertion_pass=self.carries_catalog,
             reserved_tokens=budgets.estimate(sources, selection),
         )
-        return await self.admit(record, start=start, principal=submitter.new)
+        return await self.admit(record, start=start)
 
     async def owner_file_sources(
-        self, identity: Identity, file_ids: Sequence[str]
+        self, owner_id: str, file_ids: Sequence[str]
     ) -> list[Source]:
         """A copy of each Owner File that ``file_ids`` names, as a Source
         (ADR 0119).
 
         Each copy takes the row's kind, the row's name as its label, the text
-        the store holds and the file's ID. The identity's principal is read
-        with no create, so a submission that names a file creates no
-        principal. A missing ID and another owner's ID get one refusal, which
+        the store holds and the file's ID. Each file is read under
+        ``owner_id``. A missing ID and another owner's ID get one refusal, which
         names no ID, and so does a repeated ID. More IDs than the source limit
         are refused before the store is read.
         """
@@ -720,14 +701,9 @@ class JobAnswers:
             )
         if len(set(file_ids)) != len(file_ids):
             raise Refused("The analysis names one file from Files twice.")
-        held = await self.store.principal(identity)
         sources = []
         for file_id in file_ids:
-            found = (
-                None
-                if held is None
-                else await self.store.file_text(file_id, held.owner_id)
-            )
+            found = await self.store.file_text(file_id, owner_id)
             if found is None:
                 raise Refused(OWNER_FILE_GONE)
             file, text = found
@@ -739,14 +715,12 @@ class JobAnswers:
         return sources
 
     async def control_copies(
-        self, identity: Identity, control_ids: Sequence[str]
+        self, owner_id: str, control_ids: Sequence[str]
     ) -> list[CopiedControl]:
         """A copy of each Control that ``control_ids`` names, with the text of
         each evidence file (ADR 0127).
 
-        The identity's principal is read with no create, as
-        :meth:`owner_file_sources` reads it, and one read lists the owner's
-        Controls. A missing ID and another owner's ID get one refusal, which
+        One read lists the Controls of ``owner_id``. A missing ID and another owner's ID get one refusal, which
         names no ID, and so does an evidence file that a delete removed during
         the copy.
         """
@@ -754,15 +728,10 @@ class JobAnswers:
             return []
         if len(set(control_ids)) != len(control_ids):
             raise Refused("The analysis names one Control twice.")
-        held = await self.store.principal(identity)
-        owned = (
-            {}
-            if held is None
-            else {
-                control.document.id: control
-                for control in await self.store.list_controls(held.owner_id)
-            }
-        )
+        owned = {
+            control.document.id: control
+            for control in await self.store.list_controls(owner_id)
+        }
         copies = []
         for control_id in control_ids:
             control = owned.get(control_id)
@@ -1002,44 +971,11 @@ class JobAnswers:
             ),
         )
 
-    async def held_owner_id(self, identity: Identity) -> str | None:
-        """The owner ID of ``identity``'s principal, or ``None`` where it holds
-        none.
-
-        **The one read of a caller's owner ID.** A read creates no principal.
-        """
-        held = await self.store.principal(identity)
-        return None if held is None else held.owner_id
-
-    async def owner_id(self, identity: Identity, job_id: str) -> str:
-        """The owner ID of ``identity``'s principal, for a read of ``job_id``.
-
-        Where ``identity`` holds no principal, it owns no job, so ``job_id``
-        raises :class:`NoSuchJob`.
-        """
-        owner_id = await self.held_owner_id(identity)
-        if owner_id is None:
-            raise NoSuchJob(job_id)
-        return owner_id
-
-    async def submitter(self, identity: Identity) -> Submitter:
-        """The owner a submission by ``identity`` names, read once.
-
-        An identity with no principal gets a new one here, which nothing
-        keeps until :meth:`admit` admits its first job.
-        """
-        held = await self.store.principal(identity)
-        if held is not None:
-            return Submitter(owner_id=held.owner_id, new=None)
-        new = Principal.new(identity)
-        return Submitter(owner_id=new.owner_id, new=new)
-
     async def admit(
         self,
         record: JobRecord,
         *,
         start: Start,
-        principal: Principal | None = None,
     ) -> Started:
         """Admit one new job against the ceiling and the budget, and start it.
 
@@ -1053,10 +989,6 @@ class JobAnswers:
         A selection that names a framework the Deployment no longer carries
         passes :class:`~katra.deployment.FrameworkNotCarried`
         through, because its message names the framework and no setting.
-
-        ``principal`` is the new principal of a first submission
-        (:attr:`Submitter.new`). The store creates it with the job, and this
-        method writes the one log line that records it.
         """
         try:
             runner = self.runner_for(record.selection(), entry_of(record))
@@ -1067,7 +999,7 @@ class JobAnswers:
             logger.error("cannot build a runner for job %s: %s", record.id, exc)
             raise RunnerUnavailable() from None
         admission = await self.store.reserve(
-            record, ceiling=self.ceiling, budget=self.budget, principal=principal
+            record, ceiling=self.ceiling, budget=self.budget
         )
         if admission.outcome != "admitted":
             logger.warning(
@@ -1083,8 +1015,6 @@ class JobAnswers:
                 self.budget.global_max_tokens_per_window,
             )
             raise NotAdmitted(admission, self.ceiling)
-        if principal is not None:
-            log_created(principal)
         start(record, runner)
         return Started(job_id=record.id, status=record.status)
 

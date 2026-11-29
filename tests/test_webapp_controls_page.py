@@ -460,8 +460,9 @@ class TestReplace:
         assert answered.status_code == 409
         assert answered.json()["current"]["evidence"] == []
 
+    @pytest.mark.member
     def test_another_owner_s_control_is_missing(self, owner):
-        foreign = owner.keep("Theirs", {"type": "application"}, identity=BOB)
+        foreign = owner.keep("Theirs", {"type": "application"}, owner_id=BOB)
         sent = body() | {"updated_at": "2026-11-04T00:00:00Z"}
         assert replace(owner, foreign, sent).status_code == 404
         assert replace(owner, f"control-{'0' * 32}", sent).status_code == 404
@@ -516,10 +517,11 @@ class TestEvidenceRead:
             " filename*=UTF-8''rds%20%22orders%22%3B%20filename%3Dx%20%C3%BC.tf"
         )
 
+    @pytest.mark.member
     def test_a_file_the_owner_cannot_read_is_missing(self, owner):
         control = create(owner).json()
         [file] = control["evidence"]
-        foreign = owner.keep("Theirs", {"type": "application"}, identity=BOB)
+        foreign = owner.keep("Theirs", {"type": "application"}, owner_id=BOB)
         missing = [
             evidence(owner, control["id"], f"evidence-{'0' * 32}"),
             evidence(owner, foreign, file["id"]),
@@ -543,12 +545,12 @@ class TestDelete:
         gone = delete(owner, control["id"])
         assert gone.status_code == 404
 
+    @pytest.mark.member
     def test_another_owner_s_control_is_missing(self, owner):
-        foreign = owner.keep("Theirs", {"type": "application"}, identity=BOB)
+        foreign = owner.keep("Theirs", {"type": "application"}, owner_id=BOB)
         assert delete(owner, foreign).status_code == 404
         assert delete(owner, "not-an-id").status_code == 404
-        held = asyncio.run(owner.store.principal(BOB))
-        assert asyncio.run(owner.store.get_control(foreign, held.owner_id))
+        assert asyncio.run(owner.store.get_control(foreign, BOB))
 
 
 class TestCrossOrigin:

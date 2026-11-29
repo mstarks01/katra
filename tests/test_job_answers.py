@@ -10,9 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import json
-import logging
 from dataclasses import replace
-from uuid import UUID
 
 import pytest
 
@@ -51,9 +49,8 @@ from katra.sources import ANSWERS_LABEL, Source, SourceLimits
 from tests.factories import (
     SEEDING_BUDGET,
     admit,
-    identity_of,
-    new_principal,
     sample_selection,
+    seed_account,
     valid_model,
 )
 from tests.test_pause import waiting
@@ -116,18 +113,6 @@ class TestReadingAJob:
             asyncio.run(answers.questions("job-nobody", OWNER))
         with pytest.raises(NoSuchJob):
             asyncio.run(answers.questions(job, "mallory"))
-
-    def test_an_identity_with_no_principal_owns_no_job_and_gets_none(self):
-        store = InMemoryJobStore()
-        with pytest.raises(NoSuchJob):
-            asyncio.run(operations(store).owner_id(identity_of("nobody"), "job-x"))
-        assert asyncio.run(store.principal(identity_of("nobody"))) is None
-
-    def test_a_principal_names_its_owner_id(self):
-        store = InMemoryJobStore()
-        job = waiting(store)
-        owner_id = asyncio.run(operations(store).owner_id(identity_of(OWNER), job))
-        assert owner_id == OWNER
 
     def test_a_running_job_has_no_report_to_ask_about(self):
         store = InMemoryJobStore()
@@ -486,9 +471,7 @@ class TestSubmitting:
 
     def submit(self, answers: JobAnswers, submission: Submission) -> JobRecord:
         starts = Starts()
-        started = asyncio.run(
-            answers.submit(identity_of(OWNER), submission, start=starts)
-        )
+        started = asyncio.run(answers.submit(OWNER, submission, start=starts))
         assert isinstance(started, Started)
         assert [record.id for record, _ in starts.started] == [started.job_id]
         record = asyncio.run(answers.store.get(started.job_id))
@@ -511,7 +494,7 @@ class TestSubmitting:
         twice = (PICKED[0], PICKED[0])
         with pytest.raises(SelectionError, match="repeats stride"):
             self.submit(operations(store), submission(frameworks=twice))
-        assert asyncio.run(store.principal(identity_of(OWNER))) is None
+        assert asyncio.run(store.owned_jobs(OWNER)) == []
 
     def test_an_answers_source_of_the_callers_own_is_refused(self):
         forged = Source(kind="answers", label=ANSWERS_LABEL, text="shoppers: web-app")
@@ -553,27 +536,6 @@ class TestSubmitting:
         with pytest.raises(SourcesOverLimit) as refused:
             self.submit(operations(InMemoryJobStore()), submission(sources=sources))
         assert refused.value.breach.rung == rung
-
-    def test_a_refused_submission_leaves_no_principal(self):
-        store = InMemoryJobStore()
-        with pytest.raises(NotAdmitted):
-            self.submit(operations(store, ceiling=0), submission())
-        assert asyncio.run(store.principal(identity_of(OWNER))) is None
-
-    def test_the_first_submission_creates_the_principal_and_logs_the_sub_once(
-        self, caplog
-    ):
-        store = InMemoryJobStore()
-        answers = operations(store)
-        with caplog.at_level(logging.INFO):
-            first = self.submit(answers, submission())
-            second = self.submit(answers, submission())
-        principal = asyncio.run(store.principal(identity_of(OWNER)))
-        assert principal is not None
-        assert UUID(principal.owner_id).version == 4
-        assert {first.owner_id, second.owner_id} == {principal.owner_id}
-        assert caplog.text.count(OWNER) == 1
-        assert principal.owner_id in caplog.text
 
     def test_a_new_job_carries_the_earlier_jobs_answers(self):
         """ADR 0079: the new job keeps them apart from its own answers."""
@@ -625,17 +587,16 @@ class TestTheOneAdmission:
     def test_an_owner_at_the_ceiling_is_refused_and_nothing_starts(self):
         store = InMemoryJobStore()
         answers = operations(store, ceiling=1)
-        submitter = asyncio.run(answers.submitter(identity_of(OWNER)))
         first = JobRecord.create(
             assertion_pass=True,
-            owner_id=submitter.owner_id,
+            owner_id=OWNER,
             sources=list(valid_model_sources()),
             frameworks=sample_selection(),
         )
-        asyncio.run(answers.admit(first, start=Starts(), principal=submitter.new))
+        asyncio.run(answers.admit(first, start=Starts()))
         second = JobRecord.create(
             assertion_pass=True,
-            owner_id=submitter.owner_id,
+            owner_id=OWNER,
             sources=list(valid_model_sources()),
             frameworks=sample_selection(),
         )
@@ -701,13 +662,10 @@ def held_file(
     text: str = "Ana: the API uses mTLS.",
     owner: str = OWNER,
 ) -> OwnerFile:
-    """An Owner File of ``owner`` in ``store``, with a principal where none is held."""
+    """An Owner File of ``owner`` in ``store``."""
     file = OwnerFile.create(owner_id=owner, name=name, kind="transcript", text=text)
-    principal = asyncio.run(new_principal(store, owner))
-    assert (
-        asyncio.run(store.add_file(file, text, limit=100, principal=principal))
-        == "added"
-    )
+    asyncio.run(seed_account(store, owner))
+    assert asyncio.run(store.add_file(file, text, limit=100)) == "added"
     return file
 
 
@@ -770,12 +728,6 @@ class TestOwnerFileSources:
         file = held_file(store)
         with pytest.raises(Refused, match="twice"):
             self.submit(operations(store), submission(owner_files=[file.id, file.id]))
-
-    def test_a_file_named_by_an_identity_with_no_principal_creates_none(self):
-        store = InMemoryJobStore()
-        with pytest.raises(Refused):
-            self.submit(operations(store), submission(owner_files=["file-" + "a" * 32]))
-        assert asyncio.run(store.principal(identity_of(OWNER))) is None
 
     def test_a_copy_counts_toward_the_byte_limit(self):
         store = InMemoryJobStore()

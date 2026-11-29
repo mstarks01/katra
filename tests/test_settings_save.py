@@ -500,11 +500,14 @@ class TestAStaleSave:
 
         write_settings(tmp_path, hand_written())
         app = create_app(env=env_in(tmp_path), build=slow)
-        loaded = revision(TestClient(app, base_url=LOOPBACK))
+        client = TestClient(app, base_url=LOOPBACK)
+        loaded = revision(client)
 
         async def both() -> list[int]:
             transport = httpx.ASGITransport(app=app)
-            async with httpx.AsyncClient(transport=transport, base_url=LOOPBACK) as c:
+            async with httpx.AsyncClient(
+                transport=transport, base_url=LOOPBACK, cookies=client.cookies
+            ) as c:
                 responses = await asyncio.gather(
                     *(
                         c.post(

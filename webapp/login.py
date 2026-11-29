@@ -1,0 +1,939 @@
+"""The web app's access control: its route table, the one guard on the whole
+app, the Setup Code, the passkey login and the Session cookies.
+
+**The route table.** :data:`ROUTES` holds one row for each route, keyed by
+method and path (ADR 0149). :func:`guard` is the one dependency of the whole
+app. It reads the row of the matched route, and refuses a route with no row.
+It refuses each write that the browser did not mark ``Sec-Fetch-Site:
+same-origin`` (ADR 0141). Until the first ``administrator`` account exists,
+it serves only the setup (ADR 0138). For a ``session`` row it reads the
+Session and its Account, and runs :func:`~katra.authorization.authorize`. A
+route reads its owner ID only from the grant (:func:`granted_owner`).
+
+**The Setup Code** (ADR 0138). :func:`open_setup_at_start` runs at each
+start. With no administrator, and at a start with a ``KATRA_RECOVERY`` number
+larger than the stored one, it stores the SHA-256 of a new code. The code is
+``KATRA_SETUP_CODE``, or 256 random bits whose ``/setup#code=…`` link goes to
+the log.
+
+**The passkey login** (ADR 0151). The ``webauthn`` library makes the options
+and checks each response. Each challenge is 32 new random bytes in a login
+record that the store accepts once. The options require user verification and
+a discoverable credential, and ask for no attestation.
+
+**The Session** (ADR 0139). Two ``__Host-`` cookies carry the login:
+``__Host-katra-login`` holds a login record ID for 10 minutes, and
+``__Host-katra-session`` holds the session ID.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+import secrets
+from collections.abc import Mapping
+from dataclasses import dataclass
+from typing import Any, Literal, get_args
+
+import webauthn
+from fastapi import FastAPI, Request
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from webauthn.helpers import parse_authentication_credential_json
+from webauthn.helpers.cose import COSEAlgorithmIdentifier
+from webauthn.helpers.exceptions import (
+    InvalidAuthenticationResponse,
+    InvalidJSONStructure,
+    InvalidRegistrationResponse,
+)
+from webauthn.helpers.structs import (
+    AttestationConveyancePreference,
+    AuthenticatorSelectionCriteria,
+    ResidentKeyRequirement,
+    UserVerificationRequirement,
+)
+
+from katra.accounts import (
+    LOGIN_RECORD_LIFE,
+    AccountStore,
+    NewPasskey,
+    PasskeyHolder,
+    TargetKind,
+    digest,
+)
+from katra.audit import Actor, AuditEntry, AuditRow, emit
+from katra.authorization import (
+    Caller,
+    Forbidden,
+    Grant,
+    NotFound,
+    ReauthRequired,
+    RouteRow,
+    Target,
+    Verb,
+    authorize,
+    held,
+)
+from katra.log_lines import REQUEST_ID
+from katra.rate_limit import RateLimiter, client_address
+from webapp.page import Grants, is_same_origin, json_body, render, response
+
+logger = logging.getLogger(__name__)
+
+# pyasn1, which webauthn imports, gives its logger a plain-text handler. Its
+# lines go up to the root handler instead, which writes JSON (ADR 0145).
+logging.getLogger("pyasn1").handlers.clear()
+
+#: The two cookies of a login (ADR 0139).
+LOGIN_COOKIE = "__Host-katra-login"
+SESSION_COOKIE = "__Host-katra-session"
+
+#: The setting that holds an operator's own Setup Code, and its shortest length.
+SETUP_CODE_VAR = "KATRA_SETUP_CODE"
+MIN_SETUP_CODE_CHARS = 32
+#: The setting whose larger number opens a recovery (ADR 0138).
+RECOVERY_VAR = "KATRA_RECOVERY"
+
+#: The name of the relying party that a passkey dialog shows.
+RP_NAME = "Katra"
+#: The algorithms a passkey may use (ADR 0151): ES256, EdDSA and RS256.
+PASSKEY_ALGORITHMS = [
+    COSEAlgorithmIdentifier.ECDSA_SHA_256,
+    COSEAlgorithmIdentifier.EDDSA,
+    COSEAlgorithmIdentifier.RSASSA_PKCS1_v1_5_SHA_256,
+]
+
+#: The frame that closes an event stream whose Session ended (ADR 0139).
+SESSION_ENDED_FRAME = 'event: session-ended\ndata: {"reason": "session-ended"}\n\n'
+
+#: Why a request is refused, as the page reads it.
+Reason = Literal["setup-required", "login-required", "session-ended", "reauth-required"]
+
+_ID = "{run_id}"
+
+
+def _work(method: str, path: str, verb: Any, kind: Any = "job") -> tuple:
+    return (method, path), RouteRow(
+        credential="session", family="work", verb=verb, target="run_id", kind=kind
+    )
+
+
+#: The method, the path tail and the verb of each route of one target.
+_CONTROL_ROUTES: tuple[tuple[str, str, Verb], ...] = (
+    ("PUT", "", "change"),
+    ("DELETE", "", "delete"),
+    ("GET", "/evidence/{evidence_id}", "read"),
+    ("POST", "/aliases", "change"),
+)
+
+
+#: The route table of the web app (ADR 0149). The table answers for each
+#: route of the app, which ``tests/test_route_tables.py`` holds.
+ROUTES: dict[tuple[str, str], RouteRow] = {
+    ("GET", "/setup"): RouteRow(credential="setup"),
+    ("POST", "/setup/options"): RouteRow(credential="setup"),
+    ("POST", "/setup/passkey"): RouteRow(credential="setup"),
+    ("GET", "/login"): RouteRow(credential="none"),
+    ("POST", "/login/options"): RouteRow(credential="none"),
+    ("POST", "/login"): RouteRow(credential="login"),
+    ("POST", "/logout"): RouteRow(credential="session"),
+    ("POST", "/account/passkeys/options"): RouteRow(
+        credential="session", family="principals", verb="change", kind="account"
+    ),
+    ("POST", "/account/passkeys"): RouteRow(
+        credential="session", family="principals", verb="change", kind="account"
+    ),
+    ("GET", "/"): RouteRow(credential="session", family="work", verb="create"),
+    ("GET", "/example"): RouteRow(credential="session", family="work", verb="create"),
+    ("POST", "/analyze"): RouteRow(credential="session", family="work", verb="create"),
+    ("GET", "/settings"): RouteRow(
+        credential="session", family="settings", verb="read"
+    ),
+    ("POST", "/settings"): RouteRow(
+        credential="session", family="settings", verb="change"
+    ),
+    ("POST", "/settings/rows"): RouteRow(
+        credential="session", family="settings", verb="read"
+    ),
+    ("GET", "/files"): RouteRow(credential="session", family="files", verb="create"),
+    ("GET", "/workspace/files"): RouteRow(
+        credential="session", family="files", verb="read", kind="account"
+    ),
+    ("POST", "/workspace/files"): RouteRow(
+        credential="session", family="files", verb="create"
+    ),
+    ("DELETE", "/workspace/files/{file_id}"): RouteRow(
+        credential="session",
+        family="files",
+        verb="delete",
+        target="file_id",
+        kind="file",
+    ),
+    ("GET", "/controls"): RouteRow(
+        credential="session", family="controls", verb="create"
+    ),
+    ("GET", "/workspace/controls"): RouteRow(
+        credential="session", family="controls", verb="read", kind="account"
+    ),
+    ("POST", "/workspace/controls"): RouteRow(
+        credential="session", family="controls", verb="create"
+    ),
+    **{
+        (method, f"/workspace/controls/{{control_id}}{tail}"): RouteRow(
+            credential="session",
+            family="controls",
+            verb=verb,
+            target="control_id",
+            kind="control",
+        )
+        for method, tail, verb in _CONTROL_ROUTES
+    },
+    ("GET", "/workspace/runs"): RouteRow(
+        credential="session", family="work", verb="read", kind="account"
+    ),
+    **dict(
+        (
+            _work("GET", f"/workspace/runs/{_ID}", "read"),
+            _work("DELETE", f"/workspace/runs/{_ID}", "delete"),
+            _work("POST", f"/workspace/runs/{_ID}/stop", "change"),
+            _work("PUT", f"/workspace/runs/{_ID}/title", "change"),
+            _work("POST", f"/answer/{_ID}", "change"),
+            _work("POST", f"/amend/{_ID}", "change"),
+            _work("GET", f"/events/{_ID}", "read"),
+            _work("GET", f"/report/{_ID}", "read"),
+            _work("GET", f"/report/{_ID}/export.md", "read"),
+            _work("GET", f"/report/{_ID}/export.json", "read"),
+            _work("GET", f"/report/{_ID}/export.csv", "read"),
+            _work("POST", f"/correct/{_ID}", "change"),
+        )
+    ),
+}
+
+#: The methods of a write, which each need ``Sec-Fetch-Site: same-origin``.
+WriteMethod = Literal["POST", "PUT", "PATCH", "DELETE"]
+_WRITES: tuple[WriteMethod, ...] = get_args(WriteMethod)
+
+_WORDS: dict[Reason, str] = {
+    "setup-required": "Finish the setup first.",
+    "login-required": "Log in to use Katra.",
+    "session-ended": "Your session ended. Log in again; your form is kept.",
+    "reauth-required": "This action needs a recent login. Log in again.",
+}
+
+
+class Answer(Exception):
+    """A response that the guard gives in place of the route's."""
+
+    def __init__(self, answer: Response) -> None:
+        self.answer = answer
+
+
+async def answered(request: Request, exc: Answer) -> Response:
+    return exc.answer
+
+
+def _refusal(status: int, reason: Reason) -> Answer:
+    return Answer(
+        JSONResponse({"message": _WORDS[reason], "reason": reason}, status_code=status)
+    )
+
+
+def _wants_page(request: Request) -> bool:
+    return request.method == "GET" and "text/html" in request.headers.get("accept", "")
+
+
+@dataclass
+class Access:
+    """What the guard reads, kept on ``app.state.access``."""
+
+    accounts: AccountStore
+    origin: str
+    rp_id: str
+    limiter: RateLimiter
+    #: Whether an administrator can log in. It stays True once set, because
+    #: no route of this build removes an administrator.
+    ready: bool = False
+
+    async def is_ready(self) -> bool:
+        if not self.ready:
+            self.ready = await self.accounts.has_administrator(self.rp_id)
+        return self.ready
+
+
+def access(request: Request) -> Access:
+    return request.app.state.access
+
+
+def _actor(request: Request) -> Actor:
+    return Actor(client_address=client_address(request), request_id=REQUEST_ID.get())
+
+
+async def _session_caller(request: Request, row: RouteRow) -> Caller:
+    """The Caller of the request's Session, or the refusal of a request with none."""
+    token = request.cookies.get(SESSION_COOKIE)
+    session = None
+    if token:
+        session = await access(request).accounts.session(digest(token))
+    if session is None:
+        if _wants_page(request):
+            raise Answer(RedirectResponse("/login", status_code=303))
+        raise _refusal(401, "session-ended" if token else "login-required")
+    request.state.session = session
+    return Caller(
+        account=session.account,
+        login_at=session.login_at,
+        client_address=client_address(request),
+        request_id=REQUEST_ID.get(),
+    )
+
+
+#: The refusal of a missing target, by its kind. The table answers for every
+#: name of :data:`~katra.accounts.TargetKind`.
+_NOT_FOUND: dict[TargetKind, str] = {
+    "job": "This analysis is no longer available.",
+    "control": "This Control is no longer in Controls.",
+    "file": "This file is no longer in Files.",
+    "account": "Not found.",
+}
+
+
+async def guard(request: Request) -> None:
+    """**The one dependency of the whole app** (ADR 0149)."""
+    route = request.scope.get("route")
+    row = ROUTES.get((request.method, getattr(route, "path", "")))
+    if row is None:
+        logger.error(
+            "refused a route with no row: %s %r", request.method, request.url.path
+        )
+        raise Answer(JSONResponse({"message": "Not found."}, status_code=404))
+    if request.method in _WRITES and not is_same_origin(request):
+        # repr of the path, never the path: another site can send it.
+        logger.warning(
+            "refused a %s %r that was not same-origin",
+            request.method,
+            request.url.path,
+        )
+        raise Answer(
+            JSONResponse(
+                {"message": "This request did not come from the app's own page."},
+                status_code=403,
+            )
+        )
+    if row.credential == "setup":
+        return
+    if not await access(request).is_ready():
+        if _wants_page(request):
+            raise Answer(RedirectResponse("/setup", status_code=303))
+        raise _refusal(503, "setup-required")
+    if row.credential != "session":
+        return
+    caller = await _session_caller(request, row)
+    request.state.caller = caller
+    if row.family is None or row.verb is None:
+        return
+    target = None
+    if row.target is not None and row.kind is not None:
+        target = Target(kind=row.kind, id=request.path_params.get(row.target, ""))
+    elif row.kind == "account":
+        target = Target(kind="account", id=caller.account.owner_id)
+    try:
+        grant = await authorize(
+            access(request).accounts, caller, row.family, row.verb, target
+        )
+    except NotFound:
+        kind: TargetKind = "account" if target is None else target.kind
+        raise Answer(
+            JSONResponse({"message": _NOT_FOUND[kind]}, status_code=404)
+        ) from None
+    except Forbidden:
+        raise Answer(
+            JSONResponse({"message": "Your role does not allow this."}, status_code=403)
+        ) from None
+    except ReauthRequired:
+        raise _refusal(401, "reauth-required") from None
+    emit(list(grant.audit))
+    request.state.grant = grant
+
+
+def granted_owner(request: Request) -> str:
+    """The owner ID of the request's grant: the one source of a route's owner."""
+    grant: Grant = request.state.grant
+    return grant.owner_id
+
+
+def permissions(request: Request) -> frozenset[str]:
+    """The permissions of the caller, for a page that shows a link or a
+    button only where the set holds its route's permission."""
+    caller: Caller = request.state.caller
+    return frozenset(held(caller.account.role))
+
+
+async def stream_check(request: Request, job_id: str) -> str | None:
+    """The check before each batch of an event stream (ADRs 0139, 0149).
+
+    A Session that ended closes the stream with ``session-ended``; a refusal
+    of :func:`~katra.authorization.authorize` closes it with no frame.
+    """
+    session = request.state.session
+    accounts = access(request).accounts
+    if not await accounts.live_session(session.id_sha256):
+        return SESSION_ENDED_FRAME
+    try:
+        grant = await authorize(
+            accounts, request.state.caller, "work", "read", Target("job", job_id)
+        )
+    # Any failure of the check closes the stream: it fails closed.
+    except Exception:  # noqa: BLE001 -- the comment states why
+        return ""
+    emit(list(grant.audit))
+    return None
+
+
+def browser_label(user_agent: str) -> str:
+    """A short label such as "Firefox on Windows" for the Sessions page."""
+    browsers = (("Edg/", "Edge"), ("Firefox/", "Firefox"), ("Chrome/", "Chrome"))
+    systems = (
+        ("Windows", "Windows"),
+        ("Android", "Android"),
+        ("iPhone", "iOS"),
+        ("Mac OS", "macOS"),
+        ("Linux", "Linux"),
+    )
+    browser = next((name for mark, name in browsers if mark in user_agent), None)
+    if browser is None and "Safari/" in user_agent:
+        browser = "Safari"
+    system = next((name for mark, name in systems if mark in user_agent), None)
+    return f"{browser or 'A browser'} on {system or 'an unknown system'}"
+
+
+def _set_cookie(answer: Response, name: str, value: str, max_age: int | None) -> None:
+    answer.set_cookie(
+        name,
+        value,
+        max_age=max_age,
+        path="/",
+        secure=True,
+        httponly=True,
+        samesite="lax",
+    )
+
+
+def _session_answer(token: str, rows: list[AuditRow], target: str) -> Response:
+    emit(rows)
+    answer = JSONResponse({"next": target})
+    _set_cookie(answer, SESSION_COOKIE, token, None)
+    answer.delete_cookie(LOGIN_COOKIE, path="/", secure=True, httponly=True)
+    return answer
+
+
+def setup_code(env: Mapping[str, str]) -> str | None:
+    """``KATRA_SETUP_CODE``, or ``None`` where it is unset. A code under
+    :data:`MIN_SETUP_CODE_CHARS` characters stops the start."""
+    code = env.get(SETUP_CODE_VAR, "")
+    if not code:
+        return None
+    if len(code) < MIN_SETUP_CODE_CHARS:
+        raise ValueError(
+            f"{SETUP_CODE_VAR} must hold at least {MIN_SETUP_CODE_CHARS} characters"
+        )
+    return code
+
+
+def recovery_number(env: Mapping[str, str]) -> int | None:
+    """``KATRA_RECOVERY`` as a whole number, or ``None`` where it is unset. A
+    value that is not a whole number stops the start."""
+    value = env.get(RECOVERY_VAR, "").strip()
+    if not value:
+        return None
+    if not value.isascii() or not value.isdigit() or len(value) > 18:
+        raise ValueError(f"{RECOVERY_VAR} must be a whole number")
+    return int(value)
+
+
+async def open_setup_at_start(
+    accounts: AccountStore, rp_id: str, origin: str, env: Mapping[str, str]
+) -> None:
+    """Open the setup where the start needs one (ADRs 0138, 0154).
+
+    A start with no administrator makes a new code and replaces the digest.
+    A start with a ``KATRA_RECOVERY`` number larger than the stored one opens
+    a recovery and stores the number in the same transaction. A start with a
+    number that is not larger logs ``recovery_ignored``.
+    """
+    own_code = setup_code(env)
+    number = recovery_number(env)
+    state = await accounts.install()
+    recovery = number is not None and number > state.recovery_number
+    if number is not None and not recovery:
+        logger.warning(
+            "recovery_ignored: %s=%d is not larger than the last recovery %d",
+            RECOVERY_VAR,
+            number,
+            state.recovery_number,
+        )
+    if not recovery and await accounts.has_administrator(rp_id):
+        return
+    code = own_code if own_code is not None else secrets.token_urlsafe(32)
+    emit(await accounts.open_setup(digest(code), number if recovery else None))
+    if own_code is None:
+        logger.warning("open %s/setup#code=%s to finish the setup", origin, code)
+    else:
+        logger.warning(
+            "open %s/setup and give the code that %s holds", origin, SETUP_CODE_VAR
+        )
+
+
+class _SetupStart(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    code: str = Field(min_length=1, max_length=256)
+    name: str = Field(min_length=1, max_length=200)
+
+
+class _Credential(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    credential: dict[str, Any]
+    name: str = Field(default="Passkey", min_length=1, max_length=100)
+
+
+def _registration_options(
+    rp_id: str, user_handle: bytes, name: str, challenge: bytes
+) -> str:
+    return webauthn.options_to_json(
+        webauthn.generate_registration_options(
+            rp_id=rp_id,
+            rp_name=RP_NAME,
+            user_id=user_handle,
+            user_name=name,
+            user_display_name=name,
+            challenge=challenge,
+            attestation=AttestationConveyancePreference.NONE,
+            authenticator_selection=AuthenticatorSelectionCriteria(
+                resident_key=ResidentKeyRequirement.REQUIRED,
+                user_verification=UserVerificationRequirement.REQUIRED,
+            ),
+            supported_pub_key_algs=PASSKEY_ALGORITHMS,
+        )
+    )
+
+
+def _registered(
+    credential: dict[str, Any], challenge: bytes, gate: Access, name: str
+) -> NewPasskey | None:
+    """The passkey of a registration response, or ``None`` where the library
+    refuses it."""
+    try:
+        verified = webauthn.verify_registration_response(
+            credential=credential,
+            expected_challenge=challenge,
+            expected_rp_id=gate.rp_id,
+            expected_origin=gate.origin,
+            require_user_verification=True,
+            supported_pub_key_algs=PASSKEY_ALGORITHMS,
+        )
+    except (InvalidRegistrationResponse, InvalidJSONStructure, ValueError, KeyError):
+        logger.info("refused a passkey registration")
+        return None
+    transports = credential.get("response", {}).get("transports", [])
+    return NewPasskey(
+        credential_id=verified.credential_id,
+        public_key=verified.credential_public_key,
+        sign_count=verified.sign_count,
+        transports=[item for item in transports if isinstance(item, str)][:8],
+        name=name,
+        rp_id=gate.rp_id,
+    )
+
+
+async def _limited(request: Request) -> None:
+    wait = access(request).limiter.retry_after("login", client_address(request))
+    if wait is not None:
+        raise Answer(
+            JSONResponse(
+                {"message": "Too many refused attempts. Try again later."},
+                status_code=429,
+                headers={"Retry-After": str(wait)},
+            )
+        )
+
+
+async def _refused_attempt(request: Request, message: str) -> Response:
+    """Count one refused attempt of the login row, and answer it. The refusal
+    that fills a window writes the summary Audit Record (ADR 0145)."""
+    gate = access(request)
+    address = client_address(request)
+    if gate.limiter.refused("login", address):
+        emit(
+            await gate.accounts.audit(
+                AuditEntry(
+                    event="rate_limited",
+                    outcome="refused",
+                    actor=_actor(request),
+                    detail={"route": "login"},
+                )
+            )
+        )
+    return JSONResponse({"message": message}, status_code=400)
+
+
+#: The most bytes that a body of a login route holds. A passkey response is
+#: a few kilobytes.
+MAX_LOGIN_BODY_BYTES = 64 * 1024
+
+
+async def _body(request: Request, model: type[BaseModel]) -> Any:
+    """The body of a login route, by the app's one body reader."""
+    try:
+        return model.model_validate(await json_body(request, MAX_LOGIN_BODY_BYTES))
+    except ValidationError:
+        raise Answer(
+            JSONResponse({"message": "The request is not valid."}, status_code=400)
+        ) from None
+
+
+def add_login_routes(app: FastAPI) -> None:
+    """Add the setup, login, logout and passkey routes to ``app``."""
+
+    @app.get("/setup", response_class=HTMLResponse)
+    async def setup_page(request: Request) -> Response:
+        state = await access(request).accounts.install()
+        if state.setup_code_sha256 is None:
+            return RedirectResponse("/login", status_code=303)
+        return response(render(_SETUP_PAGE, _GRANTS, script=_PASSKEY_SCRIPT))
+
+    @app.post("/setup/options")
+    async def setup_options(request: Request) -> Response:
+        await _limited(request)
+        start = await _body(request, _SetupStart)
+        gate = access(request)
+        state = await gate.accounts.install()
+        held_digest = state.setup_code_sha256
+        if held_digest is None or not secrets.compare_digest(
+            held_digest, digest(start.code)
+        ):
+            return await _refused_attempt(request, "The setup code is not valid.")
+        challenge = os.urandom(32)
+        user_handle = os.urandom(32)
+        token = await gate.accounts.add_login_record(
+            "setup", challenge=challenge, name=start.name, user_handle=user_handle
+        )
+        answer = Response(
+            _registration_options(gate.rp_id, user_handle, start.name, challenge),
+            media_type="application/json",
+        )
+        _set_cookie(answer, LOGIN_COOKIE, token, int(LOGIN_RECORD_LIFE.total_seconds()))
+        return answer
+
+    @app.post("/setup/passkey")
+    async def setup_passkey(request: Request) -> Response:
+        await _limited(request)
+        body = await _body(request, _SetupFinish)
+        gate = access(request)
+        token = request.cookies.get(LOGIN_COOKIE, "")
+        record = await gate.accounts.take_login_record(token, "setup")
+        if record is None or record.challenge is None or record.user_handle is None:
+            return await _refused_attempt(
+                request, "The setup step expired. Start again."
+            )
+        passkey = _registered(body.credential, record.challenge, gate, "First passkey")
+        if passkey is None:
+            return await _refused_attempt(request, "The passkey was not accepted.")
+        made = await gate.accounts.finish_setup(
+            digest(body.code),
+            name=record.name or "Administrator",
+            user_handle=record.user_handle,
+            passkey=passkey,
+            actor=_actor(request),
+            label=browser_label(request.headers.get("user-agent", "")),
+        )
+        if made is None:
+            return await _refused_attempt(request, "The setup code is not valid.")
+        gate.ready = True
+        session, rows = made
+        return _session_answer(session, rows, "/")
+
+    @app.get("/login", response_class=HTMLResponse)
+    async def login_page(request: Request) -> Response:
+        return response(render(_LOGIN_PAGE, _GRANTS, script=_PASSKEY_SCRIPT))
+
+    @app.post("/login/options")
+    async def login_options(request: Request) -> Response:
+        await _limited(request)
+        gate = access(request)
+        challenge = os.urandom(32)
+        token = await gate.accounts.add_login_record("login", challenge=challenge)
+        options = webauthn.generate_authentication_options(
+            rp_id=gate.rp_id,
+            challenge=challenge,
+            user_verification=UserVerificationRequirement.REQUIRED,
+        )
+        answer = Response(
+            webauthn.options_to_json(options), media_type="application/json"
+        )
+        _set_cookie(answer, LOGIN_COOKIE, token, int(LOGIN_RECORD_LIFE.total_seconds()))
+        return answer
+
+    @app.post("/login")
+    async def login(request: Request) -> Response:
+        await _limited(request)
+        body = await _body(request, _Credential)
+        gate = access(request)
+        record = await gate.accounts.take_login_record(
+            request.cookies.get(LOGIN_COOKIE, ""), "login"
+        )
+        if record is None or record.challenge is None:
+            return await _refused_attempt(request, "The login expired. Try again.")
+        try:
+            parsed = parse_authentication_credential_json(json.dumps(body.credential))
+        except (InvalidJSONStructure, ValueError):
+            return await _refused_attempt(request, "The passkey was not accepted.")
+        holder = await gate.accounts.passkey_holder(parsed.raw_id, gate.rp_id)
+        if holder is None:
+            # Nothing names the caller yet, so only the log records it.
+            logger.info("refused a passkey that no account holds")
+            return await _refused_attempt(request, "The passkey was not accepted.")
+        return await _log_in(request, holder, body.credential, record.challenge)
+
+    @app.post("/logout")
+    async def logout(request: Request) -> Response:
+        session = request.state.session
+        caller: Caller = request.state.caller
+        emit(
+            await access(request).accounts.end_session(
+                session.id_sha256,
+                AuditEntry(event="logout", outcome="allowed", actor=caller.actor),
+            )
+        )
+        answer = JSONResponse({"next": "/login"})
+        answer.delete_cookie(SESSION_COOKIE, path="/", secure=True, httponly=True)
+        return answer
+
+    @app.post("/account/passkeys/options")
+    async def passkey_options(request: Request) -> Response:
+        gate = access(request)
+        caller: Caller = request.state.caller
+        challenge = os.urandom(32)
+        user_handle = os.urandom(32)
+        token = await gate.accounts.add_login_record(
+            "reauth", challenge=challenge, user_handle=user_handle
+        )
+        answer = Response(
+            _registration_options(
+                gate.rp_id, user_handle, caller.account.name, challenge
+            ),
+            media_type="application/json",
+        )
+        _set_cookie(answer, LOGIN_COOKIE, token, int(LOGIN_RECORD_LIFE.total_seconds()))
+        return answer
+
+    @app.post("/account/passkeys")
+    async def add_passkey(request: Request) -> Response:
+        body = await _body(request, _Credential)
+        gate = access(request)
+        record = await gate.accounts.take_login_record(
+            request.cookies.get(LOGIN_COOKIE, ""), "reauth"
+        )
+        if record is None or record.challenge is None:
+            return JSONResponse(
+                {"message": "The step expired. Try again."}, status_code=400
+            )
+        passkey = _registered(body.credential, record.challenge, gate, body.name)
+        if passkey is None:
+            return JSONResponse(
+                {"message": "The passkey was not accepted."}, status_code=400
+            )
+        await gate.accounts.add_passkey(request.state.session.principal_id, passkey)
+        return JSONResponse({"added": True}, status_code=201)
+
+
+class _SetupFinish(_Credential):
+    code: str = Field(min_length=1, max_length=256)
+
+
+async def _log_in(
+    request: Request,
+    holder: PasskeyHolder,
+    credential: dict[str, Any],
+    challenge: bytes,
+) -> Response:
+    """Check the assertion of ``holder``'s passkey, and make the Session.
+
+    The library gets a stored count of zero, so it never refuses a login for
+    its count, and this function applies the rule of ADR 0151: when the
+    stored or the new count is above zero and the new count is not larger,
+    the login is refused and an Audit Record is written. A passkey that
+    always sends zero logs in.
+    """
+    gate = access(request)
+    actor = holder.account.actor(client_address(request), REQUEST_ID.get())
+    try:
+        verified = webauthn.verify_authentication_response(
+            credential=credential,
+            expected_challenge=challenge,
+            expected_rp_id=gate.rp_id,
+            expected_origin=gate.origin,
+            credential_public_key=holder.public_key,
+            credential_current_sign_count=0,
+            require_user_verification=True,
+        )
+    except (InvalidAuthenticationResponse, InvalidJSONStructure, ValueError):
+        logger.info(
+            "refused a passkey assertion of account %s", holder.account.owner_id
+        )
+        return await _refused_attempt(request, "The passkey was not accepted.")
+    new_count = verified.new_sign_count
+    reason = None
+    if (holder.sign_count > 0 or new_count > 0) and new_count <= holder.sign_count:
+        reason = "sign-count"
+    elif holder.account.disabled_at is not None:
+        reason = "disabled"
+    if reason is not None:
+        emit(
+            await gate.accounts.audit(
+                AuditEntry(
+                    event="login_refused",
+                    outcome="refused",
+                    actor=actor,
+                    detail={"reason": reason, "passkey_id": holder.passkey_id},
+                )
+            )
+        )
+        return await _refused_attempt(request, "The passkey was not accepted.")
+    earlier = request.cookies.get(SESSION_COOKIE)
+    token, rows = await gate.accounts.log_in(
+        holder,
+        new_count,
+        actor=actor,
+        label=browser_label(request.headers.get("user-agent", "")),
+        ends=digest(earlier) if earlier else None,
+    )
+    return _session_answer(token, rows, "/")
+
+
+_GRANTS = Grants(script=True, style=True, connect=True)
+
+_PAGE_HEAD = """<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title><!--title--></title>
+<style nonce="__CSP_NONCE__">
+body{font:16px/1.5 system-ui,sans-serif;max-width:32rem;margin:4rem auto;padding:0 1rem}
+label{display:block;margin:1rem 0 .25rem}input{width:100%;padding:.5rem;font:inherit}
+button{margin-top:1rem;padding:.5rem 1rem;font:inherit}[hidden]{display:none}
+.error{color:#b00020}
+</style></head><body>
+"""
+
+_SETUP_PAGE = (
+    _PAGE_HEAD.replace("<!--title-->", "Set up Katra")
+    + """<main>
+<h1>Set up Katra</h1>
+<form id="setup">
+<label for="code">Setup code</label><input id="code" name="code" autocomplete="off" required>
+<label for="name">Your name</label><input id="name" name="name" maxlength="200" required>
+<button type="submit">Make a passkey</button>
+</form>
+<section id="second" hidden>
+<p>Your account is ready. Add a second passkey on another device, so that a lost device does not lock you out.</p>
+<button id="add-second" type="button">Add a second passkey</button>
+<button id="skip" type="button">Skip</button>
+</section>
+<p id="error" class="error" role="alert"></p>
+</main>
+<script nonce="__CSP_NONCE__"><!--script--></script>
+</body></html>
+"""
+)
+
+_LOGIN_PAGE = (
+    _PAGE_HEAD.replace("<!--title-->", "Log in to Katra")
+    + """<main>
+<h1>Log in to Katra</h1>
+<button id="login" type="button">Log in with a passkey</button>
+<p id="error" class="error" role="alert"></p>
+</main>
+<script nonce="__CSP_NONCE__"><!--script--></script>
+</body></html>
+"""
+)
+
+_PASSKEY_SCRIPT = r"""
+"use strict";
+const bytes = (text) => Uint8Array.from(
+  atob(text.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((text.length + 3) % 4)),
+  (c) => c.charCodeAt(0));
+const text64 = (buffer) => btoa(String.fromCharCode(...new Uint8Array(buffer)))
+  .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const shown = (message) => { document.getElementById("error").textContent = message || ""; };
+async function post(path, body) {
+  const reply = await fetch(path, {method: "POST", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify(body || {})});
+  const data = await reply.json().catch(() => ({}));
+  if (!reply.ok) throw new Error(data.message || "The request failed.");
+  return data;
+}
+async function created(options) {
+  options.challenge = bytes(options.challenge);
+  options.user.id = bytes(options.user.id);
+  options.excludeCredentials = (options.excludeCredentials || []).map((c) => ({...c, id: bytes(c.id)}));
+  const made = await navigator.credentials.create({publicKey: options});
+  return {id: made.id, rawId: text64(made.rawId), type: made.type,
+    response: {clientDataJSON: text64(made.response.clientDataJSON),
+      attestationObject: text64(made.response.attestationObject),
+      transports: made.response.getTransports ? made.response.getTransports() : []},
+    clientExtensionResults: {}};
+}
+async function asserted(options) {
+  options.challenge = bytes(options.challenge);
+  options.allowCredentials = (options.allowCredentials || []).map((c) => ({...c, id: bytes(c.id)}));
+  const got = await navigator.credentials.get({publicKey: options});
+  return {id: got.id, rawId: text64(got.rawId), type: got.type,
+    response: {clientDataJSON: text64(got.response.clientDataJSON),
+      authenticatorData: text64(got.response.authenticatorData),
+      signature: text64(got.response.signature),
+      userHandle: got.response.userHandle ? text64(got.response.userHandle) : null},
+    clientExtensionResults: {}};
+}
+async function addPasskey(name) {
+  const options = await post("/account/passkeys/options");
+  await post("/account/passkeys", {credential: await created(options), name});
+}
+const setup = document.getElementById("setup");
+if (setup) {
+  const fragment = new URLSearchParams(location.hash.slice(1));
+  if (fragment.get("code")) {
+    document.getElementById("code").value = fragment.get("code");
+    history.replaceState(null, "", location.pathname);
+  }
+  setup.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    shown("");
+    const code = document.getElementById("code").value;
+    try {
+      const options = await post("/setup/options",
+        {code, name: document.getElementById("name").value});
+      await post("/setup/passkey", {code, credential: await created(options)});
+      setup.hidden = true;
+      document.getElementById("second").hidden = false;
+    } catch (error) { shown(error.message); }
+  });
+  document.getElementById("add-second").addEventListener("click", async () => {
+    try { await addPasskey("Second passkey"); location.assign("/"); }
+    catch (error) { shown(error.message); }
+  });
+  document.getElementById("skip").addEventListener("click", () => location.assign("/"));
+}
+const login = document.getElementById("login");
+if (login) {
+  login.addEventListener("click", async () => {
+    shown("");
+    try {
+      const options = await post("/login/options");
+      const reply = await post("/login", {credential: await asserted(options)});
+      location.assign(reply.next);
+    } catch (error) { shown(error.message); }
+  });
+}
+"""

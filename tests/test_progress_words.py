@@ -46,6 +46,7 @@ from tests import test_webapp
 from tests.factories import (
     DESCRIPTION_TEXT,
     admit,
+    memory_store,
     sample_report,
     sample_selection,
     scripted_pipeline,
@@ -611,7 +612,7 @@ def test_a_parent_with_a_node_of_no_graph_of_this_build_gives_a_bar_at_0(tiers):
     """A parent of an earlier build can hold a node name that no graph of
     this build holds. The bar of its Resumed Job then starts at 0, and the
     status answer and the stream both answer."""
-    store = InMemoryJobStore()
+    store = memory_store()
     runner = HeldBeforeExtract()
     app = app_for(tiers, runner, workspace=Workspace(store=store))
     with TestClient(app, base_url=LOOPBACK) as client:
@@ -620,7 +621,9 @@ def test_a_parent_with_a_node_of_no_graph_of_this_build_gives_a_bar_at_0(tiers):
         )
         parent = started.json()["run"]
         lines_of(client, runner, parent)
-        store._records[parent].record_node("a_retired_node")
+        record = client.portal.call(store.get, parent)
+        record.record_node("a_retired_node")
+        client.portal.call(store.save, record)
         child, read = resume(client, runner, parent, lambda read: "progress" in read)
         _, frames = lines_of(client, runner, child)
 
@@ -680,7 +683,7 @@ def resumed_job(
     """A Resumed Job in flight, with its parent in the store. A parent in the
     ``to-report`` mode that asked for answers is a finished report, and its
     Resumed Job is the follow-up."""
-    store = InMemoryJobStore()
+    store = memory_store()
     parent = JobRecord.create(
         assertion_pass=assertion_pass,
         owner_id="alice",
@@ -792,7 +795,7 @@ def paused_job(store: InMemoryJobStore, *, asks: bool) -> JobRecord:
 def test_a_paused_job_this_process_continues_shows_the_line_of_its_continue():
     """The line of a job that this process continues at its pause says what
     the run that continues it does first, at the stage where the job is."""
-    store = InMemoryJobStore()
+    store = memory_store()
     paused = paused_job(store, asks=False)
 
     async def read():
@@ -813,7 +816,7 @@ def test_a_paused_job_this_process_continues_shows_the_line_of_its_continue():
 
 
 def test_a_job_that_is_not_running_has_no_progress_line():
-    store = InMemoryJobStore()
+    store = memory_store()
     paused = paused_job(store, asks=True)
 
     async def read():

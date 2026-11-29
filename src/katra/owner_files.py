@@ -37,9 +37,8 @@ from katra.sources import (
 OWNER_FILE_ID_PATTERN = re.compile(OWNER_FILE_ID)
 
 #: What one :meth:`~katra.jobs.JobStore.add_file` call did.
-#: ``name_in_use`` and ``over_limit`` refuse the upload, and
-#: ``principal_exists`` refuses a new principal for an identity that holds one.
-FileAdmission = Literal["added", "name_in_use", "over_limit", "principal_exists"]
+#: ``name_in_use`` and ``over_limit`` refuse the upload.
+FileAdmission = Literal["added", "name_in_use", "over_limit"]
 
 
 class OwnerFile(BaseModel):

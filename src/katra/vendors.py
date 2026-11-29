@@ -142,10 +142,8 @@ MODEL_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/@-]{0,127}")
 class ProviderAuthError(ConfigError):
     """Outbound provider credentials are missing or unusable.
 
-    Distinct from :class:`katra.auth.AuthConfigError`, which is about
-    *inbound* bearer auth on the HTTP surface. Both fail closed at build time;
-    conflating them would let one subsystem's misconfiguration read as the
-    other's.
+    It is about outbound credentials only. The inbound bearer auth of the
+    HTTP surface reads its OIDC sources from the job store (ADR 0146).
 
     Messages name the environment variable, never its value (OWASP A09): a key
     echoed into a log or a problem+json body has leaked.

@@ -67,10 +67,12 @@ from katra.validation import ValidationIssue
 from tests.factories import (
     DEFAULT_FRAMEWORKS,
     SEEDING_BUDGET,
+    TOKENS,
     admit,
     sample_report,
     sample_selection,
     valid_model,
+    with_machines,
 )
 from tests.sql_stores import database_of, migrate, sql_env, sqlite_file, sqlite_url
 from tests.test_api import (
@@ -93,7 +95,10 @@ KEY = ("df-1", "encryption_in_transit", "", "", "", "")
 
 @pytest.fixture
 def env(tmp_path: Path) -> dict[str, str]:
-    return sql_env(tmp_path)
+    """A fresh store's settings, with a Machine Account for each test token."""
+    settings = sql_env(tmp_path)
+    with_machines(build_store(settings), *TOKENS.values())
+    return settings
 
 
 def app_over(store: JobStore, runner=None):
@@ -883,9 +888,7 @@ class TestAStoredValueThisServiceDoesNotList:
             sources=[Source.description("a web app storing orders")],
             frameworks=sample_selection(),
         )
-        admission = asyncio.run(
-            store.reserve(record, ceiling=1, budget=SEEDING_BUDGET, principal=None)
-        )
+        admission = asyncio.run(store.reserve(record, ceiling=1, budget=SEEDING_BUDGET))
         assert admission.outcome == "admitted"
 
     @pytest.mark.parametrize(("case", "status"), UNREADABLE_IN_FLIGHT)
@@ -1121,7 +1124,10 @@ class TestAStoreFailureAsARunStartsOrEnds:
 
     def test_a_report_put_that_fails(self, env):
         store = SqlJobStore(
-            engine_for(env), ReportPutFails(env), migrator="the migration step"
+            engine_for(env),
+            ReportPutFails(env),
+            migrator="the migration step",
+            durable=True,
         )
         runner = CountingRunner()
         stored = executed(store, runner)
@@ -1159,6 +1165,7 @@ class TestAStoreFailureAsARunStartsOrEnds:
             engine_for(env),
             ReportPutFails(env, hang=True),
             migrator="the migration step",
+            durable=True,
         )
         stored = executed(store, CountingRunner())
         assert stored.status == "failed"

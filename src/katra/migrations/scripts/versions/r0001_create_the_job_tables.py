@@ -1,9 +1,12 @@
-"""Create the tables of the sql job store: principals, jobs, job_events,
-usage_rows, owner_files and controls.
+"""Create the tables of the sql job store: the accounts and their ways in, the
+audit records, the install row, the Deployment Settings, the jobs, their
+events and usage rows, the Owner Files and the Controls.
 
 Revision ID: 0001
 Revises:
 """
+
+from typing import Literal, cast
 
 import sqlalchemy as sa
 from alembic import op
@@ -31,31 +34,392 @@ _JSON_COLUMNS = (
     "unreported_nodes",
 )
 
+_ROLES = "('administrator', 'member')"
 
-def upgrade() -> None:
+#: The databases that the store runs on, by their SQLAlchemy dialect name.
+Dialect = Literal["sqlite", "postgresql"]
+
+#: The statements that make the trigger which refuses each ``UPDATE`` of
+#: ``audit_records`` (ADR 0145), by the dialect name.
+_NO_AUDIT_UPDATE: dict[Dialect, tuple[str, ...]] = {
+    "sqlite": (
+        (
+            "CREATE TRIGGER audit_records_no_update BEFORE UPDATE ON audit_records"
+            " BEGIN SELECT RAISE(ABORT, 'an audit record is never updated'); END"
+        ),
+    ),
+    "postgresql": (
+        (
+            "CREATE FUNCTION audit_records_no_update() RETURNS trigger"
+            " LANGUAGE plpgsql AS $$ BEGIN"
+            " RAISE EXCEPTION 'an audit record is never updated'; END $$"
+        ),
+        (
+            "CREATE TRIGGER audit_records_no_update BEFORE UPDATE ON audit_records"
+            " FOR EACH ROW EXECUTE FUNCTION audit_records_no_update()"
+        ),
+    ),
+}
+
+
+def _time(name: str, *, nullable: bool = True) -> sa.Column:
+    return sa.Column(name, sa.DateTime(timezone=True), nullable=nullable)
+
+
+def _account(name: str = "owner_id", *, ondelete: str = "CASCADE") -> sa.Column:
+    return sa.Column(
+        name,
+        sa.String(64),
+        sa.ForeignKey("accounts.owner_id", ondelete=ondelete),
+        nullable=ondelete == "SET NULL",
+        index=True,
+    )
+
+
+def _upgrade_accounts() -> None:
     op.create_table(
-        "principals",
-        sa.Column("owner_id", sa.String(64), primary_key=True),
-        sa.Column("issuer", sa.Text(), nullable=False),
-        sa.Column("sub", sa.Text(), nullable=False),
-        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
-        sa.UniqueConstraint("issuer", "sub"),
+        "identity_sources",
+        sa.Column("id", sa.String(64), primary_key=True),
+        sa.Column("kind", sa.String(16), nullable=False),
+        sa.Column("admits", sa.String(16), nullable=False),
+        sa.Column("enabled", sa.Boolean(), nullable=False),
+        sa.Column("name", sa.Text(), nullable=False),
+        sa.Column("issuer", sa.Text(), unique=True),
+        sa.Column("client_id", sa.Text()),
+        sa.Column("client_secret", sa.LargeBinary()),
+        sa.Column("api_audience", sa.Text()),
+        sa.Column("jwks_url", sa.Text()),
+        sa.Column("group_claim", sa.Text()),
+        sa.Column("mfa_rule", sa.Text()),
+        _time("confirmed_at"),
+        _time("created_at", nullable=False),
+        sa.CheckConstraint("kind IN ('passkey', 'oidc')", name="source_kind"),
+        sa.CheckConstraint("admits IN ('invitation', 'open')", name="source_admits"),
+        sa.CheckConstraint(
+            "kind <> 'passkey' OR (admits = 'invitation' AND issuer IS NULL"
+            " AND client_id IS NULL AND client_secret IS NULL"
+            " AND api_audience IS NULL AND jwks_url IS NULL"
+            " AND group_claim IS NULL AND mfa_rule IS NULL)",
+            name="passkey_source_columns",
+        ),
+        sa.CheckConstraint(
+            "kind <> 'oidc' OR (issuer IS NOT NULL AND jwks_url IS NOT NULL"
+            " AND (client_id IS NOT NULL OR api_audience IS NOT NULL))",
+            name="oidc_source_columns",
+        ),
+        sa.CheckConstraint(
+            "group_claim IS NULL OR admits = 'open'", name="mapped_source_is_open"
+        ),
+    )
+    op.create_index(
+        "one_passkey_source",
+        "identity_sources",
+        ["kind"],
+        unique=True,
+        sqlite_where=sa.text("kind = 'passkey'"),
+        postgresql_where=sa.text("kind = 'passkey'"),
     )
     op.create_table(
-        "jobs",
+        "accounts",
+        sa.Column("owner_id", sa.String(64), primary_key=True),
+        sa.Column("kind", sa.String(16), nullable=False),
+        sa.Column("role", sa.String(16), nullable=False),
+        sa.Column("name", sa.Text(), nullable=False),
+        sa.Column("email", sa.Text()),
+        sa.Column("email_verified", sa.Boolean()),
+        sa.Column(
+            "bound_source_id",
+            sa.String(64),
+            sa.ForeignKey("identity_sources.id", ondelete="SET NULL"),
+        ),
+        _time("disabled_at"),
+        sa.Column("made_by_recovery", sa.Boolean(), nullable=False),
+        sa.Column("max_jobs_per_window", sa.Integer()),
+        sa.Column("max_tokens_per_window", sa.BigInteger()),
+        sa.Column("max_running_jobs", sa.Integer()),
+        sa.Column("max_kept_jobs", sa.Integer()),
+        _time("created_at", nullable=False),
+        sa.CheckConstraint("kind IN ('person', 'machine')", name="account_kind"),
+        sa.CheckConstraint(f"role IN {_ROLES}", name="account_role"),
+        sa.CheckConstraint(
+            "kind <> 'machine' OR role = 'member'", name="machine_is_member"
+        ),
+    )
+    op.create_table(
+        "group_roles",
+        sa.Column(
+            "source_id",
+            sa.String(64),
+            sa.ForeignKey("identity_sources.id", ondelete="CASCADE"),
+            primary_key=True,
+        ),
+        sa.Column("group_value", sa.Text(), primary_key=True),
+        sa.Column("role", sa.String(16), nullable=False),
+        sa.CheckConstraint(f"role IN {_ROLES}", name="group_role"),
+    )
+    op.create_table(
+        "principals",
+        sa.Column("id", sa.String(64), primary_key=True),
+        _account(),
+        sa.Column(
+            "source_id",
+            sa.String(64),
+            sa.ForeignKey("identity_sources.id", ondelete="CASCADE"),
+            nullable=False,
+        ),
+        sa.Column("sub", sa.Text(), nullable=False),
+        sa.Column("last_email", sa.Text()),
+        sa.Column("last_name", sa.Text()),
+        _time("linked_at", nullable=False),
+        sa.Column("link_method", sa.String(16), nullable=False),
+        _time("last_login_at"),
+        sa.UniqueConstraint("source_id", "sub"),
+        sa.UniqueConstraint("owner_id", "source_id"),
+        sa.CheckConstraint(
+            "link_method IN ('setup', 'invitation', 'link_code', 'open_source')",
+            name="principal_link_method",
+        ),
+    )
+    op.create_table(
+        "passkeys",
         sa.Column("id", sa.String(64), primary_key=True),
         sa.Column(
-            "owner_id",
+            "principal_id",
             sa.String(64),
-            sa.ForeignKey("principals.owner_id"),
+            sa.ForeignKey("principals.id", ondelete="CASCADE"),
             nullable=False,
             index=True,
         ),
+        sa.Column("credential_id", sa.LargeBinary(), nullable=False, unique=True),
+        sa.Column("public_key", sa.LargeBinary(), nullable=False),
+        sa.Column("sign_count", sa.BigInteger(), nullable=False),
+        sa.Column("transports", sa.Text(), nullable=False),
+        sa.Column("name", sa.Text(), nullable=False),
+        sa.Column("rp_id", sa.Text(), nullable=False),
+        _time("created_at", nullable=False),
+        _time("last_used_at"),
+    )
+    op.create_table(
+        "sessions",
+        sa.Column("id_sha256", sa.String(64), primary_key=True),
+        _account(),
+        sa.Column(
+            "principal_id",
+            sa.String(64),
+            sa.ForeignKey("principals.id", ondelete="CASCADE"),
+            nullable=False,
+        ),
+        sa.Column(
+            "passkey_id",
+            sa.String(64),
+            sa.ForeignKey("passkeys.id", ondelete="CASCADE"),
+            index=True,
+        ),
+        sa.Column("amr", sa.Text()),
+        sa.Column("acr", sa.Text()),
+        _time("login_at", nullable=False),
+        _time("last_used_at", nullable=False),
+        sa.Column("provider_sid", sa.Text()),
+        sa.Column("provider_sub", sa.Text()),
+        sa.Column("browser_label", sa.Text(), nullable=False),
+        sa.Column("challenge", sa.LargeBinary()),
+        sa.Column("test_login_claims", sa.Text()),
+    )
+    op.create_table(
+        "invitations",
+        sa.Column("digest", sa.String(64), primary_key=True),
+        sa.Column("role", sa.String(16), nullable=False),
+        sa.Column("note", sa.Text()),
+        sa.Column(
+            "source_id",
+            sa.String(64),
+            sa.ForeignKey("identity_sources.id", ondelete="CASCADE"),
+            nullable=False,
+        ),
+        _time("expires_at", nullable=False),
+        _account("created_by", ondelete="SET NULL"),
+        _time("created_at", nullable=False),
+        sa.CheckConstraint(f"role IN {_ROLES}", name="invitation_role"),
+    )
+    op.create_table(
+        "link_codes",
+        sa.Column("digest", sa.String(64), primary_key=True),
+        _account(),
+        _time("expires_at", nullable=False),
+        _account("created_by", ondelete="SET NULL"),
+        _time("created_at", nullable=False),
+    )
+    op.create_table(
+        "login_records",
+        sa.Column("id_sha256", sa.String(64), primary_key=True),
+        sa.Column("purpose", sa.String(16), nullable=False),
+        sa.Column("state", sa.Text()),
+        sa.Column("nonce", sa.Text()),
+        sa.Column("pkce_verifier", sa.Text()),
+        sa.Column(
+            "source_id",
+            sa.String(64),
+            sa.ForeignKey("identity_sources.id", ondelete="CASCADE"),
+        ),
+        sa.Column("return_page", sa.Text()),
+        sa.Column(
+            "invitation_digest",
+            sa.String(64),
+            sa.ForeignKey("invitations.digest", ondelete="CASCADE"),
+        ),
+        sa.Column(
+            "link_session",
+            sa.String(64),
+            sa.ForeignKey("sessions.id_sha256", ondelete="CASCADE"),
+        ),
+        sa.Column("held_identity", sa.Text()),
+        sa.Column("challenge", sa.LargeBinary()),
+        sa.Column("name", sa.Text()),
+        sa.Column("user_handle", sa.LargeBinary()),
+        _time("expires_at", nullable=False),
+        sa.CheckConstraint(
+            "purpose IN ('setup', 'login', 'reauth')", name="login_purpose"
+        ),
+    )
+    op.create_table(
+        "api_keys",
+        sa.Column("id", sa.String(64), primary_key=True),
+        sa.Column("digest", sa.String(64), nullable=False, unique=True),
+        _account(),
+        sa.Column("hint", sa.String(4), nullable=False),
+        _time("expires_at", nullable=False),
+        _time("last_used_at"),
+        _time("created_at", nullable=False),
+    )
+    op.create_table(
+        "teams",
+        sa.Column("id", sa.String(64), primary_key=True),
+        sa.Column("name", sa.Text(), nullable=False, unique=True),
+        _time("created_at", nullable=False),
+    )
+    op.create_table(
+        "team_members",
+        sa.Column(
+            "team_id",
+            sa.String(64),
+            sa.ForeignKey("teams.id", ondelete="CASCADE"),
+            primary_key=True,
+        ),
+        sa.Column(
+            "owner_id",
+            sa.String(64),
+            sa.ForeignKey("accounts.owner_id", ondelete="CASCADE"),
+            primary_key=True,
+        ),
+    )
+    op.create_table(
+        "framework_restrictions",
+        sa.Column("framework", sa.Text(), primary_key=True),
+        _time("created_at", nullable=False),
+    )
+    op.create_table(
+        "restriction_teams",
+        sa.Column(
+            "framework",
+            sa.Text(),
+            sa.ForeignKey("framework_restrictions.framework", ondelete="CASCADE"),
+            primary_key=True,
+        ),
+        sa.Column(
+            "team_id",
+            sa.String(64),
+            sa.ForeignKey("teams.id", ondelete="CASCADE"),
+            primary_key=True,
+        ),
+    )
+    op.create_table(
+        "restriction_accounts",
+        sa.Column(
+            "framework",
+            sa.Text(),
+            sa.ForeignKey("framework_restrictions.framework", ondelete="CASCADE"),
+            primary_key=True,
+        ),
+        sa.Column(
+            "owner_id",
+            sa.String(64),
+            sa.ForeignKey("accounts.owner_id", ondelete="CASCADE"),
+            primary_key=True,
+        ),
+    )
+
+
+def _upgrade_install() -> None:
+    op.create_table(
+        "audit_records",
+        sa.Column("seq", sa.Integer(), primary_key=True, autoincrement=False),
+        _time("time", nullable=False),
+        sa.Column("event", sa.String(64), nullable=False),
+        sa.Column("outcome", sa.String(16), nullable=False),
+        sa.Column("owner_id", sa.String(64), index=True),
+        sa.Column("account_name", sa.Text()),
+        sa.Column("account_email", sa.Text()),
+        sa.Column("client_address", sa.Text()),
+        sa.Column("request_id", sa.Text()),
+        sa.Column("issuer", sa.Text()),
+        sa.Column("sub", sa.Text()),
+        sa.Column("target_kind", sa.String(16)),
+        sa.Column("target_id", sa.String(64)),
+        sa.Column("detail", sa.Text(), nullable=False),
+        sa.Column("prev_hash", sa.String(64), nullable=False),
+        sa.Column("hash", sa.String(64), nullable=False),
+        sa.CheckConstraint("outcome IN ('allowed', 'refused')", name="audit_outcome"),
+    )
+    for statement in _NO_AUDIT_UPDATE[cast(Dialect, op.get_bind().dialect.name)]:
+        op.execute(statement)
+    install = op.create_table(
+        "install",
+        sa.Column("id", sa.Integer(), primary_key=True, autoincrement=False),
+        sa.Column("recovery_number", sa.BigInteger(), nullable=False),
+        sa.Column("setup_code_sha256", sa.String(64)),
+        sa.Column("secret_key_id", sa.String(16)),
+        sa.Column("settings_revision", sa.BigInteger(), nullable=False),
+        sa.Column("audit_seq", sa.Integer(), nullable=False),
+        sa.Column("audit_hash", sa.String(64), nullable=False),
+        sa.CheckConstraint("id = 1", name="one_install_row"),
+    )
+    op.bulk_insert(
+        install,
+        [
+            {
+                "id": 1,
+                "recovery_number": 0,
+                "settings_revision": 0,
+                "audit_seq": 0,
+                "audit_hash": "0" * 64,
+            }
+        ],
+    )
+    op.create_table(
+        "deployment_settings",
+        sa.Column("key", sa.Text(), primary_key=True),
+        sa.Column("value", sa.Text()),
+        sa.Column("ciphertext", sa.LargeBinary()),
+        sa.CheckConstraint(
+            "(value IS NULL) <> (ciphertext IS NULL)", name="setting_value_or_secret"
+        ),
+    )
+
+
+def upgrade() -> None:
+    _upgrade_accounts()
+    _upgrade_install()
+    op.create_table(
+        "jobs",
+        sa.Column("id", sa.String(64), primary_key=True),
+        _account(),
         sa.Column("parent_id", sa.String(64), index=True),
         sa.Column("schema_version", sa.Text(), nullable=False),
         sa.Column("status", sa.String(32), nullable=False),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, index=True),
         sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
+        _time("started_at"),
+        sa.Column("surface", sa.String(8)),
         sa.Column("reserved_tokens", sa.BigInteger(), nullable=False),
         sa.Column("measured_tokens", sa.BigInteger()),
         sa.Column("revision", sa.Integer(), nullable=False),
@@ -72,23 +436,23 @@ def upgrade() -> None:
         sa.Column("sources_sha256", sa.String(64), nullable=False),
         sa.Column("report_sha256", sa.String(64)),
         sa.Column("controls_sha256", sa.String(64)),
+        sa.CheckConstraint("surface IN ('web', 'v1')", name="job_surface"),
     )
     op.create_table(
         "job_events",
-        sa.Column("job_id", sa.String(64), sa.ForeignKey("jobs.id"), primary_key=True),
+        sa.Column(
+            "job_id",
+            sa.String(64),
+            sa.ForeignKey("jobs.id", ondelete="CASCADE"),
+            primary_key=True,
+        ),
         sa.Column("seq", sa.Integer(), primary_key=True),
         sa.Column("event", sa.Text(), nullable=False),
     )
     op.create_table(
         "usage_rows",
         sa.Column("job_id", sa.String(64), primary_key=True),
-        sa.Column(
-            "owner_id",
-            sa.String(64),
-            sa.ForeignKey("principals.owner_id"),
-            nullable=False,
-            index=True,
-        ),
+        sa.Column("owner_id", sa.String(64), nullable=False, index=True),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, index=True),
         sa.Column("reserved_tokens", sa.BigInteger(), nullable=False),
         sa.Column("measured_tokens", sa.BigInteger()),
@@ -98,13 +462,7 @@ def upgrade() -> None:
     op.create_table(
         "owner_files",
         sa.Column("id", sa.String(64), primary_key=True),
-        sa.Column(
-            "owner_id",
-            sa.String(64),
-            sa.ForeignKey("principals.owner_id"),
-            nullable=False,
-            index=True,
-        ),
+        _account(),
         sa.Column("name", sa.Text(), nullable=False),
         sa.Column("kind", sa.String(32), nullable=False),
         sa.Column("sha256", sa.String(64), nullable=False),
@@ -115,13 +473,7 @@ def upgrade() -> None:
     op.create_table(
         "controls",
         sa.Column("id", sa.String(64), primary_key=True),
-        sa.Column(
-            "owner_id",
-            sa.String(64),
-            sa.ForeignKey("principals.owner_id"),
-            nullable=False,
-            index=True,
-        ),
+        _account(),
         sa.Column("name", sa.Text(), nullable=False),
         sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("document", sa.Text(), nullable=False),
@@ -130,6 +482,31 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    tables = ("controls", "owner_files", "usage_rows", "job_events", "jobs")
-    for table in (*tables, "principals"):
+    for table in (
+        "controls",
+        "owner_files",
+        "usage_rows",
+        "job_events",
+        "jobs",
+        "deployment_settings",
+        "install",
+        "audit_records",
+        "restriction_accounts",
+        "restriction_teams",
+        "framework_restrictions",
+        "team_members",
+        "teams",
+        "api_keys",
+        "login_records",
+        "link_codes",
+        "invitations",
+        "sessions",
+        "passkeys",
+        "principals",
+        "group_roles",
+        "accounts",
+        "identity_sources",
+    ):
         op.drop_table(table)
+    if op.get_bind().dialect.name == "postgresql":
+        op.execute("DROP FUNCTION audit_records_no_update()")

@@ -122,6 +122,13 @@ UNIONS = (UnionType, Union)
 #: suppression: the constant still has to stay a subset, which
 #: :func:`test_no_declaration_outlives_its_subset` checks.
 PARTIAL: dict[tuple[str, str], str] = {
+    ("katra.authorization", "_ADMIN"): (
+        "the roles that hold an administrative permission, which leaves out member"
+    ),
+    ("katra.authorization", "AWAITING_ROUTES"): (
+        "the permissions whose routes a later build ticket of #2432 adds, which"
+        " leaves out each permission that a route checks"
+    ),
     ("katra.links", "_PAIRED_PREDICATES"): (
         "the predicates of a stated pair whose rows can disagree across"
         " predicates, which leaves out every unpaired predicate"
@@ -609,10 +616,6 @@ OPEN: dict[tuple[str, str], str] = {
     ("katra.frameworks.asvs.catalog", "DOCUMENTATION_REQUIREMENTS"): (
         "requirement IDs of the catalog the package loads, which the catalog and"
         " not a Literal states; a test holds them to its documentation sections"
-    ),
-    ("katra.auth", "_CANONICAL_ALGORITHMS"): (
-        "a table of algorithm names that maps the free text of an operator's"
-        " algorithm setting to the canonical spelling"
     ),
     ("katra.compact", "OMITTABLE_FIELDS"): (
         "field names read off a pydantic model at import, so the model and not"

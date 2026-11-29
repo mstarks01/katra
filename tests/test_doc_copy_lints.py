@@ -28,6 +28,7 @@ from pydantic import TypeAdapter
 from evals.harness.early_rounds import paused_state
 from evals.harness.instruments import INSTRUMENTS
 from katra import deployment, resilience
+from katra.accounts import ApiSource
 from katra.analysis import CONTROL_ATTRIBUTES
 from katra.answer_forms import max_length_of
 from katra.answer_state import EARLY_RULES, POLICY_VERSION
@@ -36,8 +37,6 @@ from katra.assertions import Basis
 from katra.auth import (
     ALLOWED_ALGORITHMS,
     DEFAULT_ALGORITHMS,
-    AuthConfigError,
-    build_verifier,
 )
 from katra.claims import (
     GROUND_TEXT_MAX_CHARS,
@@ -404,35 +403,19 @@ def test_the_config_path_table_is_every_config_path():
 # Auth: katra.auth.
 
 
-_OIDC_REQUIRED = {
-    "KATRA_AUTH_PROVIDER": "oidc",
-    "KATRA_OIDC_ISSUER": "https://issuer.example",
-    "KATRA_OIDC_AUDIENCE": "api",
-    "KATRA_OIDC_JWKS_URL": "https://issuer.example/jwks",
-}
-
-
-def test_the_oidc_table_is_the_settings_the_verifier_reads():
-    """The required variables are the ones a bare ``oidc`` verifier names as
-    missing. The optional one is read: an algorithm outside the allowlist in
-    it stops the build, and its stated default is the code's."""
-    text = section(HTTP_API, "### How the provider is chosen")
-    provider, oidc_rows = tables(text, "Variable", "Purpose")
-    oidc = {backticked(row[0])[0]: row[1] for row in oidc_rows}
-    optional = [var for var, purpose in oidc.items() if "*Optional.*" in purpose]
-
-    with pytest.raises(AuthConfigError) as missing:
-        build_verifier({"KATRA_AUTH_PROVIDER": "oidc"})
-    named = set(re.findall(r"KATRA_\w+", str(missing.value)))
-    assert set(oidc) - set(optional) == named
-    assert [backticked(row[0])[0] for row in provider] == ["KATRA_AUTH_PROVIDER"]
-
-    (algorithms,) = optional
-    build_verifier(_OIDC_REQUIRED | {algorithms: "ES256"})
-    with pytest.raises(AuthConfigError):
-        build_verifier(_OIDC_REQUIRED | {algorithms: "HS256"})
-    default = re.findall(r"Defaults to `([^`]+)`", oidc[algorithms])
-    assert tuple(default) == DEFAULT_ALGORITHMS
+def test_the_source_table_names_the_columns_the_verifier_reads():
+    """Each column of the table is a field of the row that the verifier gets."""
+    text = section(HTTP_API, "### The sources that `/v1` trusts")
+    columns = {backticked(row[0])[0] for row in table(text, "Column", "Purpose")}
+    read = {
+        "issuer": "issuer",
+        "api_audience": "audience",
+        "jwks_url": "jwks_url",
+    }
+    assert columns == set(read)
+    assert set(read.values()) == set(ApiSource.__dataclass_fields__)
+    assert "`RS256`" in text
+    assert DEFAULT_ALGORITHMS == ("RS256",)
 
 
 def test_the_oidc_allowlist_is_the_allowed_algorithms():
@@ -454,7 +437,7 @@ def test_the_oidc_allowlist_is_the_allowed_algorithms():
     assert documented == ALLOWED_ALGORITHMS
 
 
-# Storage and auth: Configuration.md repeats two HTTP-API.md tables.
+# Storage: Configuration.md repeats one HTTP-API.md table.
 
 
 def _from_http_api(rows: list[list[str]]) -> list[list[str]]:
@@ -467,15 +450,6 @@ def test_the_storage_table_is_the_http_api_storage_table():
     copy = table(section(CONFIGURATION, "### Job storage"), *header)
 
     assert _from_http_api(copy) == table(section(HTTP_API, "## Job storage"), *header)
-
-
-def test_the_auth_table_is_the_http_api_auth_tables():
-    provider, oidc = tables(
-        section(HTTP_API, "### How the provider is chosen"), "Variable", "Purpose"
-    )
-    copy = table(section(CONFIGURATION, "### Bearer auth"), "Variable", "Purpose")
-
-    assert copy == provider + oidc
 
 
 # Routes: the FastAPI app.

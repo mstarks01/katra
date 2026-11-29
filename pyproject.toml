@@ -274,4 +274,6 @@ markers = [
     "postgres: needs a PostgreSQL server; runs in the server lane of CI (see tests/sql_stores.py)",
     "gcs: needs fake-gcs-server; runs in the server lane of CI (see tests/sql_stores.py)",
     "lint: the module asserts a property of the repository's own files; tests/source_tree.py lint_modules reads it",
+    "no_login: the web app test client gets no seeded Session (see tests/conftest.py)",
+    "member: the web app test client logs in as a member (see tests/conftest.py)",
 ]

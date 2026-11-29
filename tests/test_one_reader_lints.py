@@ -1763,9 +1763,9 @@ def _reads_a_request_body(node: ast.AST) -> bool:
 
 
 def test_a_request_body_has_one_reader():
-    """Only ``_json_body`` reads a write route's body, so each route has the
+    """Only ``json_body`` reads a write route's body, so each route has the
     size cap and the media-type check."""
-    assert _sites(_reads_a_request_body) == [("webapp/main.py", "_json_body")]
+    assert _sites(_reads_a_request_body) == [("webapp/page.py", "json_body")]
 
 
 def test_a_dropped_claim_is_built_only_by_its_constructor():

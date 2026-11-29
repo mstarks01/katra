@@ -56,6 +56,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.types import Receive, Scope, Send
 
+from katra.accounts import AccountStore
 from katra.answer_bodies import (
     BodyRefused,
     read_amendment,
@@ -67,10 +68,16 @@ from katra.answer_state import (
     SourcesOverLimit,
     StaleRevision,
 )
-from katra.auth import (
-    AuthenticationError,
-    TokenVerifier,
-    build_verifier,
+from katra.audit import emit
+from katra.auth import AuthenticationError, SourceVerifier, TokenVerifier
+from katra.authorization import (
+    Caller,
+    Grant,
+    NotFound,
+    RouteRow,
+    Target,
+    Verb,
+    authorize,
 )
 from katra.budgets import BudgetPolicy
 from katra.claims import UNKNOWN_KEY_FIELDS, FrameworkName
@@ -122,9 +129,9 @@ from katra.links import (
     LinkAnswer,
     NoCatalogError,
 )
-from katra.log_lines import RequestIds
+from katra.log_lines import REQUEST_ID, RequestIds
 from katra.parsing import ascii_int
-from katra.principals import Identity
+from katra.rate_limit import RateLimiter, client_address
 from katra.report_changes import report_changes
 from katra.selection import SelectionError
 from katra.sources import (
@@ -134,7 +141,12 @@ from katra.sources import (
     SourceLimits,
     clean_system_name,
 )
-from katra.store_backends import audited_delete, build_store, store_lifespan
+from katra.store_backends import (
+    JOB_STORE_VAR,
+    audited_delete,
+    build_store,
+    store_lifespan,
+)
 from katra.system_model import ELEMENT_ID_MAX_CHARS
 from katra.validation import ValidationIssue
 
@@ -568,46 +580,134 @@ def _unauthorized() -> HTTPException:
     )
 
 
-async def require_identity(
+_JOB = "{job_id}"
+
+#: The method, the path tail and the verb of each route of one target.
+_JOB_ROUTES: tuple[tuple[str, str, Verb], ...] = (
+    ("GET", "", "read"),
+    ("DELETE", "", "delete"),
+    ("POST", "/answers", "change"),
+    ("GET", "/report", "read"),
+    ("GET", "/changes", "read"),
+    ("POST", "/amendments", "change"),
+    ("POST", "/corrections", "change"),
+    ("GET", "/questions", "read"),
+    ("GET", "/events", "read"),
+)
+
+
+#: The route table of ``/v1`` (ADR 0149): each route, by method and path,
+#: with its credential and the permission it checks. Each ``/v1`` route
+#: checks one ``_own`` work permission, because a Machine Account holds no
+#: ``_any`` permission (ADR 0146).
+ROUTES: dict[tuple[str, str], RouteRow] = {
+    ("GET", "/healthz"): RouteRow(credential="none"),
+    ("POST", _SUBMIT_PATH): RouteRow(credential="token", family="work", verb="create"),
+    **{
+        (method, f"{_SUBMIT_PATH}/{_JOB}{tail}"): RouteRow(
+            credential="token",
+            family="work",
+            verb=verb,
+            target="job_id",
+            kind="job",
+        )
+        for method, tail, verb in _JOB_ROUTES
+    },
+}
+
+_NO_ACCOUNT = (
+    "this token belongs to no Machine Account; ask an administrator for a"
+    " Machine Account to use the API"
+)
+
+
+def _accounts(request: Request) -> AccountStore:
+    return request.app.state.accounts
+
+
+async def _caller(request: Request, token: str | None) -> Caller:
+    """The Machine Account of the bearer ``token`` (ADR 0146).
+
+    A token that does not verify is a ``401``, and it counts against the
+    rate limit of its address. A valid token whose Principal has no Account,
+    or whose Account is a person's or is disabled, is a ``403``, and the
+    service stores nothing about it. ``/v1`` never makes a Principal or an
+    Account.
+    """
+    limiter: RateLimiter = request.app.state.limiter
+    address = client_address(request)
+    wait = limiter.retry_after("v1", address)
+    if wait is not None:
+        raise HTTPException(
+            status_code=429,
+            detail="too many refused credentials; try again later",
+            headers={"Retry-After": str(wait)},
+        )
+    accounts = _accounts(request)
+    verifier: TokenVerifier = request.app.state.verifier
+    try:
+        if token is None:
+            raise AuthenticationError("no bearer token")
+        sources = await accounts.api_sources()
+        identity = await anyio.to_thread.run_sync(verifier.verify, token, sources)
+    except AuthenticationError:
+        limiter.refused("v1", address)
+        raise _unauthorized() from None
+    account = await accounts.principal_account(identity.issuer, identity.sub)
+    if account is None or account.kind != "machine" or account.disabled_at:
+        logger.warning("refused a valid token that names no Machine Account")
+        raise HTTPException(status_code=403, detail=_NO_ACCOUNT)
+    # ADR 0146: an accepted request writes a log line, not an Audit Record.
+    logger.info("accepted the token of Machine Account %s", account.owner_id)
+    return Caller(
+        account=account,
+        login_at=None,
+        client_address=address,
+        request_id=REQUEST_ID.get(),
+    )
+
+
+async def _guard(
     request: Request,
     credentials: Annotated[
         HTTPAuthorizationCredentials | None, Depends(_bearer_scheme)
     ],
-) -> Identity:
-    """FastAPI dependency: verify the bearer token, return its issuer and ``sub``.
-
-    ``verify`` is synchronous and may reach the network to fetch JWKS. Run it in
-    a worker thread rather than inline: a blocking call on the event loop would
-    stall every other in-flight request for the fetch, so one unverified token
-    could freeze the whole worker (OWASP LLM10).
-
-    A token under the reserved local issuer is refused like any invalid token,
-    whatever verifier accepted it. Only the engine and the web app name a
-    principal under that issuer, so no token can reach their jobs.
-    """
-    if credentials is None:
-        raise _unauthorized()
-    verifier: TokenVerifier = request.app.state.verifier
-    try:
-        identity = await anyio.to_thread.run_sync(
-            verifier.verify, credentials.credentials
+) -> None:
+    """**The one dependency of the whole app** (ADR 0149): it reads the row
+    of the matched route, refuses a route with no row, and runs
+    :func:`~katra.authorization.authorize` for each ``token`` row. A route
+    reads its owner ID from the grant (:func:`granted_owner`)."""
+    route = request.scope.get("route")
+    row = ROUTES.get((request.method, getattr(route, "path", "")))
+    if row is None:
+        logger.error(
+            "refused a route with no row: %s %r", request.method, request.url.path
         )
-    except AuthenticationError:
-        raise _unauthorized() from None
-    if identity.is_local:
-        logger.warning("rejected bearer token: its issuer is the reserved local one")
-        raise _unauthorized()
-    return identity
+        raise HTTPException(status_code=404, detail="not found")
+    if row.credential == "none":
+        return
+    caller = await _caller(
+        request, None if credentials is None else credentials.credentials
+    )
+    request.state.caller = caller
+    target = None
+    if row.target is not None and row.kind is not None:
+        target = Target(kind=row.kind, id=request.path_params.get(row.target, ""))
+    assert row.family is not None and row.verb is not None
+    try:
+        grant = await authorize(
+            _accounts(request), caller, row.family, row.verb, target
+        )
+    except NotFound:
+        raise NoSuchJob(target.id if target else "") from None
+    emit(list(grant.audit))
+    request.state.grant = grant
 
 
-async def require_owner(
-    request: Request, identity: Annotated[Identity, Depends(require_identity)]
-) -> str:
-    """FastAPI dependency: the owner ID of the caller's principal, by
-    :meth:`JobAnswers.owner_id`. A caller with no principal owns no job, so
-    every job route answers the 404 of a missing job."""
-    job_id = request.path_params.get("job_id", "")
-    return await _answers(request).owner_id(identity, job_id)
+def granted_owner(request: Request) -> str:
+    """The owner ID of the request's grant: the one source of a route's owner."""
+    grant: Grant = request.state.grant
+    return grant.owner_id
 
 
 def _status_view(record: Envelope) -> JobStatusView:
@@ -694,13 +794,6 @@ _REFUSALS: dict[RefusalOutcome, tuple[int, Callable[[Admission, int], str]]] = {
         ),
     ),
     "parent_missing": (404, lambda admission, ceiling: "job not found"),
-    "principal_exists": (
-        409,
-        lambda admission, ceiling: (
-            "another request with this token started its first job while this"
-            " one was read; submit again"
-        ),
-    ),
 }
 
 
@@ -817,8 +910,17 @@ def create_app(
         redoc_url=None,
         openapi_url=None,
         lifespan=lambda app: store_lifespan(app.state.store, os.environ),
+        dependencies=[Depends(_guard)],
     )
     app.state.store = store if store is not None else build_store()
+    accounts = getattr(app.state.store, "accounts", None)
+    if accounts is None:
+        raise ConfigError(
+            f"/v1 needs a job store that keeps accounts: set {JOB_STORE_VAR} to"
+            " sql or memory"
+        )
+    app.state.accounts = accounts
+    app.state.limiter = RateLimiter()
     app.state.event_streams = Counter()
     if runner is not None:
         app.state.runner_for = lambda selection, entry=ENTRY_EXTRACT: runner
@@ -856,7 +958,7 @@ def create_app(
     app.state.budget = _setting(
         budget, deployment, "budget", lambda d: d.resilience.budget_policy()
     )
-    app.state.verifier = verifier if verifier is not None else build_verifier()
+    app.state.verifier = verifier if verifier is not None else SourceVerifier()
 
     @app.exception_handler(StarletteHTTPException)
     async def _http_exception(request: Request, exc: StarletteHTTPException):
@@ -926,7 +1028,7 @@ def create_app(
         submission: JobSubmission,
         request: Request,
         background_tasks: BackgroundTasks,
-        identity: Annotated[Identity, Depends(require_identity)],
+        owner_id: str = Depends(granted_owner),
     ) -> JSONResponse:
         # The route maps the refusals to their statuses; the steps are the
         # one submission's (:meth:`JobAnswers.submit`). A selection refusal
@@ -935,7 +1037,7 @@ def create_app(
         # the source limits by rung, the typed refusals by the table.
         try:
             started = await _answers(request).submit(
-                identity,
+                owner_id,
                 Submission(
                     sources=submission.sources,
                     frameworks=submission.frameworks,
@@ -956,7 +1058,7 @@ def create_app(
         request: Request,
         background_tasks: BackgroundTasks,
         raw: Annotated[Any, Body()],
-        owner_id: str = Depends(require_owner),
+        owner_id: str = Depends(granted_owner),
     ) -> JSONResponse:
         """Answer a finished report's questions, and resume its job from ``prepare``.
 
@@ -990,14 +1092,14 @@ def create_app(
         response_model_exclude_none=True,
     )
     async def get_job(
-        job_id: str, request: Request, owner_id: str = Depends(require_owner)
+        job_id: str, request: Request, owner_id: str = Depends(granted_owner)
     ) -> JobStatusView:
         record = await _answers(request).owned(job_id, owner_id)
         return _status_view(record)
 
     @app.delete("/v1/jobs/{job_id}", status_code=204)
     async def delete_job(
-        job_id: str, request: Request, owner_id: str = Depends(require_owner)
+        job_id: str, request: Request, owner_id: str = Depends(granted_owner)
     ) -> Response:
         """Delete a job in a terminal status, and keep its usage (ADR 0066).
 
@@ -1030,13 +1132,13 @@ def create_app(
 
     @app.get("/v1/jobs/{job_id}/report")
     async def get_report(
-        job_id: str, request: Request, owner_id: str = Depends(require_owner)
+        job_id: str, request: Request, owner_id: str = Depends(granted_owner)
     ) -> JSONResponse:
         return JSONResponse(await _servable_report(request, job_id, owner_id))
 
     @app.get("/v1/jobs/{job_id}/changes")
     async def get_changes(
-        job_id: str, request: Request, owner_id: str = Depends(require_owner)
+        job_id: str, request: Request, owner_id: str = Depends(granted_owner)
     ) -> JSONResponse:
         """How each finding of a follow-up moved since the report before it (#561).
 
@@ -1086,7 +1188,7 @@ def create_app(
         request: Request,
         background_tasks: BackgroundTasks,
         raw: Annotated[Any, Body()],
-        owner_id: str = Depends(require_owner),
+        owner_id: str = Depends(granted_owner),
     ) -> JSONResponse:
         """Extract a paused job's description again with an amendment (ADR 0072).
 
@@ -1111,7 +1213,7 @@ def create_app(
         job_id: str,
         request: Request,
         raw: Annotated[Any, Body()],
-        owner_id: str = Depends(require_owner),
+        owner_id: str = Depends(granted_owner),
     ) -> JSONResponse:
         """Correct a final report's answers, and run nothing (ADR 0054).
 
@@ -1137,7 +1239,7 @@ def create_app(
 
     @app.get("/v1/jobs/{job_id}/questions")
     async def get_questions(
-        job_id: str, request: Request, owner_id: str = Depends(require_owner)
+        job_id: str, request: Request, owner_id: str = Depends(granted_owner)
     ) -> JSONResponse:
         """What a job asks the submitter, derived at read time.
 
@@ -1151,7 +1253,7 @@ def create_app(
 
     @app.get("/v1/jobs/{job_id}/events")
     async def stream_events(
-        job_id: str, request: Request, owner_id: str = Depends(require_owner)
+        job_id: str, request: Request, owner_id: str = Depends(granted_owner)
     ) -> StreamingResponse:
         await _answers(request).envelope(job_id, owner_id)
         streams: Counter[str] = request.app.state.event_streams
@@ -1165,7 +1267,22 @@ def create_app(
         last_event_id = request.headers.get("last-event-id", "")
         seen = ascii_int(last_event_id, max_digits=_LAST_EVENT_ID_DIGITS) or 0
         store: JobStore = request.app.state.store
-        frames = event_frames(store, job_id, seen, gone=request.is_disconnected)
+        caller: Caller = request.state.caller
+
+        async def check() -> str | None:
+            try:
+                grant = await authorize(
+                    _accounts(request), caller, "work", "read", Target("job", job_id)
+                )
+            # Any failure of the check closes the stream: it fails closed.
+            except Exception:  # noqa: BLE001 -- the comment states why
+                return ""
+            emit(list(grant.audit))
+            return None
+
+        frames = event_frames(
+            store, job_id, seen, gone=request.is_disconnected, check=check
+        )
 
         return _CountedStream(
             partial(_release_stream, streams, owner_id),

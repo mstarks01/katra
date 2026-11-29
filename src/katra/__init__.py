@@ -6,12 +6,11 @@ from katra.api import (
     create_app,
 )
 from katra.auth import (
-    AuthConfigError,
     AuthenticationError,
     OidcJwtVerifier,
     OidcSettings,
+    SourceVerifier,
     TokenVerifier,
-    build_verifier,
 )
 from katra.claims import (
     FRAMEWORK_NAMES,
@@ -175,7 +174,6 @@ __all__ = [
     "TOKEN_CAPS",
     "UNKNOWN",
     "Assumption",
-    "AuthConfigError",
     "AuthenticationError",
     "BlockSummary",
     "BoundaryCrossing",
@@ -238,6 +236,7 @@ __all__ = [
     "SourceKind",
     "SourceLimits",
     "SourceRef",
+    "SourceVerifier",
     "StoreConfigError",
     "StubPipelineRunner",
     "SystemModel",
@@ -251,7 +250,6 @@ __all__ = [
     "ZonedElement",
     "alarm_at",
     "build_store",
-    "build_verifier",
     "clean_system_name",
     "compose_critic_skills",
     "compose_domain_skills",

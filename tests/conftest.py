@@ -95,6 +95,64 @@ def _memory_app_store(
 
 
 @pytest.fixture(autouse=True)
+def _web_clients(
+    monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest
+) -> Iterator[None]:
+    """Give each test client one event loop for its life, and log each test
+    client of the web app in as an administrator.
+
+    **One loop.** A client outside its ``with`` block runs each request on a
+    new event loop, and the loop ends with the request. A job task on a
+    SQLite store awaits the database in a thread, so the end of the loop
+    stops it (ADR 0111). The client here keeps one loop, which closes when
+    the test ends, as a served app keeps its loop. The lifespan still runs
+    only inside a ``with`` block.
+
+    **One login.** Each route of the web app needs a Session (ADR 0139). A
+    test of an analysis, a file or a Control drives its own route, not the
+    login, so the client gets a seeded account and Session
+    (``seed_login``), and its cookie, unless the test takes the
+    ``no_login`` mark. The account is an ``administrator``, or a ``member``
+    where the test takes the ``member`` mark. ``tests/test_login.py`` drives the setup and the login
+    through the routes.
+    """
+    import asyncio
+    from concurrent.futures import ThreadPoolExecutor
+    from contextlib import ExitStack
+
+    import anyio.from_thread
+    from starlette.testclient import TestClient
+
+    from tests.factories import seed_login
+    from webapp.login import SESSION_COOKIE
+
+    login = request.node.get_closest_marker("no_login") is None
+    role = "member" if request.node.get_closest_marker("member") else "administrator"
+    built = TestClient.__init__
+    loops = ExitStack()
+
+    def served(self, app, *args, **kwargs):
+        built(self, app, *args, **kwargs)
+        self.portal = loops.enter_context(anyio.from_thread.start_blocking_portal())
+        gate = getattr(getattr(app, "state", None), "access", None)
+        if login and gate is not None:
+            if role == "member":
+                # An administrator who can log in finishes the setup.
+                seeded(seed_login(gate.accounts, "administrator"))
+            token = seeded(seed_login(gate.accounts, role=role))
+            self.cookies.set(SESSION_COOKIE, token)
+
+    def seeded(work):
+        # A thread of its own, so a test that runs a loop can seed too.
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            return pool.submit(asyncio.run, work).result()
+
+    monkeypatch.setattr(TestClient, "__init__", served)
+    with loops:
+        yield
+
+
+@pytest.fixture(autouse=True)
 def _isolate_settings_dir(
     monkeypatch: pytest.MonkeyPatch, _empty_settings_dir: str
 ) -> None:

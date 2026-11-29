@@ -107,6 +107,7 @@ import logging.config
 import os
 from collections.abc import (
     AsyncIterator,
+    Awaitable,
     Callable,
     Collection,
     Iterable,
@@ -121,7 +122,7 @@ from pathlib import Path
 from typing import Annotated, Any, Literal, TypedDict, TypeVar, get_args
 from urllib.parse import quote
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.responses import (
     HTMLResponse,
     JSONResponse,
@@ -177,7 +178,6 @@ from katra.config_files import (
 )
 from katra.controls import (
     CONTROL_ID,
-    CONTROL_ID_PATTERN,
     EVIDENCE_ID_PATTERN,
     MAX_CONTROLS_CEILING,
     Control,
@@ -190,7 +190,6 @@ from katra.critic import SEVERITY_ORDER
 from katra.deployment import Deployment
 from katra.diagrams import install_reader, reader_fault
 from katra.element_hues import element_hues
-from katra.engine import DEFAULT_CALLER
 from katra.errors import refusal_text
 from katra.fact_answers import (
     FactAnswer,
@@ -268,15 +267,14 @@ from katra.owner_files import (
     NO_TEXT,
     NOT_PLAIN_TEXT,
     NOT_UTF_8,
-    OWNER_FILE_ID_PATTERN,
     OwnerFile,
     name_in_use,
     over_limit,
     too_large,
     upload_refusal,
 )
-from katra.principals import Identity, Principal, log_created
 from katra.questions import question_fallback
+from katra.rate_limit import RateLimiter
 from katra.report_changes import report_changes
 from katra.report_conditions import conditions, corrected_findings
 from katra.selection import SelectionError
@@ -297,6 +295,7 @@ from katra.store_backends import (
     audited_delete,
     store_lifespan,
 )
+from katra.store_settings import StoreConfigError
 from katra.system_model import ELEMENT_TYPE_NOUNS
 from katra.vendors import (
     CREDENTIAL_MODE_NOTES,
@@ -314,16 +313,31 @@ from webapp.controls_page import (
     save_refusal,
     saved_control,
 )
+from webapp.login import (
+    Access,
+    Answer,
+    add_login_routes,
+    answered,
+    granted_owner,
+    guard,
+    open_setup_at_start,
+    recovery_number,
+    setup_code,
+    stream_check,
+)
 from webapp.page import (
     LOOPBACK_HOSTS,
     WORKSPACE_STYLE,
+    BodyUnread,
     Grants,
     RenderedPage,
     SecurityHeaders,
+    body_unread,
     client_script,
     client_scripts,
     escape,
     is_same_origin,
+    json_body,
     render,
     response,
     script_json,
@@ -362,6 +376,10 @@ SAMPLE = REPO_ROOT / "examples" / "orders.md"
 
 HOST = "127.0.0.1"
 PORT = 8000
+#: The Public Origin of this build: ``http://localhost`` and the port (ADR
+#: 0141). The passkey RP ID is its host.
+PUBLIC_ORIGIN = f"http://localhost:{PORT}"
+RP_ID = "localhost"
 
 #: The most jobs the app holds. :class:`Workspace` says which job it deletes
 #: to stay inside the bound.
@@ -414,11 +432,6 @@ PAGE_SOURCE_LABELS: dict[SourceKind, str] = {
     "answers": ANSWERS_LABEL,
 }
 _RESERVED_NAMES = frozenset(PAGE_SOURCE_LABELS.values())
-
-#: The identity of this app's one local operator, who owns every job it holds.
-#: It is the caller the engine names for an in-process run, under the reserved
-#: local issuer, so no bearer token can name it.
-OPERATOR = Identity.local(DEFAULT_CALLER)
 
 
 class WorkspaceFull(Exception):
@@ -505,7 +518,7 @@ class Workspace:
         """Continue the paused job ``record`` with no own answers, and store
         the page's words for a refusal, which leaves the job paused."""
         try:
-            async with self.make_room(answers, answering=record.id):
+            async with self.make_room(answers, record.owner_id, answering=record.id):
                 await answers.continue_at_pause(
                     record.id,
                     record.owner_id,
@@ -570,45 +583,44 @@ class Workspace:
             await asyncio.wait(tasks, timeout=STOP_WAIT_SECONDS)
         return bool(tasks)
 
-    async def owner_id(self, answers: JobAnswers, job_id: str) -> str:
-        """The operator's owner ID, by :meth:`JobAnswers.owner_id`. Before the
-        first submission the operator owns no job, so ``job_id`` reads as
-        missing."""
-        return await answers.owner_id(OPERATOR, job_id)
-
-    async def owned(self, answers: JobAnswers, job_id: str) -> Envelope | None:
-        """The operator's job ``job_id``, as an envelope, or ``None``."""
+    async def owned(
+        self, answers: JobAnswers, job_id: str, owner_id: str
+    ) -> Envelope | None:
+        """The job ``job_id`` of ``owner_id``, as an envelope, or ``None``.
+        ``owner_id`` comes from the request's grant."""
         try:
-            return await answers.owned(job_id, await self.owner_id(answers, job_id))
+            return await answers.owned(job_id, owner_id)
         except NoSuchJob:
             return None
 
-    async def envelope(self, answers: JobAnswers, job_id: str) -> JobRecord | None:
-        """The operator's job ``job_id``, as an envelope that parses, or
+    async def envelope(
+        self, answers: JobAnswers, job_id: str, owner_id: str
+    ) -> JobRecord | None:
+        """The job ``job_id`` of ``owner_id``, as an envelope that parses, or
         ``None``. Raises :class:`UnreadableSchema` where it does not parse."""
         try:
-            return await answers.envelope(job_id, await self.owner_id(answers, job_id))
+            return await answers.envelope(job_id, owner_id)
         except NoSuchJob:
             return None
 
-    async def parsable(self, answers: JobAnswers, job_id: str) -> JobRecord | None:
-        """The operator's job ``job_id``, as an envelope, or ``None``. Raises
-        :class:`UnreadableSchema` where this app cannot parse the record."""
+    async def parsable(
+        self, answers: JobAnswers, job_id: str, owner_id: str
+    ) -> JobRecord | None:
+        """The job ``job_id`` of ``owner_id``, as an envelope, or ``None``.
+        Raises :class:`UnreadableSchema` where this app cannot parse the
+        record."""
         try:
-            return await answers.parsable(job_id, await self.owner_id(answers, job_id))
+            return await answers.parsable(job_id, owner_id)
         except NoSuchJob:
             return None
 
-    async def jobs(self, answers: JobAnswers) -> list[Envelope]:
-        """Every job of the operator, as envelopes, oldest first."""
-        owner_id = await answers.held_owner_id(OPERATOR)
-        if owner_id is None:
-            return []
+    async def jobs(self, owner_id: str) -> list[Envelope]:
+        """Every job of ``owner_id``, as envelopes, oldest first."""
         return await self.store.owned_jobs(owner_id)
 
     @asynccontextmanager
     async def make_room(
-        self, answers: JobAnswers, *, answering: str | None = None
+        self, answers: JobAnswers, owner_id: str, *, answering: str | None = None
     ) -> AsyncIterator[None]:
         """Delete the oldest jobs that wait for nothing, once the body admits a
         new job, until that job fits.
@@ -626,7 +638,7 @@ class Workspace:
         """
         limit = self._max_jobs + (answering is not None)
         chosen_at = datetime.now(UTC)
-        held = await self.jobs(answers)
+        held = await self.jobs(owner_id)
         removable = [
             job
             for job in held
@@ -673,23 +685,29 @@ class Workspace:
             current = above
         return current.id
 
-    async def analysis(self, answers: JobAnswers, job_id: str) -> list[Envelope]:
+    async def analysis(
+        self, answers: JobAnswers, job_id: str, owner_id: str
+    ) -> list[Envelope]:
         """Every job of the analysis that holds ``job_id``, oldest first, or
-        none where the operator holds no job ``job_id``."""
-        record = await self.owned(answers, job_id)
+        none where ``owner_id`` holds no job ``job_id``. The group comes from
+        the jobs of the job's owner."""
+        record = await self.owned(answers, job_id, owner_id)
         if record is None:
             return []
         group = await self.workspace_id(record)
         return [
             item
-            for item in await self.jobs(answers)
+            for item in await self.jobs(record.owner_id)
             if await self.workspace_id(item) == group
         ]
 
-    async def snapshots(self, answers: JobAnswers) -> list[dict[str, object]]:
-        """Latest retained job per analysis, with its retained reports, newest first."""
+    async def snapshots(
+        self, answers: JobAnswers, owner_id: str
+    ) -> list[dict[str, object]]:
+        """Latest retained job per analysis of ``owner_id``, with its retained
+        reports, newest first."""
         grouped: dict[str, list[Envelope]] = {}
-        for record in await self.jobs(answers):
+        for record in await self.jobs(owner_id):
             grouped.setdefault(await self.workspace_id(record), []).append(record)
         snapshots = []
         for records in reversed(list(grouped.values())):
@@ -715,7 +733,7 @@ class Workspace:
             group = await self.workspace_id(record)
             related = [
                 item
-                for item in await self.jobs(answers)
+                for item in await self.jobs(record.owner_id)
                 if await self.workspace_id(item) == group
             ]
         return {
@@ -1416,8 +1434,6 @@ _ADMISSION_MESSAGES: dict[RefusalOutcome, str] = {
     " report, or answer again only if it fails.",
     "parent_stale": _STALE_MESSAGE,
     "parent_missing": "This analysis was deleted.",
-    "principal_exists": "Another analysis started at the same moment. Start"
-    " this one again.",
 }
 
 
@@ -1590,46 +1606,10 @@ def _refused_save(found: Sequence[Refusal]) -> JSONResponse:
     )
 
 
-class _BodyUnread(Exception):
-    """A write route's body that :func:`_json_body` does not read."""
-
-    def __init__(self, status: int, message: str) -> None:
-        super().__init__(message)
-        self.status = status
-
-
-async def _body_unread(request: Request, exc: _BodyUnread) -> JSONResponse:
-    return _message(exc.status, str(exc))
-
-
-async def _json_body(request: Request, limit: int) -> object:
-    """The request's body as JSON, or ``None`` for a body that is not JSON.
-
-    **The one reader of a write route's body.** It refuses a media type other
-    than ``application/json`` with a 415 and a body longer than ``limit``
-    bytes with a 413, and it stops the read at the first byte over the limit.
-    Each refusal raises :class:`_BodyUnread`, which the app answers. ``None``
-    is a body that each route's own reader refuses as it refuses every other
-    body that is not an object, so a page gets one refusal wording.
-    """
-    media_type = request.headers.get("content-type", "").partition(";")[0]
-    if media_type.strip().lower() != "application/json":
-        raise _BodyUnread(415, "This request takes a JSON body.")
-    data = bytearray()
-    async for chunk in request.stream():
-        data += chunk
-        if len(data) > limit:
-            raise _BodyUnread(413, f"This request is at most {limit:,} bytes.")
-    try:
-        return json.loads(data)
-    except (ValueError, RecursionError):
-        return None
-
-
 async def _job_body(request: Request, answers: JobAnswers) -> object:
-    """A job route's body, read by :func:`_json_body` under the deployment's
+    """A job route's body, read by :func:`json_body` under the deployment's
     raw-body guard, :func:`~katra.api.max_body_bytes`."""
-    return await _json_body(request, max_body_bytes(answers.limits))
+    return await json_body(request, max_body_bytes(answers.limits))
 
 
 _RELOAD_MESSAGE = (
@@ -1683,21 +1663,44 @@ def create_app(
         logger.error("settings.env was refused at startup: %s", exc)
         env = process_env
         startup = Startup(settings=None, carried_frameworks=(), tiers=None, error=exc)
+    # A short KATRA_SETUP_CODE or a KATRA_RECOVERY that is no number stops
+    # the start (ADR 0138).
+    setup_code(process_env)
+    recovery_number(process_env)
     if workspace is None:
         store = build_app_store(env)
         logger.info("job store: %s", type(store).__name__)
         workspace = Workspace(store=store)
+    accounts = getattr(workspace.store, "accounts", None)
+    if accounts is None:
+        raise StoreConfigError(
+            "the web app needs a job store that keeps accounts: sql or memory"
+        )
+    gate = Access(
+        accounts=accounts, origin=PUBLIC_ORIGIN, rp_id=RP_ID, limiter=RateLimiter()
+    )
     state = build(env) if startup is None else startup
     cell = Cell(state.current(workspace.store))
     save_lock = asyncio.Lock()
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        async with store_lifespan(workspace.store, env):
+            await open_setup_at_start(accounts, RP_ID, PUBLIC_ORIGIN, process_env)
+            yield
+
     app = FastAPI(
         title="Katra",
         docs_url=None,
         redoc_url=None,
         openapi_url=None,
-        lifespan=lambda app: store_lifespan(workspace.store, env),
+        lifespan=lifespan,
+        dependencies=[Depends(guard)],
     )
     app.state.cell = cell
+    app.state.access = gate
+    app.exception_handler(Answer)(answered)
+    add_login_routes(app)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=LOOPBACK_HOSTS)
     app.add_middleware(SecurityHeaders)
     app.add_middleware(RequestIds)
@@ -1708,7 +1711,7 @@ def create_app(
     app.add_exception_handler(StaleRevision, partial(_worded, 409))
     app.add_exception_handler(SourcesOverLimit, partial(_worded, 400))
     app.exception_handler(CellEmpty)(_cell_empty)
-    app.exception_handler(_BodyUnread)(_body_unread)
+    app.exception_handler(BodyUnread)(body_unread)
 
     def unavailable() -> JSONResponse:
         """The app came up without a runner: the diagnostic page says why."""
@@ -1790,10 +1793,8 @@ def create_app(
         changes nothing. The response holds the new page data and the keys
         of each store setting that takes effect after a restart.
         """
-        if (forbidden := _cross_origin(request)) is not None:
-            return forbidden
         try:
-            save = parse_save(await _json_body(request, MAX_SAVE_BYTES))
+            save = parse_save(await json_body(request, MAX_SAVE_BYTES))
         except ValueError:
             return _message(
                 400,
@@ -1834,10 +1835,8 @@ def create_app(
         unsaved changes applied (:func:`~webapp.settings_view.store_shown`).
         It writes nothing. The page sends no secret, and the route reads none.
         """
-        if (forbidden := _cross_origin(request)) is not None:
-            return forbidden
         try:
-            changes = parse_changes(await _json_body(request, MAX_SAVE_BYTES))
+            changes = parse_changes(await json_body(request, MAX_SAVE_BYTES))
         except ValueError:
             return _message(400, "Expected a JSON object with a 'changes' object.")
         return JSONResponse({"shown": store_shown(process_env, changes)})
@@ -1878,18 +1877,14 @@ def create_app(
         )
 
     @app.get("/workspace/files")
-    async def workspace_files() -> Response:
-        """The operator's Owner Files, the newest first, with no text."""
-        held = await workspace.store.principal(OPERATOR)
-        files = [] if held is None else await workspace.store.owned_files(held.owner_id)
+    async def workspace_files(request: Request) -> Response:
+        """The caller's Owner Files, the newest first, with no text."""
+        files = await workspace.store.owned_files(granted_owner(request))
         return JSONResponse([_file_view(file) for file in files])
 
     @app.post("/workspace/files")
     async def upload_file(request: Request) -> Response:
-        """Keep an uploaded file in Files. The first upload of an operator
-        who holds no principal creates it, as a first job does (ADR 0064)."""
-        if (forbidden := _cross_origin(request)) is not None:
-            return forbidden
+        """Keep an uploaded file in the caller's Files."""
         current = cell.read(unavailable)
         raw = await _job_body(request, current.answers)
         try:
@@ -1913,44 +1908,28 @@ def create_app(
         )
         if refusal is not None:
             return _message(400, refusal)
-        held = await workspace.store.principal(OPERATOR)
-        principal = held or Principal.new(OPERATOR)
-        new = None if held is not None else principal
         file = OwnerFile.create(
-            owner_id=principal.owner_id,
+            owner_id=granted_owner(request),
             name=upload.name,
             kind=upload.kind,
             text=upload.text,
         )
         outcome = await workspace.store.add_file(
-            file, upload.text, limit=current.max_owner_files, principal=new
+            file, upload.text, limit=current.max_owner_files
         )
         match outcome:
             case "added":
-                if new is not None:
-                    log_created(new)
                 return JSONResponse(_file_view(file), status_code=201)
             case "name_in_use":
                 return _message(409, name_in_use(upload.name))
             case "over_limit":
                 return _message(409, over_limit(current.max_owner_files))
-            case "principal_exists":
-                return _message(
-                    409, "Another upload started at the same time. Try again."
-                )
 
     @app.delete("/workspace/files/{file_id}")
     async def delete_owner_file(file_id: str, request: Request) -> Response:
         """Delete an Owner File and keep nothing. Each job that used it keeps
         its own copy (ADR 0119)."""
-        if (forbidden := _cross_origin(request)) is not None:
-            return forbidden
-        if not OWNER_FILE_ID_PATTERN.fullmatch(file_id):
-            return _message(404, _NO_SUCH_FILE)
-        held = await workspace.store.principal(OPERATOR)
-        if held is None or not await workspace.store.delete_file(
-            file_id, held.owner_id
-        ):
+        if not await workspace.store.delete_file(file_id, granted_owner(request)):
             return _message(404, _NO_SUCH_FILE)
         return Response(status_code=204)
 
@@ -1978,20 +1957,17 @@ def create_app(
         )
 
     @app.get("/workspace/controls")
-    async def workspace_controls() -> Response:
-        """The operator's Controls, the latest save first, with no evidence
+    async def workspace_controls(request: Request) -> Response:
+        """The caller's Controls, the latest save first, with no evidence
         text."""
-        held = await workspace.store.principal(OPERATOR)
-        controls = (
-            [] if held is None else await workspace.store.list_controls(held.owner_id)
-        )
+        controls = await workspace.store.list_controls(granted_owner(request))
         return JSONResponse([control_view(control) for control in controls])
 
     async def control_body(
         request: Request, current: Current, model: type[_ControlBodyT]
     ) -> _ControlBodyT | JSONResponse:
         """The body of a Control save, or the ``400`` that refuses it."""
-        raw = await _json_body(request, max_control_body_bytes(current.control_limits))
+        raw = await json_body(request, max_control_body_bytes(current.control_limits))
         try:
             return model.model_validate(_body_of(raw, model))
         except _UnknownKey as exc:
@@ -2003,29 +1979,19 @@ def create_app(
 
     @app.post("/workspace/controls")
     async def add_control(request: Request) -> Response:
-        """Keep a new Control. The first save of an operator who holds no
-        principal creates it, as a first job does (ADR 0064)."""
-        if (forbidden := _cross_origin(request)) is not None:
-            return forbidden
+        """Keep a new Control of the caller."""
         current = cell.read(unavailable)
         save = await control_body(request, current, ControlSave)
         if isinstance(save, JSONResponse):
             return save
-        held = await workspace.store.principal(OPERATOR)
-        principal = held or Principal.new(OPERATOR)
-        new = None if held is not None else principal
         try:
-            control, texts = saved_control(save, owner_id=principal.owner_id)
+            control, texts = saved_control(save, owner_id=granted_owner(request))
         except ValueError as exc:
             return _message(400, save_refusal(exc))
         limits = current.control_limits
-        outcome = await workspace.store.add_control(
-            control, texts, limits=limits, principal=new
-        )
+        outcome = await workspace.store.add_control(control, texts, limits=limits)
         match outcome:
             case "added":
-                if new is not None:
-                    log_created(new)
                 return JSONResponse(control_view(control), status_code=201)
             case EvidenceRefusal(message=message):
                 return _message(400, message)
@@ -2035,10 +2001,6 @@ def create_app(
                 return _message(409, _CONTROL_ALIAS_IN_USE)
             case "over_limit":
                 return _message(409, controls_full(limits))
-            case "principal_exists":
-                return _message(
-                    409, "Another save started at the same time. Try again."
-                )
 
     def stale_control(latest: Control) -> JSONResponse:
         """The ``409`` of an edit that read an older version. It carries the
@@ -2055,20 +2017,11 @@ def create_app(
     async def replace_control(control_id: str, request: Request) -> Response:
         """Replace the operator's Control in place, and keep no earlier
         version. The edit names the ``updated_at`` it read (ADR 0127)."""
-        if (forbidden := _cross_origin(request)) is not None:
-            return forbidden
         current = cell.read(unavailable)
         edit = await control_body(request, current, ControlEdit)
         if isinstance(edit, JSONResponse):
             return edit
-        if not CONTROL_ID_PATTERN.fullmatch(control_id):
-            return _message(404, _NO_SUCH_CONTROL)
-        held = await workspace.store.principal(OPERATOR)
-        stored = (
-            None
-            if held is None
-            else await workspace.store.get_control(control_id, held.owner_id)
-        )
+        stored = await workspace.store.get_control(control_id, granted_owner(request))
         if stored is None:
             return _message(404, _NO_SUCH_CONTROL)
         if stored.updated_at != edit.updated_at:
@@ -2109,41 +2062,27 @@ def create_app(
     async def delete_control(control_id: str, request: Request) -> Response:
         """Delete the operator's Control and its evidence, and keep nothing.
         Each job that applied it keeps its own copy (ADR 0127)."""
-        if (forbidden := _cross_origin(request)) is not None:
-            return forbidden
-        if not CONTROL_ID_PATTERN.fullmatch(control_id):
-            return _message(404, _NO_SUCH_CONTROL)
-        held = await workspace.store.principal(OPERATOR)
-        if held is None or not await workspace.store.delete_control(
-            control_id, held.owner_id
-        ):
+        if not await workspace.store.delete_control(control_id, granted_owner(request)):
             return _message(404, _NO_SUCH_CONTROL)
         return Response(status_code=204)
 
     @app.get("/workspace/controls/{control_id}/evidence/{evidence_id}")
-    async def control_evidence(control_id: str, evidence_id: str) -> Response:
+    async def control_evidence(
+        control_id: str, evidence_id: str, request: Request
+    ) -> Response:
         """The text of one evidence file of the operator's Control, as an
         attachment under the file's own name: only a text that matches the
         digest the Control lists."""
-        if not (
-            CONTROL_ID_PATTERN.fullmatch(control_id)
-            and EVIDENCE_ID_PATTERN.fullmatch(evidence_id)
-        ):
+        if not EVIDENCE_ID_PATTERN.fullmatch(evidence_id):
             return _message(404, _NO_SUCH_EVIDENCE)
-        held = await workspace.store.principal(OPERATOR)
-        stored = (
-            None
-            if held is None
-            else await workspace.store.get_control(control_id, held.owner_id)
-        )
+        owner_id = granted_owner(request)
+        stored = await workspace.store.get_control(control_id, owner_id)
         # read_evidence answers the text only, so the name comes from the
         # document of the same Control.
         file = None if stored is None else stored.document.file(evidence_id)
-        if held is None or file is None:
+        if file is None:
             return _message(404, _NO_SUCH_EVIDENCE)
-        text = await workspace.store.read_evidence(
-            control_id, evidence_id, held.owner_id
-        )
+        text = await workspace.store.read_evidence(control_id, evidence_id, owner_id)
         if text is None:
             return _message(404, _NO_SUCH_EVIDENCE)
         # RFC 6266: the plain name is a fixed fallback, and filename* carries
@@ -2160,8 +2099,6 @@ def create_app(
         """Append a name to the scope of the operator's Control as an alias:
         "keep this name" (ADR 0124). Only the owner's click writes an alias;
         the service never writes one of its own."""
-        if (forbidden := _cross_origin(request)) is not None:
-            return forbidden
         current = cell.read(unavailable)
         raw = await _job_body(request, current.answers)
         try:
@@ -2172,14 +2109,7 @@ def create_app(
             return _message(400, "Expected a JSON object with an alias.")
         except ValueError as exc:
             return _message(400, save_refusal(exc))
-        if not CONTROL_ID_PATTERN.fullmatch(control_id):
-            return _message(404, _NO_SUCH_CONTROL)
-        held = await workspace.store.principal(OPERATOR)
-        control = (
-            None
-            if held is None
-            else await workspace.store.get_control(control_id, held.owner_id)
-        )
+        control = await workspace.store.get_control(control_id, granted_owner(request))
         if control is None:
             return _message(404, _NO_SUCH_CONTROL)
         document = control.document
@@ -2218,18 +2148,20 @@ def create_app(
                 return _message(409, message)
 
     @app.get("/workspace/runs")
-    async def workspace_runs() -> Response:
+    async def workspace_runs(request: Request) -> Response:
         current = cell.read(lambda: JSONResponse([]))
-        return JSONResponse(await workspace.snapshots(current.answers))
+        return JSONResponse(
+            await workspace.snapshots(current.answers, granted_owner(request))
+        )
 
     @app.get("/workspace/runs/{run_id}")
-    async def workspace_run(run_id: str) -> Response:
+    async def workspace_run(run_id: str, request: Request) -> Response:
         """One analysis as the page reopens it: its latest job, with its
         questions where it waits, and its failure where it stopped."""
         current = cell.read(no_such_run)
         answers = current.answers
         store = workspace.store
-        record = await workspace.owned(answers, run_id)
+        record = await workspace.owned(answers, run_id, granted_owner(request))
         if record is None:
             return no_such_run()
         owner_id = record.owner_id
@@ -2238,7 +2170,7 @@ def create_app(
             if locked is None:
                 break
             record = locked
-        record = await workspace.parsable(answers, record.id)
+        record = await workspace.parsable(answers, record.id, owner_id)
         if record is None:
             return no_such_run()
         state = await workspace.state(record)
@@ -2313,10 +2245,8 @@ def create_app(
         job's usage row (ADR 0066). Refused while a job of it has not ended.
         Where the store keeps a job partway, the ``409`` lists in ``deleted``
         the IDs of the jobs that the route deleted first (ADR 0107)."""
-        if (forbidden := _cross_origin(request)) is not None:
-            return forbidden
         answers = cell.read(unavailable).answers
-        group = await workspace.analysis(answers, run_id)
+        group = await workspace.analysis(answers, run_id, granted_owner(request))
         if not group:
             return no_such_run()
         if not all(ended(job) for job in group):
@@ -2344,23 +2274,19 @@ def create_app(
         """Stop the run of the analysis that has not ended (ADR 0109). The
         route answers ``204`` once the run ended, ``202`` where it still
         ends, and ``409`` where no run of the analysis runs."""
-        if (forbidden := _cross_origin(request)) is not None:
-            return forbidden
         answers = cell.read(unavailable).answers
-        group = await workspace.analysis(answers, run_id)
+        group = await workspace.analysis(answers, run_id, granted_owner(request))
         if not group:
             return no_such_run()
         if not await workspace.stop(job.id for job in group if not ended(job)):
             return _message(409, _NOT_RUNNING)
-        group = await workspace.analysis(answers, run_id)
+        group = await workspace.analysis(answers, run_id, granted_owner(request))
         return Response(status_code=204 if all(map(ended, group)) else 202)
 
     @app.put("/workspace/runs/{run_id}/title")
     async def rename_analysis(run_id: str, request: Request) -> Response:
         """Write the title on every job of the analysis (ADR 0106). A blank
         title removes it, and the list shows the system name again."""
-        if (forbidden := _cross_origin(request)) is not None:
-            return forbidden
         answers = cell.read(unavailable).answers
         body = await _job_body(request, answers)
         sent = body.get("title") if isinstance(body, dict) else None
@@ -2372,7 +2298,7 @@ def create_app(
             # The reasons of the rule name a bound or a character class, never
             # the text it refused.
             return _message(422, f"The title {refused}.")
-        group = await workspace.analysis(answers, run_id)
+        group = await workspace.analysis(answers, run_id, granted_owner(request))
         if not group:
             return no_such_run()
         for job in group:
@@ -2381,8 +2307,6 @@ def create_app(
 
     @app.post("/analyze")
     async def analyze(request: Request) -> Response:
-        if (forbidden := _cross_origin(request)) is not None:
-            return forbidden
         current = cell.read(unavailable)
         answers = current.answers
         raw = await _job_body(request, answers)
@@ -2411,9 +2335,10 @@ def create_app(
         # answers each other refusal. The room is made around the whole
         # submission, so a refused body deletes nothing.
         try:
-            async with workspace.make_room(answers):
+            owner_id = granted_owner(request)
+            async with workspace.make_room(answers, owner_id):
                 started = await answers.submit(
-                    OPERATOR,
+                    owner_id,
                     Submission(
                         sources=submission.sources,
                         frameworks=submission.frameworks,
@@ -2441,8 +2366,6 @@ def create_app(
         new revision. ``control_scopes`` states the resolution of each Control
         a paused run copied (ADR 0124).
         """
-        if (forbidden := _cross_origin(request)) is not None:
-            return forbidden
         current = cell.read(unavailable)
         answers = current.answers
         raw = await _job_body(request, answers)
@@ -2453,16 +2376,18 @@ def create_app(
         try:
             submitted = read_answers(raw)
         except BodyRefused as refused:
-            message = await _refusal_words(refused, workspace, answers, run_id)
+            message = await _refusal_words(
+                refused, answers, run_id, granted_owner(request)
+            )
             if refused.over_a_bound:
                 message += ". Save your answers in parts, then run the follow-up."
             return _message(400, message)
-        owner_id = await workspace.owner_id(answers, run_id)
+        owner_id = granted_owner(request)
         # A save starts no job, so it needs no room.
         room = (
             nullcontext()
             if submitted.save
-            else workspace.make_room(answers, answering=run_id)
+            else workspace.make_room(answers, owner_id, answering=run_id)
         )
         async with room:
             outcome = await answers.answer(
@@ -2488,16 +2413,14 @@ def create_app(
         The new run reads the paused run's sources with the amendment added,
         pauses again, and carries the paused run's answers.
         """
-        if (forbidden := _cross_origin(request)) is not None:
-            return forbidden
         current = cell.read(unavailable)
         answers = current.answers
         try:
             amendment = read_amendment(await _job_body(request, answers))
         except BodyRefused as refused:
             return _message(400, str(refused))
-        owner_id = await workspace.owner_id(answers, run_id)
-        async with workspace.make_room(answers, answering=run_id):
+        owner_id = granted_owner(request)
+        async with workspace.make_room(answers, owner_id, answering=run_id):
             started = await answers.amend(
                 run_id,
                 owner_id,
@@ -2508,7 +2431,7 @@ def create_app(
         return JSONResponse({"run": started.job_id})
 
     @app.get("/events/{run_id}")
-    async def events(run_id: str) -> Response:
+    async def events(run_id: str, request: Request) -> Response:
         """The job's status events, as the store records them, until the job
         reaches a terminal status, with the progress line after each node
         event of a job that has not ended."""
@@ -2517,7 +2440,9 @@ def create_app(
             return PlainTextResponse("no such run", status_code=404)
 
         current = cell.read(no_stream)
-        record = await workspace.envelope(current.answers, run_id)
+        record = await workspace.envelope(
+            current.answers, run_id, granted_owner(request)
+        )
         if record is None:
             return no_stream()
         return StreamingResponse(
@@ -2528,12 +2453,14 @@ def create_app(
                 # A job that ended before this request can be a record of an
                 # earlier build, with node names that no graph holds.
                 None if ended(record) else await _running_line(workspace, record),
+                owner_id=record.owner_id,
+                check=partial(stream_check, request, run_id),
             ),
             media_type="text/event-stream",
             headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
         )
 
-    async def report_of(run_id: str) -> tuple[Answerable, Report] | None:
+    async def report_of(run_id: str, owner_id: str) -> tuple[Answerable, Report] | None:
         """The run's answerable state and its report, or ``None`` where the
         app serves no report of it."""
         current = cell.read(
@@ -2541,7 +2468,6 @@ def create_app(
         )
         answers = current.answers
         try:
-            owner_id = await workspace.owner_id(answers, run_id)
             answerable = await answers.answerable(run_id, owner_id)
         except (NoSuchJob, NotCompleted, Withheld):
             return None
@@ -2550,8 +2476,8 @@ def create_app(
         return answerable, answerable.report
 
     @app.get("/report/{run_id}", response_class=HTMLResponse)
-    async def report_page(run_id: str) -> Response:
-        served_report = await report_of(run_id)
+    async def report_page(run_id: str, request: Request) -> Response:
+        served_report = await report_of(run_id, granted_owner(request))
         if served_report is None:
             return PlainTextResponse("no such report", status_code=404)
         answerable, report = served_report
@@ -2565,7 +2491,7 @@ def create_app(
         parent = (
             None
             if resumption is None
-            else await workspace.owned(answers, resumption.parent_id)
+            else await workspace.owned(answers, resumption.parent_id, owner_id)
         )
         previous = None
         if parent is not None and served(answers, parent):
@@ -2581,9 +2507,9 @@ def create_app(
         )
 
     @app.get("/report/{run_id}/export.md")
-    async def report_markdown_export(run_id: str) -> Response:
+    async def report_markdown_export(run_id: str, request: Request) -> Response:
         """The report as one Markdown file, with its Controls section."""
-        served_report = await report_of(run_id)
+        served_report = await report_of(run_id, granted_owner(request))
         if served_report is None:
             return PlainTextResponse("no such report", status_code=404)
         answerable, report = served_report
@@ -2599,9 +2525,9 @@ def create_app(
         )
 
     @app.get("/report/{run_id}/export.json")
-    async def report_json_export(run_id: str) -> Response:
+    async def report_json_export(run_id: str, request: Request) -> Response:
         """The report and its Controls section as one JSON object."""
-        served_report = await report_of(run_id)
+        served_report = await report_of(run_id, granted_owner(request))
         if served_report is None:
             return PlainTextResponse("no such report", status_code=404)
         answerable, report = served_report
@@ -2615,9 +2541,9 @@ def create_app(
         )
 
     @app.get("/report/{run_id}/export.csv")
-    async def report_csv_export(run_id: str) -> Response:
+    async def report_csv_export(run_id: str, request: Request) -> Response:
         """The report's findings as one CSV file, a row for each."""
-        served_report = await report_of(run_id)
+        served_report = await report_of(run_id, granted_owner(request))
         if served_report is None:
             return PlainTextResponse("no such report", status_code=404)
         answerable, report = served_report
@@ -2632,19 +2558,18 @@ def create_app(
     @app.post("/correct/{run_id}")
     async def correct(run_id: str, request: Request) -> Response:
         """Correct a final report's answers, and run nothing (ADR 0054)."""
-        if (forbidden := _cross_origin(request)) is not None:
-            return forbidden
         current = cell.read(unavailable)
         answers = current.answers
         try:
             corrections = read_corrections(await _job_body(request, answers))
         except BodyRefused as refused:
             return _message(
-                400, await _refusal_words(refused, workspace, answers, run_id)
+                400,
+                await _refusal_words(refused, answers, run_id, granted_owner(request)),
             )
         corrected = await answers.correct(
             run_id,
-            await workspace.owner_id(answers, run_id),
+            granted_owner(request),
             corrections.facts,
             revision=corrections.revision,
         )
@@ -2720,7 +2645,7 @@ def _option_control(name: FrameworkName, field: str, annotation: object) -> str:
 
 
 async def _refusal_words(
-    refused: BodyRefused, workspace: Workspace, answers: JobAnswers, run_id: str
+    refused: BodyRefused, answers: JobAnswers, run_id: str, owner_id: str
 ) -> str:
     """The page's words for a refused body.
 
@@ -2733,9 +2658,7 @@ async def _refusal_words(
     if refused.question is None:
         return str(refused)
     try:
-        answerable = await answers.answerable(
-            run_id, await workspace.owner_id(answers, run_id)
-        )
+        answerable = await answers.answerable(run_id, owner_id)
     except (NoSuchJob, NotCompleted, Withheld):
         return str(refused)
     label = answerable.state().questions.label(refused.question)
@@ -2770,6 +2693,9 @@ async def _stream(
     answers: JobAnswers,
     run_id: str,
     progress: Callable[[Sequence[JobEvent]], dict[str, object]] | None,
+    *,
+    owner_id: str,
+    check: Callable[[], Awaitable[str | None]],
 ) -> AsyncIterator[str]:
     """Every status event the store records for the job, as it records them,
     then one frame for how it ended. Where ``progress`` is given, each node
@@ -2793,10 +2719,22 @@ async def _stream(
 
     if progress is not None:
         yield f"event: node\ndata: {json.dumps(progress([]))}\n\n"
-    async for written in event_frames(workspace.store, run_id, frame=frame):
+    refused = False
+
+    async def checked() -> str | None:
+        nonlocal refused
+        last = await check()
+        refused = last is not None
+        return last
+
+    async for written in event_frames(
+        workspace.store, run_id, frame=frame, check=checked
+    ):
         yield written
+    if refused:
+        return
     try:
-        record = await workspace.envelope(answers, run_id)
+        record = await workspace.envelope(answers, run_id, owner_id)
     except UnreadableSchema as refusal:
         yield _frame("failed", {"message": str(refusal)})
         return

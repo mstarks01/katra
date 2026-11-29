@@ -11,16 +11,16 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec, rsa
 from pydantic import ValidationError
 
+from katra.accounts import ApiSource
 from katra.auth import (
     ALLOWED_ALGORITHMS,
     DEFAULT_ALGORITHMS,
     JWKS_TIMEOUT_SECONDS,
-    AuthConfigError,
     AuthenticationError,
     OidcJwtVerifier,
     OidcSettings,
+    SourceVerifier,
     _CooldownSigningKeyClient,
-    build_verifier,
 )
 from katra.principals import Identity
 from katra.sources import plain_name
@@ -192,109 +192,21 @@ class TestARejectedTokenLogsOneRecord:
         assert "accepted admin" in message
 
 
-class TestOidcSettings:
-    def test_from_env_reads_all_three_vars(self):
-        env = {
-            "KATRA_OIDC_ISSUER": ISSUER,
-            "KATRA_OIDC_AUDIENCE": AUDIENCE,
-            "KATRA_OIDC_JWKS_URL": "https://idp.example.com/jwks",
-        }
-        loaded = OidcSettings.from_env(env, prefix="KATRA_OIDC")
-        assert loaded.issuer == ISSUER
-        assert loaded.audience == AUDIENCE
-        assert loaded.algorithms == ("RS256",)
-
-    def test_from_env_fails_closed_when_missing(self):
-        with pytest.raises(AuthConfigError, match="KATRA_OIDC_AUDIENCE"):
-            OidcSettings.from_env({"KATRA_OIDC_ISSUER": ISSUER}, prefix="KATRA_OIDC")
-
-    def test_from_env_honours_prefix(self):
-        env = {
-            "KATRA_ALT_ISSUER": ISSUER,
-            "KATRA_ALT_AUDIENCE": AUDIENCE,
-            "KATRA_ALT_JWKS_URL": "https://alt.example.com/jwks",
-        }
-        loaded = OidcSettings.from_env(env, prefix="KATRA_ALT")
-        assert loaded.jwks_url == "https://alt.example.com/jwks"
-
-
 class TestSigningAlgorithms:
-    """Configurable, from a vetted set — never widened by configuration.
+    """From a vetted set, never widened by a source or by the provider."""
 
-    The algorithm set is deploy-time configuration, so a standards-compliant
-    IdP that signs ES256 can use this service
-    ([#116](https://github.com/mstarks01/katra/issues/116)). The allowlist
-    keeps "configurable" from meaning "whatever the operator or the IdP says".
-    """
+    def test_the_default_is_rs256(self):
+        assert settings().algorithms == DEFAULT_ALGORITHMS == ("RS256",)
 
-    def _env(self, **extra: str) -> dict[str, str]:
-        return {
-            "KATRA_OIDC_ISSUER": ISSUER,
-            "KATRA_OIDC_AUDIENCE": AUDIENCE,
-            "KATRA_OIDC_JWKS_URL": "https://idp.example.com/jwks",
-        } | extra
-
-    def test_the_default_is_unchanged_when_nothing_is_configured(self):
-        # A deployment that sets nothing verifies the one default algorithm.
-        loaded = OidcSettings.from_env(self._env(), prefix="KATRA_OIDC")
-        assert loaded.algorithms == DEFAULT_ALGORITHMS == ("RS256",)
-
-    def test_an_allowed_algorithm_can_be_configured(self):
-        env = self._env(KATRA_OIDC_ALGORITHMS="ES256")
-        loaded = OidcSettings.from_env(env, prefix="KATRA_OIDC")
-        assert loaded.algorithms == ("ES256",)
-
-    def test_several_algorithms_can_be_configured(self):
-        env = self._env(KATRA_OIDC_ALGORITHMS="RS256, ES256")
-        loaded = OidcSettings.from_env(env, prefix="KATRA_OIDC")
-        assert loaded.algorithms == ("RS256", "ES256")
-
-    def test_names_are_matched_case_insensitively(self):
-        # 'rs256' in a deployment manifest is a typo, not a different algorithm.
-        env = self._env(KATRA_OIDC_ALGORITHMS="rs256")
-        assert OidcSettings.from_env(env, prefix="KATRA_OIDC").algorithms == ("RS256",)
-
-    def test_eddsa_keeps_its_mixed_case_spelling(self):
-        # The one non-upper-case name in the set; upper-casing input blindly
-        # would make it the one algorithm nobody could configure.
-        env = self._env(KATRA_OIDC_ALGORITHMS="eddsa")
-        assert OidcSettings.from_env(env, prefix="KATRA_OIDC").algorithms == ("EdDSA",)
-
-    @pytest.mark.parametrize("algorithm", ["HS256", "HS384", "HS512"])
-    def test_symmetric_algorithms_are_refused(self, algorithm):
-        """The key-confusion attack, refused at configuration time.
-
-        JWKS keys are *public*. A verifier willing to accept an HMAC algorithm
-        beside them will happily verify a token an attacker signed using the
-        public key as the shared secret, because it treated a verification key
-        as a signing key.
-        """
-        env = self._env(KATRA_OIDC_ALGORITHMS=algorithm)
-        with pytest.raises(AuthConfigError, match="unsupported signing algorithm"):
-            OidcSettings.from_env(env, prefix="KATRA_OIDC")
-
-    def test_the_none_algorithm_is_refused(self):
-        env = self._env(KATRA_OIDC_ALGORITHMS="none")
-        with pytest.raises(AuthConfigError, match="unsupported signing algorithm"):
-            OidcSettings.from_env(env, prefix="KATRA_OIDC")
-
-    def test_one_bad_entry_rejects_the_whole_list(self):
-        # Not "drop the bad one and carry on": an operator who wrote HS256 must
-        # get an error, and a silently-ignored entry reads as an accepted one.
-        env = self._env(KATRA_OIDC_ALGORITHMS="RS256,HS256")
-        with pytest.raises(AuthConfigError, match="HS256"):
-            OidcSettings.from_env(env, prefix="KATRA_OIDC")
-
-    def test_a_variable_set_to_only_separators_fails_closed(self):
-        # Set-but-empty is an operator who meant something; it must not silently
-        # fall back to the default.
-        env = self._env(KATRA_OIDC_ALGORITHMS=",,")
-        with pytest.raises(AuthConfigError, match="at least one"):
-            OidcSettings.from_env(env, prefix="KATRA_OIDC")
-
-    def test_an_unset_variable_is_not_the_same_as_an_empty_one(self):
-        env = self._env(KATRA_OIDC_ALGORITHMS="   ")
-        assert OidcSettings.from_env(env, prefix="KATRA_OIDC").algorithms == ("RS256",)
+    @pytest.mark.parametrize("algorithm", ["HS256", "none"])
+    def test_a_symmetric_or_unsigned_algorithm_is_refused(self, algorithm):
+        with pytest.raises(ValidationError, match="unsupported signing algorithm"):
+            OidcSettings(
+                issuer=ISSUER,
+                audience=AUDIENCE,
+                jwks_url="https://idp.example.com/jwks",
+                algorithms=(algorithm,),
+            )
 
     def test_the_allowlist_admits_no_symmetric_or_unsigned_algorithm(self):
         # Guards the guard: the constant itself, so widening it is a deliberate
@@ -303,8 +215,7 @@ class TestSigningAlgorithms:
         assert "none" not in {name.lower() for name in ALLOWED_ALGORITHMS}
 
     def test_a_configured_algorithm_reaches_the_verifier(self):
-        # The knob has to arrive where jwt.decode reads it; a setting that
-        # validates and is then dropped is worse than no setting.
+        # The setting has to arrive where jwt.decode reads it.
         configured = OidcSettings(
             issuer=ISSUER,
             audience=AUDIENCE,
@@ -312,40 +223,55 @@ class TestSigningAlgorithms:
             algorithms=("ES256",),
         )
         checker = OidcJwtVerifier(configured, jwks_client=StaticJwksClient())
-        # The token is RS256-signed and the verifier now accepts only ES256, so
-        # rejection is the proof that the configured list is the one in force.
+        # The token is RS256-signed and the verifier accepts only ES256.
         with pytest.raises(AuthenticationError):
             checker.verify(make_token())
 
 
-class TestBuildVerifier:
-    def _oidc_env(self) -> dict[str, str]:
-        return {
-            "KATRA_AUTH_PROVIDER": "oidc",
-            "KATRA_OIDC_ISSUER": ISSUER,
-            "KATRA_OIDC_AUDIENCE": AUDIENCE,
-            "KATRA_OIDC_JWKS_URL": "https://idp.example.com/jwks",
-        }
+class _StaticPyJWKClient:
+    """Stands in for :class:`jwt.PyJWKClient`: the test key set, no fetch."""
 
-    def test_builds_configured_provider(self):
-        assert isinstance(build_verifier(self._oidc_env()), OidcJwtVerifier)
+    def __init__(self, url: str, timeout: float) -> None:
+        self.url = url
 
-    def test_provider_selection_is_case_insensitive(self):
-        env = self._oidc_env() | {"KATRA_AUTH_PROVIDER": "  Oidc  "}
-        assert isinstance(build_verifier(env), OidcJwtVerifier)
+    def get_jwk_set(self, refresh: bool = False) -> jwt.PyJWKSet:
+        jwk = jwt.algorithms.RSAAlgorithm.to_jwk(_PUBLIC_KEY, as_dict=True)
+        return jwt.PyJWKSet([{**jwk, "alg": "RS256", "use": "sig"}])
 
-    def test_unset_provider_fails_closed(self):
-        with pytest.raises(AuthConfigError, match="KATRA_AUTH_PROVIDER"):
-            build_verifier({})
 
-    def test_unknown_provider_fails_closed(self):
-        env = self._oidc_env() | {"KATRA_AUTH_PROVIDER": "nope"}
-        with pytest.raises(AuthConfigError, match="unknown auth provider 'nope'"):
-            build_verifier(env)
+class TestSourceVerifier:
+    """A token verifies only against the OIDC source of its issuer (ADR 0146)."""
 
-    def test_selected_provider_still_needs_its_config(self):
-        with pytest.raises(AuthConfigError, match="KATRA_OIDC_ISSUER"):
-            build_verifier({"KATRA_AUTH_PROVIDER": "oidc"})
+    SOURCES = (
+        ApiSource(
+            issuer=ISSUER, audience=AUDIENCE, jwks_url="https://idp.example.com/jwks"
+        ),
+    )
+
+    @pytest.fixture(autouse=True)
+    def _no_fetch(self, monkeypatch):
+        monkeypatch.setattr("katra.auth.jwt.PyJWKClient", _StaticPyJWKClient)
+
+    def test_a_token_of_a_source_yields_its_identity(self):
+        identity = SourceVerifier().verify(make_token(), self.SOURCES)
+        assert identity == Identity(issuer=ISSUER, sub="alice")
+
+    def test_a_token_of_an_issuer_with_no_source_is_refused(self):
+        token = make_token(iss="https://other.example")
+        with pytest.raises(AuthenticationError):
+            SourceVerifier().verify(token, self.SOURCES)
+
+    def test_a_token_for_another_audience_is_refused(self):
+        with pytest.raises(AuthenticationError):
+            SourceVerifier().verify(make_token(aud="web-client"), self.SOURCES)
+
+    def test_no_source_refuses_every_token(self):
+        with pytest.raises(AuthenticationError):
+            SourceVerifier().verify(make_token(), ())
+
+    def test_a_token_that_is_not_a_jwt_is_refused(self):
+        with pytest.raises(AuthenticationError):
+            SourceVerifier().verify("not-a-token", self.SOURCES)
 
 
 class TestJwksTransport:
@@ -359,18 +285,6 @@ class TestJwksTransport:
                 audience=AUDIENCE,
                 jwks_url="http://idp.example.com/jwks",
             )
-
-    def test_plaintext_jwks_url_from_env_is_an_auth_config_error(self):
-        # Every other failure this loader produces is an AuthConfigError, and a
-        # caller covering configuration mistakes should not have to catch
-        # pydantic's exception as well to cover the same class of mistake.
-        env = {
-            "KATRA_OIDC_ISSUER": ISSUER,
-            "KATRA_OIDC_AUDIENCE": AUDIENCE,
-            "KATRA_OIDC_JWKS_URL": "http://idp.example.com/jwks",
-        }
-        with pytest.raises(AuthConfigError, match="https"):
-            OidcSettings.from_env(env, prefix="KATRA_OIDC")
 
     def test_the_jwks_fetch_carries_this_services_timeout(self):
         # Stated rather than inherited: PyJWKClient's own default is 30s, which

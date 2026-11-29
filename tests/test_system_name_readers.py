@@ -24,10 +24,10 @@ from pydantic import ValidationError
 
 from katra.deployment import Deployment
 from katra.engine import EngineInputError
-from katra.jobs import InMemoryJobStore, PipelineRejected
+from katra.jobs import PipelineRejected
 from katra.report import InputRef
 from katra.sources import MAX_SYSTEM_NAME_CHARS, Source, clean_system_name
-from tests.factories import TEST_TIER_ENV
+from tests.factories import TEST_TIER_ENV, memory_store
 from tests.test_api import auth, make_client, submission
 from tests.test_engine import RecordingRunner, analyze, engine_for
 from tests.test_webapp import (
@@ -110,7 +110,10 @@ def _webapp_outcome(name: str) -> Outcome:
     """What the web app's form route did with ``name``, by its status and job."""
     runner = _recorder()
     tiers = Deployment.from_env(env=TEST_TIER_ENV).tiers
-    client = TestClient(create_app(startup_for(tiers, runner)), base_url=LOOPBACK)
+    workspace = Workspace(store=memory_store())
+    client = TestClient(
+        create_app(startup_for(tiers, runner), workspace), base_url=LOOPBACK
+    )
 
     response = client.post(
         "/analyze", json=posted("text") | {"name": name}, headers=SAME_ORIGIN
@@ -119,8 +122,9 @@ def _webapp_outcome(name: str) -> Outcome:
     assert response.status_code in {200, 400}, response.status_code
     if response.status_code == 400:
         return (False, None)
-    # Draining the event stream is what lets the background run reach the runner.
-    client.get(f"/events/{response.json()['run']}")
+    # The run goes on in the client's loop; its end is when it reached the runner.
+    assert client.portal is not None
+    client.portal.call(workspace.settled, response.json()["run"])
     return (True, runner.jobs[0].system_name)
 
 
@@ -128,7 +132,7 @@ def _title_outcome(name: str) -> Outcome:
     """What the workspace's rename route did with ``name``, by its status and
     the title it wrote onto the job."""
     tiers = Deployment.from_env(env=TEST_TIER_ENV).tiers
-    workspace = Workspace(store=InMemoryJobStore())
+    workspace = Workspace(store=memory_store())
     client = TestClient(create_app(startup_for(tiers), workspace), base_url=LOOPBACK)
     with client:
         run = run_to_completion(client)

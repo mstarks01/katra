@@ -39,7 +39,6 @@ from katra.errors import ConfigError
 from katra.framework_config import CARRIED_VAR, FrameworkConfigError
 from katra.frameworks import PACKAGES, reads_capabilities
 from katra.graph import FrameworkNodes
-from katra.jobs import InMemoryJobStore
 from katra.ladder import OUTPUT_TOOL_NAME
 from katra.model_gate import (
     ModelGateError,
@@ -53,6 +52,8 @@ from katra.vendors import ProviderAuthError, vendor_for
 from tests.factories import (
     DEFAULT_FRAMEWORKS,
     PROJECT_ROOT,
+    TOKENS,
+    memory_store,
     rungs_of,
     secret_env,
     translator_of,
@@ -1193,7 +1194,9 @@ def test_the_route_enforces_the_gate_the_runner_certified_with():
     """The route reads the gate from the deployment, not from the runner."""
     deployment = Deployment.from_env(env=VERTEX_ENV)
 
-    app = create_app(deployment=deployment, store=InMemoryJobStore(), verifier=object())
+    app = create_app(
+        deployment=deployment, store=memory_store(*TOKENS.values()), verifier=object()
+    )
 
     assert app.state.certification is deployment.gate
     # The app holds a *function* from a selection to its runner, not one runner:
@@ -1212,7 +1215,9 @@ def test_the_app_enforces_the_bounds_its_deployment_configured():
     """
     deployment = Deployment.from_env(env=VERTEX_ENV)
 
-    app = create_app(deployment=deployment, store=InMemoryJobStore(), verifier=object())
+    app = create_app(
+        deployment=deployment, store=memory_store(*TOKENS.values()), verifier=object()
+    )
 
     assert app.state.max_active_jobs == deployment.resilience.max_active_jobs
     assert app.state.job_deadline_seconds == deployment.job_deadline_seconds()
@@ -1249,7 +1254,7 @@ def test_the_v1_service_carries_what_the_variable_names(monkeypatch):
     for var, value in (VERTEX_ENV | {CARRIED_VAR: "stride"}).items():
         monkeypatch.setenv(var, value)
 
-    app = create_app(store=InMemoryJobStore(), verifier=object())
+    app = create_app(store=memory_store(*TOKENS.values()), verifier=object())
 
     assert app.state.carried_frameworks == ("stride",)
 

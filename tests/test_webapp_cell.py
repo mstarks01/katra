@@ -21,19 +21,23 @@ from katra import ConfigError
 from katra.certification import CertifyResult
 from katra.jobs import (
     RESTART_FAILURE_MESSAGE,
-    InMemoryJobStore,
     JobRecord,
     JobStore,
     NodeCallback,
     PipelineOutcome,
     StubPipelineRunner,
 )
-from katra.principals import Principal
 from katra.sources import Source
 from katra.store_backends import store_lifespan
 from katra.store_settings import StoreConfigError
 from tests import test_webapp
-from tests.factories import SEEDING_BUDGET, sample_selection
+from tests.factories import (
+    SEEDING_BUDGET,
+    WEB_OWNER,
+    memory_store,
+    sample_selection,
+    seed_account,
+)
 from tests.test_runtime_certification import FP_A, CertifyingRunner, gate
 from tests.test_webapp import (
     LOOPBACK,
@@ -43,7 +47,7 @@ from tests.test_webapp import (
     startup_for,
     stub_settings,
 )
-from webapp.main import OPERATOR, Current, Startup, Workspace, create_app
+from webapp.main import Current, Startup, Workspace, create_app
 
 tiers = test_webapp.tiers
 
@@ -61,21 +65,27 @@ class Recording(StubPipelineRunner):
         return await super().run(job, on_node)
 
 
-class SwapsOnPrincipal(InMemoryJobStore):
-    """A store that calls ``swap`` at its next principal read.
+class SwapsOnJobs:
+    """A store that calls ``swap`` at its next read of an owner's jobs.
 
-    ``POST /analyze`` reads the principal after it read the cell and before
-    it admits the job, so a swap here lands between two ``await`` points of
-    one request.
+    ``POST /analyze`` reads the owner's jobs to make room after it read the
+    cell and before it admits the job, so a swap here lands between two
+    ``await`` points of one request.
     """
 
     swap: Callable[[], None] | None = None
 
-    async def principal(self, identity):
+    def __init__(self) -> None:
+        self._store = memory_store()
+
+    def __getattr__(self, name: str):
+        return getattr(self._store, name)
+
+    async def owned_jobs(self, owner_id):
         if self.swap is not None:
             swap, self.swap = self.swap, None
             swap()
-        return await super().principal(identity)
+        return await self._store.owned_jobs(owner_id)
 
 
 def current_over(store: JobStore, tiers, runner, **settings) -> Current:
@@ -97,18 +107,16 @@ def broken(tiers) -> Startup:
 
 def queued_job(store: JobStore) -> str:
     """The ID of a queued job of the operator, put in ``store``."""
-    principal = Principal.new(OPERATOR)
     record = JobRecord.create(
         assertion_pass=True,
-        owner_id=principal.owner_id,
+        owner_id=WEB_OWNER,
         sources=[Source.description("a web app storing orders")],
         frameworks=sample_selection(),
     )
 
     async def seed() -> None:
-        admission = await store.reserve(
-            record, ceiling=1, budget=SEEDING_BUDGET, principal=principal
-        )
+        await seed_account(store, WEB_OWNER)
+        admission = await store.reserve(record, ceiling=1, budget=SEEDING_BUDGET)
         assert admission.outcome == "admitted", admission
 
     asyncio.run(seed())
@@ -117,7 +125,7 @@ def queued_job(store: JobStore) -> str:
 
 class TestTheStoreStartsWithoutTheDeployment:
     def test_the_restart_scan_runs_when_the_deployment_does_not_build(self, tiers):
-        store = InMemoryJobStore()
+        store = memory_store()
         queued = queued_job(store)
 
         with TestClient(
@@ -149,19 +157,19 @@ def test_the_store_startup_reads_retention_from_the_mapping_it_gets(monkeypatch)
     mapping does not: only the mapping counts."""
     monkeypatch.setenv("KATRA_RETENTION_DAYS", "0")
 
-    async def start(env: dict[str, str]) -> None:
-        async with store_lifespan(InMemoryJobStore(), env):
+    async def start(store, env: dict[str, str]) -> None:
+        async with store_lifespan(store, env):
             pass
 
-    asyncio.run(start({}))
+    asyncio.run(start(memory_store(), {}))
     with pytest.raises(StoreConfigError, match="KATRA_RETENTION_DAYS"):
-        asyncio.run(start({"KATRA_RETENTION_DAYS": "0"}))
+        asyncio.run(start(memory_store(), {"KATRA_RETENTION_DAYS": "0"}))
 
 
 def test_a_request_keeps_the_cell_it_read_first(tiers):
     """A swap between two ``await`` points of a submission does not reach
     it, and the next submission runs on the new cell."""
-    store = SwapsOnPrincipal()
+    store = SwapsOnJobs()
     first, second = Recording(), Recording()
     app = create_app(startup_for(tiers, first), Workspace(store=store))
 
@@ -179,7 +187,7 @@ def test_a_request_keeps_the_cell_it_read_first(tiers):
 def test_a_job_in_flight_keeps_its_runner_and_its_deadline(tiers):
     """The swap gives a deadline that the job has already passed, and the
     job still completes on the runner that admitted it."""
-    store = InMemoryJobStore()
+    store = memory_store()
     slow, other = Recording(delay=0.3), Recording()
     app = create_app(startup_for(tiers, slow), Workspace(store=store))
     with TestClient(app, base_url=LOOPBACK) as client:
@@ -196,7 +204,7 @@ def test_a_job_in_flight_keeps_its_runner_and_its_deadline(tiers):
 
 
 def test_the_report_route_uses_the_gate_of_the_current_cell(tiers):
-    store = InMemoryJobStore()
+    store = memory_store()
     uncertified = CertifyResult(
         certified=False, uncertified=({"node": "critic", "fingerprint": FP_A},)
     )
@@ -223,11 +231,18 @@ EMPTY_CELL_RESPONSES = [
         {"message": "This analysis is no longer available."},
     ),
     ("POST", "/analyze", 503, {"message": "no model"}),
-    ("POST", "/answer/r", 503, {"message": "no model"}),
-    ("POST", "/amend/r", 503, {"message": "no model"}),
-    ("POST", "/correct/r", 503, {"message": "no model"}),
-    ("GET", "/events/r", 404, "no such run"),
-    ("GET", "/report/r", 404, "no such report"),
+    # The guard answers a run that the account does not hold before the
+    # route reads the cell (ADR 0149).
+    *(
+        (method, path, 404, {"message": "This analysis is no longer available."})
+        for method, path in (
+            ("POST", "/answer/r"),
+            ("POST", "/amend/r"),
+            ("POST", "/correct/r"),
+            ("GET", "/events/r"),
+            ("GET", "/report/r"),
+        )
+    ),
 ]
 
 

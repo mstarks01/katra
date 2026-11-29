@@ -24,6 +24,7 @@ import re
 import socket
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -73,6 +74,31 @@ def served(tiers):
     yield from serve(app)
 
 
+def logged_in(app):
+    """``app`` with the cookie of a seeded administrator Session on each
+    request that sends none, where ``app`` is the web app (ADR 0139). The
+    browser tests drive the pages, not the login."""
+    gate = getattr(app.state, "access", None)
+    if gate is None:
+        return app
+    from tests.factories import seed_login
+    from webapp.login import SESSION_COOKIE
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        token = pool.submit(asyncio.run, seed_login(gate.accounts)).result()
+    cookie = f"{SESSION_COOKIE}={token}".encode()
+
+    async def with_cookie(scope, receive, send):
+        if scope["type"] == "http":
+            headers = list(scope["headers"])
+            if not any(SESSION_COOKIE.encode() in value for _, value in headers):
+                headers.append((b"cookie", cookie))
+            scope = {**scope, "headers": headers}
+        await app(scope, receive, send)
+
+    return with_cookie
+
+
 def serve(app):
     """Serve ``app`` on a free local port; yields its base URL."""
     try:
@@ -83,7 +109,7 @@ def serve(app):
         probe.bind(("127.0.0.1", 0))
         port = probe.getsockname()[1]
     server = uvicorn.Server(
-        uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning")
+        uvicorn.Config(logged_in(app), host="127.0.0.1", port=port, log_level="warning")
     )
     thread = threading.Thread(target=server.run, daemon=True)
     thread.start()
@@ -1116,6 +1142,16 @@ def test_workspace_reopens_grouped_questions_and_renders_names_as_text(page):
     page.wait_for_selector("#asked", state="visible")
 
 
+def idle(page) -> None:
+    """Wait until no run of the account runs. The web app runs one job at a
+    time for each account, and a job on the SQLite store takes a few
+    database writes to end."""
+    page.wait_for_function(
+        """async () => (await (await fetch("/workspace/runs")).json())
+            .every((run) => run.status !== "running")"""
+    )
+
+
 def submitted(page, name: str) -> None:
     """Start a run that completes, through the page's own fetch, so the
     request carries the browser's ``Sec-Fetch-Site``."""
@@ -1128,6 +1164,7 @@ def submitted(page, name: str) -> None:
         body,
     )
     assert status == 200
+    idle(page)
 
 
 def test_the_analyses_list_renames_filters_and_deletes(page):
@@ -4514,6 +4551,7 @@ def test_the_form_and_the_service_agree_on_a_control_that_changes_nothing(
                  body: JSON.stringify(body)}).then((r) => r.status)""",
             body | {"controls": [control]},
         )
+        idle(page)
         assert page.is_enabled(f"#control-{control}") is fits, name
         assert (status == 200) is fits, (name, status)
 

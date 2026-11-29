@@ -245,7 +245,6 @@ class TestTheRoutes:
                 record,
                 ceiling=min(store_ceiling, 1),
                 budget=SEEDING_BUDGET,
-                principal=None,
             )
         )
         assert admission.outcome == "admitted"
@@ -445,11 +444,12 @@ class TestThePausePathIsCertified:
         client, store = catalog_client()
         client.app.state.certification = self.gate()
         job = waiting(store)
-        record = store._records[job]
+        record = asyncio.run(store.get(job))
         record.certification = CertifyResult(
             certified=False,
             uncertified=(UncertifiedNode(node="extract", fingerprint=self.FP),),
         )
+        asyncio.run(store.save(record))
         questions = client.get(f"/v1/jobs/{job}/questions", headers=auth())
         answers = client.post(
             f"/v1/jobs/{job}/answers", json={"links": [], "revision": 0}, headers=auth()
@@ -463,7 +463,9 @@ class TestThePausePathIsCertified:
 
         client, store = catalog_client()
         job = waiting(store)
-        store._records[job].certification = CertifyResult(certified=True)
+        record = asyncio.run(store.get(job))
+        record.certification = CertifyResult(certified=True)
+        asyncio.run(store.save(record))
         response = client.post(
             f"/v1/jobs/{job}/answers", json={"links": [], "revision": 0}, headers=auth()
         )

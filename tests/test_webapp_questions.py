@@ -37,7 +37,6 @@ from katra.fact_writes import check_fact_answers
 from katra.frameworks import PACKAGES
 from katra.jobs import (
     Checkpoint,
-    InMemoryJobStore,
     PipelineAwaiting,
     PipelineCompleted,
 )
@@ -49,7 +48,9 @@ from katra.sources import FORMATS
 from katra.system_model import ABSENT_WORD, ELEMENT_TYPE_NOUNS
 from tests import test_open_facts, test_questions, test_webapp
 from tests.factories import (
+    WEB_OWNER,
     asking_threat,
+    memory_store,
     sample_analysis,
     sample_report,
     valid_model,
@@ -1699,7 +1700,7 @@ def _bounded(tiers, runner, max_jobs: int) -> TestClient:
     """A client over a workspace that holds at most ``max_jobs`` jobs."""
     from webapp.main import Workspace
 
-    workspace = Workspace(store=InMemoryJobStore(), max_jobs=max_jobs)
+    workspace = Workspace(store=memory_store(), max_jobs=max_jobs)
     return TestClient(
         app_for(tiers, runner, catalog=False, workspace=workspace), base_url=LOOPBACK
     )
@@ -1844,7 +1845,7 @@ def test_the_run_an_answer_continues_is_never_deleted_for_it(tiers):
     from webapp.main import Workspace
 
     runner = PausingRunner(catalog=False)
-    workspace = Workspace(store=InMemoryJobStore(), max_jobs=2)
+    workspace = Workspace(store=memory_store(), max_jobs=2)
     with TestClient(
         app_for(tiers, runner, catalog=False, workspace=workspace), base_url=LOOPBACK
     ) as client:
@@ -1858,7 +1859,7 @@ def test_the_run_an_answer_continues_is_never_deleted_for_it(tiers):
 
         async def answer_the_oldest():
             answers = client.app.state.cell.current.answers
-            async with workspace.make_room(answers, answering=oldest):
+            async with workspace.make_room(answers, WEB_OWNER, answering=oldest):
                 pass
 
         asyncio.run(answer_the_oldest())
@@ -5022,7 +5023,7 @@ def test_a_withheld_pause_ends_its_stream_with_a_frame_the_page_reads(
     from webapp.main import Workspace
 
     runner = PausingRunner(catalog=False)
-    workspace = Workspace(store=InMemoryJobStore())
+    workspace = Workspace(store=memory_store())
     with TestClient(
         app_for(tiers, runner, catalog=False, workspace=workspace), base_url=LOOPBACK
     ) as client:
@@ -5043,7 +5044,7 @@ def test_a_held_run_without_its_sources_reads_as_this_service_s_defect(
     sources are gone is a logged 500, never a 404 that reads as a deleted run."""
     from webapp.main import Workspace
 
-    workspace = Workspace(store=InMemoryJobStore())
+    workspace = Workspace(store=memory_store())
     with TestClient(
         app_for(tiers, runner, workspace=workspace), base_url=LOOPBACK
     ) as client:

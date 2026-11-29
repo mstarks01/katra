@@ -89,7 +89,7 @@ from katra.graph import (
     build_pipeline,
 )
 from katra.identity import build_identity, execution_fingerprint
-from katra.jobs import Checkpoint, InMemoryJobStore, PipelineRunner
+from katra.jobs import Checkpoint, PipelineRunner
 from katra.links import LinkAnswer
 from katra.markdown_loader import MarkdownLoader
 from katra.model_tiers import (
@@ -99,7 +99,7 @@ from katra.model_tiers import (
     load_model_tiers,
 )
 from katra.pipeline import AdkPipelineRunner
-from katra.principals import Identity, Principal
+from katra.principals import Identity
 from katra.provider import InProcessExecutor
 from katra.report import (
     FrameworkSelection,
@@ -339,22 +339,218 @@ def identity_of(sub: str) -> Identity:
     return Identity(issuer=TEST_ISSUER, sub=sub)
 
 
-async def new_principal(store: Any, owner_id: str) -> Principal | None:
-    """The principal ``store`` creates for a test owner, or ``None`` where it
-    holds one.
+async def seed_account(
+    store: Any,
+    owner_id: str,
+    *,
+    role: str = "member",
+    kind: str = "person",
+    name: str | None = None,
+) -> None:
+    """Give a test owner an Account where ``store`` keeps accounts and holds
+    none for ``owner_id``.
 
-    A test names an owner by one string, and it is both the owner ID and the
-    ``sub``: the test identity ``sub`` maps to the owner ID ``sub``. A store
-    keeps a job only for an owner that holds a principal.
+    A test names an owner by one string, and it is the owner ID. Only the
+    ``sql`` store keeps accounts (#2428): a job, a file or a Control of an
+    owner with no account is a defect there. ``store`` is a ``sql`` store or
+    its account store. The in-memory store keeps no account, so the seed does
+    nothing there. No store call makes an account,
+    so the seed writes the row through the store's own transaction.
     """
-    if await store.principal(identity_of(owner_id)) is not None:
-        return None
-    return Principal(
-        owner_id=owner_id,
-        issuer=TEST_ISSUER,
-        sub=owner_id,
-        created_at=datetime.now(UTC),
+    from sqlalchemy import insert, select
+
+    from katra.sql_store import accounts
+
+    # The sql store and its account store share one transaction helper; the
+    # in-memory store has none.
+    if not hasattr(store, "_transaction"):
+        return
+    async with store._transaction(writes=True) as connection:
+        held = await connection.scalar(
+            select(accounts.c.owner_id).where(accounts.c.owner_id == owner_id)
+        )
+        if held is None:
+            await connection.execute(
+                insert(accounts).values(
+                    owner_id=owner_id,
+                    kind=kind,
+                    role=role,
+                    name=owner_id if name is None else name,
+                    made_by_recovery=False,
+                    created_at=datetime.now(UTC),
+                )
+            )
+
+
+#: The owner ID of the account that each web app test client logs in as
+#: (``tests/conftest.py``).
+WEB_OWNER = "operator"
+
+#: The ``sub`` that each test bearer token names.
+TOKENS = {
+    "alice-token": "alice",
+    "bob-token": "bob",
+    "carol-token": "carol",
+    "dave-token": "dave",
+}
+
+#: The API audience of the test OIDC source.
+TEST_API_AUDIENCE = "katra-api"
+
+
+async def seed_machine(store: Any, sub: str, *, owner_id: str | None = None) -> None:
+    """Give the ``sub`` of :data:`TEST_ISSUER` a Machine Account, whose owner
+    ID is ``owner_id`` or else ``sub``, through an OIDC source row and a
+    Principal (ADR 0146).
+
+    Until ticket 2 of #2432, no route makes a ``/v1`` caller, so a test
+    writes the rows, as the ``verify`` skill does.
+    """
+    from sqlalchemy import insert, select
+
+    from katra.sql_store import identity_sources, principals
+
+    owner_id = sub if owner_id is None else owner_id
+    await seed_account(store, owner_id, kind="machine")
+    async with store._transaction(writes=True) as connection:
+        source_id = await connection.scalar(
+            select(identity_sources.c.id).where(
+                identity_sources.c.issuer == TEST_ISSUER
+            )
+        )
+        if source_id is None:
+            source_id = f"source-{TEST_API_AUDIENCE}"
+            await connection.execute(
+                insert(identity_sources).values(
+                    id=source_id,
+                    kind="oidc",
+                    admits="invitation",
+                    enabled=True,
+                    name="Test issuer",
+                    issuer=TEST_ISSUER,
+                    api_audience=TEST_API_AUDIENCE,
+                    jwks_url=f"{TEST_ISSUER}/jwks",
+                    created_at=datetime.now(UTC),
+                )
+            )
+        held = await connection.scalar(
+            select(principals.c.id).where(
+                principals.c.source_id == source_id, principals.c.sub == sub
+            )
+        )
+        if held is None:
+            await connection.execute(
+                insert(principals).values(
+                    id=f"principal-{sub}",
+                    owner_id=owner_id,
+                    source_id=source_id,
+                    sub=sub,
+                    linked_at=datetime.now(UTC),
+                    link_method="link_code",
+                )
+            )
+
+
+async def seed_login(
+    store: Any, owner_id: str = "operator", *, role: str = "administrator"
+) -> str:
+    """Give ``owner_id`` an account with a passkey of the host ``localhost``
+    and a new Session, and return the session ID for the cookie.
+
+    The rows stand for a finished setup and a passkey login, which
+    ``tests/test_login.py`` drives through the routes.
+    """
+    from sqlalchemy import insert, select, update
+
+    from katra.accounts import digest, new_token
+    from katra.sql_store import (
+        accounts,
+        identity_sources,
+        passkeys,
+        principals,
+        sessions,
     )
+
+    await seed_account(store, owner_id, role=role)
+    now = datetime.now(UTC)
+    token = new_token()
+    async with store._transaction(writes=True) as connection:
+        await connection.execute(
+            update(accounts).where(accounts.c.owner_id == owner_id).values(role=role)
+        )
+        source_id = await connection.scalar(
+            select(identity_sources.c.id).where(identity_sources.c.kind == "passkey")
+        )
+        if source_id is None:
+            source_id = "source-passkey"
+            await connection.execute(
+                insert(identity_sources).values(
+                    id=source_id,
+                    kind="passkey",
+                    admits="invitation",
+                    enabled=True,
+                    name="Passkey",
+                    created_at=now,
+                )
+            )
+        principal_id = await connection.scalar(
+            select(principals.c.id).where(principals.c.owner_id == owner_id)
+        )
+        if principal_id is None:
+            principal_id = f"principal-{owner_id}"
+            await connection.execute(
+                insert(principals).values(
+                    id=principal_id,
+                    owner_id=owner_id,
+                    source_id=source_id,
+                    sub=owner_id,
+                    linked_at=now,
+                    link_method="setup",
+                )
+            )
+            await connection.execute(
+                insert(passkeys).values(
+                    id=f"passkey-{owner_id}",
+                    principal_id=principal_id,
+                    credential_id=owner_id.encode(),
+                    public_key=b"seeded",
+                    sign_count=0,
+                    transports="[]",
+                    name="Seeded",
+                    rp_id="localhost",
+                    created_at=now,
+                )
+            )
+        await connection.execute(
+            insert(sessions).values(
+                id_sha256=digest(token),
+                owner_id=owner_id,
+                principal_id=principal_id,
+                login_at=now,
+                last_used_at=now,
+                browser_label="A test client",
+            )
+        )
+    return token
+
+
+def memory_store(*subs: str) -> Any:
+    """A ``memory`` job store, which keeps accounts, with a Machine Account
+    for each of ``subs`` (:func:`seed_machine`)."""
+    from katra.store_backends import JOB_STORE_VAR, build_store
+
+    return with_machines(build_store({JOB_STORE_VAR: "memory"}), *subs)
+
+
+def with_machines(store: Any, *subs: str) -> Any:
+    """``store``, after :func:`seed_machine` for each of ``subs``."""
+
+    async def seed() -> None:
+        for sub in subs:
+            await seed_machine(store, sub)
+
+    asyncio.run(seed())
+    return store
 
 
 async def admit(store: Any, record: Any) -> Any:
@@ -365,13 +561,11 @@ async def admit(store: Any, record: Any) -> Any:
     offer one the API might race on. A test that is seeding rather than
     measuring a bound passes bounds it cannot reach. A refused seed fails
     here, so the test does not fail later on a record that is not there. The
-    record's owner gets its principal on its first seed (:func:`new_principal`).
+    record's owner gets its account on its first seed (:func:`seed_account`).
     """
+    await seed_account(store, record.owner_id)
     admission = await store.reserve(
-        record,
-        ceiling=_SEEDING_CEILING,
-        budget=SEEDING_BUDGET,
-        principal=await new_principal(store, record.owner_id),
+        record, ceiling=_SEEDING_CEILING, budget=SEEDING_BUDGET
     )
     assert admission.outcome == "admitted", admission
     return admission
@@ -396,21 +590,24 @@ A_FACT_ANSWER = FactAnswer(
 ).model_dump(mode="json")
 
 
-class LookupSpy(InMemoryJobStore):
-    """A memory store that records each argument a caller passes to a method."""
+class LookupSpy:
+    """A store that records each argument a caller passes to a method of it
+    or of its account store: a ``memory`` store, which keeps accounts, with
+    a Machine Account for each ``sub`` of ``subs``."""
 
-    def __init__(self) -> None:
-        super().__init__()
-        self.arguments: list[object] = []
+    def __init__(self, *subs: str, wrapped: Any = None, arguments: Any = None) -> None:
+        self._wrapped = memory_store(*subs) if wrapped is None else wrapped
+        self.arguments: list[object] = [] if arguments is None else arguments
 
-    def __getattribute__(self, name: str) -> Any:
-        attribute = super().__getattribute__(name)
+    def __getattr__(self, name: str) -> Any:
+        attribute = getattr(self._wrapped, name)
+        if name == "accounts":
+            return LookupSpy(wrapped=attribute, arguments=self.arguments)
         if not inspect.ismethod(attribute) or name.startswith("_"):
             return attribute
-        arguments = super().__getattribute__("arguments")
 
         def recorded(*args: Any, **kwargs: Any) -> Any:
-            arguments.extend([*args, *kwargs.values()])
+            self.arguments.extend([*args, *kwargs.values()])
             return attribute(*args, **kwargs)
 
         return recorded

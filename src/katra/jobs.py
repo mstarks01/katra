@@ -82,7 +82,6 @@ from katra.job_controls import (
 )
 from katra.links import MAX_HELD_LINKS
 from katra.owner_files import FileAdmission, OwnerFile
-from katra.principals import Identity, Principal, PrincipalTable
 from katra.report import (
     SCHEMA_VERSION,
     FrameworkSelection,
@@ -368,7 +367,7 @@ def is_follow_up(resumption: Resumption | None) -> TypeGuard[Resumption]:
 class JobRecord(BaseModel):
     """Everything the service knows about one job.
 
-    ``owner_id`` is the owner ID of the **Principal** that submitted the job;
+    ``owner_id`` is the owner ID of the **Account** that owns the job;
     every read is checked against it. The record never leaves the service — API
     responses are separate views that expose only what each route contracts.
     """
@@ -780,10 +779,7 @@ def ended(record: Envelope) -> bool:
 # past their older jobs, and ``over_global_budget`` is a deployment-wide bound
 # that no action of theirs will clear. ``duplicate`` says the store already
 # holds this job id, which the API mints itself, so it reports a defect rather
-# than a caller error. ``principal_exists`` says another admission created the
-# principal of this job's identity after the caller read that it had none, so
-# the caller submits again under the owner ID that admission created.
-# ``parent_missing`` says the owner holds no job under the ID that the record's
+# than a caller error. ``parent_missing`` says the owner holds no job under the ID that the record's
 # parent names: a delete removed it after the caller read it.
 # ``resumed_already`` says another job already resumes or amends the parent
 # and locks it. ``parent_stale`` says a save changed the parent's revision
@@ -800,7 +796,6 @@ RefusalOutcome = Literal[
     "resumed_already",
     "parent_stale",
     "parent_missing",
-    "principal_exists",
 ]
 AdmissionOutcome = Literal["admitted", "duplicate", RefusalOutcome]
 
@@ -880,14 +875,9 @@ class JobStore(Protocol):
     the deployment's global token budget all read state the insert then changes,
     so splitting any of them out would put the race back — one bound at a time.
 
-    **The same call creates the principal of a first submission** (ADR 0064).
-    ``principal`` is a new principal whose owner ID is the record's. The store
-    keeps it only where it admits the job, so a refused submission leaves no
-    principal, and it refuses with ``principal_exists`` where the identity
-    already holds one. Without ``principal``, the record's owner must already
-    hold a principal. A read creates none: :meth:`principal` finds nothing for
-    an unknown identity, and every read by an owner ID that owns nothing
-    answers as for a missing job.
+    **No call creates an owner.** The record's owner is an Account that
+    exists before its first job (#2428), and every read by an owner ID that
+    owns nothing answers as for a missing job.
 
     **The app calls :meth:`startup_check` before the restart scan.** A store
     checks there what it needs to serve, such as its schema revision and its
@@ -914,10 +904,7 @@ class JobStore(Protocol):
         *,
         ceiling: int,
         budget: BudgetPolicy,
-        principal: Principal | None,
     ) -> Admission: ...
-
-    async def principal(self, identity: Identity) -> Principal | None: ...
 
     async def get(self, job_id: str) -> JobRecord | None: ...
 
@@ -1064,17 +1051,13 @@ class JobStore(Protocol):
         text: str,
         *,
         limit: int,
-        principal: Principal | None,
     ) -> FileAdmission:
         """Keep the Owner File ``file`` and its ``text`` (ADR 0118).
 
         **Counting and adding is one step**, as admission is, so two uploads
         cannot both pass ``limit``. The count comes first: an owner who holds
         ``limit`` files gets ``over_limit``. A name that the owner already
-        uses gets ``name_in_use``. ``principal`` is a new principal whose
-        owner ID is the file's, which the store keeps only with the file, as
-        :meth:`reserve` keeps one with a job; without it, the owner must hold
-        one. ``file.sha256`` must be the digest of ``text``, or the call
+        uses gets ``name_in_use``. ``file.sha256`` must be the digest of ``text``, or the call
         raises and keeps nothing.
         """
         ...
@@ -1108,7 +1091,6 @@ class JobStore(Protocol):
         texts: Mapping[str, str],
         *,
         limits: ControlLimits,
-        principal: Principal | None,
     ) -> ControlAdmission | EvidenceRefusal:
         """Keep the Control ``control`` and the text of each evidence file it
         lists, by evidence ID (ADR 0127).
@@ -1119,8 +1101,7 @@ class JobStore(Protocol):
         Controls gets ``over_limit``, a scope whose alias names another
         Control's scope gets ``alias_in_use``
         (:func:`~katra.controls.names_another_scope`), and a name
-        that the owner already uses gets ``name_in_use``. ``principal`` is as
-        in :meth:`add_file`. A text that does not fit the evidence list raises
+        that the owner already uses gets ``name_in_use``. A text that does not fit the evidence list raises
         (:func:`~katra.controls.check_texts`) and keeps nothing, and
         so does a Control ID that the store holds, whoever its owner is.
         """
@@ -1267,7 +1248,7 @@ def check_bounds(
     """Check ``record`` against the four admission bounds, over the jobs ``held``.
 
     **The one reader of the bounds.** Each store calls it inside its own
-    atomic step, after it settles the duplicate, the principal and the
+    atomic step, after it settles the duplicate and the
     parent, and inserts the record only where this admits it. ``held`` is
     every job the store counts: its records and its usage rows. A store can
     leave out a terminal job that started before the window, because no bound
@@ -1343,7 +1324,6 @@ class InMemoryJobStore:
     def __init__(self) -> None:
         self._records: dict[str, JobRecord] = {}
         self._usage: dict[str, UsageRow] = {}
-        self._principals = PrincipalTable()
         self._files: dict[str, tuple[OwnerFile, str]] = {}
         self._controls: dict[str, tuple[Control, dict[str, str]]] = {}
 
@@ -1363,7 +1343,6 @@ class InMemoryJobStore:
         *,
         ceiling: int,
         budget: BudgetPolicy,
-        principal: Principal | None,
     ) -> Admission:
         """Check every admission bound and insert, as one step.
 
@@ -1382,29 +1361,16 @@ class InMemoryJobStore:
         run; that is the same growth the dict itself already has, and bounding it
         is a property of the backend rather than of this count.
 
-        A record whose owner ID is not ``principal``'s is the caller's defect,
-        and it raises first, as on every store.
-
         A duplicate id is settled before every bound, so a record the store
         already holds is never also counted against the budgets it is already
         inside. The ID of a deleted job is a duplicate too, because its usage
-        row keeps it. The principal is settled next, and the store keeps a new
-        principal with the record it admits, in the same step. A record whose
-        owner holds no principal where none is given is the caller's defect
-        too, and it raises. Then the parent: the owner must hold it, no other
+        row keeps it. Then the parent: the owner must hold it, no other
         child may lock it, and its revision must be the record's. Last,
         :func:`check_bounds` checks the bounds. The admission of a child clears
         its parent's ``continue_refusal`` in the same step (ADR 0125).
         """
-        if principal is not None and principal.owner_id != record.owner_id:
-            raise ValueError(f"job {record.id} names another owner than its principal")
         if record.id in self._records or record.id in self._usage:
             return Admission(outcome="duplicate", active=0)
-        if principal is None:
-            if not self._principals.holds(record.owner_id):
-                raise ValueError(f"owner {record.owner_id} holds no principal")
-        elif self._principals.find(principal.identity) is not None:
-            return Admission(outcome="principal_exists", active=0)
         parent = parent_of(record)
         if parent is not None:
             parent_record = self._records.get(parent)
@@ -1417,8 +1383,6 @@ class InMemoryJobStore:
 
         admission = check_bounds(record, self._rows(), ceiling=ceiling, budget=budget)
         if admission.outcome == "admitted":
-            if principal is not None:
-                self._principals.add(principal)
             if parent is not None:
                 self._records[parent].continue_refusal = None
             self._records[record.id] = record.model_copy(deep=True)
@@ -1456,10 +1420,6 @@ class InMemoryJobStore:
         if record is None or record.owner_id != owner_id:
             return None
         return self._resumed_by(job_id)
-
-    async def principal(self, identity: Identity) -> Principal | None:
-        """The principal of ``identity``, or ``None``. Creates nothing."""
-        return self._principals.find(identity)
 
     async def get(self, job_id: str) -> JobRecord | None:
         record = self._records.get(job_id)
@@ -1775,19 +1735,11 @@ class InMemoryJobStore:
         text: str,
         *,
         limit: int,
-        principal: Principal | None,
     ) -> FileAdmission:
         """Count and add as one step: the body awaits nothing, as
         :meth:`reserve` states."""
-        if principal is not None and principal.owner_id != file.owner_id:
-            raise ValueError(f"file {file.id} names another owner than its principal")
         if file.sha256 != object_digest(text.encode("utf-8")):
             raise ValueError(f"file {file.id} holds another digest than its text")
-        if principal is None:
-            if not self._principals.holds(file.owner_id):
-                raise ValueError(f"owner {file.owner_id} holds no principal")
-        elif self._principals.find(principal.identity) is not None:
-            return "principal_exists"
         owned = [
             held for held, _ in self._files.values() if held.owner_id == file.owner_id
         ]
@@ -1795,8 +1747,6 @@ class InMemoryJobStore:
             return "over_limit"
         if any(held.name == file.name for held in owned):
             return "name_in_use"
-        if principal is not None:
-            self._principals.add(principal)
         self._files[file.id] = (file, text)
         return "added"
 
@@ -1848,25 +1798,15 @@ class InMemoryJobStore:
         texts: Mapping[str, str],
         *,
         limits: ControlLimits,
-        principal: Principal | None,
     ) -> ControlAdmission | EvidenceRefusal:
         """Count and add as one step: the body awaits nothing, as
         :meth:`reserve` states."""
-        if principal is not None and principal.owner_id != control.owner_id:
-            raise ValueError(
-                f"control {control.document.id} names another owner than its principal"
-            )
         refused = control_refusal(control.document, texts, limits=limits)
         if refused is not None:
             return refused
         check_texts(control.document, texts)
         if control.document.id in self._controls:
             raise ValueError(f"the store already holds control {control.document.id}")
-        if principal is None:
-            if not self._principals.holds(control.owner_id):
-                raise ValueError(f"owner {control.owner_id} holds no principal")
-        elif self._principals.find(principal.identity) is not None:
-            return "principal_exists"
         owned = [
             held
             for held, _ in self._controls.values()
@@ -1877,8 +1817,6 @@ class InMemoryJobStore:
         scope_refusal = self._scope_refusal(control)
         if scope_refusal is not None:
             return scope_refusal
-        if principal is not None:
-            self._principals.add(principal)
         self._controls[control.document.id] = (control, dict(texts))
         return "added"
 
@@ -1967,6 +1905,7 @@ async def event_frames(
     *,
     gone: Callable[[], Awaitable[bool]] | None = None,
     frame: Callable[[JobEvent], str | None] = JobEvent.sse_frame,
+    check: Callable[[], Awaitable[str | None]] | None = None,
 ) -> AsyncIterator[str]:
     """The job's events past ``seen``, as server-sent frames, as the store
     records them. ``frame`` writes the frame of one event, or gives ``None``
@@ -1974,12 +1913,19 @@ async def event_frames(
 
     **The one reader of "when does a job's stream end".** It ends when the job
     reaches a terminal status, when the store holds no such job, when the
-    store cannot read the job (ADR 0095), or when ``gone`` says the client
-    left. A job that emits nothing sends nothing, so
-    a send to a client that left never fails: ``gone`` is how such a stream
-    ends and gives its slot back.
+    store cannot read the job (ADR 0095), when ``gone`` says the client
+    left, or when ``check`` refuses. A job that emits nothing sends nothing,
+    so a send to a client that left never fails: ``gone`` is how such a
+    stream ends and gives its slot back.
+
+    ``check`` runs before each batch of events (ADR 0149). It gives ``None``
+    to go on, or the last frame of the stream, which may be empty.
     """
     while True:
+        if check is not None and (last := await check()) is not None:
+            if last:
+                yield last
+            return
         try:
             progress = await store.events_after(job_id, seen)
         except UnreadableSchema:

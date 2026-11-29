@@ -30,7 +30,13 @@ from katra.sql_store import RevisionNotHeld
 from katra.store_backends import build_store
 from katra.store_settings import StoreConfigError
 from tests import test_webapp
-from tests.factories import SEEDING_BUDGET, sample_selection, valid_model
+from tests.factories import (
+    SEEDING_BUDGET,
+    WEB_OWNER,
+    memory_store,
+    sample_selection,
+    valid_model,
+)
 from tests.sql_stores import (
     database_of,
     filesystem_env,
@@ -48,7 +54,7 @@ from tests.test_webapp import (
     startup_for,
 )
 from tests.test_webapp_questions import FACT, PausingRunner, ran, shown_list
-from webapp.main import OPERATOR, Workspace, create_app
+from webapp.main import Workspace, create_app
 
 #: The shipped tier config, as the webapp tests build it: one fixture, used here.
 tiers = test_webapp.tiers
@@ -189,7 +195,7 @@ class TestTheSettings:
             assert "This app keeps your runs" not in client.get("/").text
 
     def test_a_wrapped_memory_store_page_says_a_restart_clears_the_runs(self, tiers):
-        store = ChangesTheOldestOnAdmission(InMemoryJobStore())
+        store = ChangesTheOldestOnAdmission(memory_store())
         workspace = Workspace(store=store)
         client = TestClient(
             create_app(startup_for(tiers), workspace), base_url=LOOPBACK
@@ -232,7 +238,7 @@ class TestTheSettings:
 
     def test_the_retention_sweep_starts_with_the_app(self, tiers, monkeypatch):
         monkeypatch.setenv("KATRA_RETENTION_DAYS", "30")
-        store = InMemoryJobStore()
+        store = memory_store()
         expired = completed_days_ago(store, 31)
         kept = completed_days_ago(store, 29)
         workspace = Workspace(store=store)
@@ -610,17 +616,13 @@ def queued_run(store) -> str:
     """The ID of a queued job of the app's operator, put in ``store``."""
 
     async def seed() -> str:
-        principal = await store.principal(OPERATOR)
-        assert principal is not None
         record = JobRecord.create(
             assertion_pass=True,
-            owner_id=principal.owner_id,
+            owner_id=WEB_OWNER,
             sources=[Source.description("a web app storing orders")],
             frameworks=sample_selection(),
         )
-        admission = await store.reserve(
-            record, ceiling=1, budget=SEEDING_BUDGET, principal=None
-        )
+        admission = await store.reserve(record, ceiling=1, budget=SEEDING_BUDGET)
         assert admission.outcome == "admitted", admission
         return record.id
 
@@ -648,7 +650,7 @@ class ChangesTheOldestOnAdmission:
 
 class TestTheBound:
     def test_a_job_that_changes_after_it_was_chosen_stays(self, tiers):
-        store = ChangesTheOldestOnAdmission(InMemoryJobStore())
+        store = ChangesTheOldestOnAdmission(memory_store())
         workspace = Workspace(store=store, max_jobs=2)
         client = TestClient(
             create_app(startup_for(tiers), workspace), base_url=LOOPBACK
@@ -662,7 +664,7 @@ class TestTheBound:
         assert listed == {oldest, newest, started.json()["run"]}
 
     def test_each_delete_writes_the_line_with_the_cause_workspace(self, tiers, caplog):
-        workspace = Workspace(store=InMemoryJobStore(), max_jobs=1)
+        workspace = Workspace(store=memory_store(), max_jobs=1)
         client = TestClient(
             create_app(startup_for(tiers), workspace), base_url=LOOPBACK
         )
