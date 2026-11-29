@@ -1,4 +1,4 @@
-# 141. The public origin decides the network posture, and a change of it is a trial
+# 141. The public origin decides the network posture, and a change of it is a Pending Change
 
 - **Status**: accepted
 - **Date**: 2026-11-27
@@ -25,7 +25,7 @@ origin is `http://localhost:<port>`, and the default bind is `127.0.0.1`. A
 container image binds `0.0.0.0` and keeps the `localhost` origin. The
 documented quick-start command publishes the port on the host's loopback only,
 as `docker run -p 127.0.0.1:8000:8000`, so only the host computer reaches a
-trial. The `Host` allowlist is the origin's host, and the OIDC redirect URI is the origin plus the
+first install. The `Host` allowlist is the origin's host, and the OIDC redirect URI is the origin plus the
 callback path. No forwarded header sets the scheme or the host.
 
 **The app can serve TLS itself, and a proxy is optional.** The app reads a
@@ -56,13 +56,13 @@ An `http` `localhost` origin with a non-loopback bind is allowed, because a
 container needs it. The startup writes one log line that names the bind and
 the origin.
 
-**A change of the network settings on the Settings page is a trial.** The
+**A change of the network settings on the Settings page is a Pending Change.** The
 network settings are the origin, the bind, the certificate file, the key file
 and the trusted proxy list. The save runs the same check function as the
 startup. The app then swaps its listener in the same process, and the swap
 stops no job. The page shows the new URL and a 10-minute timer. The
 administrator confirms the change by an administrator login on the new origin.
-A passkey belongs to the old host, so the trial page gives a one-time code, and
+A passkey belongs to the old host, so the page gives a one-time code, and
 the administrator registers a passkey on the new origin with it (ADR 0151).
 That login proves DNS, TLS, the proxy and the identity provider's redirect URI
 together. The guide for a network install states that each browser must trust
@@ -72,6 +72,13 @@ settings, which it keeps in a separate record, and logs the revert. A process
 start ignores unconfirmed values. A network variable in the environment
 overrides the page, and the page shows that setting read-only.
 
+**Until the confirmation, the new origin serves only the confirmation.** The
+confirmation page and its passkey registration work there. Each other login
+gets a page that says that the address is changing and asks the person to try
+again in a few minutes. While the change is pending, each administrator page
+shows a banner. The banner names the change, the one action that keeps it, the
+time that is left and the settings that come back without it.
+
 **The CSRF and frame controls stay.** Each write requires `Sec-Fetch-Site:
 same-origin`, with no `Origin` fallback. Each page sends `frame-ancestors
 'none'`. A table in code exempts the back-channel logout route and names its
@@ -80,7 +87,8 @@ neither the check nor a row in that table.
 
 **HSTS follows the confirmation.** On a confirmed `https` origin, each response
 carries `Strict-Transport-Security: max-age=31536000; includeSubDomains`. A
-trial sends no HSTS, so a reverted trial leaves no HSTS record in a browser.
+Pending Change sends no HSTS, so a reverted change leaves no HSTS record in a
+browser.
 The app never sends `preload`.
 
 ## Considered options
@@ -95,7 +103,7 @@ The app never sends `preload`.
   or the host can disagree with it.
 - **The network settings in the environment only.** Rejected: an install
   outside a container then needs a restart for each network change, and the
-  trial removes the lockout risk that made this option attractive.
+  Pending Change removes the lockout risk that made this option attractive.
 - **A quick-start command that publishes the port on all host interfaces.**
   Rejected: a program on the network can then send `Host: localhost` and reach
   the setup and login pages over plain `http`.

@@ -65,11 +65,23 @@ accounts and their work stay.
 
 **A Principal belongs to its source, not to an issuer string.** The source and
 the `sub` claim identify a Principal. An administrator can edit the issuer URL
-of a source, and each Principal keeps its link. The edit is a trial, as in ADR
+of a source, and each Principal keeps its link. The edit is a **Pending Change**, as in ADR
 0141: it takes effect only when an administrator logs in through the new issuer
 within 10 minutes and the `sub` of that login matches the administrator's own
 Principal on the source. Otherwise the edit reverts. Each edit writes an audit
 record.
+
+**A new OIDC source is a Pending Change with no time limit.** The save loads
+the discovery document and checks the exact issuer, PKCE with `S256` and the
+signing keys. When the document names a pushed authorization request endpoint
+(RFC 9126), the save also sends one such request, which checks the client ID,
+the client secret and the redirect URI together. The source then stays off
+until an administrator logs in through it. That test login starts from an
+administrator's session, and it makes an `administrator` account for the
+provider identity, as an administrator **Invitation** does. When the identity
+already has an account, the login only confirms the source. The setup and the
+Settings page show the source as off until the test login, with a button that
+starts it. A failed check or a failed test login changes nothing else.
 
 ## Considered options
 
@@ -94,6 +106,17 @@ record.
   would need a disable or a delete first.
 - **A new source for each new issuer URL.** Rejected: each person would link
   again when only a hostname changed.
+- **A new source that turns on at the save.** Rejected: a wrong redirect URI
+  or a missing claim then shows only at the first member's login. Entra ID and
+  Google name no pushed authorization request endpoint, so on them the save
+  cannot check the client secret or the redirect URI.
+- **A token request with a fake authorization code to check the client
+  secret.** Rejected: only Keycloak shows that it checks the client before the
+  code, so on other providers an `invalid_grant` answer does not prove a right
+  secret, and Okta writes a security event for each bad secret (research
+  [#2427](https://github.com/mstarks01/katra/issues/2427)).
+- **A time limit on a new source.** Rejected: a new source replaces no working
+  setting, so while it waits, each other login works as before.
 
 ## Consequences
 
@@ -101,7 +124,7 @@ A company whose old provider stops on a fixed date cannot use the login with
 both identities, so each person gets a Link Code. A stolen Link Code gives the
 account to the thief, as a stolen **Invitation** does. While two sources are on,
 a person whom one directory removes can still log in through the other source,
-until an administrator turns that source off or disables the account. The issuer trial
-proves that one `sub` matches. It does not prove that every `sub` matches, so it
+until an administrator turns that source off or disables the account. The Pending Change of an
+issuer URL proves that one `sub` matches. It does not prove that every `sub` matches, so it
 catches a typing error or the wrong tenant, and it does not stop an
 administrator who points the source at a provider that reuses `sub` values.

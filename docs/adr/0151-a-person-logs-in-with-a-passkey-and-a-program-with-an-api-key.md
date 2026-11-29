@@ -91,10 +91,10 @@ the passkey source. An install with the passkey source serves a program
 through an API Key (ADR 0146).
 
 **A change of the Public Origin's host ends each passkey for the old host.** A
-passkey belongs to a host, not to a port. The trial of ADR 0141 gives the
-administrator a one-time code on the old origin, and the administrator
+passkey belongs to a host, not to a port. The Pending Change of ADR 0141 gives
+the administrator a one-time code on the old origin, and the administrator
 registers a passkey on the new origin with it. That registration is the login
-that confirms the trial. When the trial ends with the confirmation, the
+that confirms the change. When the change ends with the confirmation, the
 service removes each passkey of the old host, and each person who then has no
 Principal comes back through a Link Code. The Settings page states the number
 of those accounts before the change.

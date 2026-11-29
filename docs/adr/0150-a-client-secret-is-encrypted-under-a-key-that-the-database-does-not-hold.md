@@ -80,7 +80,7 @@ the same encryption, key ID and associated data.
 - **No re-encryption, and an administrator enters each secret again after a
   key change.** Rejected: each key change then needs a new secret at each
   provider and can lock out the administrator.
-- **A key change on the Settings page, with a trial and a revert.** Rejected:
+- **A key change on the Settings page, as a Pending Change.** Rejected:
   the operator changes the key rarely, and a Deployment Setting pair is less
   code.
 - **A refusal to start when a secret cannot be decrypted.** Rejected: it also
