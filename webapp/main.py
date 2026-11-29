@@ -1722,6 +1722,7 @@ def create_app(
                         "form_controls.js",
                         "first_run.js",
                     ),
+                    account=script_json(caller_of(request).account.owner_id),
                     answer_limits=script_json(dict(ANSWER_LIMITS)),
                     facet_answers=script_json(list(FACET_ANSWERS)),
                     form_words=script_json(island_tables(FORM_WORDS)),
@@ -2786,12 +2787,18 @@ async def _stream(
         yield _frame("failed", {"message": record.error or "The analysis failed."})
 
 
+def caller_of(request: Request) -> Caller:
+    """The caller that the guard read for ``request``."""
+    caller: Caller = request.state.caller
+    return caller
+
+
 def shown(page: RenderedPage, request: Request) -> RenderedPage:
     """``page`` with the sidebar of the caller: each link only where the
     caller's role holds the permission of the route that it opens (ADR 0149)."""
-    caller: Caller = request.state.caller
+    role = caller_of(request).account.role
     return RenderedPage(
-        html=page.html.replace(_SIDEBAR, sidebar_for(_SIDEBAR, caller.account.role)),
+        html=page.html.replace(_SIDEBAR, sidebar_for(_SIDEBAR, role)),
         csp=page.csp,
     )
 

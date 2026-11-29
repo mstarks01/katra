@@ -77,26 +77,50 @@ def served(tiers):
 def logged_in(app):
     """``app`` with the cookie of a seeded administrator Session on each
     request that sends none, where ``app`` is the web app (ADR 0139). The
-    browser tests drive the pages, not the login."""
+    browser tests drive the pages, not the login. :func:`log_in_as` changes
+    the Session that the cookie names."""
     gate = getattr(app.state, "access", None)
     if gate is None:
         return app
-    from tests.factories import seed_login
     from webapp.login import SESSION_COOKIE
 
-    with ThreadPoolExecutor(max_workers=1) as pool:
-        token = pool.submit(asyncio.run, seed_login(gate.accounts)).result()
-    cookie = f"{SESSION_COOKIE}={token}".encode()
+    log_in_as(app, "operator")
 
     async def with_cookie(scope, receive, send):
         if scope["type"] == "http":
             headers = list(scope["headers"])
             if not any(SESSION_COOKIE.encode() in value for _, value in headers):
-                headers.append((b"cookie", cookie))
+                cookie = f"{SESSION_COOKIE}={app.state.test_session}"
+                headers.append((b"cookie", cookie.encode()))
             scope = {**scope, "headers": headers}
         await app(scope, receive, send)
 
     return with_cookie
+
+
+def log_in_as(app, owner_id: str) -> None:
+    """Give the browser of ``app`` a new administrator Session of
+    ``owner_id``, as a new login does."""
+    from tests.factories import seed_login
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        app.state.test_session = pool.submit(
+            asyncio.run, seed_login(app.state.access.accounts, owner_id)
+        ).result()
+
+
+def end_sessions(app) -> None:
+    """End each Session of ``app``'s store, as a timeout does."""
+    from sqlalchemy import delete
+
+    from katra.sql_store import sessions
+
+    async def run():
+        async with app.state.access.accounts._transaction(writes=True) as connection:
+            await connection.execute(delete(sessions))
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        pool.submit(asyncio.run, run()).result()
 
 
 def serve(app):
@@ -5796,3 +5820,43 @@ def test_the_review_pages_say_that_a_read_failed(browser, tmp_path):
             page.wait_for_selector(f"{line}:has-text('did not load')", timeout=3000)
             page.close()
             assert errors == [], f"{path} raised: {errors}"
+
+
+@pytest.fixture
+def served_app(tiers):
+    """The first-run app and its base URL, for a test that ends and starts
+    Sessions."""
+    app = web.app_for(tiers, web.PausingRunner(catalog=False), catalog=False)
+    for url in serve(app):
+        yield app, url
+
+
+@pytest.mark.parametrize(("owner", "kept"), [("operator", True), ("another", False)])
+def test_a_session_end_keeps_the_typed_form_for_the_same_account(
+    browser, served_app, owner, kept
+):
+    """ADR 0139: a refused submit sends the person to the login and keeps the
+    typed form in the tab. A new login of the same account gets it back; a
+    login of another account does not."""
+    app, url = served_app
+    context = browser.new_context(base_url=url)
+    page = context.new_page()
+    errors: list[str] = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.goto("/")
+    page.fill("#analysis-name", "Kept analysis")
+    page.fill("#description", "A web app talks to a database.")
+    open_frameworks(page)
+    for framework in page.locator('input[name="framework"]').all():
+        framework.check()
+    close_frameworks(page)
+    end_sessions(app)
+    page.click("#go")
+    page.wait_for_url("**/login")
+    log_in_as(app, owner)
+    page.goto("/")
+    page.wait_for_selector("#description")
+    restored = page.input_value("#description")
+    context.close()
+    assert errors == []
+    assert restored == ("A web app talks to a database." if kept else "")
