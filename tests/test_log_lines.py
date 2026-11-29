@@ -127,7 +127,7 @@ def test_a_job_line_carries_the_id_of_the_request_that_started_the_job(log_lines
     assert job["request_id"] and job["request_id"] == admission["request_id"]
 
 
-def test_a_web_app_job_line_carries_the_id_of_the_request_that_started_the_job(
+def test_a_web_app_job_line_carries_a_request_id(
     log_lines,
     tiers,  # noqa: F811
 ):
