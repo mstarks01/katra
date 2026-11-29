@@ -28,7 +28,7 @@ from pydantic import TypeAdapter
 from evals.harness.early_rounds import paused_state
 from evals.harness.instruments import INSTRUMENTS
 from katra import deployment, resilience
-from katra.accounts import ApiSource
+from katra.account_model import ApiSource
 from katra.analysis import CONTROL_ATTRIBUTES
 from katra.answer_forms import max_length_of
 from katra.answer_state import EARLY_RULES, POLICY_VERSION

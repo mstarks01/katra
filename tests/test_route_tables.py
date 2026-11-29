@@ -11,7 +11,7 @@ import pytest
 from fastapi.routing import APIRoute
 
 from katra import api
-from katra.accounts import Account
+from katra.account_model import Account
 from katra.authorization import (
     AWAITING_ROUTES,
     PERMISSIONS,

@@ -1,6 +1,6 @@
 """The Audit Record: a chained row in ``audit_records`` and an OCSF line (ADR 0145).
 
-:func:`append` is **the one writer of** ``audit_records``. It runs inside the
+:func:`katra.accounts.append` is **the one writer of** ``audit_records``. It runs inside the
 caller's write transaction, so a change and its row commit together. It locks
 the one ``install`` row, reads the hash of the row before, and adds the new
 row with the SHA-256 of that hash and the row's own fields. A database trigger
@@ -22,9 +22,6 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any, Literal
-
-from sqlalchemy import insert, select, update
-from sqlalchemy.ext.asyncio import AsyncConnection
 
 from katra.log_lines import AUDIT_EVENT
 from katra.sources import text_digest
@@ -85,7 +82,7 @@ class AuditRow:
     hash: str
 
 
-def _fields(seq: int, time: datetime, entry: AuditEntry) -> dict[str, Any]:
+def audit_fields(seq: int, time: datetime, entry: AuditEntry) -> dict[str, Any]:
     """The row's own fields, as the hash reads them and the table stores them."""
     actor = entry.actor
     return {
@@ -111,41 +108,6 @@ def chain_hash(prev_hash: str, fields: Mapping[str, Any]) -> str:
     encoded line."""
     body = json.dumps(dict(fields), sort_keys=True, separators=(",", ":"))
     return text_digest(f"{prev_hash}\n{body}")
-
-
-async def append(connection: AsyncConnection, entry: AuditEntry) -> AuditRow:
-    """Add ``entry`` to the chain, in the caller's write transaction.
-
-    The lock on the ``install`` row makes two writers take turns on the
-    chain. On SQLite the write transaction already holds the database's
-    write lock.
-    """
-    from katra.sql_store import audit_records, install
-
-    head = (
-        await connection.execute(
-            select(install.c.audit_seq, install.c.audit_hash)
-            .where(install.c.id == 1)
-            .with_for_update()
-        )
-    ).one()
-    seq = head.audit_seq + 1
-    time = datetime.now(UTC)
-    fields = _fields(seq, time, entry)
-    digest = chain_hash(head.audit_hash, fields)
-    await connection.execute(
-        insert(audit_records).values(
-            {**fields, "time": time, "prev_hash": head.audit_hash, "hash": digest}
-        )
-    )
-    await connection.execute(
-        update(install)
-        .where(install.c.id == 1)
-        .values(audit_seq=seq, audit_hash=digest)
-    )
-    return AuditRow(
-        seq=seq, time=time, entry=entry, prev_hash=head.audit_hash, hash=digest
-    )
 
 
 #: How the ``ocsf`` encoder classes each event: the class, its category and

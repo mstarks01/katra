@@ -294,7 +294,7 @@ async def _session_caller(request: Request, row: RouteRow) -> Caller:
 
 
 #: The refusal of a missing target, by its kind. The table answers for every
-#: name of :data:`~katra.accounts.TargetKind`.
+#: name of :data:`~katra.account_model.TargetKind`.
 _NOT_FOUND: dict[TargetKind, str] = {
     "job": "This analysis is no longer available.",
     "control": "This Control is no longer in Controls.",

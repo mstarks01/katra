@@ -32,7 +32,7 @@ from typing import Protocol
 import jwt
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from katra.accounts import ApiSource
+from katra.account_model import ApiSource
 from katra.principals import Identity
 from katra.sources import plain_name
 

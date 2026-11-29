@@ -22,7 +22,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select, update
 
-from katra.accounts import digest
+from katra.account_model import digest
 from katra.sql_store import accounts, audit_records, install, jobs, passkeys, sessions
 from tests.factories import memory_store
 from tests.passkeys import Authenticator
@@ -447,7 +447,7 @@ class TestAnEndedSession:
         set_up(client)
         [session] = rows(store, select(sessions))
         caller_row = rows(store, select(accounts))[0]
-        from katra.accounts import Account
+        from katra.account_model import Account
         from katra.authorization import Caller
 
         request = SimpleNamespace(

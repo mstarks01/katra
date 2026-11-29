@@ -546,7 +546,7 @@ Table(
 )
 
 #: The ``audit_records`` table (ADR 0145): no foreign key, so a row outlives
-#: its account. :func:`katra.audit.append` is the one writer.
+#: its account. :func:`katra.accounts.append` is the one writer.
 audit_records = Table(
     "audit_records",
     METADATA,

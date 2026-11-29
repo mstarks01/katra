@@ -462,7 +462,7 @@ async def seed_login(
     """
     from sqlalchemy import insert, select, update
 
-    from katra.accounts import digest, new_token
+    from katra.account_model import digest, new_token
     from katra.sql_store import (
         accounts,
         identity_sources,

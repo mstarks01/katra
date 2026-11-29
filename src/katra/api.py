@@ -36,7 +36,7 @@ from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime
 from functools import partial
 from http import HTTPStatus
-from typing import Annotated, Any, Literal, TypeVar
+from typing import TYPE_CHECKING, Annotated, Any, Literal, TypeVar
 from uuid import uuid4
 
 import anyio.to_thread
@@ -56,7 +56,6 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.types import Receive, Scope, Send
 
-from katra.accounts import AccountStore
 from katra.answer_bodies import (
     BodyRefused,
     read_amendment,
@@ -150,6 +149,10 @@ from katra.store_backends import (
 )
 from katra.system_model import ELEMENT_ID_MAX_CHARS
 from katra.validation import ValidationIssue
+
+if TYPE_CHECKING:
+    # The account store is SQLAlchemy code, which the ``sql`` extra brings.
+    from katra.accounts import AccountStore
 
 logger = logging.getLogger(__name__)
 

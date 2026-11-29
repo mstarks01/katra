@@ -11,7 +11,7 @@ returns a :class:`Grant`. A route takes an owner ID only from a grant.
   check writes an Audit Record before the route reads the object, and
   refuses where that write fails.
 * A permission whose row sets :attr:`PermissionRow.recent_login` needs a
-  login in the last :data:`~katra.accounts.RECENT_LOGIN`
+  login in the last :data:`~katra.account_model.RECENT_LOGIN`
   (:class:`ReauthRequired`).
 
 Each app keeps one route table of :class:`RouteRow`, keyed by method and
@@ -28,7 +28,7 @@ from typing import Literal, Protocol
 
 from starlette.requests import HTTPConnection
 
-from katra.accounts import RECENT_LOGIN, Account, Role, TargetKind
+from katra.account_model import RECENT_LOGIN, Account, Role, TargetKind
 from katra.audit import Actor, AuditEntry, AuditRow
 from katra.controls import CONTROL_ID_PATTERN
 from katra.jobs import JOB_ID_PATTERN
@@ -36,7 +36,7 @@ from katra.owner_files import OWNER_FILE_ID_PATTERN
 
 #: The shape of the ID of each kind of target. An ID of another shape reads
 #: as missing before the check reads the store. The table answers for every
-#: name of :data:`~katra.accounts.TargetKind`.
+#: name of :data:`~katra.account_model.TargetKind`.
 ID_PATTERNS: dict[TargetKind, re.Pattern[str]] = {
     "job": JOB_ID_PATTERN,
     "control": CONTROL_ID_PATTERN,

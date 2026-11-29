@@ -11,7 +11,7 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec, rsa
 from pydantic import ValidationError
 
-from katra.accounts import ApiSource
+from katra.account_model import ApiSource
 from katra.auth import (
     ALLOWED_ALGORITHMS,
     DEFAULT_ALGORITHMS,
