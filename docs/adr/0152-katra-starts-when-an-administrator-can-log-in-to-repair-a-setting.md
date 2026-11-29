@@ -10,6 +10,7 @@
   [ADR 0139](0139-a-web-app-session-is-a-server-side-record.md),
   [ADR 0141](0141-the-public-origin-decides-the-network-posture.md),
   [ADR 0150](0150-a-client-secret-is-encrypted-under-a-key-that-the-database-does-not-hold.md)
+- **Amended by**: [ADR 0153](0153-each-instance-reads-the-deployment-settings-from-the-job-store.md)
 
 ## Context
 
@@ -38,6 +39,11 @@ and an administrator repairs it on the Settings page.
 **A bad line in `settings.env` stops the start only when it can hold one of
 the four.** The parser gives the line number and the key of each bad line
 (ADR 0092):
+
+> **Amended by [ADR 0153](0153-each-instance-reads-the-deployment-settings-from-the-job-store.md).**
+> Katra reads no `settings.env`, so this rule no longer applies. The four
+> settings come only from the process environment, and the other settings are
+> rows in the job store.
 
 - When the line names one of the four settings, Katra does not start.
 - When the line has no key that the parser can read, such as a line with no

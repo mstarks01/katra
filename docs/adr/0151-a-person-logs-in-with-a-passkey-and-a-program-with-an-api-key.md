@@ -13,6 +13,7 @@
   [ADR 0145](0145-an-audit-record-is-a-chained-row-and-a-json-log-line.md),
   [ADR 0146](0146-v1-serves-only-machine-accounts.md),
   [ADR 0147](0147-a-link-replaces-a-principal-on-the-same-source-and-a-removal-keeps-a-mark.md)
+- **Amended by**: [ADR 0153](0153-each-instance-reads-the-deployment-settings-from-the-job-store.md)
 
 ## Context
 
@@ -195,4 +196,5 @@ administrator turns the passkey source off. The tests drive Chromium with a virt
 authenticator. An expired API Key stops a CI pipeline, and Katra sends no
 email (ADR 0137), so only an administrator who opens the page sees the warning
 before the expiry. A restart clears the rate limit table. When more than one
-container serves one origin, each container keeps its own table.
+instance serves one origin, each instance keeps its own table, so the limit
+for the origin is that number of times the limit of one instance.

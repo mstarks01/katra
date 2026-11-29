@@ -39,7 +39,7 @@ session the person goes back to the provider, which applies its own policy
 again.
 
 > **Amended by [ADR 0152](0152-katra-starts-when-an-administrator-can-log-in-to-repair-a-setting.md).**
-> A value outside the range in `settings.env` takes the strictest value in the
+> A value outside the range takes the strictest value in the
 > range, and the Settings page shows it for a repair.
 
 **An end of a session never stops a job.** The job belongs to the Account. The

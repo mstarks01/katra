@@ -9,6 +9,7 @@
   [ADR 0138](0138-the-first-administrator-presents-a-setup-code.md),
   [ADR 0140](0140-authlib-runs-the-protocol-steps-and-katra-checks-the-tokens.md),
   [ADR 0145](0145-an-audit-record-is-a-chained-row-and-a-json-log-line.md)
+- **Amended by**: [ADR 0153](0153-each-instance-reads-the-deployment-settings-from-the-job-store.md)
 
 ## Context
 
@@ -16,7 +17,7 @@ An **Identity Source** is a database row that an administrator edits in the web
 app (ADR 0137), so the client secret of an OIDC source arrives at runtime. The
 Settings page keeps a vendor API key as a `0600` file in the settings directory
 and puts only the path in `settings.env` (ADR 0092). A file exists in one
-container only, and a database backup does not carry it. A provider often
+instance only, and a database backup does not carry it. A provider often
 shows a client secret only once, so a lost secret means a new secret at the
 provider, and every login through that source fails until an administrator
 enters it.
@@ -36,6 +37,12 @@ one line with the path and tells the operator to back the file up. The key
 stays out of the data directory, so a copy of the database alone does not show
 a secret. The setup needs no command on the host.
 
+> **Amended by [ADR 0153](0153-each-instance-reads-the-deployment-settings-from-the-job-store.md).**
+> The job store records the key ID, and an instance generates the key only when
+> the store holds no key ID. The key also encrypts each vendor key. When no
+> loaded key matches the stored key ID, an administrator can reset the lost
+> secrets on the Settings page.
+
 **Each ciphertext starts with a key ID, the first 8 bytes of the SHA-256 of its
 key.** The GCM associated data is the source ID and the field name, so a
 ciphertext that somebody copies to another row fails the check.
@@ -46,6 +53,10 @@ old key, and restarts. At the start, the service re-encrypts each row from the
 old key to the new key in one transaction. It writes one audit record with the
 count, and logs that the operator can remove the old setting. To replace a
 generated key, the operator names `secret.key` as the old key.
+
+> **Amended by [ADR 0153](0153-each-instance-reads-the-deployment-settings-from-the-job-store.md).**
+> With more than one instance, the first instance that starts with both keys
+> re-encrypts the rows.
 
 **A secret that the service cannot decrypt takes only its source out of use.**
 This covers a key ID that names no loaded key and a failed GCM check. The
@@ -69,7 +80,7 @@ the same encryption, key ID and associated data.
 ## Considered options
 
 - **A `0600` file for each secret, as for a vendor key.** Rejected: a second
-  container that reads the same database finds a source with no secret, and a
+  instance that reads the same database finds a source with no secret, and a
   database backup loses the link between the row and its secret.
 - **The secret as plain text in the row.** Rejected: a database dump gives an
   attacker a working client.
@@ -94,8 +105,7 @@ On one host with SQLite, the key and the database sit on the same machine, so
 the encryption protects only a copy of the database that leaves the host, such
 as a backup. A settings directory that is not on a volume loses the generated
 key at a restart, together with `settings.env` and the vendor key files, and
-each source then asks for its secret again. When more than one container
-serves one origin, each container needs the same key, and a re-encryption
-needs each container to restart with the new key. An attacker who can write
+each source then asks for its secret again. When more than one instance
+serves one origin, each instance needs the same key. An attacker who can write
 to the database can take a source out of use, but that attacker can already
 delete the row.

@@ -5,6 +5,7 @@
 - **Effort**: [#2412](https://github.com/mstarks01/katra/issues/2412), on the
   multi-user accounts map [#2404](https://github.com/mstarks01/katra/issues/2404)
 - **Relates to**: [ADR 0007](0007-per-caller-concurrency-ceiling.md)
+- **Amended by**: [ADR 0153](0153-each-instance-reads-the-deployment-settings-from-the-job-store.md)
 
 ## Context
 
@@ -39,6 +40,13 @@ account.
 it, and a restart can load another Deployment. A job that ends before it runs,
 because of a restart or a stop by its owner, settles to zero tokens. Its
 failure message says that the job never started, so a new submission is safe.
+
+> **Amended by [ADR 0153](0153-each-instance-reads-the-deployment-settings-from-the-job-store.md).**
+> A restart no longer fails a queued job. Any instance claims the oldest queued
+> job and admits it under its own Deployment through the admission of a Resumed
+> Job. A selected framework that the Deployment does not carry fails the job at
+> the claim, and the job settles to zero tokens. A running job fails when its
+> instance stops.
 
 **The install token bound refuses a job and does not queue it**, because only
 the passage of time clears that bound.

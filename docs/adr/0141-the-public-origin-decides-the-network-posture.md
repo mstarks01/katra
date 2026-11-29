@@ -4,6 +4,7 @@
 - **Date**: 2026-11-27
 - **Effort**: [#2411](https://github.com/mstarks01/katra/issues/2411), on the
   multi-user accounts map [#2404](https://github.com/mstarks01/katra/issues/2404)
+- **Amended by**: [ADR 0153](0153-each-instance-reads-the-deployment-settings-from-the-job-store.md)
 
 ## Context
 
@@ -71,6 +72,11 @@ certificate warning. Without the confirmation, the app goes back to the last con
 settings, which it keeps in a separate record, and logs the revert. A process
 start ignores unconfirmed values. A network variable in the environment
 overrides the page, and the page shows that setting read-only.
+
+> **Amended by [ADR 0153](0153-each-instance-reads-the-deployment-settings-from-the-job-store.md).**
+> The network settings are rows in the job store. Each instance applies a new
+> network revision when it reads it, and a confirmation or a revert writes a new
+> revision. An environment variable overrides the row.
 
 **Until the confirmation, the new origin serves only the confirmation.** The
 confirmation page and its passkey registration work there. Each other login

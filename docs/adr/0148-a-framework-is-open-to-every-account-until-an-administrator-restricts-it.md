@@ -68,7 +68,7 @@ A whole-account move (ADR 0143) moves work, not Teams or audience entries.
 **A restriction outlives its framework.** A record for a framework that the
 install no longer carries stays, and it applies again when the framework comes
 back. The record stores the name as a plain string, so a name that the code no
-longer spells still loads. A container reads the records and writes none at
+longer spells still loads. An instance reads the records and writes none at
 startup.
 
 **Four permissions guard the records.** `framework_restrictions.read` and

@@ -4,6 +4,7 @@
 - **Date**: 2026-11-27
 - **Effort**: [#2406](https://github.com/mstarks01/katra/issues/2406), on the
   multi-user accounts map [#2404](https://github.com/mstarks01/katra/issues/2404)
+- **Amended by**: [ADR 0153](0153-each-instance-reads-the-deployment-settings-from-the-job-store.md)
 
 ## Context
 
@@ -33,6 +34,12 @@ source (ADR 0151). The code then stops working.
 
 **Recovery uses the same path.** When no administrator can log in, the operator
 sets `KATRA_RECOVERY=1` and restarts, and the service makes a new setup code.
+
+> **Amended by [ADR 0153](0153-each-instance-reads-the-deployment-settings-from-the-job-store.md).**
+> The job store holds the digest of the one generated code, so each instance
+> accepts it. An instance that finds a digest makes no new code. A start with
+> `KATRA_RECOVERY=1`, or a start that finds no live instance, replaces the
+> digest.
 
 ## Considered options
 
