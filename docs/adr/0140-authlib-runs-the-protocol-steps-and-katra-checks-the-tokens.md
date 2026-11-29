@@ -45,6 +45,17 @@ allowlist and the key rules for both surfaces. The web app adds the `nonce`,
 configured issuer exactly, and the callback checks the RFC 9207 `iss` when the
 provider advertises it.
 
+**One function makes each request to an identity source.** The discovery
+document, the JWKS, the token endpoint and the pushed authorization request
+endpoint all go through it, also the JWKS fetch of the `/v1` verifier. The
+function follows no redirect. It refuses a connection whose resolved address
+is link-local (`169.254.0.0/16`, `fe80::/10`) or a cloud metadata address,
+and it checks the address that the connection uses, so a DNS change after the
+save does not pass. An administrator can point a source at a URL, so without
+the check a source could reach the platform's metadata service and its
+credentials. A private address stays allowed, because a company provider
+often has one.
+
 **The OpenID Foundation relying-party conformance suite must pass before the
 login ships.** It runs in Docker as a provider that sends bad responses on
 purpose, and the login must refuse each one.
@@ -54,6 +65,11 @@ purpose, and the login must refuse each one.
 - **Authlib's Starlette client.** Rejected: Katra would override parts of a
   library it does not control, so a patch release could stop a Katra check
   without an error. It also needs a session before the login.
+- **A refusal of each private address.** Rejected: a company provider such as
+  AD FS or Keycloak often has only a private address.
+- **`PyJWKClient`'s own fetch for the `/v1` JWKS.** Rejected: it uses
+  `urllib`, which follows redirects, so a second reader would skip the address
+  check.
 - **Katra's own code for each step, over PyJWT and `httpx`.** Rejected: the
   protocol steps get less outside review than in a library.
 
