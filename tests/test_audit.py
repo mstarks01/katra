@@ -107,7 +107,7 @@ def _changes_the_audit_table(node: ast.AST) -> bool:
 @pytest.mark.lint
 def test_no_code_updates_or_deletes_an_audit_record():
     """Only the writer adds rows, and a database trigger refuses each update.
-    The retention sweep of a later build is the only other writer."""
+    No other code writes the table."""
     found = []
     for root in ("src", "webapp"):
         for path in sorted((REPO_ROOT / root).rglob("*.py")):

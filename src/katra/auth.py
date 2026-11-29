@@ -38,40 +38,12 @@ from katra.sources import plain_name
 
 logger = logging.getLogger(__name__)
 
-# What an OIDC provider may be trusted to have signed with. An **allowlist**,
-# and the two omissions are the entire security content of it:
-#
-# * ``none`` — the unsigned-JWT algorithm. Accepting it makes every token
-#   forgeable by anyone who can spell JSON.
-# * ``HS*`` — HMAC. The keys here arrive from a JWKS endpoint and are *public*,
-#   so accepting a symmetric algorithm alongside asymmetric ones is the classic
-#   key-confusion attack: an attacker re-signs a token they wrote using the
-#   public key as the HMAC secret, and verification passes because the verifier
-#   was willing to treat a verification key as a signing key. This is why the
-#   set cannot simply be "whatever PyJWT implements", and why a deployment
-#   cannot widen it: an operator does not get to add ``HS256`` here by putting
-#   it in a variable.
-#
-# What remains is the asymmetric families a standards-compliant IdP actually
-# advertises. RS256 is the OIDC Core mandatory-to-implement algorithm and stays
-# the default, so a deployment that sets nothing verifies exactly what it
-# verified before.
-ALLOWED_ALGORITHMS: frozenset[str] = frozenset(
-    {
-        "RS256",
-        "RS384",
-        "RS512",
-        "PS256",
-        "PS384",
-        "PS512",
-        "ES256",
-        "ES384",
-        "ES512",
-        "EdDSA",
-    }
-)
-
-DEFAULT_ALGORITHMS: tuple[str, ...] = ("RS256",)
+# The one algorithm that the verifier accepts: RS256, which OIDC Core requires
+# each provider to implement. No source row and no provider widens it. It
+# leaves out ``none``, the unsigned JWT, and each ``HS*`` algorithm: the keys
+# come from a public JWKS endpoint, so a verifier that accepts HMAC lets an
+# attacker sign a token with the public key as the HMAC secret.
+ACCEPTED_ALGORITHMS: tuple[str, ...] = ("RS256",)
 
 # How long a JWKS fetch may hold a request before verification gives up.
 # PyJWKClient's own default is 30s, which is a request-path stall an unreachable
@@ -108,36 +80,6 @@ class OidcSettings(BaseModel):
     issuer: str = Field(min_length=1)
     audience: str = Field(min_length=1)
     jwks_url: str = Field(min_length=1)
-    algorithms: tuple[str, ...] = DEFAULT_ALGORITHMS
-
-    @field_validator("algorithms")
-    @classmethod
-    def _allowed_algorithms(cls, value: tuple[str, ...]) -> tuple[str, ...]:
-        """Hold the accepted algorithms to :data:`ALLOWED_ALGORITHMS`.
-
-        Configurable, but from a fixed set rather than from whatever the IdP
-        advertises. Reading the algorithm list out of an issuer's discovery
-        document would let the party being verified decide how it is verified,
-        which inverts the trust relationship the check exists to establish; and
-        an unconstrained variable would let a deployment write ``HS256`` beside
-        a JWKS URL and turn a public key into a signing secret.
-
-        An empty list is refused rather than read as "no restriction": PyJWT
-        treats an empty ``algorithms`` as an error anyway, and a verifier whose
-        accepted set is silently empty is the shape a fail-open bug takes.
-        """
-        if not value:
-            raise ValueError("at least one signing algorithm is required")
-        rejected = sorted(set(value) - ALLOWED_ALGORITHMS)
-        if rejected:
-            allowed = ", ".join(sorted(ALLOWED_ALGORITHMS))
-            raise ValueError(
-                f"unsupported signing algorithm(s): {', '.join(rejected)}."
-                f" Allowed: {allowed}. Symmetric (HS*) and unsigned ('none')"
-                " algorithms are refused: JWKS keys are public, so accepting"
-                " one would let a public key be used as a signing secret."
-            )
-        return value
 
     @field_validator("jwks_url")
     @classmethod
@@ -266,7 +208,7 @@ class OidcJwtVerifier:
                 # PyJWTError. Handed the bare key instead, the same token
                 # reaches a `prepare_key` that raises TypeError, which is not.
                 signing_key,
-                algorithms=list(self._settings.algorithms),
+                algorithms=list(ACCEPTED_ALGORITHMS),
                 issuer=self._settings.issuer,
                 audience=self._settings.audience,
                 options={"require": ["exp", "iss", "aud", "sub"]},

@@ -403,7 +403,7 @@ async def seed_machine(store: Any, sub: str, *, owner_id: str | None = None) -> 
     ID is ``owner_id`` or else ``sub``, through an OIDC source row and a
     Principal (ADR 0146).
 
-    Until ticket 2 of #2432, no route makes a ``/v1`` caller, so a test
+    No route makes a ``/v1`` caller, so a test
     writes the rows, as the ``verify`` skill does.
     """
     from sqlalchemy import insert, select

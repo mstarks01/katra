@@ -22,13 +22,23 @@ The rules this module keeps:
 from __future__ import annotations
 
 import json
+import logging
 from collections.abc import Callable
 from contextlib import AbstractAsyncContextManager
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, Literal
 from uuid import uuid4
 
-from sqlalchemy import Row, delete, exists, func, insert, select, update
+from sqlalchemy import (
+    ColumnElement,
+    Row,
+    case,
+    delete,
+    exists,
+    insert,
+    select,
+    update,
+)
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from katra.account_model import (
@@ -49,6 +59,8 @@ from katra.account_model import (
     new_token,
 )
 from katra.audit import Actor, AuditEntry, AuditRow, audit_fields, chain_hash
+
+logger = logging.getLogger(__name__)
 
 Transaction = Callable[..., AbstractAsyncContextManager[AsyncConnection]]
 
@@ -381,9 +393,10 @@ class AccountStore:
                 update(t.passkeys)
                 .where(t.passkeys.c.id == holder.passkey_id)
                 .values(
-                    sign_count=func.max(t.passkeys.c.sign_count, new_sign_count)
-                    if connection.dialect.name == "sqlite"
-                    else func.greatest(t.passkeys.c.sign_count, new_sign_count),
+                    sign_count=case(
+                        (t.passkeys.c.sign_count < new_sign_count, new_sign_count),
+                        else_=t.passkeys.c.sign_count,
+                    ),
                     last_used_at=now,
                 )
             )
@@ -392,11 +405,12 @@ class AccountStore:
                 .where(t.principals.c.id == holder.principal_id)
                 .values(last_login_at=now)
             )
+            rows = []
             if ends is not None:
-                await connection.execute(
-                    delete(t.sessions).where(t.sessions.c.id_sha256 == ends)
+                rows += await _end_sessions(
+                    connection, t.sessions.c.id_sha256 == ends, actor, "new-login"
                 )
-            return await _new_session(
+            token, more = await _new_session(
                 connection,
                 holder.account,
                 holder.principal_id,
@@ -404,17 +418,55 @@ class AccountStore:
                 label,
                 actor,
             )
+            return token, rows + more
 
-    async def add_passkey(self, principal_id: str, passkey: NewPasskey) -> str:
-        """Keep a new passkey of the Principal ``principal_id``."""
+    async def add_passkey(
+        self, principal_id: str, passkey: NewPasskey, actor: Actor
+    ) -> list[AuditRow]:
+        """Keep a new passkey of the Principal ``principal_id``, with its
+        Audit Record (ADR 0139)."""
         async with self._transaction(writes=True) as connection:
-            return await _insert_passkey(connection, principal_id, passkey)
+            passkey_id = await _insert_passkey(connection, principal_id, passkey)
+            return [
+                await append(
+                    connection,
+                    AuditEntry(
+                        event="passkey_added",
+                        outcome="allowed",
+                        actor=actor,
+                        detail={"passkey_id": passkey_id},
+                    ),
+                )
+            ]
 
-    async def session(self, id_sha256: str) -> SessionView | None:
-        """The live Session of ``id_sha256``, with its Account, or ``None``.
+    async def passkey_user(self, principal_id: str) -> tuple[bytes, list[bytes]]:
+        """The WebAuthn user handle of the passkey Principal ``principal_id``,
+        which is its ``sub``, and the credential ID of each of its passkeys."""
+        t = _tables()
+        async with self._transaction() as connection:
+            sub = await connection.scalar(
+                select(t.principals.c.sub).where(t.principals.c.id == principal_id)
+            )
+            held = (
+                await connection.execute(
+                    select(t.passkeys.c.credential_id).where(
+                        t.passkeys.c.principal_id == principal_id
+                    )
+                )
+            ).scalars()
+            return bytes.fromhex(str(sub)), list(held)
 
-        A session past its idle timeout or its lifetime, or of a disabled
-        account, ends here. A live one gets a new last-use time.
+    async def session(
+        self, id_sha256: str, *, touch: bool = True
+    ) -> tuple[SessionView | None, list[AuditRow]]:
+        """The live Session of ``id_sha256``, with its Account as it is now,
+        or ``None``, and the audit rows that the read wrote.
+
+        **The one reader of "the session is live"** (ADR 0139). A session
+        past its idle timeout or its lifetime, or of a disabled account, ends
+        here, with an Audit Record. ``touch`` gives a live one a new last-use
+        time; an event stream reads with ``touch=False``, so its reads do not
+        keep the session alive.
         """
         t = _tables()
         key = t.sessions.c.id_sha256 == id_sha256
@@ -431,48 +483,52 @@ class AccountStore:
         async with self._transaction(writes=True) as connection:
             row = (await connection.execute(query)).one_or_none()
             if row is None:
-                return None
-            ended = (
-                now - row.last_used_at > SESSION_IDLE
-                or now - row.login_at > SESSION_LIFETIME
-                or row.disabled_at is not None
-            )
-            if ended:
-                await connection.execute(delete(t.sessions).where(key))
-                return None
-            await connection.execute(
-                update(t.sessions).where(key).values(last_used_at=now)
-            )
-        return SessionView(
+                return None, []
+            account = _account(row)
+            cause: SessionEnd | None = None
+            if now - row.last_used_at > SESSION_IDLE:
+                cause = "idle-timeout"
+            elif now - row.login_at > SESSION_LIFETIME:
+                cause = "lifetime"
+            elif row.disabled_at is not None:
+                cause = "account-disabled"
+            if cause is not None:
+                rows = await _end_sessions(
+                    connection, key, account.actor(None, None), cause
+                )
+                return None, rows
+            if touch:
+                await connection.execute(
+                    update(t.sessions).where(key).values(last_used_at=now)
+                )
+        view = SessionView(
             id_sha256=id_sha256,
-            account=_account(row),
+            account=account,
             principal_id=row.principal_id,
             passkey_id=row.passkey_id,
             login_at=row.login_at,
-            last_used_at=now,
+            last_used_at=now if touch else row.last_used_at,
         )
+        return view, []
 
-    async def end_session(self, id_sha256: str, entry: AuditEntry) -> list[AuditRow]:
-        """Delete the Session of ``id_sha256`` and write ``entry`` with it."""
+    async def end_session(self, id_sha256: str, actor: Actor) -> list[AuditRow]:
+        """End the Session of ``id_sha256`` at its logout."""
         t = _tables()
         async with self._transaction(writes=True) as connection:
-            await connection.execute(
-                delete(t.sessions).where(t.sessions.c.id_sha256 == id_sha256)
+            return await _end_sessions(
+                connection, t.sessions.c.id_sha256 == id_sha256, actor, "logout"
             )
-            return [await append(connection, entry)]
 
-    async def live_session(self, id_sha256: str) -> bool:
-        """Whether the Session of ``id_sha256`` is still a row. It changes
-        nothing, so an event stream reads it as often as it needs."""
+    async def account(self, owner_id: str) -> Account | None:
+        """The Account of ``owner_id`` as it is now, or ``None``."""
         t = _tables()
         async with self._transaction() as connection:
-            return (
-                await connection.scalar(
-                    select(t.sessions.c.id_sha256).where(
-                        t.sessions.c.id_sha256 == id_sha256
-                    )
+            row = (
+                await connection.execute(
+                    select(t.accounts).where(t.accounts.c.owner_id == owner_id)
                 )
-            ) is not None
+            ).one_or_none()
+        return None if row is None else _account(row)
 
     async def owner_of(self, kind: TargetKind, object_id: str) -> str | None:
         """The owner ID of the object ``object_id`` of ``kind``, or ``None``.
@@ -528,12 +584,23 @@ class AccountStore:
                     )
                 )
             ).all()
-        return [
-            ApiSource(
-                issuer=row.issuer, audience=row.api_audience, jwks_url=row.jwks_url
+        usable = []
+        for row in rows:
+            # A JWKS URL that is not https is no basis to trust a key, so
+            # that source is out of use and the others serve.
+            if not str(row.jwks_url).lower().startswith("https://"):
+                logger.error(
+                    "the OIDC source of issuer %r has a JWKS URL that is not"
+                    " https; its tokens are refused",
+                    row.issuer,
+                )
+                continue
+            usable.append(
+                ApiSource(
+                    issuer=row.issuer, audience=row.api_audience, jwks_url=row.jwks_url
+                )
             )
-            for row in rows
-        ]
+        return usable
 
 
 async def _passkey_source(connection: AsyncConnection) -> str:
@@ -587,8 +654,8 @@ async def _new_session(
     label: str,
     actor: Actor,
 ) -> tuple[str, list[AuditRow]]:
-    """Make a Session of ``account`` and write its login record; end the
-    oldest sessions past :data:`MAX_SESSIONS`."""
+    """Make a Session of ``account`` with the Audit Record of the login, and
+    end the oldest sessions past :data:`MAX_SESSIONS`."""
     t = _tables()
     now = datetime.now(UTC)
     token = new_token()
@@ -617,18 +684,52 @@ async def _new_session(
         )
     ]
     for old in held[MAX_SESSIONS:]:
+        rows += await _end_sessions(
+            connection,
+            t.sessions.c.id_sha256 == old.id_sha256,
+            actor,
+            "session-limit",
+        )
+    return token, rows
+
+
+#: Why a Session ends.
+SessionEnd = Literal[
+    "logout",
+    "new-login",
+    "session-limit",
+    "idle-timeout",
+    "lifetime",
+    "account-disabled",
+]
+
+
+async def _end_sessions(
+    connection: AsyncConnection,
+    which: ColumnElement[bool],
+    actor: Actor,
+    cause: SessionEnd,
+) -> list[AuditRow]:
+    """Delete the sessions that ``which`` selects, with one Audit Record for
+    each (ADR 0139). The one writer of a session end."""
+    t = _tables()
+    ended = (
+        await connection.execute(select(t.sessions.c.id_sha256).where(which))
+    ).scalars()
+    rows = []
+    for id_sha256 in list(ended):
         await connection.execute(
-            delete(t.sessions).where(t.sessions.c.id_sha256 == old.id_sha256)
+            delete(t.sessions).where(t.sessions.c.id_sha256 == id_sha256)
         )
         rows.append(
             await append(
                 connection,
                 AuditEntry(
-                    event="session_ended",
+                    event="logout" if cause == "logout" else "session_ended",
                     outcome="allowed",
                     actor=actor,
-                    detail={"cause": "session-limit"},
+                    detail={"cause": cause},
                 ),
             )
         )
-    return token, rows
+    return rows

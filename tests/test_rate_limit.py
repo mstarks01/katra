@@ -61,3 +61,34 @@ def test_a_full_table_drops_the_oldest_address(monkeypatch):
             limiter.refused("login", address)
     assert limiter.retry_after("login", "192.0.2.1") is None
     assert limiter.retry_after("login", "192.0.2.3") is not None
+
+
+def test_a_mapped_ipv4_address_counts_as_its_ipv4_address():
+    """A dual-stack socket gives an IPv4 client as ``::ffff:a.b.c.d``; each
+    such client keeps its own bucket, not one ``::/64`` for all."""
+    assert counted_address("::ffff:192.0.2.7") == "192.0.2.7"
+    limiter = RateLimiter(Clock())
+    for _ in range(10):
+        limiter.refused("login", "::ffff:192.0.2.7")
+    assert limiter.retry_after("login", "192.0.2.7") is not None
+    assert limiter.retry_after("login", "::ffff:192.0.2.8") is None
+
+
+def test_a_request_with_no_address_is_not_counted():
+    """A Unix socket gives no peer. One key for each such request would put
+    every client of the socket in one bucket, so the limiter counts none."""
+    limiter = RateLimiter(Clock())
+    assert counted_address(None) is None
+    for _ in range(20):
+        assert limiter.refused("login", None) is False
+    assert limiter.retry_after("login", None) is None
+
+
+def test_a_window_writes_one_summary_whatever_the_refusals_after_it():
+    clock = Clock()
+    limiter = RateLimiter(clock)
+    filled = []
+    for _ in range(25):
+        filled.append(limiter.refused("login", "192.0.2.1"))
+        clock.now += 20
+    assert filled.count(True) == 1

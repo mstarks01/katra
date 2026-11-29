@@ -23,6 +23,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any, Literal
 
+from katra.account_model import Actor, TargetKind
 from katra.log_lines import AUDIT_EVENT
 from katra.sources import text_digest
 
@@ -39,24 +40,11 @@ AuditEvent = Literal[
     "access_any",
     "access_refused",
     "rate_limited",
+    "passkey_added",
 ]
 
 #: Whether the service allowed the action.
 AuditOutcome = Literal["allowed", "refused"]
-
-
-@dataclass(frozen=True)
-class Actor:
-    """Who acted, as the person was at the event, and from where."""
-
-    owner_id: str | None = None
-    name: str | None = None
-    email: str | None = None
-    client_address: str | None = None
-    request_id: str | None = None
-    #: The issuer and ``sub`` of a refused identity with no account.
-    issuer: str | None = None
-    sub: str | None = None
 
 
 @dataclass(frozen=True)
@@ -66,7 +54,7 @@ class AuditEntry:
     event: AuditEvent
     outcome: AuditOutcome
     actor: Actor
-    target_kind: str | None = None
+    target_kind: TargetKind | None = None
     target_id: str | None = None
     detail: Mapping[str, Any] = field(default_factory=dict)
 
@@ -125,6 +113,8 @@ OCSF_CLASSES: dict[AuditEvent, tuple[int, int, int]] = {
     "access_any": (6003, 6, 99),
     "access_refused": (6003, 6, 99),
     "rate_limited": (3002, 3, 1),
+    # Account Change (3001): other.
+    "passkey_added": (3001, 3, 99),
 }
 
 

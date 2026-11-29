@@ -20,8 +20,9 @@ path, and one dependency on the whole app reads it.
 
 from __future__ import annotations
 
+import logging
 import re
-from collections.abc import Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Literal, Protocol
@@ -33,6 +34,9 @@ from katra.audit import Actor, AuditEntry, AuditRow
 from katra.controls import CONTROL_ID_PATTERN
 from katra.jobs import JOB_ID_PATTERN
 from katra.owner_files import OWNER_FILE_ID_PATTERN
+from katra.rate_limit import RateLimiter
+
+logger = logging.getLogger(__name__)
 
 #: The shape of the ID of each kind of target. An ID of another shape reads
 #: as missing before the check reads the store. The table answers for every
@@ -43,6 +47,21 @@ ID_PATTERNS: dict[TargetKind, re.Pattern[str]] = {
     "file": OWNER_FILE_ID_PATTERN,
     "account": re.compile(r"[0-9A-Za-z-]{1,64}"),
 }
+
+#: The family of each permission: the part of its name before the verb.
+Family = Literal[
+    "work",
+    "controls",
+    "files",
+    "settings",
+    "identity_sources",
+    "principals",
+    "sessions",
+    "invitations",
+    "link_codes",
+    "api_keys",
+    "accounts.role",
+]
 
 #: Each permission that a Role can hold.
 Permission = Literal[
@@ -129,9 +148,8 @@ PERMISSIONS: dict[Permission, PermissionRow] = {
     "accounts.role.change": PermissionRow(recent_login=True, roles=_ADMIN),
 }
 
-#: The permissions whose routes a later build ticket of #2432 adds. The test
-#: of unused permissions reads this set; each ticket that adds a route
-#: removes its permission here.
+#: The recent-login permissions that no route checks. The test of unused
+#: permissions reads this set; a route that checks one removes it here.
 AWAITING_ROUTES: frozenset[Permission] = frozenset(
     {
         "identity_sources.change",
@@ -198,21 +216,33 @@ class Grant:
     audit: tuple[AuditRow, ...] = ()
 
 
+#: Why :func:`authorize` refused, as an Audit Record names it.
+RefusalReason = Literal["not-found", "forbidden", "reauth-required"]
+
+
 class Refusal(Exception):
     """A refusal of :func:`authorize`."""
+
+    reason: RefusalReason
 
 
 class NotFound(Refusal):
     """The target does not exist, or it is another account's and the caller
     holds no ``_any`` permission: both read the same."""
 
+    reason = "not-found"
+
 
 class Forbidden(Refusal):
     """The caller's role does not hold the permission for its own object."""
 
+    reason = "forbidden"
+
 
 class ReauthRequired(Refusal):
     """The permission needs a recent login, and the caller's login is older."""
+
+    reason = "reauth-required"
 
 
 class Checks(Protocol):
@@ -224,7 +254,7 @@ class Checks(Protocol):
 
 
 def _permission(
-    family: str, verb: Verb, scope: Literal["", "_own", "_any"]
+    family: Family, verb: Verb, scope: Literal["", "_own", "_any"]
 ) -> Permission:
     name = f"{family}.{verb}{scope}"
     if name not in PERMISSIONS:
@@ -239,10 +269,42 @@ def _recent(caller: Caller, permission: Permission) -> None:
         raise ReauthRequired(permission)
 
 
+async def _decide(
+    checks: Checks,
+    caller: Caller,
+    family: Family,
+    verb: Verb,
+    target: Target | None,
+) -> tuple[Permission, str]:
+    """The permission that allows the access and the owner ID of the target,
+    or the refusal. It writes nothing."""
+    held_now = held(caller.account.role)
+    owner = caller.account.owner_id
+    if target is None:
+        permission = _permission(family, verb, "")
+        if permission not in held_now:
+            raise Forbidden(permission)
+        _recent(caller, permission)
+        return permission, owner
+    if not ID_PATTERNS[target.kind].fullmatch(target.id):
+        raise NotFound(target.id)
+    found = await checks.owner_of(target.kind, target.id)
+    if found is None:
+        raise NotFound(target.id)
+    scope: Literal["_own", "_any"] = "_own" if found == owner else "_any"
+    permission = _permission(family, verb, scope)
+    if permission not in held_now:
+        if scope == "_any":
+            raise NotFound(target.id)
+        raise Forbidden(permission)
+    _recent(caller, permission)
+    return permission, found
+
+
 async def authorize(
     checks: Checks,
     caller: Caller,
-    family: str,
+    family: Family,
     verb: Verb,
     target: Target | None,
 ) -> Grant:
@@ -251,31 +313,12 @@ async def authorize(
     ``target`` is ``None`` for a ``create``, whose new object belongs to the
     caller's account, and for an administrative permission, whose scope is
     the install. A list of another account's objects names that account as
-    its target.
+    its target. An access to another account's object writes its Audit
+    Record before the route reads the object.
     """
-    held_now = held(caller.account.role)
-    owner = caller.account.owner_id
-    if target is None:
-        permission = _permission(family, verb, "")
-        if permission not in held_now:
-            raise Forbidden(permission)
-        _recent(caller, permission)
+    permission, owner = await _decide(checks, caller, family, verb, target)
+    if owner == caller.account.owner_id or target is None:
         return Grant(permission=permission, owner_id=owner)
-    if not ID_PATTERNS[target.kind].fullmatch(target.id):
-        raise NotFound(target.id)
-    found = await checks.owner_of(target.kind, target.id)
-    if found is None:
-        raise NotFound(target.id)
-    if found == owner:
-        permission = _permission(family, verb, "_own")
-        if permission not in held_now:
-            raise Forbidden(permission)
-        _recent(caller, permission)
-        return Grant(permission=permission, owner_id=owner)
-    permission = _permission(family, verb, "_any")
-    if permission not in held_now:
-        raise NotFound(target.id)
-    _recent(caller, permission)
     rows = await checks.audit(
         AuditEntry(
             event="access_any",
@@ -283,10 +326,72 @@ async def authorize(
             actor=caller.actor,
             target_kind=target.kind,
             target_id=target.id,
-            detail={"permission": permission, "owner_id": found},
+            detail={"permission": permission, "owner_id": owner},
         )
     )
-    return Grant(permission=permission, owner_id=found, audit=tuple(rows))
+    return Grant(permission=permission, owner_id=owner, audit=tuple(rows))
+
+
+async def record_refusal(
+    checks: Checks,
+    limiter: RateLimiter,
+    caller: Caller,
+    target: Target | None,
+    refusal: Refusal,
+) -> list[AuditRow]:
+    """Write the Audit Record of a refusal of a known caller (ADR 0145).
+
+    The ``access`` row of the limiter bounds the rows of one address in one
+    window, so a probe cannot grow the table without limit; past the bound,
+    the refusal goes only to the log stream.
+    """
+    address = caller.client_address
+    if limiter.retry_after("access", address) is not None:
+        logger.warning(
+            "refused %s of account %s: %s",
+            "a target" if target is None else f"{target.kind} {target.id!r}",
+            caller.account.owner_id,
+            refusal.reason,
+        )
+        return []
+    limiter.refused("access", address)
+    return await checks.audit(
+        AuditEntry(
+            event="access_refused",
+            outcome="refused",
+            actor=caller.actor,
+            target_kind=None if target is None else target.kind,
+            target_id=None if target is None else target.id,
+            detail={"reason": refusal.reason},
+        )
+    )
+
+
+async def stream_check(
+    checks: Checks,
+    read_caller: Callable[[], Awaitable[Caller | None]],
+    job_id: str,
+    *,
+    gone: str,
+) -> str | None:
+    """The check that an event stream of either app runs before each batch
+    (ADRs 0139, 0149).
+
+    ``read_caller`` reads the caller again, as the store holds it now, or
+    gives ``None`` where its session or its account ended; the stream then
+    closes with ``gone``. A refusal of the access closes it with no frame.
+    An event stream is one request, so its opening check wrote the one
+    Audit Record of an access to another account's job (ADR 0145), and this
+    check writes none.
+    """
+    caller = await read_caller()
+    if caller is None:
+        return gone
+    try:
+        await _decide(checks, caller, "work", "read", Target("job", job_id))
+    except Refusal:
+        return ""
+    return None
 
 
 #: Which credential a route takes. ``none`` is a public route; ``setup`` is
@@ -302,7 +407,7 @@ class RouteRow:
     credential: Credential
     #: The family and verb that the route checks, or ``None`` where the
     #: credential alone admits it.
-    family: str | None = None
+    family: Family | None = None
     verb: Verb | None = None
     #: The path parameter that holds the target, and the target's kind. A
     #: kind with no parameter is the caller's own account, such as a list of

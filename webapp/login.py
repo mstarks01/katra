@@ -33,8 +33,8 @@ import json
 import logging
 import os
 import secrets
-from collections.abc import Mapping
-from dataclasses import dataclass
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, replace
 from typing import Any, Literal, get_args
 
 import webauthn
@@ -46,11 +46,12 @@ from webauthn.helpers.cose import COSEAlgorithmIdentifier
 from webauthn.helpers.exceptions import (
     InvalidAuthenticationResponse,
     InvalidJSONStructure,
-    InvalidRegistrationResponse,
+    WebAuthnException,
 )
 from webauthn.helpers.structs import (
     AttestationConveyancePreference,
     AuthenticatorSelectionCriteria,
+    PublicKeyCredentialDescriptor,
     ResidentKeyRequirement,
     UserVerificationRequirement,
 )
@@ -66,13 +67,15 @@ from katra.accounts import (
 from katra.audit import Actor, AuditEntry, AuditRow, emit
 from katra.authorization import (
     Caller,
-    Forbidden,
     NotFound,
     ReauthRequired,
+    Refusal,
     RouteRow,
     Target,
     Verb,
     authorize,
+    record_refusal,
+    stream_check,
 )
 from katra.log_lines import REQUEST_ID
 from katra.rate_limit import RateLimiter, client_address
@@ -112,9 +115,10 @@ Reason = Literal["setup-required", "login-required", "session-ended", "reauth-re
 _ID = "{run_id}"
 
 
-def _work(method: str, path: str, verb: Any, kind: Any = "job") -> tuple:
+def _work(method: str, path: str, verb: Verb) -> tuple[tuple[str, str], RouteRow]:
+    """The row of a route of one run, whose path names it ``run_id``."""
     return (method, path), RouteRow(
-        credential="session", family="work", verb=verb, target="run_id", kind=kind
+        credential="session", family="work", verb=verb, target="run_id", kind="job"
     )
 
 
@@ -250,8 +254,8 @@ class Access:
     origin: str
     rp_id: str
     limiter: RateLimiter
-    #: Whether an administrator can log in. It stays True once set, because
-    #: no route of this build removes an administrator.
+    #: Whether an administrator can log in. It stays True once set: no route
+    #: disables, demotes or deletes an administrator.
     ready: bool = False
 
     async def is_ready(self) -> bool:
@@ -274,12 +278,13 @@ def _why_no_session(token: str | None) -> Reason:
     return "session-ended" if token else "login-required"
 
 
-async def _session_caller(request: Request, row: RouteRow) -> Caller:
+async def _session_caller(request: Request) -> Caller:
     """The Caller of the request's Session, or the refusal of a request with none."""
     token = request.cookies.get(SESSION_COOKIE)
     session = None
     if token:
-        session = await access(request).accounts.session(digest(token))
+        session, ended = await access(request).accounts.session(digest(token))
+        emit(ended)
     if session is None:
         if _wants_page(request):
             raise Answer(RedirectResponse("/login", status_code=303))
@@ -333,7 +338,7 @@ async def guard(request: Request) -> None:
         raise _refusal(503, "setup-required")
     if row.credential != "session":
         return
-    caller = await _session_caller(request, row)
+    caller = await _session_caller(request)
     request.state.caller = caller
     if row.family is None or row.verb is None:
         return
@@ -342,44 +347,45 @@ async def guard(request: Request) -> None:
         target = Target(kind=row.kind, id=request.path_params.get(row.target, ""))
     elif row.kind == "account":
         target = Target(kind="account", id=caller.account.owner_id)
+    gate = access(request)
     try:
-        grant = await authorize(
-            access(request).accounts, caller, row.family, row.verb, target
-        )
-    except NotFound:
-        kind: TargetKind = "account" if target is None else target.kind
-        raise Answer(
-            JSONResponse({"message": _NOT_FOUND[kind]}, status_code=404)
-        ) from None
-    except Forbidden:
-        raise Answer(
-            JSONResponse({"message": "Your role does not allow this."}, status_code=403)
-        ) from None
-    except ReauthRequired:
-        raise _refusal(401, "reauth-required") from None
+        grant = await authorize(gate.accounts, caller, row.family, row.verb, target)
+    except Refusal as refusal:
+        emit(await record_refusal(gate.accounts, gate.limiter, caller, target, refusal))
+        raise _answer_to(refusal, target) from None
     emit(list(grant.audit))
     request.state.grant = grant
 
 
-async def stream_check(request: Request, job_id: str) -> str | None:
-    """The check before each batch of an event stream (ADRs 0139, 0149).
+def _answer_to(refusal: Refusal, target: Target | None) -> Answer:
+    """The page's answer to a refusal of :func:`~katra.authorization.authorize`."""
+    if isinstance(refusal, NotFound):
+        kind: TargetKind = "account" if target is None else target.kind
+        return Answer(JSONResponse({"message": _NOT_FOUND[kind]}, status_code=404))
+    if isinstance(refusal, ReauthRequired):
+        return _refusal(401, "reauth-required")
+    return Answer(
+        JSONResponse({"message": "Your role does not allow this."}, status_code=403)
+    )
 
-    A Session that ended closes the stream with ``session-ended``; a refusal
-    of :func:`~katra.authorization.authorize` closes it with no frame.
-    """
-    session = request.state.session
+
+async def check_stream(request: Request, job_id: str) -> str | None:
+    """The check of an event stream of this app before each batch: the
+    Session and the Account as the store holds them now
+    (:func:`~katra.authorization.stream_check`)."""
     accounts = access(request).accounts
-    if not await accounts.live_session(session.id_sha256):
-        return SESSION_ENDED_FRAME
-    try:
-        grant = await authorize(
-            accounts, request.state.caller, "work", "read", Target("job", job_id)
+    caller: Caller = request.state.caller
+
+    async def caller_now() -> Caller | None:
+        session, ended = await accounts.session(
+            request.state.session.id_sha256, touch=False
         )
-    # Any failure of the check closes the stream: it fails closed.
-    except Exception:  # noqa: BLE001 -- the comment states why
-        return ""
-    emit(list(grant.audit))
-    return None
+        emit(ended)
+        if session is None:
+            return None
+        return replace(caller, account=session.account)
+
+    return await stream_check(accounts, caller_now, job_id, gone=SESSION_ENDED_FRAME)
 
 
 def browser_label(user_agent: str) -> str:
@@ -491,7 +497,11 @@ class _Credential(BaseModel):
 
 
 def _registration_options(
-    rp_id: str, user_handle: bytes, name: str, challenge: bytes
+    rp_id: str,
+    user_handle: bytes,
+    name: str,
+    challenge: bytes,
+    held: Sequence[bytes],
 ) -> str:
     return webauthn.options_to_json(
         webauthn.generate_registration_options(
@@ -507,6 +517,10 @@ def _registration_options(
                 user_verification=UserVerificationRequirement.REQUIRED,
             ),
             supported_pub_key_algs=PASSKEY_ALGORITHMS,
+            exclude_credentials=[
+                PublicKeyCredentialDescriptor(id=credential_id)
+                for credential_id in held
+            ],
         )
     )
 
@@ -525,7 +539,7 @@ def _registered(
             require_user_verification=True,
             supported_pub_key_algs=PASSKEY_ALGORITHMS,
         )
-    except (InvalidRegistrationResponse, InvalidJSONStructure, ValueError, KeyError):
+    except (WebAuthnException, ValueError, KeyError):
         logger.info("refused a passkey registration")
         return None
     transports = credential.get("response", {}).get("transports", [])
@@ -612,7 +626,7 @@ def add_login_routes(app: FastAPI) -> None:
             "setup", challenge=challenge, name=start.name, user_handle=user_handle
         )
         answer = Response(
-            _registration_options(gate.rp_id, user_handle, start.name, challenge),
+            _registration_options(gate.rp_id, user_handle, start.name, challenge, ()),
             media_type="application/json",
         )
         _set_cookie(answer, LOGIN_COOKIE, token, int(LOGIN_RECORD_LIFE.total_seconds()))
@@ -629,7 +643,7 @@ def add_login_routes(app: FastAPI) -> None:
             return await _refused_attempt(
                 request, "The setup step expired. Start again."
             )
-        passkey = _registered(body.credential, record.challenge, gate, "First passkey")
+        passkey = _registered(body.credential, record.challenge, gate, body.name)
         if passkey is None:
             return await _refused_attempt(request, "The passkey was not accepted.")
         made = await gate.accounts.finish_setup(
@@ -654,6 +668,19 @@ def add_login_routes(app: FastAPI) -> None:
     async def login_options(request: Request) -> Response:
         await _limited(request)
         gate = access(request)
+        # Each call adds a login record, so the calls of one address have a
+        # bound of their own (ADR 0151).
+        address = client_address(request)
+        wait = gate.limiter.retry_after("login_options", address)
+        if wait is not None:
+            raise Answer(
+                JSONResponse(
+                    {"message": "Too many logins started. Try again later."},
+                    status_code=429,
+                    headers={"Retry-After": str(wait)},
+                )
+            )
+        gate.limiter.refused("login_options", address)
         challenge = os.urandom(32)
         token = await gate.accounts.add_login_record("login", challenge=challenge)
         options = webauthn.generate_authentication_options(
@@ -693,10 +720,7 @@ def add_login_routes(app: FastAPI) -> None:
         session = request.state.session
         caller: Caller = request.state.caller
         emit(
-            await access(request).accounts.end_session(
-                session.id_sha256,
-                AuditEntry(event="logout", outcome="allowed", actor=caller.actor),
-            )
+            await access(request).accounts.end_session(session.id_sha256, caller.actor)
         )
         answer = JSONResponse({"next": "/login"})
         answer.delete_cookie(SESSION_COOKIE, path="/", secure=True, httponly=True)
@@ -707,13 +731,16 @@ def add_login_routes(app: FastAPI) -> None:
         gate = access(request)
         caller: Caller = request.state.caller
         challenge = os.urandom(32)
-        user_handle = os.urandom(32)
-        token = await gate.accounts.add_login_record(
-            "passkey", challenge=challenge, user_handle=user_handle
+        # One WebAuthn user handle for each account: the passkey Principal's
+        # ``sub``. Each passkey the account holds is excluded, so one device
+        # does not register twice.
+        user_handle, held = await gate.accounts.passkey_user(
+            request.state.session.principal_id
         )
+        token = await gate.accounts.add_login_record("passkey", challenge=challenge)
         answer = Response(
             _registration_options(
-                gate.rp_id, user_handle, caller.account.name, challenge
+                gate.rp_id, user_handle, caller.account.name, challenge, held
             ),
             media_type="application/json",
         )
@@ -736,7 +763,12 @@ def add_login_routes(app: FastAPI) -> None:
             return JSONResponse(
                 {"message": "The passkey was not accepted."}, status_code=400
             )
-        await gate.accounts.add_passkey(request.state.session.principal_id, passkey)
+        caller: Caller = request.state.caller
+        emit(
+            await gate.accounts.add_passkey(
+                request.state.session.principal_id, passkey, caller.actor
+            )
+        )
         return JSONResponse({"added": True}, status_code=201)
 
 

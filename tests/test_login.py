@@ -25,7 +25,7 @@ from sqlalchemy import select, update
 from katra.account_model import digest
 from katra.sql_store import accounts, audit_records, install, jobs, passkeys, sessions
 from tests.factories import memory_store
-from tests.passkeys import Authenticator
+from tests.passkeys import Authenticator, bytes64
 from tests.test_webapp import posted, startup_for, tiers  # noqa: F401
 from webapp.login import LOGIN_COOKIE, SESSION_COOKIE
 from webapp.main import Workspace, create_app
@@ -446,43 +446,257 @@ class TestAnEndedSession:
         [(status,)] = rows(store, select(jobs.c.status))
         assert status == "completed"
 
-    def test_the_stream_check_closes_with_session_ended(self, started):
-        """The check that the event stream runs before each batch (ADR 0139).
-        The test client gives the whole stream at once, so the check is
-        driven here as the stream drives it."""
+    def stream_request(self, client, store):
+        """The request of an open event stream of the logged-in caller, as
+        the guard leaves it. The test client gives a whole stream at once,
+        so a test drives the check as the stream drives it."""
         from types import SimpleNamespace
 
-        from webapp.login import SESSION_ENDED_FRAME, access, stream_check
-
-        client, store = started(KATRA_SETUP_CODE=CODE)
-        set_up(client)
-        [session] = rows(store, select(sessions))
-        caller_row = rows(store, select(accounts))[0]
         from katra.account_model import Account
         from katra.authorization import Caller
 
-        request = SimpleNamespace(
+        [session] = rows(store, select(sessions))
+        [row] = rows(
+            store, select(accounts).where(accounts.c.owner_id == session.owner_id)
+        )
+        account = Account(
+            owner_id=row.owner_id,
+            kind=row.kind,
+            role=row.role,
+            name=row.name,
+            email=None,
+            disabled_at=None,
+            made_by_recovery=False,
+        )
+        return SimpleNamespace(
             app=client.app,
             state=SimpleNamespace(
                 session=SimpleNamespace(id_sha256=session.id_sha256),
                 caller=Caller(
-                    account=Account(
-                        owner_id=caller_row.owner_id,
-                        kind=caller_row.kind,
-                        role=caller_row.role,
-                        name=caller_row.name,
-                        email=None,
-                        disabled_at=None,
-                        made_by_recovery=False,
-                    ),
+                    account=account,
                     login_at=session.login_at,
-                    client_address=None,
+                    client_address="127.0.0.1",
                     request_id=None,
                 ),
             ),
         )
-        assert access(request).accounts is not None
-        missing = "job-" + "d" * 32
-        assert asyncio.run(stream_check(request, missing)) == ""
+
+    def foreign_job(self, store) -> str:
+        """A job of another account, admitted to ``store``, which ended."""
+        from tests.factories import admit
+        from tests.test_job_store import new_record
+
+        record = new_record("bob")
+        record.transition("running")
+        record.transition("rejected")
+        asyncio.run(admit(store, record))
+        return record.id
+
+    def test_an_ended_session_closes_the_stream(self, started):
+        from webapp.login import SESSION_ENDED_FRAME, check_stream
+
+        client, store = started(KATRA_SETUP_CODE=CODE)
+        set_up(client)
+        request = self.stream_request(client, store)
+        job = self.foreign_job(store)
+        assert asyncio.run(check_stream(request, job)) is None
         write(store, sessions.delete())
-        assert asyncio.run(stream_check(request, missing)) == SESSION_ENDED_FRAME
+        assert asyncio.run(check_stream(request, job)) == SESSION_ENDED_FRAME
+
+    def test_a_disable_closes_the_stream(self, started):
+        from webapp.login import SESSION_ENDED_FRAME, check_stream
+
+        client, store = started(KATRA_SETUP_CODE=CODE)
+        set_up(client)
+        request = self.stream_request(client, store)
+        job = self.foreign_job(store)
+        write(store, update(accounts).values(disabled_at=datetime.now(UTC)))
+        assert asyncio.run(check_stream(request, job)) == SESSION_ENDED_FRAME
+
+    def test_a_role_change_closes_the_stream_of_another_account_s_job(self, started):
+        from webapp.login import check_stream
+
+        client, store = started(KATRA_SETUP_CODE=CODE)
+        set_up(client)
+        request = self.stream_request(client, store)
+        job = self.foreign_job(store)
+        assert asyncio.run(check_stream(request, job)) is None
+        write(store, update(accounts).values(role="member"))
+        assert asyncio.run(check_stream(request, job)) == ""
+
+    def test_a_long_stream_of_another_account_s_job_writes_one_record(self, started):
+        """ADR 0145: an event stream is one request, so its opening check
+        writes the one Audit Record of the access; the check before each
+        batch writes none."""
+        client, store = started(KATRA_SETUP_CODE=CODE)
+        set_up(client)
+        job = self.foreign_job(store)
+        assert client.get(f"/events/{job}").status_code == 200
+        reads = rows(
+            store,
+            select(audit_records.c.event).where(audit_records.c.event == "access_any"),
+        )
+        assert len(reads) == 1
+        from webapp.login import check_stream
+
+        request = self.stream_request(client, store)
+        for _ in range(20):
+            assert asyncio.run(check_stream(request, job)) is None
+        assert (
+            len(
+                rows(
+                    store,
+                    select(audit_records.c.event).where(
+                        audit_records.c.event == "access_any"
+                    ),
+                )
+            )
+            == 1
+        )
+
+
+class TestTheEventFrames:
+    def test_the_check_runs_before_each_batch_and_its_frame_ends_the_stream(self):
+        """ADR 0139: the stream reads the session before each batch of events,
+        each poll, which is far more often than each 30 seconds."""
+        from katra.jobs import InMemoryJobStore, event_frames
+        from tests.factories import admit
+        from tests.test_job_store import new_record
+
+        store = InMemoryJobStore()
+        record = new_record("alice")
+        record.transition("running")
+        asyncio.run(admit(store, record))
+        calls = []
+
+        async def check():
+            calls.append(len(calls))
+            return "event: session-ended\ndata: {}\n\n" if len(calls) == 3 else None
+
+        async def read():
+            return [
+                frame async for frame in event_frames(store, record.id, check=check)
+            ]
+
+        frames = asyncio.run(read())
+        assert len(calls) == 3
+        assert frames[-1].startswith("event: session-ended")
+
+
+def events(store) -> list[tuple[str, str]]:
+    """Each Audit Record's event and detail, in the order of the chain."""
+    return [
+        (row.event, row.detail)
+        for row in rows(
+            store,
+            select(audit_records.c.event, audit_records.c.detail).order_by(
+                audit_records.c.seq
+            ),
+        )
+    ]
+
+
+class TestTheRecordsOfASession:
+    def test_each_session_end_and_a_passkey_add_write_a_record(self, started):
+        client, store = started(KATRA_SETUP_CODE=CODE)
+        device = set_up(client)
+        assert log_in(client, device).status_code == 200
+        options = client.post("/account/passkeys/options", headers=SAME_ORIGIN)
+        added = client.post(
+            "/account/passkeys",
+            json={"credential": Authenticator().created(options.json())},
+            headers=SAME_ORIGIN,
+        )
+        assert added.status_code == 201, added.text
+        write(
+            store,
+            update(sessions).values(
+                last_used_at=datetime.now(UTC) - timedelta(hours=2)
+            ),
+        )
+        assert client.get("/workspace/runs").status_code == 401
+        written = events(store)
+        assert ("session_ended", '{"cause": "new-login"}') in written
+        assert ("passkey_added", written[-2][1]) == written[-2]
+        assert written[-1] == ("session_ended", '{"cause": "idle-timeout"}')
+
+    def test_a_logout_writes_its_record(self, started):
+        client, store = started(KATRA_SETUP_CODE=CODE)
+        set_up(client)
+        client.post("/logout", headers=SAME_ORIGIN)
+        assert events(store)[-1] == ("logout", '{"cause": "logout"}')
+
+
+class TestTheAccountPasskeys:
+    def test_each_passkey_of_an_account_has_one_user_handle(self, started):
+        """One WebAuthn user handle for each account: its passkey Principal's
+        ``sub``. Each passkey that the account holds is excluded."""
+        from katra.sql_store import principals
+
+        client, store = started(KATRA_SETUP_CODE=CODE)
+        device = set_up(client)
+        options = client.post("/account/passkeys/options", headers=SAME_ORIGIN).json()
+        [(sub,)] = rows(store, select(principals.c.sub))
+        assert bytes64(options["user"]["id"]) == bytes.fromhex(sub)
+        assert [bytes64(item["id"]) for item in options["excludeCredentials"]] == [
+            device.credential_id
+        ]
+
+    def test_a_response_that_is_no_registration_is_a_counted_400(self, started):
+        client, _ = started(KATRA_SETUP_CODE=CODE)
+        options = client.post(
+            "/setup/options", json={"code": CODE, "name": "Ada"}, headers=SAME_ORIGIN
+        )
+        assert options.status_code == 200
+        refused = client.post(
+            "/setup/passkey",
+            json={"code": CODE, "credential": {"id": "x", "response": {}}},
+            headers=SAME_ORIGIN,
+        )
+        assert refused.status_code == 400
+
+
+class TestTheBounds:
+    def test_the_thirty_first_login_start_of_an_address_gets_429(self, started):
+        client, _ = started(KATRA_SETUP_CODE=CODE)
+        set_up(client)
+        for _ in range(30):
+            assert client.post("/login/options", headers=SAME_ORIGIN).status_code == 200
+        limited = client.post("/login/options", headers=SAME_ORIGIN)
+        assert limited.status_code == 429
+        assert int(limited.headers["Retry-After"]) > 0
+
+    def test_a_full_window_writes_one_summary_record(self, started):
+        client, store = started(KATRA_SETUP_CODE=CODE)
+        for _ in range(12):
+            client.post(
+                "/setup/options",
+                json={"code": "x" * 40, "name": "E"},
+                headers=SAME_ORIGIN,
+            )
+        assert [event for event, _ in events(store)].count("rate_limited") == 1
+
+    @pytest.mark.parametrize("count", [1, 12])
+    def test_a_refusal_of_a_known_caller_writes_a_bounded_record(self, started, count):
+        """ADR 0145: a refusal writes a row once the service knows the
+        caller, and at most 10 rows for each address and window."""
+        client, store = started(KATRA_SETUP_CODE=CODE)
+        set_up(client)
+        write(store, update(accounts).values(role="member"))
+        for _ in range(count):
+            assert client.get("/settings").status_code == 403
+        refused = [
+            detail for event, detail in events(store) if event == "access_refused"
+        ]
+        assert refused == ['{"reason": "forbidden"}'] * min(count, 10)
+
+
+class TestAnAdministratorDelete:
+    def test_it_logs_the_cause_administrator(self, started, caplog):
+        client, store = started(KATRA_SETUP_CODE=CODE)
+        set_up(client)
+        job = TestAnEndedSession().foreign_job(store)
+        with caplog.at_level(logging.INFO):
+            deleted = client.delete(f"/workspace/runs/{job}", headers=SAME_ORIGIN)
+        assert deleted.status_code == 204, deleted.text
+        assert f"deleted job {job} of owner bob: cause administrator" in caplog.text

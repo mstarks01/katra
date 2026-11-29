@@ -33,6 +33,7 @@ import logging
 import os
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import replace
 from datetime import datetime
 from functools import partial
 from http import HTTPStatus
@@ -72,11 +73,15 @@ from katra.auth import AuthenticationError, SourceVerifier, TokenVerifier
 from katra.authorization import (
     Caller,
     NotFound,
+    ReauthRequired,
+    Refusal,
     RouteRow,
     Target,
     Verb,
     authorize,
     granted_owner,
+    record_refusal,
+    stream_check,
 )
 from katra.budgets import BudgetPolicy
 from katra.claims import UNKNOWN_KEY_FIELDS, FrameworkName
@@ -145,6 +150,7 @@ from katra.store_backends import (
     JOB_STORE_VAR,
     audited_delete,
     build_store,
+    requested_cause,
     store_lifespan,
 )
 from katra.system_model import ELEMENT_ID_MAX_CHARS
@@ -697,13 +703,23 @@ async def _guard(
     target = None
     if row.target is not None and row.kind is not None:
         target = Target(kind=row.kind, id=request.path_params.get(row.target, ""))
-    assert row.family is not None and row.verb is not None
-    try:
-        grant = await authorize(
-            _accounts(request), caller, row.family, row.verb, target
+    if row.family is None or row.verb is None:
+        raise RuntimeError(
+            f"the token row of {request.method} {row} names no permission"
         )
-    except NotFound:
-        raise NoSuchJob(target.id if target else "") from None
+    accounts = _accounts(request)
+    try:
+        grant = await authorize(accounts, caller, row.family, row.verb, target)
+    except Refusal as refusal:
+        limiter: RateLimiter = request.app.state.limiter
+        emit(await record_refusal(accounts, limiter, caller, target, refusal))
+        if isinstance(refusal, NotFound):
+            raise NoSuchJob(target.id if target else "") from None
+        if isinstance(refusal, ReauthRequired):
+            raise HTTPException(status_code=401, detail="reauth-required") from None
+        raise HTTPException(
+            status_code=403, detail="the Machine Account's role does not allow this"
+        ) from None
     emit(list(grant.audit))
     request.state.grant = grant
 
@@ -1111,7 +1127,13 @@ def create_app(
         """
         await _answers(request).owned(job_id, owner_id)
         store: JobStore = request.app.state.store
-        removed = await audited_delete(store, job_id, owner_id, "owner")
+        caller: Caller = request.state.caller
+        removed = await audited_delete(
+            store,
+            job_id,
+            owner_id,
+            requested_cause(owner_id, caller.account.owner_id),
+        )
         if not isinstance(removed, DeleteRefusal):
             return Response(status_code=204)
         match removed.reason:
@@ -1267,19 +1289,22 @@ def create_app(
         store: JobStore = request.app.state.store
         caller: Caller = request.state.caller
 
-        async def check() -> str | None:
-            try:
-                grant = await authorize(
-                    _accounts(request), caller, "work", "read", Target("job", job_id)
-                )
-            # Any failure of the check closes the stream: it fails closed.
-            except Exception:  # noqa: BLE001 -- the comment states why
-                return ""
-            emit(list(grant.audit))
-            return None
+        accounts = _accounts(request)
+
+        async def caller_now() -> Caller | None:
+            """The Machine Account as the store holds it now: a disable, a
+            role change or a delete reaches the open stream."""
+            account = await accounts.account(caller.account.owner_id)
+            if account is None or account.kind != "machine" or account.disabled_at:
+                return None
+            return replace(caller, account=account)
 
         frames = event_frames(
-            store, job_id, seen, gone=request.is_disconnected, check=check
+            store,
+            job_id,
+            seen,
+            gone=request.is_disconnected,
+            check=partial(stream_check, accounts, caller_now, job_id, gone=""),
         )
 
         return _CountedStream(

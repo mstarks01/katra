@@ -848,25 +848,16 @@ A token must carry `exp`, `iss`, `aud` and `sub`, and it must be signed with
 writes the reason to the log.
 
 A Principal of a source links to a Machine Account through a row of
-`principals`. No page makes these rows in this release. The tests and the
+`principals`. No page makes these rows. The tests and the
 [`verify` skill](../.claude/skills/verify/SKILL.md) write a Machine Account
 row, a source row and a Principal row into the store.
 
 #### Signing algorithms
 
-The verifier accepts `RS256`, the algorithm that OIDC Core requires each
-provider to implement. The accepted set is an **allowlist**, and no setting
-widens it: `RS256/384/512`, `PS256/384/512`, `ES256/384/512`, `EdDSA`.
-
-The allowlist refuses two kinds of algorithm on purpose:
-
-- **`none`**, the unsigned JWT. It makes each token forgeable.
-- **`HS*`**, HMAC. The keys come from a JWKS endpoint and are public. A
-  verifier that accepts a symmetric algorithm lets an attacker sign a token
-  with the public key as the HMAC secret.
-
-The service never reads the list from the provider's discovery document,
-because the party under check must not decide how the check runs.
+The verifier accepts `RS256` only, the algorithm that OIDC Core requires each
+provider to implement. No source row widens the set, and the service never
+reads it from the provider's discovery document. So an unsigned token and an
+HMAC token, which an attacker can sign with the public key, both fail.
 
 ## Job storage
 

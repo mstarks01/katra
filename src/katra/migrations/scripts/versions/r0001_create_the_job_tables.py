@@ -44,8 +44,10 @@ AUDIT_OUTCOMES = ("allowed", "refused")
 
 
 def _one_of(column: str, members: tuple[str, ...]) -> str:
-    quoted = ", ".join(f"'{member}'" for member in members)
-    return f"{column} IN ({quoted})"
+    """The SQL of a ``CHECK`` that ``column`` holds one of ``members``. The
+    migration keeps its own copy of the rule of ``katra.sql_store``, because
+    a migration imports no code of the store it migrates."""
+    return column + " IN (" + ", ".join(f"'{member}'" for member in members) + ")"
 
 
 #: The databases that the store runs on, by their SQLAlchemy dialect name.

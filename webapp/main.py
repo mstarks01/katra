@@ -163,7 +163,7 @@ from katra.api import (
     max_control_body_bytes,
 )
 from katra.assertions import FACET_ANSWERS
-from katra.authorization import granted_owner
+from katra.authorization import Caller, granted_owner
 from katra.budgets import BudgetPolicy
 from katra.certification import CertificationGate
 from katra.claims import (
@@ -294,6 +294,7 @@ from katra.sources import (
 )
 from katra.store_backends import (
     audited_delete,
+    requested_cause,
     store_lifespan,
 )
 from katra.store_settings import StoreConfigError
@@ -319,11 +320,11 @@ from webapp.login import (
     Answer,
     add_login_routes,
     answered,
+    check_stream,
     guard,
     open_setup_at_start,
     recovery_number,
     setup_code,
-    stream_check,
 )
 from webapp.page import (
     LOOPBACK_HOSTS,
@@ -375,7 +376,7 @@ SAMPLE = REPO_ROOT / "examples" / "orders.md"
 
 HOST = "127.0.0.1"
 PORT = 8000
-#: The Public Origin of this build: ``http://localhost`` and the port (ADR
+#: The Public Origin: ``http://localhost`` and the port (ADR
 #: 0141). The passkey RP ID is its host.
 PUBLIC_ORIGIN = f"http://localhost:{PORT}"
 RP_ID = "localhost"
@@ -2232,9 +2233,13 @@ def create_app(
         if not all(ended(job) for job in group):
             return _message(409, _STILL_RUNNING)
         deleted: list[str] = []
+        caller: Caller = request.state.caller
         for job in reversed(group):
             removed = await audited_delete(
-                workspace.store, job.id, job.owner_id, "owner"
+                workspace.store,
+                job.id,
+                job.owner_id,
+                requested_cause(job.owner_id, caller.account.owner_id),
             )
             if not isinstance(removed, DeleteRefusal):
                 deleted.append(job.id)
@@ -2434,7 +2439,7 @@ def create_app(
                 # earlier build, with node names that no graph holds.
                 None if ended(record) else await _running_line(workspace, record),
                 owner_id=record.owner_id,
-                check=partial(stream_check, request, run_id),
+                check=partial(check_stream, request, run_id),
             ),
             media_type="text/event-stream",
             headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},

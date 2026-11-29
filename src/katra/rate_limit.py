@@ -23,14 +23,17 @@ from typing import Literal
 
 from starlette.requests import HTTPConnection
 
-#: The routes that a row of :data:`LIMITS` guards.
-LimitedRoute = Literal["login", "v1"]
+#: The routes that a row of :data:`LIMITS` guards: the refused logins,
+#: Setup Codes and passkey responses; the refused ``/v1`` credentials; the
+#: login options, which each add a login record; and the refusals of a known
+#: caller, which each add an Audit Record.
+LimitedRoute = Literal["login", "v1", "login_options", "access"]
 
 
 @dataclass(frozen=True)
 class Limit:
-    """One row of :data:`LIMITS`: the refused attempts that one address may
-    make in one window."""
+    """One row of :data:`LIMITS`: the attempts that one address may make in
+    one window."""
 
     attempts: int
     window_seconds: float
@@ -41,36 +44,45 @@ class Limit:
 LIMITS: dict[LimitedRoute, Limit] = {
     "login": Limit(attempts=10, window_seconds=600.0),
     "v1": Limit(attempts=30, window_seconds=600.0),
+    "login_options": Limit(attempts=30, window_seconds=600.0),
+    "access": Limit(attempts=10, window_seconds=600.0),
 }
 
 #: How many addresses the table of each route holds.
 MAX_ADDRESSES = 100_000
 
-#: The text that stands for a request with no TCP peer, such as a test client
-#: with none.
-NO_ADDRESS = "unknown"
+
+def client_address(connection: HTTPConnection) -> str | None:
+    """The client address of ``connection``: the TCP peer, as text, or
+    ``None`` for a connection with no TCP peer, such as one on a Unix socket."""
+    return None if connection.client is None else connection.client.host
 
 
-def client_address(connection: HTTPConnection) -> str:
-    """The client address of ``connection``: the TCP peer, as text."""
-    return NO_ADDRESS if connection.client is None else connection.client.host
-
-
-def counted_address(address: str) -> str:
+def counted_address(address: str | None) -> str | None:
     """The key that the limiter counts ``address`` under: the address for
-    IPv4, and the ``/64`` network for IPv6. Text that is no address counts
-    as itself."""
+    IPv4, also where a dual-stack socket gives it as an IPv4-mapped IPv6
+    address, and the ``/64`` network for IPv6. Text that is no address counts
+    as itself.
+
+    ``None`` where the request has no address. The limiter counts no such
+    request: one key for each of them would put every client of a Unix
+    socket in one bucket, so that one client could lock out all.
+    """
+    if address is None:
+        return None
     try:
         parsed = ipaddress.ip_address(address)
     except ValueError:
         return address
+    if isinstance(parsed, ipaddress.IPv6Address) and parsed.ipv4_mapped is not None:
+        return str(parsed.ipv4_mapped)
     if parsed.version == 6:
         return str(ipaddress.ip_network(f"{parsed}/64", strict=False))
     return str(parsed)
 
 
 class RateLimiter:
-    """The refused attempts of each counted address, by route.
+    """The attempts of each counted address, by route.
 
     ``clock`` gives monotonic seconds; a test replaces it.
     """
@@ -80,35 +92,56 @@ class RateLimiter:
         self._refused: dict[LimitedRoute, OrderedDict[str, deque[float]]] = {
             route: OrderedDict() for route in LIMITS
         }
+        #: The time of the last summary of each full window, by route.
+        self._summarized: dict[LimitedRoute, OrderedDict[str, float]] = {
+            route: OrderedDict() for route in LIMITS
+        }
 
     def _times(self, route: LimitedRoute, key: str) -> deque[float]:
-        """The refusal times of ``key`` inside the window, oldest first."""
+        """The attempt times of ``key`` inside the window, oldest first."""
         times = self._refused[route].get(key, deque())
         cutoff = self._clock() - LIMITS[route].window_seconds
         while times and times[0] <= cutoff:
             times.popleft()
         return times
 
-    def retry_after(self, route: LimitedRoute, address: str) -> int | None:
+    def retry_after(self, route: LimitedRoute, address: str | None) -> int | None:
         """The whole seconds until ``address`` may try ``route`` again, or
         ``None`` where the limit admits it now."""
-        times = self._times(route, counted_address(address))
+        key = counted_address(address)
+        if key is None:
+            return None
+        times = self._times(route, key)
         limit = LIMITS[route]
         if len(times) < limit.attempts:
             return None
         wait = times[0] + limit.window_seconds - self._clock()
         return max(1, math.ceil(wait))
 
-    def refused(self, route: LimitedRoute, address: str) -> bool:
-        """Count one refused attempt of ``address`` on ``route``. True where
-        this refusal fills the window, which is the one moment that the
-        summary Audit Record of the window is written."""
+    def refused(self, route: LimitedRoute, address: str | None) -> bool:
+        """Count one attempt of ``address`` on ``route``. True where this
+        attempt fills the window and no summary of a full window of the
+        address is younger than one window: the one moment that the summary
+        Audit Record of the window is written (ADR 0145)."""
         key = counted_address(address)
+        if key is None:
+            return False
         table = self._refused[route]
         times = self._times(route, key)
-        times.append(self._clock())
+        now = self._clock()
+        times.append(now)
         table[key] = times
         table.move_to_end(key)
         while len(table) > MAX_ADDRESSES:
             table.popitem(last=False)
-        return len(times) == LIMITS[route].attempts
+        if len(times) < LIMITS[route].attempts:
+            return False
+        summaries = self._summarized[route]
+        last = summaries.get(key)
+        if last is not None and now - last < LIMITS[route].window_seconds:
+            return False
+        summaries[key] = now
+        summaries.move_to_end(key)
+        while len(summaries) > MAX_ADDRESSES:
+            summaries.popitem(last=False)
+        return True

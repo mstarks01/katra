@@ -13,8 +13,7 @@ from pydantic import ValidationError
 
 from katra.account_model import ApiSource
 from katra.auth import (
-    ALLOWED_ALGORITHMS,
-    DEFAULT_ALGORITHMS,
+    ACCEPTED_ALGORITHMS,
     JWKS_TIMEOUT_SECONDS,
     AuthenticationError,
     OidcJwtVerifier,
@@ -193,39 +192,30 @@ class TestARejectedTokenLogsOneRecord:
 
 
 class TestSigningAlgorithms:
-    """From a vetted set, never widened by a source or by the provider."""
+    """The verifier accepts RS256 only, and no source widens it."""
 
-    def test_the_default_is_rs256(self):
-        assert settings().algorithms == DEFAULT_ALGORITHMS == ("RS256",)
+    def test_the_accepted_set_is_rs256(self):
+        assert ACCEPTED_ALGORITHMS == ("RS256",)
 
-    @pytest.mark.parametrize("algorithm", ["HS256", "none"])
-    def test_a_symmetric_or_unsigned_algorithm_is_refused(self, algorithm):
-        with pytest.raises(ValidationError, match="unsupported signing algorithm"):
-            OidcSettings(
-                issuer=ISSUER,
-                audience=AUDIENCE,
-                jwks_url="https://idp.example.com/jwks",
-                algorithms=(algorithm,),
-            )
+    def test_an_es256_token_is_refused(self):
+        key = ec.generate_private_key(ec.SECP256R1())
 
-    def test_the_allowlist_admits_no_symmetric_or_unsigned_algorithm(self):
-        # Guards the guard: the constant itself, so widening it is a deliberate
-        # edit to a test rather than an unnoticed addition.
-        assert not any(name.startswith("HS") for name in ALLOWED_ALGORITHMS)
-        assert "none" not in {name.lower() for name in ALLOWED_ALGORITHMS}
+        class EcClient:
+            def get_signing_key_from_jwt(self, token: str) -> jwt.PyJWK:
+                return _jwk(key.public_key(), "ES256")
 
-    def test_a_configured_algorithm_reaches_the_verifier(self):
-        # The setting has to arrive where jwt.decode reads it.
-        configured = OidcSettings(
-            issuer=ISSUER,
-            audience=AUDIENCE,
-            jwks_url="https://idp.example.com/jwks",
-            algorithms=("ES256",),
+        token = jwt.encode(
+            {
+                "sub": "alice",
+                "iss": ISSUER,
+                "aud": AUDIENCE,
+                "exp": datetime.now(UTC) + timedelta(minutes=5),
+            },
+            key,
+            algorithm="ES256",
         )
-        checker = OidcJwtVerifier(configured, jwks_client=StaticJwksClient())
-        # The token is RS256-signed and the verifier accepts only ES256.
         with pytest.raises(AuthenticationError):
-            checker.verify(make_token())
+            OidcJwtVerifier(settings(), jwks_client=EcClient()).verify(token)
 
 
 class _StaticPyJWKClient:
@@ -353,8 +343,7 @@ class TestRefreshCooldown:
 
 
 class TestAKeyOfTheWrongFamily:
-    """A JWKS carrying two key families while two algorithms are configured is
-    an ordinary state during a rotation, and the docs describe it.
+    """A JWKS can carry two key families during a provider's key rotation.
 
     The verifier looks a key up by ``kid`` alone, so a token can name the EC
     key's ``kid`` and the RS256 algorithm. That has to be one more rejected
@@ -373,13 +362,7 @@ class TestAKeyOfTheWrongFamily:
             def get_signing_key_from_jwt(self, token: str) -> jwt.PyJWK:
                 return _jwk(ec_key.public_key(), "ES256")
 
-        configured = OidcSettings(
-            issuer=ISSUER,
-            audience=AUDIENCE,
-            jwks_url="https://idp.example.com/jwks",
-            algorithms=("RS256", "ES256"),
-        )
-        return OidcJwtVerifier(configured, jwks_client=MixedJwksClient())
+        return OidcJwtVerifier(settings(), jwks_client=MixedJwksClient())
 
     def test_it_is_a_rejected_token_and_not_an_internal_error(self):
         with pytest.raises(AuthenticationError):

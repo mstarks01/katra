@@ -35,8 +35,7 @@ from katra.answer_state import EARLY_RULES, POLICY_VERSION
 from katra.api import MAX_EVENT_STREAMS_PER_OWNER, max_body_bytes
 from katra.assertions import Basis
 from katra.auth import (
-    ALLOWED_ALGORITHMS,
-    DEFAULT_ALGORITHMS,
+    ACCEPTED_ALGORITHMS,
 )
 from katra.claims import (
     GROUND_TEXT_MAX_CHARS,
@@ -415,26 +414,13 @@ def test_the_source_table_names_the_columns_the_verifier_reads():
     assert columns == set(read)
     assert set(read.values()) == set(ApiSource.__dataclass_fields__)
     assert "`RS256`" in text
-    assert DEFAULT_ALGORITHMS == ("RS256",)
 
 
-def test_the_oidc_allowlist_is_the_allowed_algorithms():
-    """The guide writes ``RS256``, ``RS384`` and ``RS512`` as ``RS256/384/512``."""
-    sentence = re.search(
-        r"The accepted set is an \*\*allowlist\*\*.*?: (.*?)\.\n",
-        section(HTTP_API, "#### Signing algorithms"),
-        re.DOTALL,
-    )
-
-    assert sentence, "the sentence that lists the allowlist is gone"
-    documented = set()
-    for name in backticked(sentence[1]):
-        family = re.fullmatch(r"([A-Z]+)(\d+(?:/\d+)*)", name)
-        if family is None:
-            documented.add(name)
-            continue
-        documented.update(f"{family[1]}{size}" for size in family[2].split("/"))
-    assert documented == ALLOWED_ALGORITHMS
+def test_the_guide_names_the_accepted_algorithms():
+    """The guide states one fact: the algorithms that the verifier accepts."""
+    text = section(HTTP_API, "#### Signing algorithms")
+    named = {name for name in backticked(text) if re.fullmatch(r"[A-Z]{2}\d{3}", name)}
+    assert named == set(ACCEPTED_ALGORITHMS)
 
 
 # Storage: Configuration.md repeats one HTTP-API.md table.

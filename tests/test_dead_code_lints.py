@@ -104,8 +104,8 @@ _PINNED = (
 #: tests instead when the reason is only that the tests exist.
 TEST_ONLY: dict[str, str] = {
     "AWAITING_ROUTES": (
-        "the permissions whose routes a later build ticket of #2432 adds; the"
-        " route table test reads it, and each such ticket removes its entry"
+        "the recent-login permissions that no route checks; the"
+        " route table test reads it, and a route that checks one removes it"
     ),
     "route_permissions": (
         "the permissions that the rows of the route tables check, which the"

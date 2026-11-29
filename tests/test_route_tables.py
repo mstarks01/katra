@@ -31,7 +31,7 @@ from webapp.main import Workspace, create_app
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
-#: The ten permissions that need a recent login (#2432, ticket 1).
+#: The ten permissions that need a recent login (#2432).
 RECENT_LOGIN = {
     "identity_sources.change",
     "principals.change_own",
@@ -118,7 +118,7 @@ def test_only_authorize_reads_the_owner_of_a_target():
                     continue
                 if any(_calls_owner_of(node) for node in ast.walk(function)):
                     found.append((str(path.relative_to(REPO_ROOT)), function.name))
-    assert found == [("src/katra/authorization.py", "authorize")]
+    assert found == [("src/katra/authorization.py", "_decide")]
 
 
 class Checks:

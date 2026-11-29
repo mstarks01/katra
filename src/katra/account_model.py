@@ -14,8 +14,6 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Literal
 
-from katra.audit import Actor
-
 #: How long a Session lasts with no request, and in all (ADR 0139).
 SESSION_IDLE = timedelta(hours=1)
 SESSION_LIFETIME = timedelta(hours=8)
@@ -47,6 +45,20 @@ def digest(secret: str | bytes) -> str:
 def new_token() -> str:
     """A new 256-bit random value from the operating system, as URL-safe text."""
     return secrets.token_urlsafe(32)
+
+
+@dataclass(frozen=True)
+class Actor:
+    """Who acted, as the person was at the event, and from where."""
+
+    owner_id: str | None = None
+    name: str | None = None
+    email: str | None = None
+    client_address: str | None = None
+    request_id: str | None = None
+    #: The issuer and ``sub`` of a refused identity with no account.
+    issuer: str | None = None
+    sub: str | None = None
 
 
 @dataclass(frozen=True)

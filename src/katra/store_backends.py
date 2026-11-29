@@ -221,9 +221,16 @@ def build_store(
     return build(env, objects)
 
 
-#: Why a job is deleted: its owner asked, its retention period passed, or the
-#: web app's workspace deleted it to make room for a new job.
-DeleteCause = Literal["owner", "retention", "workspace"]
+#: Why a job is deleted: its owner asked, an administrator asked, its
+#: retention period passed, or the web app's workspace deleted it to make room
+#: for a new job.
+DeleteCause = Literal["owner", "administrator", "retention", "workspace"]
+
+
+def requested_cause(owner_id: str, caller_owner_id: str) -> DeleteCause:
+    """The cause of a delete that a caller asks for: ``owner`` where the
+    caller's account owns the job, else ``administrator`` (ADR 0149)."""
+    return "owner" if owner_id == caller_owner_id else "administrator"
 
 
 async def audited_delete(

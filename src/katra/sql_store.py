@@ -577,7 +577,7 @@ audit_records = Table(
 
 #: The one ``install`` row (ADRs 0138, 0145, 0153): the recovery number, the
 #: Setup Code digest, the secret key ID, the settings revision and the head
-#: of the audit chain. Each audit write and each guard locks it.
+#: of the audit chain. Each audit write and the end of each setup lock it.
 install = Table(
     "install",
     METADATA,
