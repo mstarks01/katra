@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Katra framework access</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+a{color:#365b3e}a:hover{color:#1f3a25}
+.btn{font:inherit;font-size:15px;font-weight:600;min-height:44px;padding:0 18px;border-radius:7px;border:1px solid #365b3e;background:#365b3e;color:#fff;cursor:pointer}
+.btn:hover{background:#2b4a32}
+.btn2{font:inherit;font-size:15px;font-weight:600;min-height:44px;padding:0 18px;border-radius:7px;border:1px solid #c9cfc3;background:#fff;color:#242a24;cursor:pointer}
+.btn2:hover{background:#eaeee7}
+.link{font:inherit;font-size:14px;min-height:36px;padding:0 10px;border-radius:6px;border:1px solid transparent;background:none;color:#365b3e;font-weight:600;cursor:pointer}
+.link:hover{background:#eaeee7}
+.mock{font:inherit;font-size:13px;min-height:36px;padding:0 12px;border-radius:6px;border:1px dashed #8a6d1f;background:#fffdf3;color:#5c4710;cursor:pointer}
+.nav{display:block;padding:8px 12px;border-radius:6px;color:#242a24;text-decoration:none}
+.nav:hover{background:#eaeee7;color:#242a24}
+.card{background:#fff;border:1px solid #dde1d8;border-radius:10px;padding:16px 18px;display:flex;flex-direction:column;gap:10px}
+.chip{display:inline-flex;align-items:center;gap:4px;font-size:14px;padding:2px 4px 2px 10px;border-radius:999px;background:#eaeee7;margin:2px 6px 2px 0}
+.note{margin:0;font-size:13px;color:#565e53}
+.warn{padding:10px 12px;background:#fff3e0;border:1px solid #e0b27a;border-radius:8px;font-size:14px}
+select{font:inherit;font-size:15px;min-height:40px;padding:0 10px;border:1px solid #c9cfc3;border-radius:7px;background:#fff}
+button:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid #7aa883;outline-offset:2px}
+</style>
+</helmet>
+<div style="width: 100%; min-height: 900px; box-sizing: border-box; background: #f5f6f2; color: #242a24; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; font-size: 15px; line-height: 1.5">
+
+  <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 10px 24px; background: #fff8dc; border-bottom: 1px dashed #b8962e">
+    <span style="font-size: 13px; font-weight: 700; color: #5c4710">Mock-up controls, not part of Katra:</span>
+    <button class="mock" onClick="{{ restart }}">Start again</button>
+    <button class="mock" onClick="{{ cycleViewer }}">Preview the picker of: {{ viewer }}</button>
+  </div>
+
+  <div style="display: flex; align-items: center; gap: 16px; padding: 14px 24px; background: #fff; border-bottom: 1px solid #dde1d8">
+    <span style="font-size: 20px; font-weight: 700; letter-spacing: 0.02em">Katra</span>
+    <span style="margin-left: auto; font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 13px; color: #565e53; background: #eaeee7; padding: 4px 10px; border-radius: 999px">https://katra.corp.example/admin/frameworks</span>
+    <span style="font-size: 14px; color: #565e53">Sam Rivera · administrator</span>
+  </div>
+
+  <div style="display: flex; flex-wrap: wrap; min-height: 780px">
+    <nav aria-label="Main" style="flex: 1 1 200px; max-width: 240px; border-right: 1px solid #dde1d8; padding: 20px 12px; box-sizing: border-box">
+      <ul style="list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px">
+        <li><a class="nav" href="#jobs">Jobs</a></li><li><a class="nav" href="#controls">Controls</a></li><li><a class="nav" href="#files">Files</a></li>
+      </ul>
+      <p style="margin: 18px 12px 6px; font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #565e53">Administration</p>
+      <ul style="list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px">
+        <li><a class="nav" href="Main.dc.html">Accounts</a></li><li><a class="nav" href="Source.dc.html">Identity sources</a></li><li><a class="nav" href="Teams.dc.html">Teams</a></li>
+        <li><a class="nav" href="Frameworks.dc.html" aria-current="page" style="background: #e6f0e3; color: #1f3a25; font-weight: 600">Framework access</a></li>
+        <li><a class="nav" href="Audit.dc.html">Audit</a></li><li><a class="nav" href="#settings">Settings</a></li>
+      </ul>
+    </nav>
+
+    <main style="flex: 999 1 560px; min-width: 0; padding: 24px 28px; box-sizing: border-box; display: flex; flex-direction: column; gap: 16px; max-width: 980px">
+      <h1 style="margin: 0; font-size: 26px">Framework access</h1>
+      <p style="margin: 0">Each framework is open to every account. A restriction limits it to an audience of Teams and accounts. Administrators can always run every framework.</p>
+
+      <sc-for list="{{ fws }}" as="f" hint-placeholder-count="2">
+        <section class="card" aria-label="{{ f.title }}">
+          <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px">
+            <h2 style="margin: 0; font-size: 18px; flex: 1 1 auto">{{ f.title }}</h2>
+            <span style="{{ f.stateStyle }}">{{ f.state }}</span>
+          </div>
+          <sc-if value="{{ f.open }}" hint-placeholder-val="{{ true }}">
+            <div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center"><span style="flex: 1 1 300px">Every account can run it.</span><button class="btn2" onClick="{{ f.restrict }}">Restrict…</button></div>
+          </sc-if>
+          <sc-if value="{{ f.restricted }}" hint-placeholder-val="{{ false }}">
+            <div style="display: flex; flex-direction: column; gap: 10px">
+              <div><span style="font-weight: 600; margin-right: 8px">Audience:</span>
+                <sc-for list="{{ f.entries }}" as="e" hint-placeholder-count="2"><span class="chip">{{ e.label }}<button class="link" aria-label="{{ e.aria }}" onClick="{{ e.remove }}" style="min-height: 28px; padding: 0 6px">✕</button></span></sc-for>
+              </div>
+              <sc-if value="{{ f.empty }}" hint-placeholder-val="{{ false }}"><div class="warn" role="status">The audience is empty, so only administrators can run {{ f.title }}. Add a Team or an account, or remove the restriction.</div></sc-if>
+              <div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center">
+                <label for="{{ f.selId }}" style="font-weight: 600">Add</label>
+                <select id="{{ f.selId }}" value="{{ f.pick }}" onChange="{{ f.setPick }}">
+                  <option value="team:Security engineering">Team: Security engineering</option><option value="team:Payments">Team: Payments</option>
+                  <option value="account:Priya Shah">Account: Priya Shah</option><option value="account:Lee Okafor">Account: Lee Okafor</option><option value="account:ci-pipeline">Account: ci-pipeline</option>
+                </select>
+                <button class="btn2" onClick="{{ f.add }}">Add to the audience</button>
+                <button class="link" onClick="{{ f.unrestrict }}">Remove the restriction</button>
+              </div>
+              <p class="note">A change applies when a run starts. A running job finishes, and each stored report stays readable for its owner.</p>
+            </div>
+          </sc-if>
+        </section>
+      </sc-for>
+
+      <section class="card" aria-labelledby="pv-h" style="border-style: dashed; border-color: #b8962e">
+        <h2 id="pv-h" style="margin: 0; font-size: 15px; color: #5c4710">Mock-up: the framework picker of {{ viewer }}</h2>
+        <div style="display: flex; flex-wrap: wrap; gap: 10px"><sc-for list="{{ picker }}" as="p" hint-placeholder-count="2"><span style="padding: 8px 14px; border: 1px solid #c9cfc3; border-radius: 7px; background: #fff; font-weight: 600">{{ p.name }}</span></sc-for></div>
+        <sc-if value="{{ pickerEmpty }}" hint-placeholder-val="{{ false }}"><p style="margin: 0">No framework is open to your account. Ask an administrator.</p></sc-if>
+        <p class="note">A member sees no restricted framework and no note about it.</p>
+      </section>
+
+      <section aria-labelledby="aud-h" style="background: #fff; border: 1px dashed #b8962e; border-radius: 10px; padding: 12px 14px">
+        <h2 id="aud-h" style="margin: 0 0 6px; font-size: 14px; color: #5c4710">Mock-up: Audit Records written</h2>
+        <ul style="margin: 0; padding-left: 18px; font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 13px; color: #3f463d">
+          <sc-for list="{{ audit }}" as="a" hint-placeholder-count="1"><li>{{ a.text }}</li></sc-for>
+        </ul>
+      </section>
+    </main>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":900}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = this.fresh(); }
+  fresh() {
+    return { v: 0, audit: [], picks: { asvs: 'account:Priya Shah', stride: 'team:Payments' },
+      fw: { asvs: ['team:Security engineering', 'team:Payments'], stride: null } };
+  }
+  log(line) { return this.state.audit.concat([line]); }
+  setAud(id, entries, line) { const fw = Object.assign({}, this.state.fw, { [id]: entries }); this.setState({ fw, audit: this.log(line) }); }
+  renderVals() {
+    const s = this.state;
+    const viewers = [
+      { name: 'Priya Shah (Payments)', id: 'account:Priya Shah', teams: ['team:Payments'] },
+      { name: 'Dana Kim (no Team)', id: 'account:Dana Kim', teams: [] },
+      { name: 'Lee Okafor (Security engineering)', id: 'account:Lee Okafor', teams: ['team:Security engineering'] }
+    ];
+    const v = viewers[s.v];
+    const titles = { asvs: 'ASVS', stride: 'STRIDE' };
+    const label = (e) => e.replace('team:', 'Team: ').replace('account:', 'Account: ');
+    const fws = ['asvs', 'stride'].map((id) => {
+      const aud = s.fw[id];
+      return {
+        title: titles[id], open: aud === null, restricted: aud !== null, empty: aud !== null && aud.length === 0,
+        state: aud === null ? 'Open to every account' : aud.length ? 'Restricted' : 'Restricted: administrators only',
+        stateStyle: aud === null ? 'font-weight: 600; color: #365b3e' : 'font-weight: 600; color: #6b4a0e',
+        selId: 'add-' + id, pick: s.picks[id],
+        setPick: (e) => this.setState({ picks: Object.assign({}, s.picks, { [id]: e.target.value }) }),
+        entries: (aud || []).map((e) => ({ label: label(e), aria: 'Remove ' + label(e), remove: () => this.setAud(id, aud.filter((x) => x !== e), 'framework_restriction.changed  ' + titles[id] + '  removed ' + e) })),
+        restrict: () => this.setAud(id, [], 'framework_restriction.created  ' + titles[id] + '  audience empty'),
+        add: () => { if (aud.indexOf(s.picks[id]) < 0) this.setAud(id, aud.concat([s.picks[id]]), 'framework_restriction.changed  ' + titles[id] + '  added ' + s.picks[id]); },
+        unrestrict: () => this.setAud(id, null, 'framework_restriction.removed  ' + titles[id])
+      };
+    });
+    const can = (id) => { const aud = s.fw[id]; return aud === null || aud.indexOf(v.id) >= 0 || v.teams.some((t) => aud.indexOf(t) >= 0); };
+    const picker = ['asvs', 'stride'].filter(can).map((id) => ({ name: titles[id] }));
+    return {
+      fws, picker, pickerEmpty: picker.length === 0, viewer: v.name,
+      audit: (s.audit.length ? s.audit : ['(none yet)']).slice().reverse().map((text) => ({ text })),
+      restart: () => this.setState(this.fresh()),
+      cycleViewer: () => this.setState({ v: (s.v + 1) % viewers.length })
+    };
+  }
+}
+</script>
+</body>
+</html>

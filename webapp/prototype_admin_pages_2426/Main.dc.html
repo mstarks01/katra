@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Katra accounts</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+a{color:#365b3e}a:hover{color:#1f3a25}
+.btn{font:inherit;font-size:15px;font-weight:600;min-height:44px;padding:0 20px;border-radius:7px;border:1px solid #365b3e;background:#365b3e;color:#fff;cursor:pointer}
+.btn:hover{background:#2b4a32}
+.btn2{font:inherit;font-size:15px;font-weight:600;min-height:44px;padding:0 20px;border-radius:7px;border:1px solid #c9cfc3;background:#fff;color:#242a24;cursor:pointer}
+.btn2:hover{background:#eaeee7}
+.link{font:inherit;font-size:14px;min-height:36px;padding:0 10px;border-radius:6px;border:1px solid transparent;background:none;color:#365b3e;font-weight:600;cursor:pointer}
+.link:hover{background:#eaeee7}
+.mock{font:inherit;font-size:13px;min-height:36px;padding:0 12px;border-radius:6px;border:1px dashed #8a6d1f;background:#fffdf3;color:#5c4710;cursor:pointer}
+.nav{display:block;padding:8px 12px;border-radius:6px;color:#242a24;text-decoration:none}
+.nav:hover{background:#eaeee7;color:#242a24}
+.tag{display:inline-block;font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px;margin:2px 4px 2px 0}
+button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid #7aa883;outline-offset:2px}
+th{padding:10px 14px;font-weight:600;text-align:left;color:#565e53}
+td{padding:10px 14px;border-top:1px solid #eef0eb;vertical-align:top}
+</style>
+</helmet>
+<div style="width: 100%; min-height: 900px; box-sizing: border-box; background: #f5f6f2; color: #242a24; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; font-size: 15px; line-height: 1.5">
+
+  <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 10px 24px; background: #fff8dc; border-bottom: 1px dashed #b8962e">
+    <span style="font-size: 13px; font-weight: 700; color: #5c4710">Mock-up controls, not part of Katra:</span>
+    <button class="mock" onClick="{{ restart }}">Start again</button>
+    <button class="mock" onClick="{{ toggleRole }}">Caller holds: {{ roleLabel }}</button>
+    <button class="mock" onClick="{{ toggleOverlap }}">Passkey source beside Corp SSO: {{ overlapLabel }}</button>
+  </div>
+
+  <div style="display: flex; align-items: center; gap: 16px; padding: 14px 24px; background: #fff; border-bottom: 1px solid #dde1d8">
+    <span style="font-size: 20px; font-weight: 700; letter-spacing: 0.02em">Katra</span>
+    <span style="margin-left: auto; font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 13px; color: #565e53; background: #eaeee7; padding: 4px 10px; border-radius: 999px">https://katra.corp.example/admin/accounts</span>
+    <span style="font-size: 14px; color: #565e53">Sam Rivera · administrator</span>
+  </div>
+
+  <div style="display: flex; flex-wrap: wrap; min-height: 780px">
+    <nav aria-label="Main" style="flex: 1 1 200px; max-width: 240px; border-right: 1px solid #dde1d8; padding: 20px 12px; box-sizing: border-box">
+      <ul style="list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px">
+        <li><a class="nav" href="#jobs">Jobs</a></li>
+        <li><a class="nav" href="#controls">Controls</a></li>
+        <li><a class="nav" href="#files">Files</a></li>
+      </ul>
+      <p style="margin: 18px 12px 6px; font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #565e53">Administration</p>
+      <ul style="list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px">
+        <li><a class="nav" href="Main.dc.html" aria-current="page" style="background: #e6f0e3; color: #1f3a25; font-weight: 600">Accounts</a></li>
+        <li><a class="nav" href="Source.dc.html">Identity sources</a></li>
+        <li><a class="nav" href="Teams.dc.html">Teams</a></li>
+        <li><a class="nav" href="Frameworks.dc.html">Framework access</a></li>
+        <li><a class="nav" href="Audit.dc.html">Audit</a></li>
+        <li><a class="nav" href="#settings">Settings</a></li>
+      </ul>
+    </nav>
+
+    <main style="flex: 999 1 560px; min-width: 0; padding: 24px 28px; box-sizing: border-box; display: flex; flex-direction: column; gap: 18px">
+
+      <sc-if value="{{ overlap }}" hint-placeholder-val="{{ true }}">
+        <div role="status" style="display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; padding: 12px 14px; background: #fff3e0; border: 1px solid #e0b27a; border-radius: 8px; font-size: 14px">
+          <span style="flex: 1 1 420px">The passkey source is on beside Corp SSO. A person whom Corp SSO disables can still log in with a passkey. <strong>{{ noCorpCount }} accounts</strong> have no Principal on Corp SSO.</span>
+          <a href="Source.dc.html" style="font-weight: 600">Turn off the passkey source</a>
+        </div>
+      </sc-if>
+      <div role="status" style="display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; padding: 12px 14px; background: #fff3e0; border: 1px solid #e0b27a; border-radius: 8px; font-size: 14px">
+        <span style="flex: 1 1 420px">1 API Key expires in the next 14 days: <strong>ci-pipeline</strong>, <code>katra_api_…x7qd</code>, on 8 December.</span>
+        <a href="Machine.dc.html" style="font-weight: 600">Open ci-pipeline</a>
+      </div>
+
+      <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px">
+        <h1 style="margin: 0; font-size: 26px; line-height: 1.2; flex: 1 1 auto">Accounts</h1>
+        <sc-if value="{{ canInvite }}" hint-placeholder-val="{{ true }}"><button class="btn" onClick="{{ invite }}">Invite a person</button></sc-if>
+        <sc-if value="{{ canCreate }}" hint-placeholder-val="{{ true }}"><a class="btn2" href="Machine.dc.html" style="display: inline-flex; align-items: center; text-decoration: none; color: #242a24">Create a Machine Account</a></sc-if>
+      </div>
+
+      <div role="group" aria-label="Filter" style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center">
+        <sc-for list="{{ filters }}" as="f" hint-placeholder-count="5">
+          <button class="btn2" aria-pressed="{{ f.pressed }}" onClick="{{ f.pick }}" style="{{ f.style }}">{{ f.label }}</button>
+        </sc-for>
+      </div>
+
+      <sc-if value="{{ showLinkAll }}" hint-placeholder-val="{{ false }}">
+        <div style="display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; padding: 12px 14px; background: #fff; border: 1px solid #dde1d8; border-radius: 8px; font-size: 14px">
+          <span style="flex: 1 1 360px">These people log in only with a passkey. A Link Code lets each of them link a Corp SSO identity. Katra shows the codes once, as one file of names and links.</span>
+          <sc-if value="{{ canLink }}" hint-placeholder-val="{{ true }}"><button class="btn" onClick="{{ linkAll }}">{{ linkAllLabel }}</button></sc-if>
+        </div>
+      </sc-if>
+
+      <section aria-label="Accounts" style="background: #fff; border: 1px solid #dde1d8; border-radius: 10px; overflow: hidden">
+        <div style="overflow-x: auto">
+          <table style="width: 100%; border-collapse: collapse; font-size: 14px">
+            <thead><tr><th>Name</th><th>Role</th><th>Ways in</th><th>Marks</th><th>Last login</th></tr></thead>
+            <tbody>
+              <sc-for list="{{ rows }}" as="r" hint-placeholder-count="6">
+                <tr>
+                  <td><a href="{{ r.href }}" style="font-weight: 600">{{ r.name }}</a><div style="font-size: 13px; color: #565e53">{{ r.sub }}</div></td>
+                  <td>{{ r.role }}</td>
+                  <td>{{ r.ways }}</td>
+                  <td><sc-for list="{{ r.tags }}" as="t" hint-placeholder-count="1"><span class="tag" style="{{ t.style }}">{{ t.text }}</span></sc-for></td>
+                  <td style="color: #565e53">{{ r.last }}</td>
+                </tr>
+              </sc-for>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section aria-labelledby="inv-h" style="background: #fff; border: 1px solid #dde1d8; border-radius: 10px; overflow: hidden">
+        <h2 id="inv-h" style="margin: 0; padding: 12px 14px; font-size: 16px; border-bottom: 1px solid #dde1d8">Invitations</h2>
+        <ul style="list-style: none; margin: 0; padding: 0">
+          <sc-for list="{{ invites }}" as="v" hint-placeholder-count="2">
+            <li style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; padding: 10px 14px; border-top: 1px solid #eef0eb; font-size: 14px">
+              <strong style="flex: 1 1 200px">{{ v.note }}</strong><span>{{ v.role }}</span><span style="color: #565e53">{{ v.state }}</span>
+              <sc-if value="{{ v.canRevoke }}" hint-placeholder-val="{{ true }}"><button class="link" onClick="{{ v.revoke }}">Revoke</button></sc-if>
+            </li>
+          </sc-for>
+        </ul>
+      </section>
+
+      <section aria-labelledby="aud-h" style="background: #fff; border: 1px dashed #b8962e; border-radius: 10px; padding: 12px 14px">
+        <h2 id="aud-h" style="margin: 0 0 6px; font-size: 14px; color: #5c4710">Mock-up: Audit Records written</h2>
+        <ul style="margin: 0; padding-left: 18px; font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 13px; color: #3f463d">
+          <sc-for list="{{ audit }}" as="a" hint-placeholder-count="1"><li>{{ a.text }}</li></sc-for>
+        </ul>
+      </section>
+    </main>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":900}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = this.fresh(); }
+  fresh() {
+    return { full: true, overlap: true, filter: 'all', linked: false, revoked: false, audit: ['(none yet)'] };
+  }
+  renderVals() {
+    const s = this.state;
+    const tg = (text, kind) => ({ text, style: { warn: 'background: #fde8e4; color: #7a2b22', info: 'background: #e4eef8; color: #1d4466', hold: 'background: #efe6f7; color: #4b2a66', mark: 'background: #fff0d6; color: #6b4a0e' }[kind] });
+    const all = [
+      { name: 'Sam Rivera', sub: 'sam.rivera@corp.example', role: 'administrator', ways: 'Corp SSO', kind: 'person', noCorp: false, tags: [], last: 'today 09:12', href: 'Account.dc.html' },
+      { name: 'Sam Rivera (passkey)', sub: 'passkey administrator account', role: 'administrator', ways: '2 passkeys', kind: 'person', noCorp: false, tags: [tg('Passkey administrator account', 'mark')], last: '12 days ago', href: 'Account.dc.html' },
+      { name: 'Priya Shah', sub: 'priya.shah@corp.example', role: 'member', ways: 'Corp SSO (bound by the group mapping)', kind: 'person', noCorp: false, tags: [], last: 'today 08:40', href: 'Account.dc.html' },
+      { name: 'Lee Okafor', sub: 'no email: passkey only', role: 'member', ways: '1 passkey', kind: 'person', noCorp: true, tags: [tg('No Principal on Corp SSO', 'info')], last: '3 days ago', href: 'Account.dc.html' },
+      { name: 'Dana Kim', sub: 'dana.kim@corp.example', role: 'member', ways: 'Corp SSO', kind: 'person', noCorp: false, tags: [tg('Disabled', 'warn'), tg('Legal Hold', 'hold')], last: '41 days ago', href: 'Account.dc.html' },
+      { name: 'Recovery account', sub: 'made by KATRA_RECOVERY=1 on 20 November', role: 'administrator', ways: '1 passkey', kind: 'person', noCorp: true, tags: [tg('Made by a recovery', 'mark'), tg('No Principal on Corp SSO', 'info')], last: '9 days ago', href: 'Account.dc.html' },
+      { name: 'ci-pipeline', sub: 'Machine Account', role: 'member', ways: '2 API Keys', kind: 'machine', noCorp: false, tags: [tg('Machine Account', 'info'), tg('Key expires in 9 days', 'warn')], last: 'key used 2 hours ago', href: 'Machine.dc.html' }
+    ];
+    const keep = { all: () => true, person: (r) => r.kind === 'person', machine: (r) => r.kind === 'machine', nocorp: (r) => r.noCorp, marked: (r) => r.tags.some((t) => t.text !== 'Machine Account' && t.text.indexOf('Key') !== 0 && t.text !== 'No Principal on Corp SSO') };
+    const labels = [['all', 'All (7)'], ['person', 'People (6)'], ['machine', 'Machine Accounts (1)'], ['nocorp', 'No Principal on Corp SSO (2)'], ['marked', 'Marked (4)']];
+    const filters = labels.map(([id, label]) => ({ label, pressed: s.filter === id ? 'true' : 'false', style: s.filter === id ? 'border: 2px solid #365b3e; background: #eef4ec; min-height: 36px; font-size: 14px' : 'min-height: 36px; font-size: 14px', pick: () => this.setState({ filter: id }) }));
+    const invites = [
+      { note: 'Ana, contractor', role: 'member', state: s.revoked ? 'revoked' : 'waiting · 5 days left', canRevoke: !s.revoked && s.full, revoke: () => this.setState({ revoked: true, audit: this.log('invitation.revoked  "Ana, contractor"  by Sam Rivera') }) },
+      { note: 'Priya, new analyst', role: 'member', state: 'used by Priya Shah', canRevoke: false, revoke: () => {} }
+    ];
+    return {
+      rows: all.filter(keep[s.filter]),
+      filters, invites,
+      overlap: s.overlap, noCorpCount: 2,
+      showLinkAll: s.filter === 'nocorp',
+      linkAllLabel: s.linked ? 'Codes made: links-2026-11-29.csv' : 'Make a Link Code for each (2)',
+      canInvite: s.full, canCreate: s.full, canLink: s.full,
+      roleLabel: s.full ? 'every permission (administrator)' : 'example role: accounts.read only',
+      overlapLabel: s.overlap ? 'on' : 'off',
+      audit: s.audit.slice().reverse().map((text) => ({ text })),
+      restart: () => this.setState(this.fresh()),
+      toggleRole: () => this.setState({ full: !s.full }),
+      toggleOverlap: () => this.setState({ overlap: !s.overlap }),
+      invite: () => this.setState({ audit: this.log('(the Invitation form of the setup canvas, frame 3)') }),
+      linkAll: () => { if (!s.linked) this.setState({ linked: true, audit: this.log('link_code.created  Lee Okafor  by Sam Rivera').concat(['link_code.created  Recovery account  by Sam Rivera']) }); }
+    };
+  }
+  log(line) { return this.state.audit.filter((a) => a !== '(none yet)').concat([line]); }
+}
+</script>
+</body>
+</html>

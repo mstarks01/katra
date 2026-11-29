@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Katra identity source</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+a{color:#365b3e}a:hover{color:#1f3a25}
+.btn{font:inherit;font-size:15px;font-weight:600;min-height:44px;padding:0 18px;border-radius:7px;border:1px solid #365b3e;background:#365b3e;color:#fff;cursor:pointer}
+.btn:hover{background:#2b4a32}
+.btn2{font:inherit;font-size:15px;font-weight:600;min-height:44px;padding:0 18px;border-radius:7px;border:1px solid #c9cfc3;background:#fff;color:#242a24;cursor:pointer}
+.btn2:hover{background:#eaeee7}
+.bad{font:inherit;font-size:15px;font-weight:600;min-height:44px;padding:0 18px;border-radius:7px;border:1px solid #963a31;background:#fff;color:#7a2b22;cursor:pointer}
+.bad:hover{background:#fbeeec}
+.link{font:inherit;font-size:14px;min-height:36px;padding:0 10px;border-radius:6px;border:1px solid transparent;background:none;color:#365b3e;font-weight:600;cursor:pointer}
+.link:hover{background:#eaeee7}
+.mock{font:inherit;font-size:13px;min-height:36px;padding:0 12px;border-radius:6px;border:1px dashed #8a6d1f;background:#fffdf3;color:#5c4710;cursor:pointer}
+.nav{display:block;padding:8px 12px;border-radius:6px;color:#242a24;text-decoration:none}
+.nav:hover{background:#eaeee7;color:#242a24}
+.card{background:#fff;border:1px solid #dde1d8;border-radius:10px;padding:16px 18px;display:flex;flex-direction:column;gap:12px}
+.card h2{margin:0;font-size:17px}
+.f{display:flex;flex-direction:column;gap:4px}
+.f label,.lbl{font-weight:600}
+.note{margin:0;font-size:13px;color:#565e53}
+.warn{padding:10px 12px;background:#fff3e0;border:1px solid #e0b27a;border-radius:8px;font-size:14px}
+.refuse{padding:10px 12px;background:#fde8e4;border:1px solid #e3a99f;border-radius:8px;font-size:14px;color:#5e231c}
+.ok{padding:10px 12px;background:#eef4ec;border:1px solid #b9d3b4;border-radius:8px;font-size:14px}
+input[type=text],select{font:inherit;font-size:15px;min-height:40px;padding:0 10px;border:1px solid #c9cfc3;border-radius:7px;background:#fff}
+code{font-size:13px}
+button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid #7aa883;outline-offset:2px}
+th{padding:8px 12px;font-weight:600;text-align:left;color:#565e53}
+td{padding:8px 12px;border-top:1px solid #eef0eb}
+</style>
+</helmet>
+<div style="width: 100%; min-height: 1400px; box-sizing: border-box; background: #f5f6f2; color: #242a24; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; font-size: 15px; line-height: 1.5">
+
+  <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 10px 24px; background: #fff8dc; border-bottom: 1px dashed #b8962e">
+    <span style="font-size: 13px; font-weight: 700; color: #5c4710">Mock-up controls, not part of Katra:</span>
+    <button class="mock" onClick="{{ restart }}">Start again</button>
+    <button class="mock" onClick="{{ toggleSecret }}">Stored secret decrypts: {{ secretLabel }}</button>
+    <button class="mock" onClick="{{ toggleRecent }}">Sam's last login: {{ recentLabel }}</button>
+    <button class="mock" onClick="{{ toggleAdmins }}">Administrators with a way in besides Corp SSO: {{ adminsLabel }}</button>
+  </div>
+
+  <div style="display: flex; align-items: center; gap: 16px; padding: 14px 24px; background: #fff; border-bottom: 1px solid #dde1d8">
+    <span style="font-size: 20px; font-weight: 700; letter-spacing: 0.02em">Katra</span>
+    <span style="margin-left: auto; font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 13px; color: #565e53; background: #eaeee7; padding: 4px 10px; border-radius: 999px">https://katra.corp.example/admin/sources/corp-sso</span>
+    <span style="font-size: 14px; color: #565e53">Sam Rivera · administrator</span>
+  </div>
+
+  <div style="display: flex; flex-wrap: wrap">
+    <nav aria-label="Main" style="flex: 1 1 200px; max-width: 240px; border-right: 1px solid #dde1d8; padding: 20px 12px; box-sizing: border-box">
+      <ul style="list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px">
+        <li><a class="nav" href="#jobs">Jobs</a></li><li><a class="nav" href="#controls">Controls</a></li><li><a class="nav" href="#files">Files</a></li>
+      </ul>
+      <p style="margin: 18px 12px 6px; font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #565e53">Administration</p>
+      <ul style="list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px">
+        <li><a class="nav" href="Main.dc.html">Accounts</a></li>
+        <li><a class="nav" href="Source.dc.html" aria-current="page" style="background: #e6f0e3; color: #1f3a25; font-weight: 600">Identity sources</a></li><li><a class="nav" href="Teams.dc.html">Teams</a></li>
+        <li><a class="nav" href="Frameworks.dc.html">Framework access</a></li><li><a class="nav" href="Audit.dc.html">Audit</a></li><li><a class="nav" href="#settings">Settings</a></li>
+      </ul>
+    </nav>
+
+    <main style="flex: 999 1 560px; min-width: 0; padding: 24px 28px; box-sizing: border-box; display: flex; flex-direction: column; gap: 16px; max-width: 980px">
+      <sc-if value="{{ pending }}" hint-placeholder-val="{{ false }}">
+        <div class="warn" role="status" style="display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center">
+          <span style="flex: 1 1 420px"><strong>Pending Change: a new issuer URL for Corp SSO.</strong> Log in through the new issuer within 9:41 to keep it. Your Corp SSO identity must match. Without that login, the old issuer URL comes back. Other logins use the old issuer until then.</span>
+          <button class="btn" onClick="{{ confirmIssuer }}">Log in through the new issuer</button>
+        </div>
+      </sc-if>
+
+      <section class="card" aria-labelledby="list-h">
+        <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px"><h1 id="list-h" style="margin: 0; font-size: 24px; flex: 1 1 auto">Identity sources</h1><button class="btn2" onClick="{{ addSource }}">Add an OIDC source</button></div>
+        <div style="overflow-x: auto"><table style="width: 100%; border-collapse: collapse; font-size: 14px">
+          <thead><tr><th>Source</th><th>State</th><th>Admits</th><th>Accounts</th></tr></thead>
+          <tbody>
+            <tr><td><strong>Corp SSO</strong></td><td>{{ corpState }}</td><td>open, with a group mapping</td><td>4</td></tr>
+            <tr><td><strong>Passkey source</strong></td><td>on</td><td>by Invitation only</td><td>3, with 2 passkey administrator accounts</td></tr>
+          </tbody></table></div>
+      </section>
+
+      <section class="card" aria-labelledby="conn-h">
+        <h2 id="conn-h">Corp SSO: the connection</h2>
+        <div class="f"><label for="iss">Issuer URL</label><input id="iss" type="text" value="{{ s.issuer }}" onChange="{{ setIssuer }}"><span class="note">A change is a Pending Change: it stays only after you log in through the new issuer within 10 minutes. Each account keeps its Corp SSO identity.</span></div>
+        <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px">
+          <div class="f"><label for="cid">Client ID</label><input id="cid" type="text" value="katra-web" onChange="{{ noop }}"></div>
+          <div class="f"><label for="aud">API audience for /v1</label><input id="aud" type="text" value="api://katra" onChange="{{ noop }}"></div>
+        </div>
+        <div class="f"><label for="sec">Client secret</label>
+          <input id="sec" type="text" placeholder="{{ secretPlaceholder }}" value="{{ s.secretIn }}" onChange="{{ setSecret }}">
+          <sc-if value="{{ secretOk }}" hint-placeholder-val="{{ true }}"><span class="note">Set · changed 2 November. Katra never shows it. An empty field keeps the stored secret.</span></sc-if>
+          <sc-if value="{{ secretBad }}" hint-placeholder-val="{{ false }}"><div class="refuse" role="alert">Katra cannot read the stored secret: no loaded key matches it. Logins through Corp SSO are off until you enter the secret again.</div></sc-if>
+        </div>
+        <div class="f"><label for="tam">Client authentication at the token endpoint</label><select id="tam" value="client_secret_basic" onChange="{{ noop }}"><option value="client_secret_basic">client_secret_basic</option><option value="client_secret_post">client_secret_post</option></select></div>
+      </section>
+
+      <section class="card" aria-labelledby="adm-h">
+        <h2 id="adm-h">Who gets in, and with which role</h2>
+        <fieldset style="border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px">
+          <legend class="lbl" style="margin-bottom: 6px">Admission</legend>
+          <label style="display: flex; gap: 8px; align-items: center"><input type="radio" name="adm" checked="{{ admInvite }}" onChange="{{ pickInvite }}"> By Invitation only. Each account keeps the role that it has in Katra.</label>
+          <label style="display: flex; gap: 8px; align-items: center"><input type="radio" name="adm" checked="{{ admMapped }}" onChange="{{ pickMapped }}"> By group. Each person in a mapped group gets an account. The group sets the role at each login.</label>
+        </fieldset>
+        <sc-if value="{{ admMapped }}" hint-placeholder-val="{{ true }}">
+          <div style="display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1px solid #dde1d8; border-radius: 8px">
+            <div class="f" style="max-width: 280px"><label for="claim">Group claim</label><input id="claim" type="text" value="groups" onChange="{{ noop }}"></div>
+            <table style="border-collapse: collapse; font-size: 14px"><thead><tr><th>Group value</th><th>Role</th></tr></thead>
+              <tbody><tr><td><code>katra-admins</code></td><td>administrator</td></tr><tr><td><code>katra-users</code></td><td>member</td></tr></tbody></table>
+            <p class="note">A login with no mapped group gets the refusal page. An account that this mapping binds logs in only through Corp SSO.</p>
+          </div>
+        </sc-if>
+        <div style="display: flex; flex-direction: column; gap: 6px; padding: 12px; background: #f5f6f2; border-radius: 8px">
+          <div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center"><span class="lbl" style="flex: 1 1 300px">The claims of your test login through Corp SSO</span><button class="btn2" onClick="{{ testLogin }}">Test login</button></div>
+          <code>groups: ["katra-admins", "eng-all"]   amr: ["pwd", "mfa"]   acr: "urn:corp:loa:2"</code>
+          <span class="note">Copy a value from here into the mapping or the MFA rule. Providers name groups and MFA in their own way. A test login changes nothing. Katra keeps these three claims only in your session, until it ends.</span>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="mfa-h">
+        <h2 id="mfa-h">MFA rule for administrators</h2>
+        <label style="display: flex; gap: 8px; align-items: center"><input type="checkbox" checked="{{ s.mfa }}" onChange="{{ toggleMfa }}"> An administrator's login through Corp SSO must show MFA</label>
+        <sc-if value="{{ s.mfa }}" hint-placeholder-val="{{ true }}">
+          <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px">
+            <div class="f"><label for="mclaim">Claim</label><select id="mclaim" value="amr" onChange="{{ noop }}"><option value="amr">amr (holds one of)</option><option value="acr">acr (equals one of)</option></select></div>
+            <div class="f"><label for="mval">Values</label><input id="mval" type="text" value="mfa, hwk" onChange="{{ noop }}"></div>
+          </div>
+          <p class="note">Katra saves a new or changed rule only after one login through Corp SSO that passes it, so the rule cannot lock out each administrator. A login that fails the rule gets the refusal page. A member's login does not use it.</p>
+        </sc-if>
+      </section>
+
+      <sc-if value="{{ needReauth }}" hint-placeholder-val="{{ false }}">
+        <div class="refuse" role="alert" style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center"><span style="flex: 1 1 300px">A change to an identity source needs a login in the last 15 minutes. Your last login was 20 minutes ago.</span><button class="btn2" onClick="{{ reauth }}">Confirm with Corp SSO</button></div>
+      </sc-if>
+      <sc-if value="{{ savedShown }}" hint-placeholder-val="{{ false }}"><div class="ok" role="status">{{ s.saved }}</div></sc-if>
+      <div><button class="btn" onClick="{{ save }}">Save Corp SSO</button></div>
+
+      <section class="card" aria-labelledby="off-h" style="border-color: #e3a99f">
+        <h2 id="off-h">Turn off or remove Corp SSO</h2>
+        <div style="display: flex; flex-wrap: wrap; gap: 10px"><button class="bad" onClick="{{ askOff }}">Turn off Corp SSO…</button><button class="bad" onClick="{{ askRemove }}">Remove Corp SSO…</button></div>
+        <sc-if value="{{ offRefused }}" hint-placeholder-val="{{ false }}"><div class="refuse" role="alert">Katra refused. After this change, no administrator could log in. Give an administrator a passkey first.</div></sc-if>
+        <sc-if value="{{ offAsk }}" hint-placeholder-val="{{ false }}">
+          <div style="display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1px solid #e3a99f; border-radius: 8px">
+            <strong>{{ offTitle }}</strong>
+            <p style="margin: 0">These 2 accounts have no other way in. They and their work stay, and each person comes back through a Link Code:</p>
+            <ul style="margin: 0; padding-left: 20px"><li>Priya Shah (member, bound to Corp SSO)</li><li>Dana Kim (member, disabled)</li></ul>
+            <sc-if value="{{ isRemove }}" hint-placeholder-val="{{ false }}"><p style="margin: 0">2 accounts are bound to Corp SSO by its group mapping. After the removal they are not bound and keep their last role.</p></sc-if>
+            <div style="display: flex; flex-wrap: wrap; gap: 10px"><button class="btn2" onClick="{{ codesFile }}">{{ codesLabel }}</button><button class="bad" onClick="{{ doOff }}">{{ offButton }}</button><button class="btn2" onClick="{{ cancelOff }}">Cancel</button></div>
+          </div>
+        </sc-if>
+      </section>
+
+      <section aria-labelledby="aud-h" style="background: #fff; border: 1px dashed #b8962e; border-radius: 10px; padding: 12px 14px">
+        <h2 id="aud-h" style="margin: 0 0 6px; font-size: 14px; color: #5c4710">Mock-up: Audit Records written</h2>
+        <ul style="margin: 0; padding-left: 18px; font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 13px; color: #3f463d">
+          <sc-for list="{{ audit }}" as="a" hint-placeholder-count="1"><li>{{ a.text }}</li></sc-for>
+        </ul>
+      </section>
+    </main>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1400}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = this.fresh(); }
+  fresh() { return { issuer: 'https://login.corp.example/realms/main', origIssuer: 'https://login.corp.example/realms/main', secretOk: true, secretIn: '', recent: true, admins: true, mapped: true, mfa: true, needReauth: false, pending: false, saved: '', off: '', offRefused: false, codes: false, state: 'on', audit: [] }; }
+  log(line) { return this.state.audit.concat([line]); }
+  renderVals() {
+    const s = this.state;
+    return {
+      s,
+      corpState: s.state === 'on' ? (s.secretOk ? 'on' : 'unavailable: the secret cannot be read') : s.state,
+      secretOk: s.secretOk, secretBad: !s.secretOk,
+      secretPlaceholder: s.secretOk ? 'Set. Type a new secret to replace it.' : 'Enter the client secret',
+      admInvite: !s.mapped, admMapped: s.mapped,
+      needReauth: s.needReauth && !s.recent, pending: s.pending, savedShown: !!s.saved,
+      offAsk: !!s.off, isRemove: s.off === 'remove', offRefused: s.offRefused,
+      offTitle: s.off === 'remove' ? 'Remove Corp SSO' : 'Turn off Corp SSO',
+      offButton: s.off === 'remove' ? 'Remove Corp SSO' : 'Turn off Corp SSO',
+      codesLabel: s.codes ? 'Codes made: links-2026-11-29.csv' : 'Make a Link Code for each (2)',
+      secretLabel: s.secretOk ? 'yes' : 'no', recentLabel: s.recent ? '4 minutes ago' : '20 minutes ago', adminsLabel: s.admins ? '2 passkey accounts' : 'none',
+      audit: (s.audit.length ? s.audit : ['(none yet)']).slice().reverse().map((text) => ({ text })),
+      noop: () => {},
+      restart: () => this.setState(this.fresh()),
+      toggleSecret: () => this.setState({ secretOk: !s.secretOk }),
+      toggleRecent: () => this.setState({ recent: !s.recent, needReauth: false }),
+      toggleAdmins: () => this.setState({ admins: !s.admins }),
+      setIssuer: (e) => this.setState({ issuer: e.target.value }),
+      setSecret: (e) => this.setState({ secretIn: e.target.value }),
+      pickInvite: () => this.setState({ mapped: false }),
+      pickMapped: () => this.setState({ mapped: true }),
+      toggleMfa: () => this.setState({ mfa: !s.mfa }),
+      addSource: () => this.setState({ saved: 'The new-source form is frame 9 of the setup canvas: a discovery check, a PAR check, then an administrator test login.' }),
+      testLogin: () => this.setState({ saved: 'Test login through Corp SSO done. The claims above are from it.', audit: this.log('identity_source.test_login  Corp SSO  Sam Rivera  prompt=login') }),
+      reauth: () => this.setState({ recent: true, needReauth: false, audit: this.log('login.succeeded  Sam Rivera  Corp SSO  prompt=login') }),
+      save: () => {
+        if (!s.recent) return this.setState({ needReauth: true });
+        const lines = ['identity_source.changed  Corp SSO  admission: ' + (s.mapped ? 'group mapping' : 'invitation only') + ', mfa_rule: ' + (s.mfa ? 'amr holds mfa|hwk' : 'off')];
+        if (s.secretIn) lines.push('identity_source.changed  Corp SSO  client_secret: replaced');
+        const issuerChanged = s.issuer !== s.origIssuer;
+        if (issuerChanged) lines.push('pending_change.started  Corp SSO  issuer_url  10 minutes');
+        this.setState({ pending: issuerChanged, secretOk: s.secretIn ? true : s.secretOk, secretIn: '', saved: issuerChanged ? 'Saved. The new issuer URL is a Pending Change: see the message at the top.' : 'Saved.', audit: s.audit.concat(lines) });
+      },
+      confirmIssuer: () => this.setState({ pending: false, origIssuer: s.issuer, saved: 'The new issuer URL is kept. Your Corp SSO identity matched.', audit: this.log('pending_change.kept  Corp SSO  issuer_url  sub matched') }),
+      askOff: () => s.admins ? this.setState({ off: 'off', offRefused: false }) : this.setState({ offRefused: true, off: '' }),
+      askRemove: () => s.admins ? this.setState({ off: 'remove', offRefused: false }) : this.setState({ offRefused: true, off: '' }),
+      cancelOff: () => this.setState({ off: '' }),
+      codesFile: () => { if (!s.codes) this.setState({ codes: true, audit: this.log('link_code.created  2 accounts  file  by Sam Rivera') }); },
+      doOff: () => this.setState({ off: '', state: s.off === 'remove' ? 'removed' : 'off', saved: s.off === 'remove' ? 'Corp SSO is removed. Its accounts and their work stay.' : 'Corp SSO is off. Its accounts and their work stay.', audit: this.log((s.off === 'remove' ? 'identity_source.removed' : 'identity_source.disabled') + '  Corp SSO  2 accounts with no other way in') })
+    };
+  }
+}
+</script>
+</body>
+</html>

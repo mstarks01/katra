@@ -1,0 +1,30 @@
+{
+  "v": 3,
+  "createdOnFiles": {"v": 1, "at": "2026-11-29T10:00:00Z"},
+  "title": "Katra administration pages",
+  "launch": {"view": "canvas"},
+  "pages": [],
+  "boards": {
+    "Main.dc.html": {"x": 0, "y": 0, "w": 1280, "h": 900, "title": "1 · Accounts: people, Machine Accounts and Invitations (click through)", "expand": "fill", "is_interactive": true},
+    "Account.dc.html": {"x": 0, "y": 1240, "w": 1280, "h": 1500, "title": "2 · One account: role, identities, limits, disable, Legal Hold, move, delete (click through)", "expand": "fill", "is_interactive": true},
+    "Machine.dc.html": {"x": 0, "y": 3080, "w": 1280, "h": 900, "title": "3 · A Machine Account and its API Keys (click through)", "expand": "fill", "is_interactive": true},
+    "Source.dc.html": {"x": 0, "y": 4320, "w": 1280, "h": 1400, "title": "4 · An identity source: admission, group mapping, MFA rule, secret, issuer (click through)", "expand": "fill", "is_interactive": true},
+    "Teams.dc.html": {"x": 0, "y": 6060, "w": 1280, "h": 900, "title": "5 · Teams (click through)", "expand": "fill", "is_interactive": true},
+    "Frameworks.dc.html": {"x": 0, "y": 7300, "w": 1280, "h": 900, "title": "6 · Framework access: the restrictions (click through)", "expand": "fill", "is_interactive": true},
+    "Audit.dc.html": {"x": 0, "y": 8540, "w": 1280, "h": 900, "title": "7 · Audit Records (click through)", "expand": "fill", "is_interactive": true}
+  },
+  "order": ["Main.dc.html", "Account.dc.html", "Machine.dc.html", "Source.dc.html", "Teams.dc.html", "Frameworks.dc.html", "Audit.dc.html"],
+  "notes": {
+    "title": {"x": 0, "y": -300, "text": "Administration pages: what an administrator sees and does", "kind": "title1", "maxW": 1780},
+    "placeholders": {"x": 1360, "y": 0, "w": 420, "fill": "gray", "text": "Page copy, setting names and event names are placeholders. Each frame has a mock-up bar (dashed yellow) and an \"Audit Records written\" panel that shows what each action records."},
+    "perm": {"x": 1360, "y": 380, "w": 420, "fill": "gray", "text": "Today the administrator role holds every permission. The mock-up bar can switch to an example role without some permissions, to show that a page hides each button whose permission the caller does not hold (ADR 0149)."},
+    "q1": {"x": 1360, "y": 760, "w": 420, "fill": "green", "text": "Decided: one side menu. An Administration group under Jobs, Controls and Files holds Accounts, Identity sources, Teams, Framework access, Audit and Settings. A member does not see the group."},
+    "q2": {"x": 1360, "y": 1240, "w": 420, "fill": "green", "text": "Decided: one account page with sections, no tabs. Disable, Legal Hold, move and delete come last in a red-bordered section, and each opens an inline form with its refusals."},
+    "q3": {"x": 1360, "y": 3080, "w": 420, "fill": "green", "text": "Decided: Machine Accounts are in the Accounts list, with a kind filter and a mark. The expiry banner for an API Key shows on the Accounts page."},
+    "q4": {"x": 1360, "y": 4320, "w": 420, "fill": "green", "text": "Decided: a Test login button runs a provider login that changes nothing. Katra shows the mapping's group claim, amr and acr, and keeps them only in that administrator's session record."},
+    "q5": {"x": 1360, "y": 4800, "w": 420, "fill": "green", "text": "Settled earlier (The web app session design, decision 12): the MFA rule names amr or acr and the values that count, and Katra saves a new rule only after one login that passes it."},
+    "q6": {"x": 1360, "y": 7300, "w": 420, "fill": "green", "text": "Decided: one card for each framework, with its audience as removable chips of Teams and accounts. No matrix. The Team page shows the frameworks that name the Team, read only."},
+    "q7": {"x": 1360, "y": 8540, "w": 420, "fill": "green", "text": "Decided: the Audit page opens on the last 24 hours. The export holds only the filtered rows, each with its chain hash, and writes its own Audit Record."}
+  },
+  "designSystems": []
+}

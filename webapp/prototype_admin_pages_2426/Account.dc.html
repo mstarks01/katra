@@ -1,0 +1,305 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Katra one account</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+a{color:#365b3e}a:hover{color:#1f3a25}
+.btn{font:inherit;font-size:15px;font-weight:600;min-height:44px;padding:0 18px;border-radius:7px;border:1px solid #365b3e;background:#365b3e;color:#fff;cursor:pointer}
+.btn:hover{background:#2b4a32}
+.btn:disabled{background:#9aa597;border-color:#9aa597;cursor:not-allowed}
+.btn2{font:inherit;font-size:15px;font-weight:600;min-height:44px;padding:0 18px;border-radius:7px;border:1px solid #c9cfc3;background:#fff;color:#242a24;cursor:pointer}
+.btn2:hover{background:#eaeee7}
+.bad{font:inherit;font-size:15px;font-weight:600;min-height:44px;padding:0 18px;border-radius:7px;border:1px solid #963a31;background:#fff;color:#7a2b22;cursor:pointer}
+.bad:hover{background:#fbeeec}
+.link{font:inherit;font-size:14px;min-height:36px;padding:0 10px;border-radius:6px;border:1px solid transparent;background:none;color:#365b3e;font-weight:600;cursor:pointer}
+.link:hover{background:#eaeee7}
+.mock{font:inherit;font-size:13px;min-height:36px;padding:0 12px;border-radius:6px;border:1px dashed #8a6d1f;background:#fffdf3;color:#5c4710;cursor:pointer}
+.nav{display:block;padding:8px 12px;border-radius:6px;color:#242a24;text-decoration:none}
+.nav:hover{background:#eaeee7;color:#242a24}
+.tag{display:inline-block;font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px;margin-right:6px}
+.card{background:#fff;border:1px solid #dde1d8;border-radius:10px;padding:16px 18px;display:flex;flex-direction:column;gap:10px}
+.card h2{margin:0;font-size:17px}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;padding:8px 0;border-top:1px solid #eef0eb;font-size:14px}
+.note{margin:0;font-size:13px;color:#565e53}
+.refuse{padding:10px 12px;background:#fde8e4;border:1px solid #e3a99f;border-radius:8px;font-size:14px;color:#5e231c}
+.ok{padding:10px 12px;background:#eef4ec;border:1px solid #b9d3b4;border-radius:8px;font-size:14px}
+input[type=text],input[type=number],select{font:inherit;font-size:15px;min-height:40px;padding:0 10px;border:1px solid #c9cfc3;border-radius:7px;background:#fff}
+button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid #7aa883;outline-offset:2px}
+</style>
+</helmet>
+<div style="width: 100%; min-height: 1500px; box-sizing: border-box; background: #f5f6f2; color: #242a24; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; font-size: 15px; line-height: 1.5">
+
+  <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 10px 24px; background: #fff8dc; border-bottom: 1px dashed #b8962e">
+    <span style="font-size: 13px; font-weight: 700; color: #5c4710">Mock-up controls, not part of Katra:</span>
+    <button class="mock" onClick="{{ restart }}">Start again</button>
+    <button class="mock" onClick="{{ cycleWho }}">Account: {{ who.name }}</button>
+    <button class="mock" onClick="{{ toggleRun }}">A job of this account runs: {{ runLabel }}</button>
+    <button class="mock" onClick="{{ toggleAdmins }}">Other administrators who can log in: {{ adminsLabel }}</button>
+    <button class="mock" onClick="{{ toggleRecent }}">Sam's last login: {{ recentLabel }}</button>
+    <button class="mock" onClick="{{ toggleRole }}">Caller holds: {{ permLabel }}</button>
+  </div>
+
+  <div style="display: flex; align-items: center; gap: 16px; padding: 14px 24px; background: #fff; border-bottom: 1px solid #dde1d8">
+    <span style="font-size: 20px; font-weight: 700; letter-spacing: 0.02em">Katra</span>
+    <span style="margin-left: auto; font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 13px; color: #565e53; background: #eaeee7; padding: 4px 10px; border-radius: 999px">https://katra.corp.example/admin/accounts/{{ who.id }}</span>
+    <span style="font-size: 14px; color: #565e53">Sam Rivera · administrator</span>
+  </div>
+
+  <div style="display: flex; flex-wrap: wrap">
+    <nav aria-label="Main" style="flex: 1 1 200px; max-width: 240px; border-right: 1px solid #dde1d8; padding: 20px 12px; box-sizing: border-box">
+      <ul style="list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px">
+        <li><a class="nav" href="#jobs">Jobs</a></li><li><a class="nav" href="#controls">Controls</a></li><li><a class="nav" href="#files">Files</a></li>
+      </ul>
+      <p style="margin: 18px 12px 6px; font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #565e53">Administration</p>
+      <ul style="list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px">
+        <li><a class="nav" href="Main.dc.html" aria-current="page" style="background: #e6f0e3; color: #1f3a25; font-weight: 600">Accounts</a></li>
+        <li><a class="nav" href="Source.dc.html">Identity sources</a></li><li><a class="nav" href="Teams.dc.html">Teams</a></li>
+        <li><a class="nav" href="Frameworks.dc.html">Framework access</a></li><li><a class="nav" href="Audit.dc.html">Audit</a></li><li><a class="nav" href="#settings">Settings</a></li>
+      </ul>
+    </nav>
+
+    <main style="flex: 999 1 560px; min-width: 0; padding: 24px 28px; box-sizing: border-box; display: flex; flex-direction: column; gap: 16px; max-width: 980px">
+      <a href="Main.dc.html" style="font-size: 14px">← Accounts</a>
+      <div style="display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px">
+        <h1 style="margin: 0; font-size: 26px; line-height: 1.2">{{ who.name }}</h1>
+        <span style="color: #565e53">{{ who.sub }}</span>
+      </div>
+      <div><sc-for list="{{ tags }}" as="t" hint-placeholder-count="2"><span class="tag" style="{{ t.style }}">{{ t.text }}</span></sc-for></div>
+
+      <section class="card" aria-labelledby="work-h">
+        <h2 id="work-h">Work</h2>
+        <p style="margin: 0">{{ workLine }}</p>
+        <div><a href="#jobs" onClick="{{ readWork }}" style="font-weight: 600">Open this account's jobs</a></div>
+        <p class="note">Each page of another account's work that you open writes an Audit Record.</p>
+      </section>
+
+      <section class="card" aria-labelledby="role-h">
+        <h2 id="role-h">Role</h2>
+        <sc-if value="{{ who.bound }}" hint-placeholder-val="{{ false }}">
+          <p style="margin: 0">{{ s.role }}. The group mapping of Corp SSO sets this role at each login, so you cannot change it here. <a href="Source.dc.html">Corp SSO's group mapping</a></p>
+        </sc-if>
+        <sc-if value="{{ roleEditable }}" hint-placeholder-val="{{ true }}">
+          <div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center">
+            <label for="role" style="font-weight: 600">Role</label>
+            <select id="role" value="{{ s.pendingRole }}" onChange="{{ setRole }}"><option value="member">member</option><option value="administrator">administrator</option></select>
+            <button class="btn" onClick="{{ saveRole }}">Save the role</button>
+          </div>
+        </sc-if>
+        <sc-if value="{{ roleRefused }}" hint-placeholder-val="{{ false }}"><div class="refuse" role="alert">Katra refused the change. After it, no administrator could log in. Give another account the administrator role first.</div></sc-if>
+      </section>
+
+      <section class="card" aria-labelledby="id-h">
+        <h2 id="id-h">Identities</h2>
+        <sc-for list="{{ principals }}" as="p" hint-placeholder-count="1">
+          <div class="row"><strong style="flex: 1 1 220px">{{ p.source }}</strong><span style="flex: 1 1 240px; color: #565e53">{{ p.detail }}</span>
+            <sc-if value="{{ canRemoveP }}" hint-placeholder-val="{{ true }}"><button class="link" onClick="{{ p.remove }}">Remove</button></sc-if></div>
+        </sc-for>
+        <sc-if value="{{ noPrincipal }}" hint-placeholder-val="{{ false }}"><p style="margin: 0; color: #7a2b22; font-weight: 600">No way in. The person comes back only through a Link Code.</p></sc-if>
+        <sc-for list="{{ marks }}" as="m" hint-placeholder-count="0">
+          <div class="row" style="background: #fff8e6"><span style="flex: 1 1 420px">Removal Mark: {{ m.text }}. A login through this identity gets "ask an administrator" and no new account.</span>
+            <sc-if value="{{ canClear }}" hint-placeholder-val="{{ true }}"><button class="link" onClick="{{ m.clear }}">Clear the mark</button></sc-if></div>
+        </sc-for>
+        <sc-if value="{{ needReauth }}" hint-placeholder-val="{{ false }}">
+          <div class="refuse" role="alert" style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center"><span style="flex: 1 1 300px">A removal needs a login in the last 15 minutes. Your last login was 20 minutes ago.</span><button class="btn2" onClick="{{ reauth }}">Confirm with Corp SSO</button></div>
+        </sc-if>
+        <sc-if value="{{ canLink }}" hint-placeholder-val="{{ true }}">
+          <div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center"><button class="btn2" onClick="{{ makeCode }}">Make a Link Code</button><span class="note">For a lost device or a new identity source. It works once, for 7 days.</span></div>
+        </sc-if>
+        <sc-if value="{{ codeShown }}" hint-placeholder-val="{{ false }}">
+          <div class="ok">Send this link only to {{ who.first }}. Katra shows it only now.<br><code style="font-size: 13px">https://katra.corp.example/link#code=k3v9…q2m7</code></div>
+        </sc-if>
+      </section>
+
+      <sc-if value="{{ who.passkeys }}" hint-placeholder-val="{{ true }}">
+        <section class="card" aria-labelledby="pk-h">
+          <h2 id="pk-h">Passkeys</h2>
+          <sc-for list="{{ passkeys }}" as="k" hint-placeholder-count="1">
+            <div class="row"><strong style="flex: 1 1 220px">{{ k.name }}</strong><span style="flex: 1 1 240px; color: #565e53">{{ k.detail }}</span>
+              <sc-if value="{{ canRemoveP }}" hint-placeholder-val="{{ true }}"><button class="link" onClick="{{ k.remove }}">Remove</button></sc-if></div>
+          </sc-for>
+        </section>
+      </sc-if>
+
+      <section class="card" aria-labelledby="ses-h">
+        <h2 id="ses-h">Sessions</h2>
+        <p style="margin: 0">{{ sessionLine }}</p>
+        <sc-if value="{{ canEnd }}" hint-placeholder-val="{{ true }}"><div><button class="btn2" onClick="{{ endAll }}">End all sessions</button></div></sc-if>
+      </section>
+
+      <section class="card" aria-labelledby="lim-h">
+        <h2 id="lim-h">Limits</h2>
+        <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px">
+          <div style="display: flex; flex-direction: column; gap: 4px"><label for="ov-run" style="font-weight: 600">Running jobs</label><input id="ov-run" type="number" placeholder="2 (the install default)" value="{{ s.ovRun }}" onChange="{{ setOvRun }}"></div>
+          <div style="display: flex; flex-direction: column; gap: 4px"><label for="ov-count" style="font-weight: 600">Kept jobs (count bound)</label><input id="ov-count" type="number" placeholder="50 (the install default)" value="{{ s.ovCount }}" onChange="{{ setOvCount }}"></div>
+        </div>
+        <p class="note">An empty field uses the install default. A value here is a Limit Override on this account only.</p>
+        <sc-if value="{{ canLimits }}" hint-placeholder-val="{{ true }}"><div><button class="btn2" onClick="{{ saveLimits }}">Save the limits</button></div></sc-if>
+      </section>
+
+      <section class="card" aria-labelledby="life-h" style="border-color: #e3a99f">
+        <h2 id="life-h">Disable, Legal Hold, move and delete</h2>
+        <div class="row" style="border-top: 0"><span style="flex: 1 1 420px">{{ disableText }}</span>
+          <sc-if value="{{ canState }}" hint-placeholder-val="{{ true }}"><button class="bad" onClick="{{ toggleDisable }}">{{ disableButton }}</button></sc-if></div>
+        <div class="row"><span style="flex: 1 1 420px">{{ holdText }}</span>
+          <sc-if value="{{ canHold }}" hint-placeholder-val="{{ true }}"><button class="btn2" onClick="{{ toggleHold }}">{{ holdButton }}</button></sc-if></div>
+        <div class="row"><span style="flex: 1 1 420px">Move all of this account's work to another account. Each job keeps its ID and report.</span>
+          <sc-if value="{{ canMove }}" hint-placeholder-val="{{ true }}"><button class="btn2" onClick="{{ openMove }}">Move all work…</button></sc-if></div>
+        <div class="row"><span style="flex: 1 1 420px">Delete the account. You choose what happens to the work.</span>
+          <sc-if value="{{ canDelete }}" hint-placeholder-val="{{ true }}"><button class="bad" onClick="{{ openDelete }}">Delete the account…</button></sc-if></div>
+        <sc-if value="{{ lifeRefused }}" hint-placeholder-val="{{ false }}"><div class="refuse" role="alert">{{ s.refusal }}</div></sc-if>
+
+        <sc-if value="{{ isMove }}" hint-placeholder-val="{{ false }}">
+          <div style="display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1px solid #c9cfc3; border-radius: 8px">
+            <h3 style="margin: 0; font-size: 16px">Move all work of {{ who.name }}</h3>
+            <div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center"><label for="to" style="font-weight: 600">To</label>
+              <select id="to" value="{{ s.to }}" onChange="{{ setTo }}"><option value="priya">Priya Shah (44 of 50 kept jobs)</option><option value="dana">Dana Kim (6 of 50 kept jobs)</option></select></div>
+            <p class="note">A Control or an Owner File whose name the receiver already uses gets " (moved)" added. The Limit Override stays with this account.</p>
+            <div style="display: flex; gap: 10px"><button class="btn" onClick="{{ doMove }}">Move the work</button><button class="btn2" onClick="{{ closeForm }}">Cancel</button></div>
+          </div>
+        </sc-if>
+
+        <sc-if value="{{ isDelete }}" hint-placeholder-val="{{ false }}">
+          <div style="display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1px solid #e3a99f; border-radius: 8px">
+            <h3 style="margin: 0; font-size: 16px">Delete {{ who.name }}</h3>
+            <fieldset style="border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px">
+              <legend style="font-weight: 600; margin-bottom: 6px">The work: 14 jobs, 3 Controls, 5 Owner Files</legend>
+              <label style="display: flex; gap: 8px; align-items: center"><input type="radio" name="dm" checked="{{ delMove }}" onChange="{{ pickDelMove }}"> Move it to <select value="{{ s.to }}" onChange="{{ setTo }}" aria-label="Receiver"><option value="priya">Priya Shah</option><option value="dana">Dana Kim</option></select></label>
+              <label style="display: flex; gap: 8px; align-items: center"><input type="radio" name="dm" checked="{{ delDelete }}" onChange="{{ pickDelDelete }}"> Delete it. Each deleted job keeps its usage row.</label>
+            </fieldset>
+            <sc-if value="{{ delDelete }}" hint-placeholder-val="{{ false }}">
+              <div style="display: flex; flex-direction: column; gap: 4px"><label for="typed" style="font-weight: 600">Type 14, the number of jobs, to confirm</label><input id="typed" type="text" value="{{ s.typed }}" onChange="{{ setTyped }}" style="max-width: 120px"></div>
+            </sc-if>
+            <div style="display: flex; gap: 10px"><button class="bad" onClick="{{ doDelete }}" disabled="{{ delBlocked }}">Delete the account</button><button class="btn2" onClick="{{ closeForm }}">Cancel</button></div>
+          </div>
+        </sc-if>
+        <sc-if value="{{ doneShown }}" hint-placeholder-val="{{ false }}"><div class="ok" role="status">{{ s.done }}</div></sc-if>
+      </section>
+
+      <section aria-labelledby="aud-h" style="background: #fff; border: 1px dashed #b8962e; border-radius: 10px; padding: 12px 14px">
+        <h2 id="aud-h" style="margin: 0 0 6px; font-size: 14px; color: #5c4710">Mock-up: Audit Records written</h2>
+        <ul style="margin: 0; padding-left: 18px; font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 13px; color: #3f463d">
+          <sc-for list="{{ audit }}" as="a" hint-placeholder-count="1"><li>{{ a.text }}</li></sc-for>
+        </ul>
+      </section>
+    </main>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1500}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = this.fresh(0); }
+  people() {
+    return [
+      { id: 'lee', name: 'Lee Okafor', first: 'Lee', sub: 'passkey only', role: 'member', bound: false, passkeys: true,
+        principals: [{ source: 'Passkey source', detail: '1 passkey · linked by Invitation · last login 3 days ago' }] },
+      { id: 'priya', name: 'Priya Shah', first: 'Priya', sub: 'priya.shah@corp.example', role: 'member', bound: true, passkeys: false,
+        principals: [{ source: 'Corp SSO', detail: 'priya.shah@corp.example · linked 2 October by Invitation · last login today' }] },
+      { id: 'sam', name: 'Sam Rivera', first: 'Sam', sub: 'sam.rivera@corp.example', role: 'administrator', bound: false, passkeys: false,
+        principals: [{ source: 'Corp SSO', detail: 'sam.rivera@corp.example · linked at the setup · last login today' }] }
+    ];
+  }
+  fresh(i) {
+    const w = this.people()[i];
+    return { i, full: true, running: false, admins: true, recent: true, role: w.role, pendingRole: w.role, roleRefused: false,
+      principals: w.principals.slice(), marks: [], passkeys: w.passkeys ? [{ name: 'iPhone', detail: 'made 1 October · last use 3 days ago' }] : [],
+      sessions: 2, disabled: false, hold: false, ovRun: '', ovCount: '', form: '', to: 'priya', delMode: 'move', typed: '', refusal: '', done: '', code: false, audit: [] };
+  }
+  log(line) { return this.state.audit.concat([line]); }
+  refuse(text) { this.setState({ refusal: text, done: '', form: '' }); }
+  renderVals() {
+    const s = this.state, who = this.people()[s.i];
+    const blockers = () => {
+      if (s.hold) return 'Katra refused: a Legal Hold is set on this account. Clear the hold first.';
+      if (s.running) return 'Katra refused: a job of this account runs. Wait until it ends, or stop it.';
+      return '';
+    };
+    const adminGuard = () => s.role === 'administrator' && !s.admins;
+    const tags = [{ text: s.role, style: 'background: #eaeee7; color: #242a24' }];
+    if (s.disabled) tags.push({ text: 'Disabled', style: 'background: #fde8e4; color: #7a2b22' });
+    if (s.hold) tags.push({ text: 'Legal Hold', style: 'background: #efe6f7; color: #4b2a66' });
+    if (who.bound) tags.push({ text: 'Bound to Corp SSO', style: 'background: #e4eef8; color: #1d4466' });
+    const removeP = (j) => () => {
+      if (!s.recent) return this.setState({ needReauth: true });
+      if (adminGuard() && s.principals.length === 1) return this.refuse('Katra refused the removal. After it, no administrator could log in.');
+      const p = s.principals[j];
+      this.setState({ principals: s.principals.filter((x, k) => k !== j), marks: s.marks.concat([{ text: p.source + ', ' + p.detail.split(' · ')[0] }]), sessions: 0,
+        audit: this.log('principal.removed  ' + who.name + '  ' + p.source + '  by: administrator').concat(['session.ended  ' + who.name + '  2 sessions']) });
+    };
+    return {
+      s, who, tags,
+      workLine: (s.running ? '14 jobs, 1 of them running' : '14 jobs') + ', 3 Controls and 5 Owner Files.',
+      roleEditable: !who.bound && s.full, roleRefused: s.roleRefused,
+      principals: s.principals.map((p, j) => Object.assign({}, p, { remove: removeP(j) })),
+      noPrincipal: s.principals.length === 0,
+      marks: s.marks.map((m, j) => Object.assign({}, m, { clear: () => this.setState({ marks: s.marks.filter((x, k) => k !== j), audit: this.log('removal_mark.cleared  ' + who.name + '  by: administrator') }) })),
+      passkeys: s.passkeys.map((k, j) => Object.assign({}, k, { remove: () => s.recent ? this.setState({ passkeys: s.passkeys.filter((x, n) => n !== j), audit: this.log('passkey.removed  ' + who.name + '  "' + k.name + '"  by: administrator') }) : this.setState({ needReauth: true }) })),
+      needReauth: !!s.needReauth && !s.recent,
+      canRemoveP: s.full, canClear: s.full, canLink: s.full, canEnd: s.full, canLimits: s.full, canState: s.full, canHold: s.full, canMove: s.full, canDelete: s.full,
+      codeShown: s.code,
+      sessionLine: s.sessions + ' open sessions. An end stops no job.',
+      disableText: s.disabled ? 'Disabled. No login works. The work stays.' : 'A disable stops each login and ends each session. Running jobs finish; queued jobs fail.',
+      disableButton: s.disabled ? 'Re-enable' : 'Disable',
+      holdText: s.hold ? 'Legal Hold set. Retention, deletes, a move and an account delete are refused.' : 'A Legal Hold keeps all of this account\'s work.',
+      holdButton: s.hold ? 'Clear the Legal Hold' : 'Set a Legal Hold',
+      lifeRefused: !!s.refusal, isMove: s.form === 'move', isDelete: s.form === 'delete', doneShown: !!s.done,
+      delMove: s.delMode === 'move', delDelete: s.delMode === 'delete',
+      delBlocked: s.delMode === 'delete' && s.typed !== '14',
+      runLabel: s.running ? 'yes' : 'no', adminsLabel: s.admins ? '2' : 'none', recentLabel: s.recent ? '4 minutes ago' : '20 minutes ago',
+      permLabel: s.full ? 'every permission (administrator)' : 'example role: accounts.read only',
+      audit: (s.audit.length ? s.audit : ['(none yet)']).slice().reverse().map((text) => ({ text })),
+      restart: () => this.setState(this.fresh(s.i)),
+      cycleWho: () => this.setState(this.fresh((s.i + 1) % 3)),
+      toggleRun: () => this.setState({ running: !s.running }),
+      toggleAdmins: () => this.setState({ admins: !s.admins }),
+      toggleRecent: () => this.setState({ recent: !s.recent, needReauth: false }),
+      toggleRole: () => this.setState({ full: !s.full }),
+      reauth: () => this.setState({ recent: true, needReauth: false, audit: this.log('login.succeeded  Sam Rivera  Corp SSO  prompt=login') }),
+      readWork: () => this.setState({ audit: this.log('work.read_any  ' + who.name + '  jobs list  by Sam Rivera') }),
+      setRole: (e) => this.setState({ pendingRole: e.target.value }),
+      saveRole: () => {
+        if (s.role === 'administrator' && s.pendingRole === 'member' && !s.admins) return this.setState({ roleRefused: true });
+        this.setState({ role: s.pendingRole, roleRefused: false, audit: this.log('account.role_changed  ' + who.name + '  ' + s.role + ' → ' + s.pendingRole) });
+      },
+      makeCode: () => this.setState({ code: true, audit: this.log('link_code.created  ' + who.name + '  by Sam Rivera') }),
+      endAll: () => s.recent ? this.setState({ sessions: 0, audit: this.log('session.ended  ' + who.name + '  ' + s.sessions + ' sessions  by: administrator') }) : this.setState({ needReauth: true }),
+      setOvRun: (e) => this.setState({ ovRun: e.target.value }),
+      setOvCount: (e) => this.setState({ ovCount: e.target.value }),
+      saveLimits: () => this.setState({ audit: this.log('account.limits_changed  ' + who.name + '  running ' + (s.ovRun || 'default') + ', kept ' + (s.ovCount || 'default')) }),
+      toggleDisable: () => {
+        if (!s.disabled && adminGuard()) return this.refuse('Katra refused the disable. After it, no administrator could log in.');
+        this.setState({ disabled: !s.disabled, sessions: 0, refusal: '', audit: this.log((s.disabled ? 'account.enabled  ' : 'account.disabled  ') + who.name + (s.disabled ? '' : '  2 sessions ended, 0 queued jobs failed')) });
+      },
+      toggleHold: () => this.setState({ hold: !s.hold, refusal: '', audit: this.log((s.hold ? 'legal_hold.cleared  ' : 'legal_hold.set  ') + who.name) }),
+      openMove: () => { const b = blockers(); b ? this.refuse(b) : this.setState({ form: 'move', refusal: '', done: '' }); },
+      openDelete: () => {
+        const b = blockers(); if (b) return this.refuse(b);
+        if (adminGuard()) return this.refuse('Katra refused the delete. After it, no administrator could log in.');
+        this.setState({ form: 'delete', refusal: '', done: '', typed: '' });
+      },
+      closeForm: () => this.setState({ form: '' }),
+      setTo: (e) => this.setState({ to: e.target.value }),
+      pickDelMove: () => this.setState({ delMode: 'move' }),
+      pickDelDelete: () => this.setState({ delMode: 'delete' }),
+      setTyped: (e) => this.setState({ typed: e.target.value }),
+      doMove: () => {
+        if (s.to === 'priya') return this.setState({ form: '', refusal: 'Katra refused the move. Priya Shah would keep 58 jobs, and her count bound is 50. A Limit Override of 58 kept jobs on Priya Shah lets the move pass.' });
+        this.setState({ form: '', refusal: '', done: 'Moved 14 jobs, 3 Controls and 5 Owner Files to Dana Kim. The Control "Edge firewall" is now "Edge firewall (moved)".', audit: this.log('account.work_moved  ' + who.name + ' → Dana Kim  14 jobs, 3 Controls, 5 Owner Files, 1 renamed') });
+      },
+      doDelete: () => {
+        if (s.delMode === 'move' && s.to === 'priya') return this.setState({ form: '', refusal: 'Katra refused the delete. The move would put Priya Shah over her count bound of 50. A Limit Override of 58 kept jobs on Priya Shah lets it pass.' });
+        const what = s.delMode === 'move' ? 'work moved to Dana Kim' : '14 jobs deleted, cause account-delete';
+        this.setState({ form: '', refusal: '', done: who.name + ' is deleted: ' + what + '.', audit: this.log('account.deleted  ' + who.name + '  ' + what) });
+      }
+    };
+  }
+}
+</script>
+</body>
+</html>

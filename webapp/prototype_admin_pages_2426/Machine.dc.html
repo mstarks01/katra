@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Katra Machine Account</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+a{color:#365b3e}a:hover{color:#1f3a25}
+.btn{font:inherit;font-size:15px;font-weight:600;min-height:44px;padding:0 18px;border-radius:7px;border:1px solid #365b3e;background:#365b3e;color:#fff;cursor:pointer}
+.btn:hover{background:#2b4a32}
+.btn:disabled{background:#9aa597;border-color:#9aa597;cursor:not-allowed}
+.btn2{font:inherit;font-size:15px;font-weight:600;min-height:44px;padding:0 18px;border-radius:7px;border:1px solid #c9cfc3;background:#fff;color:#242a24;cursor:pointer}
+.btn2:hover{background:#eaeee7}
+.link{font:inherit;font-size:14px;min-height:36px;padding:0 10px;border-radius:6px;border:1px solid transparent;background:none;color:#365b3e;font-weight:600;cursor:pointer}
+.link:hover{background:#eaeee7}
+.mock{font:inherit;font-size:13px;min-height:36px;padding:0 12px;border-radius:6px;border:1px dashed #8a6d1f;background:#fffdf3;color:#5c4710;cursor:pointer}
+.nav{display:block;padding:8px 12px;border-radius:6px;color:#242a24;text-decoration:none}
+.nav:hover{background:#eaeee7;color:#242a24}
+.card{background:#fff;border:1px solid #dde1d8;border-radius:10px;padding:16px 18px;display:flex;flex-direction:column;gap:10px}
+.card h2{margin:0;font-size:17px}
+.note{margin:0;font-size:13px;color:#565e53}
+.warn{padding:10px 12px;background:#fff8e6;border:1px solid #e2c98a;border-radius:8px;font-size:14px}
+th{padding:8px 12px;font-weight:600;text-align:left;color:#565e53}
+td{padding:8px 12px;border-top:1px solid #eef0eb}
+input[type=text],select{font:inherit;font-size:15px;min-height:40px;padding:0 10px;border:1px solid #c9cfc3;border-radius:7px;background:#fff}
+button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid #7aa883;outline-offset:2px}
+</style>
+</helmet>
+<div style="width: 100%; min-height: 900px; box-sizing: border-box; background: #f5f6f2; color: #242a24; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; font-size: 15px; line-height: 1.5">
+
+  <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 10px 24px; background: #fff8dc; border-bottom: 1px dashed #b8962e">
+    <span style="font-size: 13px; font-weight: 700; color: #5c4710">Mock-up controls, not part of Katra:</span>
+    <button class="mock" onClick="{{ restart }}">Start again (the create form)</button>
+    <button class="mock" onClick="{{ skipToExisting }}">Show the existing ci-pipeline</button>
+  </div>
+
+  <div style="display: flex; align-items: center; gap: 16px; padding: 14px 24px; background: #fff; border-bottom: 1px solid #dde1d8">
+    <span style="font-size: 20px; font-weight: 700; letter-spacing: 0.02em">Katra</span>
+    <span style="margin-left: auto; font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 13px; color: #565e53; background: #eaeee7; padding: 4px 10px; border-radius: 999px">https://katra.corp.example/admin/accounts/{{ addr }}</span>
+    <span style="font-size: 14px; color: #565e53">Sam Rivera · administrator</span>
+  </div>
+
+  <div style="display: flex; flex-wrap: wrap; min-height: 780px">
+    <nav aria-label="Main" style="flex: 1 1 200px; max-width: 240px; border-right: 1px solid #dde1d8; padding: 20px 12px; box-sizing: border-box">
+      <ul style="list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px">
+        <li><a class="nav" href="#jobs">Jobs</a></li><li><a class="nav" href="#controls">Controls</a></li><li><a class="nav" href="#files">Files</a></li>
+      </ul>
+      <p style="margin: 18px 12px 6px; font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #565e53">Administration</p>
+      <ul style="list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px">
+        <li><a class="nav" href="Main.dc.html" aria-current="page" style="background: #e6f0e3; color: #1f3a25; font-weight: 600">Accounts</a></li>
+        <li><a class="nav" href="Source.dc.html">Identity sources</a></li><li><a class="nav" href="Teams.dc.html">Teams</a></li>
+        <li><a class="nav" href="Frameworks.dc.html">Framework access</a></li><li><a class="nav" href="Audit.dc.html">Audit</a></li><li><a class="nav" href="#settings">Settings</a></li>
+      </ul>
+    </nav>
+
+    <main style="flex: 999 1 560px; min-width: 0; padding: 24px 28px; box-sizing: border-box; display: flex; flex-direction: column; gap: 16px; max-width: 980px">
+      <a href="Main.dc.html" style="font-size: 14px">← Accounts</a>
+
+      <sc-if value="{{ isForm }}" hint-placeholder-val="{{ true }}">
+        <section class="card" style="max-width: 620px; padding: 24px">
+          <h1 style="margin: 0; font-size: 24px">Create a Machine Account</h1>
+          <p style="margin: 0">A Machine Account lets a program, such as a CI pipeline, submit jobs through <code>/v1</code>. It has the <strong>member</strong> role and no web login.</p>
+          <div style="display: flex; flex-direction: column; gap: 4px"><label for="mname" style="font-weight: 600">Name</label><input id="mname" type="text" value="{{ s.name }}" onChange="{{ setName }}"></div>
+          <div style="display: flex; flex-direction: column; gap: 4px"><label for="mteam" style="font-weight: 600">Team (optional)</label>
+            <select id="mteam" value="{{ s.team }}" onChange="{{ setTeam }}"><option value="">No Team</option><option value="Security engineering">Security engineering</option><option value="Payments">Payments</option></select>
+            <span class="note">A Team decides which restricted frameworks the program can run.</span></div>
+          <div style="display: flex; gap: 10px"><button class="btn" onClick="{{ create }}">Create</button><a class="btn2" href="Main.dc.html" style="display: inline-flex; align-items: center; text-decoration: none; color: #242a24">Cancel</a></div>
+        </section>
+      </sc-if>
+
+      <sc-if value="{{ isDetail }}" hint-placeholder-val="{{ false }}">
+        <div style="display: flex; flex-direction: column; gap: 16px">
+          <div style="display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px"><h1 style="margin: 0; font-size: 26px">{{ s.name }}</h1><span style="color: #565e53">Machine Account · member · {{ teamLine }}</span></div>
+
+          <section class="card" aria-labelledby="keys-h">
+            <h2 id="keys-h">API Keys</h2>
+            <sc-if value="{{ expiring }}" hint-placeholder-val="{{ false }}"><div class="warn" role="status">The key <code>katra_api_…x7qd</code> expires on 8 December, in 9 days. Create a second key, move the pipeline to it, then revoke the old one.</div></sc-if>
+            <sc-if value="{{ hasKeys }}" hint-placeholder-val="{{ true }}">
+              <div style="overflow-x: auto"><table style="width: 100%; border-collapse: collapse; font-size: 14px">
+                <thead><tr><th>Key</th><th>Created</th><th>Expires</th><th>Last use</th><th><span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Action</span></th></tr></thead>
+                <tbody><sc-for list="{{ keys }}" as="k" hint-placeholder-count="1"><tr>
+                  <td><code>{{ k.hint }}</code></td><td>{{ k.created }}</td><td style="{{ k.expStyle }}">{{ k.expires }}</td><td>{{ k.last }}</td>
+                  <td><button class="link" onClick="{{ k.revoke }}">Revoke</button></td></tr></sc-for></tbody></table></div>
+            </sc-if>
+            <sc-if value="{{ noKeys }}" hint-placeholder-val="{{ false }}"><p style="margin: 0; color: #565e53">No API Key.</p></sc-if>
+            <sc-if value="{{ newKey }}" hint-placeholder-val="{{ false }}">
+              <div class="warn" role="alert" style="display: flex; flex-direction: column; gap: 8px">
+                <strong>Copy the key now. Katra shows it only once and stores only a digest.</strong>
+                <div style="display: flex; flex-wrap: wrap; gap: 10px"><input type="text" aria-label="New API Key" value="katra_api_mf3q7xk2v9w4r8t1n6b5c0z3y7u2p4e8h1j6k9l3m5q2s7d" onChange="{{ noop }}" style="flex: 1 1 380px; min-width: 0; font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 13px"><button class="btn" onClick="{{ copy }}">{{ copyLabel }}</button></div>
+                <span class="note">Put it in the pipeline's secret store. The pipeline sends it as <code>Authorization: Bearer</code>.</span>
+              </div>
+            </sc-if>
+            <div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center">
+              <label for="exp" style="font-weight: 600">Expires after</label>
+              <select id="exp" value="{{ s.exp }}" onChange="{{ setExp }}" disabled="{{ atMax }}"><option value="30">30 days</option><option value="90">90 days</option><option value="365">365 days</option></select>
+              <button class="btn2" onClick="{{ createKey }}" disabled="{{ atMax }}">Create an API Key</button>
+              <sc-if value="{{ atMax }}" hint-placeholder-val="{{ false }}"><span class="note">A Machine Account holds at most 2 keys. Revoke one first.</span></sc-if>
+            </div>
+          </section>
+
+          <section class="card" aria-labelledby="oidc-h">
+            <h2 id="oidc-h">OIDC identity</h2>
+            <p style="margin: 0">{{ oidcLine }}</p>
+            <sc-if value="{{ oidcCode }}" hint-placeholder-val="{{ false }}"><div class="warn">Give this Link Code to the program's owner. The client sends it once, with a token from Corp SSO's API audience, to <code>POST /v1/account/link</code>. It works for 7 days.<br><code>katra_link_r8m2…w7t3</code></div></sc-if>
+            <sc-if value="{{ noOidc }}" hint-placeholder-val="{{ true }}"><div><button class="btn2" onClick="{{ makeCode }}">Make a Link Code for a client</button></div></sc-if>
+          </section>
+
+          <section class="card" aria-labelledby="mwork-h">
+            <h2 id="mwork-h">Work and limits</h2>
+            <p style="margin: 0">{{ workLine }} Only <code>/v1</code> and an administrator read this work. The limits, the Legal Hold, the move and the delete work as on <a href="Account.dc.html">a person's account</a>.</p>
+          </section>
+        </div>
+      </sc-if>
+
+      <section aria-labelledby="aud-h" style="background: #fff; border: 1px dashed #b8962e; border-radius: 10px; padding: 12px 14px">
+        <h2 id="aud-h" style="margin: 0 0 6px; font-size: 14px; color: #5c4710">Mock-up: Audit Records written</h2>
+        <ul style="margin: 0; padding-left: 18px; font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 13px; color: #3f463d">
+          <sc-for list="{{ audit }}" as="a" hint-placeholder-count="1"><li>{{ a.text }}</li></sc-for>
+        </ul>
+      </section>
+    </main>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":900}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = this.fresh(); }
+  fresh() { return { view: 'form', name: 'nightly-scan', team: 'Security engineering', exp: '90', keys: [], newKey: false, copied: false, code: false, existing: false, audit: [] }; }
+  log(line) { return this.state.audit.concat([line]); }
+  renderVals() {
+    const s = this.state;
+    const keys = s.keys.map((k, j) => Object.assign({}, k, {
+      expStyle: k.soon ? 'color: #7a2b22; font-weight: 600' : '',
+      revoke: () => this.setState({ keys: s.keys.filter((x, n) => n !== j), newKey: false, audit: this.log('api_key.revoked  ' + s.name + '  ' + k.hint) })
+    }));
+    const days = { '30': '29 December', '90': '27 February', '365': '29 November 2027' };
+    return {
+      s, keys,
+      addr: s.view === 'form' ? 'new-machine' : s.name,
+      isForm: s.view === 'form', isDetail: s.view === 'detail',
+      teamLine: s.team ? 'Team: ' + s.team : 'no Team',
+      hasKeys: s.keys.length > 0, noKeys: s.keys.length === 0,
+      expiring: s.keys.some((k) => k.soon),
+      atMax: s.keys.length >= 2,
+      newKey: s.newKey, copyLabel: s.copied ? 'Copied' : 'Copy',
+      oidcLine: s.existing ? 'No OIDC identity. The pipeline uses API Keys.' : 'No OIDC identity. A client with its own Corp SSO credentials can link one with a Link Code.',
+      noOidc: !s.code, oidcCode: s.code,
+      workLine: s.existing ? '212 jobs, 0 running.' : 'No jobs yet.',
+      audit: (s.audit.length ? s.audit : ['(none yet)']).slice().reverse().map((text) => ({ text })),
+      noop: () => {},
+      restart: () => this.setState(this.fresh()),
+      skipToExisting: () => this.setState(Object.assign(this.fresh(), { view: 'detail', name: 'ci-pipeline', existing: true,
+        keys: [{ hint: 'katra_api_…x7qd', created: '9 September', expires: '8 December (9 days)', last: '2 hours ago', soon: true }] })),
+      setName: (e) => this.setState({ name: e.target.value }),
+      setTeam: (e) => this.setState({ team: e.target.value }),
+      setExp: (e) => this.setState({ exp: e.target.value }),
+      create: () => this.setState({ view: 'detail', audit: this.log('account.created  ' + s.name + '  Machine Account  member  by Sam Rivera') }),
+      createKey: () => { if (s.keys.length >= 2) return; const hint = s.keys.length ? 'katra_api_…s7d4' : 'katra_api_…p4e8';
+        this.setState({ newKey: true, copied: false, keys: s.keys.concat([{ hint, created: 'today', expires: days[s.exp] + ' (' + s.exp + ' days)', last: 'never', soon: false }]), audit: this.log('api_key.created  ' + s.name + '  ' + hint + '  expires in ' + s.exp + ' days') }); },
+      copy: () => this.setState({ copied: true }),
+      makeCode: () => this.setState({ code: true, audit: this.log('link_code.created  ' + s.name + '  for /v1  by Sam Rivera') })
+    };
+  }
+}
+</script>
+</body>
+</html>

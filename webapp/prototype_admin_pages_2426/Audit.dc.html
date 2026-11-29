@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Katra audit records</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+a{color:#365b3e}a:hover{color:#1f3a25}
+.btn{font:inherit;font-size:15px;font-weight:600;min-height:44px;padding:0 18px;border-radius:7px;border:1px solid #365b3e;background:#365b3e;color:#fff;cursor:pointer}
+.btn:hover{background:#2b4a32}
+.btn2{font:inherit;font-size:15px;font-weight:600;min-height:44px;padding:0 18px;border-radius:7px;border:1px solid #c9cfc3;background:#fff;color:#242a24;cursor:pointer}
+.btn2:hover{background:#eaeee7}
+.mock{font:inherit;font-size:13px;min-height:36px;padding:0 12px;border-radius:6px;border:1px dashed #8a6d1f;background:#fffdf3;color:#5c4710;cursor:pointer}
+.nav{display:block;padding:8px 12px;border-radius:6px;color:#242a24;text-decoration:none}
+.nav:hover{background:#eaeee7;color:#242a24}
+.note{margin:0;font-size:13px;color:#565e53}
+.refuse{padding:10px 12px;background:#fde8e4;border:1px solid #e3a99f;border-radius:8px;font-size:14px;color:#5e231c}
+.ok{padding:10px 12px;background:#eef4ec;border:1px solid #b9d3b4;border-radius:8px;font-size:14px}
+select{font:inherit;font-size:15px;min-height:40px;padding:0 10px;border:1px solid #c9cfc3;border-radius:7px;background:#fff}
+th{padding:9px 12px;font-weight:600;text-align:left;color:#565e53;white-space:nowrap}
+td{padding:9px 12px;border-top:1px solid #eef0eb;vertical-align:top}
+button:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid #7aa883;outline-offset:2px}
+</style>
+</helmet>
+<div style="width: 100%; min-height: 900px; box-sizing: border-box; background: #f5f6f2; color: #242a24; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; font-size: 15px; line-height: 1.5">
+
+  <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 10px 24px; background: #fff8dc; border-bottom: 1px dashed #b8962e">
+    <span style="font-size: 13px; font-weight: 700; color: #5c4710">Mock-up controls, not part of Katra:</span>
+    <button class="mock" onClick="{{ restart }}">Start again</button>
+    <button class="mock" onClick="{{ toggleBreak }}">A row in the table changed: {{ breakLabel }}</button>
+  </div>
+
+  <div style="display: flex; align-items: center; gap: 16px; padding: 14px 24px; background: #fff; border-bottom: 1px solid #dde1d8">
+    <span style="font-size: 20px; font-weight: 700; letter-spacing: 0.02em">Katra</span>
+    <span style="margin-left: auto; font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 13px; color: #565e53; background: #eaeee7; padding: 4px 10px; border-radius: 999px">https://katra.corp.example/admin/audit</span>
+    <span style="font-size: 14px; color: #565e53">Sam Rivera · administrator</span>
+  </div>
+
+  <div style="display: flex; flex-wrap: wrap; min-height: 780px">
+    <nav aria-label="Main" style="flex: 1 1 200px; max-width: 240px; border-right: 1px solid #dde1d8; padding: 20px 12px; box-sizing: border-box">
+      <ul style="list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px">
+        <li><a class="nav" href="#jobs">Jobs</a></li><li><a class="nav" href="#controls">Controls</a></li><li><a class="nav" href="#files">Files</a></li>
+      </ul>
+      <p style="margin: 18px 12px 6px; font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #565e53">Administration</p>
+      <ul style="list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px">
+        <li><a class="nav" href="Main.dc.html">Accounts</a></li><li><a class="nav" href="Source.dc.html">Identity sources</a></li><li><a class="nav" href="Teams.dc.html">Teams</a></li>
+        <li><a class="nav" href="Frameworks.dc.html">Framework access</a></li>
+        <li><a class="nav" href="Audit.dc.html" aria-current="page" style="background: #e6f0e3; color: #1f3a25; font-weight: 600">Audit</a></li><li><a class="nav" href="#settings">Settings</a></li>
+      </ul>
+    </nav>
+
+    <main style="flex: 999 1 560px; min-width: 0; padding: 24px 28px; box-sizing: border-box; display: flex; flex-direction: column; gap: 16px">
+      <sc-if value="{{ broken }}" hint-placeholder-val="{{ false }}">
+        <div class="refuse" role="alert"><strong>The audit chain is broken at row 4,812</strong> (28 November 14:03 UTC). Somebody changed or removed a row after Katra wrote it. Compare the table with your copy of the log stream. Katra keeps running.</div>
+      </sc-if>
+
+      <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px">
+        <h1 style="margin: 0; font-size: 26px; flex: 1 1 auto">Audit Records</h1>
+        <button class="btn2" onClick="{{ check }}">Check the chain</button>
+        <button class="btn" onClick="{{ exportRows }}">Export as JSON Lines</button>
+      </div>
+      <p class="note">Each visit to this page and each export writes an Audit Record. Records stay for 365 days, and for longer while any account has a Legal Hold.</p>
+
+      <div role="group" aria-label="Filters" style="display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end">
+        <div style="display: flex; flex-direction: column; gap: 4px"><label for="when" style="font-weight: 600">Time</label><select id="when" value="{{ s.when }}" onChange="{{ setWhen }}"><option value="24h">Last 24 hours</option><option value="7d">Last 7 days</option><option value="30d">Last 30 days</option></select></div>
+        <div style="display: flex; flex-direction: column; gap: 4px"><label for="kind" style="font-weight: 600">Events</label><select id="kind" value="{{ s.kind }}" onChange="{{ setKind }}"><option value="all">All events</option><option value="login">Logins and refusals</option><option value="any">Reads and changes of another account's work</option><option value="admin">Accounts, sources and settings</option></select></div>
+        <div style="display: flex; flex-direction: column; gap: 4px"><label for="who" style="font-weight: 600">Account</label><select id="who" value="{{ s.who }}" onChange="{{ setWho }}"><option value="">Any account</option><option value="Sam Rivera">Sam Rivera</option><option value="Sam Rivera (passkey)">Sam Rivera (passkey)</option><option value="Priya Shah">Priya Shah</option></select></div>
+      </div>
+
+      <sc-if value="{{ msgShown }}" hint-placeholder-val="{{ false }}"><div class="ok" role="status">{{ s.msg }}</div></sc-if>
+
+      <section aria-label="Records" style="background: #fff; border: 1px solid #dde1d8; border-radius: 10px; overflow: hidden">
+        <div style="overflow-x: auto"><table style="width: 100%; border-collapse: collapse; font-size: 14px">
+          <thead><tr><th>Time (UTC)</th><th>Event</th><th>By</th><th>On</th><th>Detail</th><th>Address</th></tr></thead>
+          <tbody><sc-for list="{{ rows }}" as="r" hint-placeholder-count="6"><tr style="{{ r.style }}">
+            <td style="white-space: nowrap">{{ r.t }}</td><td><code style="font-size: 13px">{{ r.e }}</code></td><td>{{ r.by }}</td><td>{{ r.on }}</td><td>{{ r.d }}</td><td style="font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 13px">{{ r.ip }}</td></tr></sc-for></tbody>
+        </table></div>
+        <sc-if value="{{ none }}" hint-placeholder-val="{{ false }}"><p style="margin: 0; padding: 14px">No records match the filters.</p></sc-if>
+      </section>
+    </main>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":900}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = this.fresh(); }
+  fresh() { return { when: '24h', kind: 'all', who: '', broken: false, msg: '', extra: [] }; }
+  renderVals() {
+    const s = this.state;
+    const base = [
+      { t: '29 Nov 09:31', e: 'audit.read', k: 'admin', by: 'Sam Rivera', on: '', d: 'opened the Audit page', ip: '10.20.4.17' },
+      { t: '29 Nov 09:20', e: 'work.read_any', k: 'any', by: 'Sam Rivera', on: 'Priya Shah', d: 'job 7f3c…e1 report', ip: '10.20.4.17' },
+      { t: '29 Nov 09:12', e: 'login.succeeded', k: 'login', by: 'Sam Rivera', on: '', d: 'Corp SSO · MFA rule met (amr: mfa)', ip: '10.20.4.17' },
+      { t: '29 Nov 08:57', e: 'login.succeeded', k: 'login', by: 'Sam Rivera (passkey)', on: '', d: 'passkey administrator account · marked for an alert', ip: '10.20.4.17', mark: true },
+      { t: '29 Nov 08:40', e: 'login.succeeded', k: 'login', by: 'Priya Shah', on: '', d: 'Corp SSO · group katra-users → member', ip: '10.20.7.3' },
+      { t: '29 Nov 03:14', e: 'login.rate_limited', k: 'login', by: '', on: '', d: '10 refused passkey responses in 10 minutes', ip: '203.0.113.40' },
+      { t: '28 Nov 17:02', e: 'login.refused', k: 'login', by: '', on: '', d: 'Corp SSO · issuer …/realms/main · sub 4a1f… · no mapped group', ip: '10.20.9.88' },
+      { t: '28 Nov 16:45', e: 'account.disabled', k: 'admin', by: 'Sam Rivera', on: 'Dana Kim', d: '2 sessions ended, 0 queued jobs failed', ip: '10.20.4.17' },
+      { t: '28 Nov 16:44', e: 'legal_hold.set', k: 'admin', by: 'Sam Rivera', on: 'Dana Kim', d: '', ip: '10.20.4.17' },
+      { t: '28 Nov 11:05', e: 'settings.changed', k: 'admin', by: 'Sam Rivera', on: '', d: 'KATRA_MAX_RUNNING_JOBS 10 → 12; KATRA_ANTHROPIC_API_KEY_FILE replaced', ip: '10.20.4.17' }
+    ];
+    const in24 = (r) => r.t.indexOf('29 Nov') === 0;
+    const rows = s.extra.concat(base)
+      .filter((r) => s.when !== '24h' || in24(r))
+      .filter((r) => s.kind === 'all' || r.k === s.kind)
+      .filter((r) => !s.who || r.by === s.who || r.on === s.who)
+      .map((r) => Object.assign({}, r, { style: r.mark ? 'background: #fff8e6' : '' }));
+    return {
+      s, rows, none: rows.length === 0, broken: s.broken, msgShown: !!s.msg,
+      breakLabel: s.broken ? 'yes' : 'no',
+      restart: () => this.setState(this.fresh()),
+      toggleBreak: () => this.setState({ broken: !s.broken, msg: '' }),
+      setWhen: (e) => this.setState({ when: e.target.value }),
+      setKind: (e) => this.setState({ kind: e.target.value }),
+      setWho: (e) => this.setState({ who: e.target.value }),
+      check: () => s.broken
+        ? this.setState({ msg: 'The check found the break at row 4,812 and wrote a security record.', extra: [{ t: '29 Nov 09:33', e: 'audit.chain_broken', k: 'admin', by: 'Sam Rivera', on: '', d: 'row 4,812', ip: '10.20.4.17' }].concat(s.extra) })
+        : this.setState({ msg: 'The chain is whole: 6,204 rows, from the retention mark of 1 December 2025 to now.', extra: [{ t: '29 Nov 09:33', e: 'audit.chain_checked', k: 'admin', by: 'Sam Rivera', on: '', d: '6,204 rows, whole', ip: '10.20.4.17' }].concat(s.extra) }),
+      exportRows: () => this.setState({ msg: 'audit-2026-11-29.jsonl: ' + rows.length + ' rows as OCSF 1.10.0 lines, each with its chain hash.', extra: [{ t: '29 Nov 09:34', e: 'audit.exported', k: 'admin', by: 'Sam Rivera', on: '', d: rows.length + ' rows, filters: ' + s.when + ', ' + s.kind, ip: '10.20.4.17' }].concat(s.extra) })
+    };
+  }
+}
+</script>
+</body>
+</html>

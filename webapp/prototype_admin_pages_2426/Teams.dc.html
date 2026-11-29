@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Katra Teams</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+a{color:#365b3e}a:hover{color:#1f3a25}
+.btn{font:inherit;font-size:15px;font-weight:600;min-height:44px;padding:0 18px;border-radius:7px;border:1px solid #365b3e;background:#365b3e;color:#fff;cursor:pointer}
+.btn:hover{background:#2b4a32}
+.btn2{font:inherit;font-size:15px;font-weight:600;min-height:44px;padding:0 18px;border-radius:7px;border:1px solid #c9cfc3;background:#fff;color:#242a24;cursor:pointer}
+.btn2:hover{background:#eaeee7}
+.bad{font:inherit;font-size:15px;font-weight:600;min-height:44px;padding:0 18px;border-radius:7px;border:1px solid #963a31;background:#fff;color:#7a2b22;cursor:pointer}
+.link{font:inherit;font-size:14px;min-height:36px;padding:0 10px;border-radius:6px;border:1px solid transparent;background:none;color:#365b3e;font-weight:600;cursor:pointer}
+.link:hover{background:#eaeee7}
+.mock{font:inherit;font-size:13px;min-height:36px;padding:0 12px;border-radius:6px;border:1px dashed #8a6d1f;background:#fffdf3;color:#5c4710;cursor:pointer}
+.nav{display:block;padding:8px 12px;border-radius:6px;color:#242a24;text-decoration:none}
+.nav:hover{background:#eaeee7;color:#242a24}
+.card{background:#fff;border:1px solid #dde1d8;border-radius:10px;padding:16px 18px;display:flex;flex-direction:column;gap:10px}
+.card h2{margin:0;font-size:17px}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;padding:8px 0;border-top:1px solid #eef0eb;font-size:14px}
+.note{margin:0;font-size:13px;color:#565e53}
+.warn{padding:10px 12px;background:#fff3e0;border:1px solid #e0b27a;border-radius:8px;font-size:14px}
+.ok{padding:10px 12px;background:#eef4ec;border:1px solid #b9d3b4;border-radius:8px;font-size:14px}
+.team{font:inherit;text-align:left;width:100%;min-height:44px;padding:8px 12px;border-radius:7px;border:1px solid transparent;background:none;cursor:pointer}
+.team:hover{background:#eaeee7}
+input[type=text],select{font:inherit;font-size:15px;min-height:40px;padding:0 10px;border:1px solid #c9cfc3;border-radius:7px;background:#fff}
+button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid #7aa883;outline-offset:2px}
+</style>
+</helmet>
+<div style="width: 100%; min-height: 900px; box-sizing: border-box; background: #f5f6f2; color: #242a24; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; font-size: 15px; line-height: 1.5">
+
+  <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 10px 24px; background: #fff8dc; border-bottom: 1px dashed #b8962e">
+    <span style="font-size: 13px; font-weight: 700; color: #5c4710">Mock-up controls, not part of Katra:</span>
+    <button class="mock" onClick="{{ restart }}">Start again</button>
+  </div>
+
+  <div style="display: flex; align-items: center; gap: 16px; padding: 14px 24px; background: #fff; border-bottom: 1px solid #dde1d8">
+    <span style="font-size: 20px; font-weight: 700; letter-spacing: 0.02em">Katra</span>
+    <span style="margin-left: auto; font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 13px; color: #565e53; background: #eaeee7; padding: 4px 10px; border-radius: 999px">https://katra.corp.example/admin/teams</span>
+    <span style="font-size: 14px; color: #565e53">Sam Rivera · administrator</span>
+  </div>
+
+  <div style="display: flex; flex-wrap: wrap; min-height: 780px">
+    <nav aria-label="Main" style="flex: 1 1 200px; max-width: 240px; border-right: 1px solid #dde1d8; padding: 20px 12px; box-sizing: border-box">
+      <ul style="list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px">
+        <li><a class="nav" href="#jobs">Jobs</a></li><li><a class="nav" href="#controls">Controls</a></li><li><a class="nav" href="#files">Files</a></li>
+      </ul>
+      <p style="margin: 18px 12px 6px; font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #565e53">Administration</p>
+      <ul style="list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px">
+        <li><a class="nav" href="Main.dc.html">Accounts</a></li><li><a class="nav" href="Source.dc.html">Identity sources</a></li>
+        <li><a class="nav" href="Teams.dc.html" aria-current="page" style="background: #e6f0e3; color: #1f3a25; font-weight: 600">Teams</a></li>
+        <li><a class="nav" href="Frameworks.dc.html">Framework access</a></li><li><a class="nav" href="Audit.dc.html">Audit</a></li><li><a class="nav" href="#settings">Settings</a></li>
+      </ul>
+    </nav>
+
+    <main style="flex: 999 1 560px; min-width: 0; padding: 24px 28px; box-sizing: border-box; display: flex; flex-direction: column; gap: 16px">
+      <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px"><h1 style="margin: 0; font-size: 26px; flex: 1 1 auto">Teams</h1><button class="btn" onClick="{{ addTeam }}">Create a Team</button></div>
+      <p style="margin: 0; max-width: 720px">A Team is a list of accounts in Katra. It does not come from an identity source. Framework access uses Teams to choose who can run a restricted framework.</p>
+
+      <div style="display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start">
+        <section class="card" aria-label="All Teams" style="flex: 1 1 240px; max-width: 300px; padding: 10px">
+          <sc-for list="{{ teams }}" as="t" hint-placeholder-count="2">
+            <button class="team" aria-pressed="{{ t.pressed }}" onClick="{{ t.pick }}" style="{{ t.style }}"><strong style="display: block">{{ t.name }}</strong><span class="note">{{ t.count }}</span></button>
+          </sc-for>
+        </section>
+
+        <sc-if value="{{ hasTeam }}" hint-placeholder-val="{{ true }}">
+          <section class="card" aria-labelledby="t-h" style="flex: 999 1 420px; min-width: 0">
+            <div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end">
+              <div style="display: flex; flex-direction: column; gap: 4px; flex: 1 1 260px"><label for="tname" style="font-weight: 600">Name</label><input id="tname" type="text" value="{{ cur.name }}" onChange="{{ rename }}"></div>
+              <button class="btn2" onClick="{{ saveName }}">Save the name</button>
+            </div>
+            <h2 id="t-h" style="margin-top: 6px">Members</h2>
+            <sc-for list="{{ members }}" as="m" hint-placeholder-count="2">
+              <div class="row"><span style="flex: 1 1 260px">{{ m.name }}</span><span class="note">{{ m.kind }}</span><button class="link" onClick="{{ m.remove }}">Remove</button></div>
+            </sc-for>
+            <div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center">
+              <label for="add" style="font-weight: 600">Add an account</label>
+              <select id="add" value="{{ s.pick }}" onChange="{{ setPick }}"><option value="Dana Kim">Dana Kim</option><option value="Priya Shah">Priya Shah</option><option value="nightly-scan">nightly-scan (Machine Account)</option></select>
+              <button class="btn2" onClick="{{ addMember }}">Add</button>
+            </div>
+            <h2 style="margin-top: 6px">Framework access</h2>
+            <p style="margin: 0">{{ fwLine }} <a href="Frameworks.dc.html">Framework access</a></p>
+            <div style="border-top: 1px solid #eef0eb; padding-top: 12px"><button class="bad" onClick="{{ askDelete }}">Delete the Team…</button></div>
+            <sc-if value="{{ asking }}" hint-placeholder-val="{{ false }}">
+              <div class="warn" role="alert" style="display: flex; flex-direction: column; gap: 8px">
+                <strong>Delete {{ cur.name }}?</strong>
+                <span>{{ deleteEffect }}</span>
+                <span class="note">The accounts and their work stay.</span>
+                <div style="display: flex; gap: 10px"><button class="bad" onClick="{{ doDelete }}">Delete the Team</button><button class="btn2" onClick="{{ cancel }}">Cancel</button></div>
+              </div>
+            </sc-if>
+          </section>
+        </sc-if>
+      </div>
+      <sc-if value="{{ doneShown }}" hint-placeholder-val="{{ false }}"><div class="ok" role="status">{{ s.done }}</div></sc-if>
+
+      <section aria-labelledby="aud-h" style="background: #fff; border: 1px dashed #b8962e; border-radius: 10px; padding: 12px 14px">
+        <h2 id="aud-h" style="margin: 0 0 6px; font-size: 14px; color: #5c4710">Mock-up: Audit Records written</h2>
+        <ul style="margin: 0; padding-left: 18px; font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 13px; color: #3f463d">
+          <sc-for list="{{ audit }}" as="a" hint-placeholder-count="1"><li>{{ a.text }}</li></sc-for>
+        </ul>
+      </section>
+    </main>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":900}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = this.fresh(); }
+  fresh() {
+    return { sel: 0, pick: 'Dana Kim', asking: false, done: '', audit: [],
+      teams: [
+        { name: 'Security engineering', members: [['Lee Okafor', 'person'], ['ci-pipeline', 'Machine Account']], fw: 'asvs-shared' },
+        { name: 'Payments', members: [['Priya Shah', 'person']], fw: 'asvs-only' }
+      ] };
+  }
+  log(line) { return this.state.audit.concat([line]); }
+  setTeams(teams, extra) { this.setState(Object.assign({ teams }, extra)); }
+  renderVals() {
+    const s = this.state, cur = s.teams[s.sel];
+    const fwLine = !cur ? '' : cur.fw === 'asvs-shared'
+      ? 'Its members can run ASVS. The ASVS audience also holds the Team Payments.'
+      : cur.fw === 'asvs-only' ? 'Its members can run ASVS. The ASVS audience also holds the Team Security engineering.'
+      : cur.fw === 'asvs-alone' ? 'Its members can run ASVS. It is the only entry in the ASVS audience.' : 'No framework restriction names this Team.';
+    const others = s.teams.filter((t, i) => i !== s.sel && t.fw !== 'none').length;
+    const deleteEffect = !cur || cur.fw === 'none' ? 'No framework restriction names this Team.'
+      : others ? 'ASVS: its audience loses ' + cur.name + '. The other entries stay, so ' + cur.name + '\'s members can run ASVS only through another entry.'
+      : 'ASVS: its audience becomes empty. Only administrators can then run ASVS, until you change the audience or remove the restriction.';
+    return {
+      s, cur: cur || { name: '' }, hasTeam: !!cur, fwLine, deleteEffect,
+      asking: s.asking, doneShown: !!s.done,
+      teams: s.teams.map((t, i) => ({ name: t.name, count: t.members.length + (t.members.length === 1 ? ' account' : ' accounts'), pressed: i === s.sel ? 'true' : 'false', style: i === s.sel ? 'background: #e6f0e3; border-color: #b9d3b4' : '', pick: () => this.setState({ sel: i, asking: false }) })),
+      members: cur ? cur.members.map((m, j) => ({ name: m[0], kind: m[1], remove: () => {
+        const teams = s.teams.slice(); teams[s.sel] = Object.assign({}, cur, { members: cur.members.filter((x, k) => k !== j) });
+        this.setTeams(teams, { audit: this.log('team.member_removed  ' + cur.name + '  ' + m[0]) });
+      } })) : [],
+      audit: (s.audit.length ? s.audit : ['(none yet)']).slice().reverse().map((text) => ({ text })),
+      restart: () => this.setState(this.fresh()),
+      addTeam: () => { const teams = s.teams.concat([{ name: 'New Team', members: [], fw: 'none' }]); this.setTeams(teams, { sel: teams.length - 1, audit: this.log('team.created  New Team') }); },
+      rename: (e) => { const teams = s.teams.slice(); teams[s.sel] = Object.assign({}, cur, { name: e.target.value }); this.setState({ teams }); },
+      saveName: () => this.setState({ audit: this.log('team.renamed  ' + cur.name) }),
+      setPick: (e) => this.setState({ pick: e.target.value }),
+      addMember: () => { if (cur.members.some((m) => m[0] === s.pick)) return; const teams = s.teams.slice(); teams[s.sel] = Object.assign({}, cur, { members: cur.members.concat([[s.pick, s.pick === 'nightly-scan' ? 'Machine Account' : 'person']]) }); this.setTeams(teams, { audit: this.log('team.member_added  ' + cur.name + '  ' + s.pick) }); },
+      askDelete: () => this.setState({ asking: true }),
+      cancel: () => this.setState({ asking: false }),
+      doDelete: () => {
+        const name = cur.name;
+        const teams = s.teams.filter((t, i) => i !== s.sel).map((t) => t.fw === 'none' ? t : Object.assign({}, t, { fw: 'asvs-alone' }));
+        this.setTeams(teams, { sel: 0, asking: false, done: 'The Team ' + name + ' is deleted.', audit: this.log('team.deleted  ' + name + '  ASVS audience changed') });
+      }
+    };
+  }
+}
+</script>
+</body>
+</html>
