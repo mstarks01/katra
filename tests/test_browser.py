@@ -2217,14 +2217,23 @@ class _WaitingAsvsRunner(web.PausingRunner):
     """Completes with an ASVS ruling that waits on :data:`WAITS_ON`."""
 
     def _stub_block(self, selection):
-        from katra.claims import UnknownRef, Verdict
+        from katra.claims import Ground, UnknownRef, Verdict
         from tests.test_asvs import _block, sample_asvs_claim
 
         if selection.name != "asvs":
             return super()._stub_block(selection)
+        # A ruling holds at least one ground, or the stored report does not
+        # parse when the store reads it back. The ground quotes the
+        # description that ``pause`` types.
         waiting = sample_asvs_claim().model_copy(
             update={
-                "grounds": [],
+                "grounds": [
+                    Ground(
+                        kind="quote",
+                        text="A web app talks to a database.",
+                        source_label="Pasted description",
+                    )
+                ],
                 "verdict": Verdict(
                     status="needs-info",
                     reason="The sources do not state this.",
