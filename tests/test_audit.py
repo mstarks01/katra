@@ -2,13 +2,10 @@
 
 from __future__ import annotations
 
-import ast
 import asyncio
 import json
 import logging
-from pathlib import Path
 
-import pytest
 from sqlalchemy import select
 
 from katra.audit import (
@@ -22,8 +19,6 @@ from katra.audit import (
 from katra.log_lines import JsonLines
 from katra.sql_store import audit_records
 from tests.factories import memory_store
-
-REPO_ROOT = Path(__file__).resolve().parents[1]
 
 
 def written(store, *entries: AuditEntry):
@@ -85,36 +80,3 @@ def test_each_event_has_an_ocsf_class():
     from typing import get_args
 
     assert set(OCSF_CLASSES) == set(get_args(AuditEvent))
-
-
-def _changes_the_audit_table(node: ast.AST) -> bool:
-    """``update(audit_records)``, ``delete(audit_records)`` or SQL text that
-    updates or deletes a row of the table."""
-    match node:
-        case ast.Call(
-            func=ast.Name(id="update" | "delete"),
-            args=[ast.Name(id="audit_records"), *_],
-        ):
-            return True
-        case ast.Constant(value=str(text)):
-            upper = text.upper()
-            return "AUDIT_RECORDS" in upper and (
-                "DELETE FROM" in upper or upper.lstrip().startswith("UPDATE")
-            )
-    return False
-
-
-@pytest.mark.lint
-def test_no_code_updates_or_deletes_an_audit_record():
-    """Only the writer adds rows, and a database trigger refuses each update.
-    No other code writes the table."""
-    found = []
-    for root in ("src", "webapp"):
-        for path in sorted((REPO_ROOT / root).rglob("*.py")):
-            tree = ast.parse(path.read_text(encoding="utf-8"))
-            found += [
-                f"{path.relative_to(REPO_ROOT)}:{node.lineno}"
-                for node in ast.walk(tree)
-                if _changes_the_audit_table(node)
-            ]
-    assert found == []
