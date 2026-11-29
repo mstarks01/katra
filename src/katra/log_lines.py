@@ -67,8 +67,9 @@ class RequestIds:
     is not reset at the end, because the server runs each request in a task
     of its own. So the lines that the server and the outer error handler
     write for an unhandled error carry the ID too. A job that the request
-    starts copies the context of the request, so each line of the job carries
-    the ID of that request.
+    starts runs in the context of the request, so each line of the job
+    carries the ID of that request: ``/v1`` runs the job in the task of the
+    request, and the web app starts a task that copies the context.
     """
 
     def __init__(self, app: ASGIApp) -> None:

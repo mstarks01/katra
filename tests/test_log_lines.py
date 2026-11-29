@@ -20,7 +20,12 @@ from katra.jobs import InMemoryJobStore, StubPipelineRunner
 from katra.log_lines import LOG_CONFIG, JsonLines
 from tests.source_tree import REPO_ROOT
 from tests.test_api import IssuerVerifier, auth, make_client, submission
-from tests.test_webapp import LOOPBACK, startup_for, tiers  # noqa: F401
+from tests.test_webapp import (  # noqa: F401
+    LOOPBACK,
+    run_to_completion,
+    startup_for,
+    tiers,
+)
 from webapp.main import create_app as create_webapp
 
 FIELDS = ["time", "severity", "message", "logger", "request_id"]
@@ -120,6 +125,30 @@ def test_a_job_line_carries_the_id_of_the_request_that_started_the_job(log_lines
     job = only(lines, "katra.test")
     admission = only(lines, "katra.principals")
     assert job["request_id"] and job["request_id"] == admission["request_id"]
+
+
+def test_a_web_app_job_line_carries_the_id_of_the_request_that_started_the_job(
+    log_lines,
+    tiers,  # noqa: F811
+):
+    client = TestClient(
+        create_webapp(startup_for(tiers, runner=LoggingRunner())), base_url=LOOPBACK
+    )
+
+    run_to_completion(client)
+
+    # Only the POST of /analyze starts the job, so the ID is the ID of that POST.
+    assert only(log_lines(), "katra.test")["request_id"]
+
+
+def test_a_litellm_line_holds_no_secret(log_lines):
+    key = "sk-ant-api03-" + "a1B2" * 20
+
+    logging.getLogger("LiteLLM").warning("calling with key %s", key)
+
+    [line] = log_lines()
+    assert key not in line["message"]
+    assert "REDACTED" in line["message"]
 
 
 #: Reads, in a new process, each logger that has a handler of its own or sends

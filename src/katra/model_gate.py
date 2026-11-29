@@ -116,7 +116,8 @@ def _import_litellm_hermetically() -> Any:
 
     # litellm adds a handler to its loggers, which writes plain text. Without
     # it, each litellm line goes up to the root handler, which writes JSON
-    # (ADR 0145). The secret filter on each litellm logger still runs.
+    # (ADR 0145). litellm's DiagnosticProcessingFilter on each of its loggers
+    # still removes each secret from the line.
     for name, logger in logging.root.manager.loggerDict.items():
         if name.startswith("LiteLLM") and isinstance(logger, logging.Logger):
             logger.handlers.clear()
