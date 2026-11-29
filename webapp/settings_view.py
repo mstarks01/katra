@@ -86,7 +86,7 @@ from katra.store_backends import (
     MAX_RETENTION_DAYS,
     MIN_RETENTION_DAYS,
     RETENTION_DAYS_VAR,
-    JobStore,
+    WorkStore,
     build_store,
     job_store_name,
 )
@@ -169,7 +169,7 @@ def with_store_defaults(env: Mapping[str, str]) -> dict[str, str]:
     return {**store_defaults(env), **env}
 
 
-def build_app_store(env: Mapping[str, str]) -> JobStore:
+def build_app_store(env: Mapping[str, str]) -> WorkStore:
     """The job store of this app, from ``env`` over its defaults.
 
     **The one builder of this app's store**, at its startup and in the check

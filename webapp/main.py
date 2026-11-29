@@ -241,10 +241,10 @@ from katra.jobs import (
     Envelope,
     JobEvent,
     JobRecord,
-    JobStore,
     PipelineRunner,
     RefusalOutcome,
     StopSignal,
+    WorkStore,
     ended,
     event_frames,
     execute_job,
@@ -472,7 +472,7 @@ class Workspace:
     from the cell.
     """
 
-    def __init__(self, *, store: JobStore, max_jobs: int = MAX_RUNS) -> None:
+    def __init__(self, *, store: WorkStore, max_jobs: int = MAX_RUNS) -> None:
         self.store = store
         self._max_jobs = max_jobs
         self._runs: dict[str, tuple[asyncio.Task[None], StopSignal]] = {}
@@ -999,7 +999,7 @@ class Startup:
     tiers: ModelTierConfig | None
     error: ConfigError | None
 
-    def current(self, store: JobStore) -> Current | None:
+    def current(self, store: WorkStore) -> Current | None:
         """What the routes run on, with the job operations on ``store``, or
         ``None`` where the startup failed."""
         settings = self.settings

@@ -1607,7 +1607,7 @@ async def _owner_held(connection: AsyncConnection, owner_id: str) -> None:
 
 
 class SqlJobStore:
-    """:class:`~katra.jobs.JobStore` on a database and an object store."""
+    """:class:`~katra.jobs.WorkStore` on a database and an object store."""
 
     def __init__(
         self,

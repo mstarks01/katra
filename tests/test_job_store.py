@@ -153,6 +153,15 @@ def store(new_store):
     return new_store()
 
 
+@pytest.fixture
+def work_store(new_store):
+    """A store of a pair that keeps Owner Files and Controls: each ``sql``
+    pair. The in-memory store keeps only jobs (#2432)."""
+    if new_store is InMemoryJobStore:
+        pytest.skip("the in-memory store keeps no Owner File and no Control")
+    return new_store()
+
+
 class FailingDeletes:
     """An object store whose delete raises ``error`` for each key in ``failing``."""
 
@@ -2349,6 +2358,10 @@ def add(
 class TestOwnerFiles:
     """ADR 0118: an Owner File is a row and its text, under one owner."""
 
+    @pytest.fixture
+    def store(self, work_store):
+        return work_store
+
     @pytest.mark.parametrize(
         ("kind", "file_format"),
         [
@@ -2578,6 +2591,10 @@ def evidence_of(held: Control) -> list[str]:
 
 class TestControls:
     """ADR 0127: a Control is a row and its evidence, under one owner."""
+
+    @pytest.fixture
+    def store(self, work_store):
+        return work_store
 
     def test_an_added_control_reads_back(self, store):
         held, texts = save(store)

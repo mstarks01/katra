@@ -36,7 +36,7 @@ from katra.sources import (
 
 OWNER_FILE_ID_PATTERN = re.compile(OWNER_FILE_ID)
 
-#: What one :meth:`~katra.jobs.JobStore.add_file` call did.
+#: What one :meth:`~katra.jobs.WorkStore.add_file` call did.
 #: ``name_in_use`` and ``over_limit`` refuse the upload.
 FileAdmission = Literal["added", "name_in_use", "over_limit"]
 

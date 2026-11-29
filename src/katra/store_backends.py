@@ -23,7 +23,7 @@ from functools import partial
 from pathlib import Path
 from typing import Literal, get_args
 
-from katra.jobs import DeleteRefusal, JobStore
+from katra.jobs import DeleteRefusal, JobStore, WorkStore
 from katra.objects import (
     OBJECT_ADDRESSING_VAR,
     OBJECT_CREDENTIALS_VAR,
@@ -68,7 +68,7 @@ class JobStoreBackend:
 
     #: Builds the store from the environment and the object store, which is
     #: ``None`` where :attr:`objects` is False.
-    build: Callable[[Mapping[str, str], ObjectStore | None], JobStore]
+    build: Callable[[Mapping[str, str], ObjectStore | None], WorkStore]
     #: Whether the store keeps sources and reports in an object store. Where
     #: True, ``KATRA_OBJECT_STORE`` is required; where False, it is refused,
     #: so a half-durable configuration cannot start.
@@ -82,10 +82,10 @@ class JobStoreBackend:
     #: Builds the store for the first-run app, from the same two inputs as
     #: :attr:`build`. It migrates a database that one person owns first
     #: (ADR 0110).
-    first_run: Callable[[Mapping[str, str], ObjectStore | None], JobStore]
+    first_run: Callable[[Mapping[str, str], ObjectStore | None], WorkStore]
 
 
-def _memory_store(env: Mapping[str, str], objects: ObjectStore | None) -> JobStore:
+def _memory_store(env: Mapping[str, str], objects: ObjectStore | None) -> WorkStore:
     """The ``memory`` store: the ``sql`` store on a SQLite database and an
     object root in a new private directory, which the process removes when
     it exits (#2428). So the account tables have one home, and a restart
@@ -122,7 +122,7 @@ def _sql_store(
     *,
     first_run: bool,
     durable: bool = True,
-) -> JobStore:
+) -> WorkStore:
     """The ``sql`` store, from the ``sql`` extra (ADR 0023). ``first_run`` is
     whether the first-run app builds it, which
     :func:`~katra.sql_store.migrator` reads. ``durable`` is False only for the
@@ -189,7 +189,7 @@ def job_store_name(env: Mapping[str, str]) -> JobStoreName:
 
 def build_store(
     env: Mapping[str, str] = os.environ, *, first_run: bool = False
-) -> JobStore:
+) -> WorkStore:
     """Select and construct the configured job store; fail closed.
 
     The backend is chosen by ``KATRA_JOB_STORE`` at deploy time — never by the

@@ -78,10 +78,10 @@ from katra.jobs import (
     Envelope,
     JobRecord,
     JobStatus,
-    JobStore,
     PipelineRunner,
     Resumption,
     UnreadableSchema,
+    WorkStore,
     readable,
 )
 from katra.links import (
@@ -447,7 +447,7 @@ class JobAnswers:
     certified.
     """
 
-    store: JobStore
+    store: WorkStore
     runner_for: RunnerFor
     limits: SourceLimits
     ceiling: int

@@ -68,9 +68,6 @@ from katra.controls import (
     ControlLimits,
     ControlReplacement,
     EvidenceRefusal,
-    check_texts,
-    control_refusal,
-    names_another_scope,
 )
 from katra.execution import GraphFailed
 from katra.fact_answers import MAX_HELD_FACTS, FactAnswer, SkipKey
@@ -1045,6 +1042,13 @@ class JobStore(Protocol):
         """Fail each queued or running job, oldest first, and return the IDs."""
         ...
 
+
+class WorkStore(JobStore, Protocol):
+    """A :class:`JobStore` that also keeps each owner's Owner Files and
+    Controls: the store of both apps. Only the ``sql`` store is one, because
+    the owner of each file and Control is an Account (#2428).
+    """
+
     async def add_file(
         self,
         file: OwnerFile,
@@ -1324,8 +1328,6 @@ class InMemoryJobStore:
     def __init__(self) -> None:
         self._records: dict[str, JobRecord] = {}
         self._usage: dict[str, UsageRow] = {}
-        self._files: dict[str, tuple[OwnerFile, str]] = {}
-        self._controls: dict[str, tuple[Control, dict[str, str]]] = {}
 
     def _rows(self) -> Iterator[JobRecord | UsageRow]:
         """Every job admission counts: the records held, and the usage rows left."""
@@ -1728,152 +1730,6 @@ class InMemoryJobStore:
     async def sweep_orphans(self, before: datetime, stop: asyncio.Event) -> int:
         """Remove nothing: this store holds no objects."""
         return 0
-
-    async def add_file(
-        self,
-        file: OwnerFile,
-        text: str,
-        *,
-        limit: int,
-    ) -> FileAdmission:
-        """Count and add as one step: the body awaits nothing, as
-        :meth:`reserve` states."""
-        if file.sha256 != object_digest(text.encode("utf-8")):
-            raise ValueError(f"file {file.id} holds another digest than its text")
-        owned = [
-            held for held, _ in self._files.values() if held.owner_id == file.owner_id
-        ]
-        if len(owned) >= limit:
-            return "over_limit"
-        if any(held.name == file.name for held in owned):
-            return "name_in_use"
-        self._files[file.id] = (file, text)
-        return "added"
-
-    async def owned_files(self, owner_id: str) -> list[OwnerFile]:
-        owned = [held for held, _ in self._files.values() if held.owner_id == owner_id]
-        return sorted(owned, key=lambda held: (held.created_at, held.id), reverse=True)
-
-    async def file_text(
-        self, file_id: str, owner_id: str
-    ) -> tuple[OwnerFile, str] | None:
-        held = self._files.get(file_id)
-        if held is None or held[0].owner_id != owner_id:
-            return None
-        return held
-
-    async def delete_file(self, file_id: str, owner_id: str) -> bool:
-        if await self.file_text(file_id, owner_id) is None:
-            return False
-        del self._files[file_id]
-        return True
-
-    def _owned_control(
-        self, control_id: str, owner_id: str
-    ) -> tuple[Control, dict[str, str]] | None:
-        held = self._controls.get(control_id)
-        return None if held is None or held[0].owner_id != owner_id else held
-
-    def _scope_refusal(
-        self, control: Control
-    ) -> Literal["alias_in_use", "name_in_use"] | None:
-        """``alias_in_use`` or ``name_in_use`` against the owner's other
-        Controls, in that order, as the ``sql`` store finds them."""
-        others = [
-            held.document
-            for held, _ in self._controls.values()
-            if held.owner_id == control.owner_id
-            and held.document.id != control.document.id
-        ]
-        scope = control.document.scope
-        if any(names_another_scope(scope, other.scope) for other in others):
-            return "alias_in_use"
-        if any(other.name == control.document.name for other in others):
-            return "name_in_use"
-        return None
-
-    async def add_control(
-        self,
-        control: Control,
-        texts: Mapping[str, str],
-        *,
-        limits: ControlLimits,
-    ) -> ControlAdmission | EvidenceRefusal:
-        """Count and add as one step: the body awaits nothing, as
-        :meth:`reserve` states."""
-        refused = control_refusal(control.document, texts, limits=limits)
-        if refused is not None:
-            return refused
-        check_texts(control.document, texts)
-        if control.document.id in self._controls:
-            raise ValueError(f"the store already holds control {control.document.id}")
-        owned = [
-            held
-            for held, _ in self._controls.values()
-            if held.owner_id == control.owner_id
-        ]
-        if len(owned) >= limits.max_controls:
-            return "over_limit"
-        scope_refusal = self._scope_refusal(control)
-        if scope_refusal is not None:
-            return scope_refusal
-        self._controls[control.document.id] = (control, dict(texts))
-        return "added"
-
-    async def list_controls(self, owner_id: str) -> list[Control]:
-        owned = [
-            held for held, _ in self._controls.values() if held.owner_id == owner_id
-        ]
-        return sorted(
-            owned, key=lambda held: (held.updated_at, held.document.id), reverse=True
-        )
-
-    async def get_control(self, control_id: str, owner_id: str) -> Control | None:
-        held = self._owned_control(control_id, owner_id)
-        return None if held is None else held[0]
-
-    async def replace_control(
-        self,
-        control: Control,
-        texts: Mapping[str, str],
-        *,
-        limits: ControlLimits,
-        expected_updated_at: datetime,
-    ) -> ControlReplacement | EvidenceRefusal:
-        held = self._owned_control(control.document.id, control.owner_id)
-        if held is None:
-            return "absent"
-        if held[0].updated_at != expected_updated_at:
-            return "stale"
-        refused = control_refusal(control.document, texts, limits=limits)
-        if refused is not None:
-            return refused
-        stored, stored_texts = held
-        check_texts(control.document, texts, stored.document.evidence)
-        scope_refusal = self._scope_refusal(control)
-        if scope_refusal is not None:
-            return scope_refusal
-        kept = {**stored_texts, **texts}
-        self._controls[control.document.id] = (
-            control,
-            {file.id: kept[file.id] for file in control.document.evidence},
-        )
-        return "replaced"
-
-    async def delete_control(self, control_id: str, owner_id: str) -> bool:
-        if self._owned_control(control_id, owner_id) is None:
-            return False
-        del self._controls[control_id]
-        return True
-
-    async def read_evidence(
-        self, control_id: str, evidence_id: str, owner_id: str
-    ) -> str | None:
-        # Each text here is one that check_texts matched to its digest at the
-        # save, and nothing outside the process can change it, so a read
-        # checks no digest.
-        held = self._owned_control(control_id, owner_id)
-        return None if held is None else held[1].get(evidence_id)
 
     async def fail_in_flight(self) -> list[str]:
         """Fail each queued or running job with :data:`RESTART_FAILURE_MESSAGE`.

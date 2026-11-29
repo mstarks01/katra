@@ -71,6 +71,7 @@ from katra.jobs import (
     PipelineRejected,
     PipelineRunner,
     StubPipelineRunner,
+    WorkStore,
     execute_job,
 )
 from katra.markdown_loader import (
@@ -247,6 +248,7 @@ __all__ = [
     "UnknownRef",
     "ValidationIssue",
     "Verdict",
+    "WorkStore",
     "ZonedElement",
     "alarm_at",
     "build_store",

@@ -120,6 +120,7 @@ from katra.jobs import (
     JobStore,
     PipelineRunner,
     RefusalOutcome,
+    WorkStore,
     event_frames,
     execute_job,
     is_follow_up,
@@ -854,7 +855,7 @@ def _setting(
 def create_app(
     *,
     deployment: Deployment | None = None,
-    store: JobStore | None = None,
+    store: WorkStore | None = None,
     runner: PipelineRunner | None = None,
     verifier: TokenVerifier | None = None,
     limits: SourceLimits | None = None,

@@ -26,6 +26,7 @@ from katra.jobs import (
     NodeCallback,
     PipelineOutcome,
     StubPipelineRunner,
+    WorkStore,
 )
 from katra.sources import Source
 from katra.store_backends import store_lifespan
@@ -88,7 +89,7 @@ class SwapsOnJobs:
         return await self._store.owned_jobs(owner_id)
 
 
-def current_over(store: JobStore, tiers, runner, **settings) -> Current:
+def current_over(store: WorkStore, tiers, runner, **settings) -> Current:
     """What the routes run on over ``runner``, with ``settings`` changed."""
     startup = replace(
         startup_for(tiers), settings=replace(stub_settings(runner), **settings)

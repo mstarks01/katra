@@ -44,6 +44,7 @@ from katra.jobs import (
     Resumption,
     UnreadableRecord,
     UnreadableSchema,
+    WorkStore,
     event_frames,
     execute_job,
     parent_of,
@@ -101,7 +102,7 @@ def env(tmp_path: Path) -> dict[str, str]:
     return settings
 
 
-def app_over(store: JobStore, runner=None):
+def app_over(store: WorkStore, runner=None):
     """The service app over ``store``, as a deployment that builds a catalog."""
     return create_app(
         store=store,
