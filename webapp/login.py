@@ -32,6 +32,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import secrets
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
@@ -56,15 +57,17 @@ from webauthn.helpers.structs import (
     UserVerificationRequirement,
 )
 
-from katra.accounts import (
+from katra.account_model import (
     LOGIN_RECORD_LIFE,
-    AccountStore,
+    Actor,
     NewPasskey,
     PasskeyHolder,
+    Role,
     TargetKind,
     digest,
 )
-from katra.audit import Actor, AuditEntry, AuditRow, emit
+from katra.accounts import AccountStore
+from katra.audit import AuditEntry, AuditRow, emit
 from katra.authorization import (
     Caller,
     NotFound,
@@ -74,6 +77,7 @@ from katra.authorization import (
     Target,
     Verb,
     authorize,
+    held,
     record_refusal,
     stream_check,
 )
@@ -355,6 +359,25 @@ async def guard(request: Request) -> None:
         raise _answer_to(refusal, target) from None
     emit(list(grant.audit))
     request.state.grant = grant
+
+
+#: A link of the sidebar, with the path that it opens.
+_LINK = re.compile(r'<a [^>]*?href="(/[^"?]*)[^"]*"[^>]*>.*?</a>', re.DOTALL)
+
+
+def sidebar_for(sidebar: str, role: Role) -> str:
+    """``sidebar`` with each link that ``role`` cannot follow left out: a link
+    stays where the role holds a permission of the route table's row of the
+    page it opens (ADR 0149)."""
+    allowed = held(role)
+
+    def kept(link: re.Match[str]) -> str:
+        row = ROUTES.get(("GET", link[1]))
+        if row is None or not row.permissions or row.permissions & allowed:
+            return link[0]
+        return ""
+
+    return _LINK.sub(kept, sidebar)
 
 
 def _answer_to(refusal: Refusal, target: Target | None) -> Answer:

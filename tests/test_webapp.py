@@ -2647,3 +2647,17 @@ def test_the_page_names_a_label_for_each_source_it_makes():
     """The description and the default kind of each format row."""
     kinds = {"description", *(row.default_kind for row in FORMATS.values())}
     assert kinds <= PAGE_SOURCE_LABELS.keys()
+
+
+@pytest.mark.member
+def test_a_member_s_sidebar_has_no_settings_link(client):
+    """ADR 0149: a page shows a link only where the caller's role holds the
+    permission of the route that the link opens."""
+    page = client.get("/files").text
+    assert 'id="settings-nav"' not in page
+    assert 'id="files-nav"' in page
+    assert client.get("/settings").status_code == 403
+
+
+def test_an_administrator_s_sidebar_has_the_settings_link(client):
+    assert 'id="settings-nav"' in client.get("/files").text

@@ -325,6 +325,7 @@ from webapp.login import (
     open_setup_at_start,
     recovery_number,
     setup_code,
+    sidebar_for,
 )
 from webapp.page import (
     LOOPBACK_HOSTS,
@@ -1702,64 +1703,72 @@ def create_app(
         return _message(404, "This analysis is no longer available.")
 
     @app.get("/", response_class=HTMLResponse)
-    async def form_page() -> Response:
+    async def form_page(request: Request) -> Response:
         current = cell.read(
             lambda: response(diagnostic_page(state, env), status_code=503)
         )
         return response(
-            render(
-                _FORM_PAGE,
-                _FORM_GRANTS,
-                script=client_scripts(
-                    "sidebar.js",
-                    "service_answer.js",
-                    "workspace.js",
-                    "answer_editor.js",
-                    "question_list.js",
-                    "text_file.js",
-                    "form_controls.js",
-                    "first_run.js",
+            shown(
+                render(
+                    _FORM_PAGE,
+                    _FORM_GRANTS,
+                    script=client_scripts(
+                        "sidebar.js",
+                        "service_answer.js",
+                        "workspace.js",
+                        "answer_editor.js",
+                        "question_list.js",
+                        "text_file.js",
+                        "form_controls.js",
+                        "first_run.js",
+                    ),
+                    answer_limits=script_json(dict(ANSWER_LIMITS)),
+                    facet_answers=script_json(list(FACET_ANSWERS)),
+                    form_words=script_json(island_tables(FORM_WORDS)),
+                    workspace_style=WORKSPACE_STYLE,
+                    sidebar=_SIDEBAR,
+                    theme=_THEME,
+                    frameworks=_framework_fields(current.answers.carried_frameworks),
+                    questions=_QUESTIONS_FIELD,
+                    name_limit=str(MAX_SYSTEM_NAME_CHARS),
+                    source_limit=str(current.answers.limits.max_total_bytes),
+                    source_formats=_SOURCE_FORMATS,
+                    file_refusals=script_json(
+                        file_refusals(
+                            current.answers.limits.max_total_bytes,
+                            current.max_owner_files,
+                        )
+                    ),
+                    upload_accept=_UPLOAD_ACCEPT,
+                    page_labels=script_json(PAGE_SOURCE_LABELS),
+                    element_type_nouns=script_json(dict(ELEMENT_TYPE_NOUNS)),
+                    store_note=""
+                    if workspace.store.durable
+                    else escape(_MEMORY_STORE_NOTE),
                 ),
-                answer_limits=script_json(dict(ANSWER_LIMITS)),
-                facet_answers=script_json(list(FACET_ANSWERS)),
-                form_words=script_json(island_tables(FORM_WORDS)),
-                workspace_style=WORKSPACE_STYLE,
-                sidebar=_SIDEBAR,
-                theme=_THEME,
-                frameworks=_framework_fields(current.answers.carried_frameworks),
-                questions=_QUESTIONS_FIELD,
-                name_limit=str(MAX_SYSTEM_NAME_CHARS),
-                source_limit=str(current.answers.limits.max_total_bytes),
-                source_formats=_SOURCE_FORMATS,
-                file_refusals=script_json(
-                    file_refusals(
-                        current.answers.limits.max_total_bytes,
-                        current.max_owner_files,
-                    )
-                ),
-                upload_accept=_UPLOAD_ACCEPT,
-                page_labels=script_json(PAGE_SOURCE_LABELS),
-                element_type_nouns=script_json(dict(ELEMENT_TYPE_NOUNS)),
-                store_note=""
-                if workspace.store.durable
-                else escape(_MEMORY_STORE_NOTE),
+                request,
             )
         )
 
     @app.get("/settings", response_class=HTMLResponse)
-    async def settings_page() -> Response:
+    async def settings_page(request: Request) -> Response:
         """The Settings page. It serves also where the Deployment did not
         build, with the startup's error in a banner."""
         error = None if cell.current is not None else state.error
         return response(
-            render(
-                _SETTINGS_PAGE,
-                _SETTINGS_GRANTS,
-                script=client_scripts("sidebar.js", "service_answer.js", "settings.js"),
-                settings=script_json(settings_view(process_env, error)),
-                workspace_style=WORKSPACE_STYLE,
-                sidebar=_SIDEBAR,
-                theme=_THEME,
+            shown(
+                render(
+                    _SETTINGS_PAGE,
+                    _SETTINGS_GRANTS,
+                    script=client_scripts(
+                        "sidebar.js", "service_answer.js", "settings.js"
+                    ),
+                    settings=script_json(settings_view(process_env, error)),
+                    workspace_style=WORKSPACE_STYLE,
+                    sidebar=_SIDEBAR,
+                    theme=_THEME,
+                ),
+                request,
             )
         )
 
@@ -1828,7 +1837,7 @@ def create_app(
         return PlainTextResponse(SAMPLE.read_text(encoding="utf-8"))
 
     @app.get("/files", response_class=HTMLResponse)
-    async def files_page() -> Response:
+    async def files_page(request: Request) -> Response:
         """The Files section: the operator's Owner Files (ADR 0118)."""
         current = cell.read(
             lambda: response(diagnostic_page(state, env), status_code=503)
@@ -1839,21 +1848,24 @@ def create_app(
             "name_chars": MAX_LABEL_CHARS,
         }
         return response(
-            render(
-                _FILES_PAGE,
-                _FILES_GRANTS,
-                script=client_scripts(
-                    "sidebar.js", "text_file.js", "service_answer.js", "files.js"
+            shown(
+                render(
+                    _FILES_PAGE,
+                    _FILES_GRANTS,
+                    script=client_scripts(
+                        "sidebar.js", "text_file.js", "service_answer.js", "files.js"
+                    ),
+                    workspace_style=WORKSPACE_STYLE,
+                    sidebar=_SIDEBAR,
+                    theme=_THEME,
+                    source_formats=_SOURCE_FORMATS,
+                    file_refusals=script_json(
+                        file_refusals(limits["max_bytes"], limits["max_owner_files"])
+                    ),
+                    upload_accept=_UPLOAD_ACCEPT,
+                    files_limits=script_json(limits),
                 ),
-                workspace_style=WORKSPACE_STYLE,
-                sidebar=_SIDEBAR,
-                theme=_THEME,
-                source_formats=_SOURCE_FORMATS,
-                file_refusals=script_json(
-                    file_refusals(limits["max_bytes"], limits["max_owner_files"])
-                ),
-                upload_accept=_UPLOAD_ACCEPT,
-                files_limits=script_json(limits),
+                request,
             )
         )
 
@@ -1915,25 +1927,28 @@ def create_app(
         return Response(status_code=204)
 
     @app.get("/controls", response_class=HTMLResponse)
-    async def controls_page() -> Response:
+    async def controls_page(request: Request) -> Response:
         """The Controls page: the operator's Controls (ADR 0127)."""
         current = cell.read(
             lambda: response(diagnostic_page(state, env), status_code=503)
         )
         limits = current.control_limits
         return response(
-            render(
-                _CONTROLS_PAGE,
-                _CONTROLS_GRANTS,
-                script=client_scripts(
-                    "sidebar.js", "text_file.js", "service_answer.js", "controls.js"
+            shown(
+                render(
+                    _CONTROLS_PAGE,
+                    _CONTROLS_GRANTS,
+                    script=client_scripts(
+                        "sidebar.js", "text_file.js", "service_answer.js", "controls.js"
+                    ),
+                    workspace_style=WORKSPACE_STYLE,
+                    sidebar=_SIDEBAR,
+                    theme=_THEME,
+                    source_formats=_SOURCE_FORMATS,
+                    file_refusals=script_json(evidence_refusals(limits)),
+                    controls_page=script_json(page_data(limits)),
                 ),
-                workspace_style=WORKSPACE_STYLE,
-                sidebar=_SIDEBAR,
-                theme=_THEME,
-                source_formats=_SOURCE_FORMATS,
-                file_refusals=script_json(evidence_refusals(limits)),
-                controls_page=script_json(page_data(limits)),
+                request,
             )
         )
 
@@ -2482,12 +2497,15 @@ def create_app(
         if parent is not None and served(answers, parent):
             previous = await workspace.store.report(parent.id, owner_id)
         return response(
-            render_report(
-                report,
-                answerable.state(),
-                previous,
-                None if resumption is None else resumption.parent_id,
-                _section_of(answerable.record, report),
+            shown(
+                render_report(
+                    report,
+                    answerable.state(),
+                    previous,
+                    None if resumption is None else resumption.parent_id,
+                    _section_of(answerable.record, report),
+                ),
+                request,
             )
         )
 
@@ -2766,6 +2784,16 @@ async def _stream(
         yield _frame("stopped", {})
     else:
         yield _frame("failed", {"message": record.error or "The analysis failed."})
+
+
+def shown(page: RenderedPage, request: Request) -> RenderedPage:
+    """``page`` with the sidebar of the caller: each link only where the
+    caller's role holds the permission of the route that it opens (ADR 0149)."""
+    caller: Caller = request.state.caller
+    return RenderedPage(
+        html=page.html.replace(_SIDEBAR, sidebar_for(_SIDEBAR, caller.account.role)),
+        csp=page.csp,
+    )
 
 
 def diagnostic_page(state: Startup, env: Mapping[str, str]) -> RenderedPage:
