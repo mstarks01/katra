@@ -25,6 +25,15 @@
     });
   };
 
+  // "Log out" ends the Session, and the login page opens (ADR 0139).
+  const logout = document.getElementById("logout");
+  if (logout) {
+    logout.addEventListener("click", async () => {
+      await fetch("/logout", {method: "POST"});
+      location.assign("/login");
+    });
+  }
+
   // The theme switch: the reader's choice for every page. theme.js keeps it
   // in the browser and sets it before each page draws. The button of the
   // theme the page shows is pressed.
