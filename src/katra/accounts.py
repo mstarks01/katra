@@ -160,7 +160,10 @@ class AccountStore:
         """Store the digest of a new Setup Code, and with a recovery its number,
         in one transaction (ADR 0138)."""
         t = _tables()
-        values: dict[str, Any] = {"setup_code_sha256": code_sha256}
+        values: dict[str, Any] = {
+            "setup_code_sha256": code_sha256,
+            "setup_by_recovery": recovery_number is not None,
+        }
         if recovery_number is not None:
             values["recovery_number"] = recovery_number
         async with self._transaction(writes=True) as connection:
@@ -260,7 +263,7 @@ class AccountStore:
             )
             if held != code_sha256:
                 return None
-            recovery = await connection.scalar(select(t.install.c.recovery_number))
+            recovery = await connection.scalar(select(t.install.c.setup_by_recovery))
             source_id = await _passkey_source(connection)
             owner_id = str(uuid4())
             principal_id = str(uuid4())
@@ -287,7 +290,9 @@ class AccountStore:
                 )
             )
             passkey_id = await _insert_passkey(connection, principal_id, passkey)
-            await connection.execute(update(t.install).values(setup_code_sha256=None))
+            await connection.execute(
+                update(t.install).values(setup_code_sha256=None, setup_by_recovery=False)
+            )
             account = Account(
                 owner_id=owner_id,
                 kind="person",

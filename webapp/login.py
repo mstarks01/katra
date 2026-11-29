@@ -709,7 +709,7 @@ def add_login_routes(app: FastAPI) -> None:
         challenge = os.urandom(32)
         user_handle = os.urandom(32)
         token = await gate.accounts.add_login_record(
-            "reauth", challenge=challenge, user_handle=user_handle
+            "passkey", challenge=challenge, user_handle=user_handle
         )
         answer = Response(
             _registration_options(
@@ -725,7 +725,7 @@ def add_login_routes(app: FastAPI) -> None:
         body = await _body(request, _Credential)
         gate = access(request)
         record = await gate.accounts.take_login_record(
-            request.cookies.get(LOGIN_COOKIE, ""), "reauth"
+            request.cookies.get(LOGIN_COOKIE, ""), "passkey"
         )
         if record is None or record.challenge is None:
             return JSONResponse(

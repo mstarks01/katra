@@ -278,7 +278,7 @@ def _upgrade_accounts() -> None:
         sa.Column("user_handle", sa.LargeBinary()),
         _time("expires_at", nullable=False),
         sa.CheckConstraint(
-            "purpose IN ('setup', 'login', 'reauth')", name="login_purpose"
+            "purpose IN ('setup', 'login', 'passkey')", name="login_purpose"
         ),
     )
     op.create_table(
@@ -377,6 +377,7 @@ def _upgrade_install() -> None:
         sa.Column("id", sa.Integer(), primary_key=True, autoincrement=False),
         sa.Column("recovery_number", sa.BigInteger(), nullable=False),
         sa.Column("setup_code_sha256", sa.String(64)),
+        sa.Column("setup_by_recovery", sa.Boolean(), nullable=False),
         sa.Column("secret_key_id", sa.String(16)),
         sa.Column("settings_revision", sa.BigInteger(), nullable=False),
         sa.Column("audit_seq", sa.Integer(), nullable=False),
@@ -389,6 +390,7 @@ def _upgrade_install() -> None:
             {
                 "id": 1,
                 "recovery_number": 0,
+                "setup_by_recovery": False,
                 "settings_revision": 0,
                 "audit_seq": 0,
                 "audit_hash": "0" * 64,

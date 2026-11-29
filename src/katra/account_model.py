@@ -30,7 +30,7 @@ RECENT_LOGIN = timedelta(minutes=15)
 #: :meth:`katra.accounts.AccountStore.owner_of` reads.
 TargetKind = Literal["job", "control", "file", "account"]
 #: What a login record is for.
-LoginPurpose = Literal["setup", "login", "reauth"]
+LoginPurpose = Literal["setup", "login", "passkey"]
 #: The two Roles (ADR 0149).
 Role = Literal["administrator", "member"]
 #: The two kinds of Account.

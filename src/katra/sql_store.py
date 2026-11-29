@@ -464,7 +464,7 @@ login_records = Table(
     Column("name", Text),
     Column("user_handle", LargeBinary),
     Column("expires_at", _UtcTime, nullable=False),
-    CheckConstraint("purpose IN ('setup', 'login', 'reauth')", name="login_purpose"),
+    CheckConstraint("purpose IN ('setup', 'login', 'passkey')", name="login_purpose"),
 )
 
 #: The ``api_keys`` table (ADR 0151): a digest of each API Key.
@@ -578,6 +578,8 @@ install = Table(
     Column("id", Integer, primary_key=True, autoincrement=False),
     Column("recovery_number", BigInteger, nullable=False),
     Column("setup_code_sha256", String(64)),
+    # Whether a recovery opened the current Setup Code (ADR 0138).
+    Column("setup_by_recovery", Boolean, nullable=False),
     Column("secret_key_id", String(16)),
     Column("settings_revision", BigInteger, nullable=False),
     Column("audit_seq", Integer, nullable=False),

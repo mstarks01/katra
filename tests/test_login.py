@@ -191,6 +191,17 @@ class TestRecovery:
         made = rows(store, select(accounts.c.name, accounts.c.made_by_recovery))
         assert sorted(made) == [("Ada", False), ("Grace", True)]
 
+    def test_a_setup_that_no_recovery_opened_is_not_marked(self, started):
+        """A recovery marks the account of its own code only: a later setup
+        that a start with no administrator opens is a plain setup."""
+        client, store = started(KATRA_SETUP_CODE=CODE)
+        set_up(client)
+        set_up(self.recovered(started, store, "1"), name="Grace")
+        write(store, update(accounts).values(role="member"))
+        set_up(self.recovered(started, store, None), name="Hope")
+        made = rows(store, select(accounts.c.name, accounts.c.made_by_recovery))
+        assert sorted(made) == [("Ada", False), ("Grace", True), ("Hope", False)]
+
     @pytest.mark.parametrize("starts", [["1", "1"], ["2", "1"], ["1", None, "1"]])
     def test_a_number_that_is_not_larger_starts_nothing(self, started, caplog, starts):
         client, store = started(KATRA_SETUP_CODE=CODE)
