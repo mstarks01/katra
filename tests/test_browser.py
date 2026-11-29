@@ -2109,6 +2109,8 @@ def test_a_report_sits_in_the_workspace_with_its_analysis_tabs(page):
     page.click("#description-tab")
     page.wait_for_url("**view=description")
     page.locator("#description-panel").wait_for(state="visible")
+    # The page fills the description when its read of the run answers.
+    page.wait_for_function("() => document.querySelector('#description').value")
     assert page.input_value("#description")
     assert "/report/" not in page.url
 
