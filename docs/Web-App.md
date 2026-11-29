@@ -37,8 +37,8 @@ the engine you inherit none of this — your dependency surface stays `fastapi`,
 ## Logs
 
 The app writes each log line to stderr as one JSON object, with the fields
-and the `request_id` that [the HTTP API guide](HTTP-API.md#logs) lists. It
-also writes each Python warning as a log line.
+that [the HTTP API guide](HTTP-API.md#logs) lists. It also writes each Python
+warning as a log line.
 
 ## Browser tests
 

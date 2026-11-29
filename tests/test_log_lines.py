@@ -9,14 +9,17 @@ import json
 import logging
 import logging.config
 import re
+import subprocess
+import sys
 from datetime import UTC, datetime
 
 import pytest
 from fastapi.testclient import TestClient
 
-from katra.jobs import InMemoryJobStore
+from katra.jobs import InMemoryJobStore, StubPipelineRunner
 from katra.log_lines import LOG_CONFIG, JsonLines
-from tests.test_api import IssuerVerifier, auth, make_client
+from tests.source_tree import REPO_ROOT
+from tests.test_api import IssuerVerifier, auth, make_client, submission
 from tests.test_webapp import LOOPBACK, startup_for, tiers  # noqa: F401
 from webapp.main import create_app as create_webapp
 
@@ -102,16 +105,52 @@ def test_each_web_app_request_gets_its_own_request_id(log_lines, tiers):  # noqa
     assert outside["request_id"] is None
 
 
+class LoggingRunner(StubPipelineRunner):
+    async def run(self, job, on_node):
+        logging.getLogger("katra.test").info("the job runs")
+        return await super().run(job, on_node)
+
+
+def test_a_job_line_carries_the_id_of_the_request_that_started_the_job(log_lines):
+    client, _ = make_client(runner=LoggingRunner())
+
+    client.post("/v1/jobs", json=submission(), headers=auth())
+
+    lines = log_lines()
+    job = only(lines, "katra.test")
+    admission = only(lines, "katra.principals")
+    assert job["request_id"] and job["request_id"] == admission["request_id"]
+
+
+#: Reads, in a new process, each logger that has a handler of its own or sends
+#: no line up, after both apps are imported. A new process, because a test
+#: that starts uvicorn with its default configuration gives uvicorn's loggers
+#: handlers of their own.
+_WRITERS = """
+import logging
+import katra.api
+import webapp.main
+
+print(sorted(
+    name
+    for name, logger in logging.root.manager.loggerDict.items()
+    if isinstance(logger, logging.Logger)
+    and (
+        not logger.propagate
+        or any(not isinstance(h, logging.NullHandler) for h in logger.handlers)
+    )
+))
+"""
+
+
 def test_each_logger_sends_its_lines_to_the_root_handler():
     """A library handler writes in its own format; litellm gives itself one."""
-    writers = {
-        name: (logger.handlers, logger.propagate)
-        for name, logger in logging.root.manager.loggerDict.items()
-        if isinstance(logger, logging.Logger)
-        and (
-            not logger.propagate
-            or any(not isinstance(h, logging.NullHandler) for h in logger.handlers)
-        )
-    }
+    result = subprocess.run(
+        [sys.executable, "-c", _WRITERS],
+        capture_output=True,
+        text=True,
+        check=True,
+        cwd=REPO_ROOT,
+    )
 
-    assert writers == {}
+    assert result.stdout.strip() == "[]"

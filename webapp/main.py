@@ -3028,7 +3028,8 @@ if __name__ == "__main__":
     logger.info("First-run app on http://%s:%s", HOST, PORT)
     prepare_diagram_reader()
     # Loopback is hard-bound: no flag, no env override. The no-auth posture is
-    # only safe here. No log_config: uvicorn keeps the configuration above.
+    # only safe here. No log_config, so uvicorn keeps the handler above;
+    # log_level still sets uvicorn's own loggers to WARNING.
     uvicorn.run(
         create_app(), host=HOST, port=PORT, log_level="warning", log_config=None
     )

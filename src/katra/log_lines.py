@@ -13,8 +13,10 @@ from datetime import UTC, datetime
 from typing import Literal
 from uuid import uuid4
 
-#: The ID of the request that the current task serves, or ``None`` outside a
-#: request.
+from starlette.types import ASGIApp, Receive, Scope, Send
+
+#: The ID of the request that the current task serves, or of the request that
+#: started the current job. ``None`` for a line that no request causes.
 REQUEST_ID: ContextVar[str | None] = ContextVar("request_id", default=None)
 
 Severity = Literal["CRITICAL", "ERROR", "WARNING", "INFO", "DEBUG"]
@@ -62,16 +64,17 @@ class RequestIds:
     cannot write a chosen value into the log.
 
     Pure ASGI, and added last so that it wraps the other middleware. The ID
-    is not reset at the end: the server runs each request in a task of its
-    own, so the value ends with the task. The line of an unhandled error,
-    which the outer error handler writes after this middleware returns,
-    carries it too.
+    is not reset at the end, because the server runs each request in a task
+    of its own. So the lines that the server and the outer error handler
+    write for an unhandled error carry the ID too. A job that the request
+    starts copies the context of the request, so each line of the job carries
+    the ID of that request.
     """
 
-    def __init__(self, app) -> None:
+    def __init__(self, app: ASGIApp) -> None:
         self._app = app
 
-    async def __call__(self, scope, receive, send) -> None:
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] in ("http", "websocket"):
             REQUEST_ID.set(uuid4().hex)
         await self._app(scope, receive, send)
