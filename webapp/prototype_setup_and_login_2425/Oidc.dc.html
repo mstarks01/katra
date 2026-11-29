@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Katra setup with an OIDC source</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+a{color:#365b3e}a:hover{color:#1f3a25}
+.btn{font:inherit;font-size:15px;font-weight:600;min-height:44px;padding:0 20px;border-radius:7px;border:1px solid #365b3e;background:#365b3e;color:#fff;cursor:pointer}
+.btn:hover{background:#2b4a32}
+.btn2{font:inherit;font-size:15px;font-weight:600;min-height:44px;padding:0 20px;border-radius:7px;border:1px solid #c9cfc3;background:#fff;color:#242a24;cursor:pointer}
+.btn2:hover{background:#eaeee7}
+.mock{font:inherit;font-size:13px;min-height:36px;padding:0 12px;border-radius:6px;border:1px dashed #8a6d1f;background:#fffdf3;color:#5c4710;cursor:pointer}
+.field{font:inherit;font-size:15px;min-height:44px;padding:0 12px;border:1px solid #c9cfc3;border-radius:7px;width:100%;box-sizing:border-box}
+button:focus-visible,input:focus-visible{outline:3px solid #7aa883;outline-offset:2px}
+</style>
+</helmet>
+<div style="width: 100%; min-height: 900px; box-sizing: border-box; background: #f5f6f2; color: #242a24; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; font-size: 15px; line-height: 1.5">
+
+  <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 10px 24px; background: #fff8dc; border-bottom: 1px dashed #b8962e">
+    <span style="font-size: 13px; font-weight: 700; color: #5c4710">Mock-up controls, not part of Katra:</span>
+    <button class="mock" onClick="{{ restart }}">Start again</button>
+    <button class="mock" onClick="{{ cycleVariant }}">The source turns on: {{ variantLabel }}</button>
+    <button class="mock" onClick="{{ toggleSecret }}">The typed client secret is: {{ secretLabel }}</button>
+  </div>
+
+  <div style="display: flex; align-items: center; gap: 16px; padding: 14px 24px; background: #fff; border-bottom: 1px solid #dde1d8">
+    <span style="font-size: 20px; font-weight: 700; letter-spacing: 0.02em">Katra</span>
+    <span style="margin-left: auto; font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 13px; color: #616a5e; background: #eaeee7; padding: 4px 10px; border-radius: 999px">{{ address }}</span>
+  </div>
+
+  <div style="display: flex; flex-wrap: wrap; gap: 24px; padding: 28px 24px; max-width: 1180px; margin: 0 auto; box-sizing: border-box">
+    <main style="flex: 999 1 560px; min-width: 0; background: #fff; border: 1px solid #dde1d8; border-radius: 10px; padding: 28px; box-sizing: border-box; display: flex; flex-direction: column; gap: 16px">
+
+      <p style="margin: 0; font-size: 13px; font-weight: 600; color: #365b3e">Setup · step 3 of 4 · Sam Rivera made a passkey in step 2 (frame 2)</p>
+
+      <sc-if value="{{ isForm }}" hint-placeholder-val="{{ true }}">
+        <div style="display: flex; flex-direction: column; gap: 14px">
+          <h1 style="margin: 0; font-size: 24px">Connect your identity provider</h1>
+          <div style="display: flex; flex-direction: column; gap: 6px">
+            <label style="font-weight: 600" for="o-red">Redirect URI: register this at the provider first</label>
+            <div style="display: flex; gap: 8px"><input id="o-red" class="field" type="text" value="https://katra.corp.example/login/callback/corp-sso" onChange="{{ noop }}" style="font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 13px; background: #f5f6f2"><button class="btn2" onClick="{{ noop }}">Copy</button></div>
+          </div>
+          <div style="display: flex; flex-direction: column; gap: 6px"><label style="font-weight: 600" for="o-name">Name on the login button</label><input id="o-name" class="field" type="text" value="Corp SSO" onChange="{{ noop }}"></div>
+          <div style="display: flex; flex-direction: column; gap: 6px"><label style="font-weight: 600" for="o-iss">Issuer URL</label><input id="o-iss" class="field" type="text" value="https://corp-sso.example/realms/staff" onChange="{{ noop }}"></div>
+          <div style="display: flex; flex-direction: column; gap: 6px"><label style="font-weight: 600" for="o-cid">Client ID</label><input id="o-cid" class="field" type="text" value="katra" onChange="{{ noop }}"></div>
+          <div style="display: flex; flex-direction: column; gap: 6px"><label style="font-weight: 600" for="o-sec">Client secret</label><input id="o-sec" class="field" type="password" value="••••••••••••••••" onChange="{{ noop }}"><span style="font-size: 13px; color: #616a5e">Katra encrypts it and never shows it again.</span></div>
+          <p style="margin: 0; font-size: 14px; color: #4d554a">New people need an invitation. You can open the source to anybody, or map groups to roles, on the Settings page later.</p>
+          <div><button class="btn" onClick="{{ save }}">Check and save</button></div>
+        </div>
+      </sc-if>
+
+      <sc-if value="{{ isChecked }}" hint-placeholder-val="{{ false }}">
+        <div style="display: flex; flex-direction: column; gap: 14px">
+          <h1 style="margin: 0; font-size: 24px">{{ checkedTitle }}</h1>
+          <ul style="margin: 0; padding-left: 20px; font-size: 14px; display: flex; flex-direction: column; gap: 4px">
+            <li>The discovery document loads, and its issuer equals the issuer URL.</li>
+            <li>The provider supports the code flow and PKCE with S256.</li>
+            <li>The signing keys load, and they use an allowed algorithm.</li>
+            <li>The provider has a PAR endpoint, so a pushed authorization request checked the client ID, the client secret and the redirect URI. (Entra ID and Google have no PAR endpoint, so Katra skips this line there.)</li>
+            <li style="color: #616a5e">Not checked yet: the claims, and the path from your browser to the provider. Only a login checks them.</li>
+          </ul>
+          <sc-if value="{{ variantA }}" hint-placeholder-val="{{ true }}">
+            <div style="display: flex; flex-direction: column; gap: 12px">
+              <div role="alert" style="padding: 14px 16px; background: #fff8e6; border: 1px solid #e2c98a; border-radius: 8px; display: flex; flex-direction: column; gap: 4px">
+                <strong style="font-size: 17px">Pending change: Corp SSO is off</strong>
+                <span><strong>To turn it on:</strong> log in with Corp SSO now, with your own provider account. That login checks the rest and makes your Corp SSO administrator account. You keep your passkey account too.</span>
+                <span style="font-size: 13px; color: #616a5e">No time limit. If you cannot do it now, finish the setup; the Settings page keeps this message and the button.</span>
+              </div>
+              <div style="display: flex; gap: 10px; flex-wrap: wrap"><button class="btn" onClick="{{ testLogin }}">Log in with Corp SSO</button><button class="btn2" onClick="{{ toForm }}">Change the settings</button></div>
+            </div>
+          </sc-if>
+          <sc-if value="{{ variantB }}" hint-placeholder-val="{{ false }}">
+            <div style="display: flex; flex-direction: column; gap: 12px">
+              <p style="margin: 0">Corp SSO is on. Invite people from the Accounts page.</p>
+              <div style="display: flex; gap: 10px; flex-wrap: wrap"><button class="btn" onClick="{{ finish }}">Finish the setup</button><button class="btn2" onClick="{{ memberTries }}">(A week later, the first member logs in)</button></div>
+            </div>
+          </sc-if>
+        </div>
+      </sc-if>
+
+      <sc-if value="{{ isFailed }}" hint-placeholder-val="{{ false }}">
+        <div style="display: flex; flex-direction: column; gap: 12px">
+          <div role="alert" style="padding: 14px 16px; background: #fff2ef; border: 1px solid #e3b4ab; border-radius: 8px; color: #7a2e26"><strong>Corp SSO refused Katra's client secret.</strong><br>The provider answered invalid_client to the pushed authorization request. Corp SSO stays off. Nothing else changed.</div>
+          <p style="margin: 0">Check the client secret and the client authentication method at the provider, then type the secret again.</p>
+          <div><button class="btn" onClick="{{ toForm }}">Change the settings</button></div>
+        </div>
+      </sc-if>
+
+      <sc-if value="{{ isDone }}" hint-placeholder-val="{{ false }}">
+        <div style="display: flex; flex-direction: column; gap: 12px">
+          <div role="status" style="padding: 14px 16px; background: #e6f0e3; border: 1px solid #b7cfb0; border-radius: 8px"><strong>{{ doneTitle }}</strong></div>
+          <p style="margin: 0">{{ doneText }}</p>
+        </div>
+      </sc-if>
+
+      <sc-if value="{{ isMemberFail }}" hint-placeholder-val="{{ false }}">
+        <div style="display: flex; flex-direction: column; gap: 12px">
+          <p style="margin: 0; font-size: 13px; color: #616a5e">What Priya sees, a week later, with her invitation link:</p>
+          <div role="alert" style="padding: 14px 16px; background: #fff2ef; border: 1px solid #e3b4ab; border-radius: 8px; color: #7a2e26"><strong>Katra cannot log you in with Corp SSO now.</strong><br>Tell an administrator. Your invitation still works.</div>
+          <p style="margin: 0; font-size: 14px">The administrator finds <code>invalid_client</code> in the log, and fixes the secret on the Settings page.</p>
+        </div>
+      </sc-if>
+    </main>
+
+    <aside aria-label="What Katra stores" style="flex: 1 1 300px; min-width: 0; align-self: flex-start; background: #fff; border: 1px solid #dde1d8; border-radius: 10px; padding: 20px; box-sizing: border-box">
+      <h2 style="margin: 0 0 14px; font-size: 17px">What Katra stores</h2>
+      <dl style="margin: 0; display: flex; flex-direction: column; gap: 10px">
+        <sc-for list="{{ stored }}" as="r" hint-placeholder-count="4">
+          <div style="padding: 8px 10px; border-radius: 6px; background: #f5f6f2">
+            <dt style="font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: #616a5e">{{ r.label }}</dt>
+            <dd style="margin: 2px 0 0; font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 12.5px; white-space: pre-line">{{ r.value }}</dd>
+          </div>
+        </sc-for>
+      </dl>
+    </aside>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":900}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = this.fresh();
+  }
+  fresh() {
+    return { variant: 'A', secretOk: true, step: 'form', sourceState: '(none)', accounts: ['Sam Rivera · administrator · passkeys'], audit: ['setup.code_accepted', 'account.created  administrator  passkey'] };
+  }
+  renderVals() {
+    const s = this.state;
+    const A = s.variant === 'A';
+    return {
+      variantLabel: A ? 'A · after a test login' : 'B · at the save',
+      secretLabel: s.secretOk ? 'right' : 'wrong',
+      variantA: A, variantB: !A,
+      address: 'https://katra.corp.example/setup',
+      isForm: s.step === 'form', isChecked: s.step === 'checked', isFailed: s.step === 'failed', isDone: s.step === 'done', isMemberFail: s.step === 'memberfail',
+      checkedTitle: A ? 'The provider answers. One login is left to check.' : 'Corp SSO is saved and on',
+      doneTitle: A ? 'Corp SSO works, and it is on. The setup is complete.' : 'The setup is complete.',
+      doneText: A ? 'You now have two administrator accounts: the passkey account from step 2 and a Corp SSO account. Use Corp SSO each day. Keep the passkey account for a time when Corp SSO does not work.' : 'Invite people from the Accounts page.',
+      stored: [
+        { label: 'Identity source Corp SSO', value: s.sourceState },
+        { label: 'Client secret', value: s.sourceState === '(none)' ? '(none)' : 'AES-256-GCM, key ID 3f9a…, write only\nsecret.key written to the settings directory' },
+        { label: 'Accounts', value: s.accounts.join('\n') },
+        { label: 'Audit records', value: s.audit.slice(-5).join('\n') }
+      ],
+      noop: () => {},
+      restart: () => this.setState(this.fresh()),
+      cycleVariant: () => this.setState(Object.assign(this.fresh(), { variant: A ? 'B' : 'A', secretOk: s.secretOk })),
+      toggleSecret: () => this.setState({ secretOk: !s.secretOk }),
+      toForm: () => this.setState({ step: 'form' }),
+      save: () => !s.secretOk ? this.setState({ step: 'failed', audit: s.audit.concat(['identity_source.check_failed  Corp SSO  invalid_client']) }) : this.setState({ step: 'checked', sourceState: A ? 'saved · off until a test login\ninvitation only' : 'saved · on\ninvitation only', audit: s.audit.concat(['identity_source.created  Corp SSO' + (A ? '  (off)' : '')]) }),
+      testLogin: () => {
+        this.setState({ step: 'done', sourceState: 'on · invitation only', accounts: s.accounts.concat(['Sam Rivera · administrator · Corp SSO']), audit: s.audit.concat(['identity_source.enabled  Corp SSO  by test login', 'account.created  administrator  Corp SSO', 'setup.ended']) });
+      },
+      finish: () => this.setState({ step: 'done', audit: s.audit.concat(['setup.ended']) }),
+      memberTries: () => this.setState(s.secretOk
+        ? { step: 'done', audit: s.audit.concat(['setup.ended', 'invitation.used  Priya Shah  Corp SSO']) }
+        : { step: 'memberfail', audit: s.audit.concat(['setup.ended', 'login.failed  Corp SSO  invalid_client']) })
+    };
+  }
+}
+</script>
+</body>
+</html>

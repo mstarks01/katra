@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Katra network change on a new host</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+a{color:#365b3e}a:hover{color:#1f3a25}
+.btn{font:inherit;font-size:15px;font-weight:600;min-height:44px;padding:0 20px;border-radius:7px;border:1px solid #365b3e;background:#365b3e;color:#fff;cursor:pointer}
+.btn:hover{background:#2b4a32}
+.btn2{font:inherit;font-size:15px;font-weight:600;min-height:44px;padding:0 20px;border-radius:7px;border:1px solid #c9cfc3;background:#fff;color:#242a24;cursor:pointer}
+.btn2:hover{background:#eaeee7}
+.mock{font:inherit;font-size:13px;min-height:36px;padding:0 12px;border-radius:6px;border:1px dashed #8a6d1f;background:#fffdf3;color:#5c4710;cursor:pointer}
+.field{font:inherit;font-size:14px;min-height:40px;padding:0 10px;border:1px solid #c9cfc3;border-radius:7px;width:100%;box-sizing:border-box;font-family:ui-monospace,'SF Mono',Menlo,monospace}
+button:focus-visible,input:focus-visible{outline:3px solid #7aa883;outline-offset:2px}
+</style>
+</helmet>
+<div style="width: 100%; min-height: 900px; box-sizing: border-box; background: #f5f6f2; color: #242a24; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; font-size: 15px; line-height: 1.5">
+
+  <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 10px 24px; background: #fff8dc; border-bottom: 1px dashed #b8962e">
+    <span style="font-size: 13px; font-weight: 700; color: #5c4710">Mock-up controls, not part of Katra:</span>
+    <button class="mock" onClick="{{ restart }}">Start again</button>
+    <button class="mock" onClick="{{ expire }}">10 minutes pass with no confirmation</button>
+  </div>
+
+  <div style="display: flex; align-items: center; gap: 16px; padding: 14px 24px; background: #fff; border-bottom: 1px solid #dde1d8">
+    <span style="font-size: 20px; font-weight: 700; letter-spacing: 0.02em">Katra</span>
+    <span style="margin-left: auto; font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 13px; color: #616a5e; background: #eaeee7; padding: 4px 10px; border-radius: 999px">{{ address }}</span>
+    <span style="font-size: 14px; color: #616a5e">Sam Rivera · administrator</span>
+  </div>
+
+  <div style="display: flex; flex-wrap: wrap; gap: 24px; padding: 28px 24px; max-width: 1180px; margin: 0 auto; box-sizing: border-box">
+    <main style="flex: 999 1 560px; min-width: 0; background: #fff; border: 1px solid #dde1d8; border-radius: 10px; padding: 28px; box-sizing: border-box; display: flex; flex-direction: column; gap: 16px">
+
+      <sc-if value="{{ isForm }}" hint-placeholder-val="{{ true }}">
+        <div style="display: flex; flex-direction: column; gap: 14px">
+          <h1 style="margin: 0; font-size: 24px">Settings · Network</h1>
+          <div style="display: grid; grid-template-columns: max-content 1fr; gap: 10px 16px; align-items: center">
+            <label for="t-origin" style="font-weight: 600">Public Origin</label><input id="t-origin" class="field" type="text" value="https://katra.corp.example" onChange="{{ noop }}">
+            <label for="t-bind" style="font-weight: 600">Bind</label><input id="t-bind" class="field" type="text" value="0.0.0.0:8443" onChange="{{ noop }}">
+            <label for="t-cert" style="font-weight: 600">Certificate file</label><input id="t-cert" class="field" type="text" value="/etc/katra/tls/fullchain.pem" onChange="{{ noop }}">
+            <label for="t-key" style="font-weight: 600">Key file</label><input id="t-key" class="field" type="text" value="/etc/katra/tls/privkey.pem" onChange="{{ noop }}">
+          </div>
+          <p style="margin: 0; font-size: 14px; color: #616a5e">Now: http://localhost:8000, bind 127.0.0.1:8000.</p>
+          <div role="alert" style="padding: 14px 16px; background: #fff8e6; border: 1px solid #e2c98a; border-radius: 8px; font-size: 14px; display: flex; flex-direction: column; gap: 6px">
+            <strong>A new host ends each passkey for localhost.</strong>
+            <span>A passkey belongs to its host. After the change, 3 accounts have no way in: Priya Shah, Lee Park and Alex Kim. You get a Link Code for each of them when the change is confirmed. Your own passkey for the new host comes from the confirmation step.</span>
+          </div>
+          <div><button class="btn" onClick="{{ save }}">Check and save as a pending change</button></div>
+        </div>
+      </sc-if>
+
+      <sc-if value="{{ isRunning }}" hint-placeholder-val="{{ false }}">
+        <div style="display: flex; flex-direction: column; gap: 14px">
+          <div role="alert" style="padding: 14px 16px; background: #fff8e6; border: 1px solid #e2c98a; border-radius: 8px; display: flex; flex-direction: column; gap: 4px">
+            <strong style="font-size: 17px">Pending change: the new address https://katra.corp.example</strong>
+            <span><strong>To keep it:</strong> open the link below and make a passkey there, within <strong>9:41</strong>.</span>
+            <span><strong>If you do not:</strong> Katra goes back to http://localhost:8000. Nothing else changes.</span>
+            <span style="font-size: 13px; color: #616a5e">Until then, nobody else can log in at the new address. Each administrator page shows this banner.</span>
+          </div>
+          <ol style="margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 6px">
+            <li>Open the link below in a browser that trusts the certificate. It can be on another computer.</li>
+            <li>Make a passkey for the new address. That login confirms the change.</li>
+          </ol>
+          <div style="display: flex; flex-direction: column; gap: 6px">
+            <label for="t-link" style="font-weight: 600">Confirmation link (works once)</label>
+            <div style="display: flex; gap: 8px"><input id="t-link" class="field" type="text" value="https://katra.corp.example/confirm#code=h4k9m2p7r3t8" onChange="{{ noop }}" style="background: #f5f6f2"><button class="btn2" onClick="{{ noop }}">Copy</button></div>
+            <span style="font-size: 13px; color: #616a5e">On another computer, open https://katra.corp.example/confirm and type the code <strong style="font-family: ui-monospace, 'SF Mono', Menlo, monospace; letter-spacing: 0.08em">H4K9-M2P7-R3T8</strong>.</span>
+          </div>
+          <div style="display: flex; gap: 10px; flex-wrap: wrap"><button class="btn" onClick="{{ openNew }}">(Sam opens the link)</button><button class="btn2" onClick="{{ memberTries }}">(Priya tries to log in at the new address)</button></div>
+        </div>
+      </sc-if>
+
+      <sc-if value="{{ isMemberWait }}" hint-placeholder-val="{{ false }}">
+        <div style="display: flex; flex-direction: column; gap: 12px">
+          <p style="margin: 0; font-size: 13px; color: #616a5e">What Priya sees at https://katra.corp.example/login:</p>
+          <h1 style="margin: 0; font-size: 24px">Katra is changing its address</h1>
+          <p style="margin: 0">An administrator is confirming the new address. Try again in a few minutes.</p>
+          <p style="margin: 0; font-size: 13px; color: #616a5e; font-family: ui-monospace, 'SF Mono', Menlo, monospace">503 reason=pending-change · Retry-After: 120</p>
+          <div><button class="btn2" onClick="{{ backToSam }}">(Back to Sam's page)</button></div>
+        </div>
+      </sc-if>
+
+      <sc-if value="{{ isConfirm }}" hint-placeholder-val="{{ false }}">
+        <div style="display: flex; flex-direction: column; gap: 14px">
+          <h1 style="margin: 0; font-size: 24px">Confirm the new address</h1>
+          <p style="margin: 0">The code is right. Make a passkey for <strong>katra.corp.example</strong> for the account <strong>Sam Rivera</strong>. This login proves that DNS, the certificate and the browser all work.</p>
+          <div><button class="btn" onClick="{{ confirm }}">Create a passkey</button></div>
+          <p style="margin: 0; font-size: 13px; color: #616a5e">The browser dialog is the same as in frame 4. Katra suggests the name "Chrome on macOS".</p>
+        </div>
+      </sc-if>
+
+      <sc-if value="{{ isDone }}" hint-placeholder-val="{{ false }}">
+        <div style="display: flex; flex-direction: column; gap: 14px">
+          <div role="status" style="padding: 14px 16px; background: #e6f0e3; border: 1px solid #b7cfb0; border-radius: 8px"><strong>The change is confirmed. Katra serves https://katra.corp.example.</strong></div>
+          <ul style="margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; font-size: 14px">
+            <li>Katra removed the 5 passkeys for localhost.</li>
+            <li>Each response now carries HSTS.</li>
+            <li>3 accounts have no way in until they use a Link Code.</li>
+          </ul>
+          <div style="display: flex; gap: 10px; flex-wrap: wrap"><button class="btn" onClick="{{ noop }}">Download the Link Codes (3 accounts)</button><button class="btn2" onClick="{{ noop }}">Go to Accounts</button></div>
+          <p style="margin: 0; font-size: 13px; color: #616a5e">Katra shows the file only once. Each link works once, for 7 days.</p>
+        </div>
+      </sc-if>
+
+      <sc-if value="{{ isReverted }}" hint-placeholder-val="{{ false }}">
+        <div style="display: flex; flex-direction: column; gap: 12px">
+          <div role="alert" style="padding: 14px 16px; background: #fff2ef; border: 1px solid #e3b4ab; border-radius: 8px; color: #7a2e26"><strong>Katra went back to http://localhost:8000.</strong><br>Nobody confirmed the new address in 10 minutes. No passkey changed.</div>
+          <p style="margin: 0">Check DNS, the certificate and the firewall, then save the change again. The log names the step that did not work.</p>
+          <div><button class="btn" onClick="{{ restart }}">Back to Settings</button></div>
+        </div>
+      </sc-if>
+    </main>
+
+    <aside aria-label="What Katra stores" style="flex: 1 1 300px; min-width: 0; align-self: flex-start; background: #fff; border: 1px solid #dde1d8; border-radius: 10px; padding: 20px; box-sizing: border-box">
+      <h2 style="margin: 0 0 14px; font-size: 17px">What Katra stores</h2>
+      <dl style="margin: 0; display: flex; flex-direction: column; gap: 10px">
+        <sc-for list="{{ stored }}" as="r" hint-placeholder-count="4">
+          <div style="padding: 8px 10px; border-radius: 6px; background: #f5f6f2">
+            <dt style="font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: #616a5e">{{ r.label }}</dt>
+            <dd style="margin: 2px 0 0; font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 12.5px; white-space: pre-line">{{ r.value }}</dd>
+          </div>
+        </sc-for>
+      </dl>
+    </aside>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":900}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = this.fresh();
+  }
+  fresh() {
+    return { step: 'form', audit: [] };
+  }
+  renderVals() {
+    const s = this.state;
+    const confirmed = s.step === 'done';
+    const pending = s.step === 'running' || s.step === 'confirm';
+    return {
+      address: { memberwait: 'https://katra.corp.example/login', form: 'http://localhost:8000/admin/settings', running: 'http://localhost:8000/admin/settings', confirm: 'https://katra.corp.example/confirm', done: 'https://katra.corp.example/confirm', reverted: 'http://localhost:8000/admin/settings' }[s.step],
+      isForm: s.step === 'form', isRunning: s.step === 'running', isMemberWait: s.step === 'memberwait', isConfirm: s.step === 'confirm', isDone: confirmed, isReverted: s.step === 'reverted',
+      stored: [
+        { label: 'Confirmed network settings', value: confirmed ? 'https://katra.corp.example · 0.0.0.0:8443' : 'http://localhost:8000 · 127.0.0.1:8000' },
+        { label: 'Pending Change', value: pending ? 'https://katra.corp.example · ends in 9:41\nconfirmation code: digest, works once' : '(none)' },
+        { label: 'Passkeys', value: confirmed ? 'katra.corp.example: 1 (Sam Rivera)\nlocalhost: removed' : 'localhost: 5 (4 accounts)' + (s.step === 'confirm' ? '\nkatra.corp.example: registration waits' : '') },
+        { label: 'HSTS', value: confirmed ? 'max-age=31536000; includeSubDomains' : '(not sent)' },
+        { label: 'Audit records', value: s.audit.length ? s.audit.join('\n') : '(none)' }
+      ],
+      noop: () => {},
+      restart: () => this.setState(this.fresh()),
+      save: () => this.setState({ step: 'running', audit: s.audit.concat(['network.pending_change_started  https://katra.corp.example']) }),
+      memberTries: () => this.setState({ step: 'memberwait', audit: s.audit.concat(['login.refused  pending-change']) }),
+      backToSam: () => this.setState({ step: 'running' }),
+      openNew: () => this.setState({ step: 'confirm', audit: s.audit.concat(['network.pending_change_code_accepted']) }),
+      confirm: () => this.setState({ step: 'done', audit: s.audit.concat(['passkey.registered  Sam Rivera  katra.corp.example', 'network.pending_change_confirmed', 'passkey.removed  5  host change', 'link_code.created  3  host change']) }),
+      expire: () => this.setState(pending ? { step: 'reverted', audit: s.audit.concat(['network.pending_change_reverted  no confirmation']) } : {})
+    };
+  }
+}
+</script>
+</body>
+</html>

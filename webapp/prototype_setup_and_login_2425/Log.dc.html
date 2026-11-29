@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Katra container log at first start</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+a{color:#b0d4a4}a:hover{color:#d4ead0}
+</style>
+</helmet>
+<div style="width: 880px; height: 620px; box-sizing: border-box; padding: 28px; background: #1b1e1b; color: #edf1e9; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; display: flex; flex-direction: column; gap: 18px">
+  <div style="display: flex; flex-direction: column; gap: 4px">
+    <h1 style="margin: 0; font-size: 20px">The operator starts the container</h1>
+    <p style="margin: 0; font-size: 14px; color: #b4bdb0">The log line holds the setup link. Only a person who can read the log can open it.</p>
+  </div>
+  <pre style="margin: 0; padding: 18px; background: #111311; border: 1px solid #45503f; border-radius: 8px; font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 13px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; color: #d8ded3">$ docker run -p 127.0.0.1:8000:8000 -v katra-data:/data katra:latest
+{"level":"info","event":"listening","bind":"0.0.0.0:8000","origin":"http://localhost:8000"}
+{"level":"info","event":"setup_required","setup_url":"http://localhost:8000/setup#code=k7f3q9xm2v8w4c6b1n5z0r7t3y9u2p4e8a6s1d5f7g3h9j2k4l"}</pre>
+  <div style="display: flex; flex-direction: column; gap: 4px">
+    <h2 style="margin: 0; font-size: 16px">The startup refuses an origin that cannot hold a passkey</h2>
+    <p style="margin: 0; font-size: 14px; color: #b4bdb0">A passkey cannot belong to an IP address, so an IP origin stops the start.</p>
+  </div>
+  <pre style="margin: 0; padding: 18px; background: #111311; border: 1px solid #45503f; border-radius: 8px; font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 13px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; color: #d8ded3">$ docker run -e KATRA_PUBLIC_ORIGIN=https://10.0.0.5 ... katra:latest
+{"level":"error","event":"config_refused","setting":"KATRA_PUBLIC_ORIGIN","reason":"the host is an IP address; passkeys need a DNS name such as katra.corp.example"}</pre>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":880,"height":620}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+</body>
+</html>

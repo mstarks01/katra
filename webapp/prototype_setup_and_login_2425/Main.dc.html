@@ -1,0 +1,330 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Katra setup with a passkey</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+a{color:#365b3e}a:hover{color:#1f3a25}
+.btn{font:inherit;font-size:15px;font-weight:600;min-height:44px;padding:0 20px;border-radius:7px;border:1px solid #365b3e;background:#365b3e;color:#fff;cursor:pointer}
+.btn:hover{background:#2b4a32}
+.btn2{font:inherit;font-size:15px;font-weight:600;min-height:44px;padding:0 20px;border-radius:7px;border:1px solid #c9cfc3;background:#fff;color:#242a24;cursor:pointer}
+.btn2:hover{background:#eaeee7}
+.mock{font:inherit;font-size:13px;min-height:36px;padding:0 12px;border-radius:6px;border:1px dashed #8a6d1f;background:#fffdf3;color:#5c4710;cursor:pointer}
+.opt{font:inherit;text-align:left;cursor:pointer;width:100%}
+button:focus-visible,input:focus-visible{outline:3px solid #7aa883;outline-offset:2px}
+</style>
+</helmet>
+<div style="position: relative; width: 100%; min-height: 900px; box-sizing: border-box; background: #f5f6f2; color: #242a24; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; font-size: 15px; line-height: 1.5">
+
+  <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 24px; background: #fff8dc; border-bottom: 1px dashed #b8962e">
+    <span style="font-size: 13px; font-weight: 700; color: #5c4710">Mock-up controls, not part of Katra:</span>
+    <button class="mock" onClick="{{ restart }}">Start again</button>
+    <button class="mock" onClick="{{ toggleDevice }}">This computer can make a passkey: {{ deviceLabel }}</button>
+  </div>
+
+  <div style="display: flex; align-items: center; gap: 16px; padding: 14px 24px; background: #fff; border-bottom: 1px solid #dde1d8">
+    <span style="font-size: 20px; font-weight: 700; letter-spacing: 0.02em">Katra</span>
+    <span style="font-size: 15px; color: #616a5e">Setup</span>
+    <span style="margin-left: auto; font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 13px; color: #616a5e; background: #eaeee7; padding: 4px 10px; border-radius: 999px">http://localhost:8000/setup</span>
+  </div>
+
+  <div style="display: flex; flex-wrap: wrap; gap: 24px; padding: 32px 24px; max-width: 1180px; margin: 0 auto; box-sizing: border-box">
+
+    <main style="flex: 999 1 560px; min-width: 0; background: #fff; border: 1px solid #dde1d8; border-radius: 10px; padding: 32px; box-sizing: border-box">
+
+      <ol style="display: flex; flex-wrap: wrap; gap: 8px; list-style: none; margin: 0 0 28px; padding: 0">
+        <sc-for list="{{ steps }}" as="s" hint-placeholder-count="4">
+          <li style="{{ s.style }}">{{ s.label }}</li>
+        </sc-for>
+      </ol>
+
+      <sc-if value="{{ isCode }}" hint-placeholder-val="{{ true }}">
+        <section style="display: flex; flex-direction: column; gap: 18px; max-width: 560px">
+          <h1 style="margin: 0; font-size: 28px; line-height: 1.2">Set up Katra</h1>
+          <p style="margin: 0">Katra has no administrator yet. Until the setup ends, Katra serves only this page.</p>
+          <div style="display: flex; flex-direction: column; gap: 6px">
+            <label for="code" style="font-weight: 600">Setup code</label>
+            <input id="code" type="password" value="k7f3q9xm2v8w4c6b1n5z0r7t3y9u2p4e8a6s1d5f7g3h9j2k4l" onChange="{{ noop }}" style="font: inherit; font-size: 15px; min-height: 44px; padding: 0 12px; border: 1px solid #c9cfc3; border-radius: 7px; background: #f5f6f2">
+            <span style="font-size: 13px; color: #616a5e">The link in the container log filled in this code. The browser keeps the part after <code>#</code>, so no access log holds the code.</span>
+          </div>
+          <div style="display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px; background: #eaeee7; border-radius: 8px">
+            <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#365b3e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex: none; margin-top: 2px"><circle cx="12" cy="12" r="10"></circle><path d="M12 16v-4M12 8h.01"></path></svg>
+            <span style="font-size: 14px">This address is <code>http://localhost:8000</code>. Passkeys work on <code>localhost</code> without a certificate.</span>
+          </div>
+          <div><button class="btn" onClick="{{ toAccount }}">Check the code</button></div>
+        </section>
+      </sc-if>
+
+      <sc-if value="{{ isAccount }}" hint-placeholder-val="{{ false }}">
+        <section style="display: flex; flex-direction: column; gap: 18px; max-width: 560px">
+          <h1 style="margin: 0; font-size: 28px; line-height: 1.2">Make the first administrator</h1>
+          <p style="margin: 0">You log in to Katra with a passkey. Katra has no passwords.</p>
+          <div style="display: flex; flex-direction: column; gap: 6px">
+            <label for="name" style="font-weight: 600">Your name</label>
+            <input id="name" type="text" value="{{ name }}" onChange="{{ setName }}" style="font: inherit; font-size: 15px; min-height: 44px; padding: 0 12px; border: 1px solid #c9cfc3; border-radius: 7px">
+            <span style="font-size: 13px; color: #616a5e">Other administrators see this name on the Accounts page.</span>
+          </div>
+          <ul style="display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 16px 18px; list-style: none; background: #f5f6f2; border: 1px solid #dde1d8; border-radius: 8px; font-size: 14px">
+            <li style="display: flex; gap: 10px"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#365b3e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex: none; margin-top: 2px"><rect x="5" y="11" width="14" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg><span>Your device keeps the passkey. It unlocks the passkey with your PIN, fingerprint or face.</span></li>
+            <li style="display: flex; gap: 10px"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#365b3e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex: none; margin-top: 2px"><ellipse cx="12" cy="6" rx="8" ry="3"></ellipse><path d="M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6"></path></svg><span>Katra keeps only a public key. A copy of the database cannot log anyone in.</span></li>
+            <li style="display: flex; gap: 10px"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#365b3e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex: none; margin-top: 2px"><rect x="7" y="2" width="10" height="20" rx="2"></rect><path d="M11 18h2"></path></svg><span>You can use this computer, a phone (you scan a code) or a USB security key.</span></li>
+          </ul>
+          <div><button class="btn" onClick="{{ startPasskey }}">Create a passkey</button></div>
+        </section>
+      </sc-if>
+
+      <sc-if value="{{ isNoDevice }}" hint-placeholder-val="{{ false }}">
+        <section style="display: flex; flex-direction: column; gap: 18px; max-width: 560px">
+          <div role="alert" style="display: flex; gap: 12px; align-items: flex-start; padding: 16px; background: #fff2ef; border: 1px solid #e3b4ab; border-radius: 8px; color: #7a2e26">
+            <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#963a31" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex: none"><path d="M12 9v4M12 17h.01"></path><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"></path></svg>
+            <div><strong>This browser cannot make a passkey here.</strong><br>Katra saved nothing. The setup code works until the setup ends.</div>
+          </div>
+          <p style="margin: 0; font-weight: 600">Do one of these, then try again:</p>
+          <ol style="margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 8px">
+            <li>Install a password manager that stores passkeys, such as Bitwarden or 1Password, in this browser.</li>
+            <li>Plug in a USB security key that supports FIDO2 and has a PIN.</li>
+            <li>Use a phone or tablet. Choose it in the browser dialog and scan the code. This computer needs Bluetooth. On Linux, only Chrome, Edge and Brave offer this.</li>
+            <li>Open the setup link from the container log on another computer.</li>
+          </ol>
+          <p style="margin: 0; font-size: 14px; color: #616a5e">Katra offers no password in place of a passkey. A passkey is the only way to finish the setup.</p>
+          <div><button class="btn" onClick="{{ toAccount }}">Try again</button></div>
+        </section>
+      </sc-if>
+
+      <sc-if value="{{ isCancelled }}" hint-placeholder-val="{{ false }}">
+        <section style="display: flex; flex-direction: column; gap: 18px; max-width: 560px">
+          <div role="status" style="padding: 16px; background: #f5f6f2; border: 1px solid #dde1d8; border-radius: 8px"><strong>Katra did not make a passkey.</strong><br>You closed the browser dialog. Katra saved nothing.</div>
+          <div><button class="btn" onClick="{{ retryAfterCancel }}">Try again</button></div>
+        </section>
+      </sc-if>
+
+      <sc-if value="{{ isSaved }}" hint-placeholder-val="{{ false }}">
+        <section style="display: flex; flex-direction: column; gap: 18px; max-width: 600px">
+          <div role="status" style="display: flex; gap: 12px; align-items: center; padding: 14px 16px; background: #e6f0e3; border: 1px solid #b7cfb0; border-radius: 8px">
+            <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#365b3e" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="flex: none"><path d="M20 6 9 17l-5-5"></path></svg>
+            <strong>{{ savedMessage }}</strong>
+          </div>
+          <h2 style="margin: 0; font-size: 20px">Your passkeys</h2>
+          <ul style="margin: 0; padding: 0; list-style: none; border: 1px solid #dde1d8; border-radius: 8px">
+            <sc-for list="{{ keys }}" as="k" hint-placeholder-count="1">
+              <li style="display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: baseline; padding: 12px 16px; border-bottom: 1px solid #dde1d8">
+                <strong style="flex: 1 1 200px">{{ k.name }}</strong>
+                <span style="font-size: 13px; color: #616a5e">{{ k.detail }}</span>
+              </li>
+            </sc-for>
+          </ul>
+          <sc-if value="{{ needSecond }}" hint-placeholder-val="{{ true }}">
+            <div style="display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px; background: #fff8e6; border: 1px solid #e2c98a; border-radius: 8px; font-size: 14px">
+              <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#8a6d1f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex: none; margin-top: 2px"><path d="M12 9v4M12 17h.01"></path><circle cx="12" cy="12" r="10"></circle></svg>
+              <span>Add a second passkey now, on a phone or a security key. If you lose this device and have no second passkey, only a restart with <code>KATRA_RECOVERY=1</code> gets an administrator back in.</span>
+            </div>
+            <div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center">
+              <button class="btn" onClick="{{ addSecond }}">Add a second passkey</button>
+              <button class="btn2" onClick="{{ toSource }}">Skip for now</button>
+            </div>
+          </sc-if>
+          <sc-if value="{{ haveSecond }}" hint-placeholder-val="{{ false }}">
+            <div><button class="btn" onClick="{{ toSource }}">Continue</button></div>
+          </sc-if>
+        </section>
+      </sc-if>
+
+      <sc-if value="{{ isSource }}" hint-placeholder-val="{{ false }}">
+        <section style="display: flex; flex-direction: column; gap: 18px; max-width: 640px">
+          <h1 style="margin: 0; font-size: 28px; line-height: 1.2">How will other people log in?</h1>
+          <p style="margin: 0">Choose one for the whole install. A later change goes through a change window.</p>
+          <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px">
+            <button class="opt" onClick="{{ pickPasskeys }}" style="{{ optPasskeysStyle }}">
+              <strong style="display: block; font-size: 16px; margin-bottom: 4px">Passkeys</strong>
+              <span style="font-size: 14px; color: #4d554a">An administrator invites each person. Each person makes a passkey from the Invitation.</span>
+            </button>
+            <button class="opt" onClick="{{ pickOidc }}" style="{{ optOidcStyle }}">
+              <strong style="display: block; font-size: 16px; margin-bottom: 4px">An OIDC provider</strong>
+              <span style="font-size: 14px; color: #4d554a">People log in through your company's identity provider. You enter its issuer URL, client ID and client secret next.</span>
+            </button>
+          </div>
+          <sc-if value="{{ isOidc }}" hint-placeholder-val="{{ false }}">
+            <div style="padding: 14px 16px; border: 1px solid #dde1d8; border-radius: 8px; background: #f5f6f2; font-size: 14px">
+              Your passkey account stays as a login that does not depend on the provider. Your provider login makes a second account for daily work. You can remove either one later.
+            </div>
+          </sc-if>
+          <div style="display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px; background: #eaeee7; border-radius: 8px; font-size: 14px">
+            <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#365b3e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex: none; margin-top: 2px"><circle cx="12" cy="12" r="10"></circle><path d="M2 12h20M12 2a15 15 0 0 1 0 20M12 2a15 15 0 0 0 0 20"></path></svg>
+            <span>Other computers cannot reach <code>http://localhost:8000</code>. To open Katra to the network, go to Settings › Network. Give an <code>https</code> address with a DNS name and a certificate that the browsers trust.</span>
+          </div>
+          <div><button class="btn" onClick="{{ finish }}">Finish the setup</button></div>
+        </section>
+      </sc-if>
+
+      <sc-if value="{{ isDone }}" hint-placeholder-val="{{ false }}">
+        <section style="display: flex; flex-direction: column; gap: 18px; max-width: 560px">
+          <h1 style="margin: 0; font-size: 28px; line-height: 1.2">The setup is complete</h1>
+          <dl style="display: grid; grid-template-columns: max-content 1fr; gap: 10px 24px; margin: 0; padding: 16px 18px; background: #f5f6f2; border: 1px solid #dde1d8; border-radius: 8px">
+            <dt style="color: #616a5e">Administrator</dt><dd style="margin: 0; font-weight: 600">{{ name }}</dd>
+            <dt style="color: #616a5e">Passkeys</dt><dd style="margin: 0; font-weight: 600">{{ keyCount }}</dd>
+            <dt style="color: #616a5e">Other people log in with</dt><dd style="margin: 0; font-weight: 600">{{ sourceLabel }}</dd>
+            <dt style="color: #616a5e">Setup code</dt><dd style="margin: 0; font-weight: 600">No longer works</dd>
+          </dl>
+          <div><button class="btn" onClick="{{ noop }}">Open Katra</button></div>
+        </section>
+      </sc-if>
+    </main>
+
+    <aside aria-label="What Katra stores" style="flex: 1 1 300px; min-width: 0; align-self: flex-start; background: #fff; border: 1px solid #dde1d8; border-radius: 10px; padding: 20px; box-sizing: border-box">
+      <h2 style="margin: 0 0 4px; font-size: 17px">What Katra stores</h2>
+      <p style="margin: 0 0 14px; font-size: 13px; color: #616a5e">A row with a green edge changed on your last click.</p>
+      <dl style="margin: 0; display: flex; flex-direction: column; gap: 10px">
+        <sc-for list="{{ stored }}" as="r" hint-placeholder-count="5">
+          <div style="{{ r.style }}">
+            <dt style="font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: #616a5e">{{ r.label }}</dt>
+            <dd style="margin: 2px 0 0; font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 12.5px; white-space: pre-line; overflow-wrap: anywhere">{{ r.value }}</dd>
+          </div>
+        </sc-for>
+      </dl>
+    </aside>
+  </div>
+
+  <sc-if value="{{ showDialog }}" hint-placeholder-val="{{ false }}">
+    <div style="position: absolute; inset: 0; background: rgba(20, 24, 20, 0.45); display: flex; align-items: flex-start; justify-content: center; padding: 140px 16px 16px; box-sizing: border-box">
+      <div role="dialog" aria-modal="true" aria-label="{{ dialogTitle }}" style="width: 100%; max-width: 440px; background: #fff; border-radius: 12px; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.3); overflow: hidden; font-family: system-ui, sans-serif">
+        <div style="padding: 8px 16px; background: #fff8dc; border-bottom: 1px dashed #b8962e; font-size: 12px; color: #5c4710">The browser and the operating system draw this dialog, not Katra. It looks different on each system.</div>
+        <div style="padding: 20px; display: flex; flex-direction: column; gap: 14px">
+          <sc-if value="{{ isBrowser }}" hint-placeholder-val="{{ true }}">
+            <div style="display: flex; flex-direction: column; gap: 14px">
+              <div>
+                <div style="font-size: 18px; font-weight: 700">Create a passkey for localhost</div>
+                <div style="font-size: 14px; color: #616a5e">Account: {{ name }}</div>
+              </div>
+              <div role="radiogroup" aria-label="Where to save the passkey" style="display: flex; flex-direction: column; gap: 8px">
+                <sc-for list="{{ places }}" as="p" hint-placeholder-count="3">
+                  <button class="opt" role="radio" aria-checked="{{ p.checked }}" onClick="{{ p.pick }}" style="{{ p.style }}">{{ p.label }}</button>
+                </sc-for>
+              </div>
+              <div style="display: flex; justify-content: flex-end; gap: 10px">
+                <button class="btn2" onClick="{{ cancel }}">Cancel</button>
+                <button class="btn" onClick="{{ toVerify }}">Continue</button>
+              </div>
+            </div>
+          </sc-if>
+          <sc-if value="{{ isVerify }}" hint-placeholder-val="{{ false }}">
+            <div style="display: flex; flex-direction: column; gap: 14px">
+              <div>
+                <div style="font-size: 18px; font-weight: 700">Confirm that it is you</div>
+                <div style="font-size: 14px; color: #616a5e">{{ verifyHint }}</div>
+              </div>
+              <label for="pin" style="font-weight: 600; font-size: 14px">PIN</label>
+              <input id="pin" type="password" value="••••••" onChange="{{ noop }}" style="font: inherit; min-height: 44px; padding: 0 12px; border: 1px solid #c9cfc3; border-radius: 7px">
+              <div style="display: flex; justify-content: flex-end; gap: 10px">
+                <button class="btn2" onClick="{{ cancel }}">Cancel</button>
+                <button class="btn" onClick="{{ save }}">OK</button>
+              </div>
+            </div>
+          </sc-if>
+        </div>
+      </div>
+    </div>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":900}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = this.fresh();
+  }
+  fresh() {
+    return { step: 'code', noDevice: false, name: 'Sam Rivera', keys: [], place: 'device', adding: false, source: 'passkeys', changed: [] };
+  }
+  go(patch) {
+    this.setState(patch);
+  }
+  renderVals() {
+    const s = this.state;
+    const order = ['Setup code', 'Your passkey', 'Sign-in for others', 'Done'];
+    const stepIndex = { code: 0, account: 1, nodevice: 1, cancelled: 1, browser: 1, verify: 1, saved: 1, source: 2, done: 3 }[s.step];
+    const steps = order.map((label, i) => ({
+      label: (i + 1) + ' · ' + label,
+      style: 'font-size: 13px; font-weight: 600; padding: 4px 12px; border-radius: 999px; ' +
+        (i === stepIndex ? 'background: #365b3e; color: #fff' : i < stepIndex ? 'background: #e6f0e3; color: #365b3e' : 'background: #f5f6f2; color: #616a5e')
+    }));
+    const placeNames = { device: 'This device', phone: 'A phone or tablet (scan a code)', key: 'A USB security key' };
+    const places = Object.keys(placeNames).map((id) => ({
+      label: placeNames[id],
+      checked: s.place === id ? 'true' : 'false',
+      pick: () => this.go({ place: id }),
+      style: 'font-size: 15px; min-height: 44px; padding: 10px 14px; border-radius: 8px; ' +
+        (s.place === id ? 'border: 2px solid #365b3e; background: #eef4ec' : 'border: 1px solid #c9cfc3; background: #fff')
+    }));
+    const keyRows = s.keys.map((k, i) => ({ name: k.place, detail: 'Added just now · Katra suggested this name; rename it on your Account page' }));
+    const ch = (lbl) => s.changed.indexOf(lbl) >= 0;
+    const row = (label, value) => ({
+      label, value,
+      style: 'padding: 8px 10px; border-radius: 6px; background: #f5f6f2; border-left: 4px solid ' + (ch(label) ? '#4f8a5b' : 'transparent')
+    });
+    const pending = s.step === 'browser' || s.step === 'verify';
+    const keyText = s.keys.length === 0 ? '(none)' : s.keys.map((k, i) =>
+      'credential ' + k.id + '\n  public key (ES256), sign count 0\n  user verification: required\n  device: ' + k.place).join('\n');
+    const audit = ['setup page opened'];
+    if (['account', 'nodevice', 'cancelled', 'browser', 'verify', 'saved', 'source', 'done'].indexOf(s.step) >= 0) audit.push('setup code accepted');
+    if (s.keys.length >= 1) audit.push('account created: administrator');
+    s.keys.forEach((k, i) => audit.push('passkey ' + (i + 1) + ' registered'));
+    if (s.step === 'done') audit.push('identity source set: ' + s.source, 'setup ended');
+    const stored = [
+      row('Setup code', s.step === 'done' ? 'used · no longer works' : (s.step === 'code' ? 'valid until setup ends' : 'accepted · valid until setup ends')),
+      row('Pending challenge', pending ? '32 random bytes, used once' : '(none)'),
+      row('Accounts', s.keys.length ? s.name + ' · administrator' : '(none)'),
+      row('Passkeys', keyText),
+      row('Identity source', s.step === 'done' ? (s.source === 'oidc' ? 'OIDC (settings next)' : 'passkeys') : '(not set)'),
+      row('Audit records', audit.join('\n'))
+    ];
+    return {
+      steps, places, stored, keys: keyRows,
+      name: s.name,
+      keyCount: String(s.keys.length),
+      sourceLabel: s.source === 'oidc' ? 'An OIDC provider' : 'Passkeys',
+      deviceLabel: s.noDevice ? 'No' : 'Yes',
+      isCode: s.step === 'code', isAccount: s.step === 'account', isNoDevice: s.step === 'nodevice',
+      isCancelled: s.step === 'cancelled', isSaved: s.step === 'saved', isSource: s.step === 'source', isDone: s.step === 'done',
+      showDialog: pending, isBrowser: s.step === 'browser', isVerify: s.step === 'verify',
+      dialogTitle: s.step === 'verify' ? 'Confirm that it is you' : 'Create a passkey for localhost',
+      verifyHint: s.place === 'device' ? 'Enter the PIN for this device, or use its fingerprint reader.' : s.place === 'phone' ? 'Unlock your phone, then enter its PIN.' : 'Touch your security key, then enter its PIN.',
+      savedMessage: s.keys.length > 1 ? 'Your second passkey is saved.' : 'Your passkey is saved.',
+      needSecond: s.keys.length === 1, haveSecond: s.keys.length > 1,
+      isOidc: s.source === 'oidc',
+      optPasskeysStyle: this.optStyle(s.source === 'passkeys'),
+      optOidcStyle: this.optStyle(s.source === 'oidc'),
+      noop: () => {},
+      restart: () => this.setState(this.fresh()),
+      toggleDevice: () => this.go({ noDevice: !s.noDevice }),
+      setName: (e) => this.go({ name: e.target.value }),
+      toAccount: () => this.go({ step: 'account', changed: ['Setup code', 'Audit records'] }),
+      startPasskey: () => s.noDevice ? this.go({ step: 'nodevice', changed: [] }) : this.go({ step: 'browser', place: 'device', changed: ['Pending challenge'] }),
+      addSecond: () => s.noDevice ? this.go({ step: 'nodevice', changed: [] }) : this.go({ step: 'browser', place: 'key', adding: true, changed: ['Pending challenge'] }),
+      toVerify: () => this.go({ step: 'verify', changed: [] }),
+      cancel: () => this.go({ step: 'cancelled', changed: ['Pending challenge'] }),
+      retryAfterCancel: () => this.go({ step: s.keys.length ? 'saved' : 'account', changed: [] }),
+      save: () => {
+        const ids = ['a3f9c2…7d10', '5e81b0…c4a2'];
+        const placeLabel = { device: 'Chrome on Linux', phone: 'Phone (Android)', key: 'Security key' }[s.place];
+        const keys = s.keys.concat([{ id: ids[s.keys.length] || 'b7d2…', place: placeLabel }]);
+        this.go({ step: 'saved', keys, adding: false, changed: ['Pending challenge', 'Accounts', 'Passkeys', 'Audit records'] });
+      },
+      toSource: () => this.go({ step: 'source', changed: [] }),
+      pickPasskeys: () => this.go({ source: 'passkeys' }),
+      pickOidc: () => this.go({ source: 'oidc' }),
+      finish: () => this.go({ step: 'done', changed: ['Setup code', 'Identity source', 'Audit records'] })
+    };
+  }
+  optStyle(on) {
+    return 'padding: 16px; border-radius: 10px; min-height: 44px; ' + (on ? 'border: 2px solid #365b3e; background: #eef4ec' : 'border: 1px solid #c9cfc3; background: #fff');
+  }
+}
+</script>
+</body>
+</html>

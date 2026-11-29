@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Katra Link Code for a lost device</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+a{color:#365b3e}a:hover{color:#1f3a25}
+.btn{font:inherit;font-size:15px;font-weight:600;min-height:44px;padding:0 20px;border-radius:7px;border:1px solid #365b3e;background:#365b3e;color:#fff;cursor:pointer}
+.btn:hover{background:#2b4a32}
+.btn2{font:inherit;font-size:15px;font-weight:600;min-height:44px;padding:0 20px;border-radius:7px;border:1px solid #c9cfc3;background:#fff;color:#242a24;cursor:pointer}
+.btn2:hover{background:#eaeee7}
+.mock{font:inherit;font-size:13px;min-height:36px;padding:0 12px;border-radius:6px;border:1px dashed #8a6d1f;background:#fffdf3;color:#5c4710;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:3px solid #7aa883;outline-offset:2px}
+</style>
+</helmet>
+<div style="width: 100%; min-height: 900px; box-sizing: border-box; background: #f5f6f2; color: #242a24; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; font-size: 15px; line-height: 1.5">
+
+  <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 10px 24px; background: #fff8dc; border-bottom: 1px dashed #b8962e">
+    <span style="font-size: 13px; font-weight: 700; color: #5c4710">Mock-up controls, not part of Katra:</span>
+    <button class="mock" onClick="{{ restart }}">Start again</button>
+    <button class="mock" onClick="{{ cycleVariant }}">Old passkeys: {{ variantLabel }}</button>
+    <button class="mock" onClick="{{ cycleLink }}">The link: {{ linkLabel }}</button>
+  </div>
+
+  <div style="display: flex; align-items: center; gap: 16px; padding: 14px 24px; background: #fff; border-bottom: 1px solid #dde1d8">
+    <span style="font-size: 20px; font-weight: 700; letter-spacing: 0.02em">Katra</span>
+    <span style="margin-left: auto; font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 13px; color: #616a5e; background: #eaeee7; padding: 4px 10px; border-radius: 999px">{{ address }}</span>
+    <span style="font-size: 14px; color: #616a5e">{{ who }}</span>
+  </div>
+
+  <div style="display: flex; flex-wrap: wrap; gap: 24px; padding: 28px 24px; max-width: 1180px; margin: 0 auto; box-sizing: border-box">
+    <main style="flex: 999 1 560px; min-width: 0; background: #fff; border: 1px solid #dde1d8; border-radius: 10px; padding: 28px; box-sizing: border-box; display: flex; flex-direction: column; gap: 16px">
+
+      <sc-if value="{{ isAdmin }}" hint-placeholder-val="{{ true }}">
+        <div style="display: flex; flex-direction: column; gap: 14px">
+          <h1 style="margin: 0; font-size: 24px">Priya Shah</h1>
+          <p style="margin: 0">member · 2 passkeys · last login 9 days ago</p>
+          <p style="margin: 0; color: #4d554a">Priya lost her laptop and her phone. Neither of her passkeys is with her.</p>
+          <div><button class="btn" onClick="{{ makeCode }}">Make a Link Code</button></div>
+          <p style="margin: 0; font-size: 13px; color: #616a5e">A Link Code lets the person add a new way in to this account. It works once, for 7 days. You never see the person's passkey.</p>
+        </div>
+      </sc-if>
+
+      <sc-if value="{{ isShown }}" hint-placeholder-val="{{ false }}">
+        <div style="display: flex; flex-direction: column; gap: 14px">
+          <h1 style="margin: 0; font-size: 24px">Send this link to Priya Shah</h1>
+          <div role="alert" style="padding: 12px 14px; background: #fff8e6; border: 1px solid #e2c98a; border-radius: 8px; font-size: 14px">Katra shows this link only now. Anyone who opens it first can add a passkey to Priya's account, so send it only to her, and check first that the request comes from her.</div>
+          <input aria-label="Link Code link" type="text" value="https://katra.corp.example/link#code=w9t3y2u4p8e6r7m1q5k0x3v9c2b6n8z4" onChange="{{ noop }}" style="font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 13px; min-height: 44px; padding: 0 12px; border: 1px solid #c9cfc3; border-radius: 7px; background: #f5f6f2">
+          <div style="display: flex; gap: 10px"><button class="btn" onClick="{{ noop }}">Copy</button><button class="btn2" onClick="{{ toPerson }}">(Priya opens the link on a new laptop)</button></div>
+        </div>
+      </sc-if>
+
+      <sc-if value="{{ isBad }}" hint-placeholder-val="{{ false }}">
+        <div style="display: flex; flex-direction: column; gap: 12px">
+          <h1 style="margin: 0; font-size: 24px">This Link Code does not work</h1>
+          <p style="margin: 0">The code was used already, expired after 7 days, or was revoked. Katra does not say which. Ask an administrator for a new one.</p>
+          <p style="margin: 0; font-size: 13px; color: #616a5e; font-family: ui-monospace, 'SF Mono', Menlo, monospace">403 reason=link-code-refused · counts toward the login rate limit</p>
+        </div>
+      </sc-if>
+
+      <sc-if value="{{ isOpen }}" hint-placeholder-val="{{ false }}">
+        <div style="display: flex; flex-direction: column; gap: 14px">
+          <h1 style="margin: 0; font-size: 24px">Add a passkey to your account</h1>
+          <p style="margin: 0">This Link Code adds a passkey to the account <strong>Priya Shah</strong> (member).</p>
+          <sc-if value="{{ variantA }}" hint-placeholder-val="{{ true }}">
+            <fieldset style="margin: 0; padding: 14px 16px; border: 1px solid #dde1d8; border-radius: 8px; display: flex; flex-direction: column; gap: 8px">
+              <legend style="font-weight: 600; padding: 0 6px">Your other passkeys</legend>
+              <span style="font-size: 14px; color: #4d554a">Katra removes each checked passkey when the new one is saved, and ends each session that it started.</span>
+              <sc-for list="{{ oldKeys }}" as="k" hint-placeholder-count="2">
+                <label style="display: flex; gap: 10px; align-items: center; min-height: 40px"><sc-if value="{{ k.checked }}" hint-placeholder-val="{{ true }}"><input type="checkbox" checked onChange="{{ k.toggle }}" style="width: 20px; height: 20px"></sc-if><sc-if value="{{ k.unchecked }}" hint-placeholder-val="{{ false }}"><input type="checkbox" onChange="{{ k.toggle }}" style="width: 20px; height: 20px"></sc-if><span><strong>{{ k.name }}</strong> <span style="font-size: 13px; color: #616a5e">· last used {{ k.last }}</span></span></label>
+              </sc-for>
+            </fieldset>
+          </sc-if>
+          <div><button class="btn" onClick="{{ create }}">Create a passkey</button></div>
+          <p style="margin: 0; font-size: 13px; color: #616a5e">The browser dialog is the same as in frame 4.</p>
+        </div>
+      </sc-if>
+
+      <sc-if value="{{ isDone }}" hint-placeholder-val="{{ false }}">
+        <div style="display: flex; flex-direction: column; gap: 14px">
+          <div role="status" style="padding: 14px 16px; background: #e6f0e3; border: 1px solid #b7cfb0; border-radius: 8px"><strong>Your new passkey "Chrome on macOS" is saved, and you are logged in.</strong></div>
+          <p style="margin: 0">{{ doneText }}</p>
+          <sc-if value="{{ variantB }}" hint-placeholder-val="{{ false }}">
+            <ul style="list-style: none; margin: 0; padding: 0; border: 1px solid #dde1d8; border-radius: 8px">
+              <sc-for list="{{ remaining }}" as="k" hint-placeholder-count="2">
+                <li style="display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-top: 1px solid #eef0eb"><span style="flex: 1 1 auto"><strong>{{ k.name }}</strong> <span style="font-size: 13px; color: #616a5e">· last used {{ k.last }}</span></span><button class="btn2" style="min-height: 36px; font-size: 14px; padding: 0 12px" onClick="{{ k.remove }}">Remove</button></li>
+              </sc-for>
+            </ul>
+          </sc-if>
+          <div style="display: flex; gap: 10px; flex-wrap: wrap"><button class="btn" onClick="{{ noop }}">Go to Katra</button><button class="btn2" onClick="{{ noop }}">End my other sessions ({{ sessions }})</button></div>
+        </div>
+      </sc-if>
+    </main>
+
+    <aside aria-label="What Katra stores" style="flex: 1 1 300px; min-width: 0; align-self: flex-start; background: #fff; border: 1px solid #dde1d8; border-radius: 10px; padding: 20px; box-sizing: border-box">
+      <h2 style="margin: 0 0 14px; font-size: 17px">What Katra stores</h2>
+      <dl style="margin: 0; display: flex; flex-direction: column; gap: 10px">
+        <sc-for list="{{ stored }}" as="r" hint-placeholder-count="4">
+          <div style="padding: 8px 10px; border-radius: 6px; background: #f5f6f2">
+            <dt style="font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: #616a5e">{{ r.label }}</dt>
+            <dd style="margin: 2px 0 0; font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 12.5px; white-space: pre-line">{{ r.value }}</dd>
+          </div>
+        </sc-for>
+      </dl>
+    </aside>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":900}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = this.fresh();
+  }
+  fresh() {
+    return {
+      variant: 'A', link: 'works', step: 'admin',
+      keys: [{ name: 'Chrome on Linux', last: '9 days ago', checked: true, sessions: 1 }, { name: 'Phone (Android)', last: '12 days ago', checked: true, sessions: 1 }],
+      added: false, audit: []
+    };
+  }
+  renderVals() {
+    const s = this.state;
+    const A = s.variant === 'A';
+    const keys = s.keys.map((k, i) => ({
+      name: k.name, last: k.last, checked: k.checked, unchecked: !k.checked,
+      toggle: () => { const ks = s.keys.slice(); ks[i] = Object.assign({}, k, { checked: !k.checked }); this.setState({ keys: ks }); },
+      remove: () => this.setState({ keys: s.keys.filter((x, j) => j !== i), audit: s.audit.concat(['passkey.removed  "' + k.name + '"  by self']) })
+    }));
+    const removedCount = 2 - s.keys.length;
+    const sessions = s.keys.reduce((n, k) => n + k.sessions, 0);
+    const codeText = { admin: '(none)', shown: 'digest stored · waiting · 7 days', open: 'digest stored · waiting', done: 'used · no longer works', bad: s.link }[s.step] || '';
+    return {
+      variantLabel: A ? 'A · choose on the Link Code page (checked)' : 'B · keep them, remove later',
+      linkLabel: s.link,
+      address: s.step === 'admin' || s.step === 'shown' ? 'https://katra.corp.example/admin/accounts/priya' : 'https://katra.corp.example/link',
+      who: s.step === 'admin' || s.step === 'shown' ? 'Sam Rivera · administrator' : '',
+      isAdmin: s.step === 'admin', isShown: s.step === 'shown', isOpen: s.step === 'open', isDone: s.step === 'done', isBad: s.step === 'bad',
+      variantA: A, variantB: !A,
+      oldKeys: keys, remaining: keys,
+      sessions: String(sessions),
+      doneText: A
+        ? (removedCount ? 'Katra removed ' + removedCount + ' old passkey' + (removedCount > 1 ? 's' : '') + ' and ended the sessions that they started.' : 'Your other passkeys still work.')
+        : 'Your other passkeys still work. If a device is lost, remove its passkey here.',
+      stored: [
+        { label: 'Link Code', value: codeText },
+        { label: 'Passkeys of Priya Shah', value: s.keys.map((k) => '"' + k.name + '"').concat(s.added ? ['"Chrome on macOS"  (new)'] : []).join('\n') || '(none)' },
+        { label: 'Other sessions', value: String(sessions) },
+        { label: 'Audit records', value: s.audit.length ? s.audit.join('\n') : '(none)' }
+      ],
+      noop: () => {},
+      restart: () => this.setState(this.fresh()),
+      cycleVariant: () => this.setState(Object.assign(this.fresh(), { variant: A ? 'B' : 'A' })),
+      cycleLink: () => this.setState({ link: { works: 'used already', 'used already': 'expired', expired: 'works' }[s.link] }),
+      makeCode: () => this.setState({ step: 'shown', audit: s.audit.concat(['link_code.created  Priya Shah  by Sam Rivera']) }),
+      toPerson: () => this.setState(s.link === 'works' ? { step: 'open' } : { step: 'bad', audit: s.audit.concat(['link_code.refused']) }),
+      create: () => {
+        const keep = A ? s.keys.filter((k) => !k.checked) : s.keys;
+        const gone = A ? s.keys.filter((k) => k.checked) : [];
+        const lines = ['link_code.used  Priya Shah', 'passkey.registered  "Chrome on macOS"'].concat(gone.map((k) => 'passkey.removed  "' + k.name + '"  by self'));
+        this.setState({ step: 'done', keys: keep, added: true, audit: s.audit.concat(lines) });
+      }
+    };
+  }
+}
+</script>
+</body>
+</html>

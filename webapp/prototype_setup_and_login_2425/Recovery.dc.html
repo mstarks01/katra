@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Katra recovery with KATRA_RECOVERY</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+a{color:#365b3e}a:hover{color:#1f3a25}
+.btn{font:inherit;font-size:15px;font-weight:600;min-height:44px;padding:0 20px;border-radius:7px;border:1px solid #365b3e;background:#365b3e;color:#fff;cursor:pointer}
+.btn:hover{background:#2b4a32}
+.btn2{font:inherit;font-size:15px;font-weight:600;min-height:44px;padding:0 20px;border-radius:7px;border:1px solid #c9cfc3;background:#fff;color:#242a24;cursor:pointer}
+.btn2:hover{background:#eaeee7}
+.mock{font:inherit;font-size:13px;min-height:36px;padding:0 12px;border-radius:6px;border:1px dashed #8a6d1f;background:#fffdf3;color:#5c4710;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:3px solid #7aa883;outline-offset:2px}
+</style>
+</helmet>
+<div style="width: 100%; min-height: 900px; box-sizing: border-box; background: #f5f6f2; color: #242a24; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; font-size: 15px; line-height: 1.5">
+
+  <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 10px 24px; background: #fff8dc; border-bottom: 1px dashed #b8962e">
+    <span style="font-size: 13px; font-weight: 700; color: #5c4710">Mock-up controls, not part of Katra:</span>
+    <button class="mock" onClick="{{ restart }}">Start again</button>
+    <button class="mock" onClick="{{ cycleRule }}">Rule: {{ ruleLabel }}</button>
+    <button class="mock" onClick="{{ startWithFlag }}">Restart with KATRA_RECOVERY=1</button>
+    <button class="mock" onClick="{{ startWithout }}">Restart without it</button>
+  </div>
+
+  <div style="display: flex; flex-wrap: wrap; gap: 20px; padding: 24px; box-sizing: border-box">
+    <section aria-label="The container log" style="flex: 1 1 460px; min-width: 0; display: flex; flex-direction: column; gap: 8px">
+      <h2 style="margin: 0; font-size: 16px">The container log</h2>
+      <pre style="margin: 0; min-height: 300px; padding: 16px; background: #111311; border: 1px solid #45503f; border-radius: 8px; font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 12.5px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; color: #d8ded3">{{ logText }}</pre>
+      <h2 style="margin: 8px 0 0; font-size: 16px">What Katra stores</h2>
+      <dl style="margin: 0; display: flex; flex-direction: column; gap: 8px">
+        <sc-for list="{{ stored }}" as="r" hint-placeholder-count="4">
+          <div style="padding: 8px 10px; border-radius: 6px; background: #fff; border: 1px solid #dde1d8">
+            <dt style="font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: #616a5e">{{ r.label }}</dt>
+            <dd style="margin: 2px 0 0; font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 12.5px; white-space: pre-line">{{ r.value }}</dd>
+          </div>
+        </sc-for>
+      </dl>
+    </section>
+
+    <section aria-label="The browser" style="flex: 1 1 560px; min-width: 0; background: #fff; border: 1px solid #dde1d8; border-radius: 10px; overflow: hidden; align-self: flex-start">
+      <div style="display: flex; align-items: center; gap: 12px; padding: 12px 18px; border-bottom: 1px solid #dde1d8">
+        <span style="font-size: 18px; font-weight: 700">Katra</span>
+        <span style="margin-left: auto; font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 12.5px; color: #616a5e; background: #eaeee7; padding: 3px 10px; border-radius: 999px">{{ address }}</span>
+      </div>
+      <div style="padding: 24px; display: flex; flex-direction: column; gap: 14px">
+
+        <sc-if value="{{ isNormal }}" hint-placeholder-val="{{ true }}">
+          <div style="display: flex; flex-direction: column; gap: 12px">
+            <h1 style="margin: 0; font-size: 22px">Log in to Katra</h1>
+            <p style="margin: 0; color: #4d554a">The only administrator, Sam Rivera, lost both passkeys. Nobody can log in as an administrator. The operator restarts the container with <code>KATRA_RECOVERY=1</code>.</p>
+          </div>
+        </sc-if>
+
+        <sc-if value="{{ isClosed }}" hint-placeholder-val="{{ false }}">
+          <div style="display: flex; flex-direction: column; gap: 12px">
+            <h1 style="margin: 0; font-size: 22px">Katra is in recovery</h1>
+            <p style="margin: 0">An operator is making a new administrator account. Logins work again when the recovery ends. The restart stopped each running job, as each restart does.</p>
+            <p style="margin: 0; font-size: 13px; color: #616a5e">Each page except the setup page shows this. 503 reason=recovery</p>
+            <div><button class="btn2" onClick="{{ openSetup }}">(Operator) open the link from the log</button></div>
+          </div>
+        </sc-if>
+
+        <sc-if value="{{ isSetup }}" hint-placeholder-val="{{ false }}">
+          <div style="display: flex; flex-direction: column; gap: 14px">
+            <h1 style="margin: 0; font-size: 22px">Recover Katra</h1>
+            <p style="margin: 0">This makes a new <strong>administrator</strong> account with a passkey. The old accounts and their work stay. Afterwards, give the old administrator account a Link Code.</p>
+            <div style="display: flex; flex-direction: column; gap: 6px">
+              <label for="rname" style="font-weight: 600">Your name</label>
+              <input id="rname" type="text" value="Sam Rivera" onChange="{{ noop }}" style="font: inherit; min-height: 44px; padding: 0 12px; border: 1px solid #c9cfc3; border-radius: 7px">
+            </div>
+            <div><button class="btn" onClick="{{ makeAdmin }}">Create a passkey</button></div>
+            <p style="margin: 0; font-size: 13px; color: #616a5e">The browser dialog is the same as in frame 2.</p>
+          </div>
+        </sc-if>
+
+        <sc-if value="{{ isAdmin }}" hint-placeholder-val="{{ false }}">
+          <div style="display: flex; flex-direction: column; gap: 14px">
+            <sc-if value="{{ showFlagBanner }}" hint-placeholder-val="{{ true }}">
+              <div role="alert" style="padding: 12px 14px; background: #fff2ef; border: 1px solid #e3b4ab; border-radius: 8px; color: #7a2e26; font-size: 14px">{{ flagBanner }}</div>
+            </sc-if>
+            <h1 style="margin: 0; font-size: 22px">Accounts</h1>
+            <table style="width: 100%; border-collapse: collapse; font-size: 14px">
+              <thead><tr style="text-align: left; color: #616a5e"><th style="padding: 8px 6px">Name</th><th style="padding: 8px 6px">Role</th><th style="padding: 8px 6px">Login</th><th style="padding: 8px 6px"><span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Action</span></th></tr></thead>
+              <tbody>
+                <tr style="background: #eef4ec"><td style="padding: 8px 6px; font-weight: 600">Sam Rivera <span style="font-weight: 400; font-size: 12px; padding: 2px 8px; border-radius: 999px; background: #fff8e6; border: 1px solid #e2c98a">made by a recovery</span></td><td style="padding: 8px 6px">administrator</td><td style="padding: 8px 6px">1 passkey</td><td></td></tr>
+                <tr><td style="padding: 8px 6px; font-weight: 600">Sam Rivera</td><td style="padding: 8px 6px">administrator</td><td style="padding: 8px 6px">{{ oldLogin }}</td><td style="padding: 8px 6px"><button class="btn2" style="min-height: 36px; font-size: 14px; padding: 0 12px" onClick="{{ makeLinkCode }}">Make a Link Code</button></td></tr>
+                <tr><td style="padding: 8px 6px; font-weight: 600">Priya Shah</td><td style="padding: 8px 6px">member</td><td style="padding: 8px 6px">2 passkeys</td><td></td></tr>
+              </tbody>
+            </table>
+            <p style="margin: 0; font-size: 13px; color: #616a5e">The old account keeps its work. Its owner registers a new passkey with the Link Code, then an administrator can delete the recovery account, or move its work to the old one.</p>
+          </div>
+        </sc-if>
+      </div>
+    </section>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":900}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = this.fresh();
+  }
+  fresh() {
+    return { rule: 'once', flag: false, mode: 'normal', recoveries: 0, armed: true, log: ['{"severity":"INFO","event":"listening","origin":"https://katra.corp.example"}'], linkCode: false, audit: [] };
+  }
+  renderVals() {
+    const s = this.state;
+    const once = s.rule === 'once';
+    const banner = s.flag
+      ? (once
+        ? 'KATRA_RECOVERY=1 is still set. It does nothing now: a new recovery needs one start without it first. Remove it from the container settings.'
+        : 'KATRA_RECOVERY=1 is still set. At the next restart Katra goes into recovery again and refuses each login. Remove it from the container settings now.')
+      : '';
+    return {
+      ruleLabel: once ? 'A · one recovery for each setting of the flag' : 'B · each start with the flag is a recovery',
+      logText: s.log.join('\n'),
+      address: { normal: 'https://katra.corp.example/login', closed: 'https://katra.corp.example/login', setup: 'https://katra.corp.example/setup', admin: 'https://katra.corp.example/admin/accounts' }[s.mode],
+      isNormal: s.mode === 'normal', isClosed: s.mode === 'closed', isSetup: s.mode === 'setup', isAdmin: s.mode === 'admin',
+      showFlagBanner: !!banner, flagBanner: banner,
+      oldLogin: s.linkCode ? 'Link Code waiting · 7 days' : 'no working passkey',
+      stored: [
+        { label: 'KATRA_RECOVERY in the environment', value: s.flag ? '1' : '(unset)' },
+        { label: 'Recovery armed', value: once ? (s.armed ? 'yes: the next start with the flag makes a code' : 'no: a start without the flag arms it') : '(rule B keeps no record)' },
+        { label: 'Recoveries ended', value: String(s.recoveries) },
+        { label: 'Audit records', value: s.audit.length ? s.audit.slice(-5).join('\n') : '(none)' }
+      ],
+      noop: () => {},
+      restart: () => this.setState(this.fresh()),
+      cycleRule: () => this.setState(Object.assign(this.fresh(), { rule: once ? 'always' : 'once' })),
+      startWithFlag: () => {
+        const log = s.log.concat(['', '$ docker restart katra   # KATRA_RECOVERY=1']);
+        if (once && !s.armed) {
+          return this.setState({ flag: true, mode: s.mode === 'normal' ? 'normal' : 'admin', log: log.concat(['{"severity":"WARNING","event":"recovery_ignored","reason":"a recovery ended after the last start without KATRA_RECOVERY; remove it"}', '{"severity":"INFO","event":"listening","origin":"https://katra.corp.example"}']) });
+        }
+        this.setState({ flag: true, mode: 'closed', log: log.concat(['{"severity":"WARNING","event":"recovery_started"}', '{"severity":"INFO","event":"setup_required","setup_url":"https://katra.corp.example/setup#code=q2v8…"}']), audit: s.audit.concat(['recovery.started']) });
+      },
+      startWithout: () => {
+        const log = s.log.concat(['', '$ docker restart katra   # KATRA_RECOVERY unset', '{"severity":"INFO","event":"listening","origin":"https://katra.corp.example"}']);
+        this.setState({ flag: false, armed: true, mode: s.mode === 'admin' ? 'admin' : 'normal', log });
+      },
+      openSetup: () => this.setState({ mode: 'setup', audit: s.audit.concat(['setup.code_accepted  recovery']) }),
+      makeAdmin: () => this.setState({ mode: 'admin', recoveries: s.recoveries + 1, armed: false, audit: s.audit.concat(['account.created  administrator  by recovery', 'recovery.ended']) }),
+      makeLinkCode: () => this.setState({ linkCode: true, audit: s.audit.concat(['link_code.created  Sam Rivera (old)']) })
+    };
+  }
+}
+</script>
+</body>
+</html>

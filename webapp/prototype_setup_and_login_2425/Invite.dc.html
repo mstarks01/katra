@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Katra administrator invites a member</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+a{color:#365b3e}a:hover{color:#1f3a25}
+.btn{font:inherit;font-size:15px;font-weight:600;min-height:44px;padding:0 20px;border-radius:7px;border:1px solid #365b3e;background:#365b3e;color:#fff;cursor:pointer}
+.btn:hover{background:#2b4a32}
+.btn2{font:inherit;font-size:15px;font-weight:600;min-height:44px;padding:0 20px;border-radius:7px;border:1px solid #c9cfc3;background:#fff;color:#242a24;cursor:pointer}
+.btn2:hover{background:#eaeee7}
+.link{font:inherit;font-size:14px;min-height:36px;padding:0 10px;border-radius:6px;border:1px solid transparent;background:none;color:#365b3e;font-weight:600;cursor:pointer}
+.link:hover{background:#eaeee7}
+.mock{font:inherit;font-size:13px;min-height:36px;padding:0 12px;border-radius:6px;border:1px dashed #8a6d1f;background:#fffdf3;color:#5c4710;cursor:pointer}
+.opt{font:inherit;text-align:left;cursor:pointer;width:100%}
+button:focus-visible,input:focus-visible{outline:3px solid #7aa883;outline-offset:2px}
+</style>
+</helmet>
+<div style="width: 100%; min-height: 900px; box-sizing: border-box; background: #f5f6f2; color: #242a24; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; font-size: 15px; line-height: 1.5">
+
+  <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 24px; background: #fff8dc; border-bottom: 1px dashed #b8962e">
+    <span style="font-size: 13px; font-weight: 700; color: #5c4710">Mock-up controls, not part of Katra:</span>
+    <button class="mock" onClick="{{ restart }}">Start again</button>
+    <button class="mock" onClick="{{ mockUse }}">Priya uses the link (see frame 4)</button>
+    <button class="mock" onClick="{{ mockExpire }}">8 days pass</button>
+  </div>
+
+  <div style="display: flex; align-items: center; gap: 16px; padding: 14px 24px; background: #fff; border-bottom: 1px solid #dde1d8">
+    <span style="font-size: 20px; font-weight: 700; letter-spacing: 0.02em">Katra</span>
+    <span style="margin-left: auto; font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 13px; color: #616a5e; background: #eaeee7; padding: 4px 10px; border-radius: 999px">https://katra.corp.example/admin/accounts</span>
+    <span style="font-size: 14px; color: #616a5e">Sam Rivera · administrator</span>
+  </div>
+
+  <div style="display: flex; flex-wrap: wrap; gap: 0; min-height: 780px">
+    <nav aria-label="Main" style="flex: 1 1 200px; max-width: 240px; background: #f5f6f2; border-right: 1px solid #dde1d8; padding: 20px 12px; box-sizing: border-box">
+      <ul style="list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; font-size: 15px">
+        <li><a href="#jobs" style="display: block; padding: 8px 12px; border-radius: 6px; color: #242a24; text-decoration: none">Jobs</a></li>
+        <li><a href="#controls" style="display: block; padding: 8px 12px; border-radius: 6px; color: #242a24; text-decoration: none">Controls</a></li>
+        <li><a href="#accounts" aria-current="page" style="display: block; padding: 8px 12px; border-radius: 6px; background: #e6f0e3; color: #1f3a25; font-weight: 600; text-decoration: none">Accounts</a></li>
+        <li><a href="#audit" style="display: block; padding: 8px 12px; border-radius: 6px; color: #242a24; text-decoration: none">Audit</a></li>
+        <li><a href="#settings" style="display: block; padding: 8px 12px; border-radius: 6px; color: #242a24; text-decoration: none">Settings</a></li>
+      </ul>
+    </nav>
+
+    <main style="flex: 999 1 560px; min-width: 0; padding: 28px 32px; box-sizing: border-box; display: flex; flex-direction: column; gap: 24px">
+
+      <sc-if value="{{ isList }}" hint-placeholder-val="{{ true }}">
+        <div style="display: flex; flex-direction: column; gap: 24px">
+          <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px">
+            <h1 style="margin: 0; font-size: 26px; line-height: 1.2; flex: 1 1 auto">Accounts</h1>
+            <button class="btn" onClick="{{ openForm }}">Invite a person</button>
+          </div>
+
+          <section aria-labelledby="acc-h" style="background: #fff; border: 1px solid #dde1d8; border-radius: 10px; overflow: hidden">
+            <h2 id="acc-h" style="margin: 0; padding: 14px 18px; font-size: 16px; border-bottom: 1px solid #dde1d8">People</h2>
+            <div style="overflow-x: auto">
+              <table style="width: 100%; border-collapse: collapse; font-size: 14px">
+                <thead>
+                  <tr style="text-align: left; color: #616a5e">
+                    <th style="padding: 10px 18px; font-weight: 600">Name</th>
+                    <th style="padding: 10px 18px; font-weight: 600">Role</th>
+                    <th style="padding: 10px 18px; font-weight: 600">Login</th>
+                    <th style="padding: 10px 18px; font-weight: 600">Created</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <sc-for list="{{ accounts }}" as="a" hint-placeholder-count="1">
+                    <tr style="{{ a.style }}">
+                      <td style="padding: 10px 18px; font-weight: 600">{{ a.name }}</td>
+                      <td style="padding: 10px 18px">{{ a.role }}</td>
+                      <td style="padding: 10px 18px">{{ a.login }}</td>
+                      <td style="padding: 10px 18px; color: #616a5e">{{ a.created }}</td>
+                    </tr>
+                  </sc-for>
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <section aria-labelledby="inv-h" style="background: #fff; border: 1px solid #dde1d8; border-radius: 10px; overflow: hidden">
+            <h2 id="inv-h" style="margin: 0; padding: 14px 18px; font-size: 16px; border-bottom: 1px solid #dde1d8">Invitations</h2>
+            <sc-if value="{{ noInvites }}" hint-placeholder-val="{{ true }}">
+              <p style="margin: 0; padding: 14px 18px; color: #616a5e; font-size: 14px">No invitations. "Invite a person" makes a link that works once.</p>
+            </sc-if>
+            <ul style="list-style: none; margin: 0; padding: 0">
+              <sc-for list="{{ invites }}" as="v" hint-placeholder-count="0">
+                <li style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; padding: 12px 18px; border-top: 1px solid #eef0eb; font-size: 14px">
+                  <strong style="flex: 1 1 200px">{{ v.note }}</strong>
+                  <span>{{ v.role }}</span>
+                  <span style="{{ v.stateStyle }}">{{ v.state }}</span>
+                  <sc-if value="{{ v.canRevoke }}" hint-placeholder-val="{{ true }}">
+                    <button class="link" onClick="{{ v.revoke }}">Revoke</button>
+                  </sc-if>
+                </li>
+              </sc-for>
+            </ul>
+          </section>
+
+          <section aria-labelledby="aud-h" style="background: #fff; border: 1px solid #dde1d8; border-radius: 10px; padding: 14px 18px">
+            <h2 id="aud-h" style="margin: 0 0 8px; font-size: 16px">Latest Audit Records</h2>
+            <ul style="margin: 0; padding-left: 18px; font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 13px; color: #3f463d">
+              <sc-for list="{{ audit }}" as="r" hint-placeholder-count="2">
+                <li>{{ r.text }}</li>
+              </sc-for>
+            </ul>
+          </section>
+        </div>
+      </sc-if>
+
+      <sc-if value="{{ isForm }}" hint-placeholder-val="{{ false }}">
+        <section style="max-width: 620px; background: #fff; border: 1px solid #dde1d8; border-radius: 10px; padding: 28px; display: flex; flex-direction: column; gap: 20px">
+          <h1 style="margin: 0; font-size: 24px; line-height: 1.2">Invite a person</h1>
+          <p style="margin: 0">Katra makes a link that works once. The person opens it and makes a passkey. Katra sends no email: you send the link.</p>
+          <fieldset style="border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px">
+            <legend style="font-weight: 600; margin-bottom: 8px">Role</legend>
+            <div role="radiogroup" aria-label="Role" style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px">
+              <button class="opt" role="radio" aria-checked="{{ memberChecked }}" onClick="{{ pickMember }}" style="{{ memberStyle }}">
+                <strong style="display: block">member</strong>
+                <span style="font-size: 13px; color: #4d554a">Runs and reads their own work.</span>
+              </button>
+              <button class="opt" role="radio" aria-checked="{{ adminChecked }}" onClick="{{ pickAdmin }}" style="{{ adminStyle }}">
+                <strong style="display: block">administrator</strong>
+                <span style="font-size: 13px; color: #4d554a">Also manages accounts, sources and settings.</span>
+              </button>
+            </div>
+          </fieldset>
+          <div style="display: flex; flex-direction: column; gap: 6px">
+            <label for="note" style="font-weight: 600">A note for you (optional)</label>
+            <input id="note" type="text" value="{{ note }}" onChange="{{ setNote }}" style="font: inherit; font-size: 15px; min-height: 44px; padding: 0 12px; border: 1px solid #c9cfc3; border-radius: 7px">
+            <span style="font-size: 13px; color: #616a5e">Only administrators see it, in the Invitations list. The person types their own name.</span>
+          </div>
+          <div style="display: flex; flex-wrap: wrap; gap: 12px">
+            <button class="btn" onClick="{{ makeLink }}">Make the link</button>
+            <button class="btn2" onClick="{{ toList }}">Cancel</button>
+          </div>
+        </section>
+      </sc-if>
+
+      <sc-if value="{{ isLink }}" hint-placeholder-val="{{ false }}">
+        <section style="max-width: 660px; background: #fff; border: 1px solid #dde1d8; border-radius: 10px; padding: 28px; display: flex; flex-direction: column; gap: 18px">
+          <h1 style="margin: 0; font-size: 24px; line-height: 1.2">Send this link to {{ noteOrPerson }}</h1>
+          <div role="alert" style="display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; background: #fff8e6; border: 1px solid #e2c98a; border-radius: 8px; font-size: 14px">
+            <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#8a6d1f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex: none; margin-top: 1px"><path d="M12 9v4M12 17h.01"></path><circle cx="12" cy="12" r="10"></circle></svg>
+            <span>Katra shows this link only now. Anyone who opens it first gets the account, so send it only to the person, through your own email or chat.</span>
+          </div>
+          <div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: stretch">
+            <label for="invite-link" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Invitation link</label>
+            <input id="invite-link" type="text" value="https://katra.corp.example/invite#code=r4m8q2k7x9v3c6b1n5z0w7t3y9u2p4e8" onChange="{{ noop }}" style="flex: 1 1 360px; min-width: 0; font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 13px; min-height: 44px; padding: 0 12px; border: 1px solid #c9cfc3; border-radius: 7px; background: #f5f6f2">
+            <button class="btn" onClick="{{ copy }}">{{ copyLabel }}</button>
+          </div>
+          <dl style="display: grid; grid-template-columns: max-content 1fr; gap: 6px 20px; margin: 0; font-size: 14px">
+            <dt style="color: #616a5e">Role</dt><dd style="margin: 0; font-weight: 600">{{ role }}</dd>
+            <dt style="color: #616a5e">Works</dt><dd style="margin: 0; font-weight: 600">once, for 7 days</dd>
+            <dt style="color: #616a5e">Revoke</dt><dd style="margin: 0">Accounts › Invitations, at any time before it is used</dd>
+          </dl>
+          <div><button class="btn2" onClick="{{ toList }}">Done</button></div>
+        </section>
+      </sc-if>
+    </main>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":900}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = this.fresh();
+  }
+  fresh() {
+    return { view: 'list', role: 'member', note: 'Priya, new analyst', copied: false, invites: [], priya: false, audit: ['account.created  Sam Rivera  administrator  (setup)'] };
+  }
+  renderVals() {
+    const s = this.state;
+    const accounts = [{ name: 'Sam Rivera', role: 'administrator', login: '2 passkeys', created: 'setup', style: '' }];
+    if (s.priya) accounts.push({ name: 'Priya Shah', role: 'member', login: '1 passkey', created: 'just now', style: 'background: #eef4ec' });
+    const stateStyles = {
+      'waiting · 7 days left': 'color: #365b3e; font-weight: 600',
+      'used by Priya Shah': 'color: #616a5e',
+      'revoked': 'color: #963a31',
+      'expired': 'color: #963a31'
+    };
+    const invites = s.invites.map((v, i) => ({
+      note: v.note || '(no note)',
+      role: v.role,
+      state: v.state,
+      stateStyle: stateStyles[v.state] || '',
+      canRevoke: v.state.indexOf('waiting') === 0,
+      revoke: () => this.updateInvite(i, 'revoked', 'invitation.revoked  ' + (v.note || '(no note)'))
+    }));
+    const radio = (on) => 'padding: 14px; border-radius: 10px; min-height: 44px; ' + (on ? 'border: 2px solid #365b3e; background: #eef4ec' : 'border: 1px solid #c9cfc3; background: #fff');
+    return {
+      accounts, invites,
+      noInvites: invites.length === 0,
+      audit: s.audit.slice().reverse().map((text) => ({ text })),
+      isList: s.view === 'list', isForm: s.view === 'form', isLink: s.view === 'link',
+      role: s.role, note: s.note,
+      noteOrPerson: s.note ? s.note.split(',')[0] : 'the person',
+      memberChecked: s.role === 'member' ? 'true' : 'false',
+      adminChecked: s.role === 'administrator' ? 'true' : 'false',
+      memberStyle: radio(s.role === 'member'),
+      adminStyle: radio(s.role === 'administrator'),
+      copyLabel: s.copied ? 'Copied' : 'Copy',
+      noop: () => {},
+      restart: () => this.setState(this.fresh()),
+      openForm: () => this.setState({ view: 'form', copied: false }),
+      toList: () => this.setState({ view: 'list' }),
+      pickMember: () => this.setState({ role: 'member' }),
+      pickAdmin: () => this.setState({ role: 'administrator' }),
+      setNote: (e) => this.setState({ note: e.target.value }),
+      copy: () => this.setState({ copied: true }),
+      makeLink: () => this.setState({
+        view: 'link',
+        invites: s.invites.concat([{ note: s.note, role: s.role, state: 'waiting · 7 days left' }]),
+        audit: s.audit.concat(['invitation.created  ' + s.role + '  by Sam Rivera'])
+      }),
+      mockUse: () => {
+        const i = s.invites.findIndex((v) => v.state.indexOf('waiting') === 0);
+        if (i < 0) return;
+        const invites = s.invites.slice();
+        invites[i] = Object.assign({}, invites[i], { state: 'used by Priya Shah' });
+        this.setState({ view: 'list', priya: true, invites, audit: s.audit.concat(['invitation.used  account Priya Shah', 'passkey.registered  Priya Shah']) });
+      },
+      mockExpire: () => {
+        const invites = s.invites.map((v) => v.state.indexOf('waiting') === 0 ? Object.assign({}, v, { state: 'expired' }) : v);
+        this.setState({ view: 'list', invites });
+      }
+    };
+  }
+  updateInvite(i, state, line) {
+    const invites = this.state.invites.slice();
+    invites[i] = Object.assign({}, invites[i], { state });
+    this.setState({ invites, audit: this.state.audit.concat([line]) });
+  }
+}
+</script>
+</body>
+</html>

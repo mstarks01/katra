@@ -1,0 +1,268 @@
+{
+  "v": 3,
+  "attachments": {},
+  "boards": {
+    "Invite.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "title": "3 · An administrator invites a member (click through)",
+      "w": 1280,
+      "x": 0,
+      "y": 1700
+    },
+    "Join.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "title": "4 · The member makes a passkey (click through)",
+      "w": 1280,
+      "x": 1360,
+      "y": 1700
+    },
+    "Log.dc.html": {
+      "h": 620,
+      "title": "1 · The container log",
+      "w": 880,
+      "x": 0,
+      "y": 0
+    },
+    "Login.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "title": "5 · The login page and its refusals (click through)",
+      "w": 1280,
+      "x": 0,
+      "y": 3700
+    },
+    "Main.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "title": "2 · The setup page (click through)",
+      "w": 1280,
+      "x": 960,
+      "y": 0
+    },
+    "Passkeys.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "title": "6 · Your passkeys (click through)",
+      "w": 1280,
+      "x": 0,
+      "y": 5200
+    },
+    "Recovery.dc.html": {
+      "x": 0,
+      "y": 6700,
+      "w": 1280,
+      "h": 900,
+      "title": "7 · The recovery (click through)",
+      "is_interactive": true,
+      "expand": "fill"
+    },
+    "LinkCode.dc.html": {
+      "x": 0,
+      "y": 8200,
+      "w": 1280,
+      "h": 900,
+      "title": "8 · A Link Code for a lost device (click through)",
+      "is_interactive": true,
+      "expand": "fill"
+    },
+    "Oidc.dc.html": {
+      "x": 0,
+      "y": 9700,
+      "w": 1280,
+      "h": 900,
+      "title": "9 · The setup with an OIDC source (click through)",
+      "is_interactive": true,
+      "expand": "fill"
+    },
+    "Trial.dc.html": {
+      "x": 0,
+      "y": 11200,
+      "w": 1280,
+      "h": 900,
+      "title": "10 · A network change on a new host (click through)",
+      "is_interactive": true,
+      "expand": "fill"
+    }
+  },
+  "createdOnFiles": {
+    "at": "2026-11-28T12:00:00Z",
+    "v": 1
+  },
+  "designSystems": [],
+  "launch": {
+    "view": "canvas"
+  },
+  "noteOrder": [
+    "flowtitle",
+    "names",
+    "open",
+    "invitetitle",
+    "invitenote",
+    "logintitle",
+    "loginopen",
+    "linkpage",
+    "passkeystitle",
+    "namingopen",
+    "recoverytitle",
+    "recoveryopen",
+    "linktitle",
+    "linkopen",
+    "oidctitle",
+    "oidcopen",
+    "trialtitle",
+    "trialnote"
+  ],
+  "notes": {
+    "flowtitle": {
+      "kind": "title1",
+      "maxW": 2240,
+      "text": "First-time setup: the first administrator makes a passkey",
+      "w": 240,
+      "x": 0,
+      "y": -300
+    },
+    "invitenote": {
+      "fill": "green",
+      "text": "Decided: an Invitation can carry an optional note, which only administrators see.",
+      "w": 420,
+      "x": 0,
+      "y": 2720
+    },
+    "invitetitle": {
+      "kind": "title1",
+      "maxW": 2640,
+      "text": "A new member: the administrator invites, the member makes a passkey",
+      "w": 240,
+      "x": 0,
+      "y": 1400
+    },
+    "linkpage": {
+      "fill": "green",
+      "text": "Decided: an unknown Corp SSO login on an invitation-only source also gets the link page, without the new-account choice.",
+      "w": 420,
+      "x": 1360,
+      "y": 4300
+    },
+    "loginopen": {
+      "fill": "green",
+      "text": "Decided: layout B. The provider is the main button; the passkey button is second; on a Corp SSO-only install, the passkey login is a small link for administrator passkey accounts.",
+      "w": 420,
+      "x": 1360,
+      "y": 3700
+    },
+    "logintitle": {
+      "kind": "title1",
+      "maxW": 2640,
+      "text": "Logging in: the login page, the link offer and the refusal pages",
+      "w": 240,
+      "x": 0,
+      "y": 3420
+    },
+    "names": {
+      "fill": "gray",
+      "text": "Setting names, log fields and page copy are placeholders. The ADRs do not name them yet.",
+      "w": 420,
+      "x": 0,
+      "y": 700
+    },
+    "namingopen": {
+      "fill": "green",
+      "text": "Decided: Katra suggests a name from the browser, the system and the transport, and the person can rename it. The setup and the Invitation use the same rule.",
+      "w": 420,
+      "x": 1360,
+      "y": 5200
+    },
+    "open": {
+      "fill": "green",
+      "text": "Decided: on an OIDC install, any administrator can keep a passkey account beside their OIDC account, with no limit.",
+      "w": 400,
+      "x": 480,
+      "y": 700
+    },
+    "passkeystitle": {
+      "kind": "title1",
+      "maxW": 2640,
+      "text": "Your passkeys: add, name and remove, with the recent-login check",
+      "w": 240,
+      "x": 0,
+      "y": 4900
+    },
+    "recoverytitle": {
+      "x": 0,
+      "y": 6400,
+      "text": "Recovery: KATRA_RECOVERY=1 makes a new administrator account",
+      "kind": "title1",
+      "maxW": 2640
+    },
+    "recoveryopen": {
+      "x": 1360,
+      "y": 6700,
+      "text": "Decided: one recovery for each setting of KATRA_RECOVERY=1. A restart with the flag still set logs recovery_ignored; a start without it arms the next recovery.",
+      "w": 420,
+      "fill": "green"
+    },
+    "linktitle": {
+      "x": 0,
+      "y": 7900,
+      "text": "A Link Code: a person who lost each device comes back",
+      "kind": "title1",
+      "maxW": 2640
+    },
+    "linkopen": {
+      "x": 1360,
+      "y": 8200,
+      "text": "Decided: the Link Code page lists the old passkeys, checked by default; Katra removes each checked one when the new passkey is saved and ends the sessions that it started.",
+      "w": 420,
+      "fill": "green"
+    },
+    "oidctitle": {
+      "x": 0,
+      "y": 9400,
+      "text": "The setup with an OIDC source: Corp SSO for the other people",
+      "kind": "title1",
+      "maxW": 2640
+    },
+    "oidcopen": {
+      "x": 1360,
+      "y": 9700,
+      "text": "Decided: a new OIDC source is a Pending Change. The save checks discovery and, where the provider has one, a PAR request; the source stays off until an administrator's test login, with no time limit.",
+      "w": 420,
+      "fill": "green"
+    },
+    "trialtitle": {
+      "x": 0,
+      "y": 10900,
+      "text": "A network change: a new host and a passkey for it",
+      "kind": "title1",
+      "maxW": 2640
+    },
+    "trialnote": {
+      "x": 1360,
+      "y": 11200,
+      "text": "Decided: the name is Pending Change, not trial. Each one shows what is pending, the one action that keeps it, the time left and what happens without it. Until the confirmation, nobody else logs in at the new address.",
+      "w": 420,
+      "fill": "green"
+    }
+  },
+  "order": [
+    "Log.dc.html",
+    "Main.dc.html",
+    "Invite.dc.html",
+    "Join.dc.html",
+    "Login.dc.html",
+    "Passkeys.dc.html",
+    "Recovery.dc.html",
+    "LinkCode.dc.html",
+    "Oidc.dc.html",
+    "Trial.dc.html"
+  ],
+  "pages": [],
+  "title": "Katra first-time setup with a passkey"
+}

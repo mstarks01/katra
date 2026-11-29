@@ -1,0 +1,305 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Katra passkeys page</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+a{color:#365b3e}a:hover{color:#1f3a25}
+.btn{font:inherit;font-size:15px;font-weight:600;min-height:44px;padding:0 20px;border-radius:7px;border:1px solid #365b3e;background:#365b3e;color:#fff;cursor:pointer}
+.btn:hover{background:#2b4a32}
+.btn:disabled{background:#9aa597;border-color:#9aa597;cursor:not-allowed}
+.btn2{font:inherit;font-size:15px;font-weight:600;min-height:44px;padding:0 20px;border-radius:7px;border:1px solid #c9cfc3;background:#fff;color:#242a24;cursor:pointer}
+.btn2:hover{background:#eaeee7}
+.btn2:disabled{color:#8a9287;cursor:not-allowed;background:#f5f6f2}
+.mock{font:inherit;font-size:13px;min-height:36px;padding:0 12px;border-radius:6px;border:1px dashed #8a6d1f;background:#fffdf3;color:#5c4710;cursor:pointer}
+.opt{font:inherit;text-align:left;cursor:pointer;width:100%}
+button:focus-visible,input:focus-visible{outline:3px solid #7aa883;outline-offset:2px}
+</style>
+</helmet>
+<div style="position: relative; width: 100%; min-height: 900px; box-sizing: border-box; background: #f5f6f2; color: #242a24; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; font-size: 15px; line-height: 1.5">
+
+  <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 10px 24px; background: #fff8dc; border-bottom: 1px dashed #b8962e">
+    <span style="font-size: 13px; font-weight: 700; color: #5c4710">Mock-up controls, not part of Katra:</span>
+    <button class="mock" onClick="{{ restart }}">Start again</button>
+    <button class="mock" onClick="{{ cycleAge }}">Last login: {{ ageLabel }}</button>
+    <button class="mock" onClick="{{ toggleSso }}">Account also has Corp SSO: {{ ssoLabel }}</button>
+    <button class="mock" onClick="{{ cycleNaming }}">Naming: {{ namingLabel }}</button>
+  </div>
+
+  <div style="display: flex; align-items: center; gap: 16px; padding: 14px 24px; background: #fff; border-bottom: 1px solid #dde1d8">
+    <span style="font-size: 20px; font-weight: 700; letter-spacing: 0.02em">Katra</span>
+    <span style="margin-left: auto; font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 13px; color: #616a5e; background: #eaeee7; padding: 4px 10px; border-radius: 999px">{{ address }}</span>
+    <span style="font-size: 14px; color: #616a5e">Priya Shah · member</span>
+  </div>
+
+  <div style="display: flex; flex-wrap: wrap; gap: 24px; padding: 28px 24px; max-width: 1180px; margin: 0 auto; box-sizing: border-box">
+    <main style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 16px">
+
+      <sc-if value="{{ loggedOut }}" hint-placeholder-val="{{ false }}">
+        <section style="background: #fff; border: 1px solid #dde1d8; border-radius: 10px; padding: 28px; display: flex; flex-direction: column; gap: 12px">
+          <h1 style="margin: 0; font-size: 24px">You are logged out</h1>
+          <p style="margin: 0">You removed the passkey that started this session, so Katra ended the session. Log in with one of your other passkeys.</p>
+          <div><button class="btn" onClick="{{ restart }}">Log in</button></div>
+        </section>
+      </sc-if>
+
+      <sc-if value="{{ onPage }}" hint-placeholder-val="{{ true }}">
+        <div style="display: flex; flex-direction: column; gap: 16px">
+          <h1 style="margin: 0; font-size: 26px; line-height: 1.2">Your account</h1>
+
+          <sc-if value="{{ showSoon }}" hint-placeholder-val="{{ false }}">
+            <div role="status" style="display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; padding: 14px 16px; background: #fff8e6; border: 1px solid #e2c98a; border-radius: 8px; font-size: 14px">
+              <span style="flex: 1 1 340px">A change on this page needs a login in the last 15 minutes. Yours ends in 3 minutes. Confirm with your passkey now, so that a change does not stop halfway.</span>
+              <button class="btn2" onClick="{{ reauthNow }}">Confirm with a passkey</button>
+            </div>
+          </sc-if>
+
+          <sc-if value="{{ showMsg }}" hint-placeholder-val="{{ false }}">
+            <div role="status" style="padding: 12px 16px; background: #e6f0e3; border: 1px solid #b7cfb0; border-radius: 8px; font-size: 14px">{{ msg }}</div>
+          </sc-if>
+
+          <sc-if value="{{ showEndOffer }}" hint-placeholder-val="{{ false }}">
+            <div role="status" style="display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; padding: 14px 16px; background: #fff; border: 1px solid #b7cfb0; border-radius: 8px; font-size: 14px">
+              <span style="flex: 1 1 340px">You have {{ otherSessions }} other sessions. If you changed passkeys because a device is lost or shared, end them.</span>
+              <button class="btn" onClick="{{ endOthers }}">End the other sessions</button>
+              <button class="btn2" onClick="{{ keepOthers }}">Keep them</button>
+            </div>
+          </sc-if>
+
+          <section aria-labelledby="pk-h" style="background: #fff; border: 1px solid #dde1d8; border-radius: 10px; overflow: hidden">
+            <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 14px 18px; border-bottom: 1px solid #dde1d8">
+              <h2 id="pk-h" style="margin: 0; font-size: 17px; flex: 1 1 auto">Passkeys <span style="font-weight: 400; color: #616a5e">({{ keyCount }} of 10)</span></h2>
+              <sc-if value="{{ notFull }}" hint-placeholder-val="{{ true }}"><button class="btn" onClick="{{ startAdd }}">Add a passkey</button></sc-if>
+              <sc-if value="{{ full }}" hint-placeholder-val="{{ false }}"><button class="btn" disabled="">Add a passkey (10 is the limit)</button></sc-if>
+            </div>
+            <ul style="list-style: none; margin: 0; padding: 0">
+              <sc-for list="{{ keys }}" as="k" hint-placeholder-count="2">
+                <li style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 14px 18px; border-top: 1px solid #eef0eb">
+                  <div style="flex: 1 1 260px; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+                    <sc-if value="{{ k.editing }}" hint-placeholder-val="{{ false }}">
+                      <div style="display: flex; gap: 8px; align-items: center">
+                        <label for="{{ k.inputId }}" style="font-size: 13px; font-weight: 600">Name</label>
+                        <input id="{{ k.inputId }}" type="text" value="{{ k.name }}" onChange="{{ k.setName }}" style="font: inherit; min-height: 40px; padding: 0 10px; border: 1px solid #c9cfc3; border-radius: 7px; flex: 1 1 auto; min-width: 0">
+                        <button class="btn2" onClick="{{ k.doneName }}">Save</button>
+                      </div>
+                    </sc-if>
+                    <sc-if value="{{ k.notEditing }}" hint-placeholder-val="{{ true }}">
+                      <strong>{{ k.name }}</strong>
+                    </sc-if>
+                    <span style="font-size: 13px; color: #616a5e">{{ k.detail }}</span>
+                  </div>
+                  <button class="btn2" style="min-height: 36px; padding: 0 12px; font-size: 14px" onClick="{{ k.rename }}">Rename</button>
+                  <sc-if value="{{ k.unlocked }}" hint-placeholder-val="{{ true }}"><button class="btn2" style="min-height: 36px; padding: 0 12px; font-size: 14px" onClick="{{ k.remove }}">Remove</button></sc-if>
+                  <sc-if value="{{ k.locked }}" hint-placeholder-val="{{ false }}"><button class="btn2" style="min-height: 36px; padding: 0 12px; font-size: 14px" disabled="">Remove</button></sc-if>
+                </li>
+              </sc-for>
+            </ul>
+            <sc-if value="{{ showLastNote }}" hint-placeholder-val="{{ true }}">
+              <p style="margin: 0; padding: 10px 18px 14px; font-size: 13px; color: #616a5e">You cannot remove your only passkey: it is your only way in. Add another passkey first.</p>
+            </sc-if>
+          </section>
+
+          <sc-if value="{{ showConfirm }}" hint-placeholder-val="{{ false }}">
+            <section role="alertdialog" aria-labelledby="rm-h" style="background: #fff; border: 2px solid #c98a7f; border-radius: 10px; padding: 20px; display: flex; flex-direction: column; gap: 12px">
+              <h2 id="rm-h" style="margin: 0; font-size: 17px">Remove "{{ confirmName }}"?</h2>
+              <p style="margin: 0">{{ confirmText }}</p>
+              <div style="display: flex; gap: 10px">
+                <button class="btn" style="background: #963a31; border-color: #963a31" onClick="{{ doRemove }}">Remove</button>
+                <button class="btn2" onClick="{{ cancelRemove }}">Cancel</button>
+              </div>
+            </section>
+          </sc-if>
+        </div>
+      </sc-if>
+    </main>
+
+    <aside aria-label="What Katra stores" style="flex: 1 1 300px; min-width: 0; align-self: flex-start; background: #fff; border: 1px solid #dde1d8; border-radius: 10px; padding: 20px; box-sizing: border-box">
+      <h2 style="margin: 0 0 4px; font-size: 17px">What Katra stores</h2>
+      <p style="margin: 0 0 14px; font-size: 13px; color: #616a5e">A row with a green edge changed on your last click.</p>
+      <dl style="margin: 0; display: flex; flex-direction: column; gap: 10px">
+        <sc-for list="{{ stored }}" as="r" hint-placeholder-count="5">
+          <div style="{{ r.style }}">
+            <dt style="font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: #616a5e">{{ r.label }}</dt>
+            <dd style="margin: 2px 0 0; font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 12.5px; white-space: pre-line; overflow-wrap: anywhere">{{ r.value }}</dd>
+          </div>
+        </sc-for>
+      </dl>
+    </aside>
+  </div>
+
+  <sc-if value="{{ showDialog }}" hint-placeholder-val="{{ false }}">
+    <div style="position: absolute; inset: 0; background: rgba(20, 24, 20, 0.45); display: flex; align-items: flex-start; justify-content: center; padding: 160px 16px 16px; box-sizing: border-box">
+      <div role="dialog" aria-modal="true" aria-label="{{ dialogTitle }}" style="width: 100%; max-width: 440px; background: #fff; border-radius: 12px; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.3); overflow: hidden">
+        <div style="padding: 8px 16px; background: #fff8dc; border-bottom: 1px dashed #b8962e; font-size: 12px; color: #5c4710">{{ dialogNote }}</div>
+        <div style="padding: 20px; display: flex; flex-direction: column; gap: 14px">
+          <div style="font-size: 18px; font-weight: 700">{{ dialogTitle }}</div>
+          <div style="font-size: 14px; color: #4d554a">{{ dialogText }}</div>
+          <sc-if value="{{ isCreate }}" hint-placeholder-val="{{ false }}">
+            <div role="radiogroup" aria-label="Where to save the passkey" style="display: flex; flex-direction: column; gap: 8px">
+              <sc-for list="{{ places }}" as="p" hint-placeholder-count="3">
+                <button class="opt" role="radio" aria-checked="{{ p.checked }}" onClick="{{ p.pick }}" style="{{ p.style }}">{{ p.label }}</button>
+              </sc-for>
+            </div>
+          </sc-if>
+          <sc-if value="{{ isAskName }}" hint-placeholder-val="{{ false }}">
+            <div style="display: flex; flex-direction: column; gap: 6px">
+              <label for="newname" style="font-weight: 600">A name for this passkey</label>
+              <input id="newname" type="text" value="{{ draftName }}" onChange="{{ setDraft }}" style="font: inherit; min-height: 44px; padding: 0 12px; border: 1px solid #c9cfc3; border-radius: 7px">
+              <span style="font-size: 13px; color: #616a5e">For example "Work laptop" or "YubiKey on my keyring".</span>
+            </div>
+          </sc-if>
+          <div style="display: flex; justify-content: flex-end; gap: 10px">
+            <button class="btn2" onClick="{{ cancelDialog }}">Cancel</button>
+            <button class="btn" onClick="{{ okDialog }}">{{ okLabel }}</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":900}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = this.fresh();
+  }
+  fresh() {
+    return {
+      age: 22, sso: false, naming: 'suggest',
+      keys: [{ id: '9c41e7…2b08', name: 'Chrome on Linux', created: '3 Nov', last: 'today, started this session', started: true }],
+      step: 'page', after: null, place: 'phone', draft: '', editing: -1, confirm: -1,
+      msg: '', endOffer: false, others: 2, loggedOut: false, audit: [], changed: []
+    };
+  }
+  suggested(place) {
+    return { device: 'Chrome on Linux', phone: 'Phone (Android)', key: 'Security key' }[place];
+  }
+  renderVals() {
+    const s = this.state;
+    const recent = s.age < 15;
+    const lastOnly = s.keys.length === 1 && !s.sso;
+    const row = (label, value) => ({
+      label, value,
+      style: 'padding: 8px 10px; border-radius: 6px; background: #f5f6f2; border-left: 4px solid ' + (s.changed.indexOf(label) >= 0 ? '#4f8a5b' : 'transparent')
+    });
+    const keys = s.keys.map((k, i) => ({
+      name: k.name,
+      detail: 'Added ' + k.created + ' · last used ' + k.last,
+      editing: s.editing === i, notEditing: s.editing !== i,
+      inputId: 'pk-name-' + i,
+      locked: lastOnly,
+      unlocked: !lastOnly,
+      setName: (e) => { const ks = s.keys.slice(); ks[i] = Object.assign({}, ks[i], { name: e.target.value }); this.setState({ keys: ks }); },
+      doneName: () => this.setState({ editing: -1, audit: s.audit.concat(['passkey.renamed']), changed: ['Passkeys', 'Audit records'] }),
+      rename: () => this.setState({ editing: i }),
+      remove: () => this.gate({ kind: 'remove', index: i })
+    }));
+    const placeNames = { device: 'This device', phone: 'A phone or tablet (scan a code)', key: 'A USB security key' };
+    const places = Object.keys(placeNames).map((id) => ({
+      label: placeNames[id], checked: s.place === id ? 'true' : 'false',
+      pick: () => this.setState({ place: id }),
+      style: 'font-size: 15px; min-height: 44px; padding: 10px 14px; border-radius: 8px; ' + (s.place === id ? 'border: 2px solid #365b3e; background: #eef4ec' : 'border: 1px solid #c9cfc3; background: #fff')
+    }));
+    const dlg = {
+      reauth: { title: 'Confirm that it is you', text: 'Use one of your passkeys for katra.corp.example. Your device asks for its PIN, fingerprint or face.', note: 'The browser draws this dialog. Katra asked for it after a 401 reauth-required.', ok: 'Continue' },
+      create: { title: 'Create a passkey for katra.corp.example', text: 'Account: Priya Shah', note: 'The browser and the operating system draw this dialog, not Katra.', ok: 'Continue' },
+      askname: { title: 'Name the new passkey', text: 'You see this name in the list. Katra does not show it to anybody else.', note: 'Katra draws this step.', ok: 'Save' }
+    }[s.step] || { title: '', text: '', note: '', ok: '' };
+    const c = s.confirm >= 0 ? s.keys[s.confirm] : null;
+    const stored = [
+      row('Session', s.loggedOut ? '(ended)' : 'started by passkey ' + (s.keys.find((k) => k.started) || { id: '?' }).id + '\n  login ' + s.age + ' min ago · recent: ' + (recent ? 'yes' : 'no')),
+      row('Passkeys', s.keys.map((k) => k.id + '  "' + k.name + '"').join('\n') || '(none)'),
+      row('Other sessions', s.others ? s.others + ' (laptop, phone)' : '(none)'),
+      row('Pending challenge', (s.step === 'reauth' || s.step === 'create') ? '32 random bytes, used once' : '(none)'),
+      row('Audit records', s.audit.length ? s.audit.slice(-6).join('\n') : '(none)')
+    ];
+    return {
+      keys, places, stored,
+      ageLabel: s.age + ' minutes ago',
+      ssoLabel: s.sso ? 'Yes' : 'No',
+      namingLabel: s.naming === 'suggest' ? 'A · Katra suggests, you rename' : 'B · you type a name',
+      address: 'https://katra.corp.example/account',
+      onPage: !s.loggedOut, loggedOut: s.loggedOut,
+      showSoon: !s.loggedOut && s.age >= 10 && s.age < 15,
+      showMsg: !!s.msg, msg: s.msg,
+      showEndOffer: s.endOffer && s.others > 0, otherSessions: String(s.others),
+      keyCount: String(s.keys.length), full: s.keys.length >= 10, notFull: s.keys.length < 10,
+      showLastNote: lastOnly,
+      showConfirm: !!c, confirmName: c ? c.name : '',
+      confirmText: c ? (c.started ? 'You logged in with this passkey. Katra removes it and ends this session, so you log in again with another passkey.' : 'The device keeps the passkey, but Katra no longer accepts it. Each session that it started ends.') : '',
+      showDialog: ['reauth', 'create', 'askname'].indexOf(s.step) >= 0,
+      dialogTitle: dlg.title, dialogText: dlg.text, dialogNote: dlg.note, okLabel: dlg.ok,
+      isCreate: s.step === 'create', isAskName: s.step === 'askname',
+      draftName: s.draft,
+      setDraft: (e) => this.setState({ draft: e.target.value }),
+      restart: () => this.setState(this.fresh()),
+      cycleAge: () => this.setState({ age: { 2: 12, 12: 22, 22: 2 }[s.age] }),
+      toggleSso: () => this.setState({ sso: !s.sso }),
+      cycleNaming: () => this.setState({ naming: s.naming === 'suggest' ? 'ask' : 'suggest' }),
+      reauthNow: () => this.setState({ step: 'reauth', after: null, changed: ['Pending challenge'] }),
+      startAdd: () => this.gate({ kind: 'add' }),
+      cancelDialog: () => this.setState({ step: 'page', after: null, changed: [] }),
+      okDialog: () => this.ok(),
+      endOthers: () => this.setState({ others: 0, endOffer: false, audit: s.audit.concat(['session.ended  2 by self']), changed: ['Other sessions', 'Audit records'] }),
+      keepOthers: () => this.setState({ endOffer: false }),
+      doRemove: () => this.remove(),
+      cancelRemove: () => this.setState({ confirm: -1 })
+    };
+  }
+  gate(action) {
+    const s = this.state;
+    if (s.age >= 15) {
+      return this.setState({ step: 'reauth', after: action, msg: '', audit: s.audit.concat(['401 reauth-required']), changed: ['Audit records', 'Pending challenge'] });
+    }
+    this.run(action);
+  }
+  run(action) {
+    if (!action) return;
+    if (action.kind === 'add') return this.setState({ step: 'create', place: 'phone', msg: '', changed: ['Pending challenge'] });
+    this.setState({ step: 'page', confirm: action.index, msg: '' });
+  }
+  ok() {
+    const s = this.state;
+    if (s.step === 'reauth') {
+      const next = s.after;
+      this.setState({ step: 'page', age: 0, after: null, audit: s.audit.concat(['login.reauth  passkey']), changed: ['Session', 'Audit records'] });
+      return this.run(next);
+    }
+    if (s.step === 'create') {
+      if (s.naming === 'ask') return this.setState({ step: 'askname', draft: '' });
+      return this.addKey(this.suggested(s.place), true);
+    }
+    if (s.step === 'askname') return this.addKey(s.draft || 'Passkey ' + (s.keys.length + 1), false);
+  }
+  addKey(name, suggested) {
+    const s = this.state;
+    const ids = ['d27a50…e913', '5be0c2…71aa', '07f9d4…c3e2', 'a81b66…0d5f'];
+    const id = ids[(s.keys.length - 1) % ids.length];
+    const keys = s.keys.concat([{ id, name, created: 'today', last: 'never', started: false }]);
+    this.setState({
+      step: 'page', keys, editing: suggested ? keys.length - 1 : -1,
+      msg: suggested ? 'Katra saved the passkey as "' + name + '". You can change the name now.' : 'Katra saved the passkey "' + name + '".',
+      endOffer: true,
+      audit: s.audit.concat(['passkey.registered  "' + name + '"']),
+      changed: ['Passkeys', 'Pending challenge', 'Audit records']
+    });
+  }
+  remove() {
+    const s = this.state;
+    const k = s.keys[s.confirm];
+    const keys = s.keys.filter((x, i) => i !== s.confirm);
+    const audit = s.audit.concat(['passkey.removed  "' + k.name + '"']);
+    if (k.started) return this.setState({ keys, confirm: -1, loggedOut: true, audit: audit.concat(['session.ended  passkey removed']), changed: ['Passkeys', 'Session', 'Audit records'] });
+    this.setState({ keys, confirm: -1, msg: 'Katra removed "' + k.name + '".', endOffer: true, audit, changed: ['Passkeys', 'Audit records'] });
+  }
+}
+</script>
+</body>
+</html>

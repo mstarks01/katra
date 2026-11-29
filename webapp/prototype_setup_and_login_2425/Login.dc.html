@@ -1,0 +1,359 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Katra login page</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+a{color:#365b3e}a:hover{color:#1f3a25}
+.btn{font:inherit;font-size:15px;font-weight:600;min-height:44px;padding:0 20px;border-radius:7px;border:1px solid #365b3e;background:#365b3e;color:#fff;cursor:pointer}
+.btn:hover{background:#2b4a32}
+.btn2{font:inherit;font-size:15px;font-weight:600;min-height:44px;padding:0 20px;border-radius:7px;border:1px solid #c9cfc3;background:#fff;color:#242a24;cursor:pointer}
+.btn2:hover{background:#eaeee7}
+.wide{width:100%}
+.link{font:inherit;font-size:14px;min-height:36px;padding:0 10px;border-radius:6px;border:1px solid transparent;background:none;color:#365b3e;font-weight:600;cursor:pointer;text-decoration:underline}
+.link:hover{background:#eaeee7}
+.mock{font:inherit;font-size:13px;min-height:36px;padding:0 12px;border-radius:6px;border:1px dashed #8a6d1f;background:#fffdf3;color:#5c4710;cursor:pointer}
+.opt{font:inherit;text-align:left;cursor:pointer;width:100%}
+button:focus-visible,input:focus-visible{outline:3px solid #7aa883;outline-offset:2px}
+</style>
+</helmet>
+<div style="position: relative; width: 100%; min-height: 900px; box-sizing: border-box; background: #f5f6f2; color: #242a24; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; font-size: 15px; line-height: 1.5">
+
+  <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 10px 24px; background: #fff8dc; border-bottom: 1px dashed #b8962e">
+    <span style="font-size: 13px; font-weight: 700; color: #5c4710">Mock-up controls, not part of Katra:</span>
+    <button class="mock" onClick="{{ restart }}">Start again</button>
+    <button class="mock" onClick="{{ cycleLayout }}">Layout: {{ layoutLabel }}</button>
+    <button class="mock" onClick="{{ cycleSources }}">Sources on: {{ sourcesLabel }}</button>
+    <sc-if value="{{ oidcOn }}" hint-placeholder-val="{{ true }}">
+      <button class="mock" onClick="{{ toggleOpen }}">Corp SSO admits: {{ openLabel }}</button>
+    </sc-if>
+    <button class="mock" onClick="{{ cyclePerson }}">The person: {{ personLabel }}</button>
+    <button class="mock" onClick="{{ toggleDevice }}">This computer can make a passkey: {{ deviceLabel }}</button>
+    <button class="mock" onClick="{{ nineRefused }}">9 refused attempts from this address</button>
+  </div>
+
+  <div style="display: flex; align-items: center; gap: 16px; padding: 14px 24px; background: #fff; border-bottom: 1px solid #dde1d8">
+    <span style="font-size: 20px; font-weight: 700; letter-spacing: 0.02em">Katra</span>
+    <span style="margin-left: auto; font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 13px; color: #616a5e; background: #eaeee7; padding: 4px 10px; border-radius: 999px">{{ address }}</span>
+    <sc-if value="{{ isHome }}" hint-placeholder-val="{{ false }}">
+      <span style="font-size: 14px; color: #616a5e">{{ homeName }} · {{ homeRole }}</span>
+    </sc-if>
+  </div>
+
+  <div style="display: flex; flex-wrap: wrap; gap: 24px; padding: 32px 24px; max-width: 1180px; margin: 0 auto; box-sizing: border-box">
+    <main style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 16px">
+
+      <sc-if value="{{ isLogin }}" hint-placeholder-val="{{ true }}">
+        <section style="max-width: 460px; width: 100%; margin: 0 auto; background: #fff; border: 1px solid #dde1d8; border-radius: 10px; padding: 32px; box-sizing: border-box; display: flex; flex-direction: column; gap: 16px">
+          <h1 style="margin: 0; font-size: 26px; line-height: 1.2">Log in to Katra</h1>
+
+          <sc-if value="{{ showOidcPrimary }}" hint-placeholder-val="{{ false }}">
+            <button class="btn wide" onClick="{{ startOidc }}">Log in with Corp SSO</button>
+          </sc-if>
+          <sc-if value="{{ showPkPrimary }}" hint-placeholder-val="{{ true }}">
+            <button class="btn wide" onClick="{{ startPasskey }}">Log in with a passkey</button>
+          </sc-if>
+          <sc-if value="{{ showPkSecondary }}" hint-placeholder-val="{{ false }}">
+            <button class="btn2 wide" onClick="{{ startPasskey }}">Log in with a passkey</button>
+          </sc-if>
+          <sc-if value="{{ showPkLink }}" hint-placeholder-val="{{ false }}">
+            <div style="display: flex; flex-direction: column; gap: 4px; padding-top: 12px; border-top: 1px solid #eef0eb">
+              <div><button class="link" onClick="{{ startPasskey }}">Administrator passkey login</button></div>
+              <span style="font-size: 13px; color: #616a5e">For an administrator passkey account, when Corp SSO does not work.</span>
+            </div>
+          </sc-if>
+
+          <sc-if value="{{ showPkHint }}" hint-placeholder-val="{{ true }}">
+            <p style="margin: 0; font-size: 14px; color: #4d554a">A passkey login has no name or password. Your device asks for its PIN, fingerprint or face.</p>
+          </sc-if>
+          <p style="margin: 0; font-size: 14px; color: #616a5e">Lost the device that holds your passkey? Ask an administrator for a Link Code.</p>
+        </section>
+      </sc-if>
+
+      <sc-if value="{{ isProvider }}" hint-placeholder-val="{{ false }}">
+        <section aria-label="The Corp SSO login page" style="max-width: 420px; width: 100%; margin: 0 auto; background: #fff; border: 1px solid #b9c3d6; border-radius: 4px; overflow: hidden">
+          <div style="padding: 8px 16px; background: #fff8dc; border-bottom: 1px dashed #b8962e; font-size: 12px; color: #5c4710">The provider draws this page, not Katra. The address is corp-sso.example.</div>
+          <div style="padding: 28px; display: flex; flex-direction: column; gap: 14px; font-family: Georgia, serif">
+            <div style="font-size: 22px; font-weight: 700; color: #1f3b70">Corp SSO</div>
+            <div>Sign in to continue to <strong>Katra</strong></div>
+            <div style="padding: 10px 12px; background: #eef2f9; border-radius: 4px; font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 13px">{{ personEmail }}</div>
+            <div style="display: flex; gap: 10px; justify-content: flex-end">
+              <button class="btn2" onClick="{{ cancelOidc }}">Cancel</button>
+              <button class="btn" style="background: #1f3b70; border-color: #1f3b70" onClick="{{ finishOidc }}">Continue</button>
+            </div>
+          </div>
+        </section>
+      </sc-if>
+
+      <sc-if value="{{ isResult }}" hint-placeholder-val="{{ false }}">
+        <section style="max-width: 560px; width: 100%; margin: 0 auto; background: #fff; border: 1px solid #dde1d8; border-radius: 10px; padding: 32px; box-sizing: border-box; display: flex; flex-direction: column; gap: 16px">
+          <h1 style="margin: 0; font-size: 24px; line-height: 1.25">{{ result.title }}</h1>
+          <sc-for list="{{ result.lines }}" as="l" hint-placeholder-count="2">
+            <p style="margin: 0">{{ l.text }}</p>
+          </sc-for>
+          <sc-if value="{{ result.hasSteps }}" hint-placeholder-val="{{ false }}">
+            <ol style="margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 8px">
+              <sc-for list="{{ result.steps }}" as="st" hint-placeholder-count="3">
+                <li>{{ st.text }}</li>
+              </sc-for>
+            </ol>
+          </sc-if>
+          <sc-if value="{{ result.isLinkPage }}" hint-placeholder-val="{{ false }}">
+            <div style="display: flex; flex-direction: column; gap: 10px">
+              <button class="opt btn2" style="min-height: 64px; padding: 10px 16px" onClick="{{ linkByPasskey }}"><strong style="display: block">I already use Katra</strong><span style="font-size: 13px; font-weight: 400; color: #4d554a">Log in the way you used before. Katra then adds Corp SSO to that account.</span></button>
+              <button class="opt btn2" style="min-height: 64px; padding: 10px 16px" onClick="{{ noop }}"><strong style="display: block">I have a Link Code</strong><span style="font-size: 13px; font-weight: 400; color: #4d554a">An administrator gave you a code for your account.</span></button>
+              <sc-if value="{{ canNew }}" hint-placeholder-val="{{ false }}">
+                <button class="opt btn2" style="min-height: 64px; padding: 10px 16px" onClick="{{ newAccount }}"><strong style="display: block">I am new to Katra</strong><span style="font-size: 13px; font-weight: 400; color: #4d554a">Make a new member account.</span></button>
+              </sc-if>
+              <sc-if value="{{ inviteOnly }}" hint-placeholder-val="{{ true }}">
+                <p style="margin: 0; font-size: 14px; color: #4d554a">New to Katra? Corp SSO admits a new person only with an invitation. Open the link that the administrator sent you.</p>
+              </sc-if>
+            </div>
+          </sc-if>
+          <sc-if value="{{ result.retry }}" hint-placeholder-val="{{ true }}">
+            <div><button class="btn" onClick="{{ toLogin }}">Back to the login page</button></div>
+          </sc-if>
+          <p style="margin: 0; font-size: 13px; color: #616a5e; font-family: ui-monospace, 'SF Mono', Menlo, monospace">{{ result.http }}</p>
+        </section>
+      </sc-if>
+
+      <sc-if value="{{ isHome }}" hint-placeholder-val="{{ false }}">
+        <div style="display: flex; flex-direction: column; gap: 16px">
+          <sc-if value="{{ showOverlapBanner }}" hint-placeholder-val="{{ false }}">
+            <div role="alert" style="display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; padding: 14px 16px; background: #fff8e6; border: 1px solid #e2c98a; border-radius: 8px; font-size: 14px">
+              <span style="flex: 1 1 360px">The passkey source is on beside Corp SSO. A person whom Corp SSO disables can still log in with a passkey. 4 accounts have no Corp SSO identity yet.</span>
+              <button class="btn2" onClick="{{ noop }}">Turn off the passkey source</button>
+            </div>
+          </sc-if>
+          <sc-if value="{{ showBreakGlass }}" hint-placeholder-val="{{ false }}">
+            <div role="status" style="padding: 12px 16px; background: #eef2f9; border: 1px solid #b9c3d6; border-radius: 8px; font-size: 14px">You use a passkey administrator account. Katra marks each login to it for an alert.</div>
+          </sc-if>
+          <sc-if value="{{ showLinkOffer }}" hint-placeholder-val="{{ false }}">
+            <div role="status" style="display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; padding: 14px 16px; background: #e6f0e3; border: 1px solid #b7cfb0; border-radius: 8px; font-size: 14px">
+              <span style="flex: 1 1 360px">This install now also logs people in with Corp SSO. Add your Corp SSO login to this account so that you can use it next time.</span>
+              <button class="btn" onClick="{{ linkOidc }}">Add Corp SSO</button>
+              <button class="btn2" onClick="{{ skipOffer }}">Not now</button>
+            </div>
+          </sc-if>
+          <sc-if value="{{ showLinked }}" hint-placeholder-val="{{ false }}">
+            <div role="status" style="padding: 12px 16px; background: #e6f0e3; border: 1px solid #b7cfb0; border-radius: 8px; font-size: 14px"><strong>Corp SSO is now linked to your account.</strong> Your passkeys still work until an administrator turns off the passkey source.</div>
+          </sc-if>
+          <section style="background: #fff; border: 1px solid #dde1d8; border-radius: 10px; padding: 28px; display: flex; flex-direction: column; gap: 12px">
+            <h1 style="margin: 0; font-size: 26px; line-height: 1.2">Jobs</h1>
+            <p style="margin: 0; color: #616a5e">You have no jobs yet. A new job starts from a system description.</p>
+            <div style="display: flex; gap: 12px"><button class="btn" onClick="{{ noop }}">Start a job</button><button class="btn2" onClick="{{ logOut }}">Log out</button></div>
+          </section>
+        </div>
+      </sc-if>
+    </main>
+
+    <aside aria-label="What Katra stores" style="flex: 1 1 300px; min-width: 0; align-self: flex-start; background: #fff; border: 1px solid #dde1d8; border-radius: 10px; padding: 20px; box-sizing: border-box">
+      <h2 style="margin: 0 0 4px; font-size: 17px">What Katra stores</h2>
+      <p style="margin: 0 0 14px; font-size: 13px; color: #616a5e">A row with a green edge changed on your last click.</p>
+      <dl style="margin: 0; display: flex; flex-direction: column; gap: 10px">
+        <sc-for list="{{ stored }}" as="r" hint-placeholder-count="5">
+          <div style="{{ r.style }}">
+            <dt style="font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: #616a5e">{{ r.label }}</dt>
+            <dd style="margin: 2px 0 0; font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 12.5px; white-space: pre-line; overflow-wrap: anywhere">{{ r.value }}</dd>
+          </div>
+        </sc-for>
+      </dl>
+    </aside>
+  </div>
+
+  <sc-if value="{{ showDialog }}" hint-placeholder-val="{{ false }}">
+    <div style="position: absolute; inset: 0; background: rgba(20, 24, 20, 0.45); display: flex; align-items: flex-start; justify-content: center; padding: 160px 16px 16px; box-sizing: border-box">
+      <div role="dialog" aria-modal="true" aria-label="Use a passkey" style="width: 100%; max-width: 440px; background: #fff; border-radius: 12px; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.3); overflow: hidden">
+        <div style="padding: 8px 16px; background: #fff8dc; border-bottom: 1px dashed #b8962e; font-size: 12px; color: #5c4710">The browser and the operating system draw this dialog, not Katra. It looks different on each system.</div>
+        <div style="padding: 20px; display: flex; flex-direction: column; gap: 14px">
+          <div style="font-size: 18px; font-weight: 700">Use a passkey for katra.corp.example</div>
+          <sc-if value="{{ hasKeyHere }}" hint-placeholder-val="{{ true }}">
+            <div style="display: flex; flex-direction: column; gap: 14px">
+              <div style="padding: 12px 14px; border: 2px solid #365b3e; background: #eef4ec; border-radius: 8px">{{ dialogAccount }}</div>
+              <div style="font-size: 14px; color: #616a5e">Your device asks for its PIN, fingerprint or face next.</div>
+            </div>
+          </sc-if>
+          <sc-if value="{{ noKeyHere }}" hint-placeholder-val="{{ false }}">
+            <div style="font-size: 14px">This device has no passkey for this site. You can choose a phone or a security key.</div>
+          </sc-if>
+          <div style="display: flex; justify-content: flex-end; gap: 10px">
+            <button class="btn2" onClick="{{ cancelPasskey }}">Cancel</button>
+            <sc-if value="{{ hasKeyHere }}" hint-placeholder-val="{{ true }}">
+              <button class="btn" onClick="{{ finishPasskey }}">Continue</button>
+            </sc-if>
+          </div>
+        </div>
+      </div>
+    </div>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":900}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = this.fresh();
+  }
+  fresh() {
+    return { layout: 'B', sources: 'both', open: false, person: 'priya', noDevice: false, step: 'login', result: null, refused: 0, audit: [], session: null, offer: 'none', changed: [] };
+  }
+  people() {
+    return {
+      priya: { label: 'Priya Shah (member)', name: 'Priya Shah', email: 'priya@corp.example', role: 'member' },
+      sam: { label: 'Sam Rivera (passkey administrator account)', name: 'Sam Rivera', email: 'sam@corp.example', role: 'administrator' },
+      lee: { label: 'Lee Park (disabled account)', name: 'Lee Park', email: 'lee@corp.example', role: 'member' },
+      alex: { label: 'Alex Kim (removed identity)', name: 'Alex Kim', email: 'alex@corp.example', role: 'member' },
+      stranger: { label: 'a stranger', name: '(none)', email: 'casey@gmail.example', role: '' }
+    };
+  }
+  pages() {
+    return {
+      cancelled: { title: 'Katra did not log you in', lines: ['You closed the browser dialog.'], retry: true, http: 'no request: the browser stopped' },
+      oidccancel: { title: 'Katra did not log you in', lines: ['You left the Corp SSO login page.'], retry: true, http: 'GET /login/callback?error=access_denied' },
+      nodevice: { title: 'This browser cannot use a passkey here', lines: ['Katra saved nothing. You can use one of these:'], steps: ['A password manager that stores passkeys, such as Bitwarden or 1Password, in this browser.', 'A USB security key that supports FIDO2 and has a PIN.', 'A phone or tablet: choose it in the browser dialog and scan the code. On Linux, only Chrome, Edge and Brave offer this.'], retry: true, http: 'no request: the browser has no passkey support' },
+      nokeyhere: { title: 'This device has no passkey for Katra', lines: ['Use the device that holds your passkey, or choose a phone or a security key in the browser dialog.', 'If you lost that device, ask an administrator for a Link Code.'], retry: true, http: 'no request: the browser found no passkey' },
+      pkoff: { title: 'Log in with Corp SSO', lines: ['This install logs people in with Corp SSO. A passkey works here only for an administrator passkey account.'], retry: true, http: '401 reason=source-off' },
+      unknownpk: { title: 'Katra does not know this passkey', lines: ['Somebody removed this passkey, or it belongs to another Katra install.', 'Log in another way, or ask an administrator for a Link Code.'], retry: true, http: '401 reason=login-refused' },
+      disabled: { title: 'Your account is disabled', lines: ['An administrator disabled this account. Katra keeps its work.', 'Ask an administrator to enable it.'], retry: false, http: '403 reason=account-disabled' },
+      marked: { title: 'This login no longer opens a Katra account', lines: ['Somebody removed this Corp SSO login from its Katra account. Katra did not make a new account.', 'Ask an administrator.'], retry: false, http: '403 reason=removal-mark' },
+      noaccount: { title: 'Katra has no account for this login', lines: ['Corp SSO admits a person only with an invitation.', 'Do you already use Katra with a passkey? Log in with the passkey, then add Corp SSO when Katra asks.', 'Do you have an invitation or a Link Code? Open the link that the administrator sent you.'], retry: true, http: '403 reason=invitation-required' },
+      linkpage: { title: 'Katra has no account for this Corp SSO login', lines: ['You logged in to Corp SSO as {email}. Choose one:'], linkPage: true, retry: false, http: '200, the identity waits in the login record' },
+      ratelimit: { title: 'Too many refused logins', lines: ['Katra refused 10 logins from your network in the last 10 minutes.', 'Try again in 6 minutes.'], retry: true, http: '429 Retry-After: 360' }
+    };
+  }
+  refuse(key, line, countIt) {
+    const s = this.state;
+    const refused = countIt ? s.refused + 1 : s.refused;
+    const changed = ['Pending challenge', 'Login record'];
+    if (countIt) changed.push('Refused attempts');
+    if (line) changed.push('Audit records');
+    this.setState({ step: 'result', result: key, refused, audit: line ? s.audit.concat([line]) : s.audit, changed });
+  }
+  succeed(name, role, via, extra, patch) {
+    const s = this.state;
+    const lines = ['session.started  ' + name + '  via ' + via].concat(extra || []);
+    this.setState(Object.assign({ step: 'home', result: null, session: { name, role, via }, audit: s.audit.concat(lines), changed: ['Pending challenge', 'Login record', 'Session', 'Audit records'] }, patch || {}));
+  }
+  renderVals() {
+    const s = this.state;
+    const P = this.people();
+    const p = P[s.person];
+    const oidcOn = s.sources !== 'passkeys';
+    const both = s.sources === 'both';
+    const limited = s.refused >= 10;
+    const row = (label, value) => ({
+      label, value,
+      style: 'padding: 8px 10px; border-radius: 6px; background: #f5f6f2; border-left: 4px solid ' + (s.changed.indexOf(label) >= 0 ? '#4f8a5b' : 'transparent')
+    });
+    const pg = s.result ? Object.assign({}, this.pages()[s.result]) : null;
+    const result = pg ? {
+      title: pg.title,
+      lines: pg.lines.map((t) => ({ text: t.replace('{email}', p.email) })),
+      steps: (pg.steps || []).map((t) => ({ text: t })),
+      hasSteps: !!pg.steps,
+      isLinkPage: !!pg.linkPage,
+      retry: pg.retry,
+      http: pg.http
+    } : { title: '', lines: [], steps: [], hasSteps: false, isLinkPage: false, retry: false, http: '' };
+    const sessionText = s.session ? s.session.name + ' · ' + s.session.role + '\n  started by ' + s.session.via + '\n  idle 1 h, absolute 8 h' : '(none)';
+    const loginRecord = s.step === 'provider' ? 'state, nonce, PKCE verifier for Corp SSO' :
+      (s.result === 'linkpage' ? 'Corp SSO identity of ' + p.email + '\n  held until a choice completes' : '(none)');
+    const stored = [
+      row('Pending challenge', s.step === 'dialog' ? '32 random bytes, used once' : '(none)'),
+      row('Login record', loginRecord),
+      row('Session', sessionText),
+      row('Refused attempts', '198.51.100.23: ' + s.refused + ' of 10 in the last 10 min'),
+      row('Audit records', s.audit.length ? s.audit.slice(-6).join('\n') : '(none)')
+    ];
+    const layoutB = s.layout === 'B';
+    const home = s.step === 'home';
+    const sam = s.session && s.person === 'sam' && s.session.via === 'passkey';
+    return {
+      result, stored,
+      layoutLabel: layoutB ? 'B · provider first' : 'A · equal buttons',
+      sourcesLabel: { passkeys: 'passkeys only', oidc: 'Corp SSO only', both: 'passkeys and Corp SSO' }[s.sources],
+      openLabel: s.open ? 'anybody (open)' : 'by invitation',
+      personLabel: p.label,
+      deviceLabel: s.noDevice ? 'No' : 'Yes',
+      personEmail: p.email,
+      oidcOn,
+      address: home ? 'https://katra.corp.example/jobs' : (s.step === 'provider' ? 'https://corp-sso.example/authorize' : 'https://katra.corp.example/login'),
+      isLogin: s.step === 'login' || s.step === 'dialog',
+      isProvider: s.step === 'provider',
+      isResult: s.step === 'result',
+      isHome: home,
+      homeName: s.session ? s.session.name : '',
+      homeRole: s.session ? s.session.role : '',
+      showOidcPrimary: oidcOn,
+      showPkPrimary: !oidcOn || (!layoutB),
+      showPkSecondary: both && layoutB,
+      showPkLink: s.sources === 'oidc' && layoutB,
+      showPkHint: !(s.sources === 'oidc' && layoutB),
+      showDialog: s.step === 'dialog',
+      canNew: s.open,
+      inviteOnly: !s.open,
+      hasKeyHere: s.step === 'dialog' && s.person !== 'stranger',
+      noKeyHere: s.step === 'dialog' && s.person === 'stranger',
+      dialogAccount: p.name,
+      showOverlapBanner: home && both && s.session && s.session.role === 'administrator',
+      showBreakGlass: home && sam,
+      showLinkOffer: home && both && s.offer === 'shown',
+      showLinked: home && s.offer === 'linked',
+      noop: () => {},
+      restart: () => this.setState(this.fresh()),
+      cycleLayout: () => this.setState({ layout: layoutB ? 'A' : 'B' }),
+      cycleSources: () => this.setState({ sources: { passkeys: 'oidc', oidc: 'both', both: 'passkeys' }[s.sources], step: 'login', result: null }),
+      toggleOpen: () => this.setState({ open: !s.open }),
+      cyclePerson: () => {
+        const order = ['priya', 'sam', 'lee', 'alex', 'stranger'];
+        this.setState({ person: order[(order.indexOf(s.person) + 1) % order.length], step: 'login', result: null, session: null, offer: 'none', changed: [] });
+      },
+      toggleDevice: () => this.setState({ noDevice: !s.noDevice }),
+      nineRefused: () => this.setState({ refused: 9, changed: ['Refused attempts'] }),
+      toLogin: () => this.setState({ step: 'login', result: null, changed: [] }),
+      logOut: () => this.setState({ step: 'login', session: null, offer: 'none', audit: s.audit.concat(['session.ended  logout']), changed: ['Session', 'Audit records'] }),
+      startPasskey: () => {
+        if (limited) return this.refuse('ratelimit', 'login.rate_limited  198.51.100.0', false);
+        if (s.noDevice) return this.setState({ step: 'result', result: 'nodevice', changed: [] });
+        this.setState({ step: 'dialog', changed: ['Pending challenge'] });
+      },
+      cancelPasskey: () => this.refuse(s.person === 'stranger' ? 'nokeyhere' : 'cancelled', null, false),
+      finishPasskey: () => {
+        if (s.person === 'priya') {
+          if (s.sources === 'oidc') return this.refuse('pkoff', 'login.refused  passkey  source-off', false);
+          if (s.offer === 'frompage') return this.succeed(p.name, p.role, 'passkey', ['principal.linked  Corp SSO  by login with both'], { offer: 'linked' });
+          return this.succeed(p.name, p.role, 'passkey', [], { offer: both ? 'shown' : 'none' });
+        }
+        if (s.person === 'sam') return this.succeed(p.name, p.role, 'passkey', ['login.passkey_administrator  Sam Rivera  (alert)']);
+        if (s.person === 'lee') return this.refuse('disabled', 'login.refused  Lee Park  account-disabled', false);
+        return this.refuse('unknownpk', 'login.refused  passkey  unknown-credential', true);
+      },
+      startOidc: () => {
+        if (limited) return this.refuse('ratelimit', 'login.rate_limited  198.51.100.0', false);
+        this.setState({ step: 'provider', changed: ['Login record'] });
+      },
+      cancelOidc: () => this.refuse('oidccancel', null, false),
+      finishOidc: () => {
+        if (s.offer === 'linking') return this.succeed(p.name, p.role, 'passkey', ['principal.linked  Corp SSO  by login with both'], { offer: 'linked', session: s.session });
+        if (s.person === 'lee') return this.refuse('disabled', 'login.refused  Lee Park  account-disabled', false);
+        if (s.person === 'alex') return this.refuse('marked', 'principal.marked_login  Alex Kim', false);
+        const unknown = s.person === 'stranger' || (s.person === 'priya' && both);
+        if (unknown) return this.setState({ step: 'result', result: 'linkpage', changed: ['Login record'] });
+        return this.succeed(p.name, p.role, 'Corp SSO');
+      },
+      linkByPasskey: () => this.setState({ step: 'dialog', result: null, offer: 'frompage', changed: ['Pending challenge'] }),
+      newAccount: () => this.succeed(s.person === 'stranger' ? 'Casey' : p.name, 'member', 'Corp SSO', ['account.created  member  open source']),
+      linkOidc: () => this.setState({ step: 'provider', changed: ['Login record'], offer: 'linking' }),
+      skipOffer: () => this.setState({ offer: 'skipped', changed: [] })
+    };
+  }
+}
+</script>
+</body>
+</html>

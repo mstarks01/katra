@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Katra member registers a passkey</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+a{color:#365b3e}a:hover{color:#1f3a25}
+.btn{font:inherit;font-size:15px;font-weight:600;min-height:44px;padding:0 20px;border-radius:7px;border:1px solid #365b3e;background:#365b3e;color:#fff;cursor:pointer}
+.btn:hover{background:#2b4a32}
+.btn2{font:inherit;font-size:15px;font-weight:600;min-height:44px;padding:0 20px;border-radius:7px;border:1px solid #c9cfc3;background:#fff;color:#242a24;cursor:pointer}
+.btn2:hover{background:#eaeee7}
+.mock{font:inherit;font-size:13px;min-height:36px;padding:0 12px;border-radius:6px;border:1px dashed #8a6d1f;background:#fffdf3;color:#5c4710;cursor:pointer}
+.opt{font:inherit;text-align:left;cursor:pointer;width:100%}
+button:focus-visible,input:focus-visible{outline:3px solid #7aa883;outline-offset:2px}
+</style>
+</helmet>
+<div style="position: relative; width: 100%; min-height: 900px; box-sizing: border-box; background: #f5f6f2; color: #242a24; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; font-size: 15px; line-height: 1.5">
+
+  <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 24px; background: #fff8dc; border-bottom: 1px dashed #b8962e">
+    <span style="font-size: 13px; font-weight: 700; color: #5c4710">Mock-up controls, not part of Katra:</span>
+    <button class="mock" onClick="{{ restart }}">Start again</button>
+    <button class="mock" onClick="{{ cycleLink }}">The link: {{ linkLabel }}</button>
+    <button class="mock" onClick="{{ toggleDevice }}">This computer can make a passkey: {{ deviceLabel }}</button>
+  </div>
+
+  <sc-if value="{{ isMessage }}" hint-placeholder-val="{{ true }}">
+    <div style="padding: 40px 24px; display: flex; justify-content: center">
+      <section aria-label="A chat message from Sam" style="width: 100%; max-width: 560px; display: flex; flex-direction: column; gap: 10px">
+        <p style="margin: 0; font-size: 13px; color: #616a5e">Priya's company chat. Any channel works: Katra does not send the link.</p>
+        <div style="display: flex; gap: 12px; align-items: flex-start; background: #fff; border: 1px solid #dde1d8; border-radius: 12px; padding: 16px">
+          <span aria-hidden="true" style="flex: none; width: 40px; height: 40px; border-radius: 999px; background: #d9e4d5; color: #365b3e; font-weight: 700; display: flex; align-items: center; justify-content: center">SR</span>
+          <div style="display: flex; flex-direction: column; gap: 6px; min-width: 0">
+            <span><strong>Sam Rivera</strong> <span style="font-size: 13px; color: #616a5e">10:42</span></span>
+            <span>Hi Priya, here is your Katra invitation. It works once, for 7 days:</span>
+            <a href="#open" onClick="{{ openLink }}" style="font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 13px; overflow-wrap: anywhere">https://katra.corp.example/invite#code=r4m8q2k7x9v3c6b1n5z0w7t3y9u2p4e8</a>
+          </div>
+        </div>
+      </section>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{ inKatra }}" hint-placeholder-val="{{ false }}">
+    <div>
+      <div style="display: flex; align-items: center; gap: 16px; padding: 14px 24px; background: #fff; border-bottom: 1px solid #dde1d8">
+        <span style="font-size: 20px; font-weight: 700; letter-spacing: 0.02em">Katra</span>
+        <span style="margin-left: auto; font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 13px; color: #616a5e; background: #eaeee7; padding: 4px 10px; border-radius: 999px">{{ address }}</span>
+      </div>
+
+      <div style="display: flex; flex-wrap: wrap; gap: 24px; padding: 32px 24px; max-width: 1180px; margin: 0 auto; box-sizing: border-box">
+        <main style="flex: 999 1 560px; min-width: 0; background: #fff; border: 1px solid #dde1d8; border-radius: 10px; padding: 32px; box-sizing: border-box">
+
+          <sc-if value="{{ isInvite }}" hint-placeholder-val="{{ true }}">
+            <section style="display: flex; flex-direction: column; gap: 18px; max-width: 560px">
+              <h1 style="margin: 0; font-size: 28px; line-height: 1.2">Join Katra</h1>
+              <p style="margin: 0">This invitation makes a <strong>member</strong> account. You log in with a passkey. Katra has no passwords.</p>
+              <div style="display: flex; flex-direction: column; gap: 6px">
+                <label for="pname" style="font-weight: 600">Your name</label>
+                <input id="pname" type="text" value="{{ name }}" onChange="{{ setName }}" style="font: inherit; font-size: 15px; min-height: 44px; padding: 0 12px; border: 1px solid #c9cfc3; border-radius: 7px">
+                <span style="font-size: 13px; color: #616a5e">Administrators see this name on the Accounts page.</span>
+              </div>
+              <ul style="display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 16px 18px; list-style: none; background: #f5f6f2; border: 1px solid #dde1d8; border-radius: 8px; font-size: 14px">
+                <li>Your device keeps the passkey and unlocks it with your PIN, fingerprint or face.</li>
+                <li>Katra keeps only a public key.</li>
+                <li>You can use this computer, a phone, a security key or a password manager.</li>
+              </ul>
+              <div><button class="btn" onClick="{{ startPasskey }}">Create a passkey</button></div>
+            </section>
+          </sc-if>
+
+          <sc-if value="{{ isBad }}" hint-placeholder-val="{{ false }}">
+            <section style="display: flex; flex-direction: column; gap: 18px; max-width: 560px">
+              <h1 style="margin: 0; font-size: 28px; line-height: 1.2">This invitation link does not work</h1>
+              <p style="margin: 0">The link was used already, expired after 7 days, or was revoked. Katra does not say which.</p>
+              <p style="margin: 0">Ask the administrator who sent it for a new link.</p>
+            </section>
+          </sc-if>
+
+          <sc-if value="{{ isNoDevice }}" hint-placeholder-val="{{ false }}">
+            <section style="display: flex; flex-direction: column; gap: 16px; max-width: 560px">
+              <div role="alert" style="padding: 16px; background: #fff2ef; border: 1px solid #e3b4ab; border-radius: 8px; color: #7a2e26"><strong>This browser cannot make a passkey here.</strong><br>Katra saved nothing. Your invitation still works until it expires.</div>
+              <ol style="margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 8px">
+                <li>Install a password manager that stores passkeys, such as Bitwarden or 1Password, in this browser.</li>
+                <li>Plug in a USB security key that supports FIDO2 and has a PIN.</li>
+                <li>Use a phone or tablet: choose it in the browser dialog and scan the code. On Linux, only Chrome, Edge and Brave offer this.</li>
+              </ol>
+              <div><button class="btn" onClick="{{ toInvite }}">Try again</button></div>
+            </section>
+          </sc-if>
+
+          <sc-if value="{{ isCancelled }}" hint-placeholder-val="{{ false }}">
+            <section style="display: flex; flex-direction: column; gap: 16px; max-width: 560px">
+              <div role="status" style="padding: 16px; background: #f5f6f2; border: 1px solid #dde1d8; border-radius: 8px"><strong>Katra did not make a passkey.</strong><br>You closed the browser dialog. Your invitation still works.</div>
+              <div><button class="btn" onClick="{{ toInvite }}">Try again</button></div>
+            </section>
+          </sc-if>
+
+          <sc-if value="{{ isSaved }}" hint-placeholder-val="{{ false }}">
+            <section style="display: flex; flex-direction: column; gap: 18px; max-width: 580px">
+              <div role="status" style="display: flex; gap: 12px; align-items: center; padding: 14px 16px; background: #e6f0e3; border: 1px solid #b7cfb0; border-radius: 8px">
+                <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#365b3e" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="flex: none"><path d="M20 6 9 17l-5-5"></path></svg>
+                <strong>Welcome, {{ name }}. Your passkey is saved, and you are logged in.</strong>
+              </div>
+              <p style="margin: 0">Next time, open Katra and choose "Log in with a passkey". You do not need a name or a password.</p>
+              <p style="margin: 0; font-size: 14px; color: #616a5e">If you lose this device, ask an administrator for a Link Code. A second passkey on a phone or a security key avoids that step.</p>
+              <div style="display: flex; flex-wrap: wrap; gap: 12px">
+                <button class="btn" onClick="{{ toHome }}">Go to Katra</button>
+                <button class="btn2" onClick="{{ startPasskey }}">Add a second passkey</button>
+              </div>
+            </section>
+          </sc-if>
+
+          <sc-if value="{{ isHome }}" hint-placeholder-val="{{ false }}">
+            <section style="display: flex; flex-direction: column; gap: 14px">
+              <h1 style="margin: 0; font-size: 26px; line-height: 1.2">Jobs</h1>
+              <p style="margin: 0; color: #616a5e">You have no jobs yet. A new job starts from a system description.</p>
+              <div><button class="btn" onClick="{{ noop }}">Start a job</button></div>
+            </section>
+          </sc-if>
+        </main>
+
+        <aside aria-label="What Katra stores" style="flex: 1 1 300px; min-width: 0; align-self: flex-start; background: #fff; border: 1px solid #dde1d8; border-radius: 10px; padding: 20px; box-sizing: border-box">
+          <h2 style="margin: 0 0 4px; font-size: 17px">What Katra stores</h2>
+          <p style="margin: 0 0 14px; font-size: 13px; color: #616a5e">A row with a green edge changed on your last click.</p>
+          <dl style="margin: 0; display: flex; flex-direction: column; gap: 10px">
+            <sc-for list="{{ stored }}" as="r" hint-placeholder-count="5">
+              <div style="{{ r.style }}">
+                <dt style="font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: #616a5e">{{ r.label }}</dt>
+                <dd style="margin: 2px 0 0; font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 12.5px; white-space: pre-line; overflow-wrap: anywhere">{{ r.value }}</dd>
+              </div>
+            </sc-for>
+          </dl>
+        </aside>
+      </div>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{ showDialog }}" hint-placeholder-val="{{ false }}">
+    <div style="position: absolute; inset: 0; background: rgba(20, 24, 20, 0.45); display: flex; align-items: flex-start; justify-content: center; padding: 140px 16px 16px; box-sizing: border-box">
+      <div role="dialog" aria-modal="true" aria-label="{{ dialogTitle }}" style="width: 100%; max-width: 440px; background: #fff; border-radius: 12px; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.3); overflow: hidden">
+        <div style="padding: 8px 16px; background: #fff8dc; border-bottom: 1px dashed #b8962e; font-size: 12px; color: #5c4710">The browser and the operating system draw this dialog, not Katra. It looks different on each system.</div>
+        <div style="padding: 20px; display: flex; flex-direction: column; gap: 14px">
+          <sc-if value="{{ isBrowser }}" hint-placeholder-val="{{ true }}">
+            <div style="display: flex; flex-direction: column; gap: 14px">
+              <div>
+                <div style="font-size: 18px; font-weight: 700">Create a passkey for katra.corp.example</div>
+                <div style="font-size: 14px; color: #616a5e">Account: {{ name }}</div>
+              </div>
+              <div role="radiogroup" aria-label="Where to save the passkey" style="display: flex; flex-direction: column; gap: 8px">
+                <sc-for list="{{ places }}" as="p" hint-placeholder-count="3">
+                  <button class="opt" role="radio" aria-checked="{{ p.checked }}" onClick="{{ p.pick }}" style="{{ p.style }}">{{ p.label }}</button>
+                </sc-for>
+              </div>
+              <div style="display: flex; justify-content: flex-end; gap: 10px">
+                <button class="btn2" onClick="{{ cancel }}">Cancel</button>
+                <button class="btn" onClick="{{ toVerify }}">Continue</button>
+              </div>
+            </div>
+          </sc-if>
+          <sc-if value="{{ isVerify }}" hint-placeholder-val="{{ false }}">
+            <div style="display: flex; flex-direction: column; gap: 14px">
+              <div>
+                <div style="font-size: 18px; font-weight: 700">Confirm that it is you</div>
+                <div style="font-size: 14px; color: #616a5e">Enter the PIN for this device, or use its fingerprint reader.</div>
+              </div>
+              <label for="ppin" style="font-weight: 600; font-size: 14px">PIN</label>
+              <input id="ppin" type="password" value="••••••" onChange="{{ noop }}" style="font: inherit; min-height: 44px; padding: 0 12px; border: 1px solid #c9cfc3; border-radius: 7px">
+              <div style="display: flex; justify-content: flex-end; gap: 10px">
+                <button class="btn2" onClick="{{ cancel }}">Cancel</button>
+                <button class="btn" onClick="{{ save }}">OK</button>
+              </div>
+            </div>
+          </sc-if>
+        </div>
+      </div>
+    </div>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":900}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = this.fresh();
+  }
+  fresh() {
+    return { step: 'message', link: 'valid', noDevice: false, name: 'Priya Shah', place: 'device', keys: [], changed: [] };
+  }
+  renderVals() {
+    const s = this.state;
+    const placeNames = { device: 'This device', phone: 'A phone or tablet (scan a code)', key: 'A USB security key' };
+    const places = Object.keys(placeNames).map((id) => ({
+      label: placeNames[id],
+      checked: s.place === id ? 'true' : 'false',
+      pick: () => this.setState({ place: id }),
+      style: 'font-size: 15px; min-height: 44px; padding: 10px 14px; border-radius: 8px; ' +
+        (s.place === id ? 'border: 2px solid #365b3e; background: #eef4ec' : 'border: 1px solid #c9cfc3; background: #fff')
+    }));
+    const pending = s.step === 'browser' || s.step === 'verify';
+    const used = s.keys.length > 0;
+    const inviteText = s.link === 'valid'
+      ? (used ? 'role member · used · no longer works' : 'role member · waiting · 7 days left')
+      : 'refused: ' + s.link + ' (the page does not say which)';
+    const row = (label, value) => ({
+      label, value,
+      style: 'padding: 8px 10px; border-radius: 6px; background: #f5f6f2; border-left: 4px solid ' + (s.changed.indexOf(label) >= 0 ? '#4f8a5b' : 'transparent')
+    });
+    const audit = [];
+    if (s.link !== 'valid' && s.step === 'bad') audit.push('invitation.refused');
+    if (used) audit.push('invitation.used', 'account.created  member', 'login  passkey');
+    if (s.keys.length > 1) audit.push('passkey.registered  (second)');
+    const stored = [
+      row('Invitation', inviteText),
+      row('Pending challenge', pending ? '32 random bytes, used once' : '(none)'),
+      row('Account', used ? s.name + ' · member' : '(none)'),
+      row('Passkeys', used ? s.keys.map((k, i) => 'credential ' + k + '\n  public key, user verification: required').join('\n') : '(none)'),
+      row('Session', used ? 'one session, started by the passkey' : '(none)'),
+      row('Audit records', audit.length ? audit.join('\n') : '(none)')
+    ];
+    const linkLabels = { valid: 'works', used: 'used already', expired: 'expired' };
+    return {
+      places, stored, name: s.name,
+      linkLabel: linkLabels[s.link],
+      deviceLabel: s.noDevice ? 'No' : 'Yes',
+      address: s.step === 'home' ? 'https://katra.corp.example/jobs' : 'https://katra.corp.example/invite',
+      isMessage: s.step === 'message', inKatra: s.step !== 'message',
+      isInvite: s.step === 'invite', isBad: s.step === 'bad', isNoDevice: s.step === 'nodevice',
+      isCancelled: s.step === 'cancelled', isSaved: s.step === 'saved', isHome: s.step === 'home',
+      showDialog: pending, isBrowser: s.step === 'browser', isVerify: s.step === 'verify',
+      dialogTitle: s.step === 'verify' ? 'Confirm that it is you' : 'Create a passkey for katra.corp.example',
+      noop: () => {},
+      restart: () => this.setState(this.fresh()),
+      cycleLink: () => this.setState({ link: { valid: 'used', used: 'expired', expired: 'valid' }[s.link] }),
+      toggleDevice: () => this.setState({ noDevice: !s.noDevice }),
+      setName: (e) => this.setState({ name: e.target.value }),
+      openLink: (e) => { e.preventDefault(); this.setState({ step: s.link === 'valid' ? 'invite' : 'bad', changed: s.link === 'valid' ? [] : ['Invitation', 'Audit records'] }); },
+      toInvite: () => this.setState({ step: s.keys.length ? 'saved' : 'invite', changed: [] }),
+      startPasskey: () => this.setState(s.noDevice ? { step: 'nodevice', changed: [] } : { step: 'browser', place: s.keys.length ? 'key' : 'device', changed: ['Pending challenge'] }),
+      toVerify: () => this.setState({ step: 'verify', changed: [] }),
+      cancel: () => this.setState({ step: 'cancelled', changed: ['Pending challenge'] }),
+      save: () => {
+        const ids = ['9c41e7…2b08', 'd27a50…e913'];
+        this.setState({ step: 'saved', keys: s.keys.concat([ids[s.keys.length] || 'f00d…']), changed: ['Invitation', 'Pending challenge', 'Account', 'Passkeys', 'Session', 'Audit records'] });
+      },
+      toHome: () => this.setState({ step: 'home', changed: [] })
+    };
+  }
+}
+</script>
+</body>
+</html>
