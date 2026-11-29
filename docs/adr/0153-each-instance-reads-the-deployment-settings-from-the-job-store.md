@@ -179,6 +179,14 @@ the operator to put the settings directory on a volume, or to set
 An operator who runs Katra from a shell must export the start settings, because
 Katra reads no file for them.
 
-Two facts stay open for the build spec: whether a platform such as Cloud Run
-gives CPU outside a request, which the 30-second update and each job need, and
-which `Host` header its probe sends.
+On Cloud Run, the service needs instance-based billing. With request-based
+billing, Cloud Run gives CPU only while a request runs, so a job and the
+30-second update stop after each response. With instance-based billing,
+Cloud Run still removes an instance whose CPU use stays under 10% for one
+minute, and it scales to zero when no request runs. A job mostly waits for a
+model, so its CPU use is low, and Cloud Run can remove the instance while the
+job runs. Cloud Run sends `SIGTERM` 10 seconds before it stops an instance.
+
+The `/healthz` route accepts any `Host` header, because it is exempt from the
+`Host` allowlist (ADR 0146). Cloud Run does not document the header that its
+probe sends.
