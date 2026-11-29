@@ -107,6 +107,7 @@ on:
       - "!src/katra/gcs_objects.py"
       - "!src/katra/job_answers.py"
       - "!src/katra/job_state.py"
+      - "!src/katra/log_lines.py"
       - "!src/katra/objects.py"
       - "!src/katra/report_changes.py"
       - "!src/katra/report_conditions.py"

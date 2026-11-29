@@ -1,0 +1,101 @@
+"""Each log line of the service is one JSON object with fixed fields (ADR 0145).
+
+A line carries ``time`` (RFC 3339, UTC), ``severity``, ``message``, ``logger``
+and ``request_id``, in that order. Cloud Logging and Splunk read these fields
+with no setup. JSON encoding also escapes each line break that a message or a
+traceback holds, so a request cannot write a second line into the log.
+"""
+
+import json
+import logging
+from contextvars import ContextVar
+from datetime import UTC, datetime
+from typing import Literal
+from uuid import uuid4
+
+from starlette.types import ASGIApp, Receive, Scope, Send
+
+#: The ID of the request that the current task serves, or of the request that
+#: started the current job. ``None`` for a line that no request causes.
+REQUEST_ID: ContextVar[str | None] = ContextVar("request_id", default=None)
+
+Severity = Literal["CRITICAL", "ERROR", "WARNING", "INFO", "DEBUG"]
+
+#: Each severity with the lowest ``logging`` level that it names, highest
+#: first. A level below ``INFO`` is ``DEBUG``.
+_SEVERITIES: tuple[tuple[int, Severity], ...] = (
+    (logging.CRITICAL, "CRITICAL"),
+    (logging.ERROR, "ERROR"),
+    (logging.WARNING, "WARNING"),
+    (logging.INFO, "INFO"),
+)
+
+
+def severity(level: int) -> Severity:
+    """The severity name of a ``logging`` level, also for a custom level."""
+    return next((name for floor, name in _SEVERITIES if level >= floor), "DEBUG")
+
+
+class JsonLines(logging.Formatter):
+    """Write a record as one JSON object.
+
+    The message holds the traceback and the stack of the record, as the
+    plain ``logging`` format does.
+    """
+
+    def format(self, record: logging.LogRecord) -> str:
+        return json.dumps(
+            {
+                "time": datetime.fromtimestamp(record.created, UTC).isoformat(
+                    timespec="milliseconds"
+                ),
+                "severity": severity(record.levelno),
+                "message": super().format(record),
+                "logger": record.name,
+                "request_id": REQUEST_ID.get(),
+            }
+        )
+
+
+class RequestIds:
+    """Give each request a new ID, which each line that it writes carries.
+
+    The service makes the ID and never reads one from the request, so a caller
+    cannot write a chosen value into the log.
+
+    Pure ASGI, and added last so that it wraps the other middleware. The ID
+    is not reset at the end, because the server runs each request in a task
+    of its own. So the lines that the server and the outer error handler
+    write for an unhandled error carry the ID too. A job that the request
+    starts runs in the context of the request, so each line of the job
+    carries the ID of that request: ``/v1`` runs the job in the task of the
+    request, and the web app starts a task that copies the context. Where
+    the web app continues a job at its pause, the Resumed Job carries the ID
+    of the request that started the paused job.
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        self._app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] in ("http", "websocket"):
+            REQUEST_ID.set(uuid4().hex)
+        await self._app(scope, receive, send)
+
+
+#: The log configuration of both apps, for ``logging.config.dictConfig``. The
+#: web app applies it at its start; ``docs/HTTP-API.md`` gives it to
+#: ``uvicorn --log-config`` for ``/v1``. Each other logger sends its lines up
+#: to the root handler.
+LOG_CONFIG = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {"json": {"()": f"{JsonLines.__module__}.{JsonLines.__qualname__}"}},
+    "handlers": {"stderr": {"class": "logging.StreamHandler", "formatter": "json"}},
+    "root": {"level": "WARNING", "handlers": ["stderr"]},
+    "loggers": {
+        "katra": {"level": "INFO"},
+        "webapp": {"level": "INFO"},
+        "uvicorn": {"level": "INFO"},
+    },
+}

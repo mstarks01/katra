@@ -1461,25 +1461,44 @@ reads at all.
 
 ## Logs
 
+Each log line of the service is one JSON object with five fields, in this
+order: `time` (RFC 3339, UTC), `severity`, `message`, `logger` and
+`request_id`. Cloud Logging and Splunk read these fields with no setup. The
+`message` of an error line holds its traceback. JSON escapes each line break,
+so each record stays on one line.
+
+Each request gets a new `request_id`, and each line that the request writes
+carries it. The service makes the ID and does not read one from the request.
+Each line of a job carries the ID of the request that started the job. Where
+the web app continues a job at its pause, the **Resumed Job** carries the ID of
+the request that started the paused job. Each other line has the `request_id`
+`null`, for example a line of the start or the stop of the service, a line of a
+sweep, or a line that `uvicorn` writes before the app gets a request.
+
 The service writes its log lines through the Python `logging` module, under
 the logger `katra`. The app does not configure logging, so the
 server must do it. Without a log configuration, Python drops each `INFO` line
-of the service. These lines include the line of each
-[delete](#deleting-a-job) and the line of each pass of the
-[orphan sweep](#orphan-objects).
+of the service, and `uvicorn` writes its own lines as plain text. The `INFO`
+lines include the line of each [delete](#deleting-a-job) and the line of each
+pass of the [orphan sweep](#orphan-objects).
 
-Give `uvicorn` a log configuration that keeps the `INFO` lines of
-`katra`, for example this `/etc/katra/logging.json`:
+A configuration file cannot send Python warnings to the log, so Python
+writes each warning to stderr as plain text.
+
+Give `uvicorn` this log configuration, for example as
+`/etc/katra/logging.json`. It is `katra.log_lines.LOG_CONFIG`, which the web
+app applies too:
 
 ```json
 {
   "version": 1,
   "disable_existing_loggers": false,
-  "formatters": {"plain": {"format": "%(asctime)s %(levelname)s %(name)s: %(message)s"}},
-  "handlers": {"stderr": {"class": "logging.StreamHandler", "formatter": "plain"}},
+  "formatters": {"json": {"()": "katra.log_lines.JsonLines"}},
+  "handlers": {"stderr": {"class": "logging.StreamHandler", "formatter": "json"}},
   "root": {"level": "WARNING", "handlers": ["stderr"]},
   "loggers": {
     "katra": {"level": "INFO"},
+    "webapp": {"level": "INFO"},
     "uvicorn": {"level": "INFO"}
   }
 }

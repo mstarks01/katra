@@ -34,6 +34,12 @@ default. Dependency groups never enter the built distribution, so if you embed
 the engine you inherit none of this — your dependency surface stays `fastapi`,
 `google-adk`, `litellm`, `pydantic` and `pyjwt[crypto]`.
 
+## Logs
+
+The app writes each log line to stderr as one JSON object, with the fields
+that [the HTTP API guide](HTTP-API.md#logs) lists. It also writes each Python
+warning as a log line.
+
 ## Browser tests
 
 `tests/test_browser.py` serves the app and drives its pages in headless
