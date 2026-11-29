@@ -50,7 +50,9 @@ def _changes_the_table(node: ast.AST) -> bool:
 def changes(text: str) -> list[int]:
     """The line of each statement in ``text`` that changes the table."""
     return [
-        node.lineno for node in ast.walk(ast.parse(text)) if _changes_the_table(node)
+        getattr(node, "lineno", 0)
+        for node in ast.walk(ast.parse(text))
+        if _changes_the_table(node)
     ]
 
 
@@ -77,7 +79,9 @@ def test_no_code_updates_or_deletes_an_audit_record():
         f"{path.relative_to(REPO_ROOT)}:{line}"
         for path in source_files(*PYTHON)
         for line in (
-            node.lineno for node in ast.walk(parse(path)) if _changes_the_table(node)
+            getattr(node, "lineno", 0)
+            for node in ast.walk(parse(path))
+            if _changes_the_table(node)
         )
     ]
     assert found == []
