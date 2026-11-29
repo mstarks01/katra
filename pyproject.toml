@@ -133,6 +133,7 @@ dev = [
 web = [
     "uvicorn>=0.30",
     "katra[sql]",
+    "webauthn>=3.0.1",
 ]
 # Browser tests of the first-run app's pages (#1289): the web group's server,
 # and headless Chromium driven through Playwright. A group of its own, so a
