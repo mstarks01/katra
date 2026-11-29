@@ -99,8 +99,9 @@ instance writes a random instance ID and its host name, and it updates the
 time on the row every 30 seconds. A `running` job names the instance that runs
 it. Any instance fails a `running` job when the time on its instance's row is
 older than 2 minutes, with a message that the job's instance stopped. A job
-that reads `failed` on its own row stops its work. A start fails no job of
-another instance. The sweep deletes an instance row one day after its last
+that reads `failed` on its own row stops its work. At `SIGTERM`, an instance
+fails its own running jobs at once, with the same message. A start fails no job
+of another instance. The sweep deletes an instance row one day after its last
 update. The `memory` store has one instance, so it keeps the scan at the start.
 
 **Any instance starts the oldest queued job.** The submission runs each check
@@ -186,6 +187,10 @@ Cloud Run still removes an instance whose CPU use stays under 10% for one
 minute, and it scales to zero when no request runs. A job mostly waits for a
 model, so its CPU use is low, and Cloud Run can remove the instance while the
 job runs. Cloud Run sends `SIGTERM` 10 seconds before it stops an instance.
+The guide for Cloud Run therefore sets the minimum number of instances equal
+to the maximum, so that the scaler has no reason to remove an instance. Cloud
+Run can still stop an instance at any time, and the instance then fails its
+running jobs at the `SIGTERM`.
 
 The `/healthz` route accepts any `Host` header, because it is exempt from the
 `Host` allowlist (ADR 0146). Cloud Run does not document the header that its
