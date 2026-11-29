@@ -12,6 +12,7 @@
   [ADR 0150](0150-a-client-secret-is-encrypted-under-a-key-that-the-database-does-not-hold.md),
   [ADR 0151](0151-a-person-logs-in-with-a-passkey-and-a-program-with-an-api-key.md),
   [ADR 0152](0152-katra-starts-when-an-administrator-can-log-in-to-repair-a-setting.md)
+- **Amended by**: [ADR 0154](0154-the-first-release-builds-one-source-one-instance-and-no-live-network-change.md)
 
 ## Context
 
@@ -52,6 +53,10 @@ page shows that setting read-only, with its source, and a save refuses its key.
 The operator repairs a bad value in force, such as a network setting that stops
 the start, through the environment.
 
+> **Amended by [ADR 0154](0154-the-first-release-builds-one-source-one-instance-and-no-live-network-change.md).**
+> The network settings come only from the process environment, so they have no
+> row.
+
 **Each request reads the revision.** A web request reads it with its session
 row (ADR 0139), and a `/v1` request reads it with its token check. When the
 revision is newer than the instance's cell, the request builds the new cell
@@ -84,7 +89,11 @@ with "source unavailable".
 stored key ID, and no live instance row names the stored key ID, the page
 offers the reset to an administrator with a recent login. When another live
 instance holds the right key, the page shows the key error of this instance
-and no reset. The page lists each value that the reset clears: each vendor key and
+and no reset.
+
+> **Amended by [ADR 0154](0154-the-first-release-builds-one-source-one-instance-and-no-live-network-change.md).**
+> With one instance and no instance rows, the page offers the reset when no
+> loaded key matches the stored key ID. The page lists each value that the reset clears: each vendor key and
 each client secret. On a typed confirmation, one transaction deletes those
 values and the key ID and writes an Audit Record. The next save of a secret
 generates a new key. A passkey login needs no secret key, and a new
@@ -97,7 +106,11 @@ stores its SHA-256 digest and logs the link. An instance that finds a digest
 logs that the link is in the log of the instance with that host name. Each
 instance checks a code against the stored digest. A start with a new
 `KATRA_RECOVERY` number (ADR 0138), or a start that finds no live instance
-row, replaces the digest. The end of the setup deletes the digest in its transaction.
+row, replaces the digest.
+
+> **Amended by [ADR 0154](0154-the-first-release-builds-one-source-one-instance-and-no-live-network-change.md).**
+> With one instance and no instance rows, each start with no administrator
+> makes a new code and replaces the digest. The end of the setup deletes the digest in its transaction.
 
 **Each instance writes a row that shows it is alive.** At its start, the
 instance writes a random instance ID, its host name and the ID of the secret
@@ -113,6 +126,13 @@ fails its own running jobs at once, with the same message. A start fails no job
 of another instance. The sweep deletes an instance row one day after its last
 update. The `memory` store has one instance, so it keeps the scan at the start.
 
+> **Amended by [ADR 0154](0154-the-first-release-builds-one-source-one-instance-and-no-live-network-change.md).**
+> The first release supports one instance. The instance rows, their heartbeat
+> and the instance column on `jobs` are not built. A start fails each
+> `running` job, and each write of a job's end state requires the state
+> `running`. The guide for Cloud Run sets the minimum and the maximum number
+> of instances to 1.
+
 **Any instance starts the oldest queued job.** The submission runs each check
 and stores a job that must wait as `queued`. When a place is free, an instance
 claims the oldest `queued` row and admits it under its own cell through
@@ -121,6 +141,10 @@ the cell does not carry fails the job with "the job never started" and the
 reason, and the job settles to zero tokens. An instance that holds a free place
 reads the queue every 5 seconds, and at once when one of its own jobs ends. A
 queued job survives a restart and the stop of any instance.
+
+> **Amended by [ADR 0154](0154-the-first-release-builds-one-source-one-instance-and-no-live-network-change.md).**
+> With one instance, the instance starts the oldest queued job when a place is
+> free, and a queued job survives a restart.
 
 **Each instance keeps its own rate-limit table** (ADR 0151). With N instances,
 the limit for the origin is N times the limit of one instance. The build spec

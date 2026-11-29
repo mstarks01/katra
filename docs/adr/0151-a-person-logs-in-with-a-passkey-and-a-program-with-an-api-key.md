@@ -13,7 +13,8 @@
   [ADR 0145](0145-an-audit-record-is-a-chained-row-and-a-json-log-line.md),
   [ADR 0146](0146-v1-serves-only-machine-accounts.md),
   [ADR 0147](0147-a-link-replaces-a-principal-on-the-same-source-and-a-removal-keeps-a-mark.md)
-- **Amended by**: [ADR 0153](0153-each-instance-reads-the-deployment-settings-from-the-job-store.md)
+- **Amended by**: [ADR 0153](0153-each-instance-reads-the-deployment-settings-from-the-job-store.md),
+  [ADR 0154](0154-the-first-release-builds-one-source-one-instance-and-no-live-network-change.md)
 
 ## Context
 
@@ -93,6 +94,11 @@ accounts with no Principal on the OIDC source, and links to the turn-off of
 the passkey source. An install with the passkey source serves a program
 through an API Key (ADR 0146).
 
+> **Amended by [ADR 0154](0154-the-first-release-builds-one-source-one-instance-and-no-live-network-change.md).**
+> An install has one identity source for people. The passkeys of an
+> `administrator` account log in also while an OIDC source is that source, so
+> the overlap of two sources for people and its banner are not built.
+
 **A change of the Public Origin's host ends each passkey for the old host.** A
 passkey belongs to a host, not to a port. The Pending Change of ADR 0141 gives
 the administrator a one-time code on the old origin, and the administrator
@@ -101,6 +107,14 @@ that confirms the change. When the change ends with the confirmation, the
 service removes each passkey of the old host, and each person who then has no
 Principal comes back through a Link Code. The Settings page states the number
 of those accounts before the change.
+
+> **Amended by [ADR 0154](0154-the-first-release-builds-one-source-one-instance-and-no-live-network-change.md).**
+> The first release has no Pending Change of the network settings. A passkey
+> row records its RP ID, and only the passkeys of the current host log in or
+> count for the guard of ADR 0143. A change of the host at a restart therefore
+> ends each passkey of the old host. The operator recovers through a new
+> `KATRA_RECOVERY` number, and each other passkey account comes back through
+> a Link Code.
 
 **An API Key is a random value that the service stores as a digest.** The key
 is `katra_api_` and 256 bits from the operating system's secure random source,
