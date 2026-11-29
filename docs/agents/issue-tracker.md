@@ -55,15 +55,42 @@ gh api --method POST repos/mstarks01/katra/issues/<child>/dependencies/blocked_b
 
 ### The live map
 
-[#2404](https://github.com/mstarks01/katra/issues/2404) — **Multi-user accounts and roles**
-for the web app and `/v1`. Its branch `docs/wayfinder-live-map-2404` carries the glossary changes
-and the ADRs. Read the map's Decisions so far before you take a ticket.
+**None.** The last map, [#2404](https://github.com/mstarks01/katra/issues/2404), is under
+Completed maps. Chart a new one only against the bar at the end of this file.
 
 ### Completed maps
 
 A completed map lives as a closed GitHub issue. Its tickets' resolution comments hold the reasoning,
 and the code holds the current state, so read the code first. Each map below settles the rules named
 beside it.
+
+- [#2404](https://github.com/mstarks01/katra/issues/2404) — **Multi-user accounts and roles**
+  for the web app and `/v1`. The spec [#2432](https://github.com/mstarks01/katra/issues/2432)
+  holds the build, as the tickets #2433 to #2447.
+  - An **Account** holds the owner ID and one **Role**, `administrator` or `member`, and
+    **Principal**s link to it. A login is required on every bind, and no mode works without one.
+  - People log in through **Identity Source**s: OIDC sources and Katra's own **Passkey** source.
+    A source is open or invitation only, and a group mapping sets the role at each login
+    (ADR 0137). The first administrator presents a **Setup Code**, and `KATRA_RECOVERY=1` starts
+    the setup again (ADR 0138).
+  - A **Session** is a row in the job store that each request reads (ADR 0139). Authlib runs the
+    OIDC steps, and the `/v1` verifier checks each token (ADR 0140).
+  - The **Public Origin** sets the network posture, and a change of it is a **Pending Change**
+    (ADR 0141). Katra starts when an administrator can log in to repair a setting (ADR 0152).
+  - One route table for each app and one check, `authorize`, decide each access (ADR 0149). An
+    administrator's access to another account's work writes an **Audit Record**, a chained row and
+    an OCSF line (ADR 0145).
+  - `/v1` serves only **Machine Account**s, with an **API Key** or an OIDC Principal (ADRs 0146,
+    0151).
+  - Each account has its own limits, and an install limit queues a job (ADR 0142). A disable, a
+    **Legal Hold**, a move and a delete keep the work safe (ADR 0143).
+  - A change of identity provider links each account and moves no work (ADRs 0144, 0147).
+  - An administrator can restrict a framework to **Team**s and accounts (ADR 0148).
+  - A secret key outside the database encrypts each client secret and vendor key (ADR 0150). The
+    page settings are rows in the job store, and each **Instance** reads them (ADR 0153).
+  - The prototypes are the tags `archive/prototype/setup-and-login-2425` and
+    `archive/prototype/admin-pages-2426`. Tenants, a manager role, SAML, SCIM and sharing of work
+    are out of scope.
 
 - [#2111](https://github.com/mstarks01/katra/issues/2111) — **Controls**: an owner's durable
   record of a protection the system has, such as a firewall at the edge or a rate limit on an API.
