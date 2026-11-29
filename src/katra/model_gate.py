@@ -34,6 +34,7 @@ that must re-run the probe, rather than a silent dependency bump.
 
 from __future__ import annotations
 
+import logging
 import os
 import sys
 from collections.abc import Callable, Mapping
@@ -113,6 +114,13 @@ def _import_litellm_hermetically() -> Any:
     # enough.
     import litellm
 
+    # litellm gives each of its loggers a handler of its own, which writes
+    # plain text. Without it, each litellm line goes up to the root handler,
+    # which writes JSON (ADR 0145).
+    for name, logger in logging.root.manager.loggerDict.items():
+        if name.startswith("LiteLLM") and isinstance(logger, logging.Logger):
+            logger.handlers.clear()
+            logger.propagate = True
     return litellm
 
 

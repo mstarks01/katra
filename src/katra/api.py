@@ -122,6 +122,7 @@ from katra.links import (
     LinkAnswer,
     NoCatalogError,
 )
+from katra.log_lines import RequestIds
 from katra.parsing import ascii_int
 from katra.principals import Identity
 from katra.report_changes import report_changes
@@ -914,6 +915,7 @@ def create_app(
         return _problem_response(_STATUS_BY_RUNG[exc.breach.rung], str(exc))
 
     app.add_middleware(BodyLimitMiddleware, max_bytes=max_body_bytes(limits))
+    app.add_middleware(RequestIds)
 
     @app.get("/healthz")
     async def healthz() -> dict[str, str]:

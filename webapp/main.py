@@ -103,6 +103,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import logging.config
 import os
 from collections.abc import (
     AsyncIterator,
@@ -256,6 +257,7 @@ from katra.links import (
     components,
     fold_principal,
 )
+from katra.log_lines import LOG_CONFIG, RequestIds
 from katra.mermaid import styled_mermaid
 from katra.model_tiers import ModelTierConfig
 from katra.open_facts import (
@@ -1698,6 +1700,7 @@ def create_app(
     app.state.cell = cell
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=LOOPBACK_HOSTS)
     app.add_middleware(SecurityHeaders)
+    app.add_middleware(RequestIds)
     for refusal, status in _REFUSAL_STATUS.items():
         app.add_exception_handler(refusal, partial(_refused, status))
     app.exception_handler(NotAdmitted)(_not_admitted)
@@ -3020,9 +3023,12 @@ in <code>docs/Configuration.md</code>, under "Models and vendors".</p>
 if __name__ == "__main__":
     import uvicorn
 
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
-    print(f"First-run app on http://{HOST}:{PORT}")
+    logging.config.dictConfig(LOG_CONFIG)
+    logging.captureWarnings(True)
+    logger.info("First-run app on http://%s:%s", HOST, PORT)
     prepare_diagram_reader()
     # Loopback is hard-bound: no flag, no env override. The no-auth posture is
-    # only safe here.
-    uvicorn.run(create_app(), host=HOST, port=PORT, log_level="warning")
+    # only safe here. No log_config: uvicorn keeps the configuration above.
+    uvicorn.run(
+        create_app(), host=HOST, port=PORT, log_level="warning", log_config=None
+    )

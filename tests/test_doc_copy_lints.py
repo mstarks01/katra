@@ -67,6 +67,7 @@ from katra.frameworks import SCHEMAS
 from katra.jobs import TERMINAL_STATUSES
 from katra.ladder import Rung
 from katra.links import MAX_LINK_ANSWERS
+from katra.log_lines import LOG_CONFIG
 from katra.model_tiers import (
     SUPPORTED_VERSION,
     TIER_NAMES,
@@ -997,3 +998,9 @@ def test_the_attribute_bound_is_each_attribute_field():
     }
 
     assert bounds == {stated}
+
+
+def test_the_log_configuration_block_is_the_shipped_configuration():
+    [block] = re.findall(r"```json\n(.*?)```", section(HTTP_API, "## Logs"), re.DOTALL)
+
+    assert json.loads(block) == LOG_CONFIG
