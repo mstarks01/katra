@@ -10,6 +10,7 @@
   [ADR 0143](0143-an-accounts-work-outlives-each-administrative-change.md),
   [ADR 0144](0144-a-change-of-identity-provider-links-each-account-and-moves-no-work.md),
   [ADR 0145](0145-an-audit-record-is-a-chained-row-and-a-json-log-line.md)
+- **Amended by**: [ADR 0154](0154-the-first-release-builds-one-source-one-instance-and-no-live-network-change.md)
 
 ## Context
 
@@ -20,6 +21,10 @@ session is the main risk: the attacker adds an identity of their own, or
 replaces the owner's identity, and keeps the account.
 
 ## Decision
+
+> **Amended by [ADR 0154](0154-the-first-release-builds-one-source-one-instance-and-no-live-network-change.md).**
+> The first release does not build this ADR. An install has one identity
+> source for people, so a person's account has one Principal and no link.
 
 **The link is a second provider login inside a session.** The link needs a
 provider login in the last 15 minutes (ADR 0139). Katra sends the person to the

@@ -8,6 +8,7 @@
   [ADR 0141](0141-the-public-origin-decides-the-network-posture.md),
   [ADR 0143](0143-an-accounts-work-outlives-each-administrative-change.md),
   [ADR 0144](0144-a-change-of-identity-provider-links-each-account-and-moves-no-work.md)
+- **Amended by**: [ADR 0154](0154-the-first-release-builds-one-source-one-instance-and-no-live-network-change.md)
 
 ## Context
 
@@ -54,6 +55,9 @@ retention setting, no job expiry and no account delete removes a row. The sweep
 deletes no row while any account has a **Legal Hold**. When it deletes rows, it
 writes a row that holds the hash of the last deleted row, and the chain check
 starts from that row.
+
+> **Amended by [ADR 0154](0154-the-first-release-builds-one-source-one-instance-and-no-live-network-change.md).**
+> The first release has no Legal Hold, so the sweep reads no hold.
 
 **A row names the person as the person was at the event.** It holds the account
 ID, a copy of the account's name and email, the client address and the request

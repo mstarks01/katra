@@ -9,6 +9,7 @@
   [ADR 0141](0141-the-public-origin-decides-the-network-posture.md),
   [ADR 0143](0143-an-accounts-work-outlives-each-administrative-change.md),
   [ADR 0151](0151-a-person-logs-in-with-a-passkey-and-a-program-with-an-api-key.md)
+- **Amended by**: [ADR 0154](0154-the-first-release-builds-one-source-one-instance-and-no-live-network-change.md)
 
 ## Context
 
@@ -20,6 +21,12 @@ the owner ID. An email match alone never links a new **Principal** to an
 account, because a person can often set an email claim in some provider.
 
 ## Decision
+
+> **Amended by [ADR 0154](0154-the-first-release-builds-one-source-one-instance-and-no-live-network-change.md).**
+> The first release has one identity source for people. It builds only the
+> check of a new source below and the Link Code for a lost passkey (ADR 0151).
+> The link to a new source, the link page for an unknown identity, the file of
+> Link Codes and the rules for a removal of a source wait for a later release.
 
 **A change of provider links a new Principal to each existing account.** The
 person keeps the account, its owner ID, its **Role**, its **Limit Override**
@@ -83,6 +90,12 @@ provider identity, as an administrator **Invitation** does. When the identity
 already has an account, the login only confirms the source. The setup and the
 Settings page show the source as off until the test login, with a button that
 starts it. A failed check or a failed test login changes nothing else.
+
+> **Amended by [ADR 0154](0154-the-first-release-builds-one-source-one-instance-and-no-live-network-change.md).**
+> The test login confirms the source and makes no account. On a source with a
+> group mapping, the mapping gives the role at the first login. On an
+> invitation-only source, the administrator sends an **Invitation** with the
+> `administrator` role to their own identity.
 
 ## Considered options
 

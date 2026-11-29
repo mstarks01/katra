@@ -4,7 +4,8 @@
 - **Date**: 2026-11-27
 - **Effort**: [#2411](https://github.com/mstarks01/katra/issues/2411), on the
   multi-user accounts map [#2404](https://github.com/mstarks01/katra/issues/2404)
-- **Amended by**: [ADR 0153](0153-each-instance-reads-the-deployment-settings-from-the-job-store.md)
+- **Amended by**: [ADR 0153](0153-each-instance-reads-the-deployment-settings-from-the-job-store.md),
+  [ADR 0154](0154-the-first-release-builds-one-source-one-instance-and-no-live-network-change.md)
 
 ## Context
 
@@ -75,7 +76,16 @@ start ignores unconfirmed values. A network change needs the permission
 code registers an administrator passkey. The one-time code names its pending
 row. A confirmation and a revert each change that row only while it is
 pending, so only one of them takes effect, and a code for an earlier change
-fails. A network variable in the environment
+fails.
+
+> **Amended by [ADR 0154](0154-the-first-release-builds-one-source-one-instance-and-no-live-network-change.md).**
+> The first release has no network change on the Settings page. The network
+> settings come only from the process environment, the page shows them
+> read-only, and a change needs a restart. The Pending Change, the one-time
+> code, the origin that serves only the confirmation, the revert and
+> `network.change` are not built. A change of the host ends each passkey of
+> the old host, and the operator recovers through a new `KATRA_RECOVERY`
+> number and Link Codes (ADR 0151). A network variable in the environment
 overrides the page, and the page shows that setting read-only.
 
 > **Amended by [ADR 0153](0153-each-instance-reads-the-deployment-settings-from-the-job-store.md).**
@@ -101,6 +111,10 @@ carries `Strict-Transport-Security: max-age=31536000; includeSubDomains`. A
 Pending Change sends no HSTS, so a reverted change leaves no HSTS record in a
 browser.
 The app never sends `preload`.
+
+> **Amended by [ADR 0154](0154-the-first-release-builds-one-source-one-instance-and-no-live-network-change.md).**
+> HSTS goes on each response of an `https` origin, because no change waits for
+> a confirmation.
 
 ## Considered options
 

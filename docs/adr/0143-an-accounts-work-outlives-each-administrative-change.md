@@ -10,6 +10,7 @@
   [ADR 0138](0138-the-first-administrator-presents-a-setup-code.md),
   [ADR 0139](0139-a-web-app-session-is-a-server-side-record.md),
   [ADR 0142](0142-the-install-limit-queues-a-job-and-the-account-limit-refuses-it.md)
+- **Amended by**: [ADR 0154](0154-the-first-release-builds-one-source-one-instance-and-no-live-network-change.md)
 
 ## Context
 
@@ -41,6 +42,10 @@ person on hold can submit a new job but cannot answer a paused one. Each delete
 and the retention sweep read the hold inside the transaction that deletes. The
 count bound then refuses a new job and deletes no old one.
 
+> **Amended by [ADR 0154](0154-the-first-release-builds-one-source-one-instance-and-no-live-network-change.md).**
+> The first release has no Legal Hold. Retention and each delete apply to each
+> account.
+
 **An administrator can move all of one account's work to one other account.**
 While the move runs, the source account carries a mark that names the
 instance that runs the move, and the service refuses each write of the
@@ -63,6 +68,10 @@ The form selects a move to a named account by default. A delete of the work
 needs the job count typed as confirmation, and each deleted job keeps its usage
 row (ADR 0066). The delete waits until no job of the account runs or is
 queued.
+
+> **Amended by [ADR 0154](0154-the-first-release-builds-one-source-one-instance-and-no-live-network-change.md).**
+> The first release has no move. An account delete deletes the work after the
+> typed job count, and the form states that a disable keeps the work.
 
 **One guard keeps an administrator who can log in.** It counts the
 `administrator` accounts for which the one predicate `can_log_in(account)`

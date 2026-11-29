@@ -4,7 +4,8 @@
 - **Date**: 2026-11-27
 - **Effort**: [#2410](https://github.com/mstarks01/katra/issues/2410), on the
   multi-user accounts map [#2404](https://github.com/mstarks01/katra/issues/2404)
-- **Amended by**: [ADR 0152](0152-katra-starts-when-an-administrator-can-log-in-to-repair-a-setting.md)
+- **Amended by**: [ADR 0152](0152-katra-starts-when-an-administrator-can-log-in-to-repair-a-setting.md),
+  [ADR 0154](0154-the-first-release-builds-one-source-one-instance-and-no-live-network-change.md)
 
 ## Context
 
@@ -89,6 +90,11 @@ lasting way in for the thief. A refused write gets `401` with the reason
 `prompt=login` (ADR 0140), or asks for a passkey again on the passkey source
 (ADR 0151). A page with such a write asks for the login when it opens if less
 than 5 minutes remain. No other Deployment Setting needs a recent login.
+
+> **Amended by [ADR 0154](0154-the-first-release-builds-one-source-one-instance-and-no-live-network-change.md).**
+> The first release has no network change on the Settings page, so the list
+> holds no change of the network settings, and no permission `network.change`
+> exists.
 
 ## Documented deviations
 
