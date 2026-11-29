@@ -103,6 +103,15 @@ _PINNED = (
 #: as a property of the name, never as a ticket number. Delete the name and its
 #: tests instead when the reason is only that the tests exist.
 TEST_ONLY: dict[str, str] = {
+    "AWAITING_ROUTES": (
+        "the permissions whose routes a later build ticket of #2432 adds; the"
+        " route table test reads it, and each such ticket removes its entry"
+    ),
+    "route_permissions": (
+        "the permissions that the rows of the route tables check, which the"
+        " route table test holds to the permission table (ADR 0149)"
+    ),
+    "RouteTable": "the type of what route_permissions reads",
     "measure_direction": (
         "the one aggregation ADR 0031 pins its direction numbers with, and the"
         " instrument a later candidate rule is priced through"

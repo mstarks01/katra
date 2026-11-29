@@ -8,7 +8,8 @@ It refuses each write that the browser did not mark ``Sec-Fetch-Site:
 same-origin`` (ADR 0141). Until the first ``administrator`` account exists,
 it serves only the setup (ADR 0138). For a ``session`` row it reads the
 Session and its Account, and runs :func:`~katra.authorization.authorize`. A
-route reads its owner ID only from the grant (:func:`granted_owner`).
+route reads its owner ID only from the grant
+(:func:`~katra.authorization.granted_owner`).
 
 **The Setup Code** (ADR 0138). :func:`open_setup_at_start` runs at each
 start. With no administrator, and at a start with a ``KATRA_RECOVERY`` number
@@ -66,14 +67,12 @@ from katra.audit import Actor, AuditEntry, AuditRow, emit
 from katra.authorization import (
     Caller,
     Forbidden,
-    Grant,
     NotFound,
     ReauthRequired,
     RouteRow,
     Target,
     Verb,
     authorize,
-    held,
 )
 from katra.log_lines import REQUEST_ID
 from katra.rate_limit import RateLimiter, client_address
@@ -269,6 +268,12 @@ def _actor(request: Request) -> Actor:
     return Actor(client_address=client_address(request), request_id=REQUEST_ID.get())
 
 
+def _why_no_session(token: str | None) -> Reason:
+    """A request that sent a session cookie lost its Session; one that sent
+    none needs a login."""
+    return "session-ended" if token else "login-required"
+
+
 async def _session_caller(request: Request, row: RouteRow) -> Caller:
     """The Caller of the request's Session, or the refusal of a request with none."""
     token = request.cookies.get(SESSION_COOKIE)
@@ -278,7 +283,7 @@ async def _session_caller(request: Request, row: RouteRow) -> Caller:
     if session is None:
         if _wants_page(request):
             raise Answer(RedirectResponse("/login", status_code=303))
-        raise _refusal(401, "session-ended" if token else "login-required")
+        raise _refusal(401, _why_no_session(token))
     request.state.session = session
     return Caller(
         account=session.account,
@@ -354,19 +359,6 @@ async def guard(request: Request) -> None:
         raise _refusal(401, "reauth-required") from None
     emit(list(grant.audit))
     request.state.grant = grant
-
-
-def granted_owner(request: Request) -> str:
-    """The owner ID of the request's grant: the one source of a route's owner."""
-    grant: Grant = request.state.grant
-    return grant.owner_id
-
-
-def permissions(request: Request) -> frozenset[str]:
-    """The permissions of the caller, for a page that shows a link or a
-    button only where the set holds its route's permission."""
-    caller: Caller = request.state.caller
-    return frozenset(held(caller.account.role))
 
 
 async def stream_check(request: Request, job_id: str) -> str | None:

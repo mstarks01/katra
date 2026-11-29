@@ -12,7 +12,6 @@ import pytest
 from sqlalchemy import select
 
 from katra.audit import (
-    GENESIS_HASH,
     OCSF_CLASSES,
     Actor,
     AuditEntry,
@@ -54,7 +53,7 @@ ENTRY = AuditEntry(
 def test_each_row_holds_the_hash_of_the_row_before_it():
     store = memory_store()
     first, second = written(store, ENTRY, ENTRY)
-    assert first.prev_hash == GENESIS_HASH
+    assert first.prev_hash == "0" * 64, "the install row starts the chain"
     assert second.prev_hash == first.hash
     rows = held(store)
     assert [row.seq for row in rows] == [1, 2]

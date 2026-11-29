@@ -1905,7 +1905,7 @@ async def event_frames(
     *,
     gone: Callable[[], Awaitable[bool]] | None = None,
     frame: Callable[[JobEvent], str | None] = JobEvent.sse_frame,
-    check: Callable[[], Awaitable[str | None]] | None = None,
+    check: Callable[[], Awaitable[str | None]],
 ) -> AsyncIterator[str]:
     """The job's events past ``seen``, as server-sent frames, as the store
     records them. ``frame`` writes the frame of one event, or gives ``None``
@@ -1922,7 +1922,7 @@ async def event_frames(
     to go on, or the last frame of the stream, which may be empty.
     """
     while True:
-        if check is not None and (last := await check()) is not None:
+        if (last := await check()) is not None:
             if last:
                 yield last
             return

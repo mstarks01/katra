@@ -244,7 +244,7 @@ class AccountStore:
         self,
         purpose: LoginPurpose,
         *,
-        challenge: bytes | None = None,
+        challenge: bytes,
         name: str | None = None,
         user_handle: bytes | None = None,
     ) -> str:
@@ -418,7 +418,7 @@ class AccountStore:
         *,
         actor: Actor,
         label: str,
-        ends: str | None = None,
+        ends: str | None,
     ) -> tuple[str, list[AuditRow]]:
         """Record a passkey login and make its Session, in one transaction.
 

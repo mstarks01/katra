@@ -97,6 +97,11 @@ def source(db, source_id="s1", kind="passkey", **columns) -> None:
     insert(db, "identity_sources", values)
 
 
+def two_passkey_sources(db) -> None:
+    source(db)
+    source(db, "s2")
+
+
 def account(db, owner_id="a1", kind="person", role="member") -> None:
     insert(
         db,
@@ -201,7 +206,7 @@ def test_a_source_delete_keeps_the_account_it_bound(db):
         (lambda db: account(db, kind="machine", role="administrator"), "machine"),
         (lambda db: account(db, role="owner"), "role"),
         (lambda db: account(db, kind="bot"), "kind"),
-        (lambda db: (source(db), source(db, "s2")), "one passkey source"),
+        (two_passkey_sources, "one passkey source"),
         (lambda db: source(db, issuer="https://x"), "passkey columns"),
         (lambda db: source(db, kind="oidc"), "oidc columns"),
         (

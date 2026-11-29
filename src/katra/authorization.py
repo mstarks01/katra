@@ -26,6 +26,8 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Literal, Protocol
 
+from starlette.requests import HTTPConnection
+
 from katra.accounts import RECENT_LOGIN, Account, Role, TargetKind
 from katra.audit import Actor, AuditEntry, AuditRow
 from katra.controls import CONTROL_ID_PATTERN
@@ -146,6 +148,13 @@ AWAITING_ROUTES: frozenset[Permission] = frozenset(
 
 #: The verbs of a family.
 Verb = Literal["create", "read", "change", "delete"]
+
+
+def granted_owner(request: HTTPConnection) -> str:
+    """The owner ID of the request's grant, which the guard of each app
+    keeps on the request: the one source of a route's owner."""
+    grant: Grant = request.state.grant
+    return grant.owner_id
 
 
 def held(role: Role) -> frozenset[Permission]:

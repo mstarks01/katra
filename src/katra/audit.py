@@ -47,9 +47,6 @@ AuditEvent = Literal[
 #: Whether the service allowed the action.
 AuditOutcome = Literal["allowed", "refused"]
 
-#: The hash before the first row of a chain.
-GENESIS_HASH = "0" * 64
-
 
 @dataclass(frozen=True)
 class Actor:

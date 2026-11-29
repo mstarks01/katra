@@ -59,7 +59,7 @@ The security posture is deliberate throughout:
   :func:`~webapp.page.escape`, which is quote-safe, so where a value lands is
   not part of whether the escape is adequate.
 * CSRF: each ``POST``, ``PUT`` and ``DELETE`` route requires
-  ``Sec-Fetch-Site: same-origin`` through :func:`_cross_origin`. The header
+  ``Sec-Fetch-Site: same-origin`` through :func:`~webapp.login.guard`. The header
   is browser-set and unspoofable from script, and it is checked before anything
   else, so a cross-origin caller cannot even start a run. The check is
   :func:`~webapp.page.is_same_origin`, which the two eval-side apps share
@@ -163,6 +163,7 @@ from katra.api import (
     max_control_body_bytes,
 )
 from katra.assertions import FACET_ANSWERS
+from katra.authorization import granted_owner
 from katra.budgets import BudgetPolicy
 from katra.certification import CertificationGate
 from katra.claims import (
@@ -318,7 +319,6 @@ from webapp.login import (
     Answer,
     add_login_routes,
     answered,
-    granted_owner,
     guard,
     open_setup_at_start,
     recovery_number,
@@ -336,7 +336,6 @@ from webapp.page import (
     client_script,
     client_scripts,
     escape,
-    is_same_origin,
     json_body,
     render,
     response,
@@ -1503,25 +1502,6 @@ def _name_taken(name: str) -> str:
 
 def _message(status: int, message: str) -> JSONResponse:
     return JSONResponse({"message": message}, status_code=status)
-
-
-def _cross_origin(request: Request) -> JSONResponse | None:
-    """The ``403`` of a write route for a request that
-    :func:`~webapp.page.is_same_origin` refuses, or ``None`` where the request
-    came from the app's own page.
-
-    **The one same-origin gate of this app's write routes.** Each ``POST``,
-    ``PUT`` and ``DELETE`` route asks it before it does anything else.
-    """
-    if is_same_origin(request):
-        return None
-    # repr of the path, never the path: it is the decoded text of a request
-    # that another site can send, so an escape sequence there would reach the
-    # operator's terminal.
-    logger.warning(
-        "refused a %s %r that was not same-origin", request.method, request.url.path
-    )
-    return _message(403, "This request did not come from the app's own page.")
 
 
 async def _refused(status: int, request: Request, exc: Exception) -> JSONResponse:

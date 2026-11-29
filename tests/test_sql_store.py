@@ -990,7 +990,7 @@ class TestAStoredValueThisServiceDoesNotList:
         store_unlisted(database_of(env), job, case)
 
         async def frames() -> list[str]:
-            return [frame async for frame in event_frames(store, job)]
+            return [frame async for frame in event_frames(store, job, check=go_on)]
 
         assert asyncio.run(frames()) == []
 
@@ -1219,3 +1219,7 @@ def test_the_migration_creates_the_tables_the_store_reads(tmp_path):
 def test_the_record_object_fields_name_fields_of_a_record():
     """``RecordObjectField`` spells field names of ``JobRecord`` a second time."""
     assert set(get_args(RecordObjectField)) <= set(JobRecord.model_fields)
+
+
+async def go_on() -> None:
+    """The check of a stream whose caller may read on."""

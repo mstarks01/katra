@@ -311,7 +311,7 @@ accounts = Table(
 )
 
 #: The ``group_roles`` table (#2428): the role of each group value of a source.
-group_roles = Table(
+Table(
     "group_roles",
     METADATA,
     Column(
@@ -406,7 +406,7 @@ sessions = Table(
 )
 
 #: The ``invitations`` table (ADR 0137): a digest of each open Invitation.
-invitations = Table(
+Table(
     "invitations",
     METADATA,
     Column("digest", String(64), primary_key=True),
@@ -425,7 +425,7 @@ invitations = Table(
 )
 
 #: The ``link_codes`` table (ADR 0144): a digest of each open Link Code.
-link_codes = Table(
+Table(
     "link_codes",
     METADATA,
     Column("digest", String(64), primary_key=True),
@@ -468,7 +468,7 @@ login_records = Table(
 )
 
 #: The ``api_keys`` table (ADR 0151): a digest of each API Key.
-api_keys = Table(
+Table(
     "api_keys",
     METADATA,
     Column("id", String(64), primary_key=True),
@@ -481,14 +481,14 @@ api_keys = Table(
 )
 
 #: The ``teams`` and ``team_members`` tables (ADR 0148).
-teams = Table(
+Table(
     "teams",
     METADATA,
     Column("id", String(64), primary_key=True),
     Column("name", Text, nullable=False, unique=True),
     Column("created_at", _UtcTime, nullable=False),
 )
-team_members = Table(
+Table(
     "team_members",
     METADATA,
     Column(
@@ -506,13 +506,13 @@ team_members = Table(
 )
 
 #: The Framework Restrictions and their audiences (ADR 0148).
-framework_restrictions = Table(
+Table(
     "framework_restrictions",
     METADATA,
     Column("framework", Text, primary_key=True),
     Column("created_at", _UtcTime, nullable=False),
 )
-restriction_teams = Table(
+Table(
     "restriction_teams",
     METADATA,
     Column(
@@ -528,7 +528,7 @@ restriction_teams = Table(
         primary_key=True,
     ),
 )
-restriction_accounts = Table(
+Table(
     "restriction_accounts",
     METADATA,
     Column(
@@ -587,7 +587,7 @@ install = Table(
 
 #: The ``deployment_settings`` table (ADR 0153): one row for each Deployment
 #: Setting that the Settings page edits, as text or as a ciphertext.
-deployment_settings = Table(
+Table(
     "deployment_settings",
     METADATA,
     Column("key", Text, primary_key=True),

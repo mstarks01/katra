@@ -72,12 +72,12 @@ from katra.audit import emit
 from katra.auth import AuthenticationError, SourceVerifier, TokenVerifier
 from katra.authorization import (
     Caller,
-    Grant,
     NotFound,
     RouteRow,
     Target,
     Verb,
     authorize,
+    granted_owner,
 )
 from katra.budgets import BudgetPolicy
 from katra.claims import UNKNOWN_KEY_FIELDS, FrameworkName
@@ -702,12 +702,6 @@ async def _guard(
         raise NoSuchJob(target.id if target else "") from None
     emit(list(grant.audit))
     request.state.grant = grant
-
-
-def granted_owner(request: Request) -> str:
-    """The owner ID of the request's grant: the one source of a route's owner."""
-    grant: Grant = request.state.grant
-    return grant.owner_id
 
 
 def _status_view(record: Envelope) -> JobStatusView:
