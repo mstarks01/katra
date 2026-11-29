@@ -33,7 +33,8 @@ Invitation admits a new account, not a new identity of a known person.
 **A link to a source with a group mapping applies the mapping.** The page first
 shows the role that the mapping gives and says that the account's other
 Principals stop working, because the link binds the account to that source
-(ADR 0137). The last-administrator guard of ADR 0143 can refuse the link.
+(ADR 0137). The link ends each session of those other Principals in its
+transaction. The last-administrator guard of ADR 0143 can refuse the link.
 
 **An account holds one Principal for each source, and a link from the same
 source replaces it.** The page names the old identity, and the person confirms

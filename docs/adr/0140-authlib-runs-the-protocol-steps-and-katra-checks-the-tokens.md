@@ -26,8 +26,17 @@ the code and authenticates the client with `client_secret_basic` or
 
 **Katra's session store holds the login record.** The record holds `state`,
 `nonce`, the PKCE verifier, the identity source, the return page and a
-reference to an Invitation or a setup mark. It is single use and expires after
-10 minutes. Katra does not use `request.session`.
+reference to an Invitation or a setup mark. For a link or a test login of a
+source, it also holds the session that starts it. It is single use and expires
+after 10 minutes. Katra does not use `request.session`. The callback of a link
+or a test login runs the check of ADR 0149 again for that session, and refuses
+when the session ended or no longer holds the permission. So a person whom an
+administrator demotes or disables during the provider login cannot finish it.
+
+**A recent login checks the provider's login time.** The authorization request
+of a recent login (ADR 0139) sends `prompt=login` and `max_age=0`. The
+callback refuses an ID Token whose `auth_time` is absent, or more than 60
+seconds earlier than the login record.
 
 **The `/v1` PyJWT verifier checks each token.** One reader holds the algorithm
 allowlist and the key rules for both surfaces. The web app adds the `nonce`,
@@ -35,6 +44,17 @@ allowlist and the key rules for both surfaces. The web app adds the `nonce`,
 `nonce` checks for a logout token. The discovery `issuer` must equal the
 configured issuer exactly, and the callback checks the RFC 9207 `iss` when the
 provider advertises it.
+
+**One function makes each request to an identity source.** The discovery
+document, the JWKS, the token endpoint and the pushed authorization request
+endpoint all go through it, also the JWKS fetch of the `/v1` verifier. The
+function follows no redirect. It refuses a connection whose resolved address
+is link-local (`169.254.0.0/16`, `fe80::/10`) or a cloud metadata address,
+and it checks the address that the connection uses, so a DNS change after the
+save does not pass. An administrator can point a source at a URL, so without
+the check a source could reach the platform's metadata service and its
+credentials. A private address stays allowed, because a company provider
+often has one.
 
 **The OpenID Foundation relying-party conformance suite must pass before the
 login ships.** It runs in Docker as a provider that sends bad responses on
@@ -45,6 +65,11 @@ purpose, and the login must refuse each one.
 - **Authlib's Starlette client.** Rejected: Katra would override parts of a
   library it does not control, so a patch release could stop a Katra check
   without an error. It also needs a session before the login.
+- **A refusal of each private address.** Rejected: a company provider such as
+  AD FS or Keycloak often has only a private address.
+- **`PyJWKClient`'s own fetch for the `/v1` JWKS.** Rejected: it uses
+  `urllib`, which follows redirects, so a second reader would skip the address
+  check.
 - **Katra's own code for each step, over PyJWT and `httpx`.** Rejected: the
   protocol steps get less outside review than in a library.
 

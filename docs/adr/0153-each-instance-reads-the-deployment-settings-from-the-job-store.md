@@ -67,7 +67,10 @@ certificate file or a missing secret key can cause this in one instance only.
 **The job store records the ID of the current secret key.** An instance
 generates `secret.key` only when the store holds no key ID. It writes the key
 ID in the transaction of the first ciphertext, so only one instance can write
-it. An instance that has no key, or whose key does not match the stored key ID,
+it. Each later write of a ciphertext reads the stored key ID in its
+transaction and refuses when that ID is not the ID of the key that encrypted
+the value. So an instance with an old key never stores a value that the
+current key cannot read. An instance that has no key, or whose key does not match the stored key ID,
 never generates a key. Its cell stays empty, and its error tells the operator
 to give each instance the same key through `KATRA_SECRET_KEY_FILE`.
 
@@ -78,28 +81,34 @@ platform replaces that instance, a login through an OIDC source fails there
 with "source unavailable".
 
 **A lost key has a reset on the Settings page.** When no loaded key matches the
-stored key ID, the page offers the reset to an administrator with a recent
-login. The page lists each value that the reset clears: each vendor key and
+stored key ID, and no live instance row names the stored key ID, the page
+offers the reset to an administrator with a recent login. When another live
+instance holds the right key, the page shows the key error of this instance
+and no reset. The page lists each value that the reset clears: each vendor key and
 each client secret. On a typed confirmation, one transaction deletes those
 values and the key ID and writes an Audit Record. The next save of a secret
-generates a new key. A passkey login needs no secret key, and
-`KATRA_RECOVERY=1` makes an administrator passkey when no administrator has
-one.
+generates a new key. A passkey login needs no secret key, and a new
+`KATRA_RECOVERY` number makes an administrator passkey when no administrator
+has one (ADR 0138).
 
 **The job store holds the digest of the one generated Setup Code.** An instance
 that starts with no administrator and no stored digest generates the code,
 stores its SHA-256 digest and logs the link. An instance that finds a digest
 logs that the link is in the log of the instance with that host name. Each
-instance checks a code against the stored digest. A start with
-`KATRA_RECOVERY=1`, or a start that finds no live instance row, replaces the
-digest. The end of the setup deletes the digest in its transaction.
+instance checks a code against the stored digest. A start with a new
+`KATRA_RECOVERY` number (ADR 0138), or a start that finds no live instance
+row, replaces the digest. The end of the setup deletes the digest in its transaction.
 
 **Each instance writes a row that shows it is alive.** At its start, the
-instance writes a random instance ID and its host name, and it updates the
-time on the row every 30 seconds. A `running` job names the instance that runs
-it. Any instance fails a `running` job when the time on its instance's row is
-older than 2 minutes, with a message that the job's instance stopped. A job
-that reads `failed` on its own row stops its work. At `SIGTERM`, an instance
+instance writes a random instance ID, its host name and the ID of the secret
+key that it loaded, and it updates the time on the row every 30 seconds. A
+`running` job names the instance that runs it. Any instance fails a `running`
+job when the time on its instance's row is older than 2 minutes, with a
+message that the job's instance stopped. A job that reads `failed` on its own
+row stops its work. Each write of a job's end state, and each settlement of
+its tokens, is one conditional update that requires the state `running` and
+the writer's instance ID. An update that changes no row means that another
+instance failed the job, so the job stops and writes nothing more. At `SIGTERM`, an instance
 fails its own running jobs at once, with the same message. A start fails no job
 of another instance. The sweep deletes an instance row one day after its last
 update. The `memory` store has one instance, so it keeps the scan at the start.

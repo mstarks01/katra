@@ -21,8 +21,9 @@ nothing.
 **A session is a row in the job store, and each request reads the row and the
 Account.** The cookie holds only a random 256-bit session ID, and the row holds
 a SHA-256 digest of it. The row records the Account, the Principal that logged
-in, the login time, the last-use time, the provider's `sid` and `sub`, and a
-short browser label such as "Firefox on Windows". With the `memory` job store,
+in, the passkey that logged in on the passkey source, the `amr` and `acr` of an
+OIDC login, the login time, the last-use time, the provider's `sid` and `sub`,
+and a short browser label such as "Firefox on Windows". With the `memory` job store,
 a restart ends all sessions.
 
 **Two cookies carry the login.** Both are `__Host-`, `Secure`, `HttpOnly`,
@@ -47,19 +48,31 @@ event stream reads the session row before each event and every 30 seconds, and
 it closes with a `session-ended` event when the session has ended. A refused
 submit gets `401` with the reason `session-ended`. The page keeps the typed
 form in the tab, with the account ID, and restores it after a new login of the
-same account only.
+same account only. Before each batch of events, the stream also runs the check
+of ADR 0149 for its job again, so a role change, a disable or a move of the
+work closes it too.
 
 **A change takes effect at the next request.** A disable or a delete of an
 account deletes all its session rows. A disable of an identity source, or the
-removal of a Principal, ends each session that came through it. A role change
-by an administrator applies at the next request. A group mapping sets the role
-at the next login.
+removal of a Principal, ends each session that came through it. A link that
+binds the account to a source with a group mapping ends each session of the
+account's other Principals (ADR 0147). A role change by an administrator
+applies at the next request. A group mapping sets the role at the next login.
+
+**The `administrator` role needs a session whose login met the MFA rule of its
+source.** The check of ADR 0149 gives a session the `administrator`
+permissions only when the session's `amr` and `acr` meet the current MFA rule
+of its source (ADR 0137). A passkey login always meets it (ADR 0151). Another
+session of an `administrator` account acts with the `member` permissions, and
+an administrator page asks for a new login. So a promotion, or a stricter MFA
+rule, never raises a session whose login did not pass the rule.
 
 **Logout ends the Katra session only.** Each page has a "Log out" control. The
 logged-out page links to the provider's `end_session_endpoint` when one exists,
 and the provider asks the person to confirm. Each identity source has a
-back-channel logout endpoint, which ends the sessions that match `sid`, or
-`iss` and `sub`.
+back-channel logout endpoint, which ends only the sessions of that source
+that match the token's `sid`, or its `sub`. A `sid` from one provider never
+ends a session of another source.
 
 **Each account holds at most 10 sessions.** The 11th login ends the oldest. A
 person sees their sessions on a Sessions page and can end them. An
@@ -68,11 +81,14 @@ administrator can end the sessions of one account, or of the whole install.
 **Some actions need a login in the last 15 minutes.** These are a change to an
 identity source (with its group mapping and MFA rule), a Principal link or
 unlink, a passkey addition or removal, and the "End" buttons of the
-Sessions page. A refused write gets `401` with the reason `reauth-required`.
-Katra then sends the person through the provider with `prompt=login`, or
-asks for a passkey again on the passkey source (ADR 0151). A page
-with such a write asks for the login when it opens if less than 5 minutes
-remain. No Deployment Setting needs a recent login.
+Sessions page. Each action that makes a way in that outlives the session also
+needs one: an Invitation, a Link Code, an API Key, a role change and a change
+of the network settings (ADR 0141). Without it, a stolen session could make a
+lasting way in for the thief. A refused write gets `401` with the reason
+`reauth-required`. Katra then sends the person through the provider with
+`prompt=login` (ADR 0140), or asks for a passkey again on the passkey source
+(ADR 0151). A page with such a write asks for the login when it opens if less
+than 5 minutes remain. No other Deployment Setting needs a recent login.
 
 ## Documented deviations
 
