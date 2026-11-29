@@ -5,6 +5,8 @@
 - **Relates to**: map [#1760](https://github.com/mstarks01/katra/issues/1760),
   ticket [#1765](https://github.com/mstarks01/katra/issues/1765),
   [ADR 0092](0092-the-settings-directory-and-its-strict-env-file.md)
+- **Amended by**: [ADR 0152](0152-katra-starts-when-an-administrator-can-log-in-to-repair-a-setting.md),
+  [ADR 0153](0153-each-instance-reads-the-deployment-settings-from-the-job-store.md)
 
 ## Context
 
@@ -26,6 +28,15 @@ no `Deployment` field. A save builds the new object completely, then replaces th
 cell in one assignment. Each route reads the cell one time, at its start, and
 uses only that value. The `Workspace` keeps the store, the tasks and the job
 cap, and it is not in the cell.
+
+> **Amended by [ADR 0153](0153-each-instance-reads-the-deployment-settings-from-the-job-store.md).**
+> Each instance holds its own cell. A save writes rows and a revision number in
+> the job store, and each request reads that revision. When the revision is
+> newer than the cell, the request builds the new cell under a lock, and a
+> revision that does not build empties the cell. The revision number replaces
+> the SHA-256 of `settings.env`, and the transaction of the save replaces the
+> `asyncio.Lock`. `/v1` reads the revision with its token check and builds its
+> cell in the same way.
 
 **A job in flight.** A job keeps the runner and the deadline that it got at
 admission, so it runs to its end on the Deployment that admitted it. The old
@@ -60,6 +71,10 @@ that passes fills it without a restart. A swap keeps the running store. The
 check before a save still runs `build_store` on the new mapping. When the
 store keys of the running mapping and the saved mapping differ, the page
 names those keys and tells the user to restart the app.
+
+> **Amended by [ADR 0152](0152-katra-starts-when-an-administrator-can-log-in-to-repair-a-setting.md).**
+> The Settings page shows the store settings read-only, and a save refuses a
+> store key.
 
 **The gate.** The report route judges each report with the gate of the
 current cell. A save that changes `require_certified` or a tier therefore

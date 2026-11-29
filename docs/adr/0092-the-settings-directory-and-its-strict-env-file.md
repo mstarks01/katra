@@ -5,6 +5,7 @@
 - **Relates to**: map [#1760](https://github.com/mstarks01/katra/issues/1760),
   tickets [#1763](https://github.com/mstarks01/katra/issues/1763) and
   [#1764](https://github.com/mstarks01/katra/issues/1764)
+- **Amended by**: [ADR 0153](0153-each-instance-reads-the-deployment-settings-from-the-job-store.md)
 
 ## Context
 
@@ -21,6 +22,13 @@ release, so its location, its contents and its format are recorded here.
 `~/.config/katra/`. `KATRA_SETTINGS_DIR` replaces the default. The
 app reads `KATRA_SETTINGS_DIR` only from the process environment, because
 `settings.env` cannot name its own location.
+
+> **Amended by [ADR 0153](0153-each-instance-reads-the-deployment-settings-from-the-job-store.md).**
+> Katra reads no `settings.env`, and the Settings page writes each setting as a
+> row in the job store. Of this decision, two parts stay: the directory, which
+> holds only the generated `secret.key` (ADR 0150), and the value rule, which
+> applies to each value from the process environment. The contents, the format
+> of `settings.env`, the secret files and the write no longer apply.
 
 **The contents.** The directory is flat and has mode `0700`. Each file has
 mode `0600`:
