@@ -67,3 +67,10 @@ send a group as a name, a distinguished name or an identifier, and one provider
 drops the claim when a person has many groups. A move to a new provider needs a
 new mapping. A group change takes effect at the next login, so the session
 design decides how a group change ends an open session.
+
+To help an administrator find these values, the source page offers a test
+login through the source. It changes nothing, and it shows the group claim of
+the mapping, `amr` and `acr` from that login. Katra keeps these three claims
+only in the administrator's session record, never in the source row, so no
+copy of one person's groups outlives the session
+([#2426](https://github.com/mstarks01/katra/issues/2426)).
