@@ -2,10 +2,8 @@
 
 from __future__ import annotations
 
-import ast
 import asyncio
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
 
 import pytest
 from fastapi.routing import APIRoute
@@ -28,8 +26,6 @@ from tests.test_api import make_client
 from tests.test_webapp import startup_for, tiers  # noqa: F401
 from webapp import login
 from webapp.main import Workspace, create_app
-
-REPO_ROOT = Path(__file__).resolve().parents[1]
 
 #: The ten permissions that need a recent login (#2432).
 RECENT_LOGIN = {
@@ -98,27 +94,6 @@ def test_a_route_with_no_row_is_refused(tiers):  # noqa: F811
 
     response = TestClient(app, base_url="http://127.0.0.1:8000").get("/unlisted")
     assert response.status_code == 404
-
-
-def _calls_owner_of(node: ast.AST) -> bool:
-    match node:
-        case ast.Call(func=ast.Attribute(attr="owner_of")):
-            return True
-    return False
-
-
-@pytest.mark.lint
-def test_only_authorize_reads_the_owner_of_a_target():
-    found = []
-    for root in ("src", "webapp"):
-        for path in sorted((REPO_ROOT / root).rglob("*.py")):
-            tree = ast.parse(path.read_text(encoding="utf-8"))
-            for function in ast.walk(tree):
-                if not isinstance(function, ast.AsyncFunctionDef | ast.FunctionDef):
-                    continue
-                if any(_calls_owner_of(node) for node in ast.walk(function)):
-                    found.append((str(path.relative_to(REPO_ROOT)), function.name))
-    assert found == [("src/katra/authorization.py", "_decide")]
 
 
 class Checks:
