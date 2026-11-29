@@ -392,7 +392,7 @@ class JobRecord(BaseModel):
     # another schema version (:func:`envelope_parts`).
     frameworks: Annotated[list[FrameworkSelection], Field(min_length=1)] | None
     system_name: str | None = None
-    # The name the operator gave the analysis in the web app's workspace.
+    # The name that the owner gave the analysis in the web app's workspace.
     # Only :meth:`JobStore.set_title` writes it after admission, and a save
     # keeps the stored value. The report never reads it (ADR 0106).
     title: str | None = None

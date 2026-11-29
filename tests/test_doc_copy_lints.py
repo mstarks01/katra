@@ -922,7 +922,7 @@ BOUND_COPIES: list[tuple[Path, str, int]] = [
         MAX_CONTROL_EVIDENCE_TOTAL_BYTES,
     ),
     (FIRST_RUN, r"keeps at most (\d+) recent runs", MAX_RUNS),
-    (WEB_APP, r"At most (\d+) runs\.", MAX_RUNS),
+    (WEB_APP, r"At most (\d+) runs for each account\.", MAX_RUNS),
     (WEB_APP, r"A Control holds at most (\d+) aliases", MAX_CONTROL_ALIASES),
     (WEB_APP, r"A Control holds at most \d+ aliases, (\d+) rows", MAX_CONTROL_ROWS),
     (WEB_APP, r"The app holds at most (\d+) jobs", MAX_RUNS),

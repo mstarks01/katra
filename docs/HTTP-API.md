@@ -893,9 +893,12 @@ does not read also stops the startup.
 
 ### The `memory` store
 
-The `memory` store keeps each job in the memory of one process. It needs no
-server and no extra package. A restart loses every job, and two instances do
-not share their jobs. Use it for a test, a demo or a development deployment.
+The `memory` store is the `sql` store on a SQLite database and a
+`filesystem` object root in a new private temporary directory. The process
+removes the directory when it exits. It needs no server, but it needs the
+`sql` extra, because the account tables live only in the `sql` store. A
+restart loses every job, account and Session, and two instances do not share
+them. Use it for a test, a demo or a development deployment.
 
 ### The `sql` store
 
@@ -908,8 +911,8 @@ carries all live through a restart. Install the `sql` extra for it:
 pip install 'katra[sql]'
 ```
 
-The extra holds SQLAlchemy, Alembic, `asyncpg` and `aiosqlite`. A `memory`
-deployment installs none of them.
+The extra holds SQLAlchemy, Alembic, `asyncpg` and `aiosqlite`. The `memory`
+store needs it too.
 
 The database is PostgreSQL, or SQLite on one host.
 
@@ -1343,7 +1346,8 @@ The orphan sweep runs on every start-up, also when `KATRA_RETENTION_DAYS`
 is unset. It runs after the retention sweep, at the same times. Each pass
 writes one line to the service log with the number of objects that it
 removed. A failed pass writes the error to the log, and the next pass runs.
-The `memory` store holds no objects, so its sweep removes nothing.
+The `memory` store keeps its objects under its temporary root, so its sweep
+works there as on the `sql` store.
 
 ### Adding a new backend
 
@@ -1365,7 +1369,7 @@ pair, so a new row runs every contract test. A new job store implements the
 
 | Method | What a backend must do |
 | --- | --- |
-| `reserve` | **Counts and inserts in one atomic operation.** Every bound admission enforces — the concurrency ceiling, the per-owner rate, the per-owner token budget and the deployment's global token budget — is enforced here and nowhere else. A backend that checks and then inserts has put the race back: two submissions that each read the count before either inserts both pass a ceiling of one. The same operation creates the **Principal** of a first submission, and only where it admits the job. It refuses with `principal_exists` where the identity already holds one. |
+| `reserve` | **Counts and inserts in one atomic operation.** Every bound admission enforces — the concurrency ceiling, the per-owner rate, the per-owner token budget and the deployment's global token budget — is enforced here and nowhere else. A backend that checks and then inserts has put the race back: two submissions that each read the count before either inserts both pass a ceiling of one. The record's owner is an **Account** that exists before its first job, and the operation makes no owner. |
 | `principal` | The principal of an issuer and a `sub`, or nothing. It creates nothing. |
 | `startup_check` | Raises where the store cannot serve. The `sql` store checks its schema revision, its tables and columns, and then its object store. The app calls it before the restart scan. |
 | `get` | The whole record, for the driver that runs the job. |

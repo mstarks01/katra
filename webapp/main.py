@@ -19,10 +19,9 @@ the frontend dependency-free; the engine remains the reader of answer rules.
 
 The security posture is deliberate throughout:
 
-* Loopback only. ``127.0.0.1`` is hard-bound, with no flag and no override. The
-  no-auth and no-CORS posture is safe only there, because anything reachable is
-  an unauthenticated proxy to somebody else's vendor bill. Remote,
-  authenticated access is exactly what ``/v1`` already exists for.
+* Loopback only. ``127.0.0.1`` is hard-bound, with no flag and no override, and
+  the Public Origin is ``http://localhost:8000``. Each route needs a Session
+  that a passkey login starts (ADR 0139), and a program uses ``/v1``.
 * No job input touches model identity. Tier, vendor, model and sampling come
   from the deployment's settings alone. A submission that selected a model
   would be control over what runs and what it costs (A01, LLM10). The Settings
@@ -382,8 +381,8 @@ PORT = 8000
 PUBLIC_ORIGIN = f"http://localhost:{PORT}"
 RP_ID = "localhost"
 
-#: The most jobs the app holds. :class:`Workspace` says which job it deletes
-#: to stay inside the bound.
+#: The most jobs that the app holds for each account. :class:`Workspace` says
+#: which job it deletes to stay inside the bound.
 MAX_RUNS = 20
 
 _STILL_RUNNING = "This analysis is still running. Stop it, then delete it."
@@ -450,9 +449,9 @@ class Settings:
     budget: BudgetPolicy
     deadline_seconds: float
     carries_catalog: bool
-    #: How many Owner Files the operator keeps in Files (ADR 0118).
+    #: How many Owner Files each account keeps in Files (ADR 0118).
     max_owner_files: int
-    #: The bounds on the operator's Controls (ADR 0127).
+    #: The bounds on the Controls of each account (ADR 0127).
     control_limits: ControlLimits
     gate: CertificationGate | None = None
 
@@ -461,12 +460,13 @@ class Workspace:
     """The jobs this process holds: the store, the tasks that run them, and
     the cap on them.
 
-    The jobs live in a job store, capped at ``max_jobs``. The oldest job
-    that waits for no answers is deleted first, and a job that waits for
-    answers is never deleted: where every job waits, a new one is refused
-    instead. One job runs at a time (LLM10): the store's admission refuses a
-    second while one is in flight, with a message rather than a queue. A
-    restart keeps the jobs of a durable store and loses those of ``memory``.
+    The jobs live in a job store, capped at ``max_jobs`` for each account.
+    The oldest job of the account that waits for no answers is deleted first,
+    and a job that waits for answers is never deleted: where every job of the
+    account waits, a new one is refused instead. One job of each account runs
+    at a time (LLM10): the store's admission refuses a second while one is in
+    flight, with a message rather than a queue. A restart keeps the jobs of a
+    durable store and loses those of ``memory``.
 
     The workspace holds nothing of the Deployment, so it outlives a swap of
     the :class:`Cell`. Each read through the job operations takes the
@@ -931,7 +931,7 @@ def _file_view(file: OwnerFile) -> dict[str, object]:
     }
 
 
-#: The answer to a delete of a file the operator does not hold.
+#: The answer to a delete of a file that the caller's account does not hold.
 _NO_SUCH_FILE = "This file is no longer in Files."
 _NO_SUCH_CONTROL = "This Control is no longer in Controls."
 _NO_SUCH_EVIDENCE = "This evidence file is no longer in the Control."
@@ -1839,7 +1839,7 @@ def create_app(
 
     @app.get("/files", response_class=HTMLResponse)
     async def files_page(request: Request) -> Response:
-        """The Files section: the operator's Owner Files (ADR 0118)."""
+        """The Files section: the Owner Files of the caller's account (ADR 0118)."""
         current = cell.read(
             lambda: response(diagnostic_page(state, env), status_code=503)
         )
@@ -1929,7 +1929,7 @@ def create_app(
 
     @app.get("/controls", response_class=HTMLResponse)
     async def controls_page(request: Request) -> Response:
-        """The Controls page: the operator's Controls (ADR 0127)."""
+        """The Controls page: the Controls of the caller's account (ADR 0127)."""
         current = cell.read(
             lambda: response(diagnostic_page(state, env), status_code=503)
         )
@@ -2012,7 +2012,7 @@ def create_app(
 
     @app.put("/workspace/controls/{control_id}")
     async def replace_control(control_id: str, request: Request) -> Response:
-        """Replace the operator's Control in place, and keep no earlier
+        """Replace the Control in place, and keep no earlier
         version. The edit names the ``updated_at`` it read (ADR 0127)."""
         current = cell.read(unavailable)
         edit = await control_body(request, current, ControlEdit)
@@ -2057,7 +2057,7 @@ def create_app(
 
     @app.delete("/workspace/controls/{control_id}")
     async def delete_control(control_id: str, request: Request) -> Response:
-        """Delete the operator's Control and its evidence, and keep nothing.
+        """Delete the Control and its evidence, and keep nothing.
         Each job that applied it keeps its own copy (ADR 0127)."""
         if not await workspace.store.delete_control(control_id, granted_owner(request)):
             return _message(404, _NO_SUCH_CONTROL)
@@ -2067,7 +2067,7 @@ def create_app(
     async def control_evidence(
         control_id: str, evidence_id: str, request: Request
     ) -> Response:
-        """The text of one evidence file of the operator's Control, as an
+        """The text of one evidence file of the Control, as an
         attachment under the file's own name: only a text that matches the
         digest the Control lists."""
         if not EVIDENCE_ID_PATTERN.fullmatch(evidence_id):
@@ -2093,7 +2093,7 @@ def create_app(
 
     @app.post("/workspace/controls/{control_id}/aliases")
     async def keep_this_name(control_id: str, request: Request) -> Response:
-        """Append a name to the scope of the operator's Control as an alias:
+        """Append a name to the scope of the Control as an alias:
         "keep this name" (ADR 0124). Only the owner's click writes an alias;
         the service never writes one of its own."""
         current = cell.read(unavailable)
@@ -2983,11 +2983,17 @@ if __name__ == "__main__":
 
     logging.config.dictConfig(LOG_CONFIG)
     logging.captureWarnings(True)
-    logger.info("First-run app on http://%s:%s", HOST, PORT)
+    logger.info(
+        "First-run app on %s, bound to %s:%s; open it at localhost, where a"
+        " passkey works",
+        PUBLIC_ORIGIN,
+        HOST,
+        PORT,
+    )
     prepare_diagram_reader()
-    # Loopback is hard-bound: no flag, no env override. The no-auth posture is
-    # only safe here. No log_config, so uvicorn keeps the handler above;
-    # log_level still sets uvicorn's own loggers to WARNING.
+    # Loopback is hard-bound: no flag, no env override. No log_config, so
+    # uvicorn keeps the handler above; log_level still sets uvicorn's own
+    # loggers to WARNING.
     uvicorn.run(
         create_app(), host=HOST, port=PORT, log_level="warning", log_config=None
     )

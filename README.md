@@ -113,11 +113,17 @@ Start the local demonstration app:
 uv run python webapp/main.py
 ```
 
-Open <http://127.0.0.1:8000>, load the included example, choose the frameworks,
-and run the analysis. The app uses real models. It keeps its recent runs in
-memory, or in a durable store that you set
-([Web App](docs/Web-App.md#where-the-runs-are-kept)). It is deliberately bound
-to loopback and has no authentication; do not expose it to a network.
+Open <http://localhost:8000>. A start with no administrator serves only the setup page. The app writes a
+link of the form `http://localhost:8000/setup#code=…` to its log, or uses the
+code that `KATRA_SETUP_CODE` holds. Open the link, give your name and make a
+passkey. Then add a second passkey on another device, or skip it. After that
+you log in with a passkey, and each page has a "Log out" control. Open the app
+at `localhost`, not at `127.0.0.1`: a passkey belongs to the host `localhost`.
+
+Then load the included example, choose the frameworks, and run the analysis.
+The app uses real models. It keeps the runs of each account in its job store
+([Web App](docs/Web-App.md#where-the-runs-are-kept)). It binds to loopback;
+do not expose it to a network.
 
 You can also embed [`Engine`](docs/Integration-Guide.md) directly or use the
 authenticated asynchronous [`/v1` HTTP API](docs/HTTP-API.md). Both run the same

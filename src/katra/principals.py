@@ -1,16 +1,13 @@
-"""Principals and the owner IDs that stand for them (ADR 0064).
+"""The identity of a caller, and the in-process engine's own principals.
 
-A **Principal** is one identity from one issuer: the pair of the issuer and the
-``sub`` claim. The service gives each principal a random UUIDv4, the owner ID,
-and every job, every ownership check and every log line names the owner by that
-ID. A ``sub`` is unique only inside its issuer, and some identity providers put
-an email address in it, so neither the ``sub`` nor a hash of it keys an owner.
+An :class:`Identity` is the pair of an issuer and the ``sub`` claim that the
+issuer states. The ``/v1`` verifier gives one for a bearer token, and the store
+links it through a **Principal** row to an **Account** (ADR 0146).
 
-A job store holds the principals. It creates one only in the operation that
-admits the first job of its identity, so a refused submission and a read create
-none. The engine and the web app have no token: they name each caller under
-:data:`LOCAL_ISSUER`, which no OIDC issuer can be, because an OIDC issuer is an
-``https`` URL. The ``/v1`` path refuses a token under that issuer.
+The in-process engine has no token and no job store. It names each caller
+under :data:`LOCAL_ISSUER`, which no OIDC issuer can be, because an OIDC issuer
+is an ``https`` URL, and it keeps a :class:`Principal` for each caller in a
+:class:`PrincipalTable`, which gives the caller a random UUIDv4 owner ID.
 """
 
 from __future__ import annotations
@@ -22,8 +19,8 @@ from uuid import uuid4
 
 logger = logging.getLogger(__name__)
 
-#: The issuer of every principal the engine and the web app name. Reserved: the
-#: ``/v1`` path refuses a token whose issuer is this value.
+#: The issuer of every principal the in-process engine names. No source row
+#: holds it, so no ``/v1`` token names it.
 LOCAL_ISSUER = "local:"
 
 
@@ -38,11 +35,6 @@ class Identity:
     def local(cls, caller: str) -> Identity:
         """The identity of an engine or web app caller, under the reserved issuer."""
         return cls(issuer=LOCAL_ISSUER, sub=caller)
-
-    @property
-    def is_local(self) -> bool:
-        """Whether this identity is under the reserved issuer."""
-        return self.issuer == LOCAL_ISSUER
 
 
 @dataclass(frozen=True)
