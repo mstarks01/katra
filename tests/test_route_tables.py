@@ -215,6 +215,14 @@ def test_a_row_with_a_kind_and_no_parameter_targets_the_caller():
     )
 
 
+def test_a_row_of_another_kind_with_no_parameter_is_refused():
+    """Only the caller's own account is a target that no path names."""
+    from katra.authorization import RouteRow
+
+    with pytest.raises(ValueError, match="job target needs a path parameter"):
+        RouteRow(credential="token", family="work", verb="read", kind="job")
+
+
 def test_a_v1_row_of_the_caller_s_own_account_is_served(monkeypatch):
     """The ``/v1`` guard reads the target of a row with a kind and no path
     parameter from the caller, as the web app's guard does."""

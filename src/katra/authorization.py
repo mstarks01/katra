@@ -418,15 +418,20 @@ class RouteRow:
     target: str | None = None
     kind: TargetKind | None = None
 
+    def __post_init__(self) -> None:
+        # Only the caller's own account is a target with no path parameter.
+        if self.kind not in (None, "account") and self.target is None:
+            raise ValueError(f"a {self.kind} target needs a path parameter")
+
     def target_of(self, path_params: Mapping[str, str], owner_id: str) -> Target | None:
         """The target of a request on this row: the object that its path
-        parameter names, the caller's own account where the row names a kind
-        and no parameter, or ``None`` for a ``create`` or an install
-        permission. The guard of each app reads the target here."""
+        parameter names, the caller's own account where the row names the
+        ``account`` kind and no parameter, or ``None`` for a ``create`` or an
+        install permission. The guard of each app reads the target here."""
         if self.kind is None:
             return None
         if self.target is None:
-            return Target(kind=self.kind, id=owner_id)
+            return Target(kind="account", id=owner_id)
         return Target(kind=self.kind, id=path_params.get(self.target, ""))
 
     @property
