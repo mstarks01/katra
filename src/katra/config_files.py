@@ -214,12 +214,16 @@ def private_fd(
         os.close(fd)
 
 
-def read_private(path: Path | str, error: type[Exception], *, secret: bool) -> bytes:
-    """The content of the file ``path``, read through :func:`private_fd`."""
-    with (
-        private_fd(path, error, secret=secret) as fd,
-        open(fd, "rb", closefd=False) as file,
-    ):
+def read_private(path: Path | str, error: type[Exception]) -> bytes:
+    """The content of the file ``path``, which is no secret, read through
+    :func:`private_fd`."""
+    with private_fd(path, error) as fd:
+        return _content(fd)
+
+
+def _content(fd: int) -> bytes:
+    """The content of the open file ``fd``. The descriptor stays open."""
+    with open(fd, "rb", closefd=False) as file:
         return file.read()
 
 
@@ -353,8 +357,9 @@ def read_secret_file(
     holds the secret itself (:func:`refuse_bare_secret`), when the file cannot
     be read, or when it fails :func:`private_fd` for a secret file. The message
     names the variable or the file, and never the content (OWASP A09).
-    :func:`read_secret` reads a secret text through it, and the ``api_key``
-    mode of the ``gcs`` object store reads its JSON key (ADR 0108).
+    :func:`read_secret` reads a secret text through it, the ``api_key``
+    mode of the ``gcs`` object store reads its JSON key (ADR 0108), and the
+    app's own TLS reads its key (ADR 0141).
     """
     refuse_bare_secret(env, var, error)
     path = env.get(var, "").strip()
@@ -362,7 +367,8 @@ def read_secret_file(
         stored = stored_secret(env, var)
         return None if stored is None else stored.encode()
     try:
-        return read_private(path, error, secret=True)
+        with private_fd(path, error, secret=True) as fd:
+            return _content(fd)
     except OSError as exc:
         raise error(
             f"{var} names a file this service cannot read ({type(exc).__name__})"

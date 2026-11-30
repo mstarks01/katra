@@ -51,8 +51,6 @@ from katra.account_model import (
     MAX_API_KEYS,
     MAX_PASSKEYS,
     MAX_SESSIONS,
-    SESSION_IDLE,
-    SESSION_LIFETIME,
     Account,
     ApiSource,
     Credential,
@@ -66,6 +64,7 @@ from katra.account_model import (
     LoginRecord,
     NewPasskey,
     PasskeyHolder,
+    SessionTimeouts,
     SessionView,
     TargetKind,
     digest,
@@ -499,14 +498,15 @@ class AccountStore:
             return bytes.fromhex(str(sub)), list(held)
 
     async def session(
-        self, id_sha256: str, *, touch: bool = True
+        self, id_sha256: str, timeouts: SessionTimeouts, *, touch: bool = True
     ) -> tuple[SessionView | None, list[AuditRow]]:
         """The live Session of ``id_sha256``, with its Account as it is now
         and the settings revision, or ``None``, and the audit rows that the
         read wrote.
 
         **The one reader of "the session is live"** (ADR 0139). A session
-        past its idle timeout or its lifetime, of a disabled account, or of
+        past the idle timeout or the lifetime of ``timeouts``, of a disabled
+        account, or of
         an account with no web login, ends here, with an Audit Record.
         ``touch`` gives a live one a new last-use time; an event stream reads
         with ``touch=False``, so its reads do not keep the session alive.
@@ -535,9 +535,9 @@ class AccountStore:
                 return None, []
             account = _account(row)
             cause: SessionEnd | None = None
-            if now - row.last_used_at > SESSION_IDLE:
+            if now - row.last_used_at > timeouts.idle:
                 cause = "idle-timeout"
-            elif now - row.login_at > SESSION_LIFETIME:
+            elif now - row.login_at > timeouts.lifetime:
                 cause = "lifetime"
             elif row.disabled_at is not None:
                 cause = "account-disabled"

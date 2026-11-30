@@ -317,8 +317,10 @@ passkey. Then add a second passkey on another device, or skip it. After that
 you log in with a passkey, and each page has a "Log out" control. Open the app
 at `localhost`, not at `127.0.0.1`: a passkey belongs to the host `localhost`.
 
-The app is a local demonstration, not a production service. It binds to
-`127.0.0.1:8000`, and its Public Origin is `http://localhost:8000`. It allows
+The app is a local demonstration, not a production service. By default it
+binds to `127.0.0.1:8000`, and its Public Origin is `http://localhost:8000`.
+Set the final origin before the setup, because a passkey belongs to the host
+of the origin; see [Network settings](Configuration.md#network-settings). It allows
 one active run for each account, and keeps at most 20 recent runs for each
 account. With no store setting, it keeps them in
 SQLite in `~/.local/share/katra`, so a restart keeps them. You run no

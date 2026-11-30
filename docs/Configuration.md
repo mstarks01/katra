@@ -1082,6 +1082,7 @@ same values. Katra reads no settings file. The process environment gives each
 setting that cannot be a row:
 
 - the job store settings, which the store needs before it can read a row;
+- the [network settings](#network-settings);
 - `KATRA_SECRET_KEY_FILE` and `KATRA_SECRET_OLD_KEY_FILE`;
 - `KATRA_SETUP_CODE` and `KATRA_RECOVERY`;
 - `KATRA_SETTINGS_DIR`.
@@ -1107,6 +1108,22 @@ When the revision is newer than the Deployment that the app holds, the request
 builds the new Deployment, once for each revision. A revision that does not
 build empties the cell of the app, and the error line names the host name and
 the setting.
+
+### The session timeouts
+
+The Settings page sets the two timeouts of a web Session in the "Sessions"
+group (ADR 0139). A save refuses a value outside its range.
+
+| Variable | Range | Default |
+| --- | --- | --- |
+| `KATRA_SESSION_IDLE_MINUTES` | 5 to 60 minutes with no request | 60 |
+| `KATRA_SESSION_LIFETIME_HOURS` | 1 to 24 hours in all | 8 |
+
+A value outside its range, for example from the process environment, takes
+the strictest value of the range: 5 minutes idle and 1 hour in all
+(ADR 0152). Katra then writes an error line, and each administration page
+shows a banner until an administrator corrects the value. A change applies at
+the next request of each Session.
 
 ### The secret key
 
@@ -1196,20 +1213,22 @@ A secret file is a file that one of these variables names: the `_FILE`
 variable of each vendor key, `KATRA_OBJECT_ACCESS_KEY_ID_FILE`,
 `KATRA_OBJECT_SECRET_ACCESS_KEY_FILE`,
 `KATRA_OBJECT_SERVICE_ACCOUNT_KEY_FILE`, `KATRA_DATABASE_PASSWORD_FILE`,
-`KATRA_SECRET_KEY_FILE`, `KATRA_SECRET_OLD_KEY_FILE` and the generated
-`secret.key`. `KATRA_TIERS_FILE` and
-`KATRA_DATABASE_CA_FILE` do not name a secret.
+`KATRA_SECRET_KEY_FILE`, `KATRA_SECRET_OLD_KEY_FILE`, `KATRA_TLS_KEY_FILE`
+and the generated `secret.key`. `KATRA_TIERS_FILE`, `KATRA_DATABASE_CA_FILE`
+and `KATRA_TLS_CERT_FILE` do not name a secret.
 
 The secret is the content of the file without one final newline, because an
 editor ends a file with a newline. The secret must not be empty, must be printable, must have no whitespace at either end,
 and must have 4,096 characters or fewer. A space, a `\` or a `$` inside a
 secret is allowed. A refusal names the variable and the rule, and never the
 secret. The service account key of `KATRA_OBJECT_SERVICE_ACCOUNT_KEY_FILE`
-is the one exception: it is the JSON file as Google downloads it, with its line
+is one exception: it is the JSON file as Google downloads it, with its line
 breaks, and at most 16 KiB. Its `token_uri` must be
 `https://oauth2.googleapis.com/token`, and its `universe_domain` must be absent
 or `googleapis.com`. The Settings page takes the key as one
 line of 4,096 characters or fewer, under the rule of each other secret.
+The key of `KATRA_TLS_KEY_FILE` is the other exception: it is a PEM file with
+its line breaks, and only the permission rule above applies to it.
 
 ### Config paths (override where files are read from)
 
@@ -1492,6 +1511,70 @@ default for each one that is unset; see
 | `KATRA_OBJECT_ACCESS_KEY_ID_FILE`, `KATRA_OBJECT_SECRET_ACCESS_KEY_FILE` | a path to a file | Required by `api_key` on `s3`. Refused by `iam` and by `gcs`. |
 | `KATRA_OBJECT_SERVICE_ACCOUNT_KEY_FILE` | a path to a service account key file | Required by `api_key` on `gcs`. Refused by `iam` and by `s3`. |
 | `KATRA_RETENTION_DAYS` | a whole number of days from 1 to 36500 | Optional. Unset keeps every job. See [Retention](HTTP-API.md#retention). |
+
+### Network settings
+
+The first-run app reads these variables from the process environment only
+(ADRs 0141, 0154). The Settings page shows each one read-only with its
+source, and a save refuses it. A change takes effect at the next start.
+
+| Variable | Values | Rule |
+| --- | --- | --- |
+| `KATRA_PUBLIC_ORIGIN` | `http://localhost:<port>`, or `https://`, a DNS name and an optional port | Optional. The default is `http://localhost:<KATRA_PORT>`. Nothing may follow the host and the port: no path, no `/`, no query. An `http` origin needs the host `localhost`. An `https` origin needs a DNS name, not an IP address, because a passkey cannot belong to an IP address. |
+| `KATRA_BIND` | an IP address, for example `127.0.0.1` or `0.0.0.0` | Optional. The default is `127.0.0.1`. |
+| `KATRA_PORT` | a whole number from 1 to 65535 | Optional. The default is `8000`. The app listens on this port. |
+| `KATRA_TLS_CERT_FILE` | the path of a PEM certificate file | Set it with `KATRA_TLS_KEY_FILE`. The certificate must name the host of the origin. The origin must be `https`. |
+| `KATRA_TLS_KEY_FILE` | the path of the PEM key file of the certificate | Set it with `KATRA_TLS_CERT_FILE`. The key must match the certificate and must have no password. The key file is a secret file: see [File permissions](#file-permissions). |
+| `KATRA_TRUSTED_PROXIES` | addresses and networks, separated by commas, for example `10.0.0.0/8,192.0.2.7` | Optional. The default is an empty list. `0.0.0.0/0` and `::/0` stop the start. |
+
+The Public Origin is the address that people open. The bind and the port are
+where the app listens. The app accepts a request only when its `Host` header
+names the host of the origin. `GET /healthz` answers with no credential and
+under any host, so a platform's health check works. No forwarded header sets
+the scheme or the host.
+
+A value that the check refuses stops the start, and the log line names the
+setting. The start refuses an `https` origin on a bind that is not a loopback
+address unless the app serves TLS itself, so the hop from a proxy to the app
+is TLS too. An `https` origin on a loopback bind can run plain `http` behind a
+proxy on the same host. The start refuses an `http` origin with
+`KATRA_TLS_CERT_FILE` or `KATRA_TLS_KEY_FILE`, because the browser then opens
+`http` and the app serves only TLS. An `http` `localhost` origin on `0.0.0.0` is allowed,
+because a container needs it. The start writes one log line that names the
+bind, the port and the origin.
+
+The app serves TLS 1.2 or later. A new certificate takes effect at the next
+start. Each browser that opens the app must trust the certificate, because a
+browser refuses a passkey on a page with a certificate warning. Each response
+of an `https` origin carries
+`Strict-Transport-Security: max-age=31536000; includeSubDomains`, with no
+`preload`.
+
+**Set the final origin before the setup.** A passkey belongs to the host of
+the origin. When the host changes, each passkey of the replaced host stops: it
+does not log in and does not count as an administrator. To recover after a
+change of the host:
+
+1. Set `KATRA_RECOVERY` to a number larger than the last one, and start the
+   app. The start writes a new Setup Code link to the log.
+2. Open the link on the new origin and make the new administrator account.
+3. Give each other passkey account a Link Code, so that each person registers
+   a passkey on the new host.
+
+An account and its work stay through the change.
+
+**A proxy in front of the app.** The rate limit counts each client address.
+Behind a proxy, list the proxy in `KATRA_TRUSTED_PROXIES`, and make the proxy
+append the address of its peer to `X-Forwarded-For`. The app reads that header
+only from a listed peer, and takes the rightmost address that is not a listed
+proxy. Without the list, the app counts the proxy as one client.
+
+- nginx: `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`
+- Caddy and Traefik append the address by default.
+
+The [HTTP app](HTTP-API.md) reads `KATRA_TRUSTED_PROXIES` too, for the rate
+limit of `/v1`. Run it with `uvicorn --no-proxy-headers`, so that `uvicorn`
+does not read the forwarded headers.
 
 ### Bearer auth
 

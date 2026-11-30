@@ -815,7 +815,9 @@ def test_the_cell_has_one_reader():
 
     ``Cell.error`` serves the Settings page and the reset of the lost
     secrets, which serve while the cell is empty: it reads the cell only to
-    choose whether to show the startup error. The start of the queued jobs
+    choose whether to show the startup error. ``Cell.empty`` tells the
+    not-ready answer and the banner of an administration page that the cell
+    holds nothing (ADR 0152). The start of the queued jobs
     runs no route, and it leaves each job queued while the cell is empty.
     """
 
@@ -826,6 +828,7 @@ def test_the_cell_has_one_reader():
 
     sites = _sites(reads_the_cell)
     assert [site for site in sites if site[0].startswith("webapp/")] == [
+        ("webapp/main.py", "empty"),
         ("webapp/main.py", "error"),
         ("webapp/main.py", "read"),
         ("webapp/main.py", "start_queued"),
@@ -1592,20 +1595,24 @@ def test_an_object_digest_is_read_through_its_column_table():
 
 
 def _reads_a_secret_file(node: ast.AST) -> bool:
-    """Whether ``node`` opens a private file under the rule of a secret file.
-    ``read_private`` passes its own ``secret`` on, which is no new read."""
+    """Whether ``node`` opens a private file under the rule of a secret file,
+    or may: a ``secret`` that is not the constant ``False`` counts, and so
+    does a ``**`` argument, so that a name does not hide a read."""
     return (_calls(node, "read_private") or _calls(node, "private_fd")) and any(
-        keyword.arg == "secret"
-        and isinstance(keyword.value, ast.Constant)
-        and keyword.value.value is True
+        keyword.arg is None
+        or keyword.arg == "secret"
+        and not (
+            isinstance(keyword.value, ast.Constant) and keyword.value.value is False
+        )
         for keyword in node.keywords
     )
 
 
 def test_a_secret_file_has_one_reader():
     """Each loader of a key or a password asks ``read_secret`` or, for the
-    JSON key of the ``gcs`` row, ``read_secret_file`` with its own error class,
-    so the mode rule of a secret file has one reader."""
+    JSON key of the ``gcs`` row and the key of the app's own TLS,
+    ``read_secret_file`` with its own error class, so the mode rule of a
+    secret file has one reader."""
     assert _sites(_reads_a_secret_file) == [
         ("src/katra/config_files.py", "read_secret_file")
     ]
@@ -2497,6 +2504,17 @@ def _seals_with_aes_gcm(verb: str) -> Callable[[ast.AST], bool]:
     return match
 
 
+def _reads_the_client_address(node: ast.AST) -> bool:
+    """A read of a connection's TCP peer, ``connection.client.host``, or the
+    name of the ``X-Forwarded-For`` header."""
+    match node:
+        case ast.Attribute(value=ast.Attribute(attr="client"), attr="host"):
+            return True
+        case ast.Constant(value=str(text)):
+            return text.lower() == "x-forwarded-for"
+    return False
+
+
 def test_only_the_secret_key_module_holds_the_cipher():
     """Only ``encrypt`` and ``decrypt`` name ``AESGCM``, so no other code
     writes or reads a stored secret around their form."""
@@ -2508,6 +2526,12 @@ def test_only_the_secret_key_module_holds_the_cipher():
 
 #: Each rule a docstring calls "the one reader" of, by the rule's name.
 ONE_READERS: dict[str, _OneReader] = {
+    "the client address of a request, behind a trusted proxy or not": _OneReader(
+        _reads_the_client_address,
+        ("src/katra/rate_limit.py", "client_address"),
+        {},
+        "",
+    ),
     "the form of a stored secret's ciphertext, as written": _OneReader(
         _seals_with_aes_gcm("encrypt"),
         ("src/katra/secret_key.py", "encrypt"),
@@ -3837,11 +3861,12 @@ def _compares_a_place(node: ast.AST) -> bool:
 
 
 def _reads_a_session_end_rule(node: ast.AST) -> bool:
-    """A read of ``SESSION_IDLE`` or ``SESSION_LIFETIME``."""
-    match node:
-        case ast.Name(id="SESSION_IDLE" | "SESSION_LIFETIME", ctx=ast.Load()):
-            return True
-    return False
+    """A compare with the ``idle`` or the ``lifetime`` of a
+    :class:`~katra.account_model.SessionTimeouts` on one side."""
+    return isinstance(node, ast.Compare) and any(
+        isinstance(part, ast.Attribute) and part.attr in ("idle", "lifetime")
+        for part in (node.left, *node.comparators)
+    )
 
 
 def test_the_session_end_rules_have_one_reader():

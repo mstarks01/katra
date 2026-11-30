@@ -216,7 +216,7 @@ def create_app(session: Session, page: str, script: str) -> FastAPI:
     """
     app = FastAPI(title="Case sitting", docs_url=None, redoc_url=None, openapi_url=None)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=LOOPBACK_HOSTS)
-    app.add_middleware(SecurityHeaders)
+    app.add_middleware(SecurityHeaders, hsts=None)
     app.exception_handler(RequestValidationError)(_invalid_request)
 
     @app.get("/", response_class=HTMLResponse)

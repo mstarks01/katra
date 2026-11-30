@@ -18,9 +18,11 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Generic, Protocol, TypeVar
 
 from katra import (
+    account_model,
     deployment,
     framework_config,
     model_tiers,
+    network,
     resilience,
     sampling,
     store_backends,
@@ -63,6 +65,8 @@ def deployment_variables() -> tuple[str, ...]:
                 *sampling.env_variables(),
                 *resilience.env_variables(),
                 *store_backends.env_variables(),
+                *network.env_variables(),
+                *account_model.env_variables(),
             )
         )
     )
@@ -163,14 +167,16 @@ def settings_env(
 class RevisionBuild(Generic[T]):
     """What one build of a stored settings revision gives an app.
 
-    ``env`` is the process environment over the rows, or the process
-    environment alone where the rows do not merge. ``built`` is what the
+    ``values`` are the values of the rows of the revision. ``env`` is the
+    process environment over the rows, or the process environment alone
+    where the rows do not merge. ``built`` is what the
     app's build gave, or ``None`` where it raised. ``error`` is the error of
     the merge or of the build, or ``None`` where the revision built.
     """
 
     revision: int
     keys: LoadedKeys
+    values: Mapping[str, str]
     env: Mapping[str, str]
     built: T | None
     error: ConfigError | None
@@ -220,4 +226,4 @@ async def build_revision(
             stored.revision,
             error,
         )
-    return RevisionBuild(stored.revision, keys, env, built, error)
+    return RevisionBuild(stored.revision, keys, stored.values, env, built, error)

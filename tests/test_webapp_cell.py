@@ -279,16 +279,23 @@ def test_the_report_route_uses_the_gate_of_the_current_cell(tiers):
     assert (served.status_code, withheld.status_code) == (200, 404)
 
 
+#: What a work route gives an administrator while the cell is empty (ADR
+#: 0152).
+NOT_READY = {
+    "message": "Katra is not ready: no model. Repair it on the Settings page.",
+    "reason": "not-ready",
+}
+
 #: Each route that reads the cell, and what it gives while the cell is empty.
 EMPTY_CELL_RESPONSES = [
-    ("GET", "/workspace/runs", 200, []),
+    ("GET", "/workspace/runs", 503, NOT_READY),
     (
         "GET",
         "/workspace/runs/r",
         404,
         {"message": "This analysis is no longer available."},
     ),
-    ("POST", "/analyze", 503, {"message": "no model"}),
+    ("POST", "/analyze", 503, NOT_READY),
     # The guard answers a run that the account does not hold before the
     # route reads the cell (ADR 0149).
     *(

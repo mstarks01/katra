@@ -11,10 +11,11 @@ of that file shows the refusal in place of a value.
 The page shows a store row only where a loader reads it: the store rows
 follow the ``reads`` of the selected job store, object store and database.
 The data carries every store row and the keys of the shown ones
-(``store_shown``). Only the process environment sets a store setting, so the
-page only shows it (ADR 0153). A vendor row carries its vendor, and a
-credential row also the modes that read it, from the ``VENDORS`` rows. The page's script shows a vendor row
-where a tier names the vendor and the mode reads the row, with the unsaved
+(``store_shown``). Only the process environment sets a store setting or a
+network setting, so the page only shows it (ADRs 0153, 0154). A vendor row
+carries its vendor, and a credential row also the modes that read it, from
+the ``VENDORS`` rows. The page's script shows a vendor row where a tier names
+the vendor and the mode reads the row, with the unsaved
 changes applied, so one save sets a tier and its key. An entry marked
 ``excluded`` never shows.
 
@@ -44,6 +45,7 @@ from types import MappingProxyType
 from typing import Any, Literal, TypedDict, get_args
 
 from katra import resilience
+from katra.account_model import TIMEOUT_RANGES
 from katra.claims import FRAMEWORK_NAMES
 from katra.config_files import MAX_VALUE_CHARS, data_dir, read_toml
 from katra.deployment import (
@@ -68,6 +70,7 @@ from katra.model_tiers import (
     tier_named,
     upstreams_env_var_for,
 )
+from katra.network import network_defaults
 from katra.objects import OBJECT_ROOT_VAR, OBJECT_STORE_VAR, object_reads
 from katra.sampling import ReasoningEffort
 from katra.secret_key import LoadedKeys
@@ -234,7 +237,7 @@ def settings_view(
             page,
             stored.ciphertexts,
             files,
-            store_defaults(merged),
+            store_defaults(merged) | network_defaults(merged),
         )
         for key, setting in SETTINGS.items()
     }
@@ -376,6 +379,16 @@ def _controls() -> dict[str, Mapping[str, object]]:
     numeric: dict[str, NumericEntry] = {
         f"resilience.{field}": _resilience_entry(field, parser)
         for field, (_, parser) in resilience.ENV_OVERRIDES.items()
+    }
+    numeric |= {
+        key: {
+            "numeric": "integer",
+            "min": TIMEOUT_RANGES[setting.variable].low,
+            "above": None,
+            "max": TIMEOUT_RANGES[setting.variable].high,
+        }
+        for key, setting in SETTINGS.items()
+        if setting.variable in TIMEOUT_RANGES
     }
     numeric["store.retention_days"] = {
         "numeric": "integer",
@@ -531,8 +544,8 @@ def _value(
     source, with the shipped value where a row sets it. ``process`` holds the
     process values that override their rows
     (:func:`~katra.settings_variables.overrides`), ``sealed`` holds the
-    variable of each stored key, and ``defaults`` are the store defaults of
-    the settings as merged."""
+    variable of each stored key, and ``defaults`` are the store defaults and
+    the network defaults of the settings as merged."""
     var = setting.variable
     if var is not None and var in process:
         return _shown(var, process[var], _sourced("process", None, variable=var))

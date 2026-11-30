@@ -440,10 +440,16 @@ async def stream_check(
     return None
 
 
-#: Which credential a route takes. ``none`` is a public route; ``setup`` is
-#: a route of the setup, which the Setup Code guards; ``login`` is a step of
-#: a login; ``session`` is a web Session; ``token`` is a ``/v1`` bearer token.
-Credential = Literal["none", "setup", "login", "session", "token"]
+#: Which credential a route takes. ``none`` is a public route; ``probe`` is
+#: the health check, which no check of the setup or of the ``Host`` header
+#: refuses (ADR 0141); ``setup`` is a route of the setup, which the Setup
+#: Code guards; ``login`` is a step of a login; ``session`` is a web Session;
+#: ``token`` is a ``/v1`` bearer token.
+Credential = Literal["none", "probe", "setup", "login", "session", "token"]
+
+
+#: The families whose routes need the Deployment (ADR 0152).
+DEPLOYMENT_FAMILIES: tuple[Family, ...] = ("work", "controls", "files")
 
 
 @dataclass(frozen=True)
@@ -461,6 +467,10 @@ class RouteRow:
     #: permission.
     target: str | None = None
     kind: TargetKind | None = None
+    #: Whether a route of a family that needs the Deployment stays open while
+    #: the Deployment does not load: the stop of a running job, which spends
+    #: paid model calls until it ends (ADR 0152).
+    open_while_empty: bool = False
 
     def __post_init__(self) -> None:
         # Only the caller's own account is a target with no path parameter.
@@ -477,6 +487,18 @@ class RouteRow:
         if self.target is None:
             return Target(kind="account", id=owner_id)
         return Target(kind=self.kind, id=path_params.get(self.target, ""))
+
+    @property
+    def is_probe(self) -> bool:
+        """Whether the route is the health check, which no check of the
+        credential, the setup or the ``Host`` header refuses (ADR 0141)."""
+        return self.credential == "probe"
+
+    @property
+    def needs_deployment(self) -> bool:
+        """Whether the route answers "not ready" while the Deployment does
+        not load (ADR 0152)."""
+        return self.family in DEPLOYMENT_FAMILIES and not self.open_while_empty
 
     @property
     def permissions(self) -> frozenset[Permission]:

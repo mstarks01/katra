@@ -71,9 +71,10 @@ def started(tiers):  # noqa: F811
         yield start
 
 
-def set_up(client, name="Ada", code=CODE) -> Authenticator:
-    """Finish the setup with a new passkey, and return the passkey."""
-    device = Authenticator()
+def set_up(client, name="Ada", code=CODE, device=None) -> Authenticator:
+    """Finish the setup with ``device``, or a new passkey, and return the
+    passkey."""
+    device = Authenticator() if device is None else device
     options = client.post(
         "/setup/options", json={"code": code, "name": name}, headers=SAME_ORIGIN
     )

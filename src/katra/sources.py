@@ -159,11 +159,11 @@ MAX_SYSTEM_NAME_CHARS = 200
 # and isolates, the zero-width space and joiners, the soft hyphen, the BOM.
 #
 # Both render as something other than what they are, and a label is rendered as
-# chrome beside a quote the report attributes to the caller. On the loopback
-# webapp the submitter is both attacker and victim and it hardly matters; for an
-# integrator rendering a *third party's* submission, a label that reorders the
-# text around it is UI spoofing — which the viewer's ``textContent`` rule does
-# not reach, because nothing here is executing.
+# chrome beside a quote the report attributes to the caller. An administrator of
+# the web app reads the jobs of other accounts, and an integrator renders a
+# *third party's* submission. For each of them, a label that reorders the text
+# around it is UI spoofing — which the viewer's ``textContent`` rule does not
+# reach, because nothing here is executing.
 #
 # Rejected rather than stripped, for the reason ``MAX_LABEL_CHARS`` gives: a
 # label is bounded but never rewritten. Normalising one would also silently

@@ -128,6 +128,7 @@ from katra.links import (
     NoCatalogError,
 )
 from katra.log_lines import REQUEST_ID, RequestIds
+from katra.network import trusted_proxies
 from katra.parsing import ascii_int
 from katra.rate_limit import RateLimiter, client_address
 from katra.secret_key import LoadedKeys, load_keys
@@ -603,7 +604,7 @@ _JOB_ROUTES: tuple[tuple[str, str, Verb], ...] = (
 #: checks one ``_own`` work permission, because a Machine Account holds no
 #: ``_any`` permission (ADR 0146).
 ROUTES: dict[tuple[str, str], RouteRow] = {
-    ("GET", "/healthz"): RouteRow(credential="none"),
+    ("GET", "/healthz"): RouteRow(credential="probe"),
     ("POST", _SUBMIT_PATH): RouteRow(credential="token", family="work", verb="create"),
     **{
         (method, f"{_SUBMIT_PATH}/{_JOB}{tail}"): RouteRow(
@@ -651,7 +652,7 @@ async def _caller(request: Request, token: str | None) -> Caller:
     """
     limiter: RateLimiter = request.app.state.limiter
     accounts = _accounts(request)
-    actor = Actor(client_address=client_address(request), request_id=REQUEST_ID.get())
+    actor = Actor(client_address=_client(request), request_id=REQUEST_ID.get())
     wait = limiter.retry_after("v1", actor.client_address)
     if wait is not None:
         raise HTTPException(
@@ -721,6 +722,12 @@ async def _principal(request: Request, token: str) -> Credential | None:
 CredentialRefusal = Literal["key-expired", "not-served"]
 
 
+def _client(request: Request) -> str | None:
+    """The client address of ``request`` under the trusted proxy list of
+    the process environment (ADR 0141)."""
+    return client_address(request, request.app.state.proxies)
+
+
 async def _refuse_known(
     request: Request, credential: Credential, reason: CredentialRefusal
 ) -> None:
@@ -729,7 +736,7 @@ async def _refuse_known(
     entry = AuditEntry(
         event="credential_refused",
         outcome="refused",
-        actor=account.actor(client_address(request), REQUEST_ID.get()),
+        actor=account.actor(_client(request), REQUEST_ID.get()),
         detail={"reason": reason, "credential": credential.kind, "id": credential.id},
     )
     emit(await bounded_record(_accounts(request), request.app.state.limiter, entry))
@@ -752,7 +759,7 @@ async def _guard(
             "refused a route with no row: %s %r", request.method, request.url.path
         )
         raise HTTPException(status_code=404, detail="not found")
-    if row.credential == "none":
+    if row.credential == "none" or row.is_probe:
         return
     caller = await _caller(
         request, None if credentials is None else credentials.credentials
@@ -1108,6 +1115,8 @@ def create_app(
         )
     app.state.accounts = accounts
     app.state.limiter = RateLimiter()
+    # A trusted proxy list that the check refuses stops the start (ADR 0141).
+    app.state.proxies = trusted_proxies(os.environ)
     app.state.event_streams = Counter()
     # With no deployment and no runner, the Deployment is the one that the
     # settings rows of the store build, at the start and at each newer

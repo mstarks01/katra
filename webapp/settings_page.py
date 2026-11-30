@@ -28,10 +28,12 @@ from typing import Literal
 from katra import (
     deployment,
     framework_config,
+    network,
     resilience,
     sampling,
     store_backends,
 )
+from katra.account_model import SESSION_IDLE_VAR, SESSION_LIFETIME_VAR
 from katra.config_files import refused_var
 from katra.model_tiers import (
     TIER_NAMES,
@@ -109,6 +111,22 @@ _STORE = (
     "Only the process environment sets the job store, because the settings"
     " live in it. A change takes effect after a restart."
 )
+
+
+_NETWORK = (
+    "Only the process environment sets the network settings. A change takes"
+    " effect after a restart."
+)
+
+#: The label of each network setting, by its variable.
+_NETWORK_LABELS = {
+    network.PUBLIC_ORIGIN_VAR: "Public Origin",
+    network.BIND_VAR: "Bind address",
+    network.PORT_VAR: "Port",
+    network.TLS_CERT_FILE_VAR: "Certificate file",
+    network.TLS_KEY_FILE_VAR: "Key file",
+    network.TRUSTED_PROXIES_VAR: "Trusted proxies",
+}
 
 
 def _words(name: str) -> str:
@@ -263,6 +281,20 @@ def _deployment_settings() -> list[tuple[str, Setting]]:
     ]
     entries += [
         _changes(
+            "sessions.idle_minutes",
+            SESSION_IDLE_VAR,
+            "Sessions",
+            "Idle timeout in minutes",
+        ),
+        _changes(
+            "sessions.lifetime_hours",
+            SESSION_LIFETIME_VAR,
+            "Sessions",
+            "Lifetime in hours",
+        ),
+    ]
+    entries += [
+        _changes(
             f"passes.{var.removeprefix('KATRA_').lower()}",
             var,
             "Optional passes",
@@ -315,6 +347,13 @@ def _deployment_settings() -> list[tuple[str, Setting]]:
         )
         for var in store_backends.env_variables()
     ]
+    entries += [
+        (
+            f"network.{var.removeprefix('KATRA_').lower()}",
+            Setting(var, "Network", _NETWORK_LABELS[var], "shows", _NETWORK),
+        )
+        for var in network.env_variables()
+    ]
     return entries
 
 
@@ -350,6 +389,8 @@ EXAMPLES: dict[str, str] = {
     "credentials.vertex.project": "my-project-123",
     "credentials.vertex.location": "us-central1",
     "credentials.bedrock.region": "us-east-1",
+    "sessions.idle_minutes": "30",
+    "sessions.lifetime_hours": "8",
     "resilience.attempts": "3",
     "resilience.timeout_ms": "300000",
     "resilience.max_source_bytes": "102400",

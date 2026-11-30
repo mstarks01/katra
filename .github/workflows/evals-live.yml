@@ -112,6 +112,7 @@ on:
       - "!src/katra/job_answers.py"
       - "!src/katra/job_state.py"
       - "!src/katra/log_lines.py"
+      - "!src/katra/network.py"
       - "!src/katra/objects.py"
       - "!src/katra/principals.py"
       - "!src/katra/rate_limit.py"

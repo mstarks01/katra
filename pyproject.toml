@@ -131,7 +131,7 @@ dev = [
 # the `sql` extra and `uv run` installs it with the app. The extra stays the
 # one statement of its ranges.
 web = [
-    "uvicorn>=0.30",
+    "uvicorn>=0.47",
     "katra[sql]",
     "webauthn>=3.0.1",
 ]
@@ -270,8 +270,8 @@ testpaths = ["tests"]
 # is deliberately not part of the wheel — nothing under evals/ ships in the
 # production image (wayfinder ticket 009 decision 14).
 pythonpath = ["."]
-# A test that runs longer than this prints the stack of each thread, so a
-# hang in CI names its test. The limit stops no test.
+# If a test runs longer than this, with its fixtures, pytest prints the
+# stack of each thread. Thus a hang in CI names its test. No test stops.
 faulthandler_timeout = 300
 markers = [
     "postgres: needs a PostgreSQL server; runs in the server lane of CI (see tests/sql_stores.py)",

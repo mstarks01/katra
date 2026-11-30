@@ -21,7 +21,10 @@ import cbor2
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import ec
 
-from webapp.main import PUBLIC_ORIGIN, RP_ID
+from katra.network import network_settings
+
+#: The default Public Origin of the web app.
+_ORIGIN = network_settings({}).origin
 
 #: The flags of the authenticator data: user present, user verified, and
 #: attested credential data.
@@ -46,8 +49,8 @@ def _client_data(kind: str, challenge: str, origin: str) -> bytes:
 class Authenticator:
     """One passkey on one device."""
 
-    origin: str = PUBLIC_ORIGIN
-    rp_id: str = RP_ID
+    origin: str = str(_ORIGIN)
+    rp_id: str = _ORIGIN.host
     #: The count that the next assertion sends; ``None`` sends zero each time.
     sign_count: int | None = 1
     key: ec.EllipticCurvePrivateKey = field(

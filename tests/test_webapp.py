@@ -98,10 +98,10 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
 SAME_ORIGIN = {"Sec-Fetch-Site": "same-origin"}
 
-#: The app refuses any other Host, so the client has to wear one it accepts.
-#: ``testserver``, the TestClient default, is the shape a DNS-rebound request
-#: arrives in — see ``webapp.page.LOOPBACK_HOSTS``.
-LOOPBACK = "http://127.0.0.1:8000"
+#: The app accepts only the host of its Public Origin, ``localhost`` by
+#: default, so the client has to wear it. ``testserver``, the TestClient
+#: default, is the shape a DNS-rebound request arrives in.
+LOOPBACK = "http://localhost:8000"
 
 # The payload that breaks a naive injection: it closes the JSON block and the
 # rest of the page parses as HTML.

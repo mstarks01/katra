@@ -1,12 +1,12 @@
 """One page, served safely: what authorises it, and what escapes into it.
 
-The three local apps — the first-run app, the review app and the sitting app —
-each serve HTML built from a template string, on loopback. The review app and
-the sitting app serve one operator, and the first-run app serves the person of
-each logged-in account. All three put the reader's own text into that HTML,
-and the first-run app also puts a submitter's untrusted prose there. Getting a
-value into a page safely is therefore one problem with one answer, and this
-module is that answer.
+The three apps — the first-run app, the review app and the sitting app — each
+serve HTML built from a template string. The review app and the sitting app
+bind loopback and serve one operator. The first-run app binds the address of
+its network settings and serves the person of each logged-in account. All
+three put the reader's own text into that HTML, and the first-run app also puts
+a submitter's untrusted prose there. Getting a value into a page safely is
+therefore one problem with one answer, and this module is that answer.
 
 A page declares what it does, and the policy follows. :class:`Grants` names the
 three things a local page may be authorised to do, and :meth:`Grants.policy`
@@ -63,10 +63,11 @@ from katra.errors import refusal_line
 #: unauthorised.
 NONCE_PLACEHOLDER = "__CSP_NONCE__"
 
-#: The two host spellings a person types, and nothing else. A local app binds
-#: loopback, so a request arriving under any other name is a DNS rebind: the
-#: browser resolves an attacker's name to 127.0.0.1, no CORS preflight applies,
-#: and a write endpoint becomes reachable from any page the operator visits.
+#: The two host spellings a person types, and nothing else. The review app and
+#: the sitting app bind loopback, so a request under any other name is a DNS
+#: rebind: the browser resolves an attacker's name to 127.0.0.1, no CORS
+#: preflight applies, and a write endpoint becomes reachable from any page the
+#: operator visits.
 #: The ledger these apps write is the record every published quality number
 #: rests on (OWASP A01).
 LOOPBACK_HOSTS = ["127.0.0.1", "localhost"]
@@ -286,7 +287,9 @@ def invalid_request(errors: Sequence[Mapping[str, Any]]) -> JSONResponse:
 
 
 class SecurityHeaders:
-    """``nosniff``, ``no-referrer`` and ``no-store`` on every response.
+    """``nosniff``, ``no-referrer`` and ``no-store`` on every response, and
+    ``hsts``, where it is not ``None``, as ``Strict-Transport-Security``
+    (ADR 0141).
 
     Pure ASGI rather than a ``@app.middleware("http")`` function so it cannot
     come between a stream and its client: this only edits the header frame on
@@ -309,8 +312,9 @@ class SecurityHeaders:
     ``setdefault`` leaves a response that already chose its own value alone.
     """
 
-    def __init__(self, app: ASGIApp) -> None:
+    def __init__(self, app: ASGIApp, hsts: str | None) -> None:
         self._app = app
+        self._hsts = hsts
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
@@ -323,6 +327,8 @@ class SecurityHeaders:
                 headers.setdefault("X-Content-Type-Options", "nosniff")
                 headers.setdefault("Referrer-Policy", "no-referrer")
                 headers.setdefault("Cache-Control", "no-store")
+                if self._hsts is not None:
+                    headers["Strict-Transport-Security"] = self._hsts
             await send(message)
 
         await self._app(scope, receive, _send)

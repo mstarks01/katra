@@ -42,6 +42,8 @@ import webauthn
 from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+from starlette.types import ASGIApp, Receive, Scope, Send
 from webauthn.helpers import parse_authentication_credential_json
 from webauthn.helpers.cose import COSEAlgorithmIdentifier
 from webauthn.helpers.exceptions import (
@@ -65,6 +67,7 @@ from katra.account_model import (
     NewPasskey,
     PasskeyHolder,
     Role,
+    SessionTimeouts,
     TargetKind,
     digest,
 )
@@ -86,6 +89,7 @@ from katra.authorization import (
 )
 from katra.jobs import StreamClose
 from katra.log_lines import REQUEST_ID
+from katra.network import NetworkSettings
 from katra.rate_limit import RateLimiter, client_address
 from webapp.page import Grants, is_same_origin, json_body, render, response
 
@@ -128,10 +132,17 @@ LoginRefusal = Literal["sign-count", "account-disabled", "no-web-login"]
 _ID = "{run_id}"
 
 
-def _work(method: str, path: str, verb: Verb) -> tuple[tuple[str, str], RouteRow]:
+def _work(
+    method: str, path: str, verb: Verb, *, open_while_empty: bool = False
+) -> tuple[tuple[str, str], RouteRow]:
     """The row of a route of one run, whose path names it ``run_id``."""
     return (method, path), RouteRow(
-        credential="session", family="work", verb=verb, target="run_id", kind="job"
+        credential="session",
+        family="work",
+        verb=verb,
+        target="run_id",
+        kind="job",
+        open_while_empty=open_while_empty,
     )
 
 
@@ -147,6 +158,7 @@ _CONTROL_ROUTES: tuple[tuple[str, str, Verb], ...] = (
 #: The route table of the web app (ADR 0149). The table answers for each
 #: route of the app, which ``tests/test_route_tables.py`` holds.
 ROUTES: dict[tuple[str, str], RouteRow] = {
+    ("GET", "/healthz"): RouteRow(credential="probe"),
     ("GET", "/setup"): RouteRow(credential="setup"),
     ("POST", "/setup/options"): RouteRow(credential="setup"),
     ("POST", "/setup/passkey"): RouteRow(credential="setup"),
@@ -227,7 +239,9 @@ ROUTES: dict[tuple[str, str], RouteRow] = {
         (
             _work("GET", f"/workspace/runs/{_ID}", "read"),
             _work("DELETE", f"/workspace/runs/{_ID}", "delete"),
-            _work("POST", f"/workspace/runs/{_ID}/stop", "change"),
+            _work(
+                "POST", f"/workspace/runs/{_ID}/stop", "change", open_while_empty=True
+            ),
             _work("PUT", f"/workspace/runs/{_ID}/title", "change"),
             _work("POST", f"/answer/{_ID}", "change"),
             _work("POST", f"/amend/{_ID}", "change"),
@@ -279,15 +293,26 @@ class Access:
     """What the guard reads, kept on ``app.state.access``."""
 
     accounts: AccountStore
-    origin: str
-    rp_id: str
+    network: NetworkSettings
     limiter: RateLimiter
+    #: The session timeouts of the settings that the app read last.
+    timeouts: SessionTimeouts
     #: What a request runs with the settings revision that it read with its
     #: session row: the web app builds a newer revision's cell (ADR 0153).
     on_revision: Callable[[int], Awaitable[None]] | None = None
     #: Whether an administrator can log in. It stays True once set: no route
     #: disables, demotes or deletes an administrator.
     ready: bool = False
+
+    @property
+    def origin(self) -> str:
+        """The Public Origin, which each passkey response must name."""
+        return str(self.network.origin)
+
+    @property
+    def rp_id(self) -> str:
+        """The passkey RP ID: the host of the Public Origin (ADR 0151)."""
+        return self.network.origin.host
 
     async def is_ready(self) -> bool:
         if not self.ready:
@@ -299,8 +324,13 @@ def access(request: Request) -> Access:
     return request.app.state.access
 
 
+def _address(request: Request) -> str | None:
+    """The client address of ``request`` under the trusted proxy list."""
+    return client_address(request, access(request).network.proxies)
+
+
 def _actor(request: Request) -> Actor:
-    return Actor(client_address=client_address(request), request_id=REQUEST_ID.get())
+    return Actor(client_address=_address(request), request_id=REQUEST_ID.get())
 
 
 def _why_no_session(token: str | None) -> Reason:
@@ -314,7 +344,8 @@ async def _session_caller(request: Request) -> Caller:
     token = request.cookies.get(SESSION_COOKIE)
     session = None
     if token:
-        session, ended = await access(request).accounts.session(digest(token))
+        gate = access(request)
+        session, ended = await gate.accounts.session(digest(token), gate.timeouts)
         emit(ended)
     if session is None:
         if _wants_page(request):
@@ -326,7 +357,7 @@ async def _session_caller(request: Request) -> Caller:
     return Caller(
         account=session.account,
         login_at=session.login_at,
-        client_address=client_address(request),
+        client_address=_address(request),
         request_id=REQUEST_ID.get(),
     )
 
@@ -341,15 +372,29 @@ _NOT_FOUND: dict[TargetKind, str] = {
 }
 
 
-async def guard(request: Request) -> None:
-    """**The one dependency of the whole app** (ADR 0149)."""
+def row_of(method: str, path: str) -> RouteRow | None:
+    """The row of :data:`ROUTES` of ``method`` on the route path ``path``.
+    **The one lookup of the route table.**"""
+    return ROUTES.get((method, path))
+
+
+def route_row(request: Request) -> RouteRow | None:
+    """The row of :data:`ROUTES` of the route that ``request`` matched."""
     route = request.scope.get("route")
-    row = ROUTES.get((request.method, getattr(route, "path", "")))
+    return row_of(request.method, getattr(route, "path", ""))
+
+
+async def guard(request: Request) -> None:
+    """**The one dependency of the whole app that reads the credential**
+    (ADR 0149)."""
+    row = route_row(request)
     if row is None:
         logger.error(
             "refused a route with no row: %s %r", request.method, request.url.path
         )
         raise Answer(JSONResponse({"message": "Not found."}, status_code=404))
+    if row.is_probe:
+        return
     if request.method in _WRITES and not is_same_origin(request):
         # repr of the path, never the path: another site can send it.
         logger.warning(
@@ -386,6 +431,30 @@ async def guard(request: Request) -> None:
     request.state.grant = grant
 
 
+class HostCheck:
+    """The ``Host`` check of the web app: a request must name the host of the
+    Public Origin (ADR 0141). A route whose row takes the ``probe``
+    credential passes with any host, so a platform's health check reaches
+    ``/healthz`` by an address of its own.
+
+    Pure ASGI, before the routing, so the check reads the row by the method
+    and the path of the request. No forwarded header counts.
+    """
+
+    def __init__(self, app: ASGIApp, host: str) -> None:
+        self._app = app
+        self._checked = TrustedHostMiddleware(
+            app, allowed_hosts=[host], www_redirect=False
+        )
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        row = row_of(scope.get("method", ""), scope.get("path", ""))
+        if row is not None and row.is_probe:
+            await self._app(scope, receive, send)
+        else:
+            await self._checked(scope, receive, send)
+
+
 #: A link of the sidebar, with the path that it opens.
 _LINK = re.compile(r'<a [^>]*?href="(/[^"?]*)[^"]*"[^>]*>.*?</a>', re.DOTALL)
 
@@ -397,7 +466,7 @@ def sidebar_for(sidebar: str, role: Role) -> str:
     allowed = held(role)
 
     def kept(link: re.Match[str]) -> str:
-        row = ROUTES.get(("GET", link[1]))
+        row = row_of("GET", link[1])
         if row is None or not row.permissions or row.permissions & allowed:
             return link[0]
         return ""
@@ -426,7 +495,7 @@ async def check_stream(request: Request, job_id: str) -> StreamClose | None:
 
     async def caller_now() -> Caller | None:
         session, ended = await accounts.session(
-            request.state.session.id_sha256, touch=False
+            request.state.session.id_sha256, access(request).timeouts, touch=False
         )
         emit(ended)
         if session is None:
@@ -612,7 +681,7 @@ def _too_many(wait: int, message: str) -> Answer:
 
 
 async def _limited(request: Request) -> None:
-    wait = access(request).limiter.retry_after("login", client_address(request))
+    wait = access(request).limiter.retry_after("login", _address(request))
     if wait is not None:
         raise _too_many(wait, "Too many refused attempts. Try again later.")
 
@@ -711,7 +780,7 @@ def add_login_routes(app: FastAPI) -> None:
         gate = access(request)
         # Each call adds a login record, so the calls of one address have a
         # bound of their own (ADR 0151).
-        address = client_address(request)
+        address = _address(request)
         wait = gate.limiter.retry_after("login_options", address)
         if wait is not None:
             raise _too_many(wait, "Too many logins started. Try again later.")
@@ -839,7 +908,7 @@ async def _log_in(
     always sends zero logs in.
     """
     gate = access(request)
-    actor = holder.account.actor(client_address(request), REQUEST_ID.get())
+    actor = holder.account.actor(_address(request), REQUEST_ID.get())
     try:
         verified = webauthn.verify_authentication_response(
             credential=credential,

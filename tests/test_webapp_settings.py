@@ -37,7 +37,7 @@ from tests.test_settings_env import (
     seeded_store,
     settings_client,
 )
-from tests.test_webapp import LOOPBACK, _island
+from tests.test_webapp import LOOPBACK, SAME_ORIGIN, _island
 from webapp.main import Workspace, create_app
 from webapp.settings_page import (
     CHANGED_SAMPLING,
@@ -680,3 +680,44 @@ class TestLoopbackControls:
         client = client_for(tmp_path, hand_written())
 
         assert '<a id="settings-nav" href="/settings"' in client.get(path).text
+
+
+#: The page key of each network setting.
+NETWORK_KEYS = {
+    "network.public_origin",
+    "network.bind",
+    "network.port",
+    "network.tls_cert_file",
+    "network.tls_key_file",
+    "network.trusted_proxies",
+}
+
+
+class TestTheSettingsPage:
+    """Only the process environment sets a network setting (ADR 0154)."""
+
+    def test_each_network_setting_shows_read_only_with_its_source(self, tmp_path):
+        rows = rows_of(client_for(tmp_path, KATRA_BIND="0.0.0.0"))
+        network = {key: row for key, row in rows.items() if row["group"] == "Network"}
+        assert set(network) == NETWORK_KEYS
+        assert {row["mark"] for row in network.values()} == {"shows"}
+        shown = {key: (row["value"], row["source"]) for key, row in network.items()}
+        assert shown["network.bind"] == ("0.0.0.0", "process")
+        assert shown["network.public_origin"] == ("http://localhost:8000", "default")
+        assert shown["network.port"] == ("8000", "default")
+
+    def test_a_save_refuses_a_network_setting(self, tmp_path):
+        client = client_for(tmp_path)
+        revision = page_data(client.get("/settings"))["revision"]
+        answer = client.post(
+            "/settings",
+            json={
+                "revision": revision,
+                "changes": {"network.public_origin": "https://katra.example.com"},
+            },
+            headers=SAME_ORIGIN,
+        )
+        assert answer.status_code == 422
+        assert [error["key"] for error in answer.json()["errors"]] == [
+            "network.public_origin"
+        ]

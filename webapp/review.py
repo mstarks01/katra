@@ -293,7 +293,7 @@ def create_app(session: Session) -> FastAPI:
     # reaching the one endpoint in this repository that writes a human
     # judgement. See LOOPBACK_HOSTS for what binding alone does not stop.
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=LOOPBACK_HOSTS)
-    app.add_middleware(SecurityHeaders)
+    app.add_middleware(SecurityHeaders, hsts=None)
 
     @app.exception_handler(RequestValidationError)
     async def _invalid_request(request: Request, exc: RequestValidationError):
