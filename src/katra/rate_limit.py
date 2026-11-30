@@ -35,19 +35,19 @@ LimitedRoute = Literal["login", "v1", "login_options", "access"]
 @dataclass(frozen=True)
 class Limit:
     """One row of :data:`LIMITS`: the calls that one address may make in
-    one window (``attempts``)."""
+    one window."""
 
-    attempts: int
+    calls: int
     window_seconds: float
 
 
 #: The limit of each guarded route (ADR 0151). The table answers for every
 #: name of :data:`LimitedRoute`.
 LIMITS: dict[LimitedRoute, Limit] = {
-    "login": Limit(attempts=10, window_seconds=600.0),
-    "v1": Limit(attempts=30, window_seconds=600.0),
-    "login_options": Limit(attempts=30, window_seconds=600.0),
-    "access": Limit(attempts=10, window_seconds=600.0),
+    "login": Limit(calls=10, window_seconds=600.0),
+    "v1": Limit(calls=30, window_seconds=600.0),
+    "login_options": Limit(calls=30, window_seconds=600.0),
+    "access": Limit(calls=10, window_seconds=600.0),
 }
 
 #: How many addresses the table of each route holds.
@@ -115,7 +115,7 @@ class RateLimiter:
             return None
         times = self._times(route, key)
         limit = LIMITS[route]
-        if len(times) < limit.attempts:
+        if len(times) < limit.calls:
             return None
         wait = times[0] + limit.window_seconds - self._clock()
         return max(1, math.ceil(wait))
@@ -142,7 +142,7 @@ class RateLimiter:
         address is younger than one window: the one moment that the summary
         Audit Record of the window is written (ADR 0145)."""
         key = counted_address(address)
-        if key is None or self.hit(route, address) < LIMITS[route].attempts:
+        if key is None or self.hit(route, address) < LIMITS[route].calls:
             return False
         now = self._clock()
         summaries = self._summarized[route]

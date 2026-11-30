@@ -552,7 +552,7 @@ def _value(
         return _shown(var, process_env[var], _sourced("process", None, variable=var))
     base = _base(setting, files, defaults)
     if var is not None and var in page:
-        shipped = base["value"]
+        shipped = None if base["value"] is None else shown_value(var, base["value"])
         return _shown(var, page[var].value, _sourced("page", None, shipped=shipped))
     if var is not None and base["value"] is not None:
         return _shown(var, base["value"], base)

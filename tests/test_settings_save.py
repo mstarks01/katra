@@ -1021,15 +1021,15 @@ class TestTheAuditRecordOfASave:
         assert settings_text(tmp_path) == before
 
     @pytest.mark.parametrize(
-        "error",
+        ("error", "status"),
         [
-            OSError(28, "No space left on device"),
+            (OSError(28, "No space left on device"), 500),
             # private_fd refuses a directory whose mode changed after the read.
-            SettingsFileError("the settings directory is not private"),
+            (SettingsFileError("the settings directory is not private"), 422),
         ],
     )
     def test_a_write_that_fails_after_the_record_writes_a_second_row(
-        self, tmp_path, monkeypatch, error
+        self, tmp_path, monkeypatch, error, status
     ):
         client, _ = app_on(tmp_path, hand_written())
 
@@ -1038,7 +1038,7 @@ class TestTheAuditRecordOfASave:
 
         monkeypatch.setattr(settings_save, "write_settings_env", fails)
         saved = save(client, {"tiers.base.model": OTHER_MODEL})
-        assert saved.status_code != 200
+        assert saved.status_code == status
         rows = [row for row in audit_rows(client) if row[0] == "settings_changed"]
         assert [detail["step"] for _, detail in rows] == [
             "before_write",
@@ -1119,9 +1119,12 @@ def test_the_page_reads_the_rule_that_the_record_reads(tmp_path, monkeypatch):
     assert settings_save.shown_value is settings_view.shown_value
     client, _ = app_on(tmp_path, hand_written())
     monkeypatch.setattr(settings_view, "shown_value", lambda var, value: "ruled")
-    saved = save(client, {"tiers.base.model": OTHER_MODEL})
+    saved = save(client, {"tiers.base.model": OTHER_MODEL, "resilience.attempts": "2"})
     rows = {row["key"]: row for row in saved.json()["settings"]["rows"]}
     assert rows["tiers.base.model"]["value"] == "ruled"
+    # The shipped value beside a settings.env line reads the rule too.
+    assert rows["resilience.attempts"]["source"] == "page"
+    assert rows["resilience.attempts"]["shipped"] == "ruled"
 
 
 def test_a_value_that_the_page_shows_is_recorded_before_and_after():

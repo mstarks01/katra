@@ -17,7 +17,7 @@ class Clock:
 def test_the_eleventh_refused_login_waits_for_the_oldest_to_leave():
     clock = Clock()
     limiter = RateLimiter(clock)
-    for _ in range(LIMITS["login"].attempts):
+    for _ in range(LIMITS["login"].calls):
         assert limiter.retry_after("login", "192.0.2.1") is None
         limiter.refused("login", "192.0.2.1")
         clock.now += 1

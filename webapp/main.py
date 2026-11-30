@@ -1783,8 +1783,9 @@ def create_app(
         :func:`~webapp.settings_save.apply_save` runs the save under the lock
         and swaps the cell to the Deployment that its check built. A refused
         save is a 422 that holds one message for each refusal, a revision
-        that moved is a 409, and a write that fails is a 500; each of them
-        changes nothing. The response holds the new page data and the keys
+        that moved is a 409, a write that fails with an ``OSError`` is a
+        500, and a refused settings file is a 422; each of them changes
+        nothing. The response holds the new page data and the keys
         of each store setting that takes effect after a restart.
         """
         try:
