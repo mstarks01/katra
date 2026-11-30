@@ -242,7 +242,7 @@ def label_of(
     """What a reader sees for one open fact: the question it asks.
 
     Every surface words a fact through this, so the form page, the report page
-    and a refusal ask it alike. The kind is read through
+    and a refusal ask it alike. It reads the kind through
     :attr:`~katra.claims.UnknownRef.kind`. An assertion is worded
     from ``catalog`` (:func:`assertion_label`).
     """

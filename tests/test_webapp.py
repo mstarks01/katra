@@ -2384,7 +2384,7 @@ _ANSWER_REFUSALS = frozenset({AlreadyResumed})
 
 
 def test_both_drivers_answer_every_refusal_of_the_module(tiers):
-    """A refusal a driver does not handle is answered as a 500, so each driver
+    """A driver answers a refusal that it does not handle with a 500, so each driver
     holds a handler for every exception the module exports or raises. The
     ``/v1`` driver serves no answer operation, so it needs no handler for a
     refusal that only those operations raise."""

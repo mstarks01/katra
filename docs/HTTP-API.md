@@ -52,7 +52,7 @@ Errors are RFC 9457 `application/problem+json`.
 
 ### When the report is withheld
 
-A completed job's report can still be refused. Before serving it, the service
+The service can still refuse a completed job's report. Before it serves the report, it
 checks the run's **fingerprints** — a per-node hash of the model build that
 answered plus that tier's decoding parameters — against the list this deployment
 has **blessed** (approved by a measured run, in
@@ -211,7 +211,7 @@ and front matter come before it. A diagram of another type is refused with
 and the validity gate then requires an element for each node and a flow for
 each edge. A diagram with a syntax error is read as text (ADR 0121). A third kind,
 `answers`, is a source that the service composes from the answers of a web
-app job; a submission that sends one itself is refused. A source carries no `owner_file_id`: only the
+app job; `/v1` refuses a submission that sends one itself. A source carries no `owner_file_id`: only the
 web app sets it, on the copy of a file from its Files section, so a submission
 that sends one is refused with `400` (ADR 0119). `label` is yours: it
 must be unique within the job, at most 200 characters and single-line, and it
@@ -279,7 +279,7 @@ hold only `max_active_jobs` jobs in flight — `queued` plus `running`. An
 | Status | Cause |
 | --- | --- |
 | `429` | This token is already at its ceiling. The message names your current count and the limit. |
-| `503` | The deployment cannot run an analysis, for example because a provider credential is missing. The message names no setting; the operator reads the cause in the service log. No job is created. |
+| `503` | The deployment cannot run an analysis, for example because a provider credential is missing. The message names no setting; the operator reads the cause in the service log. The service creates no job. |
 
 This one is checked **after** the table above, so a submission that breaches a
 size rung *and* sits on the ceiling gets the rung's status rather than `429`.

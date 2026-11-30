@@ -97,8 +97,8 @@ def new_api_key() -> str:
 
 def key_expired(expires_at: datetime, now: datetime) -> bool:
     """Whether an API Key that expires at ``expires_at`` has expired at
-    ``now`` (ADR 0151). Each check of a key's expiry calls it, which
-    ``tests/test_one_reader_lints.py`` holds."""
+    ``now`` (ADR 0151). Each check of a key's expiry calls it.
+    ``tests/test_one_reader_lints.py`` holds this rule."""
     return expires_at <= now
 
 

@@ -183,7 +183,7 @@ class TestApiKeys:
         [{"days": 0}, {"days": 60}, {"days": 366}, {"days": "90"}, {"days": None}, {}],
     )
     def test_another_life_or_none_is_refused(self, web, body):
-        """The page always sends a life, so a body with none is refused."""
+        """The page always sends a life, so the route refuses a body with none."""
         client, _ = web
         owner_id = make_machine(client)
         made = client.post(
@@ -388,7 +388,7 @@ class TestV1WithAnApiKey:
 
     def test_a_submission_that_carries_answers_gets_422(self):
         """A carry needs the questions, which a Machine Account's job never
-        asks; the refusal comes before the earlier job is read."""
+        asks; the route refuses the body before it reads the earlier job."""
         client, store = make_client()
         earlier = client.post("/v1/jobs", json=submission(), headers=auth())
         response = client.post(

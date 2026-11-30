@@ -379,8 +379,8 @@ unsigned row before anything is spent.
 `answered` is `analysis` mode with a submitter's answers, which it reads from
 `evals/answers/<case>.json`. The file names who signed it (`signed_by`) and
 lists answers in the shape that the web app's `POST /answer/{run}` takes. The
-answers reach the graph as they reach a resumed production job: attribute
-answers are written onto the model, and every answer is a line of the answers
+answers reach the graph as they reach a resumed production job: the run
+writes attribute answers onto the model, and every answer is a line of the answers
 Source. The file sits outside the corpus, so it moves no corpus digest, and the
 artifact's commit says which answers ran. It refuses a case with no signed
 file, or with an answer its model cannot take, before anything is spent.

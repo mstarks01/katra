@@ -389,7 +389,7 @@ async def bounded_record(
     """Write ``entry``, the Audit Record of a refusal of a known caller,
     under the bound of such rows: the ``access`` row of the limiter for the
     address of ``entry``'s actor (ADR 0145). It is the one reader of that
-    row, which ``tests/test_one_reader_lints.py`` holds.
+    row. ``tests/test_one_reader_lints.py`` holds this rule.
 
     Past the bound, and for a request with no client address, which the
     limiter cannot count, the refusal goes only to the log stream.

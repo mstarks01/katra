@@ -8,7 +8,7 @@ caller writes their lines with :func:`~katra.audit.emit` after the commit.
 
 The rules this module keeps:
 
-* **A secret is stored as its SHA-256 digest.** A Setup Code, a session ID, a
+* **The store holds a secret as its SHA-256 digest.** A Setup Code, a session ID, a
   login record ID and an API Key go to the browser or the log once; the store
   holds only :func:`digest` of each.
 * **A login record is accepted once.** :meth:`AccountStore.take_login_record`

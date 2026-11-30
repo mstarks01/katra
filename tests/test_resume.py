@@ -85,7 +85,7 @@ def recorded_entries(client) -> list[str]:
 
 
 def web_recorded_entries(client) -> list[str]:
-    """Which graph entry each job the web app ``client`` starts is run on."""
+    """The graph entry that runs each job the web app ``client`` starts."""
     entries: list[str] = []
     current = client.app.state.cell.current
     runner_for = current.answers.runner_for
@@ -101,8 +101,8 @@ def web_recorded_entries(client) -> list[str]:
 
 
 def recording_client(tiers, catalog=True):
-    """The web app over a store the test seeds, that store, and which graph
-    entry each job the app starts is run on, in order."""
+    """The web app over a store the test seeds, that store, and the graph
+    entry that runs each job the app starts, in order."""
     store = memory_store()
     app = create_app(startup_for(tiers, catalog=catalog), Workspace(store=store))
     client = TestClient(app, base_url=LOOPBACK)

@@ -969,7 +969,7 @@ page saves an answer. `/v1` asks no questions
 
 | Route | Body | Answer |
 | --- | --- | --- |
-| `POST /analyze` | The submission, with `"questions": true` where **Ask me questions** is ticked, and `answers_from` for **Reuse answers from**. | `{"run"}`: the ID of the new job. |
+| `POST /analyze` | The submission, with `"questions": true` where you tick **Ask me questions**, and `answers_from` for **Reuse answers from**. | `{"run"}`: the ID of the new job. |
 | `POST /answer/{run}` | `links`, `facts`, `shares`, `skip`, `presented`, `renames`, `control_scopes`, `revision` and `save`. | `{"run"}` with the ID of the new job where the answers start one. A save to a paused job answers `{"run"}` with the job's questions object. A save of a report's draft answers `{"saved": true, "revision"}`. |
 | `POST /amend/{run}` | `{"text", "revision"}`. | `{"run"}`: the ID of the new job. |
 | `POST /correct/{run}` | `{"facts", "revision"}`. | `{"run"}`. No job starts. |
@@ -992,13 +992,13 @@ page reads it. `resumed_by` names the job that this job's answers started,
 while that job is in flight or has its report. The job then asks nothing until
 that job fails.
 
-**A waiting job is certified in two parts.** The service checks a paused job
+**The service certifies a waiting job in two parts.** It checks a paused job
 over the nodes it ran before it paused, under the rules of
 [When the report is withheld](HTTP-API.md#when-the-report-is-withheld). The
-questions and the answers of a paused job are refused with `409` under the
-same rules. The job that your answers start carries the result of the job
-that you answered, paused or finished. Its report is served only where both
-runs pass. `/answer/{run}`, `/amend/{run}`, `/correct/{run}` and an
+service refuses the questions and the answers of a paused job with `409` under
+the same rules. The job that your answers start carries the result of the job
+that you answered, paused or finished. The service serves its report only where
+both runs pass. `/answer/{run}`, `/amend/{run}`, `/correct/{run}` and an
 `answers_from` also refuse with `409` a job of
 [another schema version](HTTP-API.md#a-job-from-an-older-schema-version).
 An unreadable job that continues another job locks that job only where its
@@ -1100,7 +1100,7 @@ principal nowhere, and it is not `"none"`. `skipped_early` lists each skipped
 early question, and `skipped_links` each skipped link question. The service
 still takes an answer to a skipped question. A question with facets can take a
 skip beside a part answer. The service keeps the facets sent and sets the other
-facets aside. A skip beside a complete answer is refused. A save must answer or
+facets aside. The service refuses a skip beside a complete answer. A save must answer or
 skip at least one question.
 
 **Say what you presented.** A save or a start of a paused job sends
@@ -1156,7 +1156,7 @@ the saved answers in: `satisfied`, `refuted` or `undecidable`. A refuted
 framework asks no question. An undecidable framework asks only the facts that
 decide it, first and outside the limits. Each such question lists the
 framework in `gates`. `early_blocked` holds the questions that an undecidable
-framework asks when its gate is satisfied, at or above the floor, with the
+framework asks when an answer satisfies its gate, at or above the floor, with the
 `reason` `gate-undecided`. So a page can say what a gate answer unlocks.
 
 **Review what the extraction read.** The `detected_facts` of a paused job lists
@@ -1239,7 +1239,7 @@ element that no carried answer names, and two renames of one element.
 ### The report's open facts
 
 Most findings are conditional: they rest on facts that the sources never
-state, such as how a flow is protected. `fact_questions` lists each such fact
+state, such as how the system protects a flow. `fact_questions` lists each such fact
 that the findings of the report cite. The facts that the most important
 waiting findings need come first. For example, a critical finding that waits
 on two facts comes before a low finding that waits on one
@@ -1292,7 +1292,7 @@ on two facts comes before a low finding that waits on one
   a control with no closed set, such as `authentication`. Send `none` where
   there is none, `unknown` where nobody knows, or name the mechanism.
   `suggestions` then lists common mechanisms to start from, and your text can
-  say more, such as how a key is rotated. `facets` means a question kind with
+  say more, such as how the system rotates a key. `facets` means a question kind with
   several parts, listed in `facets` as `{id, question}`. Answer each part that
   you can with `yes`, `no`, `not applicable` or `unknown`, and send them as a
   `facets` map in place of `value`. The service writes the line of the answer
@@ -1317,8 +1317,8 @@ on two facts comes before a low finding that waits on one
   its `choices`. The service writes nothing for it, so the fact stays open, and
   the analysis reads your answer as a line of the answers source.
 - `findings` names each finding that waits on the fact, as
-  `framework/claim`. A finding is covered when each question that names it has
-  an answer, in any order. So you can count what a set of answers covers.
+  `framework/claim`. Your answers cover a finding when each question that names
+  it has an answer, in any order. So you can count what a set of answers covers.
 
 Send `facts` beside `links` or in place of them:
 
@@ -1358,7 +1358,7 @@ removes each unscoped catalog fact about that attribute, and a
 `superseded-by-answer` issue names each removed fact. A fact that the sources
 state only for a scope, such as one environment, stays in the catalog beside
 your answer, and your answer settles the attribute. An inferred trust zone
-that you answer is not marked as inferred. An assertion answer replaces the
+that you answer loses its inferred mark. An assertion answer replaces the
 open fact at its place with a stated fact. An answer to a question kind writes
 a stated fact for each part that it answers, about that element, unless the
 sources state that part. An assertion answer, or a part, removes each catalog
@@ -1479,7 +1479,7 @@ another correction moved the revision.
 
 | Status | Cause |
 | --- | --- |
-| `400` | `links` is sent and this deployment builds no assertion catalog. Two answers name the same principal or the same fact. A fact answer states a fact that cannot hold beside another answer of the request or an earlier answer, such as no validation beside a question part that says that the body is validated. A link answer names a principal that the job did not ask about. A fact answer names a fact that the job did not ask, a value that the fact cannot take, or a line longer than 1,000 characters. |
+| `400` | The request sends `links` and this deployment builds no assertion catalog. Two answers name the same principal or the same fact. A fact answer states a fact that cannot hold beside another answer of the request or an earlier answer, such as no validation beside a question part that says that the body is validated. A link answer names a principal that the job did not ask about. A fact answer names a fact that the job did not ask, a value that the fact cannot take, or a line longer than 1,000 characters. |
 | `400` | The answers leave a capability present while an ancestor capability is absent. The body then carries `contradiction`, `{"part", "ancestor"}`: the keys of the two capability questions, which a page can answer together in one request. |
 | `400` | `links` and `facts` are both empty and the job does not wait on answers. An empty list means "continue with no answers". Or the job's report is final: its follow-up ran. |
 | `400` | An entry of `links` or `facts` is malformed, or a list holds more than its limit: 50 links, 200 facts. |

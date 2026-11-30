@@ -98,8 +98,8 @@ class TestWhatAJobHolds:
 
 
 class TestTheRefusals:
-    """The status each refusal of the web app's submission takes; the carried
-    set itself is tested in ``tests/test_job_answers.py``."""
+    """The status each refusal of the web app's submission takes;
+    ``tests/test_job_answers.py`` tests the carried set itself."""
 
     def test_another_owner_s_job_reads_as_missing(self, tiers):  # noqa: F811
         client, store = seeded_client(tiers)

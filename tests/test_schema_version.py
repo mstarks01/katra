@@ -112,8 +112,8 @@ def a_final_report(store) -> tuple[str, str]:
 #: Each web app route that parses a stored record: the seed, which returns the
 #: job to request and the job whose record states the version, the method,
 #: the path before the job, the body, and the status the route answers where
-#: the record has this service's version. A callable body is built from the
-#: job before its record states the version.
+#: the record has this service's version. The test builds a callable body
+#: from the job before its record states the version.
 WEB_PARSING_ROUTES = [
     pytest.param(
         a_waiting_job,

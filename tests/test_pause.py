@@ -179,7 +179,7 @@ def waiting(store, owner="alice", checkpoint=True) -> str:
 
 
 def web_entries(tiers, catalog: bool) -> tuple[TestClient, list[str]]:  # noqa: F811
-    """The web app, and which graph entry each job it starts is run on."""
+    """The web app, and the graph entry that runs each job it starts."""
     client = TestClient(
         create_app(startup_for(tiers, catalog=catalog)), base_url=LOOPBACK
     )
