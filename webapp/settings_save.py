@@ -29,6 +29,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Literal, Protocol, TypeVar
 
+from katra.account_model import TIMEOUT_RANGES, timeout_refusal
 from katra.audit import Actor, AuditEntry, AuditRow
 from katra.config_files import secret_refusal, value_refusal
 from katra.errors import ConfigError
@@ -189,7 +190,12 @@ def _refusals(
                 f"{setting.label}: the process environment sets {var}; unset it"
                 " to change this here"
             )
-        elif value is not None and (refusal := rule(value)):
+        elif (
+            value is not None
+            and (refusal := rule(value))
+            or value is not None
+            and (refusal := _timeout_refusal(var, value))
+        ):
             message = f"{setting.label} {refusal}"
         else:
             continue
@@ -207,6 +213,12 @@ def _refusals(
         if var in known or var not in stored_vars
     ]
     return found
+
+
+def _timeout_refusal(var: str, value: str) -> str | None:
+    """Why ``value`` is no value of ``var`` where ``var`` is a session
+    timeout (:func:`~katra.account_model.timeout_refusal`), or ``None``."""
+    return timeout_refusal(var, value) if var in TIMEOUT_RANGES else None
 
 
 def _unused_keys(tiers: ModelTierConfig | None) -> frozenset[str]:

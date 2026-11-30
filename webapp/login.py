@@ -67,6 +67,7 @@ from katra.account_model import (
     NewPasskey,
     PasskeyHolder,
     Role,
+    SessionTimeouts,
     TargetKind,
     digest,
 )
@@ -285,6 +286,8 @@ class Access:
     accounts: AccountStore
     network: NetworkSettings
     limiter: RateLimiter
+    #: The session timeouts of the settings that the app read last.
+    timeouts: SessionTimeouts
     #: What a request runs with the settings revision that it read with its
     #: session row: the web app builds a newer revision's cell (ADR 0153).
     on_revision: Callable[[int], Awaitable[None]] | None = None
@@ -332,7 +335,8 @@ async def _session_caller(request: Request) -> Caller:
     token = request.cookies.get(SESSION_COOKIE)
     session = None
     if token:
-        session, ended = await access(request).accounts.session(digest(token))
+        gate = access(request)
+        session, ended = await gate.accounts.session(digest(token), gate.timeouts)
         emit(ended)
     if session is None:
         if _wants_page(request):
@@ -359,10 +363,16 @@ _NOT_FOUND: dict[TargetKind, str] = {
 }
 
 
-async def guard(request: Request) -> None:
-    """**The one dependency of the whole app** (ADR 0149)."""
+def route_row(request: Request) -> RouteRow | None:
+    """The row of :data:`ROUTES` of the route that ``request`` matched."""
     route = request.scope.get("route")
-    row = ROUTES.get((request.method, getattr(route, "path", "")))
+    return ROUTES.get((request.method, getattr(route, "path", "")))
+
+
+async def guard(request: Request) -> None:
+    """**The one dependency of the whole app that reads the credential**
+    (ADR 0149)."""
+    row = route_row(request)
     if row is None:
         logger.error(
             "refused a route with no row: %s %r", request.method, request.url.path
@@ -470,7 +480,7 @@ async def check_stream(request: Request, job_id: str) -> StreamClose | None:
 
     async def caller_now() -> Caller | None:
         session, ended = await accounts.session(
-            request.state.session.id_sha256, touch=False
+            request.state.session.id_sha256, access(request).timeouts, touch=False
         )
         emit(ended)
         if session is None:

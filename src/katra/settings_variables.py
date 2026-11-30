@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Generic, Protocol, TypeVar
 
 from katra import (
+    account_model,
     deployment,
     framework_config,
     model_tiers,
@@ -65,6 +66,7 @@ def deployment_variables() -> tuple[str, ...]:
                 *resilience.env_variables(),
                 *store_backends.env_variables(),
                 *network.env_variables(),
+                *account_model.env_variables(),
             )
         )
     )

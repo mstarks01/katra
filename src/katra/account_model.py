@@ -11,7 +11,7 @@ import base64
 import hashlib
 import re
 import secrets
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Annotated, Literal
@@ -20,9 +20,30 @@ from pydantic import AfterValidator
 
 from katra.sources import plain_name
 
-#: How long a Session lasts with no request, and in all (ADR 0139).
-SESSION_IDLE = timedelta(hours=1)
-SESSION_LIFETIME = timedelta(hours=8)
+#: The Deployment Settings of the two session timeouts (ADR 0139).
+SESSION_IDLE_VAR = "KATRA_SESSION_IDLE_MINUTES"
+SESSION_LIFETIME_VAR = "KATRA_SESSION_LIFETIME_HOURS"
+
+
+@dataclass(frozen=True)
+class TimeoutRange:
+    """The range of one session timeout, in its unit, and its default. The
+    strictest value is the low end (ADR 0152)."""
+
+    unit: Literal["minutes", "hours"]
+    low: int
+    high: int
+    default: int
+
+    def of(self, count: int) -> timedelta:
+        return timedelta(**{self.unit: count})
+
+
+#: The range of each session timeout, by its variable.
+TIMEOUT_RANGES: dict[str, TimeoutRange] = {
+    SESSION_IDLE_VAR: TimeoutRange("minutes", 5, 60, 60),
+    SESSION_LIFETIME_VAR: TimeoutRange("hours", 1, 24, 8),
+}
 #: How many passkeys the passkey Principal of one account holds (ADR 0151).
 MAX_PASSKEYS = 10
 #: How many Sessions one account holds (ADR 0139).
@@ -277,3 +298,51 @@ class ApiSource:
     issuer: str
     audience: str
     jwks_url: str
+
+
+def timeout_refusal(var: str, value: str) -> str | None:
+    """Why ``value`` is no value of the session timeout ``var``, or ``None``.
+
+    :func:`session_timeouts` and the save of the Settings page call it.
+    """
+    span = TIMEOUT_RANGES[var]
+    if value.isascii() and value.isdigit() and span.low <= int(value) <= span.high:
+        return None
+    return f"must be a whole number of {span.unit} from {span.low} to {span.high}"
+
+
+@dataclass(frozen=True)
+class SessionTimeouts:
+    """The idle timeout and the lifetime of each Session, and the variable of
+    each value outside its range, which took the strictest value."""
+
+    idle: timedelta
+    lifetime: timedelta
+    refused: tuple[str, ...]
+
+
+def session_timeouts(env: Mapping[str, str]) -> SessionTimeouts:
+    """The session timeouts of ``env``. An unset variable takes its default,
+    and a value outside its range takes the strictest value of the range:
+    5 minutes idle and 1 hour in all (ADR 0152)."""
+    counts: dict[str, int] = {}
+    refused = []
+    for var, span in TIMEOUT_RANGES.items():
+        value = env.get(var, "").strip()
+        if not value:
+            counts[var] = span.default
+        elif timeout_refusal(var, value) is None:
+            counts[var] = int(value)
+        else:
+            counts[var] = span.low
+            refused.append(var)
+    return SessionTimeouts(
+        idle=TIMEOUT_RANGES[SESSION_IDLE_VAR].of(counts[SESSION_IDLE_VAR]),
+        lifetime=TIMEOUT_RANGES[SESSION_LIFETIME_VAR].of(counts[SESSION_LIFETIME_VAR]),
+        refused=tuple(refused),
+    )
+
+
+def env_variables() -> tuple[str, ...]:
+    """The variables of the session timeouts."""
+    return tuple(TIMEOUT_RANGES)

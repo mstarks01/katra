@@ -120,7 +120,7 @@ from collections.abc import (
 )
 from contextlib import asynccontextmanager, nullcontext, suppress
 from dataclasses import asdict, dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from functools import partial
 from pathlib import Path
 from typing import (
@@ -151,6 +151,7 @@ from katra import (
     Report,
     Source,
 )
+from katra.account_model import SessionTimeouts, session_timeouts
 from katra.answer_bodies import (
     BodyRefused,
     read_amendment,
@@ -300,7 +301,7 @@ from katra.secret_key import (
 )
 from katra.selection import SelectionError
 from katra.settings_rows import SettingsRows
-from katra.settings_variables import build_revision
+from katra.settings_variables import build_revision, overridden
 from katra.sources import (
     ANSWERS_LABEL,
     FORMATS,
@@ -347,6 +348,7 @@ from webapp.login import (
     guard,
     open_setup_at_start,
     recovery_number,
+    route_row,
     setup_code,
     sidebar_for,
 )
@@ -434,6 +436,18 @@ _SETTINGS_GRANTS = Grants(script=True, style=True, connect=True)
 #: The Accounts page calls ``/accounts/list`` and the routes that make a
 #: Machine Account and make and revoke an API Key.
 _ACCOUNTS_GRANTS = Grants(script=True, style=True, connect=True)
+
+#: The plain page of a ``member`` while the cell is empty runs only the
+#: sidebar script, for "Log out".
+_NOT_READY_GRANTS = Grants(script=True, style=True, connect=True)
+
+#: The families of the routes that need the Deployment: the work pages
+#: answer "not ready" while the cell is empty (ADR 0152).
+WorkFamily = Literal["work", "controls", "files"]
+_NEEDS_DEPLOYMENT: tuple[WorkFamily, ...] = get_args(WorkFamily)
+
+#: What a work route says to a ``member`` while the cell is empty.
+_NOT_READY_WORDS = "Katra is not ready. Ask an administrator."
 
 #: The Files page calls ``/workspace/files`` to list, add and delete files.
 _FILES_GRANTS = Grants(script=True, style=True, connect=True)
@@ -903,6 +917,11 @@ class Cell:
         self.startup = startup
         self.env = env
         self.revision = revision
+
+    def empty(self) -> bool:
+        """Whether the cell holds no :class:`Current`: the Deployment did not
+        build (ADR 0152)."""
+        return self.current is None
 
     def error(self) -> ConfigError | None:
         """The error of the start state where the cell is empty, or ``None``."""
@@ -1790,8 +1809,21 @@ def create_app(
         accounts=accounts,
         network=network,
         limiter=RateLimiter(),
+        timeouts=session_timeouts(process_env),
         on_revision=lambda revision: load(revision),
     )
+
+    def apply_timeouts(rows: Mapping[str, str]) -> None:
+        """Hold the session timeouts of ``rows`` under the process
+        environment. A value outside its range takes the strictest value and
+        writes an error line (ADR 0152)."""
+        gate.timeouts = session_timeouts(overridden(process_env, rows))
+        for var in gate.timeouts.refused:
+            logger.error(
+                "%s is outside its range, so each session takes the strictest"
+                " value; correct it on the Settings page",
+                var,
+            )
 
     async def load(revision: int) -> None:
         """Build the cell of the stored revision where ``revision`` is newer
@@ -1815,17 +1847,53 @@ def create_app(
             )
             if result is None:
                 return
+            apply_timeouts((await settings.read()).values)
             keys = result.keys
             built = (
                 result.built if result.built is not None else _not_built(result.error)
             )
             cell.swap(built, result.env, workspace.store, result.revision)
 
+    async def ready(request: Request) -> None:
+        """Refuse a work route while the cell is empty (ADR 0152). It runs
+        after :func:`~webapp.login.guard`. A page answers a ``member`` with
+        the plain page and an ``administrator`` with the diagnostic page;
+        each other route answers ``503`` with the reason ``not-ready``. A
+        page is a route whose response class is HTML. A member's answer names no vendor, no variable and no error."""
+        row = route_row(request)
+        if not cell.empty() or row is None or row.family not in _NEEDS_DEPLOYMENT:
+            return
+        administrator = caller_of(request).account.role == "administrator"
+        route = request.scope.get("route")
+        if getattr(route, "response_class", None) is HTMLResponse:
+            page = (
+                diagnostic_page(cell.startup, cell.env)
+                if administrator
+                else render(
+                    _NOT_READY_PAGE,
+                    _NOT_READY_GRANTS,
+                    script=client_scripts("sidebar.js"),
+                    workspace_style=WORKSPACE_STYLE,
+                    sidebar=_SIDEBAR,
+                    theme=_THEME,
+                )
+            )
+            raise Answer(response(shown(page, request), status_code=503))
+        words = (
+            f"Katra is not ready: {cell.error()}. Repair it on the Settings page."
+            if administrator
+            else _NOT_READY_WORDS
+        )
+        raise Answer(
+            JSONResponse({"message": words, "reason": "not-ready"}, status_code=503)
+        )
+
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         async with store_lifespan(workspace.store, process_env):
             await open_setup_at_start(accounts, gate.rp_id, gate.origin, process_env)
             await _rotate_key(settings, keys)
+            apply_timeouts((await settings.read()).values)
             await load(await settings.revision())
             await workspace.start_queued(cell)
             yield
@@ -1836,7 +1904,7 @@ def create_app(
         redoc_url=None,
         openapi_url=None,
         lifespan=lifespan,
-        dependencies=[Depends(guard)],
+        dependencies=[Depends(guard), Depends(ready)],
     )
     app.state.cell = cell
     app.state.access = gate
@@ -1931,6 +1999,7 @@ def create_app(
                         "sidebar.js", "service_answer.js", "settings.js"
                     ),
                     settings=script_json(data),
+                    banners=admin_banners(gate.timeouts, cell_empty=False),
                     workspace_style=WORKSPACE_STYLE,
                     sidebar=_SIDEBAR,
                     theme=_THEME,
@@ -1992,6 +2061,7 @@ def create_app(
                     ", ".join([*save.changes, *save.remove]),
                 )
                 stored = await settings.read()
+                apply_timeouts(stored.values)
                 return JSONResponse(
                     {"settings": settings_view(process_env, stored, keys, None)}
                 )
@@ -2032,6 +2102,7 @@ def create_app(
                     script=client_scripts(
                         "sidebar.js", "service_answer.js", "accounts.js"
                     ),
+                    banners=admin_banners(gate.timeouts, cell_empty=cell.empty()),
                     workspace_style=WORKSPACE_STYLE,
                     sidebar=_SIDEBAR,
                     theme=_THEME,
@@ -2996,6 +3067,34 @@ def caller_of(request: Request) -> Caller:
     return caller
 
 
+def admin_banners(timeouts: SessionTimeouts, *, cell_empty: bool) -> str:
+    """The banners of an administration page, as markup: one where a session
+    timeout is outside its range, and one where the Deployment does not load
+    (ADR 0152). The Settings page shows the error of the Deployment in its
+    own banner, so it gives ``cell_empty=False``."""
+    banners = []
+    if timeouts.refused:
+        banners.append(
+            "A session timeout is outside its range, so each session takes the"
+            f" strictest value: {_minutes(timeouts.idle)} minutes idle and"
+            f" {_minutes(timeouts.lifetime) // 60} hours in all. Correct"
+            f" {escape(' and '.join(timeouts.refused))} on the"
+            ' <a href="/settings">Settings page</a>.'
+        )
+    if cell_empty:
+        banners.append(
+            "The Deployment does not load, so no analysis can run. Repair it on"
+            ' the <a href="/settings">Settings page</a>.'
+        )
+    return "".join(
+        f'<div class="problem" role="status">{banner}</div>' for banner in banners
+    )
+
+
+def _minutes(span: timedelta) -> int:
+    return int(span.total_seconds()) // 60
+
+
 def shown(page: RenderedPage, request: Request) -> RenderedPage:
     """``page`` with the sidebar of the caller: each link only where the
     caller's role holds the permission of the route that it opens (ADR 0149)."""
@@ -3146,6 +3245,7 @@ _FORM_PAGE = (Path(__file__).parent / "workspace.html").read_text(encoding="utf-
 _SETTINGS_PAGE = (Path(__file__).parent / "settings.html").read_text(encoding="utf-8")
 _FILES_PAGE = (Path(__file__).parent / "files.html").read_text(encoding="utf-8")
 _ACCOUNTS_PAGE = (Path(__file__).parent / "accounts.html").read_text(encoding="utf-8")
+_NOT_READY_PAGE = (Path(__file__).parent / "not_ready.html").read_text(encoding="utf-8")
 _CONTROLS_PAGE = (Path(__file__).parent / "controls.html").read_text(encoding="utf-8")
 #: The format table as each page that uploads reads it, and the ``accept``
 #: attribute of its file field: both from :data:`FORMATS` (ADR 0120).

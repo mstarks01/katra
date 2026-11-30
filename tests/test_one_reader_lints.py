@@ -815,7 +815,9 @@ def test_the_cell_has_one_reader():
 
     ``Cell.error`` serves the Settings page and the reset of the lost
     secrets, which serve while the cell is empty: it reads the cell only to
-    choose whether to show the startup error. The start of the queued jobs
+    choose whether to show the startup error. ``Cell.empty`` tells the
+    not-ready answer and the banner of an administration page that the cell
+    holds nothing (ADR 0152). The start of the queued jobs
     runs no route, and it leaves each job queued while the cell is empty.
     """
 
@@ -826,6 +828,7 @@ def test_the_cell_has_one_reader():
 
     sites = _sites(reads_the_cell)
     assert [site for site in sites if site[0].startswith("webapp/")] == [
+        ("webapp/main.py", "empty"),
         ("webapp/main.py", "error"),
         ("webapp/main.py", "read"),
         ("webapp/main.py", "start_queued"),
@@ -3854,11 +3857,12 @@ def _compares_a_place(node: ast.AST) -> bool:
 
 
 def _reads_a_session_end_rule(node: ast.AST) -> bool:
-    """A read of ``SESSION_IDLE`` or ``SESSION_LIFETIME``."""
-    match node:
-        case ast.Name(id="SESSION_IDLE" | "SESSION_LIFETIME", ctx=ast.Load()):
-            return True
-    return False
+    """A compare with the ``idle`` or the ``lifetime`` of a
+    :class:`~katra.account_model.SessionTimeouts` on one side."""
+    return isinstance(node, ast.Compare) and any(
+        isinstance(part, ast.Attribute) and part.attr in ("idle", "lifetime")
+        for part in (node.left, *node.comparators)
+    )
 
 
 def test_the_session_end_rules_have_one_reader():

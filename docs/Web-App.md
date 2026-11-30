@@ -349,6 +349,25 @@ page says so instead: fix the file named in the error first.
 The diagnostic page links to the [Settings page](#the-settings-page), which
 serves also when the engine does not build.
 
+**Which settings stop the start.** Four settings stop the start, because a
+login reads each of them: the job store settings, the
+[network settings](Configuration.md#network-settings), the secret key file and
+`KATRA_SETUP_CODE`. The process exits with a log line that names the setting.
+Correct it in the environment and start the app again. Any other setting that
+does not load leaves the engine empty, and an administrator repairs it on the
+Settings page.
+
+**While the engine is empty**, login and logout work for each role:
+
+- An `administrator` gets the diagnostic page on the form, the Settings page
+  and the Accounts page. The Accounts page shows a banner that links to the
+  Settings page.
+- A `member` gets a plain page on each work page. The page says that Katra is
+  not ready, tells the member to ask an administrator, and has a "Log out"
+  control. It names no vendor and no variable.
+- Each work route of the analyses, the files and the Controls answers `503`
+  with the reason `not-ready`.
+
 **Recovery is a save on the Settings page.** When the save passes, the engine
 builds at once and the form shows, with no restart. The app does not watch its
 files or its environment: after a hand edit of a config file, or a change to

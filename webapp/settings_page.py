@@ -33,6 +33,7 @@ from katra import (
     sampling,
     store_backends,
 )
+from katra.account_model import SESSION_IDLE_VAR, SESSION_LIFETIME_VAR
 from katra.config_files import refused_var
 from katra.model_tiers import (
     TIER_NAMES,
@@ -280,6 +281,20 @@ def _deployment_settings() -> list[tuple[str, Setting]]:
     ]
     entries += [
         _changes(
+            "sessions.idle_minutes",
+            SESSION_IDLE_VAR,
+            "Sessions",
+            "Idle timeout in minutes",
+        ),
+        _changes(
+            "sessions.lifetime_hours",
+            SESSION_LIFETIME_VAR,
+            "Sessions",
+            "Lifetime in hours",
+        ),
+    ]
+    entries += [
+        _changes(
             f"passes.{var.removeprefix('KATRA_').lower()}",
             var,
             "Optional passes",
@@ -374,6 +389,8 @@ EXAMPLES: dict[str, str] = {
     "credentials.vertex.project": "my-project-123",
     "credentials.vertex.location": "us-central1",
     "credentials.bedrock.region": "us-east-1",
+    "sessions.idle_minutes": "30",
+    "sessions.lifetime_hours": "8",
     "resilience.attempts": "3",
     "resilience.timeout_ms": "300000",
     "resilience.max_source_bytes": "102400",

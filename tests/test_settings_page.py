@@ -18,6 +18,7 @@ from typing import get_args
 import pytest
 
 from katra import sampling
+from katra.account_model import session_timeouts
 from katra.deployment import (
     BLESSED_FINGERPRINTS_VAR,
     CONFIG_PATHS,
@@ -274,6 +275,8 @@ def _passes_its_loader(key: str, example: str) -> None:
                 vendor.credential_kwargs(env, mode)
     elif key.startswith("resilience."):
         load_resilience(PROJECT_ROOT / "config" / "resilience.toml", {var: example})
+    elif key.startswith("sessions."):
+        assert session_timeouts({var: example}).refused == (), key
     else:
         raise AssertionError(f"{key} has an example and no loader check")
 

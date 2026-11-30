@@ -45,6 +45,7 @@ from types import MappingProxyType
 from typing import Any, Literal, TypedDict, get_args
 
 from katra import resilience
+from katra.account_model import TIMEOUT_RANGES
 from katra.claims import FRAMEWORK_NAMES
 from katra.config_files import MAX_VALUE_CHARS, data_dir, read_toml
 from katra.deployment import (
@@ -378,6 +379,17 @@ def _controls() -> dict[str, Mapping[str, object]]:
     numeric: dict[str, NumericEntry] = {
         f"resilience.{field}": _resilience_entry(field, parser)
         for field, (_, parser) in resilience.ENV_OVERRIDES.items()
+    }
+    numeric |= {
+        key: {
+            "numeric": "integer",
+            "min": TIMEOUT_RANGES[var].low,
+            "above": None,
+            "max": TIMEOUT_RANGES[var].high,
+        }
+        for key, setting in SETTINGS.items()
+        for var in TIMEOUT_RANGES
+        if setting.variable == var
     }
     numeric["store.retention_days"] = {
         "numeric": "integer",

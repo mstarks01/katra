@@ -1109,6 +1109,22 @@ builds the new Deployment, once for each revision. A revision that does not
 build empties the cell of the app, and the error line names the host name and
 the setting.
 
+### The session timeouts
+
+The Settings page sets the two timeouts of a web Session in the "Sessions"
+group (ADR 0139). A save refuses a value outside its range.
+
+| Variable | Range | Default |
+| --- | --- | --- |
+| `KATRA_SESSION_IDLE_MINUTES` | 5 to 60 minutes with no request | 60 |
+| `KATRA_SESSION_LIFETIME_HOURS` | 1 to 24 hours in all | 8 |
+
+A value outside its range, for example from the process environment, takes
+the strictest value of the range: 5 minutes idle and 1 hour in all
+(ADR 0152). Katra then writes an error line, and each administration page
+shows a banner until an administrator corrects the value. A change applies at
+the next request of each Session.
+
 ### The secret key
 
 The job store holds each vendor key as a ciphertext under the secret key. The
