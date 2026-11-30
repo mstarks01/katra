@@ -123,6 +123,22 @@ def end_sessions(app) -> None:
         pool.submit(asyncio.run, run()).result()
 
 
+def delayed(app):
+    """``app``, which answers each HTTP request ``BROWSER_DELAY_MS`` late
+    where that variable is set. A run with a delay finds each read of the
+    page that does not wait for the fetch that fills it."""
+    delay = int(os.environ.get("BROWSER_DELAY_MS", "0")) / 1000
+    if not delay:
+        return app
+
+    async def late(scope, receive, send):
+        if scope["type"] == "http":
+            await asyncio.sleep(delay)
+        await app(scope, receive, send)
+
+    return late
+
+
 def serve(app):
     """Serve ``app`` on a free local port; yields its base URL."""
     try:
@@ -133,7 +149,9 @@ def serve(app):
         probe.bind(("127.0.0.1", 0))
         port = probe.getsockname()[1]
     server = uvicorn.Server(
-        uvicorn.Config(logged_in(app), host="127.0.0.1", port=port, log_level="warning")
+        uvicorn.Config(
+            delayed(logged_in(app)), host="127.0.0.1", port=port, log_level="warning"
+        )
     )
     thread = threading.Thread(target=server.run, daemon=True)
     thread.start()
@@ -2625,6 +2643,8 @@ def test_the_files_page_keeps_lists_and_deletes_a_file_as_text(page):
     """A name and a text that spell markup stay text (OWASP A03)."""
     page.goto("/files")
     assert page.get_attribute("#files-nav", "aria-current") == "page"
+    # The page shows the empty text when its read of the files lands.
+    page.wait_for_selector("#files-empty", state="visible")
     assert page.is_visible("#files-empty")
     hostile = '<img src=x onerror="window.ran=1">.txt'
     upload_to_files(page, hostile, "<script>window.ran=1</script> Ana: hi")
@@ -2841,7 +2861,12 @@ def save_control(page) -> None:
     """Save the editor, and wait until the list shows the saved name. A
     notice from an earlier save is already shown, so the notice alone does
     not say that the list has reloaded."""
-    with page.expect_response("**/workspace/controls**") as answered:
+    # The save, not the list read that the page may still have in flight.
+    with page.expect_response(
+        lambda response: (
+            "/workspace/controls" in response.url and response.request.method != "GET"
+        )
+    ) as answered:
         page.click("#save-control")
     assert answered.value.ok, answered.value.text()
     name = answered.value.json()["name"]
@@ -5870,6 +5895,9 @@ def test_a_session_end_keeps_the_typed_form_for_the_same_account(
     for framework in page.locator('input[name="framework"]').all():
         framework.check()
     close_frameworks(page)
+    # The form's read of the Controls turns Go on; it must land before the
+    # Session ends, or the read is refused too.
+    page.wait_for_selector("#go:enabled")
     end_sessions(app)
     page.click("#go")
     page.wait_for_url("**/login")
