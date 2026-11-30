@@ -20,11 +20,11 @@
 * ``GET /healthz`` — unauthenticated, for Cloud Run probes.
 
 Every error body is RFC 9457 ``application/problem+json``. Every `/v1` route
-requires a verified bearer token. The token's issuer and ``sub`` name a
-**Principal**, and its owner ID is what owns a job (ADR 0064). Job reads are
-owner-only, and return 404 rather than 403 for a non-owner, so nobody can
-enumerate job IDs. A token whose principal does not exist yet gets the same 404:
-only a submission creates a principal.
+requires a verified bearer token. The token's source and ``sub`` name a
+**Principal** of a Machine Account, whose owner ID owns each job (ADR 0146).
+Job reads are owner-only, and return 404 rather than 403 for a non-owner, so
+nobody can enumerate job IDs. A valid token with no Machine Account gets 403,
+and the service creates no Principal and no Account.
 """
 
 from __future__ import annotations

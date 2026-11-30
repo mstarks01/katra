@@ -23,20 +23,18 @@ each tier uses.
 
 ## Auth
 
-Every `/v1` route requires a bearer JWT (RS256, verified against the configured
-issuer, audience, and JWKS) from the selected auth provider — see
-[Bearer auth](#bearer-auth) below for supported identity providers and setup.
+Every `/v1` route requires a bearer JWT (RS256, verified against the issuer,
+audience and JWKS of the OIDC source row of its issuer) — see
+[Bearer auth](#bearer-auth) below.
 Job reads are **owner-only**: a request from
 anyone but the job's owner gets `404`, not `403`, so job IDs cannot be probed
 for existence. Rejection detail is generic on purpose — the real reason is
 logged, never returned.
 
-The token's issuer and `sub` claim name a **Principal**. The service gives each
-principal a random owner ID, and that owner ID owns each job of the principal
-(ADR 0064). Two identity providers that issue the same `sub` give two
-principals. The service creates a principal only when it admits the first job
-of the token, so a read creates none, and a refused submission leaves none. A
-token whose principal does not exist yet gets the same `404` as a missing job.
+The token's source and `sub` claim name a **Principal**, which links to one
+**Account**. The Account's owner ID owns each job (ADR 0146). The service
+creates no Principal and no Account. A valid token with no Account, or with a
+person's Account, gets `403`.
 
 ## Routes
 

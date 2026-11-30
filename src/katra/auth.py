@@ -90,10 +90,10 @@ class OidcSettings(BaseModel):
         is trusted, so plaintext transport makes token verification forgeable by
         anyone on the path: substitute the key set, sign your own token, become
         any principal. Refused rather than warned about, and with no loopback
-        exemption — this is deploy-time configuration, and a local identity
-        provider that speaks HTTP is a test fixture, which reaches
-        :class:`OidcJwtVerifier` by constructing it directly rather than through
-        the environment.
+        exemption: the account store builds these settings from each OIDC source
+        row, and a row that they refuse takes only its own source out of use. A
+        local identity provider that speaks HTTP is a test fixture, which reaches
+        :class:`OidcJwtVerifier` by constructing it directly.
         """
         if not value.lower().startswith("https://"):
             raise ValueError("jwks_url must be an https:// URL")

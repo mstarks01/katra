@@ -1,4 +1,4 @@
-// The Controls page: the operator's Controls (ADR 0127). A Control name, an
+// The Controls page: the Controls of the caller's account (ADR 0127). A Control name, an
 // alias, a fact value and an evidence file name reach the page as text nodes
 // or input values, never as markup: `h` appends each string as a text node.
 (() => {

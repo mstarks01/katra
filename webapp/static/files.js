@@ -1,4 +1,4 @@
-// The Files section: the operator's Owner Files (ADR 0118). A file name and
+// The Files section: the Owner Files of the caller's account (ADR 0118). A file name and
 // each value the server sends reach the page as text nodes, never as markup.
 (() => {
   const el = (id) => document.getElementById(id);
@@ -98,7 +98,7 @@
   el("upload-file-button").addEventListener("click", () => el("file-input").click());
   let picks = 0;
   el("file-input").addEventListener("change", async () => {
-    // Only the latest file the operator picks fills the dialog.
+    // Only the latest file that the person picks fills the dialog.
     const pick = ++picks;
     const [file] = el("file-input").files;
     el("file-input").value = "";

@@ -1,6 +1,6 @@
 # The web app
 
-A local, single-user workspace for the analysis engine. Start with one system
+A local workspace for the analysis engine, which each account uses with its own login. Start with one system
 description, select the installed frameworks, answer grouped questions, and
 review the associated reports. See [First-Run](First-Run.md) for model setup.
 
@@ -926,12 +926,13 @@ The status and framework selects filter it more.
   checkbox in the header selects each analysis that the filters show. The page
   lists each analysis that it could not delete, with the reason.
 
-The bound of 20 runs for each account still applies. With the `memory` store, a restart clears
-everything; with a `sql` store, the analyses stay
-([Where the runs are kept](#where-the-runs-are-kept)). The UI does not write
-descriptions or answers to browser storage. Accounts and authorization between
-users require separate backend work; the workspace is still bound to
-loopback.
+The bound of 20 runs for each account still applies. With the `memory` store,
+a restart clears everything; with a `sql` store, the analyses stay
+([Where the runs are kept](#where-the-runs-are-kept)). The UI writes no answers
+to browser storage. When a Session ends, the analysis page keeps the typed name
+and description in the tab, with the account ID, until a new login of the same
+account. Each request reads the Session and the Account, and one route table
+and one check decide each access (ADR 0149).
 
 ## Frontend security controls
 
@@ -946,13 +947,14 @@ guidance. CSP supplements text-only rendering; it does not replace it.
 
 Run the offline workspace and browser tests to cover hostile names, same-origin
 write refusal, question revisions, reopening runs and responsive layouts.
-Treat this as a set of tested controls, not an OWASP certification. Do not
-expose this unauthenticated app to a network; introduce authenticated ownership
-checks for every analysis and report before adding multi-user access.
+Treat this as a set of tested controls, not an OWASP certification. The app
+binds to loopback; do not expose it to a network.
 
-The app has one local operator. Every job it holds belongs to one **Principal**
-under the reserved issuer `local:`, which no bearer token can name. The first
-analysis creates that principal; before it, the app lists no runs.
+Each job belongs to the **Account** whose Session submitted it. A member reads
+and changes only the jobs of its own account. A request for another account's
+job reads as a job that does not exist, unless the caller's role holds the
+permission for the work of every account; each such access writes an
+**Audit Record**.
 
 
 ### Question progress and reports

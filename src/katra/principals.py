@@ -33,7 +33,7 @@ class Identity:
 
     @classmethod
     def local(cls, caller: str) -> Identity:
-        """The identity of an engine or web app caller, under the reserved issuer."""
+        """The identity of an in-process engine caller, under the reserved issuer."""
         return cls(issuer=LOCAL_ISSUER, sub=caller)
 
 
