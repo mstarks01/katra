@@ -1074,66 +1074,115 @@ the startup fails with a message that names each one, and each provider call
 is refused. So a switch such as `ANALYSIS_OFFLINE` cannot look as if it is on
 while the service ignores it. Give each such variable the prefix `KATRA_`.
 
-### The settings directory of the first-run app
+### The Deployment Settings in the job store
 
-The first-run app reads its settings from the process environment and from
-`settings.env` in one settings directory. The `/v1` service reads only the
-process environment.
+The Settings page of the first-run app saves each setting that it changes as a
+row in the job store (ADR 0153). So each start and each new container read the
+same values. Katra reads no settings file. The process environment gives each
+setting that cannot be a row:
 
-The settings directory is `$XDG_CONFIG_HOME/katra/`. When
-`XDG_CONFIG_HOME` is unset or is not an absolute path, it is
-`~/.config/katra/`. Set `KATRA_SETTINGS_DIR` in the process
-environment to use another directory. `settings.env` cannot set
-`KATRA_SETTINGS_DIR`. A missing directory or a missing `settings.env` is not
-an error.
+- the job store settings, which the store needs before it can read a row;
+- `KATRA_SECRET_KEY_FILE` and `KATRA_SECRET_OLD_KEY_FILE`;
+- `KATRA_SETUP_CODE` and `KATRA_RECOVERY`;
+- `KATRA_SETTINGS_DIR`.
 
-`settings.env` has a strict format, so that the same file loads in systemd
-`EnvironmentFile=` and in `docker --env-file`:
+A variable of the process environment overrides the row of its setting. The
+Settings page shows that setting read-only, with the variable as its source,
+and a save refuses it. Use the process environment to repair a value that
+stops the engine. The launcher loads the file of the operator, for example
+`docker run --env-file` or systemd `EnvironmentFile=`. An operator who starts
+Katra from a shell exports each variable.
 
-- Each line is `KEY=value` or an empty line. The app splits the file on `\n`
-  only.
-- `KEY` matches `KATRA_[A-Z0-9_]+`, and it is one of the variables on this
-  page. Each key occurs one time.
-- The value is all of the text after the first `=`. The format has no quotes,
-  no `export`, no `$` expansion and no comments.
-- A value is printable, has 4,096 characters or fewer, has no whitespace at
-  either end, has no `\` and no `$`, and does not start with `'` or `"`. The
-  same rule applies to each of these variables in the process environment.
+Each value from the process environment and from a row passes one rule. A
+value is printable, has 4,096 characters or fewer, has no whitespace at either
+end, has no `\` and no `$`, and does not start with `'` or `"`. The engine does
+not start when a value breaks the rule, and the diagnostic page names the
+variable and never the value.
 
-```text
-KATRA_MODEL_BASE_VENDOR=anthropic
-KATRA_MODEL_BASE_MODEL=claude-sonnet-5
-KATRA_ANTHROPIC_API_KEY_FILE=/home/integrator/.config/katra/anthropic_api_key.3f9c0a1b2d4e5f60
+The rows have one revision number. A save sends the revision that the page
+loaded. It writes the changed rows, the next revision and its Audit Record in
+one transaction. A save from a page that loaded an older
+revision gets a 409. Each request reads the revision with its session row.
+When the revision is newer than the Deployment that the app holds, the request
+builds the new Deployment, once for each revision. A revision that does not
+build empties the cell of the app, and the error line names the host name and
+the setting.
+
+### The secret key
+
+The job store holds each vendor key as a ciphertext under the secret key. The
+database does not hold the secret key, so a copy of the database alone does
+not show a key (ADR 0150). Each ciphertext is AES-256-GCM with a new random
+96-bit nonce. It starts with the key ID, the first 8 bytes of the SHA-256 of
+the key. The associated data is the row and the field, so a ciphertext that
+somebody copies to another row does not decrypt.
+
+- `KATRA_SECRET_KEY_FILE` names a file of 32 random bytes. It is a secret
+  file, so the rules of the next section apply. A missing file, a file of
+  another length or a file with a bad mode stops the start.
+- With no `KATRA_SECRET_KEY_FILE`, the first saved key makes `secret.key` in
+  the settings directory, with mode `0600`, and the log names its path. Back
+  the file up. The app makes the key only when the job store holds no key ID.
+
+The settings directory is `$XDG_CONFIG_HOME/katra/`. When `XDG_CONFIG_HOME`
+is unset or is not an absolute path, it is `~/.config/katra/`. Set
+`KATRA_SETTINGS_DIR` to use another directory. Put the directory on a volume,
+or set `KATRA_SECRET_KEY_FILE`: a container that loses the key loses each
+stored key.
+
+The job store records the ID of the key that encrypted its keys. A save of a
+key refuses when the loaded key is not the key of that ID. When no loaded key
+matches the stored key ID, the engine does not start. The Settings page then
+offers a reset to an administrator who logged in during the last 15 minutes.
+After the administrator types `reset the secrets`, the reset clears each
+vendor key and each client secret of an identity source. It writes an Audit
+Record. After the reset, the next saved key uses the loaded key. With no loaded
+key, it makes a new `secret.key`.
+
+The `/v1` service reads the key and never makes one. Set
+`KATRA_SECRET_KEY_FILE` for it, unless it shares the settings directory of the
+first-run app. When the job store names a key that `/v1` did not load, `/v1`
+reads the key files again.
+
+To change the key, set `KATRA_SECRET_KEY_FILE` to the new key and
+`KATRA_SECRET_OLD_KEY_FILE` to the key in use, and restart the first-run app.
+Its start re-encrypts each stored key and each client secret in one
+transaction and writes one Audit Record. Then remove
+`KATRA_SECRET_OLD_KEY_FILE`. To replace a generated key, name `secret.key` in
+`KATRA_SECRET_OLD_KEY_FILE`. Only a start of the first-run app changes the key.
+
+### One instance on Cloud Run
+
+Katra runs as one **Instance** on one job store (ADR 0154). Each start fails
+each `running` job with a message. The first-run app keeps each `queued` job
+and starts it on its own Deployment. The `/v1` service starts no queued job, so
+its start fails each `queued` job with a message. A job that ends after a later
+start failed it stays failed, and nothing settles it two times.
+
+On Cloud Run, set the service so that one instance runs at all times:
+
+- Use instance-based billing. With request-based billing, Cloud Run gives CPU
+  only while a request runs, so a job stops after each response.
+- Set the minimum number of instances and the maximum number of instances to
+  1. Cloud Run can remove an instance whose CPU use stays low, and a job mostly
+  waits for a model.
+
+```sh
+gcloud run deploy katra --no-cpu-throttling --min-instances=1 --max-instances=1
 ```
 
-The engine does not start when a line breaks one of these rules, or when the
-process environment and `settings.env` set the same variable. The diagnostic
-page names the variable and the line number, and never the value.
-
-The Settings page of the first-run app writes `settings.env`. It writes each
-saved key to a new file in the settings directory, with mode `0600`, and sets
-the `_FILE` variable of the key to the absolute path of the file. The file name
-is the variable without `KATRA_` and `_FILE`, in lower case, then a dot and
-16 random hexadecimal characters: `KATRA_ANTHROPIC_API_KEY_FILE` names a file
-such as `anthropic_api_key.3f9c0a1b2d4e5f60`. A save writes the new key files
-first, checks the settings on them, and then writes `settings.env`. The write of
-`settings.env` commits the save. When the save stops before that write, the old
-`settings.env` and its key files stay in force, and the app deletes the new key
-files. After the write, the app deletes each file in the settings directory that
-has this name form and that no variable of `settings.env` or of the process
-environment names. A file with another name is never deleted. A save that
-leaves no tier on a vendor removes the key line of that vendor, so the save also
-deletes its key file.
+Cloud Run can still stop the instance. The next start fails the job that ran
+on it.
 
 ### File permissions
 
-The first-run app and the `/v1` service check the permissions of each settings
-file and each secret file when they open it. The check reads the open file, so
-a file that replaces the path after the open does not pass. The service
-refuses:
+The first-run app and the `/v1` service check the permissions of the settings
+directory and of each secret file when they open it. The check reads the open
+file, so a file that replaces the path after the open does not pass. The
+service refuses:
 
-- the settings directory or `settings.env` when the group or other users can
-  write it;
+- the settings directory that holds `secret.key`, when the group or other
+  users can write it;
 - a secret file when the group or other users can write it, or when other
   users can read it. Group read is allowed, so a Kubernetes `fsGroup` mount
   works;
@@ -1146,8 +1195,9 @@ A refusal names the file and its mode. A Kubernetes secret volume has mode
 A secret file is a file that one of these variables names: the `_FILE`
 variable of each vendor key, `KATRA_OBJECT_ACCESS_KEY_ID_FILE`,
 `KATRA_OBJECT_SECRET_ACCESS_KEY_FILE`,
-`KATRA_OBJECT_SERVICE_ACCOUNT_KEY_FILE` and
-`KATRA_DATABASE_PASSWORD_FILE`. `KATRA_TIERS_FILE` and
+`KATRA_OBJECT_SERVICE_ACCOUNT_KEY_FILE`, `KATRA_DATABASE_PASSWORD_FILE`,
+`KATRA_SECRET_KEY_FILE`, `KATRA_SECRET_OLD_KEY_FILE` and the generated
+`secret.key`. `KATRA_TIERS_FILE` and
 `KATRA_DATABASE_CA_FILE` do not name a secret.
 
 The secret is the content of the file without one final newline, because an

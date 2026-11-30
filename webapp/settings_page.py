@@ -105,6 +105,10 @@ _CONFIG_PATH = (
     " override on that base."
 )
 _PROMOTION = "Only Promotion writes the blessed fingerprints."
+_STORE = (
+    "Only the process environment sets the job store, because the settings"
+    " live in it. A change takes effect after a restart."
+)
 
 
 def _words(name: str) -> str:
@@ -299,11 +303,15 @@ def _deployment_settings() -> list[tuple[str, Setting]]:
         for field, (var, _) in deployment.CONFIG_PATHS.items()
     ]
     entries += [
-        _changes(
+        (
             f"store.{var.removeprefix('KATRA_').lower()}",
-            var,
-            "Job storage",
-            _words(var.removeprefix("KATRA_").removesuffix("_FILE")),
+            Setting(
+                var,
+                "Job storage",
+                _words(var.removeprefix("KATRA_").removesuffix("_FILE")),
+                "shows",
+                _STORE,
+            ),
         )
         for var in store_backends.env_variables()
     ]
@@ -332,10 +340,10 @@ SETTINGS = _table(
 
 #: The example value that the page shows in each free-text field, keyed by
 #: the Deployment Setting. Each one passes the loader of its setting, which a
-#: test checks. A key field and a choice have none. A setting that no value
-#: passes has none: the upstreams of a vendor that routes to one provider, the
-#: charges of a vendor with one charge mode, and the CA file, whose loader
-#: opens the file that the value names.
+#: test checks. A key field, a choice and a setting that the page only shows
+#: have none. A setting that no value passes has none: the upstreams of a
+#: vendor that routes to one provider and the charges of a vendor with one
+#: charge mode.
 EXAMPLES: dict[str, str] = {
     **{tier_setting_key(tier, "model"): "gpt-4.1" for tier in TIER_NAMES},
     "upstreams.openrouter": "anthropic",
@@ -356,11 +364,4 @@ EXAMPLES: dict[str, str] = {
     "resilience.max_jobs_per_window": "30",
     "resilience.max_tokens_per_window": "20000000",
     "resilience.global_max_tokens_per_window": "100000000",
-    "store.retention_days": "30",
-    "store.database_url": "postgresql+asyncpg://katra@db.example.com/katra",
-    "store.database_region": "us-east-1",
-    "store.object_root": "/var/lib/katra/objects",
-    "store.object_bucket": "katra-jobs",
-    "store.object_region": "us-east-1",
-    "store.object_endpoint": "https://s3.example.com",
 }

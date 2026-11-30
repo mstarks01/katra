@@ -152,9 +152,8 @@ beside it.
   build, as the tickets #1768 to #1777.
   - The loaders stay the only source of each type, closed set and bound. One page module holds
     the group, the label and the mark of each **Deployment Setting** (ADR 0091).
-  - The page writes each change as an `KATRA_*` override in `settings.env`, in
-    `$XDG_CONFIG_HOME/katra/`. It writes no TOML file. `settings.env` is strict `KEY=value`
-    with no quotes and no comments (ADR 0092).
+  - The page writes each change as a row of the job store (ADR 0153). It writes no TOML
+    file, and one value rule applies to each value (ADR 0092).
   - A save names its keys from an allow list, and the loaders hold each positive value rule
     ([#1766](https://github.com/mstarks01/katra/issues/1766)).
   - A save that passes replaces the Deployment in one cell, with no restart. A job in flight keeps

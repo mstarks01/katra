@@ -116,14 +116,12 @@ def _web_clients(
     where the test takes the ``member`` mark. ``tests/test_login.py`` drives the setup and the login
     through the routes.
     """
-    import asyncio
-    from concurrent.futures import ThreadPoolExecutor
     from contextlib import ExitStack
 
     import anyio.from_thread
     from starlette.testclient import TestClient
 
-    from tests.factories import seed_login
+    from tests.factories import in_thread, seed_login
     from webapp.login import SESSION_COOKIE
 
     login = request.node.get_closest_marker("no_login") is None
@@ -138,14 +136,9 @@ def _web_clients(
         if login and gate is not None:
             if role == "member":
                 # An administrator who can log in finishes the setup.
-                seeded(seed_login(gate.accounts, "administrator"))
-            token = seeded(seed_login(gate.accounts, role=role))
+                in_thread(seed_login(gate.accounts, "administrator"))
+            token = in_thread(seed_login(gate.accounts, role=role))
             self.cookies.set(SESSION_COOKIE, token)
-
-    def seeded(work):
-        # A thread of its own, so a test that runs a loop can seed too.
-        with ThreadPoolExecutor(max_workers=1) as pool:
-            return pool.submit(asyncio.run, work).result()
 
     monkeypatch.setattr(TestClient, "__init__", served)
     with loops:
@@ -157,7 +150,7 @@ def _isolate_settings_dir(
     monkeypatch: pytest.MonkeyPatch, _empty_settings_dir: str
 ) -> None:
     """Point the first-run app at an empty settings directory, so no test
-    reads the ``settings.env`` of the developer's machine."""
+    reads the ``secret.key`` of the developer's machine."""
     monkeypatch.setenv(SETTINGS_DIR_VAR, _empty_settings_dir)
 
 

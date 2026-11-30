@@ -46,6 +46,7 @@ from katra.question_kinds import QUESTION_KINDS
 from katra.system_model import EXCERPT_MAX_CHARS, ElementControl, attribute_names
 from tests import test_webapp
 from tests.factories import WEB_OWNER, valid_model
+from tests.test_api import FailingRunner, RejectingRunner
 from tests.test_pause import held, waiting
 from tests.test_webapp import SAME_ORIGIN
 from tests.test_webapp_questions import (
@@ -1150,15 +1151,20 @@ class TestOneResumedJob:
         assert answer(client, waited, body).status_code == 200
         assert answer(client, waited, body).status_code == 409
 
-    @pytest.mark.parametrize("status", ["failed", "rejected"])
-    def test_a_resumed_job_that_read_nothing_frees_its_parent(self, status, tiers):
-        client, store = seeded_client(tiers)
+    @pytest.mark.parametrize(
+        ("status", "runner"),
+        [("failed", FailingRunner), ("rejected", RejectingRunner)],
+        ids=["failed", "rejected"],
+    )
+    def test_a_resumed_job_that_read_nothing_frees_its_parent(
+        self, status, runner, tiers
+    ):
+        client, store = seeded_client(tiers, runner())
         waited = waiting(store, owner=WEB_OWNER)
         body = {"links": [], "revision": 0}
         first = answer(client, waited, body).json()["run"]
-        ran(client, first)
-        spent = asyncio.run(store.get(first))
-        asyncio.run(store.save(spent.model_copy(update={"status": status})))
+        assert ran(client, first) == status
+        assert asyncio.run(store.get(first)).status == status
 
         assert answer(client, waited, body).status_code == 200
 
@@ -1351,12 +1357,11 @@ class TestAJobItsAnswersResumed:
         assert (held["fact_questions"], held["link_questions"]) == ([], [])
 
     def test_a_failed_resumed_job_gives_its_questions_back(self, tiers):
-        client, store = seeded_client(tiers)
+        client, store = seeded_client(tiers, FailingRunner())
         waited = waiting(store, owner=WEB_OWNER)
         child = answer(client, waited, {"links": [], "revision": 0}).json()["run"]
-        ran(client, child)
-        spent = asyncio.run(store.get(child))
-        asyncio.run(store.save(spent.model_copy(update={"status": "failed"})))
+        assert ran(client, child) == "failed"
+        assert asyncio.run(store.get(child)).status == "failed"
 
         body = served_questions(client, waited)
 

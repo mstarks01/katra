@@ -62,15 +62,16 @@ diagnostic page, and that page links to the Settings page.
    shows a key field for each vendor that you choose.
 3. Click **Check and save**.
 
-The app checks the settings before it saves them. It writes each key to a new
-file in `~/.config/katra/`, with mode `0600`, and the other values to
-`settings.env` in the same directory. The page never shows a key again. It says
-"A key is saved." The next analysis uses the new settings, with no restart. A
-save that leaves no tier on a vendor deletes the key file of that vendor, and
-the page tells you before the save. A vendor that needs an optional extra, such
-as Bedrock, needs it before the save: see the section of the vendor below.
-[Configuration](Configuration.md#the-settings-directory-of-the-first-run-app)
-gives the rules of the settings directory.
+The app checks the settings before it saves them. It saves each setting in the
+job store, and each key as a ciphertext under the secret key. The first saved
+key makes the secret key, `secret.key` in `~/.config/katra/`, with mode
+`0600`: back the file up. The page never shows a key again. It says "A key is
+saved." The next analysis uses the new settings, with no restart. A save that
+leaves no tier on a vendor deletes the key of that vendor, and the page tells
+you before the save. A vendor that needs an optional extra, such as Bedrock,
+needs it before the save: see the section of the vendor below.
+[Configuration](Configuration.md#the-secret-key) gives the rules of the secret
+key.
 
 ### Set the models and the keys by hand
 

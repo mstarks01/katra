@@ -12,6 +12,8 @@
   [ADR 0147](0147-a-link-replaces-a-principal-on-the-same-source-and-a-removal-keeps-a-mark.md),
   [ADR 0151](0151-a-person-logs-in-with-a-passkey-and-a-program-with-an-api-key.md),
   [ADR 0153](0153-each-instance-reads-the-deployment-settings-from-the-job-store.md)
+- **Amended by**: the maintainer's two rulings on
+  [#2436](https://github.com/mstarks01/katra/issues/2436) (2026-11-30)
 
 ## Context
 
@@ -64,6 +66,18 @@ free. Each write of a job's end state requires the state `running`, so a job
 that a later start failed stays failed. Each start with no administrator makes
 a new Setup Code and replaces the stored digest, as ADR 0138 states. The guide for Cloud Run sets the
 minimum and the maximum number of instances to 1.
+
+> **Amended by the maintainer's ruling on [#2436](https://github.com/mstarks01/katra/issues/2436) (2026-11-30).**
+> Each save of a job's status follows the lifecycle table of the job module.
+> A save keeps the status or moves it along an edge of the table. So an end
+> state needs `running`, except `queued -> failed` for a job that never
+> started. A job that a later start failed stays failed.
+
+> **Amended by the maintainer's second ruling on [#2436](https://github.com/mstarks01/katra/issues/2436) (2026-11-30).**
+> The web app start keeps each `queued` job and starts it. Ticket 7 builds the
+> claim of a free place. Until then, a `/v1` start fails each `queued` job with
+> the message that the job never started, so that no queued job holds a place
+> that nothing starts.
 
 **The test login of a new OIDC source confirms the source and makes no
 account.** On a source with a group mapping, the mapping gives the role at the

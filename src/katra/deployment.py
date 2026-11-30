@@ -73,7 +73,7 @@ from katra.certification import (
 )
 from katra.claims import FrameworkName
 from katra.compact import COMPACT_FORMAT, FULL_FORMAT, ExtractionFormat
-from katra.config_files import env_flag, retired_settings
+from katra.config_files import SettingsEnv, env_flag, retired_settings
 from katra.errors import ConfigError
 from katra.framework_config import load_frameworks
 from katra.frameworks import reads_capabilities, validate_packages
@@ -311,7 +311,9 @@ class Deployment:
     # Out of repr and equality: a deployment in a log must not carry a key. A
     # copy taken by :meth:`from_env`, never the caller's live mapping: a
     # deployment reads the environment it was built from, and a variable set
-    # afterwards belongs to the next deployment built (#675 D24).
+    # afterwards belongs to the next deployment built (#675 D24). A
+    # :class:`~katra.config_files.SettingsEnv` is immutable, so it stays as
+    # it is, with the secrets that it holds.
     env: Mapping[str, str] = field(default_factory=dict, repr=False, compare=False)
     # The runner cache. ``init=False`` so a ``replace`` starts a fresh one: a
     # deployment with a different sampling builds different adapters, and a
@@ -377,7 +379,7 @@ class Deployment:
             ),
             assertions=_pass(env, ASSERTIONS_VAR),
             capability_reader=_pass(env, CAPABILITY_READER_VAR),
-            env=MappingProxyType(dict(env)),
+            env=env if isinstance(env, SettingsEnv) else MappingProxyType(dict(env)),
         )
 
     def selection(

@@ -163,6 +163,8 @@ class SessionView:
     passkey_id: str | None
     login_at: datetime
     last_used_at: datetime
+    #: The settings revision that the store held at the read (ADR 0153).
+    settings_revision: int
 
 
 @dataclass(frozen=True)

@@ -1,4 +1,5 @@
-"""The settings directory and ``settings.env`` of the first-run app (ADR 0092).
+"""The settings directory, the value rule and the settings rows of the job
+store under the process environment (ADRs 0092, 0153).
 
 The loader tests drive the reader, the value rule and the merge. The app
 tests drive :func:`webapp.main.create_app` with an environment mapping and a
@@ -8,9 +9,9 @@ settings directory, and read only the HTTP response.
 from __future__ import annotations
 
 import os
+import socket
 import stat
 from collections.abc import Callable, Mapping
-from hashlib import sha256
 from pathlib import Path
 from types import MappingProxyType
 
@@ -21,19 +22,26 @@ from katra import config_files
 from katra.config_files import (
     MAX_VALUE_CHARS,
     SETTINGS_DIR_VAR,
-    SettingsFileError,
     create_private,
     data_dir,
-    read_settings,
-    read_settings_env,
+    read_secret,
     settings_dir,
     value_refusal,
-    write_settings_env,
 )
-from katra.settings_variables import deployment_env
-from tests.factories import TEST_CREDENTIAL_ENV, TEST_TIER_ENV
+from katra.deployment import Deployment
+from katra.errors import ConfigError
+from katra.secret_key import (
+    LoadedKeys,
+    SecretKey,
+    SecretKeyError,
+    encrypt,
+    stored_secrets,
+)
+from katra.settings_variables import SettingsRowError, overridden, settings_env
+from tests.factories import TEST_CREDENTIAL_ENV, TEST_TIER_ENV, in_thread, memory_store
 from tests.test_webapp import LOOPBACK
-from webapp.main import Startup, build_startup, create_app
+from webapp.main import Startup, Workspace, build_startup, create_app
+from webapp.settings_page import SETTINGS
 
 #: A model that no fixture sets and that the model list suggests, so a page
 #: that names it read the file, and a save of it builds.
@@ -52,18 +60,13 @@ REFUSED_VALUES = {
     "too long": "SECRET" + "x" * MAX_VALUE_CHARS,
 }
 
-#: Each character that ends a line for some reader but not for this one.
-LINE_BREAKS = ["\r", "\x0b", "\x0c", "\x1c", "\x1d", "\x1e", "\x85", " ", " "]
+KEY = SecretKey(bytes(range(32)))
 
 
 def private_file(path: Path, text: str, mode: int = 0o600) -> Path:
     path.write_text(text, encoding="utf-8", newline="")
     path.chmod(mode)
     return path
-
-
-def write_settings(directory: Path, text: str) -> Path:
-    return private_file(directory / "settings.env", text)
 
 
 def env_in(directory: Path, **process: str) -> dict[str, str]:
@@ -83,43 +86,7 @@ def fail_directory_fsync(monkeypatch) -> None:
     monkeypatch.setattr(config_files.os, "fsync", failing_on_a_directory)
 
 
-class TestTheWriter:
-    def test_the_reader_reads_what_it_writes_with_the_same_revision(self, tmp_path):
-        path = tmp_path / "settings.env"
-
-        write_settings_env(path, {"KATRA_A": "1", "KATRA_B": "x/y"})
-
-        assert path.read_text() == "KATRA_A=1\nKATRA_B=x/y\n"
-        assert read_settings(path).revision == sha256(path.read_bytes()).hexdigest()
-        assert read_settings_env(path)["KATRA_B"].value == "x/y"
-
-    def test_a_missing_file_has_the_revision_of_no_bytes(self, tmp_path):
-        assert read_settings(tmp_path / "settings.env").revision == sha256().hexdigest()
-
-    def test_the_first_write_makes_a_private_directory(self, tmp_path):
-        path = tmp_path / "a" / "katra" / "settings.env"
-
-        write_settings_env(path, {"KATRA_A": "1"})
-
-        assert path.parent.stat().st_mode & 0o777 == 0o700
-        assert path.stat().st_mode & 0o777 == 0o600
-        assert [entry.name for entry in path.parent.iterdir()] == ["settings.env"]
-
-    def test_it_keeps_the_mode_of_a_directory_that_exists(self, tmp_path):
-        tmp_path.chmod(0o750)
-
-        write_settings_env(tmp_path / "settings.env", {"KATRA_A": "1"})
-
-        assert tmp_path.stat().st_mode & 0o777 == 0o750
-
-    def test_it_refuses_a_directory_that_others_can_write(self, tmp_path):
-        tmp_path.chmod(0o777)
-
-        with pytest.raises(SettingsFileError, match="mode 0777"):
-            write_settings_env(tmp_path / "settings.env", {"KATRA_A": "1"})
-        tmp_path.chmod(0o700)
-        assert not list(tmp_path.iterdir())
-
+class TestPrivateFiles:
     def test_a_new_file_is_private_and_never_replaces_one(self, tmp_path):
         path = tmp_path / "katra" / "key"
 
@@ -139,34 +106,6 @@ class TestTheWriter:
             create_private(path, b"first")
 
         assert not path.exists()
-
-    def test_a_failed_directory_fsync_after_the_replace_keeps_the_file(
-        self, tmp_path, monkeypatch, caplog
-    ):
-        path = tmp_path / "settings.env"
-        write_settings_env(path, {"KATRA_A": "1"})
-        fail_directory_fsync(monkeypatch)
-
-        write_settings_env(path, {"KATRA_A": "2"})
-
-        assert path.read_text() == "KATRA_A=2\n"
-        assert [entry.name for entry in tmp_path.iterdir()] == ["settings.env"]
-        assert "Input/output error" in caplog.text
-
-    @pytest.mark.parametrize("form", sorted(REFUSED_VALUES))
-    def test_it_writes_no_value_that_the_rule_refuses(self, tmp_path, form):
-        path = tmp_path / "settings.env"
-
-        with pytest.raises(SettingsFileError) as refused:
-            write_settings_env(path, {"KATRA_A": REFUSED_VALUES[form]})
-
-        assert "SECRET" not in str(refused.value)
-        assert not path.exists()
-
-    @pytest.mark.parametrize("key", ["analysis_a", "KATRA_A=B", "OTHER"])
-    def test_it_writes_no_key_outside_the_pattern(self, tmp_path, key):
-        with pytest.raises(SettingsFileError):
-            write_settings_env(tmp_path / "settings.env", {key: "1"})
 
 
 class TestTheSettingsDirectory:
@@ -192,62 +131,6 @@ class TestTheDataDirectory:
         assert data_dir(env) == Path.home() / ".local" / "share" / "katra"
 
 
-class TestTheReader:
-    def test_a_missing_file_is_no_lines(self, tmp_path):
-        assert read_settings_env(tmp_path / "absent" / "settings.env") == {}
-
-    def test_each_value_is_the_text_after_the_first_equals(self, tmp_path):
-        path = write_settings(tmp_path, "KATRA_A=x=y\n\nKATRA_B=\nKATRA_C=a b\n")
-        lines = read_settings_env(path)
-        assert {key: line.value for key, line in lines.items()} == {
-            "KATRA_A": "x=y",
-            "KATRA_B": "",
-            "KATRA_C": "a b",
-        }
-        assert lines["KATRA_C"].number == 4
-
-    @pytest.mark.parametrize(
-        "line",
-        [
-            "export KATRA_A=1",
-            "# a comment",
-            "analysis_a=1",
-            "KATRA_A",
-            " KATRA_A=1",
-            "KATRA_A =1",
-            "OTHER_A=1",
-            "﻿KATRA_A=1",
-        ],
-    )
-    def test_each_other_line_is_refused_with_its_number(self, tmp_path, line):
-        path = write_settings(tmp_path, f"KATRA_OK=1\n{line}\n")
-        with pytest.raises(
-            SettingsFileError, match=r"settings\.env line 2: "
-        ) as caught:
-            read_settings_env(path)
-        assert "=1" not in str(caught.value)
-
-    def test_a_key_that_occurs_two_times_is_refused(self, tmp_path):
-        path = write_settings(tmp_path, "KATRA_A=1\nKATRA_B=2\nKATRA_A=3\n")
-        with pytest.raises(
-            SettingsFileError, match=r"line 3: sets KATRA_A again, after line 1"
-        ):
-            read_settings_env(path)
-
-    def test_a_file_that_is_not_utf8_is_refused(self, tmp_path):
-        (tmp_path / "settings.env").write_bytes(b"KATRA_A=\xff\n")
-        (tmp_path / "settings.env").chmod(0o600)
-        with pytest.raises(SettingsFileError, match="is not UTF-8"):
-            read_settings_env(tmp_path / "settings.env")
-
-    @pytest.mark.parametrize("char", LINE_BREAKS, ids=repr)
-    def test_it_does_not_split_on_another_line_break(self, tmp_path, char):
-        path = write_settings(tmp_path, f"KATRA_A=1{char}KATRA_B=2\n")
-        lines = read_settings_env(path)
-        assert list(lines) == ["KATRA_A"]
-        assert value_refusal(lines["KATRA_A"].value) is not None
-
-
 class TestTheValueRule:
     @pytest.mark.parametrize("value", ["", "gpt-4.1", "a b", "/tmp/key", "x" * 4096])
     def test_it_passes_a_plain_value(self, value):
@@ -261,85 +144,194 @@ class TestTheValueRule:
 
 
 class TestTheMerge:
-    def test_settings_env_adds_its_lines(self, tmp_path):
-        write_settings(tmp_path, f"KATRA_MODEL_BASE_MODEL={OTHER_MODEL}\n")
-        env = deployment_env(env_in(tmp_path, PATH="/usr/bin"))
+    def test_a_row_adds_its_value(self):
+        env = settings_env(
+            {"PATH": "/usr/bin"}, {"KATRA_MODEL_BASE_MODEL": OTHER_MODEL}, {}
+        )
         assert env["KATRA_MODEL_BASE_MODEL"] == OTHER_MODEL
         assert env["PATH"] == "/usr/bin"
 
-    def test_a_missing_directory_adds_nothing(self, tmp_path):
-        process = env_in(tmp_path / "absent")
-        assert deployment_env(process) == process
+    def test_the_process_environment_overrides_a_row(self):
+        env = settings_env(
+            {"KATRA_MODEL_BASE_MODEL": "gpt-4.1-mini"},
+            {"KATRA_MODEL_BASE_MODEL": OTHER_MODEL},
+            {},
+        )
+        assert env["KATRA_MODEL_BASE_MODEL"] == "gpt-4.1-mini"
 
-    def test_a_variable_that_both_sources_set_is_refused(self, tmp_path):
-        write_settings(tmp_path, f"KATRA_MODEL_BASE_MODEL={OTHER_MODEL}\n")
-        process = env_in(tmp_path, KATRA_MODEL_BASE_MODEL="gpt-4.1-mini")
+    def test_an_unknown_row_is_refused_by_its_key(self):
         with pytest.raises(
-            SettingsFileError,
-            match="line 1: KATRA_MODEL_BASE_MODEL is also set in the process",
+            SettingsRowError,
+            match="KATRA_RENAMED is not a setting that this version reads",
         ):
-            deployment_env(process)
+            settings_env({}, {"KATRA_TIMEOUT_MS": "1000", "KATRA_RENAMED": "1"}, {})
 
-    def test_an_unknown_key_is_refused_with_its_line_number(self, tmp_path):
-        write_settings(tmp_path, "KATRA_TIMEOUT_MS=1000\nKATRA_RENAMED=1\n")
-        with pytest.raises(
-            SettingsFileError,
-            match="line 2: KATRA_RENAMED is not a setting that this version reads",
-        ):
-            deployment_env(env_in(tmp_path))
-
-    def test_settings_env_cannot_move_its_own_directory(self, tmp_path):
-        write_settings(tmp_path, f"{SETTINGS_DIR_VAR}=/elsewhere\n")
-        with pytest.raises(
-            SettingsFileError, match=f"line 1: {SETTINGS_DIR_VAR} is not"
-        ):
-            deployment_env(env_in(tmp_path))
+    def test_a_row_cannot_move_the_settings_directory(self):
+        with pytest.raises(SettingsRowError, match=f"{SETTINGS_DIR_VAR} is not"):
+            settings_env({}, {SETTINGS_DIR_VAR: "/elsewhere"}, {})
 
     @pytest.mark.parametrize("value", REFUSED_VALUES.values(), ids=REFUSED_VALUES)
-    def test_the_value_rule_refuses_a_line(self, tmp_path, value):
-        write_settings(tmp_path, f"KATRA_MODEL_BASE_MODEL={value}\n")
+    def test_the_value_rule_refuses_a_row(self, value):
         with pytest.raises(
-            SettingsFileError, match="line 1: KATRA_MODEL_BASE_MODEL "
+            SettingsRowError, match="the stored KATRA_MODEL_BASE_MODEL "
         ) as caught:
-            deployment_env(env_in(tmp_path))
+            settings_env({}, {"KATRA_MODEL_BASE_MODEL": value}, {})
         assert "SECRET" not in str(caught.value)
 
     @pytest.mark.parametrize("value", REFUSED_VALUES.values(), ids=REFUSED_VALUES)
-    def test_the_value_rule_refuses_a_process_variable(self, tmp_path, value):
-        process = env_in(tmp_path, KATRA_MODEL_BASE_MODEL=value)
+    def test_the_value_rule_refuses_a_process_variable(self, value):
         with pytest.raises(
-            SettingsFileError,
+            SettingsRowError,
             match="KATRA_MODEL_BASE_MODEL in the process environment ",
         ) as caught:
-            deployment_env(process)
+            settings_env({"KATRA_MODEL_BASE_MODEL": value}, {}, {})
         assert "SECRET" not in str(caught.value)
 
-    def test_the_value_rule_reads_only_the_deployment_variables(self, tmp_path):
-        process = env_in(tmp_path, PS1="\\u@\\h$ ")
-        assert deployment_env(process) == process
+    def test_the_value_rule_reads_only_the_deployment_variables(self):
+        process = {"PS1": "\\u@\\h$ "}
+        assert dict(settings_env(process, {}, {})) == process
+
+
+class TestAStoredSecret:
+    VAR = "KATRA_ANTHROPIC_API_KEY_FILE"
+
+    def test_the_secret_reader_reads_it_and_no_value_holds_it(self):
+        env = settings_env({}, {}, {self.VAR: "sk-stored"})
+
+        assert read_secret(env, self.VAR, ConfigError) == "sk-stored"
+        assert self.VAR not in env
+        assert "sk-stored" not in repr(env)
+
+    def test_a_process_file_overrides_the_stored_secret(self, tmp_path):
+        path = private_file(tmp_path / "key", "sk-file\n")
+        env = settings_env({self.VAR: str(path)}, {}, {self.VAR: "sk-stored"})
+
+        assert read_secret(env, self.VAR, ConfigError) == "sk-file"
+
+    def test_the_deployment_keeps_the_stored_secret(self):
+        env = settings_env(TEST_TIER_ENV, {}, {self.VAR: "sk-stored"})
+
+        deployment = Deployment.from_env(env)
+
+        assert read_secret(deployment.env, self.VAR, ConfigError) == "sk-stored"
+
+    def test_each_ciphertext_decrypts_under_its_key(self):
+        sealed = encrypt(KEY, self.VAR, "ciphertext", "sk-1")
+        keys = LoadedKeys(None, KEY, None)
+
+        assert stored_secrets({self.VAR: sealed}, keys) == {self.VAR: "sk-1"}
+
+    def test_a_ciphertext_with_no_loaded_key_names_the_setting_to_set(self):
+        sealed = encrypt(KEY, self.VAR, "ciphertext", "sk-1")
+
+        with pytest.raises(SecretKeyError, match="KATRA_SECRET_KEY_FILE") as caught:
+            stored_secrets({self.VAR: sealed}, LoadedKeys(None, None, None))
+        assert "reset" in str(caught.value)
+
+    def test_a_copied_ciphertext_names_its_setting(self):
+        sealed = encrypt(KEY, "KATRA_OPENAI_API_KEY_FILE", "ciphertext", "sk-1")
+
+        with pytest.raises(SecretKeyError, match=f"{self.VAR} fails its check"):
+            stored_secrets({self.VAR: sealed}, LoadedKeys(KEY, None, None))
+
+
+#: The keys of ``TEST_CREDENTIAL_ENV``, as the job store holds them.
+TEST_KEYS = {
+    "KATRA_ANTHROPIC_API_KEY_FILE": "sk-ant-not-a-real-key",
+    "KATRA_OPENAI_API_KEY_FILE": "sk-not-a-real-key",
+}
+
+
+def hand_written(**overrides: str) -> dict[str, str]:
+    """The settings rows that select every tier and its credentials, without
+    the keys (:data:`TEST_KEYS`)."""
+    return {
+        **TEST_TIER_ENV,
+        **{
+            var: value
+            for var, value in TEST_CREDENTIAL_ENV.items()
+            if var not in TEST_KEYS
+        },
+        **overrides,
+    }
+
+
+def key_in(directory: Path) -> SecretKey:
+    """:data:`KEY` as the generated ``secret.key`` of ``directory``."""
+    path = directory / "secret.key"
+    if not path.exists():
+        directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+        path.write_bytes(KEY.material)
+        path.chmod(0o600)
+    return KEY
+
+
+def seeded_store(
+    rows: Mapping[str, str],
+    keys: Mapping[str, str] = MappingProxyType({}),
+    key: SecretKey = KEY,
+):
+    """A ``memory`` store that holds ``rows`` and each key of ``keys``,
+    encrypted under ``key``, at revision 1."""
+    store = memory_store()
+    changes: dict[str, str | bytes] = {
+        **rows,
+        **{var: encrypt(key, var, "ciphertext", text) for var, text in keys.items()},
+    }
+    if changes:
+        in_thread(store.settings.save(0, changes, entry=None))
+    return store
 
 
 def settings_client(
     directory: Path,
     process: Mapping[str, str] = MappingProxyType({}),
     build: Callable[[Mapping[str, str]], Startup] = build_startup,
+    *,
+    rows: Mapping[str, str] | None = None,
+    keys: Mapping[str, str] | None = None,
+    store=None,
 ) -> TestClient:
     """A client of the app on the settings directory ``directory``, with the
-    variables of ``process`` in the process environment."""
-    app = create_app(env=env_in(directory, **process), build=build)
+    variables of ``process`` in the process environment. The store holds
+    ``rows`` and ``keys``, by default :data:`TEST_KEYS` where ``rows`` is
+    given, under :data:`KEY` as the generated key of ``directory``."""
+    key_in(directory)
+    if store is None:
+        if keys is None:
+            keys = {} if rows is None else TEST_KEYS
+        store = seeded_store(rows or {}, keys)
+    app = create_app(
+        workspace=Workspace(store=store), env=env_in(directory, **process), build=build
+    )
     return TestClient(app, base_url=LOOPBACK)
 
 
-def hand_written(**overrides: str) -> str:
-    """A ``settings.env`` that selects every tier and its credentials."""
-    lines = TEST_TIER_ENV | TEST_CREDENTIAL_ENV | overrides
-    return "".join(f"{key}={value}\n" for key, value in lines.items())
+def settings_app(
+    directory: Path,
+    rows: Mapping[str, str],
+    keys: Mapping[str, str] = TEST_KEYS,
+    **process: str,
+):
+    """The app on the settings directory ``directory`` over a store that holds
+    ``rows`` and ``keys``, with ``process`` in the process environment, and
+    the store."""
+    key_in(directory)
+    store = seeded_store(rows, keys)
+    app = create_app(workspace=Workspace(store=store), env=env_in(directory, **process))
+    return app, store
+
+
+def stored(store):
+    """The settings rows that ``store`` holds."""
+    return in_thread(store.settings.read())
 
 
 class TestTheFirstRunApp:
-    def test_it_runs_on_a_hand_written_settings_env(self, tmp_path):
-        write_settings(tmp_path, hand_written(KATRA_MODEL_BASE_MODEL=OTHER_MODEL))
-        client = settings_client(tmp_path)
+    def test_it_runs_on_the_stored_settings(self, tmp_path):
+        client = settings_client(
+            tmp_path, rows=hand_written(KATRA_MODEL_BASE_MODEL=OTHER_MODEL)
+        )
 
         page = client.get("/")
 
@@ -347,9 +339,10 @@ class TestTheFirstRunApp:
         assert "Run configuration" not in page.text
         assert OTHER_MODEL in client.get("/settings").text
 
-    def test_it_carries_what_settings_env_names(self, tmp_path):
-        write_settings(tmp_path, hand_written(KATRA_FRAMEWORKS_CARRIED="stride"))
-        client = settings_client(tmp_path)
+    def test_it_carries_what_the_rows_name(self, tmp_path):
+        client = settings_client(
+            tmp_path, rows=hand_written(KATRA_FRAMEWORKS_CARRIED="stride")
+        )
 
         page = client.get("/")
 
@@ -357,31 +350,72 @@ class TestTheFirstRunApp:
         assert 'value="stride"' in page.text
         assert 'value="asvs"' not in page.text
 
-    def test_a_conflict_stops_it_and_names_the_variable(self, tmp_path):
-        write_settings(tmp_path, hand_written())
-        client = settings_client(tmp_path, {"KATRA_MODEL_BASE_MODEL": OTHER_MODEL})
+    def test_the_process_environment_overrides_a_row(self, tmp_path):
+        client = settings_client(
+            tmp_path,
+            {"KATRA_MODEL_BASE_MODEL": OTHER_MODEL},
+            rows=hand_written(KATRA_MODEL_BASE_MODEL="gpt-4.1-mini"),
+        )
+
+        rows = {row["key"]: row for row in page_rows(client)}
+
+        assert client.get("/").status_code == 200
+        assert rows["tiers.base.model"]["value"] == OTHER_MODEL
+        assert rows["tiers.base.model"]["source"] == "process"
+
+    def test_the_page_shows_the_override_that_the_deployment_reads(self, tmp_path):
+        """The page marks a row ``process`` exactly where
+        :func:`~katra.settings_variables.overridden` takes the process value,
+        the rule that the Deployment reads through ``settings_env``."""
+        process = {"KATRA_MODEL_BASE_MODEL": OTHER_MODEL, "KATRA_TIMEOUT_MS": "5000"}
+        rows = hand_written(KATRA_MODEL_BASE_MODEL="gpt-4.1-mini")
+        client = settings_client(tmp_path, process, rows=rows)
+        env = env_in(tmp_path, **process)
+
+        from_process = {
+            var
+            for var, value in overridden(env, rows).items()
+            if var in env and value == env[var]
+        }
+        shown = {
+            SETTINGS[row["key"]].variable
+            for row in page_rows(client)
+            if row["source"] == "process"
+        }
+
+        assert shown == from_process == set(process)
+        assert settings_env(env, rows, {})["KATRA_MODEL_BASE_MODEL"] == OTHER_MODEL
+
+    def test_an_unknown_row_empties_the_cell_and_names_the_key(self, tmp_path, caplog):
+        client = settings_client(tmp_path, rows=hand_written(KATRA_RENAMED="1"))
 
         page = client.get("/")
 
         assert page.status_code == 503
-        assert "KATRA_MODEL_BASE_MODEL is also set in the process" in page.text
+        assert "KATRA_RENAMED is not a setting" in page.text
+        assert socket.gethostname() in caplog.text
+        assert "KATRA_RENAMED" in caplog.text
 
-    def test_an_unknown_key_stops_it_and_names_the_key_and_line(self, tmp_path):
-        write_settings(tmp_path, hand_written() + "KATRA_RENAMED=1\n")
-        client = settings_client(tmp_path)
-
-        page = client.get("/")
-
-        assert page.status_code == 503
-        line = len(TEST_TIER_ENV | TEST_CREDENTIAL_ENV) + 1
-        assert f"line {line}: KATRA_RENAMED is not a setting" in page.text
-
-    def test_a_refused_value_stops_it_without_the_value(self, tmp_path):
-        write_settings(tmp_path, hand_written(KATRA_MODEL_BASE_MODEL="SECRET\\x"))
-        client = settings_client(tmp_path)
+    def test_a_refused_value_empties_the_cell_without_the_value(self, tmp_path):
+        client = settings_client(
+            tmp_path, rows=hand_written(KATRA_MODEL_BASE_MODEL="SECRET\\x")
+        )
 
         page = client.get("/")
 
         assert page.status_code == 503
         assert "KATRA_MODEL_BASE_MODEL holds a" in page.text
         assert "SECRET" not in page.text
+
+    def test_no_code_reads_a_settings_env_file(self, tmp_path):
+        private_file(tmp_path / "settings.env", "KATRA_MODEL_BASE_MODEL=gpt-9-file\n")
+        client = settings_client(tmp_path, rows=hand_written())
+
+        assert client.get("/").status_code == 200
+        assert "gpt-9-file" not in client.get("/settings").text
+
+
+def page_rows(client) -> list[dict]:
+    from tests.test_webapp import _island
+
+    return _island(client.get("/settings").text, "settings")["rows"]

@@ -2,9 +2,10 @@
 
 This is the job side of the front-end API contract. It holds the ``queued ->
 running -> completed | failed | rejected`` state machine, which refuses illegal
-transitions. A restart also fails a queued job, along the ``queued -> failed``
-edge. It holds an append-only per-job event log that backs both the poll
-response and the SSE stream. It also holds two open seams:
+transitions. A start fails each running job. The web app's start then starts
+each queued job (ADR 0154). The ``/v1`` start fails each queued job, because
+``/v1`` starts no queued job. It holds an append-only per-job event log that
+backs both the poll response and the SSE stream. It also holds two open seams:
 
 * :class:`JobStore`. The API only ever talks to this interface. A deployment
   selects a backend with ``KATRA_JOB_STORE``, and :func:`~katra.store_backends.build_store`
@@ -43,7 +44,7 @@ from collections.abc import (
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from itertools import chain
-from typing import Annotated, Any, Literal, Protocol, Self, TypeGuard
+from typing import Annotated, Any, Literal, Protocol, Self, TypeGuard, cast
 from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
@@ -262,12 +263,42 @@ DEADLINE_FAILURE_MESSAGE = (
     "the analysis exceeded this service's time budget and was stopped"
 )
 
-# Stored on a job that was queued or running when the service stopped. Like the
+# Stored on a job that was running when the service stopped. Like the
 # deadline message, it names an operational fact and no internal detail. The
 # service never runs the job again: that is a second paid run nobody approved.
 RESTART_FAILURE_MESSAGE = (
     "the service restarted during the analysis; submit the job again"
 )
+
+
+# Stored on a queued job that a start cannot run: the Deployment cannot build
+# a runner for its selection, another schema version wrote it, or the service
+# starts no queued job (ADR 0154). The log line names the reason.
+NEVER_STARTED_MESSAGE = (
+    "the job never started, because this service cannot run it; submit the job again"
+)
+
+
+class StatusMoved(Exception):
+    """A save that the stored status of its job refuses: a start or another
+    writer moved the job after the save read it, or the save writes one end
+    state over another (ADR 0154). ``stored`` is the status that the store
+    holds as text: a :data:`JobStatus`, a status that this service does not
+    list, or ``None`` where a delete removed the job. The store writes
+    nothing, so nothing settles the job twice."""
+
+    def __init__(self, job_id: str, stored: str | None) -> None:
+        if stored is None:
+            message = f"the store holds no job {job_id}"
+        elif stored not in _LEGAL_TRANSITIONS:
+            message = (
+                f"the store holds job {job_id} as {stored!r}, a status this"
+                " service does not list"
+            )
+        else:
+            message = f"the store holds job {job_id} as {stored}"
+        super().__init__(message)
+        self.stored = stored
 
 
 class InvalidTransitionError(ValueError):
@@ -947,7 +978,13 @@ class JobStore(Protocol):
         save only appends events, and never writes an envelope. A save keeps
         the stored title and the stored continue refusal. :func:`check_save`
         raises :class:`ValueError` where a save breaks one of these rules, and
-        the store writes nothing.
+        the store writes nothing. A save that changes the status raises
+        :class:`StatusMoved` where the move is no edge of the lifecycle
+        (:func:`check_status_save`, ADR 0154), so a job that a later start
+        failed never ends or settles again. The write
+        requires the status that the save read, so a save raises
+        :class:`StatusMoved` also where a start or another writer moved the
+        job between the read and the write.
         """
         ...
 
@@ -1039,8 +1076,20 @@ class JobStore(Protocol):
         """
         ...
 
-    async def fail_in_flight(self) -> list[str]:
-        """Fail each queued or running job, oldest first, and return the IDs."""
+    async def fail_running(self) -> list[str]:
+        """Fail each running job, oldest first, and return the IDs. A queued
+        job stays queued, and a job that another writer moves after the read
+        stays as that writer stored it (ADR 0154)."""
+        ...
+
+    async def queued(self) -> list[tuple[str, str]]:
+        """The ID and the owner of each queued job, oldest first."""
+        ...
+
+    async def fail_queued(self, job_id: str, error: str) -> bool:
+        """Fail the queued job ``job_id`` with ``error``, and give whether it
+        failed. A job of any schema version fails, and a job that is no
+        longer queued stays as it is (ADR 0154)."""
         ...
 
 
@@ -1176,6 +1225,22 @@ def object_digest(data: bytes) -> str:
 def report_digest(report: Report) -> str:
     """The digest of the report's stored JSON."""
     return object_digest(stored_report(report))
+
+
+def check_status_save(record: JobRecord, stored: str) -> None:
+    """Raise :class:`StatusMoved` where a save of ``record`` over the stored
+    status ``stored`` is no edge of the lifecycle (ADR 0154).
+
+    A save keeps the status or moves it along :data:`_LEGAL_TRANSITIONS`. So
+    an end state needs ``running``, except ``queued -> failed`` for a job that
+    never started, and a job that a later start failed stays failed. A
+    stored status that the table does not list refuses each save.
+    """
+    if stored not in _LEGAL_TRANSITIONS:
+        raise StatusMoved(record.id, stored)
+    edges = _LEGAL_TRANSITIONS[cast(JobStatus, stored)]
+    if record.status != stored and record.status not in edges:
+        raise StatusMoved(record.id, stored)
 
 
 def check_save(
@@ -1548,6 +1613,7 @@ class InMemoryJobStore:
         held = self._records.get(record.id)
         if held is None:
             raise ValueError(f"job {record.id!r} does not exist")
+        check_status_save(record, held.status)
         digest = None if held.report is None else report_digest(held.report)
         check_save(record, digest, held.events)
         self._records[record.id] = record.model_copy(
@@ -1733,23 +1799,39 @@ class InMemoryJobStore:
         """Remove nothing: this store holds no objects."""
         return 0
 
-    async def fail_in_flight(self) -> list[str]:
-        """Fail each queued or running job with :data:`RESTART_FAILURE_MESSAGE`.
+    async def fail_running(self) -> list[str]:
+        """Fail each running job with :data:`RESTART_FAILURE_MESSAGE`.
 
-        The restart scan (#1529). A job in flight at startup has no run left
-        to finish it. Each failed job keeps its full charge and gets a status
-        event, as :meth:`JobRecord.transition` settles it. A terminal job,
-        which includes one in ``awaiting-answers``, stays as it is. Returns
-        the IDs of the failed jobs.
+        The restart scan (#1529, ADR 0154). A running job at startup has no
+        run left to finish it. Each failed job keeps its full charge and gets
+        a status event, as :meth:`JobRecord.transition` settles it. A queued
+        job waits for its start, and a terminal job, which includes one in
+        ``awaiting-answers``, stays as it is. Returns the IDs of the failed
+        jobs.
         """
         failed = []
         for record in sorted(self._records.values(), key=_by_creation):
-            if record.status in TERMINAL_STATUSES:
+            if record.status != "running":
                 continue
             record.transition("failed")
             record.error = RESTART_FAILURE_MESSAGE
             failed.append(record.id)
         return failed
+
+    async def queued(self) -> list[tuple[str, str]]:
+        return [
+            (record.id, record.owner_id)
+            for record in sorted(self._records.values(), key=_by_creation)
+            if record.status == "queued"
+        ]
+
+    async def fail_queued(self, job_id: str, error: str) -> bool:
+        record = self._records.get(job_id)
+        if record is None or record.status != "queued":
+            return False
+        record.transition("failed")
+        record.error = error
+        return True
 
 
 @dataclass(frozen=True)
@@ -1976,6 +2058,14 @@ async def _store_outcome(store: JobStore, record: JobRecord) -> bool:
     try:
         async with asyncio.timeout(STORE_TIMEOUT_SECONDS):
             await store.save(record)
+    except StatusMoved as moved:
+        logger.warning(
+            "job %s did not store its %s record: %s; nothing written",
+            record.id,
+            record.status,
+            moved,
+        )
+        return False
     except Exception:
         logger.exception(
             "job %s could not store its %s record", record.id, record.status

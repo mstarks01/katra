@@ -2,16 +2,20 @@
 
 Each loader stays the only source of the variables it reads, and exports them
 as ``env_variables()`` (ADR 0091). This module joins the exports, names the
-variables that hold a secret file, and merges ``settings.env`` into the process
-environment for the first-run app (ADR 0092). It imports no module that needs
-an optional extra, so a process without the ``sql`` or the ``aws`` extra can
-call it.
+variables that hold a secret file, and merges the settings rows of the job
+store under the process environment (ADR 0153). It imports no module that
+needs an optional extra, so a process without the ``sql`` or the ``aws`` extra
+can call it.
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping
-from pathlib import Path
+import asyncio
+import logging
+import socket
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Generic, Protocol, TypeVar
 
 from katra import (
     deployment,
@@ -22,16 +26,23 @@ from katra import (
     store_backends,
     vendors,
 )
-from katra.config_files import (
-    SETTINGS_FILE,
-    SettingsFileError,
-    SettingsLine,
-    read_settings_env,
-    settings_dir,
-    value_refusal,
-)
+from katra.config_files import SettingsEnv, value_refusal
+from katra.errors import ConfigError
 from katra.objects import GCS_KEY_FILE_VAR, S3_KEY_FILES
+from katra.secret_key import LoadedKeys, load_keys, stored_secrets
 from katra.store_settings import DATABASE_PASSWORD_FILE_VAR
+
+if TYPE_CHECKING:
+    from katra.settings_rows import StoredSettings
+
+logger = logging.getLogger(__name__)
+T = TypeVar("T")
+
+
+class SettingsRead(Protocol):
+    """The read of the settings rows that :func:`build_revision` needs."""
+
+    async def read(self) -> StoredSettings: ...
 
 
 def deployment_variables() -> tuple[str, ...]:
@@ -84,48 +95,129 @@ def secret_vars() -> frozenset[str]:
     )
 
 
-def deployment_env(process_env: Mapping[str, str]) -> dict[str, str]:
-    """The process environment with the lines of ``settings.env`` added.
+class SettingsRowError(ConfigError):
+    """A settings row or a process value that the service cannot run on. A
+    message names the variable and never the value."""
 
-    The first-run app builds its store and its Deployment from this one
-    mapping. It refuses, and names the variable and never the value:
 
-    - a value from either source that :func:`value_refusal` refuses, for each
-      variable of :func:`deployment_variables`;
-    - a key of ``settings.env`` that is not one of those variables, with its
-      line number;
-    - a variable that both sources set.
+def overrides(process_env: Mapping[str, str]) -> dict[str, str]:
+    """The value in ``process_env`` of each variable of
+    :func:`deployment_variables` that it sets.
 
-    A missing settings directory or ``settings.env`` adds nothing.
+    **The one rule of the environment override** (ADR 0153). Such a value
+    replaces the row and the stored secret of its variable. The Deployment
+    reads it through :func:`overridden` and :func:`settings_env`, the
+    Settings page reads it to show the source of each value, and the save
+    refusal in ``webapp.settings_save`` reads it to refuse a change to a
+    variable that the process sets.
     """
-    path = settings_dir(process_env) / SETTINGS_FILE
-    return merged_env(process_env, read_settings_env(path), path)
-
-
-def merged_env(
-    process_env: Mapping[str, str], lines: Mapping[str, SettingsLine], path: Path
-) -> dict[str, str]:
-    """The process environment with ``lines``, the lines of the
-    ``settings.env`` at ``path``, added, under the refusals of
-    :func:`deployment_env`. A save checks the lines it will write with it."""
     known = set(deployment_variables())
-    for var in sorted(known & process_env.keys()):
-        if refusal := value_refusal(process_env[var]):
-            raise SettingsFileError(f"{var} in the process environment {refusal}")
-    for var, (number, value) in lines.items():
-        where = f"{path} line {number}"
+    return {var: process_env[var] for var in known & process_env.keys()}
+
+
+def overridden(
+    process_env: Mapping[str, str], rows: Mapping[str, str]
+) -> dict[str, str]:
+    """``rows`` under the process environment, by :func:`overrides`."""
+    return {**rows, **overrides(process_env)}
+
+
+def settings_env(
+    process_env: Mapping[str, str],
+    rows: Mapping[str, str],
+    secrets: Mapping[str, str],
+) -> SettingsEnv:
+    """The settings that a Deployment reads: the process environment over
+    ``rows``, the values of the settings rows, and ``secrets``, the plain
+    text of each stored secret, by its variable (ADR 0153).
+
+    A variable of the process environment overrides its row and its stored
+    secret. It refuses, and names the variable and never the value:
+
+    - a value that :func:`value_refusal` refuses, of a process variable of
+      :func:`deployment_variables` or of a row;
+    - a row whose variable is not one of those variables.
+    """
+    known = set(deployment_variables())
+    process = overrides(process_env)
+    for var in sorted(process):
+        if refusal := value_refusal(process[var]):
+            raise SettingsRowError(f"{var} in the process environment {refusal}")
+    for var, value in rows.items():
         if model_tiers.is_retired_review_variable(var):
-            raise SettingsFileError(
-                f"{where}: {model_tiers.retired_review_message([var])}"
-            )
+            raise SettingsRowError(model_tiers.retired_review_message([var]))
         if var not in known:
-            raise SettingsFileError(
-                f"{where}: {var} is not a setting that this version reads"
-            )
-        if var in process_env:
-            raise SettingsFileError(
-                f"{where}: {var} is also set in the process environment; unset one"
+            raise SettingsRowError(
+                f"the stored setting {var} is not a setting that this version"
+                " reads; remove it on the Settings page"
             )
         if refusal := value_refusal(value):
-            raise SettingsFileError(f"{where}: {var} {refusal}")
-    return {**process_env, **{var: line.value for var, line in lines.items()}}
+            raise SettingsRowError(f"the stored {var} {refusal}")
+    return SettingsEnv(
+        {**process_env, **overridden(process_env, rows)},
+        {var: secret for var, secret in secrets.items() if var not in process},
+    )
+
+
+@dataclass(frozen=True)
+class RevisionBuild(Generic[T]):
+    """What one build of a stored settings revision gives an app.
+
+    ``env`` is the process environment over the rows, or the process
+    environment alone where the rows do not merge. ``built`` is what the
+    app's build gave, or ``None`` where it raised. ``error`` is the error of
+    the merge or of the build, or ``None`` where the revision built.
+    """
+
+    revision: int
+    keys: LoadedKeys
+    env: Mapping[str, str]
+    built: T | None
+    error: ConfigError | None
+
+
+async def build_revision(
+    settings: SettingsRead,
+    process_env: Mapping[str, str],
+    keys: LoadedKeys,
+    build: Callable[[Mapping[str, str]], T],
+    *,
+    after: int | None,
+    error_of: Callable[[T], ConfigError | None],
+) -> RevisionBuild[T] | None:
+    """Build the stored settings revision where it is newer than ``after``,
+    or give ``None`` (ADR 0153).
+
+    **The one build of a stored revision**, which each app calls under the
+    lock of its cell. Where the store names a key ID that no loaded key
+    matches, it reads the key files of ``process_env`` again, because the web
+    app can make ``secret.key`` after this app started. It merges the rows
+    and the stored secrets under ``process_env``
+    (:func:`~katra.settings_variables.settings_env`) and runs ``build`` in a
+    thread. ``error_of`` reads the error that a build gives without a raise.
+    A revision that does not build writes one error line that names the host
+    name and the setting.
+    """
+    stored = await settings.read()
+    if after is not None and stored.revision <= after:
+        return None
+    env: Mapping[str, str] = process_env
+    built: T | None = None
+    try:
+        if stored.key_id is not None and keys.for_id(stored.key_id) is None:
+            keys = load_keys(process_env)
+        env = settings_env(
+            process_env, stored.values, stored_secrets(stored.ciphertexts, keys)
+        )
+        built = await asyncio.to_thread(build, env)
+        error = error_of(built)
+    except ConfigError as exc:
+        error = exc
+    if error is not None:
+        logger.error(
+            "host %s: settings revision %d did not build: %s",
+            socket.gethostname(),
+            stored.revision,
+            error,
+        )
+    return RevisionBuild(stored.revision, keys, env, built, error)

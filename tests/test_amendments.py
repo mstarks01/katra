@@ -10,6 +10,7 @@ questions take each one they still ask.
 from __future__ import annotations
 
 import asyncio
+import threading
 
 import pytest
 
@@ -25,7 +26,7 @@ from katra.answer_state import (
 )
 from katra.claims import UnknownRef
 from katra.fact_answers import FactAnswer
-from katra.jobs import Checkpoint, JobRecord
+from katra.jobs import Checkpoint, JobRecord, StubPipelineRunner
 from katra.pipeline import _seeded_state
 from katra.sources import ANSWERS_LABEL, Source, SourceLimits
 from tests import test_webapp
@@ -36,6 +37,7 @@ from tests.factories import (
     valid_model,
     write_text,
 )
+from tests.test_api import FailingRunner
 from tests.test_pause import waiting
 from tests.test_webapp import SAME_ORIGIN
 from tests.test_webapp_questions import (
@@ -50,6 +52,21 @@ STORE = "store:orders-db"
 
 #: The shipped tier config, as the webapp tests build it.
 tiers = test_webapp.tiers
+
+
+class _Held(StubPipelineRunner):
+    """A runner that holds each job ``running`` until ``release`` is set."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.release = threading.Event()
+        self.running = threading.Event()
+
+    async def run(self, job, on_node):
+        self.running.set()
+        if not await asyncio.to_thread(self.release.wait, 5):
+            raise TimeoutError("the test never released the held job")
+        return await super().run(job, on_node)
 
 
 def _amend(client, job, revision=0, text=AMENDMENT):
@@ -106,28 +123,37 @@ class TestTheRoute:
         assert child.carried.facts == (saved,) and child.answers.empty
 
     def test_the_paused_job_is_held_while_the_amended_job_is_alive(self, tiers):
-        client, store = seeded_client(tiers)
+        """The amended job runs until the test releases it, and each request
+        in between finds the paused job held."""
+        runner = _Held()
+        client, store = seeded_client(tiers, runner)
         job = waiting(store, owner=WEB_OWNER)
-        child = _amend(client, job).json()["run"]
-        assert ran(client, child) == "awaiting-answers"
-        child_record = asyncio.run(store.get(child))
-        asyncio.run(store.save(child_record.model_copy(update={"status": "running"})))
 
-        assert served_questions(client, job)["resumed_by"] == child
-        again = _amend(client, job)
+        child = _amend(client, job).json()["run"]
+        assert runner.running.wait(5), "the amended job never started"
+
+        try:
+            held_by = served_questions(client, job)
+            again = _amend(client, job)
+            answered = client.post(
+                f"/answer/{job}",
+                json={"links": [], "revision": 0},
+                headers=SAME_ORIGIN,
+            )
+        finally:
+            runner.release.set()
+
+        assert ran(client, child) == "completed"
+        assert held_by["resumed_by"] == child
         assert again.status_code == 409
-        answered = client.post(
-            f"/answer/{job}", json={"links": [], "revision": 0}, headers=SAME_ORIGIN
-        )
         assert answered.status_code == 409
 
     def test_a_failed_amended_job_frees_the_paused_job(self, tiers):
-        client, store = seeded_client(tiers)
+        client, store = seeded_client(tiers, FailingRunner())
         job = waiting(store, owner=WEB_OWNER)
         child = _amend(client, job).json()["run"]
-        assert ran(client, child) == "awaiting-answers"
-        spent = asyncio.run(store.get(child))
-        asyncio.run(store.save(spent.model_copy(update={"status": "failed"})))
+        assert ran(client, child) == "failed"
+        assert asyncio.run(store.get(child)).status == "failed"
         again = _amend(client, job)
         assert again.status_code == 200, again.text
 

@@ -501,8 +501,9 @@ class AccountStore:
     async def session(
         self, id_sha256: str, *, touch: bool = True
     ) -> tuple[SessionView | None, list[AuditRow]]:
-        """The live Session of ``id_sha256``, with its Account as it is now,
-        or ``None``, and the audit rows that the read wrote.
+        """The live Session of ``id_sha256``, with its Account as it is now
+        and the settings revision, or ``None``, and the audit rows that the
+        read wrote.
 
         **The one reader of "the session is live"** (ADR 0139). A session
         past its idle timeout or its lifetime, of a disabled account, or of
@@ -513,8 +514,14 @@ class AccountStore:
         t = _tables()
         key = t.sessions.c.id_sha256 == id_sha256
         now = datetime.now(UTC)
+        revision = (
+            select(t.install.c.settings_revision)
+            .where(t.install.c.id == 1)
+            .scalar_subquery()
+            .label("settings_revision")
+        )
         query = (
-            select(t.sessions, *t.accounts.c)
+            select(t.sessions, *t.accounts.c, revision)
             .select_from(
                 t.sessions.join(
                     t.accounts, t.accounts.c.owner_id == t.sessions.c.owner_id
@@ -552,6 +559,7 @@ class AccountStore:
             passkey_id=row.passkey_id,
             login_at=row.login_at,
             last_used_at=now if touch else row.last_used_at,
+            settings_revision=row.settings_revision,
         )
         return view, []
 

@@ -44,6 +44,7 @@ from katra.job_controls import (
     LeftOutScope,
 )
 from katra.jobs import (
+    NEVER_STARTED_MESSAGE,
     NON_LOCKING_STATUSES,
     RECORD_FIELDS,
     RESTART_FAILURE_MESSAGE,
@@ -56,12 +57,16 @@ from katra.jobs import (
     JobStatus,
     JobStore,
     Resumption,
+    StatusMoved,
+    StubPipelineRunner,
     UnreadableRecord,
     envelope_parts,
+    execute_job,
     readable,
     same_schema,
 )
 from katra.objects import (
+    CorruptObject,
     ObjectStore,
     build_object_store,
     evidence_key,
@@ -214,6 +219,34 @@ class DeletingReads:
         return await self._objects.get(key)
 
 
+class RestartingPuts:
+    """An object store that runs the start's scan through ``store`` before
+    each put: a start that commits between a save's row read and its row
+    write."""
+
+    def __init__(self, objects: ObjectStore) -> None:
+        self._objects = objects
+        self.store: JobStore | None = None
+
+    def __getattr__(self, name: str):
+        return getattr(self._objects, name)
+
+    async def put(self, key: str, data: bytes) -> None:
+        assert self.store is not None
+        await self.store.fail_running()
+        await self._objects.put(key, data)
+
+
+@pytest.fixture(params=[_param(pair) for pair in OBJECT_PAIRS])
+def restarting(request, tmp_path_factory, monkeypatch):
+    """A fresh store of a pair that keeps objects, whose object store runs the
+    start's scan before each put."""
+    env = _settings(request, tmp_path_factory, monkeypatch)()
+    objects = RestartingPuts(build_object_store(env))
+    objects.store = JOB_STORES[env["KATRA_JOB_STORE"]].build(env, objects)
+    return objects.store
+
+
 @pytest.fixture(params=[_param(pair) for pair in OBJECT_PAIRS])
 def racing(request, tmp_path_factory, monkeypatch):
     """A fresh store of a pair that keeps objects, and its object store, which
@@ -360,6 +393,7 @@ class TestReadsAndSaves:
             record = new_record()
             await admit(store, record)
             record.transition("running")
+            await store.save(record)
             record.report = sample_report()
             record.transition("completed")
             await store.save(record)
@@ -387,6 +421,7 @@ class TestReadsAndSaves:
             record.parent_revision = 0
             await admit(store, record)
             record.transition("running")
+            await store.save(record)
             record.checkpoint = held
             record.transition("awaiting-answers")
             await store.save(record)
@@ -415,6 +450,7 @@ class TestReadsAndSaves:
             record = new_record()
             await admit(store, record)
             record.transition("running")
+            await store.save(record)
             record.report = sample_report()
             record.transition("completed")
             await store.save(record)
@@ -436,6 +472,7 @@ class TestReadsAndSaves:
             record = new_record()
             await admit(store, record)
             record.transition("running")
+            await store.save(record)
             record.report = sample_report()
             record.transition("completed")
             await store.save(record)
@@ -511,6 +548,7 @@ class TestReserve:
                 await admit(store, record)
                 if status != "queued":
                     record.transition("running")
+                    await store.save(record)
                 if status not in ("queued", "running"):
                     record.transition(status)
                 await store.save(record)
@@ -680,6 +718,7 @@ class TestTheRateBound:
             rec = new_record()
             reserve(store, rec, ceiling=1)
             rec.transition("running")
+            asyncio.run(store.save(rec))
             rec.transition("completed")
             asyncio.run(store.save(rec))
         assert reserve(store, new_record(), ceiling=1).outcome == "over_rate"
@@ -744,6 +783,7 @@ class TestTheTokenBounds:
         rec = new_record(reserved=900)
         reserve(store, rec)
         rec.transition("running")
+        asyncio.run(store.save(rec))
         rec.transition("completed")
         rec.measured_tokens = 10
         asyncio.run(store.save(rec))
@@ -835,6 +875,7 @@ class TestTheParentLock:
         failed = follow_up(parent)
         asyncio.run(admit(store, failed))
         failed.transition("running")
+        asyncio.run(store.save(failed))
         failed.transition(status)
         asyncio.run(store.save(failed))
         assert asyncio.run(store.resumed_by(parent, "alice")) is None
@@ -1140,9 +1181,9 @@ class TestTheControlsCopy:
         key = object_key("alice", job, "controls.json")
         asyncio.run(objects.delete(key))
         asyncio.run(objects.put(key, b"[]"))
-        with pytest.raises(sql_store.CorruptObject):
+        with pytest.raises(CorruptObject):
             asyncio.run(store.controls(job, "alice"))
-        with pytest.raises(sql_store.CorruptObject):
+        with pytest.raises(CorruptObject):
             asyncio.run(store.get(job))
 
     def test_a_delete_removes_the_copy(self, held):
@@ -1317,6 +1358,7 @@ def admitted_youngest_first(store, status: JobStatus) -> list[str]:
         record = new_record()
         if status != "queued":
             record.transition("running")
+        if status not in ("queued", "running"):
             record.transition(status)
         record.created_at = record.updated_at = datetime.now(UTC) - timedelta(days=days)
         records.append(record)
@@ -1689,7 +1731,7 @@ class TestADeleteDuringARead:
         job_id = completed(store)
         for name in ("sources.json", "report.json"):
             asyncio.run(objects.delete(object_key("alice", job_id, name)))
-        with pytest.raises(sql_store.CorruptObject):
+        with pytest.raises(CorruptObject):
             asyncio.run(getattr(store, read)(job_id, "alice"))
 
 
@@ -1811,14 +1853,15 @@ class TestTheOrphanSweep:
         """A report put before a save wrote its digest, as a crash leaves it,
         once the restart scan failed the job."""
         store, objects = held
-        queued = new_record()
-        asyncio.run(admit(store, queued))
-        report = object_key("alice", queued.id, "report.json")
+        running = new_record()
+        running.transition("running")
+        asyncio.run(admit(store, running))
+        report = object_key("alice", running.id, "report.json")
         asyncio.run(objects.put(report, b"{}"))
-        asyncio.run(store.fail_in_flight())
+        asyncio.run(store.fail_running())
         assert asyncio.run(store.sweep_orphans(later(), asyncio.Event())) == 1
         assert asyncio.run(objects.get(report)) is None
-        assert asyncio.run(store.get(queued.id)).status == "failed"
+        assert asyncio.run(store.get(running.id)).status == "failed"
 
     def test_a_row_names_an_object_only_under_its_own_owner(self, held):
         store, objects = held
@@ -2104,29 +2147,33 @@ class TestTheRetentionSetting:
 
 
 class TestTheRestartScan:
-    """#1529: a job in flight at startup fails, and nothing runs it again."""
+    """#1529 and ADR 0154: a running job at startup fails, nothing runs it
+    again, and a queued job waits for its start."""
 
-    def test_it_fails_each_queued_or_running_job_with_the_restart_message(self, store):
+    def test_it_fails_each_running_job_and_keeps_each_queued_one(self, store):
         queued = new_record()
         running = new_record()
         running.transition("running")
         for record in (queued, running):
             asyncio.run(admit(store, record))
-        failed = asyncio.run(store.fail_in_flight())
-        assert sorted(failed) == sorted([queued.id, running.id])
-        for job in failed:
-            record = asyncio.run(store.get(job))
-            assert record.status == "failed"
-            assert record.error == RESTART_FAILURE_MESSAGE
-            assert (record.events[-1].kind, record.events[-1].status) == (
-                "status",
-                "failed",
-            )
-        assert asyncio.run(store.fail_in_flight()) == []
+        assert asyncio.run(store.fail_running()) == [running.id]
+        record = asyncio.run(store.get(running.id))
+        assert (record.status, record.error) == ("failed", RESTART_FAILURE_MESSAGE)
+        assert (record.events[-1].kind, record.events[-1].status) == (
+            "status",
+            "failed",
+        )
+        assert asyncio.run(store.get(queued.id)).status == "queued"
+        assert asyncio.run(store.queued()) == [(queued.id, "alice")]
+        assert asyncio.run(store.fail_running()) == []
 
     def test_it_fails_the_jobs_by_age_and_not_by_admission(self, store):
+        aged = admitted_youngest_first(store, "running")
+        assert asyncio.run(store.fail_running()) == aged
+
+    def test_it_lists_the_queued_jobs_oldest_first(self, store):
         aged = admitted_youngest_first(store, "queued")
-        assert asyncio.run(store.fail_in_flight()) == aged
+        assert [job for job, _ in asyncio.run(store.queued())] == aged
 
     def test_a_waiting_or_terminal_job_stays_as_it_is(self, store):
         jobs = [completed(store)]
@@ -2137,14 +2184,15 @@ class TestTheRestartScan:
             asyncio.run(admit(store, record))
             jobs.append(record.id)
         before = [asyncio.run(store.get(job)) for job in jobs]
-        assert asyncio.run(store.fail_in_flight()) == []
+        assert asyncio.run(store.fail_running()) == []
         assert [asyncio.run(store.get(job)) for job in jobs] == before
 
     def test_a_failed_job_keeps_its_full_charge(self, store):
         # max(measured, reserved): the vendor billed the lost node runs, and a
         # smaller charge would let a restart reset the budget.
         budget = POLICY.model_copy(update={"max_jobs_per_window": 100})
-        queued = new_record(reserved=400)
+        first = new_record(reserved=400)
+        first.transition("running")
         running = new_record(reserved=400)
         running.transition("running")
         running.unreported_nodes = [
@@ -2154,9 +2202,9 @@ class TestTheRestartScan:
                 usage=TokenUsage(prompt_tokens=10, total_tokens=10),
             )
         ]
-        for record in (queued, running):
+        for record in (first, running):
             reserve(store, record, budget=budget)
-        asyncio.run(store.fail_in_flight())
+        asyncio.run(store.fail_running())
         outcome = reserve(store, new_record(reserved=300), budget=budget).outcome
         assert outcome == "over_owner_budget"
 
@@ -2166,16 +2214,181 @@ class TestTheRestartScan:
         child.transition("running")
         asyncio.run(admit(store, child))
         before = asyncio.run(store.get(child.id))
-        assert asyncio.run(store.fail_in_flight()) == [child.id]
+        assert asyncio.run(store.fail_running()) == [child.id]
         after = asyncio.run(store.get(child.id))
         changed = {"status", "measured_tokens", "updated_at", "error", "events"}
         assert after.model_dump(exclude=changed) == before.model_dump(exclude=changed)
         assert after.events[:-1] == before.events
 
     def test_a_failed_job_frees_its_slot(self, store):
-        reserve(store, new_record(), ceiling=1)
-        asyncio.run(store.fail_in_flight())
+        running = new_record()
+        running.transition("running")
+        reserve(store, running, ceiling=1)
+        asyncio.run(store.fail_running())
         assert reserve(store, new_record(), ceiling=1).outcome == "admitted"
+
+
+class TestAnEndStateWrite:
+    """ADR 0154: each save of a job's status follows the lifecycle table. An
+    end state needs ``running``, except ``queued -> failed`` for a job that
+    never started, so a job that a later start failed stays failed."""
+
+    def test_a_queued_job_never_saves_as_completed(self, store):
+        record = new_record()
+        asyncio.run(admit(store, record))
+        forged = record.model_copy(
+            update={"status": "completed", "report": sample_report()}
+        )
+
+        with pytest.raises(StatusMoved, match="queued"):
+            asyncio.run(store.save(forged))
+
+        assert asyncio.run(store.get(record.id)).status == "queued"
+
+    def test_a_failed_job_never_saves_as_running(self, store):
+        record = new_record()
+        asyncio.run(admit(store, record))
+        record.transition("failed")
+        asyncio.run(store.save(record))
+
+        with pytest.raises(StatusMoved, match="failed"):
+            asyncio.run(store.save(record.model_copy(update={"status": "running"})))
+
+        assert asyncio.run(store.get(record.id)).status == "failed"
+
+    def test_a_queued_job_that_never_started_can_fail(self, store):
+        record = new_record()
+        asyncio.run(admit(store, record))
+        record.transition("failed")
+
+        asyncio.run(store.save(record))
+
+        assert asyncio.run(store.get(record.id)).status == "failed"
+
+    def test_a_job_that_a_later_start_failed_stays_failed(self, store):
+        record = new_record(reserved=400)
+        record.transition("running")
+        asyncio.run(admit(store, record))
+        asyncio.run(store.fail_running())
+        failed = asyncio.run(store.get(record.id))
+        record.transition("completed")
+        with pytest.raises(StatusMoved):
+            asyncio.run(store.save(record))
+        assert asyncio.run(store.get(record.id)) == failed
+        assert (failed.status, failed.error) == ("failed", RESTART_FAILURE_MESSAGE)
+
+    def test_a_start_between_the_read_and_the_write_refuses_the_save(self, restarting):
+        """The write requires the status that the save read, so a start that
+        fails the job after the read leaves the job as the start wrote it."""
+        record = new_record(reserved=400)
+        record.transition("running")
+        asyncio.run(admit(restarting, record))
+        record.report = sample_report()
+        record.transition("completed")
+
+        with pytest.raises(StatusMoved, match="failed"):
+            asyncio.run(restarting.save(record))
+
+        stored = asyncio.run(restarting.get(record.id))
+        assert (stored.status, stored.error) == ("failed", RESTART_FAILURE_MESSAGE)
+        assert stored.report is None
+
+    @pytest.mark.parametrize(
+        ("raises", "logged"),
+        [
+            (False, "as failed; nothing written"),
+            (True, "could not store its failed record"),
+        ],
+        ids=["a run that completes", "a run that raises"],
+    )
+    def test_the_worker_stops_and_writes_nothing_more(
+        self, store, caplog, raises, logged
+    ):
+        """The store refuses the worker's end state after a later start failed
+        the job. A completed end state fails the lifecycle check. A failed
+        end state passes it, and the append-only event log refuses it."""
+        record = new_record()
+        asyncio.run(admit(store, record))
+
+        class Late(StubPipelineRunner):
+            """A run that ends after a later start failed its job."""
+
+            async def run(self, job, on_node):
+                outcome = await super().run(job, on_node)
+                await store.fail_running()
+                if raises:
+                    raise RuntimeError("the run ended after the start")
+                return outcome
+
+        with caplog.at_level(logging.WARNING, logger="katra.jobs"):
+            asyncio.run(execute_job(store, Late(), record.id, deadline_seconds=5))
+        assert logged in caplog.text
+        stored = asyncio.run(store.get(record.id))
+        assert (stored.status, stored.error) == ("failed", RESTART_FAILURE_MESSAGE)
+        assert [event.status for event in stored.events if event.kind == "status"] == [
+            "queued",
+            "running",
+            "failed",
+        ]
+
+
+@pytest.mark.parametrize(
+    ("stored", "message"),
+    [
+        ("failed", "the store holds job job-1 as failed"),
+        (None, "the store holds no job job-1"),
+        ("a-removed-status", "a status this service does not list"),
+    ],
+    ids=["a status", "a deleted row", "an unlisted status"],
+)
+def test_a_refused_save_names_what_the_store_holds(stored, message):
+    assert message in str(StatusMoved("job-1", stored))
+
+
+class TestAFailThatAWriterRaces:
+    """A writer that moves the job between the fail's read and its write
+    leaves the job as the writer stored it. The fail gives False for that
+    job, and the start goes on (ADR 0154)."""
+
+    @staticmethod
+    def _moving(monkeypatch, store, move) -> None:
+        """Run ``move`` on the stored job after each read of its envelope."""
+        read = store.owned
+
+        async def owned(job_id: str, owner_id: str):
+            envelope = await read(job_id, owner_id)
+            record = await store.get(job_id)
+            move(record)
+            await store.save(record)
+            return envelope
+
+        monkeypatch.setattr(store, "owned", owned)
+
+    def test_a_queued_job_that_a_start_took_stays_running(self, racing, monkeypatch):
+        store, _ = racing
+        record = new_record()
+        asyncio.run(admit(store, record))
+        self._moving(monkeypatch, store, lambda job: job.transition("running"))
+
+        assert asyncio.run(store.fail_queued(record.id, NEVER_STARTED_MESSAGE)) is False
+
+        assert asyncio.run(store.get(record.id)).status == "running"
+
+    def test_a_running_job_that_completed_stays_completed(self, racing, monkeypatch):
+        store, _ = racing
+        record = new_record()
+        record.transition("running")
+        asyncio.run(admit(store, record))
+
+        def complete(job: JobRecord) -> None:
+            job.report = sample_report()
+            job.transition("completed")
+
+        self._moving(monkeypatch, store, complete)
+
+        assert asyncio.run(store.fail_running()) == []
+
+        assert asyncio.run(store.get(record.id)).status == "completed"
 
 
 class TestTheSchemaVersion:
@@ -2280,9 +2493,10 @@ class TestTheSchemaVersion:
 
     def test_the_restart_scan_keeps_the_version_of_a_job_it_fails(self, store):
         record = new_record()
+        record.transition("running")
         record.schema_version = "2.10"
         asyncio.run(admit(store, record))
-        assert asyncio.run(store.fail_in_flight()) == [record.id]
+        assert asyncio.run(store.fail_running()) == [record.id]
         failed = asyncio.run(store.get(record.id))
         assert (failed.status, failed.schema_version) == ("failed", "2.10")
 
@@ -2505,7 +2719,7 @@ class TestOwnerFileObjects:
         key = file_key("alice", file.id)
         asyncio.run(objects.delete(key))
         asyncio.run(objects.put(key, b"changed"))
-        with pytest.raises(sql_store.CorruptObject):
+        with pytest.raises(CorruptObject):
             asyncio.run(store.file_text(file.id, "alice"))
 
     def test_the_sweep_deletes_a_file_object_that_no_row_names(self, held):
@@ -3061,7 +3275,7 @@ class TestControlEvidenceObjects:
         key = evidence_key("alice", first.document.id, evidence_id)
         asyncio.run(objects.delete(key))
         asyncio.run(objects.put(key, b"changed"))
-        with pytest.raises(sql_store.CorruptObject):
+        with pytest.raises(CorruptObject):
             asyncio.run(store.read_evidence(first.document.id, evidence_id, "alice"))
 
     def test_the_sweep_deletes_an_evidence_object_that_no_row_lists(self, held):

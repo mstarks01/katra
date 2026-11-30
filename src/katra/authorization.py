@@ -88,6 +88,7 @@ Permission = Literal[
     "files.delete_any",
     "settings.read",
     "settings.change",
+    "settings.delete",
     "identity_sources.change",
     "principals.change_own",
     "principals.delete_own",
@@ -141,6 +142,8 @@ PERMISSIONS: dict[Permission, PermissionRow] = {
     "files.delete_any": PermissionRow(recent_login=False, roles=_ADMIN),
     "settings.read": PermissionRow(recent_login=False, roles=_ADMIN),
     "settings.change": PermissionRow(recent_login=False, roles=_ADMIN),
+    # The reset of the lost secrets (ADR 0153).
+    "settings.delete": PermissionRow(recent_login=True, roles=_ADMIN),
     "identity_sources.change": PermissionRow(recent_login=True, roles=_ADMIN),
     "principals.change_own": PermissionRow(recent_login=True, roles=_BOTH),
     "principals.delete_own": PermissionRow(recent_login=True, roles=_BOTH),

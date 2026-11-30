@@ -355,8 +355,9 @@ class TestThePrepareSeam:
         assert answer(record.catalog, PRINCIPAL, "represented-by").settled
 
 
-def catalog_client():
-    """The route's test client on an app that builds an assertion catalog."""
+def catalog_client(runner=None):
+    """The route's test client on an app that builds an assertion catalog, and
+    runs each job on ``runner``, by default the stub runner."""
     from fastapi.testclient import TestClient
 
     from katra.api import create_app
@@ -365,7 +366,7 @@ def catalog_client():
     store = memory_store(*TOKENS.values())
     app = create_app(
         store=store,
-        runner=test_api.StubPipelineRunner(),
+        runner=test_api.StubPipelineRunner() if runner is None else runner,
         verifier=test_api.FakeVerifier(),
         limits=test_api.TEST_LIMITS,
         job_deadline_seconds=test_api.TEST_DEADLINE_SECONDS,

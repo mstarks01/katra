@@ -1,71 +1,75 @@
-"""The save of the Settings page: the body, the refusals and the new lines
-(ADR 0092, ADR 0093).
+"""The save of the Settings page: the body, the refusals and the new rows
+(ADRs 0093, 0150, 0153).
 
 A save is a JSON object of at most :data:`MAX_SAVE_BYTES`::
 
-    {"revision": "<SHA-256 of settings.env>",
-     "changes": {"tiers.strong.model": "<value>", "store.retention_days": null},
+    {"revision": 7,
+     "changes": {"tiers.strong.model": "<value>", "resilience.attempts": null},
      "remove": ["KATRA_OLD_NAME"]}
 
-``changes`` names each value by its **Deployment Setting** key. A ``null``
-value is a reset: the save removes the line, and the shipped value applies.
-``remove`` names the lines of ``settings.env`` that this version does not
-read. A refusal names the setting and the rule, and never the value.
+``revision`` is the settings revision that the page loaded. ``changes`` names
+each value by its **Deployment Setting** key. A ``null`` value is a reset:
+the save deletes the row, and the shipped value applies. ``remove`` names the
+stored rows that this version does not read. A refusal names the setting and
+the rule, and never the value.
 
-The value of a key setting is the key text. The save writes it to a new
-key file of its variable (:func:`_write_keys`) and sets the variable to that
-path. A save removes the key line of each vendor that no tier uses
-(:func:`_unused_keys`), and then deletes each key file that no variable names
-(:func:`_unused_key_files`).
+The value of a key setting is the key text. The save encrypts it under the
+secret key (:mod:`katra.secret_key`), and the first ciphertext of an install
+with no key makes ``secret.key``. A save deletes the key of each vendor that
+no tier uses (:func:`_unused_keys`).
 
-:func:`apply_save` is the one save operation. It runs each step of a save in
-the order that makes the save safe, and it gives one :data:`SaveOutcome`.
+:func:`apply_save` is the one save operation. The check is the build: the
+value that the check builds becomes the instance's cell (ADR 0093).
 """
 
 from __future__ import annotations
 
 import asyncio
-import logging
-import re
-from collections.abc import Awaitable, Callable, Collection, Iterable, Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from pathlib import Path
-from secrets import token_hex
 from typing import Literal, Protocol, TypeVar
 
-from katra.config_files import (
-    SettingsFileError,
-    SettingsLine,
-    create_private,
-    read_settings,
-    refused_var,
-    secret_refusal,
-    value_refusal,
-    write_settings_env,
-)
+from katra.audit import Actor, AuditEntry, AuditRow
+from katra.config_files import secret_refusal, value_refusal
 from katra.errors import ConfigError
 from katra.model_gate import NoThinkingLevel
 from katra.model_tiers import ModelTierConfig
-from katra.settings_variables import (
-    deployment_variables,
-    merged_env,
-    secret_vars,
+from katra.secret_key import (
+    CIPHERTEXT_FIELD,
+    SECRET_KEY_FILE_VAR,
+    LoadedKeys,
+    SecretKey,
+    SecretKeyError,
+    encrypt,
+    generate_key,
+    stored_secrets,
 )
-from katra.store_backends import env_variables as store_variables
-from katra.store_backends import retention_days
-from katra.store_settings import StoreConfigError
+from katra.settings_rows import (
+    KeyMismatch,
+    SettingsConflict,
+    SettingsRows,
+    StoredSettings,
+)
+from katra.settings_variables import (
+    SettingsRowError,
+    deployment_variables,
+    overrides,
+    secret_vars,
+    settings_env,
+)
 from katra.vendors import VENDORS
 from webapp.settings_page import CHANGED_SAMPLING, SETTINGS, sampling_key
-from webapp.settings_view import build_app_store, shown_value
-
-logger = logging.getLogger("webapp")
+from webapp.settings_view import shown_value
 
 #: The largest save body that the server reads.
 MAX_SAVE_BYTES = 64 * 1024
 
-#: The name of a :func:`_new_key_file`: a stem, a dot and 16 hexadecimal
-#: characters from ``token_hex(8)``.
-_KEY_FILE_NAME = re.compile(r"(?P<stem>[a-z0-9_]+)\.[0-9a-f]{16}")
+#: What a save tells an install whose stored key ID no loaded key matches.
+_KEY_REFUSAL = (
+    "no loaded secret key matches the key ID that the job store holds, so a"
+    f" key cannot be saved: set {SECRET_KEY_FILE_VAR} to the key of this"
+    " install, or reset the lost secrets"
+)
 
 
 class SaveShapeError(ValueError):
@@ -76,7 +80,7 @@ class SaveShapeError(ValueError):
 class Save:
     """One save: the revision the page loaded, the changes and the removals."""
 
-    revision: str
+    revision: int
     changes: dict[str, str | None]
     remove: tuple[str, ...]
 
@@ -106,28 +110,29 @@ BuiltT = TypeVar("BuiltT", bound=Built)
 
 @dataclass(frozen=True)
 class Saved:
-    """``settings.env`` holds the save, and the swap ran. ``env`` is the
-    mapping that the saved file gives."""
+    """The store holds the save at ``revision``, and the swap ran. ``keys``
+    are the loaded keys after the save, with a key that it made. ``audit``
+    holds the rows that the save wrote, for :func:`~katra.audit.emit`."""
 
-    env: Mapping[str, str]
+    revision: int
+    keys: LoadedKeys
+    audit: list[AuditRow]
 
 
 @dataclass(frozen=True)
 class SaveConflict:
-    """``settings.env`` changed after the page loaded it: before the save or
+    """The revision changed after the page loaded it: before the save or
     while the check ran. The save changed nothing."""
 
 
 @dataclass(frozen=True)
 class SaveRefused:
-    """A rule, a loader or the store check refused the save. The save changed
-    nothing."""
+    """A rule or a loader refused the save. The save changed nothing."""
 
     refusals: tuple[Refusal, ...]
 
 
-#: Each outcome of :func:`apply_save`. An ``OSError`` before the commit is no
-#: outcome: it raises, and the save changed nothing.
+#: Each outcome of :func:`apply_save`.
 SaveOutcome = Saved | SaveConflict | SaveRefused
 
 
@@ -136,46 +141,35 @@ def parse_save(body: object) -> Save:
     :class:`SaveShapeError`."""
     if not isinstance(body, dict):
         raise SaveShapeError("the body is not an object")
-    changes = parse_changes(body)
+    changes = body.get("changes", {})
     revision = body.get("revision")
     remove = body.get("remove", [])
-    if not isinstance(revision, str):
-        raise SaveShapeError("revision is not text")
+    if not isinstance(changes, dict) or not all(
+        isinstance(value, str | None) for value in changes.values()
+    ):
+        raise SaveShapeError("changes is not an object of text or null values")
+    if not isinstance(revision, int) or isinstance(revision, bool):
+        raise SaveShapeError("revision is not a number")
     if not isinstance(remove, list) or not all(isinstance(var, str) for var in remove):
         raise SaveShapeError("remove is not a list of text")
     return Save(revision, changes, tuple(dict.fromkeys(remove)))
 
 
-def parse_changes(body: object) -> dict[str, str | None]:
-    """The ``changes`` object of ``body``, a parsed JSON value, or raise
-    :class:`SaveShapeError`. A save and the store row request of the page
-    both send it."""
-    if not isinstance(body, dict):
-        raise SaveShapeError("the body is not an object")
-    changes = body.get("changes", {})
-    if not isinstance(changes, dict) or not all(
-        isinstance(value, str | None) for value in changes.values()
-    ):
-        raise SaveShapeError("changes is not an object of text or null values")
-    return changes
-
-
 def _refusals(
-    save: Save, process_env: Mapping[str, str], lines: Mapping[str, SettingsLine]
+    save: Save, process_env: Mapping[str, str], stored: StoredSettings
 ) -> list[Refusal]:
     """Each refusal of the keys of ``save``, in the order of the body.
 
-    A change must name an entry of
-    :data:`~webapp.settings_page.SETTINGS` marked ``changes``, whose variable
-    is not set in the process environment, and its value must pass
-    :func:`~katra.config_files.value_refusal`, or
-    :func:`~katra.config_files.secret_refusal` for a key. A
-    removal must name a line of ``lines`` that this version does not read.
-    A refusal names a key the caller made up by its position, never by the
-    key.
+    A change must name an entry of :data:`~webapp.settings_page.SETTINGS`
+    marked ``changes``, whose variable is not set in the process environment,
+    and its value must pass :func:`~katra.config_files.value_refusal`, or
+    :func:`~katra.config_files.secret_refusal` for a key. A removal must name
+    a stored row that this version does not read. A refusal names a key the
+    caller made up by its position, never by the key.
     """
     found = []
     secrets = secret_vars()
+    process = overrides(process_env)
     for at, (key, value) in enumerate(save.changes.items()):
         setting = SETTINGS.get(key)
         if setting is None:
@@ -190,7 +184,7 @@ def _refusals(
             continue
         var = setting.variable
         rule = secret_refusal if var in secrets else value_refusal
-        if var in process_env:
+        if var in process:
             message = (
                 f"{setting.label}: the process environment sets {var}; unset it"
                 " to change this here"
@@ -201,111 +195,25 @@ def _refusals(
             continue
         found.append(Refusal(key, message))
     known = set(deployment_variables())
+    stored_vars = stored.values.keys() | stored.ciphertexts.keys()
     found += [
-        Refusal(
-            var, f"{var} is not a line of settings.env that this version does not read"
-        )
+        Refusal(var, f"{var} is not a stored setting that this version does not read")
         if var in known
         else Refusal(
             None,
-            f"remove[{at}] is not a line of settings.env that this version does not"
-            " read",
+            f"remove[{at}] is not a stored setting that this version does not read",
         )
         for at, var in enumerate(save.remove)
-        if var in known or var not in lines
+        if var in known or var not in stored_vars
     ]
     return found
-
-
-def _saved_keys(save: Save) -> dict[str, str]:
-    """The key text of each key setting that ``save`` sets, by its variable."""
-    secrets = secret_vars()
-    return {
-        var: value
-        for key, value in save.changes.items()
-        if (var := SETTINGS[key].variable) in secrets and value is not None
-    }
-
-
-def _key_stem(var: str) -> str:
-    return refused_var(var).removeprefix("KATRA_").lower()
-
-
-def _new_key_file(directory: Path, var: str) -> Path:
-    """A new absolute path for a key file of the key variable ``var`` in
-    ``directory``: its name without ``KATRA_`` and ``_FILE``, in lower
-    case, a dot and a random token, such as ``anthropic_api_key.3f9c0a1b2d4e5f60``.
-    The name holds no part of the key."""
-    return directory.absolute() / f"{_key_stem(var)}.{token_hex(8)}"
-
-
-def _write_keys(directory: Path, keys: Mapping[str, str]) -> dict[str, Path]:
-    """Write each key text of ``keys`` to a new :func:`_new_key_file` by
-    :func:`~katra.config_files.create_private`, and give each path
-    by its variable. Where a write fails, it deletes each file it wrote and
-    raises."""
-    written: dict[str, Path] = {}
-    try:
-        for var, text in keys.items():
-            path = _new_key_file(directory, var)
-            create_private(path, text.encode())
-            written[var] = path
-    except BaseException:
-        _delete_files(written.values())
-        raise
-    return written
-
-
-def _delete_files(paths: Iterable[Path]) -> None:
-    """Delete each file of ``paths`` that exists."""
-    for path in paths:
-        path.unlink(missing_ok=True)
-
-
-def _saved_lines(
-    lines: Mapping[str, SettingsLine],
-    save: Save,
-    written: Mapping[str, Path],
-    drop: Collection[str] = (),
-) -> dict[str, SettingsLine]:
-    """The lines of ``settings.env`` after ``save``, without the variables of
-    ``drop``, numbered as the new file numbers them. A line keeps its place,
-    and a new line goes at the end. A key setting's line holds the path that
-    ``written``, from :func:`_write_keys`, gives its variable."""
-    secrets = secret_vars()
-    values = {var: line.value for var, line in lines.items() if var not in save.remove}
-    for key, value in save.changes.items():
-        var = SETTINGS[key].variable
-        if var is None:
-            raise ValueError(f"{key} has no variable; _refusals() refuses it")
-        if value is None:
-            values.pop(var, None)
-        else:
-            values[var] = str(written[var]) if var in secrets else value
-    for var in drop:
-        values.pop(var, None)
-    return {
-        var: SettingsLine(number, value)
-        for number, (var, value) in enumerate(values.items(), start=1)
-    }
-
-
-def restart_keys(running: Mapping[str, str], saved: Mapping[str, str]) -> list[str]:
-    """The Deployment Setting key of each store variable whose value in
-    ``saved`` differs from the one that the running store was built from."""
-    by_variable = {setting.variable: key for key, setting in SETTINGS.items()}
-    return [
-        by_variable[var]
-        for var in store_variables()
-        if running.get(var) != saved.get(var)
-    ]
 
 
 def _unused_keys(tiers: ModelTierConfig | None) -> frozenset[str]:
     """The key variables of each vendor that no tier and no override of
     ``tiers`` selects.
 
-    An override's vendor is in use, so a save keeps its key file. The page's
+    An override's vendor is in use, so a save keeps its key. The page's
     script reads the same rule in ``deletedKeys``, with the override vendors
     from ``override_vendors``, to warn before a save, and a test in
     ``tests/test_browser.py`` checks the two against each other.
@@ -326,55 +234,6 @@ def _unused_keys(tiers: ModelTierConfig | None) -> frozenset[str]:
     )
 
 
-def _unused_key_files(directory: Path, env: Mapping[str, str]) -> list[Path]:
-    """Each file in ``directory`` whose name has the form of a
-    :func:`_new_key_file` and that no key variable of ``env`` names."""
-    secrets = secret_vars()
-    stems = {_key_stem(var) for var in secrets}
-    named = {Path(env[var]).resolve() for var in secrets if env.get(var)}
-    return sorted(
-        path
-        for path in directory.iterdir()
-        if (match := _KEY_FILE_NAME.fullmatch(path.name))
-        and match["stem"] in stems
-        and path.is_file()
-        and path.resolve() not in named
-    )
-
-
-def _check(
-    env: Mapping[str, str], build: Callable[[Mapping[str, str]], BuiltT]
-) -> tuple[BuiltT, list[Refusal]]:
-    """The check of the mapping that a save gives: the value that ``build``
-    makes from it, and a refusal for each loader that refuses it. A thinking
-    level on a model that takes none is refused on its own row.
-
-    ``build`` builds the test Deployment and its runner, and the store check
-    runs :func:`~webapp.settings_view.build_app_store` and the retention
-    rule, as the startup does. So a save can name a SQLite file that does not
-    exist yet (ADR 0110). No step calls a provider.
-    """
-    built = build(env)
-    found = [] if built.error is None else [_refusal_of(built.error)]
-    try:
-        build_app_store(env)
-        retention_days(env)
-    except StoreConfigError as exc:
-        found.append(Refusal(None, str(exc)))
-    except ImportError as exc:
-        # Each store converts an extra that is not installed into a
-        # StoreConfigError, so an ImportError here is a broken install of a
-        # library the store loads.
-        found.append(
-            Refusal(
-                None,
-                f"the store cannot load a library ({exc}): install"
-                " katra again with the extra that the store needs",
-            )
-        )
-    return built, found
-
-
 def _refusal_of(error: ConfigError) -> Refusal:
     """The refusal of a build error, on the row that it names where one does."""
     key = (
@@ -388,13 +247,9 @@ def _refusal_of(error: ConfigError) -> Refusal:
 #: What an Audit Record says of a change whose value the page does not show.
 HiddenChange = Literal["set", "replaced", "removed"]
 
-#: The step of a save that an Audit Record of its changes comes from: the
-#: row before the write of ``settings.env``, and the row after a failed write.
-SaveStep = Literal["before_write", "write_failed"]
-
 
 def _hidden_change(old: str | None, new: str | None) -> HiddenChange:
-    """What a record says of a line whose value the page does not show."""
+    """What a record says of a row whose value the page does not show."""
     if old is None:
         return "set"
     if new is None:
@@ -405,12 +260,12 @@ def _hidden_change(old: str | None, new: str | None) -> HiddenChange:
 def settings_changes(
     before: Mapping[str, str], after: Mapping[str, str]
 ) -> dict[str, object]:
-    """Each variable whose line a save changes, for its Audit Record (ADR
+    """Each variable whose row a save changes, for its Audit Record (ADR
     0145). The record never holds more than the page shows
     (:func:`~webapp.settings_view.shown_value`): it holds the value before
     and after the save (``old`` and ``new``) where the page shows both, and
     else only ``set``, ``replaced`` or ``removed``. So a key, a password in a
-    database URL and an unknown line never reach the record."""
+    database URL and an unknown row never reach the record."""
     changes: dict[str, object] = {}
     for var in sorted(before.keys() | after.keys()):
         old, new = before.get(var), after.get(var)
@@ -429,108 +284,149 @@ def settings_changes(
     return changes
 
 
+@dataclass(frozen=True)
+class _Plan:
+    """The rows after a save: each value, and each key as plain text."""
+
+    values: dict[str, str]
+    secrets: dict[str, str]
+    #: The variable of each key that the save itself gives.
+    new_secrets: frozenset[str]
+
+
+def _plan(save: Save, stored: StoredSettings, plain: Mapping[str, str]) -> _Plan:
+    """The rows that ``save`` leaves, over ``stored`` and ``plain``, the plain
+    text of its stored keys."""
+    secrets_of = secret_vars()
+    values = {
+        var: value for var, value in stored.values.items() if var not in save.remove
+    }
+    secrets = {var: text for var, text in plain.items() if var not in save.remove}
+    new_secrets = set()
+    for key, value in save.changes.items():
+        var = SETTINGS[key].variable
+        if var is None:
+            raise ValueError(f"{key} has no variable; _refusals() refuses it")
+        rows = secrets if var in secrets_of else values
+        if value is None:
+            rows.pop(var, None)
+        else:
+            rows[var] = value
+            if var in secrets_of:
+                new_secrets.add(var)
+    return _Plan(values, secrets, frozenset(new_secrets))
+
+
+def _audit_form(values: Mapping[str, str], sealed: set[str]) -> dict[str, str]:
+    """The rows as :func:`settings_changes` reads them: a key is a marker, so
+    the record says only ``set``, ``replaced`` or ``removed``."""
+    return {**values, **dict.fromkeys(sealed, "kept")}
+
+
+def _key_for(stored: StoredSettings, keys: LoadedKeys) -> SecretKey | None:
+    """The key that encrypts a new key of this save, or ``None`` where no
+    loaded key matches the stored key ID. With no stored key ID and no
+    loaded key, it makes ``secret.key``."""
+    if keys.current is None:
+        if stored.key_id is not None or keys.generated is None:
+            return None
+        return generate_key(keys.generated)
+    if stored.key_id not in (None, keys.current.key_id):
+        return None
+    return keys.current
+
+
 async def apply_save(
     lock: asyncio.Lock,
-    path: Path,
+    settings: SettingsRows,
     save: Save,
+    *,
     process_env: Mapping[str, str],
+    keys: LoadedKeys,
+    actor: Actor,
     build: Callable[[Mapping[str, str]], BuiltT],
-    swap: Callable[[BuiltT], None],
-    record: Callable[[Mapping[str, object], SaveStep], Awaitable[None]],
+    swap: Callable[[BuiltT, int], None],
 ) -> SaveOutcome:
-    """Check ``save`` against the ``settings.env`` at ``path``, write it, and
-    give the value that the check built to ``swap`` (ADR 0092, ADR 0093).
+    """Check ``save``, write it, and give the value that the check built to
+    ``swap`` with the new revision (ADRs 0093, 0153).
 
-    One save at a time holds ``lock`` from the revision check to the swap.
-    The revision must be the one that the page loaded, and the value rule,
-    the secret rule, the test Deployment and the store check must pass. The
-    save writes each new key to a new key file first, and ``build`` builds
-    the test Deployment on those paths, in a thread. The replace of
-    ``settings.env`` is the one step that commits the save: before it, each
-    outcome and each exception deletes the new key files, so the old
-    ``settings.env`` and its key files stay in force. After it, ``swap``
-    takes the value that the check built, and the save then deletes each key
-    file that no variable names. A failure of that deletion only logs.
-
-    A :class:`~katra.config_files.SettingsFileError` refuses the
-    whole save.
-
-    ``record`` writes the Audit Record of the changes
-    (:func:`settings_changes`) before the write of ``settings.env``, with the
-    step ``before_write``. Where it raises, the save writes nothing and the
-    error goes on (ADR 0145: no row, no action). Where the write then fails,
-    ``record`` writes a second row with the step ``write_failed``, and the
-    error of the write goes on; where that second row fails, its error goes
-    on with the error of the write as its cause. A save that changes no line
-    writes no row and no file.
+    One save at a time holds ``lock``, the lock of the cell, so a request
+    that reads the new revision before the swap waits for the swap and
+    builds nothing. The revision must be the one that the
+    page loaded, and the value rule, the secret rule and the test Deployment
+    must pass. ``build`` builds the test Deployment in a thread, on the
+    process environment over the rows that the save leaves. The save then
+    drops the key of each vendor that no tier uses, encrypts each new key,
+    and writes the rows, the new revision and the Audit Record of the changes
+    (:func:`settings_changes`) in one transaction. A save that changes no row
+    writes nothing.
     """
     async with lock:
-        try:
-            committed = await _commit(path, save, process_env, build, record)
-        except SettingsFileError as exc:
-            return SaveRefused((Refusal(None, str(exc)),))
-        if isinstance(committed, SaveConflict | SaveRefused):
-            return committed
-        built, env = committed
-        swap(built)
-        try:
-            _delete_files(_unused_key_files(path.parent, env))
-        except OSError as exc:
-            # The next save deletes each key file that this one left.
-            logger.warning("a key file that no variable names stays: %s", exc)
-    return Saved(env)
-
-
-async def _commit(
-    path: Path,
-    save: Save,
-    process_env: Mapping[str, str],
-    build: Callable[[Mapping[str, str]], BuiltT],
-    record: Callable[[Mapping[str, object], SaveStep], Awaitable[None]],
-) -> tuple[BuiltT, Mapping[str, str]] | SaveConflict | SaveRefused:
-    """The steps of :func:`apply_save` up to the replace of ``settings.env``:
-    the value that the check built and the saved mapping, or the outcome
-    that stopped the save."""
-    revision, lines = read_settings(path)
-    if save.revision != revision:
-        return SaveConflict()
-    if found := _refusals(save, process_env, lines):
-        return SaveRefused(tuple(found))
-    written: dict[str, Path] = {}
-    committed = False
-    try:
-        written = _write_keys(path.parent, _saved_keys(save))
-        env = merged_env(process_env, _saved_lines(lines, save, written), path)
-        built, found = await asyncio.to_thread(_check, env, build)
-        if found:
-            return SaveRefused(tuple(found))
-        # A hand edit while the check ran is not written over.
-        if read_settings(path).revision != revision:
+        stored = await settings.read()
+        if save.revision != stored.revision:
             return SaveConflict()
-        # The tiers that the check built name the vendors whose key lines the
-        # save drops, so the lines and the mapping are made again after it.
-        saved = _saved_lines(lines, save, written, _unused_keys(built.tiers))
-        env = merged_env(process_env, saved, path)
+        if found := _refusals(save, process_env, stored):
+            return SaveRefused(tuple(found))
+        try:
+            plan = _plan(save, stored, stored_secrets(stored.ciphertexts, keys))
+            env = settings_env(process_env, plan.values, plan.secrets)
+        except (SecretKeyError, SettingsRowError) as exc:
+            return SaveRefused((Refusal(None, str(exc)),))
+        built = await asyncio.to_thread(build, env)
+        if built.error is not None:
+            return SaveRefused((_refusal_of(built.error),))
+        unused = _unused_keys(built.tiers)
+        kept = {var for var in plan.secrets if var not in unused}
         changes = settings_changes(
-            {var: line.value for var, line in lines.items()},
-            {var: line.value for var, line in saved.items()},
+            _audit_form(stored.values, set(stored.ciphertexts)),
+            _audit_form(plan.values, kept - plan.new_secrets)
+            | dict.fromkeys(kept & plan.new_secrets, "new"),
         )
+        writes = _writes(stored, plan, kept)
+        new_keys = plan.new_secrets & kept
+        key = None
+        if new_keys:
+            key = _key_for(stored, keys)
+            if key is None:
+                return SaveRefused((Refusal(None, _KEY_REFUSAL),))
+            if keys.current is None:
+                keys = LoadedKeys(key, keys.old, keys.generated)
+            writes |= {
+                var: encrypt(key, var, CIPHERTEXT_FIELD, plan.secrets[var])
+                for var in new_keys
+            }
+        audit: list[AuditRow] = []
+        revision = stored.revision
         if changes:
-            await record(changes, "before_write")
             try:
-                write_settings_env(
-                    path, {var: line.value for var, line in saved.items()}
+                revision, audit = await settings.save(
+                    stored.revision,
+                    writes,
+                    entry=AuditEntry(
+                        event="settings_changed",
+                        outcome="allowed",
+                        actor=actor,
+                        detail={"changes": changes},
+                    ),
                 )
-            except (OSError, SettingsFileError) as error:
-                # The first row comes before the write; this one says the
-                # file did not change.
-                try:
-                    await record(changes, "write_failed")
-                except Exception as failed:
-                    raise failed from error
-                raise
-        committed = True
-    finally:
-        if not committed:
-            _delete_files(written.values())
-    return built, env
+            except SettingsConflict:
+                return SaveConflict()
+            except KeyMismatch:
+                return SaveRefused((Refusal(None, _KEY_REFUSAL),))
+        swap(built, revision)
+    return Saved(revision, keys, audit)
+
+
+def _writes(
+    stored: StoredSettings, plan: _Plan, kept: set[str]
+) -> dict[str, str | bytes | None]:
+    """Each row that the save writes, before its new keys: a changed value,
+    and ``None`` for each row that it deletes, also a stored key that it
+    drops. The caller adds the ciphertext of each new key."""
+    writes: dict[str, str | bytes | None] = {
+        var: plan.values.get(var)
+        for var in stored.values.keys() | plan.values.keys()
+        if stored.values.get(var) != plan.values.get(var)
+    }
+    writes |= dict.fromkeys(stored.ciphertexts.keys() - kept)
+    return writes

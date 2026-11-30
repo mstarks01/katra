@@ -351,8 +351,8 @@ serves also when the engine does not build.
 
 **Recovery is a save on the Settings page.** When the save passes, the engine
 builds at once and the form shows, with no restart. The app does not watch its
-files or its environment: after a hand edit of a config file or of
-`settings.env`, or a change to the process environment, restart the app.
+files or its environment: after a hand edit of a config file, or a change to
+the process environment, restart the app.
 
 ## The Files page
 
@@ -623,7 +623,7 @@ The Source column shows where each value comes from, in this order:
 | Source | Where the value comes from |
 | --- | --- |
 | process environment | A variable of the process. The row names the variable: unset it to change the value on the page. |
-| this page | A line of `settings.env` in the settings directory. The row shows the shipped value beside it, or "none shipped". |
+| this page | A settings row of the job store. The row shows the shipped value beside it, or "none shipped". |
 | the TOML file | The shipped file that its config path names, such as `config/resilience.toml`. |
 | refused | The loader refuses the TOML file or its path. The row shows the loader's message in place of a value. |
 | default | The value that the loader gives when no source sets one. |
@@ -632,9 +632,9 @@ The page shows only the rows that a loader reads now. The credential rows follow
 the vendor of each tier and that vendor's credential mode, with the unsaved
 changes applied, so one save sets a tier and its key. A vendor in the `iam`
 mode shows a short note and its setup command. The job storage rows follow the
-selected job store, object store, object credential mode and database, with
-the unsaved changes applied, so one save sets a `sql` job store and the settings that it reads.
-Each job storage row takes effect only after a restart. The thinking row of each tier follows the tier's model, with
+selected job store, object store, object credential mode and database. Only
+the process environment sets a job storage setting, so each job storage row
+shows "Shown only", and a change takes effect after a restart. The thinking row of each tier follows the tier's model, with
 the unsaved changes applied. For a model that takes a thinking level, it offers
 "The model's own level", `low`, `medium` and `high`; the first choice removes a
 saved level. For a listed model that takes none, it says so and offers to remove
@@ -663,8 +663,8 @@ it takes: the pinned litellm checks the parameter and not its value. A save of a
 level on a model that takes none is refused on the tier's thinking row.
 
 A key never shows. A key row says "A key is saved. The page never shows it." or
-"No key is saved.", and the page never opens the key file. A value that holds a
-password in a URL is not shown.
+"No key is saved.", and the page never opens a key file or decrypts a key. A
+value that holds a password in a URL is not shown.
 
 The model field of each tier suggests the models that the pinned litellm map
 lists for the vendor of the tier. A model that the map does not list shows a
@@ -674,15 +674,22 @@ Each text field that is not a key shows an example value that its loader
 accepts, such as "e.g. us-central1". A field that no value passes shows "Not
 set", for example the upstreams of a vendor that routes to one provider.
 
-A line of `settings.env` that this version does not read shows with its key and
-its line number. The startup refuses such a line, so the banner also names it.
-"Remove the line" adds its removal to the unsaved changes.
+A stored setting that this version does not read shows with its key. The
+engine does not build with such a row, so the banner also names it. "Remove
+the setting" adds its removal to the unsaved changes.
+
+When no loaded secret key matches the stored key ID, the banner says so and
+offers the reset of the lost secrets. It lists what the reset
+clears: each stored vendor key and each client secret of an identity source.
+Type `reset the secrets` and press "Reset the lost secrets". The reset needs a
+login in the last 15 minutes, and it writes an Audit Record.
+[Configuration](Configuration.md#the-secret-key) describes the key.
 
 ### A save
 
 Change a value in the table, and the panel beside it lists each unsaved change
 with its old value and its new value. "Discard" drops them. "Reset to shipped"
-on a value from this page that has a shipped value removes its line, so the
+on a value from this page that has a shipped value deletes its row, so the
 shipped value applies again. A value from the process environment cannot change
 here: unset the variable first.
 
@@ -690,18 +697,16 @@ A key field only writes. Type a key to save it, or to replace the saved key. The
 panel lists "a new key" and never the key.
 
 "Check and save" sends the changes. The server checks each value against the
-value rule of `settings.env`, and each key against the rule of a secret file
+value rule, and each key against the rule of a secret
 ([File permissions](Configuration.md#file-permissions)). Then it builds a test
-Deployment and a job store from the new settings with the loaders that the
-startup uses. No check calls a provider. When a check fails, the app changes nothing, and the page lists one
+Deployment from the new settings with the loaders that the startup uses. No
+check calls a provider. When a check fails, the app changes nothing, and the page lists one
 message for each refusal. A message names the setting and the rule, and never
 repeats the value.
 
-The check reads each new key from a new key file in the settings directory.
-When the checks pass, the app writes `settings.env` and applies the new
-settings at once, with no restart. The write of `settings.env` commits the save:
-when a check fails or a write fails, the app deletes the new key files, and the
-settings that were in force stay in force. After the save:
+When the checks pass, the app encrypts each new key under the secret key, and
+writes the changed rows, the next revision and an Audit Record in one
+transaction. The new settings apply at once, with no restart. After the save:
 
 - The next analysis runs on the new settings. An analysis that runs at the save
   finishes on the settings that started it.
@@ -709,26 +714,18 @@ settings that were in force stay in force. After the save:
   that selected a removed framework, with a message that names it.
 - A change to `require_certified` or to a tier changes whether an older report
   shows, as a restart does.
-- A job storage change does not apply until a restart. The page names each
-  changed job storage setting and tells you to restart the app.
-- A save that leaves no tier and no override on a vendor removes the key line
-  of that vendor and deletes its key file. The panel says so before the save.
+- A save that leaves no tier and no override on a vendor deletes the stored key
+  of that vendor. The panel says so before the save.
 
-The app makes the settings directory at the first save, with mode `0700`, and
-writes `settings.env` and each key file with mode `0600`. Each key save writes
-a key file with a new random name. After the write of `settings.env`, the app
-deletes each key file that no variable names, also a file that a stopped save
-left.
-[Configuration](Configuration.md#the-settings-directory-of-the-first-run-app)
-gives the name form of a key file. Each save writes one log line that names
-the changed settings and no value.
+The Audit Record holds the value before and after the save of each setting
+that the page shows, and only "set", "replaced" or "removed" for a key. Each
+save writes one log line that names the changed settings and no value. The
+first saved key of an install makes the secret key
+([Configuration](Configuration.md#the-secret-key)).
 
-The page loads with a revision of `settings.env`. A save from a tab that loaded
-before another save, or before a hand edit of the file, is refused with a
-message to reload the page, so a save never writes over a change it did not
-see. When the app refuses `settings.env` or the settings directory, the page
-has no revision. It then shows the refusal and offers no save. Correct the file
-or the directory, then reload the page.
+The page loads with the settings revision. The server refuses a save from a
+tab that loaded before another save, and the message tells you to reload the
+page. So a save never writes over a change that it did not see.
 
 ## Its limits, which are the point
 
@@ -800,8 +797,10 @@ failed step stops the startup. The differences are the store defaults at the
 first step, and the private directories and the SQLite migration before the
 store is built. The app builds the store and runs these steps before it builds
 the engine, so they also run when the app serves the diagnostic page. The
-restart scan fails each run that was queued or running at the last stop, and
-the run shows a message that names the restart. Submit that run again.
+restart scan fails each run that was running at the last stop, and the run
+shows a message that names the restart. Submit that run again. After the
+engine builds, the app starts each queued run. A queued run that the engine
+cannot run fails with a message that tells you to submit it again.
 
 After a restart over a `sql` store, the list of analyses shows the runs from
 before the restart. Each report opens, and your drafts, saved answers and
@@ -881,7 +880,7 @@ Each policy grants only what its own page does:
 | Report | `script-src`/`style-src` nonce, plus `connect-src 'self'` for `/answer/{run}` and `/correct/{run}`. It loads nothing. |
 | Form | the same, for `/example`, `/analyze`, `/answer/{run}`, `/amend/{run}`, `/events/{run}`, `/workspace/runs`, `/workspace/files` and `/workspace/controls`. |
 | Diagnostic | `style-src` nonce only — it runs no script, so it is granted none. |
-| Settings | `script-src`/`style-src` nonce, plus `connect-src 'self'` for `/settings` and `/settings/rows`. It draws its table from the data in the page. |
+| Settings | `script-src`/`style-src` nonce, plus `connect-src 'self'` for `/settings` and `/settings/secrets`. It draws its table from the data in the page. |
 | Files | `script-src`/`style-src` nonce, plus `connect-src 'self'` for `/workspace/files`. |
 | Controls | `script-src`/`style-src` nonce, plus `connect-src 'self'` for `/workspace/controls`. |
 

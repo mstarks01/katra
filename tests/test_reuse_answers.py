@@ -19,9 +19,10 @@ from katra.sources import Source
 from tests.factories import DESCRIPTION_TEXT, WEB_OWNER, sample_selection
 from tests.test_job_answers import OWNER, Starts, operations
 from tests.test_job_answers import submission as seam_submission
-from tests.test_pause import held, waiting
+from tests.test_pause import waiting
 from tests.test_webapp import SAME_ORIGIN, posted
 from tests.test_webapp_questions import (  # noqa: F401
+    ran,
     seeded_client,
     served_questions,
     tiers,
@@ -162,15 +163,10 @@ class TestTheWebApp:
         )
         taken = FactAnswer(key=tuple(key), value="none")
         earlier = _holding(store, WEB_OWNER, answers=AnswerSet(facts=(taken, GONE)))
-        child_id = carry(store, earlier, WEB_OWNER)
-        child = asyncio.run(store.get(child_id))
-        asyncio.run(
-            store.save(
-                child.model_copy(
-                    update={"status": "awaiting-answers", "checkpoint": held()}
-                )
-            )
-        )
+        submitted = submit_carrying(client, earlier)
+        assert submitted.status_code == 200, submitted.text
+        child_id = submitted.json()["run"]
+        assert ran(client, child_id) == "awaiting-answers"
 
         read = client.get(f"/workspace/runs/{child_id}").json()["questions"]
 
@@ -197,10 +193,11 @@ class TestTheWebApp:
             WEB_OWNER,
             answers=AnswerSet(facts=(FactAnswer(key=tuple(key), value="none"),)),
         )
-        child_id = carry(store, earlier, WEB_OWNER)
-        child = asyncio.run(store.get(child_id)).model_copy(
-            update={"status": "awaiting-answers", "checkpoint": held()}
-        )
+        submitted = submit_carrying(client, earlier)
+        assert submitted.status_code == 200, submitted.text
+        child_id = submitted.json()["run"]
+        assert ran(client, child_id) == "awaiting-answers"
+        child = asyncio.run(store.get(child_id))
         child.carried = AnswerSet(facts=(*child.carried.facts, GONE))
         asyncio.run(store.save(child))
 

@@ -82,7 +82,7 @@ The security posture is deliberate throughout:
   origin, through ``connect-src 'self'`` for ``/example``, ``/analyze``,
   ``/answer/{run}``, ``/amend/{run}``, ``/events/{run}`` and
   ``/workspace/runs``, the Settings page reaches only its own origin, to post
-  to ``/settings`` and ``/settings/rows``, and the diagnostic page runs no
+  to ``/settings`` and ``/settings/secrets``, and the diagnostic page runs no
   script, so it is granted no ``script-src`` at all. Each page declares what it does as a
   :class:`~webapp.page.Grants`, and the policy follows from the declaration
   rather than from a string this file keeps. A page and its policy are built
@@ -114,7 +114,7 @@ from collections.abc import (
     Sequence,
 )
 from contextlib import asynccontextmanager, nullcontext, suppress
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from functools import partial
 from pathlib import Path
@@ -162,7 +162,7 @@ from katra.api import (
     max_control_body_bytes,
 )
 from katra.assertions import FACET_ANSWERS
-from katra.audit import AuditEntry, AuditOutcome, emit
+from katra.audit import emit
 from katra.authorization import Caller, granted_owner
 from katra.budgets import BudgetPolicy
 from katra.certification import CertificationGate
@@ -172,11 +172,7 @@ from katra.claims import (
     VERDICT_LABELS,
     UnknownKey,
 )
-from katra.config_files import (
-    SETTINGS_FILE,
-    SettingsFileError,
-    settings_dir,
-)
+from katra.config_files import stored_secret
 from katra.controls import (
     CONTROL_ID,
     EVIDENCE_ID_PATTERN,
@@ -237,6 +233,7 @@ from katra.job_state import (
     why_not_continued,
 )
 from katra.jobs import (
+    NEVER_STARTED_MESSAGE,
     DeleteRefusal,
     Envelope,
     JobEvent,
@@ -245,6 +242,7 @@ from katra.jobs import (
     RefusalOutcome,
     StopSignal,
     StreamClose,
+    UnreadableRecord,
     WorkStore,
     ended,
     event_frames,
@@ -261,6 +259,7 @@ from katra.links import (
 from katra.log_lines import LOG_CONFIG, RequestIds
 from katra.mermaid import styled_mermaid
 from katra.model_tiers import ModelTierConfig
+from katra.objects import CorruptObject
 from katra.open_facts import (
     gaps,
     reference_labels,
@@ -275,12 +274,20 @@ from katra.owner_files import (
     too_large,
     upload_refusal,
 )
+from katra.pipeline import entry_of
 from katra.questions import question_fallback
 from katra.rate_limit import RateLimiter
 from katra.report_changes import report_changes
 from katra.report_conditions import conditions, corrected_findings
+from katra.secret_key import (
+    SECRET_OLD_KEY_FILE_VAR,
+    LoadedKeys,
+    SecretUnreadable,
+    load_keys,
+)
 from katra.selection import SelectionError
-from katra.settings_variables import deployment_env
+from katra.settings_rows import SettingsRows
+from katra.settings_variables import build_revision
 from katra.sources import (
     ANSWERS_LABEL,
     FORMATS,
@@ -360,17 +367,14 @@ from webapp.settings_save import (
     SaveConflict,
     Saved,
     SaveRefused,
-    SaveStep,
     apply_save,
-    parse_changes,
     parse_save,
-    restart_keys,
 )
 from webapp.settings_view import (
+    RESET_WORDS,
     build_app_store,
+    lost_secrets,
     settings_view,
-    store_shown,
-    with_store_defaults,
 )
 
 logger = logging.getLogger("webapp")
@@ -550,6 +554,57 @@ class Workspace:
                     logger.warning(
                         "job %s left the store before its refusal", record.id
                     )
+
+    async def start_queued(self, cell: Cell) -> None:
+        """Start each queued job, oldest first, on the Deployment of ``cell``
+        (ADR 0154). Each job took its place at its admission. A job of
+        another schema version, or whose selection the Deployment cannot
+        run, fails with :data:`~katra.jobs.NEVER_STARTED_MESSAGE`. A job whose
+        envelope does not parse, or whose sources object is missing, fails
+        its digest or does not parse, stays queued, and the start logs it, as
+        the restart scan does for an unreadable running job. With an empty
+        cell, each job stays queued."""
+        current = cell.current
+        if current is None:
+            return
+        for job_id, owner_id in await self.store.queued():
+            envelope = await self.store.owned(job_id, owner_id)
+            if isinstance(envelope, UnreadableRecord):
+                logger.error("the start cannot read queued job %s", job_id)
+                continue
+            if envelope is None:
+                continue
+            if not readable(envelope):
+                reason = f"schema version {envelope.schema_version}"
+                await self._never_started(job_id, reason)
+                continue
+            try:
+                record = await self.store.get(job_id)
+            except (CorruptObject, ValidationError) as unread:
+                # The class name only: a parse error quotes the stored sources.
+                logger.error(
+                    "the start cannot read queued job %s: %s",
+                    job_id,
+                    type(unread).__name__,
+                )
+                continue
+            if record is None:
+                continue
+            try:
+                runner = current.answers.runner_for(
+                    record.selection(), entry_of(record)
+                )
+            except ConfigError as exc:
+                await self._never_started(job_id, str(exc))
+                continue
+            self.start(current.deadline_seconds, current.answers)(record, runner)
+
+    async def _never_started(self, job_id: str, reason: str) -> None:
+        """Fail the queued job ``job_id`` with
+        :data:`~katra.jobs.NEVER_STARTED_MESSAGE`, and log ``reason`` where
+        the fail writes."""
+        if await self.store.fail_queued(job_id, NEVER_STARTED_MESSAGE):
+            logger.warning("queued job %s never started: %s", job_id, reason)
 
     async def settled(self, job_id: str) -> None:
         """Wait for the task of ``job_id`` to end, where this process runs
@@ -811,16 +866,38 @@ class CellEmpty(Exception):
 
 @dataclass
 class Cell:
-    """Holds the :class:`Current` (ADR 0093).
+    """Holds the :class:`Current` of one settings revision (ADRs 0093, 0153).
 
     ``current`` is ``None`` where the Deployment did not build, and the
-    diagnostic page then serves. A swap replaces ``current`` in one
-    assignment. Each route reads it one time, at its start, and uses only
-    that value, so one request never reads two Deployments. A route that
-    needs a :class:`Current` reads it with :meth:`read`.
+    diagnostic page then serves ``startup``, built on ``env``. A swap
+    replaces the fields in one step with no ``await`` between them. Each
+    route reads ``current`` one time, at its start, and uses only that value,
+    so one request never reads two Deployments. A route that needs a
+    :class:`Current` reads it with :meth:`read`. ``revision`` is the settings
+    revision of the cell, or ``None`` before the first build.
     """
 
     current: Current | None
+    startup: Startup
+    env: Mapping[str, str]
+    revision: int | None = None
+    lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+
+    def swap(
+        self, startup: Startup, env: Mapping[str, str], store: WorkStore, revision: int
+    ) -> None:
+        """Hold ``startup``, built on ``env``, as the cell of ``revision``. A
+        build of a revision older than the cell's changes nothing."""
+        if self.revision is not None and revision < self.revision:
+            return
+        self.current = startup.current(store)
+        self.startup = startup
+        self.env = env
+        self.revision = revision
+
+    def error(self) -> ConfigError | None:
+        """The error of the start state where the cell is empty, or ``None``."""
+        return None if self.current is not None else self.startup.error
 
     def read(self, empty: Callable[[], Response]) -> Current:
         """The current value, or :class:`CellEmpty` with ``empty()``."""
@@ -1602,9 +1679,37 @@ async def _job_body(request: Request, answers: JobAnswers) -> object:
 
 
 _RELOAD_MESSAGE = (
-    "settings.env changed after this page loaded. Reload the page, then make"
+    "The settings changed after this page loaded. Reload the page, then make"
     " the change again."
 )
+
+
+def _not_built(error: ConfigError | None) -> Startup:
+    """The start state of a cell that holds no Deployment."""
+    return Startup(settings=None, carried_frameworks=(), tiers=None, error=error)
+
+
+async def _rotate_key(settings: SettingsRows, keys: LoadedKeys) -> None:
+    """Re-encrypt each stored secret from the key of
+    ``KATRA_SECRET_OLD_KEY_FILE`` to the current key where the start loads
+    both (ADR 0150). A secret that fails its check
+    stops the change, which then changes nothing, and the start goes on."""
+    if keys.old is None or keys.current is None:
+        return
+    try:
+        rotated = await settings.rotate(keys.old, keys.current)
+    except SecretUnreadable:
+        logger.error(
+            "the key change did not run: a stored secret fails its check under"
+            " the old key, so nothing changed"
+        )
+        return
+    emit(rotated)
+    if rotated:
+        logger.warning(
+            "each stored secret is now under the new key; remove %s",
+            SECRET_OLD_KEY_FILE_VAR,
+        )
 
 
 def create_app(
@@ -1621,15 +1726,14 @@ def create_app(
     ``env`` replaces the process environment, and ``build`` replaces
     :func:`build_startup` for the startup and for each save.
 
-    The app reads one mapping:
-    :func:`~katra.settings_variables.deployment_env` adds the lines
-    of ``settings.env`` in the settings directory to the process environment
-    (ADR 0092). Where it refuses the file, the cell stays empty and the
-    diagnostic page names the refusal, and the store reads the process
-    environment alone.
+    The process environment gives the store settings, the secret key files
+    and the Setup Code (ADR 0153). A secret key file that the app cannot use
+    stops the start (:func:`~katra.secret_key.load_keys`). The Deployment
+    reads the settings rows of the store under the process environment
+    (:func:`~katra.settings_variables.settings_env`).
 
-    The app builds the store and the workspace first, from that mapping,
-    before the Deployment and without it (ADR 0093). Without a
+    The app builds the store and the workspace first, from the process
+    environment, before the Deployment and without it (ADR 0093). Without a
     ``workspace``, it builds its store with
     :func:`~webapp.settings_view.build_app_store` from the service's backend
     settings, and an unusable setting raises, also where the Deployment then
@@ -1641,41 +1745,80 @@ def create_app(
     :func:`~katra.store_backends.store_lifespan` over the store, as
     the service does.
 
+    At its start, the app re-encrypts the stored secrets where it loads an old
+    key beside the current key (ADR 0150), builds the cell of the stored
+    settings revision, and starts each queued job (ADR 0154).
+
     The app holds what the routes run on in one :class:`Cell`, as
-    ``app.state.cell``. A save on the Settings page that passes replaces it
-    (ADR 0093).
+    ``app.state.cell``. Each request with a Session reads the settings
+    revision, and a newer revision builds the cell again, once. A save on the
+    Settings page that passes replaces it (ADRs 0093, 0153).
     """
     process_env = os.environ if env is None else env
-    try:
-        env = deployment_env(process_env)
-    except SettingsFileError as exc:
-        logger.error("settings.env was refused at startup: %s", exc)
-        env = process_env
-        startup = Startup(settings=None, carried_frameworks=(), tiers=None, error=exc)
-    # A short KATRA_SETUP_CODE or a KATRA_RECOVERY that is no number stops
-    # the start (ADR 0138).
+    # A short KATRA_SETUP_CODE, a KATRA_RECOVERY that is no number and a
+    # secret key file that the service cannot use stop the start (ADRs 0138,
+    # 0150).
     setup_code(process_env)
     recovery_number(process_env)
+    keys = load_keys(process_env)
     if workspace is None:
-        store = build_app_store(env)
+        store = build_app_store(process_env)
         logger.info("job store: %s", type(store).__name__)
         workspace = Workspace(store=store)
     accounts = getattr(workspace.store, "accounts", None)
-    if accounts is None:
+    settings: SettingsRows | None = getattr(workspace.store, "settings", None)
+    if accounts is None or settings is None:
         raise StoreConfigError(
             "the web app needs a job store that keeps accounts: sql or memory"
         )
-    gate = Access(
-        accounts=accounts, origin=PUBLIC_ORIGIN, rp_id=RP_ID, limiter=RateLimiter()
+    cell = Cell(
+        None if startup is None else startup.current(workspace.store),
+        _not_built(None) if startup is None else startup,
+        process_env,
     )
-    state = build(env) if startup is None else startup
-    cell = Cell(state.current(workspace.store))
-    save_lock = asyncio.Lock()
+    gate = Access(
+        accounts=accounts,
+        origin=PUBLIC_ORIGIN,
+        rp_id=RP_ID,
+        limiter=RateLimiter(),
+        on_revision=lambda revision: load(revision),
+    )
+
+    async def load(revision: int) -> None:
+        """Build the cell of the stored revision where ``revision`` is newer
+        than the cell's, once for each revision, under the cell's lock
+        (:func:`~katra.settings_variables.build_revision`). A revision that does
+        not build empties the cell (ADR 0153)."""
+        nonlocal keys
+        if cell.revision is None and startup is not None:
+            # An injected startup holds the revision of its first read.
+            cell.revision = revision
+        if cell.revision is not None and revision <= cell.revision:
+            return
+        async with cell.lock:
+            result = await build_revision(
+                settings,
+                process_env,
+                keys,
+                build,
+                after=cell.revision,
+                error_of=lambda built: built.error,
+            )
+            if result is None:
+                return
+            keys = result.keys
+            built = (
+                result.built if result.built is not None else _not_built(result.error)
+            )
+            cell.swap(built, result.env, workspace.store, result.revision)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-        async with store_lifespan(workspace.store, env):
+        async with store_lifespan(workspace.store, process_env):
             await open_setup_at_start(accounts, RP_ID, PUBLIC_ORIGIN, process_env)
+            await _rotate_key(settings, keys)
+            await load(await settings.revision())
+            await workspace.start_queued(cell)
             yield
 
     app = FastAPI(
@@ -1705,7 +1848,7 @@ def create_app(
 
     def unavailable() -> JSONResponse:
         """The app came up without a runner: the diagnostic page says why."""
-        return json_message(503, str(state.error))
+        return json_message(503, str(cell.startup.error))
 
     def no_such_run() -> JSONResponse:
         return json_message(404, "This analysis is no longer available.")
@@ -1713,7 +1856,7 @@ def create_app(
     @app.get("/", response_class=HTMLResponse)
     async def form_page(request: Request) -> Response:
         current = cell.read(
-            lambda: response(diagnostic_page(state, env), status_code=503)
+            lambda: response(diagnostic_page(cell.startup, cell.env), status_code=503)
         )
         return response(
             shown(
@@ -1762,8 +1905,8 @@ def create_app(
     @app.get("/settings", response_class=HTMLResponse)
     async def settings_page(request: Request) -> Response:
         """The Settings page. It serves also where the Deployment did not
-        build, with the startup's error in a banner."""
-        error = None if cell.current is not None else state.error
+        build, with the error in a banner."""
+        data = settings_view(process_env, await settings.read(), keys, cell.error())
         return response(
             shown(
                 render(
@@ -1772,7 +1915,7 @@ def create_app(
                     script=client_scripts(
                         "sidebar.js", "service_answer.js", "settings.js"
                     ),
-                    settings=script_json(settings_view(process_env, error)),
+                    settings=script_json(data),
                     workspace_style=WORKSPACE_STYLE,
                     sidebar=_SIDEBAR,
                     theme=_THEME,
@@ -1783,81 +1926,79 @@ def create_app(
 
     @app.post("/settings")
     async def save_settings(request: Request) -> Response:
-        """Check a save, write it and swap the cell (ADR 0092, ADR 0093).
+        """Check a save, write it and swap the cell (ADRs 0093, 0153).
 
         :func:`~webapp.settings_save.apply_save` runs the save under the lock
         and swaps the cell to the Deployment that its check built. A refused
-        save is a 422 that holds one message for each refusal, a revision
-        that moved is a 409, a write that fails with an ``OSError`` is a
-        500, and a refused settings file is a 422; each of them changes
-        nothing. The response holds the new page data and the keys
-        of each store setting that takes effect after a restart.
+        save is a 422 that holds one message for each refusal, and a revision
+        that moved is a 409; each of them changes nothing. The response holds
+        the new page data.
         """
+        nonlocal keys
         try:
             save = parse_save(await json_body(request, MAX_SAVE_BYTES))
         except ValueError:
             return json_message(
                 400,
-                "Expected a JSON object with a 'revision', a 'changes' object and"
-                " a 'remove' list.",
+                "Expected a JSON object with a 'revision' number, a 'changes'"
+                " object and a 'remove' list.",
             )
-        path = settings_dir(process_env) / SETTINGS_FILE
 
-        def swap(built: Startup) -> None:
-            cell.current = built.current(workspace.store)
-
-        caller = caller_of(request)
-
-        async def record(changes: Mapping[str, object], step: SaveStep) -> None:
-            emit(
-                await gate.accounts.audit(
-                    AuditEntry(
-                        event="settings_changed",
-                        outcome=_save_outcome(step),
-                        actor=caller.actor,
-                        detail={"changes": changes, "step": step},
-                    )
-                )
-            )
+        def swap(built: Startup, revision: int) -> None:
+            cell.swap(built, process_env, workspace.store, revision)
 
         try:
             outcome = await apply_save(
-                save_lock, path, save, process_env, build, swap, record
+                cell.lock,
+                settings,
+                save,
+                process_env=process_env,
+                keys=keys,
+                actor=caller_of(request).actor,
+                build=build,
+                swap=swap,
             )
         except OSError as exc:
-            logger.error("the settings could not be written: %s", exc)
+            logger.error("the secret key could not be made: %s", exc)
             return json_message(
-                500, f"The settings could not be written: {exc.strerror}"
+                500, f"The secret key could not be made: {exc.strerror}"
             )
         match outcome:
             case SaveConflict():
                 return json_message(409, _RELOAD_MESSAGE)
             case SaveRefused(found):
                 return _refused_save(found)
-            case Saved(saved_env):
+            case Saved(revision, saved_keys, audit):
+                keys = saved_keys
+                emit(audit)
                 logger.info(
-                    "settings saved: %s", ", ".join([*save.changes, *save.remove])
+                    "settings saved at revision %d: %s",
+                    revision,
+                    ", ".join([*save.changes, *save.remove]),
                 )
+                stored = await settings.read()
                 return JSONResponse(
-                    {
-                        "settings": settings_view(process_env, None),
-                        "restart": restart_keys(
-                            with_store_defaults(env), with_store_defaults(saved_env)
-                        ),
-                    }
+                    {"settings": settings_view(process_env, stored, keys, None)}
                 )
 
-    @app.post("/settings/rows")
-    async def settings_rows(request: Request) -> Response:
-        """The keys of the store rows that the Settings page shows with its
-        unsaved changes applied (:func:`~webapp.settings_view.store_shown`).
-        It writes nothing. The page sends no secret, and the route reads none.
-        """
-        try:
-            changes = parse_changes(await json_body(request, MAX_SAVE_BYTES))
-        except ValueError:
-            return json_message(400, "Expected a JSON object with a 'changes' object.")
-        return JSONResponse({"shown": store_shown(process_env, changes)})
+    @app.delete("/settings/secrets")
+    async def reset_secrets(request: Request) -> Response:
+        """Clear each vendor key and each client secret, and the stored key ID,
+        where no loaded key matches the stored key ID (ADRs 0153, 0154). The
+        body types :data:`RESET_WORDS`, and the route's permission needs a
+        recent login."""
+        body = await json_body(request, MAX_SAVE_BYTES)
+        if not isinstance(body, dict) or body.get("confirm") != RESET_WORDS:
+            return json_message(400, f"Type '{RESET_WORDS}' to confirm the reset.")
+        if not lost_secrets(await settings.read(), keys):
+            return json_message(
+                409, "A loaded key matches the stored key ID, so no secret is lost."
+            )
+        emit(await settings.reset_secrets(caller_of(request).actor))
+        logger.warning("the lost secrets were reset")
+        await load(await settings.revision())
+        data = settings_view(process_env, await settings.read(), keys, cell.error())
+        return JSONResponse({"settings": data})
 
     @app.get("/example", response_class=PlainTextResponse)
     async def example() -> Response:
@@ -1888,7 +2029,7 @@ def create_app(
     async def files_page(request: Request) -> Response:
         """The Files section: the Owner Files of the caller's account (ADR 0118)."""
         current = cell.read(
-            lambda: response(diagnostic_page(state, env), status_code=503)
+            lambda: response(diagnostic_page(cell.startup, cell.env), status_code=503)
         )
         limits: FilesLimits = {
             "max_owner_files": current.max_owner_files,
@@ -1978,7 +2119,7 @@ def create_app(
     async def controls_page(request: Request) -> Response:
         """The Controls page: the Controls of the caller's account (ADR 0127)."""
         current = cell.read(
-            lambda: response(diagnostic_page(state, env), status_code=503)
+            lambda: response(diagnostic_page(cell.startup, cell.env), status_code=503)
         )
         limits = current.control_limits
         return response(
@@ -2834,15 +2975,6 @@ async def _stream(
         yield _frame("failed", {"message": record.error or "The analysis failed."})
 
 
-def _save_outcome(step: SaveStep) -> AuditOutcome:
-    """The outcome of the Audit Record of a settings save at ``step``. A
-    write that fails after the first row takes ``refused``: the outcome set
-    of ADR 0145 has no ``failed``."""
-    if step == "before_write":
-        return "allowed"
-    return "refused"
-
-
 def caller_of(request: Request) -> Caller:
     """The caller that the guard read for ``request``."""
     caller: Caller = request.state.caller
@@ -2921,7 +3053,7 @@ def _vendor_sections(tiers: ModelTierConfig | None, env: Mapping[str, str]) -> s
     for vendor in tiers.bound_vendors:
         mode = tiers.credential_mode(vendor)
         items = "\n".join(
-            _env_var_item(var, bool(env.get(var, "").strip()))
+            _env_var_item(var, _is_set(env, var))
             for var in vendor_for(vendor).required_env_vars(mode)
         )
         sections.append(
@@ -2966,6 +3098,12 @@ def prepare_diagram_reader() -> None:
     install_reader()
     if fault := reader_fault():
         logger.warning("the diagram reader cannot read a diagram Source: %s", fault)
+
+
+def _is_set(env: Mapping[str, str], var: str) -> bool:
+    """Whether ``env`` sets ``var``, or holds the stored secret of ``var``
+    (:func:`~katra.config_files.stored_secret`)."""
+    return stored_secret(env, var) is not None or bool(env.get(var, "").strip())
 
 
 def _env_var_item(var: str, is_set: bool) -> str:

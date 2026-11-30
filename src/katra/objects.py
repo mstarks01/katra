@@ -48,6 +48,10 @@ ObjectName = Literal["sources.json", "report.json", "controls.json"]
 _OWNER_ID = re.compile(r"[0-9a-z][0-9a-z-]{0,63}")
 
 
+class CorruptObject(RuntimeError):
+    """An object that a row names is missing, or its digest does not match."""
+
+
 def _owner_part(owner_id: str) -> str:
     if not _OWNER_ID.fullmatch(owner_id):
         raise ValueError("an owner ID is not a key part")

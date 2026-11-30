@@ -8,7 +8,7 @@
 let SETTINGS = JSON.parse(document.getElementById("settings").textContent);
 
 // Each unsaved change: a Deployment Setting key to its new value, or null for
-// a reset. `removals` holds the unknown lines to remove.
+// a reset. `removals` holds the stored rows that this version does not read.
 const changes = new Map();
 const removals = new Set();
 const invalidNumbers = new Map();
@@ -47,13 +47,10 @@ function chosenMode(vendor) {
   return modes.length === 1 ? modes[0] : pending(rowOf(`credentials.${vendor}.mode`));
 }
 
-// The keys of the store rows that the store choices read, with the unsaved
-// changes applied. The server decides them (`store_shown` in
-// webapp/settings_view.py), and `askStoreRows` asks again after a store edit.
-// `storeAnswer` is the request that has not answered yet, else null.
+// The keys of the store rows that the store choices read. Only the process
+// environment sets a store setting, so the server decides them once
+// (`store_shown` in webapp/settings_view.py).
 let storeShown = new Set();
-let storeAsked = 0;
-let storeAnswer = null;
 
 // A store row shows where the store choices read it. A vendor row shows where
 // a tier names the vendor and its mode reads the row.
@@ -61,34 +58,7 @@ const visible = (row) =>
   (!row.store || storeShown.has(row.key)) &&
   (!row.vendor || (chosenVendors().has(row.vendor) && (!row.modes || row.modes.includes(chosenMode(row.vendor)))));
 
-// Send the unsaved store changes that hold no secret, then draw the store rows
-// that the answer names. Only the answer to the latest request applies. Where
-// the app does not answer, the rows stay, and the save check names a missing
-// setting.
-function askStoreRows() {
-  const asked = ++storeAsked;
-  const sent = Object.fromEntries([...changes].filter(([key]) => rowOf(key).store && !rowOf(key).secret));
-  const answer = fetch("/settings/rows", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ changes: sent }),
-  })
-    .then((response) => (response.ok ? jsonOf(response) : null))
-    .then((payload) => {
-      if (asked !== storeAsked || !payload) return;
-      storeShown = new Set(payload.shown);
-      fill(currentFilter());
-      panel();
-    })
-    .catch(() => {})
-    .finally(() => {
-      if (storeAnswer === answer) storeAnswer = null;
-    });
-  storeAnswer = answer;
-  return answer;
-}
-
-// Each saved key of settings.env that a save deletes, because no tier names
+// Each stored key that a save deletes, because no tier names
 // its vendor after the changes. The server reads the same rule in
 // `_unused_keys` (webapp/settings_save.py), and a test in
 // tests/test_browser.py checks the two against each other.
@@ -104,7 +74,7 @@ function suggests(row) {
 }
 
 function change(row, value) {
-  // A removal where this page saved no line removes nothing.
+  // A removal where this page saved no row removes nothing.
   const unchanged = value === null ? row.source !== "page" : value === (row.value ?? "");
   if (unchanged) changes.delete(row.key);
   else changes.set(row.key, value);
@@ -124,8 +94,6 @@ function textControl(row) {
   // A model decides what its tier's thinking row offers, so a finished edit
   // draws the table again.
   if (suggests(row)) input.addEventListener("change", () => fill(currentFilter()));
-  // A store setting decides which store rows show.
-  if (row.store) input.addEventListener("change", askStoreRows);
   return input;
 }
 
@@ -203,7 +171,6 @@ function choiceControl(row) {
   select.addEventListener("change", () => {
     change(row, row.unset && select.value === "" ? null : select.value);
     fill(currentFilter());
-    if (row.store) askStoreRows();
   });
   return select;
 }
@@ -287,7 +254,7 @@ function control(row) {
 function shownValue(row) {
   if (row.secret) {
     const state = row.key_saved ? hint("A key is saved. The page never shows it.") : hint("No key is saved.");
-    return row.source === "process" ? state : [keyControl(row), state];
+    return row.source === "process" || row.mark !== "changes" ? state : [keyControl(row), state];
   }
   if (editable(row)) return control(row);
   if (row.value == null) return h("span", { class: "not-set" }, "Not set");
@@ -321,7 +288,6 @@ function notes(row) {
     resetButton(row),
     modelNote(row),
     thinkingNote(row),
-    row.store ? hint("Takes effect after a restart.") : null,
     row.mark === "shows" ? hint(`Shown only. ${row.reason}`) : null,
     row.note ? hint(row.note) : null,
     row.source === "process" ? hint("Unset the variable to change this here.") : null,
@@ -467,7 +433,7 @@ function panel() {
   for (const key of removals) list.append(h("li", { "data-key": key }, "Remove the line ", h("code", {}, key)));
   const count = changes.size + removals.size;
   document.getElementById("changes-column").hidden = count === 0;
-  document.getElementById("save-changes").disabled = saving || saveable === 0 || fileRefused();
+  document.getElementById("save-changes").disabled = saving || saveable === 0;
   document.getElementById("discard-changes").disabled = saving || count === 0;
 }
 
@@ -480,32 +446,18 @@ function showErrors(errors) {
   box.hidden = false;
 }
 
-function showSaved(restart) {
+function showSaved() {
   const box = document.getElementById("save-status");
-  const labels = restart.map((key) => rowOf(key)?.label ?? key);
   box.replaceChildren(
     changes.size || removals.size
       ? "Saved the active settings. Edits to inactive settings are still pending. The next analysis uses the new settings, and an analysis that runs now finishes on the old ones."
       : "Saved. The next analysis uses the new settings, and an analysis that runs now finishes on the old ones.",
-    labels.length ? h("div", {}, "Restart the app to apply the job storage change: ", labels.join(", "), ".") : null,
   );
   box.hidden = false;
 }
 
-// A save needs the revision of settings.env, so no save can pass while the app
-// refuses the file.
-function fileRefused() {
-  return SETTINGS.settings_file_refusal !== null;
-}
-
 async function save() {
-  if (saving || fileRefused()) return;
-  // A finished store edit asks for its rows, and the save sends the rows that
-  // show, so the save waits for the answer.
-  if (storeAnswer) {
-    await storeAnswer;
-    if (saving) return;
-  }
+  if (saving) return;
   const sentChanges = new Map([...changes].filter(([key]) => visible(rowOf(key))));
   const sentRemovals = new Set(removals);
   if (!sentChanges.size && !sentRemovals.size) return;
@@ -566,8 +518,7 @@ async function save() {
       for (const key of sentRemovals) removals.delete(key);
       invalidNumbers.clear();
       render();
-      if ([...changes.keys()].some((key) => rowOf(key)?.store)) askStoreRows();
-      showSaved(payload.restart);
+      showSaved();
       return;
     }
     showErrors(payload?.errors ?? [{ message: payload?.message ?? `The save failed with status ${response.status}.` }]);
@@ -590,10 +541,57 @@ function discard() {
   render();
 }
 
+// The reset of the lost secrets: the server offers it where no loaded key
+// matches the stored key ID, and the person types `reset_words` to confirm.
+function resetBox() {
+  const RESET_WORDS = SETTINGS.reset_words;
+  const input = h("input", { type: "text", "aria-label": `Type ${RESET_WORDS} to confirm`, autocomplete: "off" });
+  const button = h("button", { type: "button" }, "Reset the lost secrets");
+  const said = h("div", { role: "status" });
+  button.disabled = true;
+  input.addEventListener("input", () => {
+    button.disabled = input.value !== RESET_WORDS;
+  });
+  button.addEventListener("click", async () => {
+    button.disabled = true;
+    let response;
+    try {
+      response = await fetch("/settings/secrets", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ confirm: input.value }),
+      });
+    } catch {
+      said.textContent = "The app did not answer. Check that it runs, then try again.";
+      button.disabled = false;
+      return;
+    }
+    const payload = await jsonOf(response);
+    if (response.ok && payload) {
+      SETTINGS = payload.settings;
+      render();
+      return;
+    }
+    said.textContent = payload?.message ?? `The reset failed with status ${response.status}.`;
+    button.disabled = false;
+  });
+  return h(
+    "div",
+    {},
+    h("b", {}, "No loaded secret key matches the key of the stored keys. "),
+    "Set KATRA_SECRET_KEY_FILE to the key of this install and restart, or reset the lost secrets. A reset clears:",
+    h("ul", {}, SETTINGS.reset.map((label) => h("li", {}, label))),
+    h("label", {}, `Type "${RESET_WORDS}" to confirm: `, input),
+    " ",
+    button,
+    said,
+  );
+}
+
 function banners() {
   const banner = document.getElementById("engine-error");
   banner.replaceChildren();
-  banner.hidden = !SETTINGS.error && !fileRefused();
+  banner.hidden = !SETTINGS.error && !SETTINGS.reset;
   if (SETTINGS.error) {
     banner.append(
       h("b", {}, "The engine could not start. "),
@@ -601,30 +599,25 @@ function banners() {
       h("div", {}, h("code", {}, SETTINGS.error)),
     );
   }
-  if (fileRefused()) {
-    banner.append(
-      h("div", {}, "The page cannot save while the app refuses ", h("code", {}, SETTINGS.settings_file), ". Correct the file or its directory, then reload the page."),
-    );
-    if (SETTINGS.settings_file_refusal !== SETTINGS.error) banner.append(h("div", {}, h("code", {}, SETTINGS.settings_file_refusal)));
-  }
+  if (SETTINGS.reset) banner.append(resetBox());
   const unknown = document.getElementById("unknown-lines");
   unknown.replaceChildren();
   unknown.hidden = !SETTINGS.unknown.length;
   if (SETTINGS.unknown.length) {
     unknown.append(
-      h("b", {}, "settings.env has lines that this version does not read."),
+      h("b", {}, "The store holds settings that this version does not read."),
       h(
         "ul",
         {},
-        SETTINGS.unknown.map((line) => {
-          const button = h("button", { type: "button" }, "Remove the line");
-          button.disabled = removals.has(line.key);
+        SETTINGS.unknown.map((row) => {
+          const button = h("button", { type: "button" }, "Remove the setting");
+          button.disabled = removals.has(row.key);
           button.addEventListener("click", () => {
-            removals.add(line.key);
+            removals.add(row.key);
             button.disabled = true;
             panel();
           });
-          return h("li", {}, h("code", {}, line.key), ` on line ${line.line} `, button);
+          return h("li", {}, h("code", {}, row.key), " ", button);
         }),
       ),
     );
@@ -632,11 +625,9 @@ function banners() {
 }
 
 function render() {
-  storeAsked++;
   storeShown = new Set(SETTINGS.store_shown);
   banners();
   modelLists();
-  document.getElementById("settings-file").textContent = SETTINGS.settings_file;
   fill(currentFilter());
   panel();
 }

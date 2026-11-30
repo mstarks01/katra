@@ -2,36 +2,37 @@
 the value comes from (#1775).
 
 A value comes from one of four sources. The process environment wins, then a
-line of ``settings.env`` ("this page"), then the shipped TOML file that the
-entry's ``file_key`` names, then the default. A value that ``settings.env``
-sets carries the shipped value beside it. The page locates each TOML file with
+settings row of the job store ("this page"), then the shipped TOML file that
+the entry's ``file_key`` names, then the default. A value that a row sets
+carries the shipped value beside it. The page locates each TOML file with
 the loader's reader, and where the loader refuses the path or the file, a row
 of that file shows the refusal in place of a value.
 
 The page shows a store row only where a loader reads it: the store rows
 follow the ``reads`` of the selected job store, object store and database.
 The data carries every store row and the keys of the shown ones
-(``store_shown``). After a store edit, the page's script sends its unsaved
-changes, and :func:`store_shown` gives the keys again, so one save sets a job
-store and the settings that it reads. A vendor row carries its vendor, and a credential row also the modes that
-read it, from the ``VENDORS`` rows. The page's script shows a vendor row
+(``store_shown``). Only the process environment sets a store setting, so the
+page only shows it (ADR 0153). A vendor row carries its vendor, and a
+credential row also the modes that read it, from the ``VENDORS`` rows. The page's script shows a vendor row
 where a tier names the vendor and the mode reads the row, with the unsaved
 changes applied, so one save sets a tier and its key. An entry marked
 ``excluded`` never shows.
 
 A row carries the closed set of its setting where the loader holds one, so
 the page offers a choice, and the example of a free-text setting from
-:data:`~webapp.settings_page.EXAMPLES`. The data carries the revision of
-``settings.env``, which a save sends back (:mod:`webapp.settings_save`).
+:data:`~webapp.settings_page.EXAMPLES`. The data carries the settings
+revision, which a save sends back (:mod:`webapp.settings_save`), and the
+lost secrets that the reset clears where no loaded key matches the stored key
+ID.
 
 The data also holds one row for each LLM node, which the page only shows: the
 vendor and the model that the node runs on, and whether they come from its
 tier or from an override. :meth:`~katra.model_tiers.ModelTierConfig.binding_of`
 decides each one. Only the model tier file sets an override.
 
-No row carries a secret. A secret row carries only whether a key file exists,
-and this module never opens one. A value that holds a URL password is
-withheld.
+No row carries a secret. A secret row carries only whether the store or a key
+file holds a key, and this module never opens a key file or decrypts a key. A
+value that holds a URL password is withheld.
 """
 
 from __future__ import annotations
@@ -44,16 +45,7 @@ from typing import Any, Literal, TypedDict, get_args
 
 from katra import resilience
 from katra.claims import FRAMEWORK_NAMES
-from katra.config_files import (
-    MAX_VALUE_CHARS,
-    SETTINGS_FILE,
-    SettingsFileError,
-    SettingsLine,
-    data_dir,
-    read_settings,
-    read_toml,
-    settings_dir,
-)
+from katra.config_files import MAX_VALUE_CHARS, data_dir, read_toml
 from katra.deployment import (
     CONFIG_PATHS,
     PASS_FLAGS,
@@ -78,7 +70,14 @@ from katra.model_tiers import (
 )
 from katra.objects import OBJECT_ROOT_VAR, OBJECT_STORE_VAR, object_reads
 from katra.sampling import ReasoningEffort
-from katra.settings_variables import deployment_variables, secret_vars
+from katra.secret_key import LoadedKeys
+from katra.settings_rows import StoredSettings
+from katra.settings_variables import (
+    deployment_variables,
+    overridden,
+    overrides,
+    secret_vars,
+)
 from katra.store_backends import (
     CLOSED_SETTINGS,
     JOB_STORE_VAR,
@@ -109,6 +108,9 @@ from webapp.settings_page import (
     sampling_key,
     tier_setting_key,
 )
+
+#: The words that a person types to confirm the reset of the lost secrets.
+RESET_WORDS = "reset the secrets"
 
 #: Where a row's value comes from. ``refused`` is a file the loader refuses,
 #: which a row shows in place of a value. ``settings.js`` shows each one.
@@ -195,27 +197,45 @@ def build_app_store(env: Mapping[str, str]) -> WorkStore:
     return build_store(store_env, first_run=True)
 
 
+def lost_secrets(stored: StoredSettings, keys: LoadedKeys) -> bool:
+    """Whether the store holds a key ID that no loaded key matches, so the
+    page offers the reset of the lost secrets (ADR 0153)."""
+    return stored.key_id is not None and keys.for_id(stored.key_id) is None
+
+
 def settings_view(
     process_env: Mapping[str, str],
+    stored: StoredSettings,
+    keys: LoadedKeys,
     error: ConfigError | None,
 ) -> dict[str, Any]:
     """The page's data: the rows, the keys of the shown store rows
-    (``store_shown``), the unknown lines of ``settings.env``, the engine's
-    error, the refusal of ``settings.env`` (``settings_file_refusal``), the
-    modes of each vendor, the keys of the rows that choose a tier's vendor
+    (``store_shown``), the stored rows that this version does not read, the
+    engine's error, the reset of the lost secrets (``reset``), the modes of
+    each vendor, the keys of the rows that choose a tier's vendor
     (``vendor_rows``), the vendors that the overrides select
     (``override_vendors``), the model of each LLM node (``nodes``), the ``iam``
     notes and the model suggestions of each vendor. The page's script picks
     the suggestions of a tier from the vendor that the unsaved changes choose
     for it.
+
+    ``stored`` is the settings rows of one revision, and ``keys`` the keys
+    that this instance loaded. ``reset`` is ``None`` where no secret is lost,
+    else the labels of the rows whose keys the reset clears.
     """
-    path = settings_dir(process_env) / SETTINGS_FILE
-    revision, lines, refusal = _read_page(path)
-    page = _known(lines)
-    merged = _merged(process_env, page, {})
+    page = _known(stored.values)
+    merged = _merged(process_env, page)
     files = _Files(merged)
+    process = overrides(process_env)
     values = {
-        key: _value(setting, process_env, page, files, store_defaults(merged))
+        key: _value(
+            setting,
+            process,
+            page,
+            stored.ciphertexts,
+            files,
+            store_defaults(merged),
+        )
         for key, setting in SETTINGS.items()
     }
     owners = _vendor_rows()
@@ -234,8 +254,6 @@ def settings_view(
             "mark": setting.mark,
             "reason": setting.reason,
             "note": setting.note,
-            # A store setting decides which store rows show, and it takes
-            # effect after a restart.
             "store": var in stores,
             "example": EXAMPLES.get(key),
             **_CONTROLS.get(key, {}),
@@ -243,21 +261,17 @@ def settings_view(
         }
         if var in secrets:
             # shown_value gives no value of a key setting; the row shows only
-            # whether its key file exists.
+            # whether a key is saved.
             row |= {"secret": True, "key_saved": row.get("key_saved", False)}
             row.pop("value")
             row.pop("shipped", None)
         rows.append(row)
     return {
         "error": None if error is None else str(error),
-        "settings_file": str(path),
-        "revision": revision,
-        "settings_file_refusal": refusal,
-        "unknown": [
-            {"key": var, "line": line.number}
-            for var, line in lines.items()
-            if var not in page
-        ],
+        "revision": stored.revision,
+        "unknown": [{"key": var} for var in sorted(stored.values) if var not in page],
+        "reset": _reset(stored) if lost_secrets(stored, keys) else None,
+        "reset_words": RESET_WORDS,
         "rows": rows,
         # The longest value the value rule and the secret rule take.
         "value_chars": MAX_VALUE_CHARS,
@@ -281,60 +295,28 @@ def settings_view(
     }
 
 
-def store_shown(
-    process_env: Mapping[str, str], changes: Mapping[str, str | None]
-) -> list[str]:
-    """The keys of the store rows that the page shows with ``changes``, the
-    unsaved changes of the page, applied over ``settings.env``.
-
-    Only a change of a store setting that holds no secret counts, and the
-    process environment still wins over it. A ``null`` change unsets the
-    setting.
-    """
-    path = settings_dir(process_env) / SETTINGS_FILE
-    _, lines, _ = _read_page(path)
-    return _store_keys(_merged(process_env, _known(lines), changes))
+def _reset(stored: StoredSettings) -> list[str]:
+    """What the reset of the lost secrets clears: the label of each stored
+    vendor key, and each client secret of an identity source."""
+    labels = {setting.variable: setting.label for setting in SETTINGS.values()}
+    return [
+        *(labels.get(var, var) for var in sorted(stored.ciphertexts)),
+        "Each client secret of an identity source",
+    ]
 
 
-def _read_page(
-    path: Path,
-) -> tuple[str | None, dict[str, SettingsLine], str | None]:
-    """The revision and the lines of ``settings.env`` and no refusal, or no
-    revision, no lines and the refusal where the app refuses the file. A save
-    needs a revision, so the page cannot save while the app refuses the file.
-    """
-    try:
-        revision, lines = read_settings(path)
-    except SettingsFileError as exc:
-        return None, {}, str(exc)
-    return revision, lines, None
-
-
-def _known(lines: Mapping[str, SettingsLine]) -> dict[str, SettingsLine]:
-    """The lines of a variable that a Deployment Setting loader reads."""
+def _known(values: Mapping[str, str]) -> dict[str, str]:
+    """The rows of a variable that a Deployment Setting loader reads."""
     known = set(deployment_variables())
-    return {var: line for var, line in lines.items() if var in known}
+    return {var: value for var, value in values.items() if var in known}
 
 
-def _merged(
-    process_env: Mapping[str, str],
-    page: Mapping[str, SettingsLine],
-    changes: Mapping[str, str | None],
-) -> dict[str, str]:
-    """The settings that the loaders read: the lines of ``page``, then the
-    store ``changes`` that hold no secret, then the process environment."""
-    merged = {var: line.value for var, line in page.items()}
-    stores = set(store_variables()) - secret_vars()
-    for key, value in changes.items():
-        setting = SETTINGS.get(key)
-        if setting is None or setting.variable not in stores:
-            continue
-        if value is None:
-            merged.pop(setting.variable, None)
-        else:
-            merged[setting.variable] = value
-    known = set(deployment_variables())
-    return merged | {var: process_env[var] for var in known & process_env.keys()}
+def _merged(process_env: Mapping[str, str], page: Mapping[str, str]) -> dict[str, str]:
+    """The settings that the loaders read: the rows of ``page`` under the
+    process environment (:func:`~katra.settings_variables.overridden`). It
+    reads rows that :func:`~katra.settings_variables.settings_env` refuses,
+    because the page shows them."""
+    return overridden(process_env, page)
 
 
 def _store_keys(merged: Mapping[str, str]) -> list[str]:
@@ -539,21 +521,27 @@ def _node_row(tiers: ModelTierConfig, node: str) -> dict[str, Any]:
 
 def _value(
     setting: Setting,
-    process_env: Mapping[str, str],
-    page: Mapping[str, SettingsLine],
+    process: Mapping[str, str],
+    page: Mapping[str, str],
+    sealed: Collection[str],
     files: _Files,
     defaults: Mapping[str, str],
 ) -> dict[str, Any]:
     """The value of one setting as the page shows it (:func:`_shown`) and its
-    source, with the shipped value where ``settings.env`` sets it.
-    ``defaults`` are the store defaults of the settings as merged."""
+    source, with the shipped value where a row sets it. ``process`` holds the
+    process values that override their rows
+    (:func:`~katra.settings_variables.overrides`), ``sealed`` holds the
+    variable of each stored key, and ``defaults`` are the store defaults of
+    the settings as merged."""
     var = setting.variable
-    if var is not None and var in process_env:
-        return _shown(var, process_env[var], _sourced("process", None, variable=var))
+    if var is not None and var in process:
+        return _shown(var, process[var], _sourced("process", None, variable=var))
+    if var is not None and var in sealed:
+        return _sourced("page", None, key_saved=True)
     base = _base(setting, files, defaults)
     if var is not None and var in page:
         shipped = None if base["value"] is None else shown_value(var, base["value"])
-        return _shown(var, page[var].value, _sourced("page", None, shipped=shipped))
+        return _shown(var, page[var], _sourced("page", None, shipped=shipped))
     if var is not None and base["value"] is not None:
         return _shown(var, base["value"], base)
     return base
@@ -590,7 +578,7 @@ def _base(setting: Setting, files: _Files, defaults: Mapping[str, str]) -> dict:
 
 
 def _sourced(
-    source: ValueOrigin, value: str | None, **detail: str | None
+    source: ValueOrigin, value: str | None, **detail: str | bool | None
 ) -> dict[str, Any]:
     """A row's value, where it comes from, and the detail that source shows."""
     return {
@@ -615,8 +603,8 @@ def shown_value(var: str, value: str) -> str | None:
     where it shows no value. The page and the Audit Record of a save both
     read this rule. The page shows no value for:
 
-    * the line of a variable that no loader reads, which the page names
-      only by its key and line number;
+    * the row of a variable that no loader reads, which the page names
+      only by its key;
     * a variable with no row on the page (:func:`_has_row`);
     * a key setting, which the page shows only as saved or not;
     * a value that holds a password (:func:`_withheld`).

@@ -13,6 +13,7 @@ import tomllib
 from pathlib import Path
 
 import pytest
+from fastapi.testclient import TestClient
 
 from katra import graph
 from katra.api import create_app
@@ -1256,7 +1257,9 @@ def test_the_v1_service_carries_what_the_variable_names(monkeypatch):
 
     app = create_app(store=memory_store(*TOKENS.values()), verifier=object())
 
-    assert app.state.carried_frameworks == ("stride",)
+    # The app builds its Deployment from the settings rows at its start.
+    with TestClient(app):
+        assert app.state.carried_frameworks == ("stride",)
 
 
 @pytest.mark.parametrize(

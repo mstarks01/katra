@@ -1,13 +1,12 @@
-"""A save on the Settings page of the first-run app, and the live swap
-(#1776, ADR 0092, ADR 0093).
+"""A save on the Settings page, the settings revision of each request, the
+stored keys and the reset of the lost secrets (#1776, ADRs 0093, 0150, 0153, 0154).
 
-:class:`TestTheSaveOperation` calls :func:`~webapp.settings_save.apply_save`
-on a settings directory in ``tmp_path``, with no app, for the order of the
-steps and each failure before the commit. Each other test builds the app on
-a settings directory in ``tmp_path`` with a process environment of its own,
-and reads the HTTP surface. The build checks each mapping with the real
-loaders and the real runner, which makes no provider call, and then runs each
-job on a stub runner, so a test reads which Deployment ran a job.
+Each test builds the app on a ``memory`` store that holds the settings rows,
+with a settings directory in ``tmp_path`` and a process environment of its
+own, and reads the HTTP surface and the store. The build checks each mapping
+with the real loaders and the real runner, which makes no provider call, and
+then runs each job on a stub runner, so a test reads which Deployment ran a
+job.
 """
 
 from __future__ import annotations
@@ -15,30 +14,30 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-import os
-import re
-import stat
+import socket
 import threading
 import time
 from dataclasses import replace
-from pathlib import Path
+from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
 from fastapi.testclient import TestClient
-from google.auth.exceptions import DefaultCredentialsError
+from sqlalchemy import select, update
 
-from katra import config_files
 from katra.certification import CertifyResult
-from katra.config_files import SettingsFileError
 from katra.model_gate import tool_models
-from tests.factories import TEST_CREDENTIAL_ENV, TEST_TIER_ENV
+from katra.secret_key import SecretKey, decrypt, encrypt, key_id_of
+from katra.sql_store import audit_records, sessions
+from tests.factories import PROJECT_ROOT, TEST_TIER_ENV
 from tests.test_runtime_certification import FP_A, CertifyingRunner
 from tests.test_settings_env import (
+    KEY,
     OTHER_MODEL,
+    TEST_KEYS,
     env_in,
-    settings_client,
-    write_settings,
+    key_in,
+    seeded_store,
 )
 from tests.test_settings_env import hand_written as _hand_written
 from tests.test_webapp import LOOPBACK, SAME_ORIGIN, posted, run_to_completion
@@ -46,15 +45,9 @@ from tests.test_webapp_cell import Recording
 from tests.test_webapp_questions import PausingRunner, shown_list, start
 from tests.test_webapp_settings import page_data, rows_of
 from webapp import settings_save
-from webapp.main import Startup, build_startup, create_app
-from webapp.settings_save import (
-    MAX_SAVE_BYTES,
-    Save,
-    SaveConflict,
-    Saved,
-    SaveRefused,
-    apply_save,
-)
+from webapp.main import Startup, Workspace, build_startup, create_app
+from webapp.settings_save import MAX_SAVE_BYTES
+from webapp.settings_view import RESET_WORDS
 
 #: The ``strong`` tier on Anthropic, so a tier uses the Anthropic key that most
 #: tests here save and keep.
@@ -62,15 +55,19 @@ STRONG_ON_ANTHROPIC = {
     "KATRA_MODEL_STRONG_VENDOR": "anthropic",
     "KATRA_MODEL_STRONG_MODEL": "claude-opus-5",
 }
+ANTHROPIC = "KATRA_ANTHROPIC_API_KEY_FILE"
+OPENAI = "KATRA_OPENAI_API_KEY_FILE"
+#: A key that no fixture holds, so a page, a log or a row that carries it
+#: leaked it.
+NEW_KEY = "sk-ant-a-new-key-the-page-never-shows"
 
 
-def hand_written(**overrides: str) -> str:
-    """A ``settings.env`` with a tier on each vendor whose key a test keeps."""
+def hand_written(**overrides: str) -> dict[str, str]:
+    """The rows with a tier on each vendor whose key a test keeps."""
     return _hand_written(**(STRONG_ON_ANTHROPIC | overrides))
 
 
 BASE_MODEL = TEST_TIER_ENV["KATRA_MODEL_BASE_MODEL"]
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_the_other_model_is_one_the_list_suggests():
@@ -110,14 +107,49 @@ class Builds:
         )
 
 
-def app_on(tmp_path, settings: str | None = None, builds=None, **process: str):
-    if settings is not None:
-        write_settings(tmp_path, settings)
-    builds = Builds() if builds is None else builds
-    return settings_client(tmp_path, process, build=builds), builds
+class App:
+    """A client of the app, the builds of its Deployments and its store."""
+
+    def __init__(self, tmp_path, rows=None, builds=None, store=None, **process):
+        self.builds = Builds() if builds is None else builds
+        if store is None:
+            key_in(tmp_path)
+            store = seeded_store(hand_written() if rows is None else rows, TEST_KEYS)
+        self.store = store
+        self.app = create_app(
+            workspace=Workspace(store=store),
+            env=env_in(tmp_path, **process),
+            build=self.builds,
+        )
+        self.client = TestClient(self.app, base_url=LOOPBACK)
+
+    def stored(self):
+        return asyncio.run(self.store.settings.read())
+
+    def audit(self) -> list[tuple[str, dict]]:
+        """Each Audit Record of the store: its event and its detail."""
+
+        async def read():
+            async with self.store._transaction() as connection:
+                return (
+                    await connection.execute(
+                        select(audit_records.c.event, audit_records.c.detail).order_by(
+                            audit_records.c.seq
+                        )
+                    )
+                ).all()
+
+        return [(row.event, json.loads(row.detail)) for row in asyncio.run(read())]
+
+    def changed(self) -> list[dict]:
+        return [
+            detail["changes"]
+            for event, detail in self.audit()
+            if event == "settings_changed"
+        ]
 
 
-def revision(client) -> str:
+def revision(client) -> int:
     return page_data(client.get("/settings"))["revision"]
 
 
@@ -130,40 +162,34 @@ def save(client, changes=None, remove=(), rev=None):
     return client.post("/settings", json=body, headers=SAME_ORIGIN)
 
 
-def settings_text(tmp_path) -> str:
-    return (tmp_path / "settings.env").read_text(encoding="utf-8")
-
-
 class TestASaveThatPasses:
-    def test_a_tier_model_writes_one_line_and_the_next_job_runs_on_it(self, tmp_path):
-        client, builds = app_on(tmp_path, hand_written())
+    def test_it_writes_the_row_and_the_next_job_runs_on_it(self, tmp_path):
+        app = App(tmp_path)
 
-        saved = save(client, {"tiers.base.model": OTHER_MODEL})
-        run_to_completion(client)
+        saved = save(app.client, {"tiers.base.model": OTHER_MODEL})
+        run_to_completion(app.client)
 
         assert saved.status_code == 200, saved.text
-        lines = settings_text(tmp_path).splitlines()
-        assert [line for line in lines if "BASE_MODEL" in line] == [
-            f"KATRA_MODEL_BASE_MODEL={OTHER_MODEL}"
-        ]
-        assert builds.models == [BASE_MODEL, OTHER_MODEL]
-        assert builds.runners[1].jobs and not builds.runners[0].jobs
+        stored = app.stored()
+        assert stored.values["KATRA_MODEL_BASE_MODEL"] == OTHER_MODEL
+        assert stored.revision == 2
+        assert app.builds.models == [BASE_MODEL, OTHER_MODEL]
+        assert app.builds.runners[1].jobs and not app.builds.runners[0].jobs
 
     def test_the_response_holds_the_new_page_data(self, tmp_path):
-        client, _ = app_on(tmp_path, hand_written())
+        app = App(tmp_path)
 
-        data = save(client, {"tiers.base.model": OTHER_MODEL}).json()["settings"]
+        data = save(app.client, {"tiers.base.model": OTHER_MODEL}).json()["settings"]
 
         row = next(row for row in data["rows"] if row["key"] == "tiers.base.model")
         assert (row["value"], row["source"]) == (OTHER_MODEL, "page")
-        assert data["revision"] == revision(client)
+        assert data["revision"] == revision(app.client) == 2
 
     def test_a_job_in_flight_finishes_on_the_deployment_that_admitted_it(
         self, tmp_path
     ):
-        client, builds = app_on(
-            tmp_path, hand_written(), Builds(lambda: Recording(delay=0.3))
-        )
+        app = App(tmp_path, builds=Builds(lambda: Recording(delay=0.3)))
+        client = app.client
         with client:
             started = client.post("/analyze", json=posted("A"), headers=SAME_ORIGIN)
             assert started.status_code == 200, started.text
@@ -173,15 +199,15 @@ class TestASaveThatPasses:
             after = run_to_completion(client)
 
         assert '"status":"completed"' in events, events
-        assert [runner.jobs for runner in builds.runners] == [[run], [after]]
+        assert [runner.jobs for runner in app.builds.runners] == [[run], [after]]
 
     def test_a_removed_framework_refuses_a_later_resume(self, tmp_path):
-        client, _ = app_on(tmp_path, hand_written(), Builds(PausingRunner))
-        paused = start(client, questions=True)
-        shown_list(client, paused)
+        app = App(tmp_path, builds=Builds(PausingRunner))
+        paused = start(app.client, questions=True)
+        shown_list(app.client, paused)
 
-        saved = save(client, {"frameworks.carried": "asvs"})
-        refused = client.post(
+        saved = save(app.client, {"frameworks.carried": "asvs"})
+        refused = app.client.post(
             f"/answer/{paused}",
             json={"links": [], "facts": [], "revision": 0},
             headers=SAME_ORIGIN,
@@ -195,87 +221,60 @@ class TestASaveThatPasses:
         uncertified = CertifyResult(
             certified=False, uncertified=({"node": "critic", "fingerprint": FP_A},)
         )
-        client, _ = app_on(
-            tmp_path, hand_written(), Builds(lambda: CertifyingRunner(uncertified))
-        )
-        run = run_to_completion(client)
-        served = client.get(f"/report/{run}")
+        app = App(tmp_path, builds=Builds(lambda: CertifyingRunner(uncertified)))
+        run = run_to_completion(app.client)
+        served = app.client.get(f"/report/{run}")
 
-        saved = save(client, {"certification.require_certified": "true"})
-        withheld = client.get(f"/report/{run}")
+        saved = save(app.client, {"certification.require_certified": "true"})
+        withheld = app.client.get(f"/report/{run}")
 
         assert saved.status_code == 200, saved.text
         assert (served.status_code, withheld.status_code) == (200, 404)
 
-    def test_the_first_save_makes_the_directory_and_the_file_private(self, tmp_path):
-        directory = tmp_path / "new" / "katra"
-        client = settings_client(
-            directory, TEST_TIER_ENV | TEST_CREDENTIAL_ENV, build=Builds()
-        )
+    def test_no_save_writes_a_file(self, tmp_path):
+        app = App(tmp_path)
+        before = sorted(path.name for path in tmp_path.iterdir())
 
-        saved = save(client, {"resilience.timeout_ms": "5000"})
+        saved = save(app.client, {"resilience.timeout_ms": "5000"})
 
         assert saved.status_code == 200, saved.text
-        assert directory.stat().st_mode & 0o777 == 0o700
-        assert (directory / "settings.env").stat().st_mode & 0o777 == 0o600
-        assert [path.name for path in directory.iterdir()] == ["settings.env"]
+        assert sorted(path.name for path in tmp_path.iterdir()) == before
 
     def test_it_writes_one_log_line_with_the_keys_and_no_value(self, tmp_path, caplog):
-        client, _ = app_on(tmp_path, hand_written())
+        app = App(tmp_path)
         caplog.set_level(logging.INFO, logger="webapp")
 
-        save(client, {"tiers.base.model": OTHER_MODEL, "resilience.timeout_ms": "5000"})
+        save(
+            app.client,
+            {"tiers.base.model": OTHER_MODEL, "resilience.timeout_ms": "5000"},
+        )
 
         lines = [
             r.getMessage() for r in caplog.records if "settings saved" in r.message
         ]
-        assert lines == ["settings saved: tiers.base.model, resilience.timeout_ms"]
+        assert lines == [
+            "settings saved at revision 2: tiers.base.model, resilience.timeout_ms"
+        ]
         assert OTHER_MODEL not in caplog.text
 
-    def test_a_thinking_level_writes_its_variable_and_a_reset_removes_it(
-        self, tmp_path
-    ):
-        client, builds = app_on(tmp_path, hand_written())
+    def test_a_thinking_level_writes_its_row_and_a_reset_deletes_it(self, tmp_path):
+        app = App(tmp_path)
 
-        saved = save(client, {"sampling.strong.thinking": "medium"})
+        saved = save(app.client, {"sampling.strong.thinking": "medium"})
 
         assert saved.status_code == 200, saved.text
-        assert "KATRA_SAMPLING_STRONG_THINKING=medium" in settings_text(tmp_path)
-        assert rows_of(client)["sampling.strong.thinking"]["value"] == "medium"
-        assert len(builds.models) == 2
-        reset = save(client, {"sampling.strong.thinking": None})
+        assert app.stored().values["KATRA_SAMPLING_STRONG_THINKING"] == "medium"
+        assert rows_of(app.client)["sampling.strong.thinking"]["value"] == "medium"
+        assert len(app.builds.models) == 2
+        reset = save(app.client, {"sampling.strong.thinking": None})
         assert reset.status_code == 200, reset.text
-        assert "THINKING" not in settings_text(tmp_path)
-
-    def test_a_thinking_level_outside_the_set_is_refused(self, tmp_path):
-        client, _ = app_on(tmp_path, hand_written())
-
-        refused = save(client, {"sampling.base.thinking": "extreme"})
-
-        assert refused.status_code == 422, refused.text
-        assert "extreme" not in refused.text
-        assert "THINKING" not in settings_text(tmp_path)
-
-    def test_more_evidence_than_one_control_holds_is_refused(self, tmp_path):
-        client, _ = app_on(tmp_path, hand_written())
-
-        refused = save(
-            client,
-            {
-                "resilience.max_control_evidence": "100",
-                "resilience.max_source_bytes": "10485760",
-            },
-        )
-
-        assert refused.status_code == 422, refused.text
-        assert "16,777,216 bytes of evidence" in refused.text
-        assert "MAX_CONTROL_EVIDENCE" not in settings_text(tmp_path)
+        assert "KATRA_SAMPLING_STRONG_THINKING" not in app.stored().values
 
     def test_a_level_on_a_model_that_takes_none_is_refused_on_its_row(self, tmp_path):
-        client, _ = app_on(tmp_path, hand_written())
+        app = App(tmp_path)
 
         refused = save(
-            client,
+            app.client,
             {
                 "tiers.strong.vendor": TEST_TIER_ENV["KATRA_MODEL_STRONG_VENDOR"],
                 "tiers.strong.model": "gpt-4o-2024-08-06",
@@ -287,49 +286,24 @@ class TestASaveThatPasses:
         [error] = refused.json()["errors"]
         assert error["key"] == "sampling.strong.thinking"
         assert "gpt-4o" not in error["message"]
-        assert "drop_params" not in error["message"]
 
+    def test_the_removal_of_an_unknown_row_fills_the_cell(self, tmp_path):
+        app = App(tmp_path, rows=hand_written(KATRA_RENAMED="1"))
+        assert app.client.get("/").status_code == 503
 
-class TestAReset:
-    def test_it_removes_the_line_and_the_page_shows_the_shipped_value(self, tmp_path):
-        client, _ = app_on(tmp_path, hand_written(KATRA_TIMEOUT_MS="5000"))
-
-        saved = save(client, {"resilience.timeout_ms": None})
+        saved = save(app.client, remove=["KATRA_RENAMED"])
 
         assert saved.status_code == 200, saved.text
-        assert "KATRA_TIMEOUT_MS" not in settings_text(tmp_path)
-        assert rows_of(client)["resilience.timeout_ms"]["source"] == "file"
-
-    def test_the_removal_of_an_unknown_line_lets_the_next_startup_pass(self, tmp_path):
-        client, _ = app_on(tmp_path, hand_written(KATRA_NOT_A_SETTING="1"))
-        assert client.get("/").status_code == 503
-
-        saved = save(client, remove=["KATRA_NOT_A_SETTING"])
-        restarted, _ = app_on(tmp_path)
-
-        assert saved.status_code == 200, saved.text
-        assert client.get("/").status_code == 200
-        assert restarted.get("/").status_code == 200
-
-    def test_a_known_line_is_not_an_unknown_one(self, tmp_path):
-        client, _ = app_on(tmp_path, hand_written())
-
-        refused = save(client, remove=["KATRA_MODEL_BASE_MODEL", "KATRA_ABSENT"])
-
-        assert refused.status_code == 422
-        errors = refused.json()["errors"]
-        assert [error["key"] for error in errors] == ["KATRA_MODEL_BASE_MODEL", None]
-        assert errors[1]["message"].startswith("remove[1] ")
-        assert "KATRA_ABSENT" not in refused.text
+        assert "KATRA_RENAMED" not in app.stored().values
+        assert app.client.get("/").status_code == 200
 
 
 class TestARefusedSave:
     def test_each_value_rule_refusal_is_listed_once_with_no_value(self, tmp_path):
-        client, _ = app_on(tmp_path, hand_written())
-        before = settings_text(tmp_path)
+        app = App(tmp_path)
 
         refused = save(
-            client,
+            app.client,
             {"resilience.timeout_ms": " 5000", "resilience.attempts": "3$HOME"},
         )
 
@@ -340,53 +314,28 @@ class TestARefusedSave:
             "resilience.attempts",
         ]
         assert "5000" not in refused.text and "HOME" not in refused.text
-        assert settings_text(tmp_path) == before
+        assert app.stored().revision == 1
 
     @pytest.mark.parametrize(
         ("changes", "names"),
         [
             ({"tiers.base.model": "not-a-model!"}, "tiers.base.model"),
-            ({"store.job_store": "nowhere"}, "KATRA_JOB_STORE"),
-            ({"store.retention_days": "0"}, "KATRA_RETENTION_DAYS"),
             ({"resilience.timeout_ms": "-1"}, "timeout_ms"),
         ],
     )
     def test_a_loader_refusal_writes_nothing_and_keeps_the_cell(
         self, tmp_path, changes, names
     ):
-        client, builds = app_on(tmp_path, hand_written())
-        before = settings_text(tmp_path)
+        app = App(tmp_path)
 
-        refused = save(client, changes)
-        run_to_completion(client)
+        refused = save(app.client, changes)
+        run_to_completion(app.client)
 
         assert refused.status_code == 422, refused.text
         (error,) = refused.json()["errors"]
         assert names in error["message"]
-        value = next(iter(changes.values()))
-        assert len(value) < 3 or value not in refused.text
-        assert settings_text(tmp_path) == before
-        assert builds.runners[0].jobs
-
-    @pytest.mark.parametrize(
-        ("key", "value"),
-        [
-            ("tiers.base.model", "qzxv-latest"),
-            ("tiers.base.model", "projects/p/locations/l/endpoints/qzxv"),
-            ("tiers.base.model", "arn:aws:bedrock:qzxv"),
-            ("tiers.strong.model", "gemini-qzxv-latest"),
-            ("upstreams.openrouter", "/qzxv"),
-            ("frameworks.carried", "qzxv"),
-            ("frameworks.carried", "qzxv,qzxv"),
-        ],
-    )
-    def test_a_loader_refusal_never_repeats_the_value(self, tmp_path, key, value):
-        client, _ = app_on(tmp_path, hand_written())
-
-        refused = save(client, {key: value})
-
-        assert refused.status_code == 422, refused.text
-        assert "qzxv" not in refused.text
+        assert app.stored().revision == 1
+        assert app.builds.runners[0].jobs
 
     @pytest.mark.parametrize(
         ("key", "named"),
@@ -394,32 +343,35 @@ class TestARefusedSave:
             ("tiers.review_independence", "tiers.review_independence"),
             ("sampling.base.temperature", "sampling.base.temperature"),
             ("paths.model_tiers", "paths.model_tiers"),
+            ("store.job_store", "store.job_store"),
+            ("store.database_url", "store.database_url"),
             ("no.such.setting", None),
         ],
     )
     def test_a_key_that_the_page_does_not_change_is_refused(self, tmp_path, key, named):
-        """A key the page lists is named; a key the caller made up is not."""
-        client, _ = app_on(tmp_path, hand_written())
+        """A key the page lists is named; a key the caller made up is not. A
+        store setting comes only from the process environment."""
+        app = App(tmp_path)
 
-        refused = save(client, {key: "x"})
+        refused = save(app.client, {key: "x"})
 
         assert refused.status_code == 422, refused.text
         assert [error["key"] for error in refused.json()["errors"]] == [named]
-        assert (key in refused.text) == (named is not None)
+        assert app.stored().revision == 1
 
     def test_a_key_that_the_process_environment_sets_is_refused(self, tmp_path):
-        client, _ = app_on(tmp_path, hand_written(), KATRA_TIMEOUT_MS="5000")
+        app = App(tmp_path, KATRA_TIMEOUT_MS="5000")
 
-        refused = save(client, {"resilience.timeout_ms": "6000"})
+        refused = save(app.client, {"resilience.timeout_ms": "6000"})
 
         assert refused.status_code == 422
         assert "KATRA_TIMEOUT_MS" in refused.json()["errors"][0]["message"]
 
     def test_a_body_over_the_limit_is_refused(self, tmp_path):
-        client, _ = app_on(tmp_path, hand_written())
+        app = App(tmp_path)
         body = b'{"revision": "' + b"a" * MAX_SAVE_BYTES + b'"}'
 
-        refused = client.post(
+        refused = app.client.post(
             "/settings",
             content=body,
             headers=SAME_ORIGIN | {"Content-Type": "application/json"},
@@ -432,18 +384,19 @@ class TestARefusedSave:
         [
             (b"not json", "application/json", 400),
             (b"[]", "application/json", 400),
-            (b'{"revision": 1}', "application/json", 400),
-            (b'{"revision": "r", "changes": {"k": 1}}', "application/json", 400),
+            (b'{"revision": "1"}', "application/json", 400),
+            (b'{"revision": true}', "application/json", 400),
+            (b'{"revision": 1, "changes": {"k": 1}}', "application/json", 400),
             (b"[" * 10_000, "application/json", 400),
-            (b'{"revision": "r"}', "text/plain", 415),
+            (b'{"revision": 1}', "text/plain", 415),
         ],
     )
     def test_a_body_that_is_not_a_save_is_refused(
         self, tmp_path, body, media_type, status
     ):
-        client, _ = app_on(tmp_path, hand_written())
+        app = App(tmp_path)
 
-        refused = client.post(
+        refused = app.client.post(
             "/settings",
             content=body,
             headers=SAME_ORIGIN | {"Content-Type": media_type},
@@ -452,11 +405,11 @@ class TestARefusedSave:
         assert refused.status_code == status, refused.text
 
     def test_a_cross_origin_save_is_refused(self, tmp_path):
-        client, _ = app_on(tmp_path, hand_written())
+        app = App(tmp_path)
 
-        refused = client.post(
+        refused = app.client.post(
             "/settings",
-            json={"revision": revision(client), "changes": {}},
+            json={"revision": 1, "changes": {}},
             headers={"Sec-Fetch-Site": "cross-site"},
         )
 
@@ -465,24 +418,15 @@ class TestARefusedSave:
 
 class TestAStaleSave:
     def test_a_stale_revision_is_a_409_that_says_to_reload(self, tmp_path):
-        client, _ = app_on(tmp_path, hand_written())
-        old = revision(client)
-        assert save(client, {"resilience.timeout_ms": "5000"}).status_code == 200
+        app = App(tmp_path)
+        old = revision(app.client)
+        assert save(app.client, {"resilience.timeout_ms": "5000"}).status_code == 200
 
-        stale = save(client, {"resilience.attempts": "2"}, rev=old)
+        stale = save(app.client, {"resilience.attempts": "2"}, rev=old)
 
         assert stale.status_code == 409
         assert "Reload the page" in stale.json()["message"]
-
-    def test_a_hand_edit_after_the_load_is_a_409(self, tmp_path):
-        client, _ = app_on(tmp_path, hand_written())
-        loaded = revision(client)
-        write_settings(tmp_path, hand_written(KATRA_TIMEOUT_MS="7000"))
-
-        stale = save(client, {"resilience.attempts": "2"}, rev=loaded)
-
-        assert stale.status_code == 409
-        assert "KATRA_TIMEOUT_MS=7000" in settings_text(tmp_path)
+        assert "KATRA_RETRY_ATTEMPTS" not in app.stored().values
 
     def test_two_saves_at_the_same_time_do_not_interleave(self, tmp_path):
         """The second save waits for the first, then reads its revision as
@@ -499,13 +443,12 @@ class TestAStaleSave:
             finally:
                 inside.release()
 
-        write_settings(tmp_path, hand_written())
-        app = create_app(env=env_in(tmp_path), build=slow)
-        client = TestClient(app, base_url=LOOPBACK)
+        app = App(tmp_path, builds=slow)
+        client = app.client
         loaded = revision(client)
 
         async def both() -> list[int]:
-            transport = httpx.ASGITransport(app=app)
+            transport = httpx.ASGITransport(app=app.app)
             async with httpx.AsyncClient(
                 transport=transport, base_url=LOOPBACK, cookies=client.cookies
             ) as c:
@@ -528,570 +471,374 @@ class TestAStaleSave:
         assert not any(overlaps)
 
 
-class TestAStoreChange:
-    def test_it_passes_keeps_the_running_store_and_says_to_restart(self, tmp_path):
-        client, _ = app_on(tmp_path, hand_written())
-        run = run_to_completion(client)
+def other_save(app: App, changes) -> None:
+    """A save of another instance: it writes the rows and the revision."""
+    asyncio.run(app.store.settings.save(app.stored().revision, changes, entry=None))
 
-        saved = save(client, {"store.retention_days": "30"})
 
-        assert saved.status_code == 200, saved.text
-        assert saved.json()["restart"] == ["store.retention_days"]
-        assert client.get(f"/workspace/runs/{run}").status_code == 200
+class TestTheRevisionOfEachRequest:
+    def test_a_newer_revision_builds_the_cell_once(self, tmp_path):
+        app = App(tmp_path)
+        assert app.client.get("/").status_code == 200
 
-    def test_another_change_names_no_store_key(self, tmp_path):
-        client, _ = app_on(tmp_path, hand_written())
+        other_save(app, {"KATRA_MODEL_BASE_MODEL": OTHER_MODEL})
+        for _ in range(3):
+            assert app.client.get("/").status_code == 200
+        run_to_completion(app.client)
 
-        saved = save(client, {"resilience.timeout_ms": "5000"})
+        assert app.builds.models == [BASE_MODEL, OTHER_MODEL]
+        assert app.builds.runners[1].jobs
 
-        assert saved.json()["restart"] == []
+    def test_a_revision_that_does_not_build_empties_the_cell(self, tmp_path, caplog):
+        app = App(tmp_path)
+        assert app.client.get("/").status_code == 200
 
-    def test_a_new_sqlite_file_passes_and_is_migrated(self, tmp_path):
-        """The save check runs the first-run migration, as the startup does,
-        so a save can name a file that does not exist yet (ADR 0110)."""
-        from tests.sql_stores import filesystem_env, sqlite_url
+        other_save(app, {"KATRA_TIMEOUT_MS": "-1"})
+        with caplog.at_level(logging.ERROR, logger="webapp"):
+            page = app.client.get("/")
 
-        client, _ = app_on(tmp_path, hand_written())
-        directory = tmp_path / "data"
-        directory.mkdir(mode=0o700)
-        database = directory / "jobs.db"
-        root = filesystem_env(directory)["KATRA_OBJECT_ROOT"]
+        assert page.status_code == 503
+        [line] = [r.getMessage() for r in caplog.records if "revision 2" in r.message]
+        assert socket.gethostname() in line
+        assert "timeout_ms" in line
 
-        saved = save(
-            client,
-            {
-                "store.job_store": "sql",
-                "store.database_url": sqlite_url(database),
-                "store.object_store": "filesystem",
-                "store.object_root": root,
-            },
-        )
-
-        assert saved.status_code == 200, saved.text
-        assert stat.S_IMODE(database.stat().st_mode) == 0o600
-
-    def test_a_library_that_does_not_load_is_refused_as_a_broken_install(
+    def test_a_request_between_the_commit_and_the_swap_builds_nothing(
         self, tmp_path, monkeypatch
     ):
-        """Each store converts a missing extra into its own refusal, so an
-        ImportError that reaches the check is a broken install."""
-        client, _ = app_on(tmp_path, hand_written())
-        before = settings_text(tmp_path)
+        """A request that reads the saved revision before the save swaps the
+        cell waits for the swap, so the revision builds once."""
+        app = App(tmp_path)
+        client = app.client
+        loaded = revision(client)
+        committed = asyncio.Event()
+        save_rows = app.store.settings.save
 
-        def broken(env):
-            raise ImportError("cannot import name 'connect' from 'aiosqlite'")
+        async def slow_save(*args, **kwargs):
+            written = await save_rows(*args, **kwargs)
+            committed.set()
+            await asyncio.sleep(0.3)
+            return written
 
-        monkeypatch.setattr(settings_save, "build_app_store", broken)
-        refused = save(client, {"resilience.timeout_ms": "5000"})
+        monkeypatch.setattr(app.store.settings, "save", slow_save)
 
-        assert refused.status_code == 422, refused.text
-        (error,) = refused.json()["errors"]
-        assert error["message"] == (
-            "the store cannot load a library (cannot import name 'connect' from"
-            " 'aiosqlite'): install katra again with the extra that"
-            " the store needs"
-        )
-        assert settings_text(tmp_path) == before
+        async def both() -> list[int]:
+            transport = httpx.ASGITransport(app=app.app)
+            async with httpx.AsyncClient(
+                transport=transport, base_url=LOOPBACK, cookies=client.cookies
+            ) as c:
 
-    @pytest.mark.parametrize(
-        ("credentials", "message"),
-        [
-            ("api_key", "needs KATRA_OBJECT_SERVICE_ACCOUNT_KEY_FILE; it is unset"),
-            ("iam", "reads only the identity of the metadata server"),
-        ],
-    )
-    def test_a_gcs_store_that_the_row_refuses_writes_nothing(
-        self, tmp_path, monkeypatch, credentials, message
-    ):
-        """The process holds no metadata server identity, as on a laptop."""
+                async def read_after_the_commit():
+                    await committed.wait()
+                    return await c.get("/")
 
-        def default(**_):
-            raise DefaultCredentialsError("no credential")
+                responses = await asyncio.gather(
+                    c.post(
+                        "/settings",
+                        json={
+                            "revision": loaded,
+                            "changes": {"tiers.base.model": OTHER_MODEL},
+                        },
+                        headers=SAME_ORIGIN,
+                    ),
+                    read_after_the_commit(),
+                )
+            return [response.status_code for response in responses]
 
-        monkeypatch.setattr("google.auth.default", default)
-        client, _ = app_on(tmp_path, hand_written())
-        before = settings_text(tmp_path)
+        assert asyncio.run(both()) == [200, 200]
+        assert app.builds.models == [BASE_MODEL, OTHER_MODEL]
 
-        refused = save(
-            client,
-            {
-                "store.job_store": "sql",
-                "store.object_store": "gcs",
-                "store.object_bucket": "katra-jobs",
-                "store.object_credentials": credentials,
-            },
-        )
+    def test_a_save_holds_its_own_cell_with_no_second_build(self, tmp_path):
+        app = App(tmp_path)
 
-        assert refused.status_code == 422, refused.text
-        (error,) = refused.json()["errors"]
-        assert message in error["message"]
-        assert settings_text(tmp_path) == before
+        save(app.client, {"tiers.base.model": OTHER_MODEL})
+        app.client.get("/")
 
-    def test_a_gcs_key_from_the_page_passes_the_store_check(self, tmp_path, key_info):
-        """The key field holds one line, and the save writes it to a private
-        file that the ``api_key`` mode of the ``gcs`` row reads."""
-        client, _ = app_on(tmp_path, hand_written())
-        (tmp_path / "jobs.db").touch(mode=0o600)
-
-        saved = save(
-            client,
-            {
-                "store.job_store": "sql",
-                "store.database_url": f"sqlite+aiosqlite:///{tmp_path / 'jobs.db'}",
-                "store.object_store": "gcs",
-                "store.object_bucket": "katra-jobs",
-                "store.object_credentials": "api_key",
-                "store.object_service_account_key_file": json.dumps(key_info),
-            },
-        )
-
-        assert saved.status_code == 200, saved.text
-        lines = dict(
-            line.split("=", 1) for line in settings_text(tmp_path).splitlines()
-        )
-        path = Path(lines["KATRA_OBJECT_SERVICE_ACCOUNT_KEY_FILE"])
-        assert path.stat().st_mode & 0o077 == 0
-        assert json.loads(path.read_text()) == key_info
-        assert key_info["private_key"] not in settings_text(tmp_path)
-
-
-#: The name of a key file that a save writes, as the module docstring of
-#: :mod:`webapp.settings_save` states it: the stem of its variable, a dot and
-#: 16 hexadecimal characters.
-KEY_FILE = re.compile(r"(?P<stem>[a-z0-9_]+)\.[0-9a-f]{16}")
-
-#: A key that no fixture holds, so a text that carries it leaked the key.
-KEY = "sk-saved-from-the-page-never-shown"
-ANTHROPIC_KEY = "credentials.anthropic.api_key"
-OLD_KEY = "sk-ant-an-older-key"
-
-
-def key_on_disk(tmp_path, name: str = "anthropic_api_key.0123456789abcdef") -> str:
-    """A key file of the settings directory, as a save names it, and its line."""
-    path = tmp_path / name
-    path.write_text(OLD_KEY, encoding="utf-8")
-    path.chmod(0o600)
-    return str(path)
-
-
-def named_key(tmp_path, var: str = "KATRA_ANTHROPIC_API_KEY_FILE") -> Path:
-    """The key file that the ``var`` line of ``settings.env`` names."""
-    [value] = [
-        line.partition("=")[2]
-        for line in settings_text(tmp_path).splitlines()
-        if line.startswith(f"{var}=")
-    ]
-    return Path(value)
-
-
-def stems(tmp_path) -> list[str]:
-    """The name of each file in ``tmp_path``, with the token of a key file
-    replaced by ``*``."""
-    return sorted(
-        f"{match['stem']}.*" if (match := KEY_FILE.fullmatch(p.name)) else p.name
-        for p in tmp_path.iterdir()
-    )
-
-
-def failing(path, values):
-    raise OSError(28, "No space left on device")
-
-
-def directory_fsync_fails_after_replace(monkeypatch) -> None:
-    """Make each ``fsync`` of a directory raise once an ``os.replace`` ran."""
-    replace_file, fsync = config_files.os.replace, config_files.os.fsync
-    replaced = []
-
-    def replacing(source, target):
-        replace_file(source, target)
-        replaced.append(target)
-
-    def failing_on_a_directory(fd):
-        if replaced and stat.S_ISDIR(os.fstat(fd).st_mode):
-            raise OSError(5, "Input/output error")
-        fsync(fd)
-
-    monkeypatch.setattr(config_files.os, "replace", replacing)
-    monkeypatch.setattr(config_files.os, "fsync", failing_on_a_directory)
+        assert app.builds.models == [BASE_MODEL, OTHER_MODEL]
 
 
 class TestAKeySave:
-    def test_it_writes_a_private_file_and_its_line(self, tmp_path):
-        client, _ = app_on(tmp_path, hand_written())
+    def test_the_key_is_a_ciphertext_of_the_secret_key_for_its_row(self, tmp_path):
+        app = App(tmp_path)
 
-        saved = save(client, {ANTHROPIC_KEY: KEY})
-
-        assert saved.status_code == 200, saved.text
-        path = named_key(tmp_path)
-        assert path.parent == tmp_path
-        assert KEY_FILE.fullmatch(path.name)["stem"] == "anthropic_api_key"
-        assert path.read_text(encoding="utf-8") == KEY
-        assert path.stat().st_mode & 0o777 == 0o600
-        assert stems(tmp_path) == ["anthropic_api_key.*", "settings.env"]
-        assert rows_of(client)[ANTHROPIC_KEY]["key_saved"] is True
-
-    def test_each_save_writes_a_new_file_and_deletes_the_old_one(self, tmp_path):
-        old_key = key_on_disk(tmp_path)
-        client, _ = app_on(tmp_path, hand_written(KATRA_ANTHROPIC_API_KEY_FILE=old_key))
-
-        saved = save(client, {ANTHROPIC_KEY: KEY})
+        saved = save(app.client, {"credentials.anthropic.api_key": NEW_KEY})
 
         assert saved.status_code == 200, saved.text
-        assert str(named_key(tmp_path)) != old_key
-        assert named_key(tmp_path).read_text(encoding="utf-8") == KEY
-        assert stems(tmp_path) == ["anthropic_api_key.*", "settings.env"]
+        sealed = app.stored().ciphertexts[ANTHROPIC]
+        assert key_id_of(sealed) == KEY.key_id
+        assert NEW_KEY.encode() not in sealed
+        assert decrypt(KEY, ANTHROPIC, "ciphertext", sealed) == NEW_KEY
 
-    def test_a_key_save_builds_the_deployment_once(self, tmp_path):
-        client, builds = app_on(tmp_path, hand_written())
-
-        saved = save(client, {ANTHROPIC_KEY: KEY})
-        run_to_completion(client)
-
-        assert saved.status_code == 200, saved.text
-        assert len(builds.runners) == 2
-        assert builds.runners[1].jobs
-
-    def test_the_built_deployment_reads_the_saved_key_file(self, tmp_path):
-        # A selection that the check did not build reads the key file again.
-        client, builds = app_on(tmp_path, hand_written())
-
-        saved = save(client, {ANTHROPIC_KEY: KEY})
-        started = client.post(
-            "/analyze",
-            json=posted("A web app talks to a database.", ["stride"]),
-            headers=SAME_ORIGIN,
-        )
-
-        assert saved.status_code == 200, saved.text
-        assert started.status_code == 200, started.text
-        assert len(builds.runners) == 2
-
-    def test_the_key_reaches_no_response_page_file_or_log(self, tmp_path, caplog):
-        client, _ = app_on(tmp_path, hand_written())
+    def test_the_key_reaches_no_response_page_record_or_log(self, tmp_path, caplog):
         caplog.set_level(logging.DEBUG)
+        app = App(tmp_path)
 
-        refused = save(client, {ANTHROPIC_KEY: KEY, "tiers.base.model": "x y"})
-        saved = save(client, {ANTHROPIC_KEY: KEY})
-        page = client.get("/settings")
+        saved = save(app.client, {"credentials.anthropic.api_key": NEW_KEY})
 
-        assert (refused.status_code, saved.status_code) == (422, 200)
-        for text in (refused.text, saved.text, page.text, settings_text(tmp_path)):
-            assert KEY not in text
-        assert KEY not in caplog.text
-        assert all(KEY not in p.name for p in tmp_path.iterdir())
+        assert NEW_KEY not in saved.text
+        assert NEW_KEY not in app.client.get("/settings").text
+        assert NEW_KEY not in caplog.text
+        assert app.changed() == [{ANTHROPIC: "replaced"}]
 
-    @pytest.mark.parametrize("key", [" sk-padded", "", "sk-\x07bell"])
-    def test_a_key_that_the_secret_rule_refuses_names_the_setting(self, tmp_path, key):
-        client, _ = app_on(tmp_path, hand_written())
-        before = settings_text(tmp_path)
+    def test_the_built_deployment_reads_the_saved_key(self, tmp_path):
+        seen: list[str] = []
 
-        refused = save(client, {ANTHROPIC_KEY: key})
+        def reading(env) -> Startup:
+            from katra.config_files import read_secret
 
-        assert refused.status_code == 422, refused.text
-        [error] = refused.json()["errors"]
-        assert error["key"] == ANTHROPIC_KEY
-        assert error["message"].startswith("anthropic api key ")
-        assert len(key) < 3 or key not in refused.text
-        assert settings_text(tmp_path) == before
-        assert [p.name for p in tmp_path.iterdir()] == ["settings.env"]
+            seen.append(read_secret(env, ANTHROPIC, ValueError))
+            return Builds()(env)
 
-    def test_a_failed_replace_of_settings_env_is_a_500_that_keeps_the_cell(
-        self, tmp_path, monkeypatch
-    ):
-        client, builds = app_on(tmp_path, hand_written())
-        monkeypatch.setattr(config_files.os, "replace", failing)
+        app = App(tmp_path, builds=reading)
 
-        failed = save(client, {ANTHROPIC_KEY: KEY})
-        run_to_completion(client)
+        save(app.client, {"credentials.anthropic.api_key": NEW_KEY})
 
-        assert failed.status_code == 500, failed.text
-        assert "No space left on device" in failed.json()["message"]
-        assert builds.runners[0].jobs and not builds.runners[1].jobs
+        assert seen == [TEST_KEYS[ANTHROPIC], NEW_KEY]
 
-    def test_a_failed_directory_fsync_after_the_replace_keeps_the_save(
-        self, tmp_path, monkeypatch, caplog
-    ):
-        old_key = key_on_disk(tmp_path)
-        client, builds = app_on(
-            tmp_path, hand_written(KATRA_ANTHROPIC_API_KEY_FILE=old_key)
-        )
-        directory_fsync_fails_after_replace(monkeypatch)
+    def test_a_key_that_the_secret_rule_refuses_names_the_setting(self, tmp_path):
+        app = App(tmp_path)
 
-        saved = save(client, {ANTHROPIC_KEY: KEY})
-        run_to_completion(client)
+        refused = save(app.client, {"credentials.anthropic.api_key": " sk-x"})
 
-        assert saved.status_code == 200, saved.text
-        assert f"KATRA_ANTHROPIC_API_KEY_FILE={named_key(tmp_path)}" in (
-            settings_text(tmp_path).splitlines()
-        )
-        assert named_key(tmp_path).read_text(encoding="utf-8") == KEY
-        assert not Path(old_key).exists()
-        assert builds.runners[1].jobs and not builds.runners[0].jobs
-        assert "fsync" in caplog.text
+        assert refused.status_code == 422
+        assert "anthropic api key" in refused.text
+        assert "sk-x" not in refused.text
 
-    def test_a_save_deletes_only_unnamed_files_of_the_key_name_form(self, tmp_path):
-        # A save that stops before the swap, such as in a crash, can leave a
-        # key file that no variable names.
-        named = key_on_disk(tmp_path)
-        orphan = key_on_disk(tmp_path, "openai_api_key.fedcba9876543210")
-        process = key_on_disk(tmp_path, "gemini_api_key.00112233445566ff")
-        kept = ["anthropic_api_key", "notes.0123456789abcdef", "openai_api_key.1"]
-        for name in kept:
-            key_on_disk(tmp_path, name)
-        client, _ = app_on(
-            tmp_path,
-            hand_written(KATRA_ANTHROPIC_API_KEY_FILE=named),
-            KATRA_GEMINI_API_KEY_FILE=process,
+    def test_a_save_that_leaves_no_tier_on_the_vendor_deletes_its_key(self, tmp_path):
+        app = App(tmp_path)
+
+        saved = save(
+            app.client,
+            {"tiers.strong.vendor": "vertex", "tiers.strong.model": "gemini-2.5-pro"},
         )
 
-        saved = save(client, {"resilience.timeout_ms": "5000"})
-
         assert saved.status_code == 200, saved.text
-        assert not Path(orphan).exists()
-        assert Path(named).is_file() and Path(process).is_file()
-        assert all((tmp_path / name).is_file() for name in kept)
+        assert set(app.stored().ciphertexts) == {OPENAI}
+        assert app.changed()[-1][ANTHROPIC] == "removed"
 
-    def test_a_save_that_leaves_a_tier_on_the_vendor_keeps_its_key(self, tmp_path):
-        old_key = key_on_disk(tmp_path)
-        client, _ = app_on(tmp_path, hand_written(KATRA_ANTHROPIC_API_KEY_FILE=old_key))
 
-        saved = save(client, {"resilience.timeout_ms": "5000"})
+#: A key for each vendor that a tier of :func:`hand_written` uses.
+BOTH_KEYS = {
+    "credentials.anthropic.api_key": NEW_KEY,
+    "credentials.openai.api_key": "sk-o-1",
+}
 
-        assert saved.status_code == 200, saved.text
-        assert Path(old_key).is_file()
-        assert f"KATRA_ANTHROPIC_API_KEY_FILE={old_key}" in settings_text(tmp_path)
 
+class TestAnOverrideVendor:
     def test_a_save_keeps_the_key_of_a_vendor_only_an_override_uses(self, tmp_path):
-        """The key of an override's vendor is in use (#2352).
-
-        No tier selects Anthropic here; the critic override does. A save that
-        counted tiers alone deleted that key file, and the next job failed on
-        the critic.
-        """
-        tiers_file = tmp_path / "model_tiers.toml"
-        tiers_file.write_text(
+        tiers = tmp_path / "model_tiers.toml"
+        tiers.write_text(
             (PROJECT_ROOT / "config" / "model_tiers.toml").read_text(encoding="utf-8")
             + '\n[nodes."critic/stride"]\nvendor = "anthropic"\n'
             'model = "claude-opus-5"\n',
             encoding="utf-8",
         )
-        old_key = key_on_disk(tmp_path)
-        client, _ = app_on(
-            tmp_path,
-            _hand_written(KATRA_ANTHROPIC_API_KEY_FILE=old_key),
-            KATRA_TIERS_FILE=str(tiers_file),
-        )
-
-        assert page_data(client.get("/settings"))["override_vendors"] == ["anthropic"]
-        saved = save(client, {"resilience.timeout_ms": "5000"})
-
-        assert saved.status_code == 200, saved.text
-        assert Path(old_key).is_file()
-        assert f"KATRA_ANTHROPIC_API_KEY_FILE={old_key}" in settings_text(tmp_path)
-
-
-class TestAFirstRun:
-    def test_one_save_of_models_and_keys_fills_the_cell(self, tmp_path):
-        vertex = {
-            var: TEST_CREDENTIAL_ENV[var]
-            for var in ("KATRA_VERTEX_PROJECT", "KATRA_VERTEX_LOCATION")
-        }
-        flags = {
-            var: TEST_TIER_ENV[var]
-            for var in ("KATRA_ASSERTIONS", "KATRA_CAPABILITY_READER")
-        }
-        client, builds = app_on(tmp_path, **vertex, **flags)
-        assert client.get("/").status_code == 503
+        app = App(tmp_path, KATRA_TIERS_FILE=str(tiers))
 
         saved = save(
-            client,
-            {
-                **{
-                    f"tiers.{tier}.{field}": (TEST_TIER_ENV | STRONG_ON_ANTHROPIC)[
-                        f"KATRA_MODEL_{tier.upper()}_{field.upper()}"
-                    ]
-                    for tier in ("base", "strong")
-                    for field in ("vendor", "model")
-                },
-                ANTHROPIC_KEY: KEY,
-                "credentials.openai.api_key": "sk-also-not-a-real-key",
-            },
+            app.client,
+            {"tiers.strong.vendor": "vertex", "tiers.strong.model": "gemini-2.5-pro"},
         )
-        run = run_to_completion(client)
 
         assert saved.status_code == 200, saved.text
-        assert client.get("/").status_code == 200
-        assert builds.runners[-1].jobs == [run]
-        assert named_key(tmp_path).read_text(encoding="utf-8") == KEY
+        assert set(app.stored().ciphertexts) == {ANTHROPIC, OPENAI}
 
 
-def applied(
-    tmp_path,
-    changes=None,
-    *,
-    build=build_startup,
-    swap=lambda built: None,
-    rev: str | None = None,
-):
-    """The outcome of one :func:`apply_save` on the ``settings.env`` of
-    ``tmp_path``, at the revision of the file unless ``rev`` names one."""
-    path = tmp_path / "settings.env"
-    loaded = config_files.read_settings(path).revision if rev is None else rev
-    return asyncio.run(
-        apply_save(
-            asyncio.Lock(),
-            path,
-            Save(loaded, dict(changes or {}), ()),
-            env_in(tmp_path),
-            build,
-            swap,
-            record_nothing,
+class TestTheFirstKey:
+    def test_the_first_ciphertext_makes_the_key_and_writes_its_id(
+        self, tmp_path, caplog
+    ):
+        directory = tmp_path / "katra"
+        store = seeded_store(hand_written())
+        app = App(directory, store=store)
+        assert app.stored().key_id is None
+
+        with caplog.at_level(logging.WARNING, logger="katra.secret_key"):
+            saved = save(app.client, BOTH_KEYS)
+
+        assert saved.status_code == 200, saved.text
+        made = SecretKey((directory / "secret.key").read_bytes())
+        assert (directory / "secret.key").stat().st_mode & 0o777 == 0o600
+        assert app.stored().key_id == made.key_id
+        assert str(directory / "secret.key") in caplog.text
+        again = save(app.client, {"credentials.openai.api_key": "sk-o-2"})
+        assert again.status_code == 200, again.text
+        assert key_id_of(app.stored().ciphertexts[OPENAI]) == made.key_id
+
+    def test_an_instance_whose_key_does_not_match_never_makes_one(self, tmp_path):
+        store = seeded_store(hand_written(), TEST_KEYS, key=SecretKey(b"o" * 32))
+        app = App(tmp_path / "katra", store=store)
+
+        refused = save(app.client, {"credentials.anthropic.api_key": NEW_KEY})
+
+        assert refused.status_code == 422
+        assert "KATRA_SECRET_KEY_FILE" in refused.text
+        assert not (tmp_path / "katra").exists()
+        assert app.stored().key_id == SecretKey(b"o" * 32).key_id
+
+    def test_a_named_key_never_makes_a_file(self, tmp_path):
+        named = tmp_path / "named.key"
+        named.write_bytes(b"n" * 32)
+        named.chmod(0o600)
+        app = App(
+            tmp_path / "katra",
+            store=seeded_store(hand_written()),
+            KATRA_SECRET_KEY_FILE=str(named),
         )
-    )
+
+        saved = save(app.client, BOTH_KEYS)
+
+        assert saved.status_code == 200, saved.text
+        assert not (tmp_path / "katra").exists()
+        assert app.stored().key_id == SecretKey(b"n" * 32).key_id
 
 
-async def record_nothing(changes, step) -> None:
-    """The Audit Record of a save in a test with no account store."""
+def key_file(path, key: SecretKey):
+    path.write_bytes(key.material)
+    path.chmod(0o600)
+    return str(path)
 
 
-def audit_rows(client) -> list[tuple[str, dict]]:
-    """Each Audit Record of the app's store: its event and its detail."""
-    from sqlalchemy import select
+class TestAKeyChange:
+    def test_a_start_with_the_old_key_re_encrypts_each_row_once(self, tmp_path):
+        new = SecretKey(b"n" * 32)
+        store = seeded_store(hand_written(), TEST_KEYS)
+        process = {
+            "KATRA_SECRET_KEY_FILE": key_file(tmp_path / "new.key", new),
+            "KATRA_SECRET_OLD_KEY_FILE": key_file(tmp_path / "old.key", KEY),
+        }
+        for _ in range(2):
+            app = App(tmp_path / "katra", store=store, **process)
+            with app.client as client:
+                assert client.get("/").status_code == 200
 
-    from katra.sql_store import audit_records
+        stored = app.stored()
+        assert stored.key_id == new.key_id
+        assert (
+            decrypt(new, OPENAI, "ciphertext", stored.ciphertexts[OPENAI])
+            == (TEST_KEYS[OPENAI])
+        )
+        assert stored.revision == 1
+        assert [event for event, _ in app.audit()].count("secret_key_rotated") == 1
 
-    async def read():
-        accounts = client.app.state.access.accounts
-        async with accounts._transaction() as connection:
-            return (
+
+class TestTheReset:
+    def lost(self, tmp_path) -> App:
+        store = seeded_store(hand_written(), TEST_KEYS, key=SecretKey(b"o" * 32))
+        return App(tmp_path, store=store)
+
+    def reset(self, client, words=RESET_WORDS):
+        return client.request(
+            "DELETE",
+            "/settings/secrets",
+            json={"confirm": words},
+            headers=SAME_ORIGIN,
+        )
+
+    def test_it_clears_each_key_after_the_typed_words(self, tmp_path):
+        app = self.lost(tmp_path)
+        assert app.client.get("/").status_code == 503
+
+        reset = self.reset(app.client)
+
+        assert reset.status_code == 200, reset.text
+        stored = app.stored()
+        assert (stored.ciphertexts, stored.key_id) == ({}, None)
+        assert reset.json()["settings"]["reset"] is None
+        [(_, detail)] = [row for row in app.audit() if row[0] == "secrets_reset"]
+        assert detail == {"vendor_keys": [ANTHROPIC, OPENAI], "client_secrets": 0}
+
+    def test_other_words_change_nothing(self, tmp_path):
+        app = self.lost(tmp_path)
+
+        refused = self.reset(app.client, "reset")
+
+        assert refused.status_code == 400
+        assert set(app.stored().ciphertexts) == {ANTHROPIC, OPENAI}
+
+    def test_it_needs_a_recent_login(self, tmp_path):
+        app = self.lost(tmp_path)
+
+        async def age() -> None:
+            async with app.store._transaction(writes=True) as connection:
                 await connection.execute(
-                    select(audit_records.c.event, audit_records.c.detail).order_by(
-                        audit_records.c.seq
+                    update(sessions).values(
+                        login_at=datetime.now(UTC) - timedelta(minutes=16)
                     )
                 )
-            ).all()
 
-    return [(row.event, json.loads(row.detail)) for row in asyncio.run(read())]
+        app.client.get("/settings")
+        asyncio.run(age())
+        refused = self.reset(app.client)
+
+        assert (refused.status_code, refused.json()["reason"]) == (
+            401,
+            "reauth-required",
+        )
+        assert set(app.stored().ciphertexts) == {ANTHROPIC, OPENAI}
+
+    def test_a_key_that_matches_has_no_reset(self, tmp_path):
+        app = App(tmp_path)
+
+        refused = self.reset(app.client)
+
+        assert refused.status_code == 409
+        assert set(app.stored().ciphertexts) == {ANTHROPIC, OPENAI}
+
+    @pytest.mark.member
+    def test_a_member_has_no_reset(self, tmp_path):
+        app = self.lost(tmp_path)
+
+        assert self.reset(app.client).status_code == 403
 
 
 class TestTheAuditRecordOfASave:
-    """ADR 0145: the Settings page writes ``settings.env`` behind the audit
-    writer. A row holds no more than the page shows: the value before and
+    """ADR 0145: a row holds no more than the page shows: the value before and
     after the save where the page shows it, and else only set, replaced or
     removed."""
 
-    def test_the_record_comes_before_the_file_and_holds_no_key(
-        self, tmp_path, monkeypatch
-    ):
-        old_key = key_on_disk(tmp_path)
-        client, _ = app_on(tmp_path, hand_written(KATRA_ANTHROPIC_API_KEY_FILE=old_key))
-        before = settings_text(tmp_path)
-        accounts = client.app.state.access.accounts
-        written_at_record: list[bool] = []
-        audit = accounts.audit
+    def test_the_record_commits_with_the_rows(self, tmp_path):
+        app = App(tmp_path)
 
-        async def watched(entry):
-            written_at_record.append(settings_text(tmp_path) != before)
-            return await audit(entry)
+        save(app.client, {"tiers.base.model": OTHER_MODEL})
 
-        monkeypatch.setattr(accounts, "audit", watched)
-        saved = save(client, {"tiers.base.model": OTHER_MODEL, ANTHROPIC_KEY: KEY})
-        assert saved.status_code == 200, saved.text
-        assert written_at_record == [False], "the row comes before the file"
-        [(_, detail)] = [
-            row for row in audit_rows(client) if row[0] == "settings_changed"
+        assert app.changed() == [
+            {"KATRA_MODEL_BASE_MODEL": {"old": BASE_MODEL, "new": OTHER_MODEL}}
         ]
-        assert detail["changes"] == {
-            "KATRA_ANTHROPIC_API_KEY_FILE": "replaced",
-            "KATRA_MODEL_BASE_MODEL": {"old": BASE_MODEL, "new": OTHER_MODEL},
-        }
-        assert detail["step"] == "before_write"
-        assert KEY not in json.dumps(detail)
 
     def test_a_save_whose_record_fails_writes_nothing(self, tmp_path, monkeypatch):
-        client, _ = app_on(tmp_path, hand_written())
-        before = settings_text(tmp_path)
+        from katra import settings_rows
 
-        async def fails(entry):
-            raise RuntimeError("the audit table is down")
+        async def failing(connection, entry):
+            raise RuntimeError("the audit write failed")
 
-        monkeypatch.setattr(client.app.state.access.accounts, "audit", fails)
+        monkeypatch.setattr(settings_rows, "append", failing)
+        app = App(tmp_path)
+
         with pytest.raises(RuntimeError):
-            save(client, {"tiers.base.model": OTHER_MODEL})
-        assert settings_text(tmp_path) == before
+            save(app.client, {"tiers.base.model": OTHER_MODEL})
 
-    @pytest.mark.parametrize(
-        ("error", "status"),
-        [
-            (OSError(28, "No space left on device"), 500),
-            # private_fd refuses a directory whose mode changed after the read.
-            (SettingsFileError("the settings directory is not private"), 422),
-        ],
-    )
-    def test_a_write_that_fails_after_the_record_writes_a_second_row(
-        self, tmp_path, monkeypatch, error, status
-    ):
-        client, _ = app_on(tmp_path, hand_written())
+        stored = app.stored()
+        assert (stored.revision, stored.values["KATRA_MODEL_BASE_MODEL"]) == (
+            1,
+            BASE_MODEL,
+        )
 
-        def fails(path, values):
-            raise error
+    def test_a_save_that_changes_nothing_writes_no_row(self, tmp_path):
+        app = App(tmp_path)
 
-        monkeypatch.setattr(settings_save, "write_settings_env", fails)
-        saved = save(client, {"tiers.base.model": OTHER_MODEL})
-        assert saved.status_code == status
-        rows = [row for row in audit_rows(client) if row[0] == "settings_changed"]
-        assert [detail["step"] for _, detail in rows] == [
-            "before_write",
-            "write_failed",
-        ]
+        assert save(app.client, {}).status_code == 200
 
-    def test_the_row_of_a_failed_write_is_refused(self):
-        from webapp.main import _save_outcome
-
-        assert _save_outcome("before_write") == "allowed"
-        assert _save_outcome("write_failed") == "refused"
-
-    def test_a_second_row_that_fails_keeps_the_write_error_as_its_cause(
-        self, tmp_path, monkeypatch
-    ):
-        client, _ = app_on(tmp_path, hand_written())
-        accounts = client.app.state.access.accounts
-        audit = accounts.audit
-        write_error = OSError(28, "No space left on device")
-
-        async def fails_second(entry):
-            if entry.detail.get("step") == "write_failed":
-                raise RuntimeError("the audit table is down")
-            return await audit(entry)
-
-        def fails(path, values):
-            raise write_error
-
-        monkeypatch.setattr(accounts, "audit", fails_second)
-        monkeypatch.setattr(settings_save, "write_settings_env", fails)
-        with pytest.raises(RuntimeError) as raised:
-            save(client, {"tiers.base.model": OTHER_MODEL})
-        assert raised.value.__cause__ is write_error
-
-    def test_a_save_that_changes_nothing_writes_no_row_and_no_file(self, tmp_path):
-        client, _ = app_on(tmp_path, hand_written())
-        before = settings_text(tmp_path)
-        assert save(client, {}).status_code == 200
-        assert settings_text(tmp_path) == before
-        assert [row for row in audit_rows(client) if row[0] == "settings_changed"] == []
+        assert app.stored().revision == 1
+        assert app.changed() == []
 
 
 @pytest.mark.parametrize(
     ("before", "after", "recorded"),
     [
-        ({}, {"KATRA_ANTHROPIC_API_KEY_FILE": "/a"}, "set"),
-        (
-            {"KATRA_ANTHROPIC_API_KEY_FILE": "/a"},
-            {"KATRA_ANTHROPIC_API_KEY_FILE": "/b"},
-            "replaced",
-        ),
-        ({"KATRA_ANTHROPIC_API_KEY_FILE": "/a"}, {}, "removed"),
-        # The page names an unknown line only by its key and line number.
+        ({}, {ANTHROPIC: "new"}, "set"),
+        ({ANTHROPIC: "kept"}, {ANTHROPIC: "new"}, "replaced"),
+        ({ANTHROPIC: "kept"}, {}, "removed"),
+        # The page names an unknown row only by its key.
         ({"KATRA_NOT_A_SETTING": "hunter2"}, {}, "removed"),
         # The page shows no row for an excluded setting.
         ({}, {"KATRA_PROMPTS_DIR": "/srv/hunter2"}, "set"),
@@ -1117,12 +864,11 @@ def test_the_page_reads_the_rule_that_the_record_reads(tmp_path, monkeypatch):
     from webapp import settings_view
 
     assert settings_save.shown_value is settings_view.shown_value
-    client, _ = app_on(tmp_path, hand_written())
+    app = App(tmp_path, rows=hand_written(KATRA_RETRY_ATTEMPTS="2"))
     monkeypatch.setattr(settings_view, "shown_value", lambda var, value: "ruled")
-    saved = save(client, {"tiers.base.model": OTHER_MODEL, "resilience.attempts": "2"})
+    saved = save(app.client, {"tiers.base.model": OTHER_MODEL})
     rows = {row["key"]: row for row in saved.json()["settings"]["rows"]}
     assert rows["tiers.base.model"]["value"] == "ruled"
-    # The shipped value beside a settings.env line reads the rule too.
     assert rows["resilience.attempts"]["source"] == "page"
     assert rows["resilience.attempts"]["shipped"] == "ruled"
 
@@ -1135,190 +881,83 @@ def test_a_value_that_the_page_shows_is_recorded_before_and_after():
     assert settings_changes({var: "a"}, {var: "a"}) == {}
 
 
-class TestTheSaveOperation:
-    def test_a_save_writes_settings_env_and_the_new_key_file(self, tmp_path):
-        write_settings(tmp_path, hand_written())
-        swapped: list[Startup] = []
+class TestTheV1Revision:
+    """``/v1`` reads the settings revision with its token check, and builds the
+    Deployment of a newer revision once (ADR 0153)."""
 
-        outcome = applied(
-            tmp_path,
-            {ANTHROPIC_KEY: KEY, "resilience.timeout_ms": "5000"},
-            swap=swapped.append,
+    def app(self, tmp_path, monkeypatch, rows):
+        from katra.api import create_app as create_v1_app
+        from tests.factories import TOKENS, with_machines
+        from tests.test_api import FakeVerifier
+
+        for var, value in env_in(tmp_path).items():
+            monkeypatch.setenv(var, value)
+        key_in(tmp_path)
+        store = with_machines(seeded_store(rows, TEST_KEYS), *TOKENS.values())
+        app = create_v1_app(store=store, verifier=FakeVerifier())
+        return app, store
+
+    def carried(self, client) -> tuple[str, ...]:
+        from tests.test_api import auth
+
+        assert client.get("/v1/jobs/job-x", headers=auth()).status_code == 404
+        return client.app.state.carried_frameworks
+
+    def test_a_newer_revision_builds_the_deployment_once(self, tmp_path, monkeypatch):
+        app, store = self.app(
+            tmp_path, monkeypatch, hand_written(KATRA_FRAMEWORKS_CARRIED="stride")
         )
-
-        assert isinstance(outcome, Saved), outcome
-        path = named_key(tmp_path)
-        assert outcome.env["KATRA_ANTHROPIC_API_KEY_FILE"] == str(path)
-        assert outcome.env["KATRA_TIMEOUT_MS"] == "5000"
-        assert "KATRA_TIMEOUT_MS=5000" in settings_text(tmp_path).splitlines()
-        assert KEY_FILE.fullmatch(path.name)["stem"] == "anthropic_api_key"
-        assert path.read_text(encoding="utf-8") == KEY
-        assert path.stat().st_mode & 0o777 == 0o600
-        assert stems(tmp_path) == ["anthropic_api_key.*", "settings.env"]
-        [built] = swapped
-        assert built.error is None
-
-    def test_a_rule_refusal_writes_nothing(self, tmp_path):
-        write_settings(tmp_path, hand_written())
-        before = settings_text(tmp_path)
-        swapped: list[Startup] = []
-
-        outcome = applied(
-            tmp_path,
-            {ANTHROPIC_KEY: " sk-padded", "resilience.timeout_ms": " 5000"},
-            swap=swapped.append,
-        )
-
-        assert isinstance(outcome, SaveRefused), outcome
-        assert [refusal.key for refusal in outcome.refusals] == [
-            ANTHROPIC_KEY,
-            "resilience.timeout_ms",
-        ]
-        assert settings_text(tmp_path) == before
-        assert [p.name for p in tmp_path.iterdir()] == ["settings.env"]
-        assert swapped == []
-
-    def test_a_check_refusal_deletes_the_new_key_files(self, tmp_path):
-        old_key = key_on_disk(tmp_path)
-        write_settings(tmp_path, hand_written(KATRA_ANTHROPIC_API_KEY_FILE=old_key))
-        before = settings_text(tmp_path)
-        swapped: list[Startup] = []
-
-        outcome = applied(
-            tmp_path,
-            {ANTHROPIC_KEY: KEY, "resilience.timeout_ms": "0"},
-            swap=swapped.append,
-        )
-
-        assert isinstance(outcome, SaveRefused), outcome
-        [refusal] = outcome.refusals
-        assert "timeout_ms" in refusal.message
-        assert settings_text(tmp_path) == before
-        assert stems(tmp_path) == ["anthropic_api_key.*", "settings.env"]
-        assert Path(old_key).read_text(encoding="utf-8") == OLD_KEY
-        assert swapped == []
-
-    def test_a_failed_replace_of_settings_env_deletes_the_new_key_files(
-        self, tmp_path, monkeypatch
-    ):
-        old_key = key_on_disk(tmp_path)
-        write_settings(tmp_path, hand_written(KATRA_ANTHROPIC_API_KEY_FILE=old_key))
-        before = settings_text(tmp_path)
-        monkeypatch.setattr(config_files.os, "replace", failing)
-        swapped: list[Startup] = []
-
-        with pytest.raises(OSError, match="No space left on device"):
-            applied(
-                tmp_path,
-                {
-                    ANTHROPIC_KEY: KEY,
-                    "tiers.strong.vendor": TEST_TIER_ENV["KATRA_MODEL_STRONG_VENDOR"],
-                    "tiers.strong.model": TEST_TIER_ENV["KATRA_MODEL_STRONG_MODEL"],
-                },
-                swap=swapped.append,
+        with TestClient(app) as client:
+            assert self.carried(client) == ("stride",)
+            built = client.app.state.runner_for
+            assert self.carried(client) == ("stride",)
+            assert client.app.state.runner_for is built
+            asyncio.run(
+                store.settings.save(1, {"KATRA_FRAMEWORKS_CARRIED": "asvs"}, entry=None)
             )
+            assert self.carried(client) == ("asvs",)
 
-        assert settings_text(tmp_path) == before
-        assert stems(tmp_path) == ["anthropic_api_key.*", "settings.env"]
-        assert Path(old_key).read_text(encoding="utf-8") == OLD_KEY
-        assert swapped == []
+    def test_a_key_that_the_web_app_makes_later_is_read(self, tmp_path, monkeypatch):
+        """``/v1`` starts with no secret key, and the process environment names
+        each vendor key. The web app then makes ``secret.key`` in the shared
+        settings directory and stores a ciphertext under it. ``/v1`` reads the
+        key files again and builds the new revision."""
+        from katra.api import create_app as create_v1_app
+        from tests.factories import TOKENS, with_machines
+        from tests.test_api import FakeVerifier, auth, submission
 
-    def test_a_failed_key_write_leaves_no_key_file(self, tmp_path, monkeypatch):
-        write_settings(tmp_path, hand_written())
-        create = settings_save.create_private
-        calls = []
+        named = {}
+        for var, text in TEST_KEYS.items():
+            path = tmp_path / var.lower()
+            path.write_text(text)
+            path.chmod(0o600)
+            named[var] = str(path)
+        settings_dir = tmp_path / "settings"
+        settings_dir.mkdir(mode=0o700)
+        for var, value in env_in(settings_dir, **named).items():
+            monkeypatch.setenv(var, value)
+        store = with_machines(seeded_store(hand_written()), *TOKENS.values())
+        app = create_v1_app(store=store, verifier=FakeVerifier())
 
-        def second_fails(path, data):
-            calls.append(path)
-            if len(calls) == 2:
-                raise OSError(28, "No space left on device")
-            create(path, data)
+        with TestClient(app) as client:
+            key = key_in(settings_dir)
+            sealed = encrypt(key, ANTHROPIC, "ciphertext", NEW_KEY)
+            asyncio.run(store.settings.save(1, {ANTHROPIC: sealed}, entry=None))
+            submitted = client.post("/v1/jobs", json=submission(), headers=auth())
 
-        monkeypatch.setattr(settings_save, "create_private", second_fails)
+        assert submitted.status_code == 201, submitted.text
 
-        with pytest.raises(OSError, match="No space left on device"):
-            applied(tmp_path, {ANTHROPIC_KEY: KEY, "credentials.openai.api_key": KEY})
-
-        assert [p.name for p in tmp_path.iterdir()] == ["settings.env"]
-
-    def test_a_revision_that_moved_before_the_save_is_a_conflict(self, tmp_path):
-        write_settings(tmp_path, hand_written())
-        before = settings_text(tmp_path)
-
-        outcome = applied(tmp_path, {ANTHROPIC_KEY: KEY}, rev="0" * 64)
-
-        assert outcome == SaveConflict()
-        assert settings_text(tmp_path) == before
-        assert [p.name for p in tmp_path.iterdir()] == ["settings.env"]
-
-    def test_a_hand_edit_while_the_check_runs_is_a_conflict(self, tmp_path):
-        write_settings(tmp_path, hand_written())
-        swapped: list[Startup] = []
-
-        def editing(env) -> Startup:
-            with (tmp_path / "settings.env").open("a", encoding="utf-8") as file:
-                file.write("KATRA_TIMEOUT_MS=7000\n")
-            return build_startup(env)
-
-        outcome = applied(
-            tmp_path,
-            {ANTHROPIC_KEY: KEY, "resilience.attempts": "2"},
-            build=editing,
-            swap=swapped.append,
-        )
-
-        assert outcome == SaveConflict()
-        assert "KATRA_TIMEOUT_MS=7000" in settings_text(tmp_path)
-        assert "KATRA_RETRY_ATTEMPTS" not in settings_text(tmp_path)
-        assert [p.name for p in tmp_path.iterdir()] == ["settings.env"]
-        assert swapped == []
-
-    def test_a_settings_env_that_the_rule_refuses_refuses_the_whole_save(
-        self, tmp_path
+    def test_a_revision_that_does_not_build_refuses_each_new_job(
+        self, tmp_path, monkeypatch, caplog
     ):
-        write_settings(tmp_path, hand_written()).chmod(0o620)
+        from tests.test_api import auth, submission
 
-        outcome = applied(tmp_path, {"resilience.timeout_ms": "5000"}, rev="r")
+        app, store = self.app(tmp_path, monkeypatch, hand_written())
+        with TestClient(app) as client:
+            asyncio.run(store.settings.save(1, {"KATRA_TIMEOUT_MS": "-1"}, entry=None))
+            with caplog.at_level(logging.ERROR):
+                refused = client.post("/v1/jobs", json=submission(), headers=auth())
 
-        assert isinstance(outcome, SaveRefused), outcome
-        [refusal] = outcome.refusals
-        assert refusal.key is None
-        assert "lets the group or other users write it" in refusal.message
-
-    def test_the_key_files_come_first_and_the_deletion_last(self, tmp_path):
-        old_key = key_on_disk(tmp_path)
-        write_settings(tmp_path, hand_written(KATRA_ANTHROPIC_API_KEY_FILE=old_key))
-        seen = []
-
-        def recording(env) -> Startup:
-            seen.append(("check", stems(tmp_path)))
-            return build_startup(env)
-
-        outcome = applied(
-            tmp_path,
-            {
-                "tiers.strong.vendor": TEST_TIER_ENV["KATRA_MODEL_STRONG_VENDOR"],
-                "tiers.strong.model": TEST_TIER_ENV["KATRA_MODEL_STRONG_MODEL"],
-                "credentials.openai.api_key": KEY,
-            },
-            build=recording,
-            swap=lambda built: seen.append(("swap", stems(tmp_path))),
-        )
-
-        assert isinstance(outcome, Saved), outcome
-        both = ["anthropic_api_key.*", "openai_api_key.*", "settings.env"]
-        assert seen == [("check", both), ("swap", both)]
-        assert stems(tmp_path) == ["openai_api_key.*", "settings.env"]
-        assert "KATRA_ANTHROPIC_API_KEY_FILE" not in settings_text(tmp_path)
-        assert "KATRA_ANTHROPIC_API_KEY_FILE" not in outcome.env
-
-    def test_a_second_key_save_deletes_the_key_file_of_the_first(self, tmp_path):
-        write_settings(tmp_path, hand_written())
-        assert isinstance(applied(tmp_path, {ANTHROPIC_KEY: OLD_KEY}), Saved)
-        first = named_key(tmp_path)
-
-        assert isinstance(applied(tmp_path, {ANTHROPIC_KEY: KEY}), Saved)
-
-        assert not first.exists()
-        assert named_key(tmp_path).read_text(encoding="utf-8") == KEY
-        assert stems(tmp_path) == ["anthropic_api_key.*", "settings.env"]
+        assert refused.status_code == 503, refused.text
+        assert socket.gethostname() in caplog.text
+        assert "timeout_ms" in caplog.text

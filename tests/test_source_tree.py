@@ -438,8 +438,6 @@ DATA_WALKS: dict[str, str] = {
             "tests/test_evals_submit.py:TestTheCommand.test_a_baseline_runs_end_to_end",
             "tests/test_object_stores.py:TestTheFilesystemFollowsNoLink.files",
             "tests/test_offline_sitting.py:TestThePageCarriesTheWholeMethod.test_every_case_rides_in_one_file",
-            "tests/test_settings_env.py:TestTheWriter.test_the_first_write_makes_a_private_directory",
-            "tests/test_settings_save.py:TestASaveThatPasses.test_the_first_save_makes_the_directory_and_the_file_private",
             "tests/test_sitting.py:snapshot",
             "tests/test_sitting_app.py:TestDroppingACase.snapshot",
             "tests/test_sitting_app.py:TestTheDraftStore.test_two_tabs_saving_one_draft_lose_no_save",

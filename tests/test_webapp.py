@@ -433,7 +433,6 @@ def _body_routes(client) -> list[tuple[str, str, int]]:
     """
     limits = {
         "/settings": MAX_SAVE_BYTES,
-        "/settings/rows": MAX_SAVE_BYTES,
         "/workspace/controls": max_control_body_bytes(WEBAPP_CONTROL_LIMITS),
         "/setup/options": MAX_LOGIN_BODY_BYTES,
         "/setup/passkey": MAX_LOGIN_BODY_BYTES,
@@ -462,7 +461,7 @@ def _body_routes(client) -> list[tuple[str, str, int]]:
 
 
 def test_each_body_route_is_counted(client):
-    assert len(_body_routes(client)) == 15
+    assert len(_body_routes(client)) == 14
 
 
 def test_each_write_route_refuses_a_body_that_is_not_json(client):
@@ -2384,10 +2383,10 @@ _ANSWER_REFUSALS = frozenset({AlreadyResumed})
 
 
 def test_both_drivers_answer_every_refusal_of_the_module(tiers):
-    """A driver answers a refusal that it does not handle with a 500, so each driver
-    holds a handler for every exception the module exports or raises. The
-    ``/v1`` driver serves no answer operation, so it needs no handler for a
-    refusal that only those operations raise."""
+    """A driver answers a refusal that it does not handle with a 500, so each
+    driver holds a handler for every exception the module exports or raises.
+    The ``/v1`` driver serves no answer operation, so it needs no handler for
+    a refusal that only those operations raise."""
     import katra.job_answers as module
 
     exported = {

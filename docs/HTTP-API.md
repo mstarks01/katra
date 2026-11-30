@@ -8,6 +8,19 @@ the same pipeline without the job/auth/polling machinery.
 Build the app with `create_app()`; every seam is injectable, defaulting to
 production wiring.
 
+With no injected Deployment and no injected runner, the app builds its
+Deployment from the settings rows of its job store (ADR 0153). The Settings
+page of the web app saves these rows, and the process environment overrides
+each row. Each request reads the settings revision with its token check, and a newer revision
+builds the Deployment again, once. A first build that fails stops the start. A
+later revision that does not build refuses each new job with a `503`, and the
+error line names the host name and the setting.
+
+The app reads each stored vendor key with the secret key, and it never makes a
+secret key. Set `KATRA_SECRET_KEY_FILE`, unless the app shares the settings
+directory of the web app. Only a start of the web app changes the key (see
+[Configuration](Configuration.md#the-secret-key)).
+
 ```python
 from katra import create_app
 
@@ -842,7 +855,9 @@ The service starts in this order, and a failure at a step stops the startup:
 4. The `sql` store checks the object store: for `filesystem`, the root, and
    for `s3`, `HeadBucket` and `GetBucketVersioning` on the bucket, and for
    `gcs`, `buckets.get` on the bucket.
-5. The restart scan fails each `queued` or `running` job in the store.
+5. The restart scan fails each `running` job in the store. The service then
+   builds its Deployment from the settings rows, and it fails each `queued`
+   job with a message, because it starts no queued job.
 6. The service takes requests. The [orphan sweep](#orphan-objects) starts at
    the same time. Where a retention period is set, the
    [retention sweep](#retention) also starts.
@@ -858,7 +873,7 @@ A store call that starts or ends a run has 60 seconds. Where the store refuses
 the write that ends a run, or does not answer in time, the service fails the
 job. The job keeps the charge that the run measured, and the service does not
 run it again. Where the store refuses that write too, the job stays `queued`
-or `running`, the log names the job, and the restart scan fails it.
+or `running`, the log names the job, and the next start fails it.
 
 ### Retention
 
@@ -935,10 +950,12 @@ pair, so a new row runs every contract test. A new job store implements the
 | `sources` | The owned job's sources. A route reads them after it checks that the job is readable. Raises `UnreadableSchema` where they do not parse. |
 | `report_json` | The owned job's report, already serialised. |
 | `events_after` | A job's status and the events past a cursor, and nothing else. |
-| `save` | The record back, for a job that already exists. |
+| `save` | The record back, for a job that already exists. A save whose status change is no edge of the job lifecycle raises `StatusMoved`, so a job that a later start failed stays failed. On `sql`, a save also raises `StatusMoved` where another writer changed the status after the save read it, and where the stored status is not a status that the service lists. |
+| `queued` | The ID and the owner ID of each `queued` job, oldest first. The web app starts each one at its start, and the `/v1` start fails each one through `fail_queued`. |
+| `fail_queued` | Fails one `queued` job with a given message and returns whether it failed. It fails a job of any schema version, and it leaves an unreadable job as stored and logs it. A job that another writer moves after the read stays as that writer stored it, and the call returns false. |
 | `expired` | The ID and the owner ID of each job that has ended, in a terminal status or unreadable, whose last update is before a given time. The retention sweep deletes each one through `delete`. |
 | `sweep_orphans` | Deletes each object written before a given time that no job row names, except an object of a queued or running job, and returns the number of objects it removed. The orphan sweep calls it. |
-| `fail_in_flight` | Fails each `queued` or `running` job with the restart message and returns their IDs. It settles each job through `JobRecord.transition`, so the job keeps its full charge and gets a status event. It leaves an unreadable job as stored and logs it. |
+| `fail_running` | Fails each `running` job with the restart message and returns their IDs. A `queued` job stays queued (ADR 0154). It settles each job through `JobRecord.transition`, so the job keeps its full charge and gets a status event. It leaves an unreadable job as stored and logs it. A job that another writer moves after the read stays as that writer stored it, and the call does not return its ID. |
 
 Each read returns a record's `schema_version` as the record stored it, and no
 method changes it. The routes read it to [refuse a job from an older schema

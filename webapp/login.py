@@ -34,7 +34,7 @@ import logging
 import os
 import re
 import secrets
-from collections.abc import Mapping, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Any, Literal, get_args
 
@@ -121,7 +121,8 @@ SESSION_ENDED_FRAME = 'event: session-ended\ndata: {"reason": "session-ended"}\n
 Reason = Literal["setup-required", "login-required", "session-ended", "reauth-required"]
 
 #: Why the web app refuses a passkey login, as its ``login_refused`` Audit
-#: Record states it. An account cause takes its word from :data:`~katra.accounts.SessionEnd`.
+#: Record states it. An account cause takes its word from
+#: :data:`~katra.accounts.SessionEnd`.
 LoginRefusal = Literal["sign-count", "account-disabled", "no-web-login"]
 
 _ID = "{run_id}"
@@ -168,8 +169,8 @@ ROUTES: dict[tuple[str, str], RouteRow] = {
     ("POST", "/settings"): RouteRow(
         credential="session", family="settings", verb="change"
     ),
-    ("POST", "/settings/rows"): RouteRow(
-        credential="session", family="settings", verb="read"
+    ("DELETE", "/settings/secrets"): RouteRow(
+        credential="session", family="settings", verb="delete"
     ),
     ("GET", "/accounts"): RouteRow(
         credential="session", family="accounts", verb="read"
@@ -281,6 +282,9 @@ class Access:
     origin: str
     rp_id: str
     limiter: RateLimiter
+    #: What a request runs with the settings revision that it read with its
+    #: session row: the web app builds a newer revision's cell (ADR 0153).
+    on_revision: Callable[[int], Awaitable[None]] | None = None
     #: Whether an administrator can log in. It stays True once set: no route
     #: disables, demotes or deletes an administrator.
     ready: bool = False
@@ -317,6 +321,8 @@ async def _session_caller(request: Request) -> Caller:
             raise Answer(RedirectResponse("/login", status_code=303))
         raise _refusal(401, _why_no_session(token))
     request.state.session = session
+    if (on_revision := access(request).on_revision) is not None:
+        await on_revision(session.settings_revision)
     return Caller(
         account=session.account,
         login_at=session.login_at,

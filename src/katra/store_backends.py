@@ -2,7 +2,7 @@
 
 :func:`build_store` builds the job store that ``KATRA_JOB_STORE`` names,
 from a row of :data:`JOB_STORES`. :func:`store_lifespan` checks it, fails each
-job in flight, and runs the retention and orphan sweeps while an app serves.
+running job, and runs the retention and orphan sweeps while an app serves.
 :func:`audited_delete` is the one delete that the routes and the sweeps call.
 """
 
@@ -378,7 +378,7 @@ async def _sweep(store: JobStore, days: int | None, stop: asyncio.Event) -> None
 async def store_lifespan(
     store: JobStore, env: Mapping[str, str]
 ) -> AsyncIterator[None]:
-    """Check the store, then fail each job in flight, before an app takes a request.
+    """Check the store, then fail each running job, before an app takes a request.
 
     **The one startup of a job store**: the ``/v1`` service and the web app
     both run it as the lifespan of their app, after they built the store from
@@ -396,13 +396,13 @@ async def store_lifespan(
     try:
         days = retention_days(env)
         await store.startup_check()
-        # The scan is correct for a single instance only. It fails every queued
-        # or running job in the store, so with a second live instance on one
-        # store it would fail the jobs that instance still runs.
-        failed = await store.fail_in_flight()
+        # The scan is correct for a single instance only (ADR 0154). It fails
+        # every running job in the store, so with a second live instance on
+        # one store it would fail the jobs that instance still runs.
+        failed = await store.fail_running()
         if failed:
             logger.warning(
-                "restart scan failed %d job(s) in flight: %s", len(failed), failed
+                "restart scan failed %d running job(s): %s", len(failed), failed
             )
         stop = asyncio.Event()
         sweep = asyncio.create_task(_sweep(store, days, stop))
