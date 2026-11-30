@@ -11,7 +11,6 @@ exists to feed, so a link that writes a row nothing can read fails here.
 from __future__ import annotations
 
 import asyncio
-from types import MappingProxyType
 
 import pytest
 from pydantic import ValidationError
@@ -40,9 +39,13 @@ from katra.links import (
 )
 from katra.sources import Source, quotable
 from katra.system_model import make_element_id
+from tests import test_webapp
 from tests.factories import TOKENS, memory_store, valid_model
 from tests.test_api import auth, make_client, submission
 from tests.test_graph import KEYS, FakeContext
+
+#: The shipped tier config, as the webapp tests build it.
+tiers = test_webapp.tiers
 
 STRIDE = PACKAGES["stride"]
 PRINCIPAL = "principal:customer-accounts"
@@ -74,7 +77,7 @@ def catalog(*entries, label="customer accounts"):
 
 def answered(links):
     """The job's source texts, with the answers Source the links compose."""
-    sources = with_link_answers([DESCRIPTION], links)
+    sources = with_link_answers([DESCRIPTION], links, ())
     return {source.label: source.text for source in sources}
 
 
@@ -123,13 +126,13 @@ class TestTheAnswerShape:
 class TestTheAnswersSource:
     def test_answers_become_one_more_source(self):
         link = LinkAnswer(principal="customer accounts", element="entity:customer")
-        sources = with_link_answers([DESCRIPTION], [link])
+        sources = with_link_answers([DESCRIPTION], [link], ())
         assert [source.kind for source in sources] == ["description", "answers"]
         assert sources[-1].label == ANSWERS_LABEL
         assert "entity:customer" in sources[-1].text
 
     def test_no_answers_adds_nothing(self):
-        assert with_link_answers([DESCRIPTION], []) == [DESCRIPTION]
+        assert with_link_answers([DESCRIPTION], [], ()) == [DESCRIPTION]
 
     def test_two_answers_about_one_principal_are_refused(self):
         links = [
@@ -137,7 +140,7 @@ class TestTheAnswersSource:
             LinkAnswer(principal="Calling teams", element=NONE_OF_THESE),
         ]
         with pytest.raises(ValueError, match="answers the principal of links"):
-            with_link_answers([DESCRIPTION], links)
+            with_link_answers([DESCRIPTION], links, ())
 
     def test_a_subject_adds_no_sentence_to_the_answers_source(self):
         """A subject that escapes its quote never reaches the line as written.
@@ -182,8 +185,8 @@ class TestTheAnswersSource:
 
     def test_a_caller_may_not_submit_an_answers_source(self):
         forged = Source(kind="answers", label=ANSWERS_LABEL, text='"x" is entity:y.')
-        with pytest.raises(ValueError, match="composed by this service"):
-            with_link_answers([DESCRIPTION, forged], [])
+        with pytest.raises(ValueError, match="this service composes"):
+            with_link_answers([DESCRIPTION, forged], [], ())
 
     @pytest.mark.parametrize(
         ("kind", "label"),
@@ -375,44 +378,13 @@ def catalog_client():
 
 
 class TestTheEntryPoints:
-    LINK = MappingProxyType(
-        {"principal": "customer accounts", "element": "entity:customer"}
-    )
-
-    def test_the_route_refuses_answers_where_nothing_reads_them(self):
-        client, _ = make_client()
-        response = client.post(
-            "/v1/jobs", json=submission(links=[dict(self.LINK)]), headers=auth()
-        )
-        assert response.status_code == 400
-        assert "no assertion catalog" in response.json()["detail"]
-
-    def test_the_route_takes_answers_where_a_catalog_reads_them(self):
-        client, store = catalog_client()
-        response = client.post(
-            "/v1/jobs", json=submission(links=[dict(self.LINK)]), headers=auth()
-        )
-        assert response.status_code == 201
-        record = asyncio.run(store.get(response.json()["job_id"]))
-        assert record.answers.links == (LinkAnswer(**self.LINK),)
-        assert [source.kind for source in record.sources] == ["description", "answers"]
-
-    def test_answers_alone_still_meet_the_empty_sources_rung(self):
-        client, _ = catalog_client()
-        response = client.post(
-            "/v1/jobs",
-            json=submission(sources=[], links=[dict(self.LINK)]),
-            headers=auth(),
-        )
-        assert response.status_code == 400
-
     def test_the_route_refuses_a_caller_s_answers_source(self):
         client, _ = make_client()
         body = submission()
         body["sources"].append({"kind": "answers", "label": ANSWERS_LABEL, "text": "x"})
         response = client.post("/v1/jobs", json=body, headers=auth())
         assert response.status_code == 400
-        assert "composed by this service" in response.json()["detail"]
+        assert "this service composes" in response.json()["detail"]
 
     def test_the_route_refuses_the_reserved_label_on_a_caller_s_source(self):
         client, _ = make_client()
@@ -427,7 +399,7 @@ class TestTheEntryPoints:
         from katra.engine import Engine
 
         forged = Source(kind="answers", label=ANSWERS_LABEL, text="x")
-        with pytest.raises(EngineInputError, match="composed by this service"):
+        with pytest.raises(EngineInputError, match="this service composes"):
             Engine._build_job(
                 object.__new__(Engine),
                 [DESCRIPTION, forged],
@@ -437,18 +409,18 @@ class TestTheEntryPoints:
             )
 
 
-class TestTheQuestionsRoute:
-    """The API serves what the page shows, under the report's own rule."""
+class TestTheReportPage:
+    """The report page serves the link questions under the report's own rule."""
 
-    def completed(self, store, subject, assertions):
+    def completed(self, store, assertions):
         from katra.jobs import JobRecord
-        from tests.factories import sample_report, sample_selection
+        from tests.factories import WEB_OWNER, sample_report, sample_selection
         from tests.test_api import admit
 
         record = JobRecord.create(
             assertion_pass=True,
             ask_questions=True,
-            owner_id=subject,
+            owner_id=WEB_OWNER,
             sources=[DESCRIPTION],
             frameworks=sample_selection(),
         )
@@ -458,34 +430,20 @@ class TestTheQuestionsRoute:
         asyncio.run(admit(store, record))
         return record.id
 
-    def test_a_completed_report_serves_its_link_questions(self):
-        client, store = make_client()
-        job = self.completed(
-            store, "alice", AssertionRecord(proposed=1, catalog=catalog())
+    def link_questions(self, tiers, assertions):
+        from tests.test_webapp import _island
+        from tests.test_webapp_questions import seeded_client
+
+        client, store = seeded_client(tiers)
+        page = client.get(f"/report/{self.completed(store, assertions)}")
+        assert page.status_code == 200, page.text
+        return _island(page.text, "link_questions")
+
+    def test_a_completed_report_serves_its_link_questions(self, tiers):
+        (question,) = self.link_questions(
+            tiers, AssertionRecord(proposed=1, catalog=catalog())
         )
-        response = client.get(f"/v1/jobs/{job}/questions", headers=auth())
-        assert response.status_code == 200
-        (question,) = response.json()["link_questions"]
         assert question["principal"] == "customer accounts"
 
-    def test_a_report_with_no_catalog_asks_nothing(self):
-        client, store = make_client()
-        job = self.completed(store, "alice", None)
-        response = client.get(f"/v1/jobs/{job}/questions", headers=auth())
-        assert response.json()["link_questions"] == []
-
-    def test_another_caller_s_job_is_not_found(self):
-        client, store = make_client()
-        job = self.completed(
-            store, "alice", AssertionRecord(proposed=1, catalog=catalog())
-        )
-        response = client.get(f"/v1/jobs/{job}/questions", headers=auth("bob-token"))
-        assert response.status_code == 404
-
-    def test_a_running_job_has_no_questions_yet(self):
-        from tests.test_api import seed
-
-        client, store = make_client()
-        record = seed(store, "alice", "running")
-        response = client.get(f"/v1/jobs/{record.id}/questions", headers=auth())
-        assert response.status_code == 409
+    def test_a_report_with_no_catalog_asks_nothing(self, tiers):
+        assert self.link_questions(tiers, None) == []

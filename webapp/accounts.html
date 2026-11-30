@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Accounts · Katra</title>
+<script nonce="__CSP_NONCE__"><!--theme--></script>
+<style nonce="__CSP_NONCE__"><!--workspace_style-->
+  .accounts-head { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; }
+  .table-wrap { overflow-x:auto; margin-top:16px; }
+  table.accounts { display:table; width:100%; border-collapse:collapse; font-size:14px; }
+  table.accounts th, table.accounts td { text-align:left; padding:8px; border-bottom:1px solid var(--line); vertical-align:top; }
+  table.accounts td.name { overflow-wrap:anywhere; }
+  .notice { border-left:3px solid var(--accent); background:var(--soft); padding:10px 14px; margin:12px 0; border-radius:4px; }
+  .keys { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:6px; }
+  .keys .expiring, .keys .expired { color:var(--error); font-weight:600; }
+  .key-actions { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:8px; }
+  .new-key { display:flex; flex-wrap:wrap; gap:8px; margin-top:8px; }
+  .new-key input { flex:1 1 24rem; min-width:0; font-family:ui-monospace, monospace; font-size:13px; }
+  dialog.machine input[type=text] { width:100%; }
+</style>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<div class="workspace">
+  <aside class="sidebar">
+    <!--sidebar-->
+  </aside>
+  <div class="workspace-body">
+    <main id="main">
+      <div id="expiring-keys" class="notice" role="status" hidden></div>
+      <div class="accounts-head">
+        <h1>Accounts</h1>
+        <button type="button" id="machine-button" class="primary">Create a Machine Account</button>
+      </div>
+      <p class="muted">A Machine Account lets a program, such as a CI pipeline, submit jobs through <code>/v1</code>. It has the member role and no web login. The program sends an API Key as <code>Authorization: Bearer</code>.</p>
+      <div id="accounts-problem" class="problem" role="alert" hidden></div>
+      <div id="new-key" class="notice" role="alert" hidden>
+        <strong>Copy the key now. Katra shows it only once and keeps only a digest.</strong>
+        <div class="new-key"><input type="text" id="new-key-value" aria-label="New API Key" readonly><button type="button" id="new-key-copy">Copy</button></div>
+      </div>
+      <div class="table-wrap">
+        <table class="accounts">
+          <thead><tr><th scope="col">Name</th><th scope="col">Kind</th><th scope="col">Role</th><th scope="col">API Keys</th></tr></thead>
+          <tbody id="accounts-list"></tbody>
+        </table>
+      </div>
+      <dialog id="machine-dialog" class="machine" aria-labelledby="machine-heading">
+        <h2 id="machine-heading">Create a Machine Account</h2>
+        <label class="field-label" for="machine-name">Name</label>
+        <input type="text" id="machine-name" autocomplete="off" maxlength="200">
+        <div id="machine-problem" class="problem" role="alert" hidden></div>
+        <div class="dialog-actions"><button type="button" id="machine-cancel">Cancel</button><button type="button" id="machine-save" class="primary">Create</button></div>
+      </dialog>
+    </main>
+  </div>
+</div>
+<script nonce="__CSP_NONCE__"><!--script--></script>
+</body>
+</html>

@@ -45,15 +45,25 @@ from katra.open_facts import open_attribute
 from katra.question_kinds import QUESTION_KINDS
 from katra.system_model import EXCERPT_MAX_CHARS, ElementControl, attribute_names
 from tests import test_webapp
-from tests.factories import valid_model
-from tests.test_api import auth
-from tests.test_links import catalog_client
+from tests.factories import WEB_OWNER, valid_model
 from tests.test_pause import held, waiting
+from tests.test_webapp import SAME_ORIGIN
+from tests.test_webapp_questions import (
+    asking_report,
+    ran,
+    seeded_client,
+    served_questions,
+)
 
 #: The shipped tier config, as the webapp tests build it.
 tiers = test_webapp.tiers
 
 FLOW = valid_model().data_flows[1].id
+
+
+def answer(client, run_id: str, body: dict):
+    """The web app's answer route, posted as the page posts it."""
+    return client.post(f"/answer/{run_id}", json=body, headers=SAME_ORIGIN)
 
 
 def open_description():
@@ -246,11 +256,11 @@ class TestOnlyAnAskedFactTakesAnAnswer:
                     return key
         pytest.fail("every yes-no kind is asked of every element")
 
-    def test_the_route_serves_exactly_the_facts_the_check_admits(self):
+    def test_the_route_serves_exactly_the_facts_the_check_admits(self, tiers):
         """Two readers of "what did this job ask", held against each other."""
-        client, store = catalog_client()
-        job = waiting(store)
-        body = client.get(f"/v1/jobs/{job}/questions", headers=auth()).json()
+        client, store = seeded_client(tiers)
+        job = waiting(store, owner=WEB_OWNER)
+        body = client.get(f"/workspace/runs/{job}").json()["questions"]
         # Each element of the model takes a hue for its tag.
         assert body["element_hues"]
         served = {
@@ -268,33 +278,33 @@ class TestOnlyAnAskedFactTakesAnAnswer:
     @pytest.mark.parametrize(
         "key", ["unasked-kind", ("", "", "", "an invented question", "", "")]
     )
-    def test_an_unasked_fact_is_refused_at_the_route(self, key):
-        client, store = catalog_client()
-        job = waiting(store)
+    def test_an_unasked_fact_is_refused_at_the_route(self, key, tiers):
+        client, store = seeded_client(tiers)
+        job = waiting(store, owner=WEB_OWNER)
         key = self.unasked_kind() if key == "unasked-kind" else key
-        response = client.post(
-            f"/v1/jobs/{job}/answers",
-            json={"facts": [{"key": list(key), "value": "yes"}], "revision": 0},
-            headers=auth(),
+        response = answer(
+            client,
+            job,
+            {"links": [], "facts": [{"key": list(key), "value": "yes"}], "revision": 0},
         )
         assert response.status_code == 400
-        assert "asked no question" in response.json()["detail"]
+        assert "asked no question" in response.json()["message"]
 
-    def test_an_asked_fact_is_admitted_at_the_route(self):
-        client, store = catalog_client()
-        job = waiting(store)
-        body = client.get(f"/v1/jobs/{job}/questions", headers=auth()).json()
-        question = body["early_questions"][0]
-        response = client.post(
-            f"/v1/jobs/{job}/answers",
-            json={
+    def test_an_asked_fact_is_admitted_at_the_route(self, tiers):
+        client, store = seeded_client(tiers)
+        job = waiting(store, owner=WEB_OWNER)
+        question = served_questions(client, job)["early_questions"][0]
+        response = answer(
+            client,
+            job,
+            {
+                "links": [],
                 "facts": [{"key": question["key"], "value": "unknown"}],
                 "revision": 0,
             },
-            headers=auth(),
         )
-        assert response.status_code == 201, response.text
-        child = asyncio.run(store.get(response.json()["job_id"]))
+        assert response.status_code == 200, response.text
+        child = asyncio.run(store.get(response.json()["run"]))
         assert [list(fact.key) for fact in child.answers.facts] == [question["key"]]
 
     def test_an_earlier_answer_may_be_answered_again(self):
@@ -437,30 +447,25 @@ class TestTheListEnds:
         admitted = admit(asked)
         assert set(admitted.shown) == {q.key for q in asked.early}
 
-    def test_the_route_marks_a_report_s_follow_up_and_its_report_is_final(self):
-        from tests.test_questions import TestTheRoutes
-
-        client, store = catalog_client()
-        waited = waiting(store)
-        response = client.post(
-            f"/v1/jobs/{waited}/answers",
-            json={"links": [], "revision": 0},
-            headers=auth(),
-        )
-        assert response.status_code == 201, response.text
-        started = asyncio.run(store.get(response.json()["job_id"]))
+    def test_the_route_marks_a_report_s_follow_up_and_its_report_is_final(self, tiers):
+        client, store = seeded_client(tiers)
+        waited = waiting(store, owner=WEB_OWNER)
+        response = answer(client, waited, {"links": [], "revision": 0})
+        assert response.status_code == 200, response.text
+        started = asyncio.run(store.get(response.json()["run"]))
         assert started.resumption.follow_up is False
+        assert ran(client, started.id) == "completed"
 
-        finished = TestTheRoutes().completed(store)
-        body = client.get(f"/v1/jobs/{finished}/questions", headers=auth()).json()
+        finished = asking_report(client)
+        body = served_questions(client, finished)
         assert body["final"] is False
         facts = [_known_answer(body["fact_questions"][0])]
-        response = client.post(
-            f"/v1/jobs/{finished}/answers", json={"facts": facts}, headers=auth()
-        )
-        assert response.status_code == 201, response.text
-        follow_up = asyncio.run(store.get(response.json()["job_id"]))
+        response = answer(client, finished, {"links": [], "facts": facts})
+        assert response.status_code == 200, response.text
+        follow_up = asyncio.run(store.get(response.json()["run"]))
         assert follow_up.resumption.follow_up is True
+        assert ran(client, follow_up.id) == "completed"
+        assert served_questions(client, follow_up.id)["final"] is True
 
 
 class TestTheAdaptiveList:
@@ -681,16 +686,13 @@ class TestTheAdaptiveList:
         with pytest.raises(ValueError, match="this report is final"):
             admit(final, facts=[answer], save=True)
 
-    def test_the_route_saves_every_list_and_only_a_continue_starts(self):
-        """The last save started the analysis by itself (#1289, item 7)."""
-        from katra.sources import SourceLimits
-
-        client, store = catalog_client()
-        # Room for the answers source every save's answers compose.
-        client.app.state.limits = SourceLimits(max_total_bytes=100_000, max_sources=3)
-        job = waiting(store)
+    def test_the_route_saves_every_list_and_only_a_continue_starts(self, tiers):
+        """The last save started the analysis by itself (#1289, item 7). Each
+        save answers with the next list."""
+        client, store = seeded_client(tiers)
+        job = waiting(store, owner=WEB_OWNER)
+        body = served_questions(client, job)
         for _ in range(20):
-            body = client.get(f"/v1/jobs/{job}/questions", headers=auth()).json()
             if body["early_stop"] is not None:
                 break
             facts = [
@@ -700,19 +702,20 @@ class TestTheAdaptiveList:
                 {"principal": q["principal"], "element": "none"}
                 for q in body["link_questions"]
             ]
-            response = client.post(
-                f"/v1/jobs/{job}/answers",
-                json={
+            response = answer(
+                client,
+                job,
+                {
                     "facts": facts,
                     "links": links,
                     "save": True,
                     "presented": [q["key"] for q in body["early_questions"]],
                     "revision": body["revision"],
                 },
-                headers=auth(),
             )
             assert response.status_code == 200, response.text
-            assert response.json() == {"job_id": job, "saved": True}
+            body = response.json()
+            assert body["run"] == job
             assert asyncio.run(store.get(job)).checkpoint is not None
         else:
             pytest.fail("the list never ended")
@@ -721,13 +724,9 @@ class TestTheAdaptiveList:
         assert body["early_stop"] == "below-floor"
         assert body["early_below_floor"] and not body["early_held_back"]
 
-        response = client.post(
-            f"/v1/jobs/{job}/answers",
-            json={"links": [], "revision": body["revision"]},
-            headers=auth(),
-        )
-        assert response.status_code == 201, response.text
-        child = asyncio.run(store.get(response.json()["job_id"]))
+        response = answer(client, job, {"links": [], "revision": body["revision"]})
+        assert response.status_code == 200, response.text
+        child = asyncio.run(store.get(response.json()["run"]))
         assert child.resumption.follow_up is False
         assert child.answers.facts, "the saved answers reach the analysis"
         assert child.shown_early, "the report can say what the pause showed"
@@ -816,45 +815,39 @@ class TestSkipForNow:
         with pytest.raises(ValueError, match="answered or skipped, not both"):
             admit(asked, links=[answer], save=True, skips=[link.key])
 
-    def test_the_route_keeps_a_link_skip_on_the_job(self):
-        from katra.sources import SourceLimits
-
-        client, store = catalog_client()
-        client.app.state.limits = SourceLimits(max_total_bytes=100_000, max_sources=3)
-        job = waiting(store)
-        body = client.get(f"/v1/jobs/{job}/questions", headers=auth()).json()
-        key = body["link_questions"][0]["key"]
-        response = client.post(
-            f"/v1/jobs/{job}/answers",
-            json={"save": True, "skip": [key], "revision": 0},
-            headers=auth(),
+    def test_the_route_keeps_a_link_skip_on_the_job(self, tiers):
+        client, store = seeded_client(tiers)
+        job = waiting(store, owner=WEB_OWNER)
+        key = served_questions(client, job)["link_questions"][0]["key"]
+        response = answer(
+            client, job, {"links": [], "save": True, "skip": [key], "revision": 0}
         )
         assert response.status_code == 200, response.text
-        after = client.get(f"/v1/jobs/{job}/questions", headers=auth()).json()
+        after = served_questions(client, job)
         assert after["link_questions"] == []
         assert [q["key"] for q in after["skipped_links"]] == [key]
 
-    def test_the_route_keeps_a_skip_on_the_job(self):
-        from katra.sources import SourceLimits
-
-        client, store = catalog_client()
-        client.app.state.limits = SourceLimits(max_total_bytes=100_000, max_sources=3)
-        job = waiting(store)
-        body = client.get(f"/v1/jobs/{job}/questions", headers=auth()).json()
-        key = body["early_questions"][0]["key"]
-        unreported = client.post(
-            f"/v1/jobs/{job}/answers",
-            json={"save": True, "skip": [key], "revision": 0},
-            headers=auth(),
+    def test_the_route_keeps_a_skip_on_the_job(self, tiers):
+        client, store = seeded_client(tiers)
+        job = waiting(store, owner=WEB_OWNER)
+        key = served_questions(client, job)["early_questions"][0]["key"]
+        unreported = answer(
+            client, job, {"links": [], "save": True, "skip": [key], "revision": 0}
         )
         assert unreported.status_code == 400, "a skip is of a presented question"
-        response = client.post(
-            f"/v1/jobs/{job}/answers",
-            json={"save": True, "skip": [key], "presented": [key], "revision": 0},
-            headers=auth(),
+        response = answer(
+            client,
+            job,
+            {
+                "links": [],
+                "save": True,
+                "skip": [key],
+                "presented": [key],
+                "revision": 0,
+            },
         )
         assert response.status_code == 200, response.text
-        after = client.get(f"/v1/jobs/{job}/questions", headers=auth()).json()
+        after = served_questions(client, job)
         assert [q["key"] for q in after["skipped_early"]] == [key]
         assert key not in [q["key"] for q in after["early_questions"]]
         assert asyncio.run(store.get(job)).skipped_early == [tuple(key)]
@@ -864,12 +857,12 @@ class TestTheRevision:
     """A page left open on an earlier revision saved over a later one (#1289)."""
 
     def post(self, client, job, **body):
-        return client.post(f"/v1/jobs/{job}/answers", json=body, headers=auth())
+        return answer(client, job, {"links": []} | body)
 
-    def test_of_two_saves_that_read_one_revision_only_the_first_lands(self):
-        client, store = catalog_client()
-        job = waiting(store)
-        body = client.get(f"/v1/jobs/{job}/questions", headers=auth()).json()
+    def test_of_two_saves_that_read_one_revision_only_the_first_lands(self, tiers):
+        client, store = seeded_client(tiers)
+        job = waiting(store, owner=WEB_OWNER)
+        body = served_questions(client, job)
         first, second = (q["key"] for q in body["early_questions"][:2])
         landed = self.post(
             client, job, save=True, skip=[first], presented=[first], revision=0
@@ -879,21 +872,20 @@ class TestTheRevision:
         )
         assert landed.status_code == 200, landed.text
         assert stale.status_code == 409
-        after = client.get(f"/v1/jobs/{job}/questions", headers=auth()).json()
+        after = served_questions(client, job)
         assert after["revision"] == 1
         assert [q["key"] for q in after["skipped_early"]] == [first]
 
-    def test_a_stale_continue_is_refused(self):
-        client, store = catalog_client()
-        job = waiting(store)
-        body = client.get(f"/v1/jobs/{job}/questions", headers=auth()).json()
-        key = body["early_questions"][0]["key"]
+    def test_a_stale_continue_is_refused(self, tiers):
+        client, store = seeded_client(tiers)
+        job = waiting(store, owner=WEB_OWNER)
+        key = served_questions(client, job)["early_questions"][0]["key"]
         self.post(client, job, save=True, skip=[key], presented=[key], revision=0)
         assert self.post(client, job, links=[], revision=0).status_code == 409
 
-    def test_a_waiting_job_requires_a_revision(self):
-        client, store = catalog_client()
-        job = waiting(store)
+    def test_a_waiting_job_requires_a_revision(self, tiers):
+        client, store = seeded_client(tiers)
+        job = waiting(store, owner=WEB_OWNER)
         assert self.post(client, job, links=[]).status_code == 400
 
 
@@ -1034,26 +1026,21 @@ class TestAFollowUpMustAddSomething:
             is adds
         )
 
-    def test_the_route_refuses_it_and_keeps_the_follow_up(self):
-        from tests.test_questions import TestTheRoutes
-
-        client, store = catalog_client()
-        finished = TestTheRoutes().completed(store)
-        body = client.get(f"/v1/jobs/{finished}/questions", headers=auth()).json()
-        question = body["fact_questions"][0]
-        unknown = client.post(
-            f"/v1/jobs/{finished}/answers",
-            json={"facts": [{"key": question["key"], "value": "unknown"}]},
-            headers=auth(),
+    def test_the_route_refuses_it_and_keeps_the_follow_up(self, tiers):
+        client, _ = seeded_client(tiers)
+        finished = asking_report(client)
+        question = served_questions(client, finished)["fact_questions"][0]
+        unknown = answer(
+            client,
+            finished,
+            {"links": [], "facts": [{"key": question["key"], "value": "unknown"}]},
         )
         assert unknown.status_code == 400
-        assert "still available" in unknown.json()["detail"]
-        known = client.post(
-            f"/v1/jobs/{finished}/answers",
-            json={"facts": [_known_answer(question)]},
-            headers=auth(),
+        assert "still available" in unknown.json()["message"]
+        known = answer(
+            client, finished, {"links": [], "facts": [_known_answer(question)]}
         )
-        assert known.status_code == 201, known.text
+        assert known.status_code == 200, known.text
 
 
 class TestSkippingAPartAnswer:
@@ -1143,60 +1130,56 @@ class TestOneResumedJob:
     """A job's answers started any number of resumed jobs, so one report took
     many follow-ups (#1289, ADR 0054)."""
 
-    def answer(self, client, job_id, body):
-        return client.post(f"/v1/jobs/{job_id}/answers", json=body, headers=auth())
+    def test_a_report_takes_one_follow_up(self, tiers):
+        client, _ = seeded_client(tiers)
+        finished = asking_report(client)
+        question = served_questions(client, finished)["fact_questions"][0]
+        facts = {"links": [], "facts": [_known_answer(question)]}
 
-    def test_a_report_takes_one_follow_up(self):
-        from tests.test_questions import TestTheRoutes
-
-        client, store = catalog_client()
-        finished = TestTheRoutes().completed(store)
-        body = client.get(f"/v1/jobs/{finished}/questions", headers=auth()).json()
-        facts = {"facts": [_known_answer(body["fact_questions"][0])]}
-
-        assert self.answer(client, finished, facts).status_code == 201
-        again = self.answer(client, finished, facts)
+        assert answer(client, finished, facts).status_code == 200
+        again = answer(client, finished, facts)
 
         assert again.status_code == 409
-        assert "locks this job" in again.json()["detail"]
+        assert "already started an analysis" in again.json()["message"]
 
-    def test_a_waiting_job_starts_one_analysis(self):
-        client, store = catalog_client()
-        waited = waiting(store)
+    def test_a_waiting_job_starts_one_analysis(self, tiers):
+        client, store = seeded_client(tiers)
+        waited = waiting(store, owner=WEB_OWNER)
         body = {"links": [], "revision": 0}
 
-        assert self.answer(client, waited, body).status_code == 201
-        assert self.answer(client, waited, body).status_code == 409
+        assert answer(client, waited, body).status_code == 200
+        assert answer(client, waited, body).status_code == 409
 
     @pytest.mark.parametrize("status", ["failed", "rejected"])
-    def test_a_resumed_job_that_read_nothing_frees_its_parent(self, status):
-        client, store = catalog_client()
-        waited = waiting(store)
+    def test_a_resumed_job_that_read_nothing_frees_its_parent(self, status, tiers):
+        client, store = seeded_client(tiers)
+        waited = waiting(store, owner=WEB_OWNER)
         body = {"links": [], "revision": 0}
-        first = self.answer(client, waited, body).json()["job_id"]
+        first = answer(client, waited, body).json()["run"]
+        ran(client, first)
         spent = asyncio.run(store.get(first))
         asyncio.run(store.save(spent.model_copy(update={"status": status})))
 
-        assert self.answer(client, waited, body).status_code == 201
+        assert answer(client, waited, body).status_code == 200
 
 
-def test_a_save_after_the_start_is_refused():
+def test_a_save_after_the_start_is_refused(tiers):
     """The service refuses a save after the start, because no job reads it."""
-    client, store = catalog_client()
-    waited = waiting(store)
-    body = client.get(f"/v1/jobs/{waited}/questions", headers=auth()).json()
-    question = body["early_questions"][0]
-    started = client.post(
-        f"/v1/jobs/{waited}/answers",
-        json={"links": [], "revision": 0},
-        headers=auth(),
-    )
-    assert started.status_code == 201
+    client, store = seeded_client(tiers)
+    waited = waiting(store, owner=WEB_OWNER)
+    question = served_questions(client, waited)["early_questions"][0]
+    started = answer(client, waited, {"links": [], "revision": 0})
+    assert started.status_code == 200
 
-    saved = client.post(
-        f"/v1/jobs/{waited}/answers",
-        json={"facts": [_known_answer(question)], "save": True, "revision": 0},
-        headers=auth(),
+    saved = answer(
+        client,
+        waited,
+        {
+            "links": [],
+            "facts": [_known_answer(question)],
+            "save": True,
+            "revision": 0,
+        },
     )
 
     assert saved.status_code == 409
@@ -1205,52 +1188,47 @@ def test_a_save_after_the_start_is_refused():
 @pytest.mark.parametrize(
     "odd", [{"revision": True}, {"revision": "0"}, {"save": "yes"}, {"save": 1}]
 )
-def test_both_routes_refuse_one_set_of_odd_fields(odd, tiers):
-    """/v1 read ``revision: true`` as 1 and ``save: "yes"`` as a save, where
-    the first-run app refused both."""
+def test_the_answer_route_refuses_odd_fields(odd, tiers):
+    """The answer route refuses ``revision: true`` and ``save: "yes"``, and
+    never reads them as 1 or as a save."""
     from tests.test_webapp_questions import (
-        SAME_ORIGIN,
         PausingRunner,
         client_for,
         shown_list,
         start,
     )
 
-    client, store = catalog_client()
-    waited = waiting(store)
-    body = {"links": [], "revision": 0} | odd
-    api = client.post(f"/v1/jobs/{waited}/answers", json=body, headers=auth())
-
     app = client_for(tiers, PausingRunner(catalog=False), catalog=False)
     paused = start(app, questions=True)
     shown_list(app, paused)
-    page = app.post(f"/answer/{paused}", json=body | {"facts": []}, headers=SAME_ORIGIN)
+    body = {"links": [], "facts": [], "revision": 0} | odd
 
-    assert (api.status_code, page.status_code) == (422, 400)
+    assert answer(app, paused, body).status_code == 400
 
 
 @pytest.mark.parametrize("save", [True, False], ids=["save", "start"])
-def test_answers_that_break_the_input_limits_are_refused_at_once(save):
+def test_answers_that_break_the_input_limits_are_refused_at_once(save, tiers):
     """The service refuses a save over the input limits at once, so a later
     start cannot fail on it."""
     from katra.sources import SourceLimits, total_bytes
 
-    client, store = catalog_client()
-    waited = waiting(store)
+    client, store = seeded_client(tiers)
+    waited = waiting(store, owner=WEB_OWNER)
     record = asyncio.run(store.get(waited))
-    client.app.state.limits = SourceLimits(
+    cell = client.app.state.cell
+    limits = SourceLimits(
         max_total_bytes=total_bytes(record.sources) + 10, max_sources=10
     )
-    body = client.get(f"/v1/jobs/{waited}/questions", headers=auth()).json()
-    facts = [_known_answer(body["early_questions"][0])]
+    cell.current = replace(
+        cell.current, answers=replace(cell.current.answers, limits=limits)
+    )
+    facts = [_known_answer(served_questions(client, waited)["early_questions"][0])]
 
-    sent = client.post(
-        f"/v1/jobs/{waited}/answers",
-        json={"facts": facts, "save": save, "revision": 0},
-        headers=auth(),
+    sent = answer(
+        client, waited, {"links": [], "facts": facts, "save": save, "revision": 0}
     )
 
-    assert sent.status_code == 413, sent.text
+    assert sent.status_code == 400, sent.text
     assert asyncio.run(store.get(waited)).answers.empty
 
 
@@ -1360,34 +1338,27 @@ class TestAJobItsAnswersResumed:
     """After a job's answers start a job, the questions route names the job
     that holds them (#1369, checkpoint round over reviewed/2026-09-30)."""
 
-    def test_its_questions_name_the_job_that_holds_it(self):
-        from tests.test_questions import TestTheRoutes
+    def test_its_questions_name_the_job_that_holds_it(self, tiers):
+        client, _ = seeded_client(tiers)
+        finished = asking_report(client)
+        question = served_questions(client, finished)["fact_questions"][0]
+        facts = {"links": [], "facts": [_known_answer(question)]}
+        child = answer(client, finished, facts).json()["run"]
 
-        client, store = catalog_client()
-        finished = TestTheRoutes().completed(store)
-        body = client.get(f"/v1/jobs/{finished}/questions", headers=auth()).json()
-        facts = {"facts": [_known_answer(body["fact_questions"][0])]}
-        child = client.post(
-            f"/v1/jobs/{finished}/answers", json=facts, headers=auth()
-        ).json()["job_id"]
-
-        held = client.get(f"/v1/jobs/{finished}/questions", headers=auth()).json()
+        held = served_questions(client, finished)
 
         assert held["resumed_by"] == child
         assert (held["fact_questions"], held["link_questions"]) == ([], [])
 
-    def test_a_failed_resumed_job_gives_its_questions_back(self):
-        client, store = catalog_client()
-        waited = waiting(store)
-        child = client.post(
-            f"/v1/jobs/{waited}/answers",
-            json={"links": [], "revision": 0},
-            headers=auth(),
-        ).json()["job_id"]
+    def test_a_failed_resumed_job_gives_its_questions_back(self, tiers):
+        client, store = seeded_client(tiers)
+        waited = waiting(store, owner=WEB_OWNER)
+        child = answer(client, waited, {"links": [], "revision": 0}).json()["run"]
+        ran(client, child)
         spent = asyncio.run(store.get(child))
         asyncio.run(store.save(spent.model_copy(update={"status": "failed"})))
 
-        body = client.get(f"/v1/jobs/{waited}/questions", headers=auth()).json()
+        body = served_questions(client, waited)
 
         assert body["resumed_by"] is None
         assert body["early_questions"]

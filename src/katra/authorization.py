@@ -35,7 +35,7 @@ from katra.audit import Actor, AuditEntry, AuditRow
 from katra.controls import CONTROL_ID_PATTERN
 from katra.jobs import JOB_ID_PATTERN, StreamClose
 from katra.owner_files import OWNER_FILE_ID_PATTERN
-from katra.rate_limit import RateLimiter
+from katra.rate_limit import LimitedRoute, RateLimiter
 
 logger = logging.getLogger(__name__)
 
@@ -61,6 +61,7 @@ Family = Literal[
     "invitations",
     "link_codes",
     "api_keys",
+    "accounts",
     "accounts.role",
 ]
 
@@ -96,6 +97,9 @@ Permission = Literal[
     "invitations.create",
     "link_codes.create",
     "api_keys.create",
+    "api_keys.delete",
+    "accounts.read",
+    "accounts.create",
     "accounts.role.change",
 ]
 
@@ -146,6 +150,9 @@ PERMISSIONS: dict[Permission, PermissionRow] = {
     "invitations.create": PermissionRow(recent_login=True, roles=_ADMIN),
     "link_codes.create": PermissionRow(recent_login=True, roles=_ADMIN),
     "api_keys.create": PermissionRow(recent_login=True, roles=_ADMIN),
+    "api_keys.delete": PermissionRow(recent_login=False, roles=_ADMIN),
+    "accounts.read": PermissionRow(recent_login=False, roles=_ADMIN),
+    "accounts.create": PermissionRow(recent_login=False, roles=_ADMIN),
     "accounts.role.change": PermissionRow(recent_login=True, roles=_ADMIN),
 }
 
@@ -160,7 +167,6 @@ AWAITING_ROUTES: frozenset[Permission] = frozenset(
         "sessions.delete_any",
         "invitations.create",
         "link_codes.create",
-        "api_keys.create",
         "accounts.role.change",
     }
 )
@@ -340,24 +346,12 @@ async def record_refusal(
     target: Target | None,
     refusal: Refusal,
 ) -> list[AuditRow]:
-    """Write the Audit Record of a refusal of a known caller (ADR 0145).
-
-    The ``access`` row of the limiter bounds the rows of one address in one
-    window, so a probe cannot grow the table without limit. Past the bound,
-    and for a request with no client address, which the limiter cannot
-    count, the refusal goes only to the log stream.
-    """
-    address = caller.client_address
-    if address is None or limiter.retry_after("access", address) is not None:
-        logger.warning(
-            "refused %s of account %s: %s",
-            "a target" if target is None else f"{target.kind} {target.id!r}",
-            caller.account.owner_id,
-            refusal.reason,
-        )
-        return []
-    limiter.hit("access", address)
-    return await checks.audit(
+    """Write the Audit Record of a refusal of a known caller (ADR 0145),
+    under the bound of :func:`bounded_record`, so a probe cannot grow the
+    table without limit."""
+    return await bounded_record(
+        checks,
+        limiter,
         AuditEntry(
             event="access_refused",
             outcome="refused",
@@ -365,8 +359,54 @@ async def record_refusal(
             target_kind=None if target is None else target.kind,
             target_id=None if target is None else target.id,
             detail={"reason": refusal.reason},
+        ),
+    )
+
+
+async def refused_attempt(
+    checks: Checks, limiter: RateLimiter, route: LimitedRoute, actor: Actor
+) -> list[AuditRow]:
+    """Count one refused attempt of ``actor``'s address on ``route``. The
+    refusal that fills a window writes the summary Audit Record of the
+    window (ADR 0145); each other refusal writes nothing. It is the one
+    reader of the limiter's count of a refused attempt.
+    ``tests/test_one_reader_lints.py`` holds this rule."""
+    if not limiter.refused(route, actor.client_address):
+        return []
+    return await checks.audit(
+        AuditEntry(
+            event="rate_limited",
+            outcome="refused",
+            actor=actor,
+            detail={"route": route},
         )
     )
+
+
+async def bounded_record(
+    checks: Checks, limiter: RateLimiter, entry: AuditEntry
+) -> list[AuditRow]:
+    """Write ``entry``, the Audit Record of a refusal of a known caller,
+    under the bound of such rows: the ``access`` row of the limiter for the
+    address of ``entry``'s actor (ADR 0145). It is the one reader of that
+    row. ``tests/test_one_reader_lints.py`` holds this rule.
+
+    Past the bound, and for a request with no client address, which the
+    limiter cannot count, the refusal goes only to the log stream.
+    """
+    address = entry.actor.client_address
+    if address is None or limiter.retry_after("access", address) is not None:
+        logger.warning(
+            "refused %s of account %s: %s",
+            "a target"
+            if entry.target_kind is None
+            else f"{entry.target_kind} {entry.target_id!r}",
+            entry.actor.owner_id,
+            entry.detail.get("reason"),
+        )
+        return []
+    limiter.hit("access", address)
+    return await checks.audit(entry)
 
 
 async def stream_check(

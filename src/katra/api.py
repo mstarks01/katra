@@ -15,13 +15,12 @@
   ``Last-Event-ID``.
 * ``GET /v1/jobs/{id}/report`` — the full report once the job completes, and a
   409 before that.
-* ``GET /v1/jobs/{id}/changes`` — for a follow-up, how each finding moved since
-  the report its answers came from, under the same rule as both reports.
 * ``GET /healthz`` — unauthenticated, for Cloud Run probes.
 
 Every error body is RFC 9457 ``application/problem+json``. Every `/v1` route
-requires a verified bearer token. The token's source and ``sub`` name a
-**Principal** of a Machine Account, whose owner ID owns each job (ADR 0146).
+requires a bearer value: an API Key of a Machine Account (ADR 0151), or a
+verified token whose source and ``sub`` name a **Principal** of a Machine
+Account. That Machine Account's owner ID owns each job (ADR 0146).
 Job reads are owner-only, and return 404 rather than 403 for a non-owner, so
 nobody can enumerate job IDs. A valid token with no Machine Account gets 403,
 and the service creates no Principal and no Account.
@@ -37,13 +36,12 @@ from dataclasses import replace
 from datetime import datetime
 from functools import partial
 from http import HTTPStatus
-from typing import TYPE_CHECKING, Annotated, Any, Literal, TypeGuard, TypeVar
+from typing import TYPE_CHECKING, Annotated, Any, Literal, TypeVar
 from uuid import uuid4
 
 import anyio.to_thread
 from fastapi import (
     BackgroundTasks,
-    Body,
     Depends,
     FastAPI,
     HTTPException,
@@ -57,19 +55,11 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.types import Receive, Scope, Send
 
-from katra.account_model import Account
-from katra.answer_bodies import (
-    BodyRefused,
-    read_amendment,
-    read_answers,
-    read_corrections,
-)
+from katra.account_model import Account, Actor, Credential, is_api_key
 from katra.answer_state import (
-    AlreadyResumed,
     SourcesOverLimit,
-    StaleRevision,
 )
-from katra.audit import emit
+from katra.audit import AuditEntry, emit
 from katra.auth import AuthenticationError, SourceVerifier, TokenVerifier
 from katra.authorization import (
     Caller,
@@ -79,8 +69,10 @@ from katra.authorization import (
     RouteRow,
     Verb,
     authorize,
+    bounded_record,
     granted_owner,
     record_refusal,
+    refused_attempt,
     stream_check,
 )
 from katra.budgets import BudgetPolicy
@@ -99,7 +91,6 @@ from katra.fact_answers import FACT_VALUE_MAX_CHARS
 from katra.frameworks import PACKAGES
 from katra.graph import ENTRY_EXTRACT
 from katra.job_answers import (
-    DraftSaved,
     JobAnswers,
     JobDataMissing,
     NoCatalog,
@@ -127,7 +118,6 @@ from katra.jobs import (
     WorkStore,
     event_frames,
     execute_job,
-    is_follow_up,
 )
 from katra.links import (
     MAX_LINK_ANSWERS,
@@ -137,7 +127,6 @@ from katra.links import (
 from katra.log_lines import REQUEST_ID, RequestIds
 from katra.parsing import ascii_int
 from katra.rate_limit import RateLimiter, client_address
-from katra.report_changes import report_changes
 from katra.selection import SelectionError
 from katra.sources import (
     MAX_LABEL_CHARS,
@@ -434,18 +423,19 @@ class JobSubmission(BaseModel):
     #: is what this field exists to avoid. The body as a whole stays bounded by
     #: ``BodyLimitMiddleware``.
     system_name: str | None = None
-    #: Answers to an earlier report's link questions: which component each
-    #: principal is. Composed into one more Source and written as stated
-    #: ``represented-by`` rows; see :mod:`katra.links`.
+    #: Link answers. ``/v1`` refuses a list that is not empty, because a
+    #: Machine Account's job takes no answer (ADR 0146).
     links: list[LinkAnswer] = Field(default_factory=list, max_length=MAX_LINK_ANSWERS)
     #: Stop after the assertion pass, publish the questions, and wait for a
     #: person to answer them; the report then offers its one follow-up. Off by
     #: default, so an autonomous caller's job never waits and its report asks
-    #: nothing (#1252). Strict, as ``save`` is: ``"yes"`` asks nothing.
+    #: nothing (#1252). Strict, as ``save`` is: ``"yes"`` asks nothing. The
+    #: web app's form reads this field; ``/v1`` refuses ``true`` (ADR 0146).
     questions: bool = Field(default=False, strict=True)
     #: An earlier job of the caller's whose answers this job carries, and
     #: whose questions take each one they still ask (ADR 0079). It needs
     #: ``questions``: a job that does not pause never reads what it carries.
+    #: The web app's form reads this field; ``/v1`` refuses it (ADR 0146).
     answers_from: str | None = Field(default=None, max_length=64)
 
     @field_validator("system_name")
@@ -582,11 +572,11 @@ def _problem_response(
     )
 
 
-def _unauthorized() -> HTTPException:
+def _unauthorized(
+    detail: str = "valid bearer credentials are required",
+) -> HTTPException:
     return HTTPException(
-        status_code=401,
-        detail="valid bearer credentials are required",
-        headers={"WWW-Authenticate": "Bearer"},
+        status_code=401, detail=detail, headers={"WWW-Authenticate": "Bearer"}
     )
 
 
@@ -596,12 +586,7 @@ _JOB = "{job_id}"
 _JOB_ROUTES: tuple[tuple[str, str, Verb], ...] = (
     ("GET", "", "read"),
     ("DELETE", "", "delete"),
-    ("POST", "/answers", "change"),
     ("GET", "/report", "read"),
-    ("GET", "/changes", "read"),
-    ("POST", "/amendments", "change"),
-    ("POST", "/corrections", "change"),
-    ("GET", "/questions", "read"),
     ("GET", "/events", "read"),
 )
 
@@ -631,10 +616,11 @@ _NO_ACCOUNT = (
 )
 
 
-def serves(account: Account | None) -> TypeGuard[Account]:
-    """Whether ``/v1`` serves ``account``: an enabled Machine Account
-    (ADR 0146). The token check and the event stream's check both read it."""
-    return account is not None and account.kind == "machine" and not account.disabled_at
+def serves(account: Account) -> bool:
+    """Whether ``/v1`` serves ``account``: an enabled account with no web
+    login, which is a Machine Account (ADR 0146). The token check and the
+    event stream's check both read it."""
+    return not account.web_login and not account.disabled_at
 
 
 def _accounts(request: Request) -> AccountStore:
@@ -644,43 +630,102 @@ def _accounts(request: Request) -> AccountStore:
 async def _caller(request: Request, token: str | None) -> Caller:
     """The Machine Account of the bearer ``token`` (ADR 0146).
 
-    A token that does not verify is a ``401``, and it counts against the
-    rate limit of its address. A valid token whose Principal has no Account,
-    or whose Account is a person's or is disabled, is a ``403``, and the
-    service stores nothing about it. ``/v1`` never makes a Principal or an
-    Account.
+    ``token`` is an API Key where it has the key's prefix, and an OIDC JWT
+    otherwise (ADR 0151). A token that does not verify, an unknown key and a
+    revoked key get one ``401``, and each counts against the rate limit of
+    its address. An expired key is a ``401`` with ``key-expired``, and it
+    counts too. The refusal that fills a window writes the summary Audit
+    Record (ADR 0145). A valid token whose Principal has no Account is a
+    ``403``, and the service stores nothing about it. A known caller whose
+    Account ``/v1`` does not serve, a person's or a disabled one, is a
+    ``403`` with an Audit Record. ``/v1`` never makes a Principal or an
+    Account. The first use of each key and each Principal writes an Audit
+    Record; each other accepted request writes a log line only.
     """
     limiter: RateLimiter = request.app.state.limiter
-    address = client_address(request)
-    wait = limiter.retry_after("v1", address)
+    accounts = _accounts(request)
+    actor = Actor(client_address=client_address(request), request_id=REQUEST_ID.get())
+    wait = limiter.retry_after("v1", actor.client_address)
     if wait is not None:
         raise HTTPException(
             status_code=429,
             detail="too many refused credentials; try again later",
             headers={"Retry-After": str(wait)},
         )
+
+    async def refused(detail: str | None = None) -> HTTPException:
+        emit(await refused_attempt(accounts, limiter, "v1", actor))
+        return _unauthorized() if detail is None else _unauthorized(detail)
+
+    if token is None:
+        raise await refused()
+    if is_api_key(token):
+        check = await accounts.api_key(token)
+        credential = check.credential
+        if credential is None:
+            # The log line names no part of the key (ADR 0151).
+            logger.info("rejected an unknown API Key")
+            raise await refused()
+        if check.expired:
+            await _refuse_known(request, credential, "key-expired")
+            raise await refused("key-expired")
+    else:
+        try:
+            found = await _principal(request, token)
+        except AuthenticationError:
+            raise await refused() from None
+        if found is None:
+            logger.warning("refused a valid token that names no Machine Account")
+            raise HTTPException(status_code=403, detail=_NO_ACCOUNT)
+        credential = found
+    if not serves(credential.account):
+        await _refuse_known(request, credential, "not-served")
+        raise HTTPException(status_code=403, detail=_NO_ACCOUNT)
+    caller = Caller(
+        account=credential.account,
+        login_at=None,
+        client_address=actor.client_address,
+        request_id=actor.request_id,
+    )
+    emit(await accounts.use_credential(credential, caller.actor))
+    # ADR 0146: an accepted request writes a log line, not an Audit Record.
+    logger.info(
+        "accepted the %s of Machine Account %s",
+        credential.kind,
+        credential.account.owner_id,
+    )
+    request.state.credential = credential
+    return caller
+
+
+async def _principal(request: Request, token: str) -> Credential | None:
+    """The Principal of the OIDC ``token`` with its Account, or ``None`` for a
+    valid token whose Principal is unknown. It raises
+    :class:`~katra.auth.AuthenticationError` for a token that does not
+    verify."""
     accounts = _accounts(request)
     verifier: TokenVerifier = request.app.state.verifier
-    try:
-        if token is None:
-            raise AuthenticationError("no bearer token")
-        sources = await accounts.api_sources()
-        identity = await anyio.to_thread.run_sync(verifier.verify, token, sources)
-    except AuthenticationError:
-        limiter.refused("v1", address)
-        raise _unauthorized() from None
-    account = await accounts.principal_account(identity.issuer, identity.sub)
-    if not serves(account):
-        logger.warning("refused a valid token that names no Machine Account")
-        raise HTTPException(status_code=403, detail=_NO_ACCOUNT)
-    # ADR 0146: an accepted request writes a log line, not an Audit Record.
-    logger.info("accepted the token of Machine Account %s", account.owner_id)
-    return Caller(
-        account=account,
-        login_at=None,
-        client_address=address,
-        request_id=REQUEST_ID.get(),
+    sources = await accounts.api_sources()
+    identity = await anyio.to_thread.run_sync(verifier.verify, token, sources)
+    return await accounts.principal_credential(identity.issuer, identity.sub)
+
+
+#: Why ``/v1`` refuses a known caller, as its Audit Record names it.
+CredentialRefusal = Literal["key-expired", "not-served"]
+
+
+async def _refuse_known(
+    request: Request, credential: Credential, reason: CredentialRefusal
+) -> None:
+    """Write the Audit Record of a refusal of a known caller (ADR 0145)."""
+    account = credential.account
+    entry = AuditEntry(
+        event="credential_refused",
+        outcome="refused",
+        actor=account.actor(client_address(request), REQUEST_ID.get()),
+        detail={"reason": reason, "credential": credential.kind, "id": credential.id},
     )
+    emit(await bounded_record(_accounts(request), request.app.state.limiter, entry))
 
 
 async def _guard(
@@ -832,10 +877,6 @@ JOB_REFUSAL_STATUS: dict[type[Exception], int] = {
     FrameworkNotCarried: 409,
 }
 
-#: The refusals that the ``/v1`` routes answer by a table. The first-run app
-#: answers :class:`AlreadyResumed` with a handler of its own.
-_REFUSAL_STATUS = {**JOB_REFUSAL_STATUS, AlreadyResumed: 409}
-
 
 def _invalid_body(errors: Sequence[Mapping[str, Any]]) -> JSONResponse:
     """The ``422`` that lists each place a body fails and what the rule said."""
@@ -986,21 +1027,13 @@ def create_app(
     async def _validation_error(request: Request, exc: RequestValidationError):
         return _invalid_body(exc.errors())
 
-    @app.exception_handler(BodyRefused)
-    async def _body_refused(request: Request, exc: BodyRefused):
-        # The reader's places start at the body's own keys; the request's
-        # places start at ``body``, as every other refusal of a body does.
-        return _invalid_body(
-            [{**error, "loc": ("body", *error["loc"])} for error in exc.errors]
-        )
-
     @app.exception_handler(Exception)
     async def _unhandled_error(request: Request, exc: Exception):
         error_id = uuid4().hex
         logger.exception("unhandled error %s", error_id)
         return _problem_response(500, "an internal error occurred", error_id=error_id)
 
-    for refusal, status in _REFUSAL_STATUS.items():
+    for refusal, status in JOB_REFUSAL_STATUS.items():
         app.add_exception_handler(refusal, partial(_refusal_response, status))
 
     @app.exception_handler(Withheld)
@@ -1026,10 +1059,6 @@ def create_app(
         logger.error("job was not admitted: %s", exc.admission.outcome)
         return _problem_response(500, "an internal error occurred")
 
-    @app.exception_handler(StaleRevision)
-    async def _stale(request: Request, exc: StaleRevision):
-        return _problem_response(409, f"{exc}; read the questions again")
-
     @app.exception_handler(SourcesOverLimit)
     async def _over_limit(request: Request, exc: SourcesOverLimit):
         return _problem_response(_STATUS_BY_RUNG[exc.breach.rung], str(exc))
@@ -1048,6 +1077,18 @@ def create_app(
         background_tasks: BackgroundTasks,
         owner_id: str = Depends(granted_owner),
     ) -> JSONResponse:
+        if (
+            submission.questions
+            or submission.answers_from is not None
+            or submission.links
+        ):
+            # ADR 0146: no person answers the questions of a program, so its
+            # job takes no answer: no carry and no link answer.
+            raise HTTPException(
+                status_code=422,
+                detail="a Machine Account's job asks no questions and takes no"
+                " answers; send questions false, no answers_from and no links",
+            )
         # The route maps the refusals to their statuses; the steps are the
         # one submission's (:meth:`JobAnswers.submit`). A selection refusal
         # is a shape fault, so it takes the status the input ladder answers
@@ -1060,7 +1101,6 @@ def create_app(
                     sources=submission.sources,
                     frameworks=submission.frameworks,
                     system_name=submission.system_name,
-                    links=submission.links,
                     questions=submission.questions,
                     answers_from=submission.answers_from,
                 ),
@@ -1069,40 +1109,6 @@ def create_app(
         except SelectionError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from None
         return _started(started)
-
-    @app.post("/v1/jobs/{job_id}/answers", status_code=201)
-    async def answer_job(
-        job_id: str,
-        request: Request,
-        background_tasks: BackgroundTasks,
-        raw: Annotated[Any, Body()],
-        owner_id: str = Depends(granted_owner),
-    ) -> JSONResponse:
-        """Answer a finished report's questions, and resume its job from ``prepare``.
-
-        The new job runs on the parent's own model and catalog with the answers
-        written in, so an answer applies to the catalog that asked the
-        question, and no extraction or assertion pass runs again (#1252). It
-        is admitted as a new job, against the ceiling and the token budget,
-        because its lanes and critics spend model calls.
-
-        With ``save``, a waiting job keeps the answers, and a finished
-        report keeps them as a draft; either answers ``200`` with its own ID,
-        no model runs, and a save never starts the analysis. A report's run
-        composes its draft with what it is sent (ADR 0070). A waiting job,
-        and every save, takes answers only against the current revision:
-        ``400`` where none is sent, ``409`` where it has moved.
-        """
-        answers = read_answers(raw)
-        outcome = await _answers(request).answer(
-            job_id, owner_id, answers, start=_starter(request, background_tasks)
-        )
-        if isinstance(outcome, Started):
-            return _started(outcome)
-        body: dict[str, Any] = {"job_id": outcome.job_id, "saved": True}
-        if isinstance(outcome, DraftSaved):
-            body["revision"] = outcome.revision
-        return JSONResponse(body)
 
     @app.get(
         "/v1/jobs/{job_id}",
@@ -1160,121 +1166,6 @@ def create_app(
     ) -> JSONResponse:
         return JSONResponse(await _servable_report(request, job_id, owner_id))
 
-    @app.get("/v1/jobs/{job_id}/changes")
-    async def get_changes(
-        job_id: str, request: Request, owner_id: str = Depends(granted_owner)
-    ) -> JSONResponse:
-        """How each finding of a follow-up moved since the report before it (#561).
-
-        Both reports are served under their own rule first, so a comparison
-        never names a finding of a report this caller may not read. ``409``
-        where the job is not a follow-up, the store no longer holds the report
-        its answers came from, or either record has a schema version other
-        than this service's.
-        """
-        answers = _answers(request)
-        record = await answers.parsable(job_id, owner_id)
-        answers.servable(record)
-        store: JobStore = request.app.state.store
-        # The envelope leaves the resumption out, so it is read by name.
-        resumption = await store.resumption(job_id, owner_id)
-        if not is_follow_up(resumption):
-            raise HTTPException(
-                status_code=409,
-                detail="the job is not a follow-up: it resumed from no finished report",
-            )
-        try:
-            parent = await answers.parsable(resumption.parent_id, owner_id)
-            answers.servable(parent)
-            before = await store.report(parent.id, owner_id)
-            if before is None:
-                await answers.missing(parent, "report")
-        except NoSuchJob:
-            raise HTTPException(
-                status_code=409,
-                detail="the report this follow-up's answers came from is no longer held",
-            ) from None
-        after = await store.report(job_id, owner_id)
-        if after is None:
-            await answers.missing(record, "report")
-        changes = await anyio.to_thread.run_sync(report_changes, before, after)
-        return JSONResponse(
-            {
-                "job_id": job_id,
-                "parent_id": resumption.parent_id,
-                "findings": [change.to_json() for change in changes],
-            }
-        )
-
-    @app.post("/v1/jobs/{job_id}/amendments", status_code=201)
-    async def amend_job(
-        job_id: str,
-        request: Request,
-        background_tasks: BackgroundTasks,
-        raw: Annotated[Any, Body()],
-        owner_id: str = Depends(granted_owner),
-    ) -> JSONResponse:
-        """Extract a paused job's description again with an amendment (ADR 0072).
-
-        Starts a **new** job from the paused job's sources with the amendment
-        added; it pauses again, and carries the paused job's answers, which
-        its own questions take where they still ask them. ``201`` with its
-        ``job_id``. ``400`` where the job does not wait on answers, ``409``
-        where its revision has moved or a job already locks it.
-        """
-        body = read_amendment(raw)
-        started = await _answers(request).amend(
-            job_id,
-            owner_id,
-            body.text,
-            revision=body.revision,
-            start=_starter(request, background_tasks),
-        )
-        return _started(started)
-
-    @app.post("/v1/jobs/{job_id}/corrections")
-    async def correct_job(
-        job_id: str,
-        request: Request,
-        raw: Annotated[Any, Body()],
-        owner_id: str = Depends(granted_owner),
-    ) -> JSONResponse:
-        """Correct a final report's answers, and run nothing (ADR 0054).
-
-        The corrections are kept beside the report; the report is not
-        rewritten. ``400`` where the job's report is not final, a correction
-        names no answer the report read, or changes none. ``409`` where
-        another correction moved the revision that the request names.
-        """
-        body = read_corrections(raw)
-        corrected = await _answers(request).correct(
-            job_id, owner_id, body.facts, revision=body.revision
-        )
-        return JSONResponse(
-            {
-                "job_id": corrected.job_id,
-                "revision": corrected.revision,
-                "corrections": [
-                    fact.model_dump(mode="json") for fact in corrected.corrections
-                ],
-                "corrected_findings": corrected.corrected_findings,
-            }
-        )
-
-    @app.get("/v1/jobs/{job_id}/questions")
-    async def get_questions(
-        job_id: str, request: Request, owner_id: str = Depends(granted_owner)
-    ) -> JSONResponse:
-        """What a job asks the submitter, derived at read time.
-
-        A job waiting on answers asks about the checkpoint it holds, and its
-        open facts are ranked before any finding exists. A finished job asks
-        about its report, served under the report's own rule, so a report that
-        is withheld withholds its questions too.
-        """
-        payload = await _answers(request).questions(job_id, owner_id)
-        return JSONResponse({"job_id": job_id} | payload)
-
     @app.get("/v1/jobs/{job_id}/events")
     async def stream_events(
         job_id: str, request: Request, owner_id: str = Depends(granted_owner)
@@ -1295,13 +1186,16 @@ def create_app(
 
         accounts = _accounts(request)
 
+        credential: Credential = request.state.credential
+
         async def caller_now() -> Caller | None:
-            """The Machine Account as the store holds it now: a disable, a
-            role change or a delete reaches the open stream."""
-            account = await accounts.account(caller.account.owner_id)
-            if not serves(account):
+            """The credential and the Machine Account as the store holds them
+            now: a revoke, an expiry, a disable, a role change or a delete
+            reaches the open stream."""
+            held = await accounts.credential_now(credential)
+            if held is None or not serves(held.account):
                 return None
-            return replace(caller, account=account)
+            return replace(caller, account=held.account)
 
         frames = event_frames(
             store,

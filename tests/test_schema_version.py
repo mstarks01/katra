@@ -9,20 +9,36 @@ current, so a route that does not ask
 from __future__ import annotations
 
 import asyncio
+import json
+import re
 
 import pytest
 
+from katra.answer_sets import AnswerSet
 from katra.claims import UnknownRef, Verdict
 from katra.fact_answers import FactAnswer
 from katra.jobs import JobRecord
 from katra.report import SCHEMA_VERSION
 from katra.sources import Source
-from tests.factories import admit, sample_report, sample_selection, sample_threat
-from tests.test_api import auth, submission
-from tests.test_corrections import ASKED, finished
-from tests.test_job_store import completed, final
+from tests.factories import (
+    WEB_OWNER,
+    admit,
+    sample_report,
+    sample_selection,
+    sample_threat,
+)
+from tests.test_api import auth
+from tests.test_corrections import ANSWER, ASKED
+from tests.test_job_store import completed, follow_up
 from tests.test_links import catalog_client
 from tests.test_pause import waiting
+from tests.test_reuse_answers import submit_carrying
+from tests.test_webapp import SAME_ORIGIN
+from tests.test_webapp_questions import (  # noqa: F401
+    seeded_client,
+    served_questions,
+    tiers,
+)
 
 #: A schema version older than the one this service writes.
 OLDER = "2.10"
@@ -49,12 +65,12 @@ def aged(store, job_id: str, version: str) -> None:
 
 
 def a_waiting_job(store) -> tuple[str, str]:
-    job = waiting(store)
+    job = waiting(store, owner=WEB_OWNER)
     return job, job
 
 
 def a_report(store) -> tuple[str, str]:
-    job = completed(store)
+    job = completed(store, WEB_OWNER)
     return job, job
 
 
@@ -63,7 +79,7 @@ def a_report_that_asks(store) -> tuple[str, str]:
     record = JobRecord.create(
         assertion_pass=True,
         ask_questions=True,
-        owner_id="alice",
+        owner_id=WEB_OWNER,
         sources=[Source.description("A web app writes to an audit log.")],
         frameworks=sample_selection(),
     )
@@ -77,120 +93,146 @@ def a_report_that_asks(store) -> tuple[str, str]:
 
 def skip_the_first_early_question(client, job: str) -> dict:
     """A waiting job's save that skips the first early question it asks."""
-    asked = client.get(f"/v1/jobs/{job}/questions", headers=auth()).json()
-    key = asked["early_questions"][0]["key"]
+    key = served_questions(client, job)["early_questions"][0]["key"]
     return {"save": True, "skip": [key], "presented": [key], "revision": 0}
 
 
 def a_final_report(store) -> tuple[str, str]:
-    job = finished(store)
+    """A follow-up of ``WEB_OWNER``'s whose run read :data:`ANSWER`."""
+    job = completed(
+        store,
+        WEB_OWNER,
+        resumption=follow_up(completed(store, WEB_OWNER)).resumption,
+        parent_revision=0,
+        answers=AnswerSet(facts=(ANSWER,)),
+    )
     return job, job
 
 
-def a_follow_up(store) -> tuple[str, str]:
-    child = final(store, completed(store))
-    return child, child
-
-
-def the_parent_of_a_follow_up(store) -> tuple[str, str]:
-    parent = completed(store)
-    return final(store, parent), parent
-
-
-#: Each route that parses a stored record: the seed, which returns the job to
-#: request and the job whose record states the version, the request, and the
-#: status the route answers where the record has this service's version. A
-#: callable body is built from the job before its record states the version.
-PARSING_ROUTES = [
+#: Each web app route that parses a stored record: the seed, which returns the
+#: job to request and the job whose record states the version, the method,
+#: the path before the job, the body, and the status the route answers where
+#: the record has this service's version. The test builds a callable body
+#: from the job before its record states the version.
+WEB_PARSING_ROUTES = [
     pytest.param(
-        a_waiting_job, "GET", "questions", None, 200, id="questions-of-a-waiting-job"
+        a_waiting_job,
+        "GET",
+        "/workspace/runs",
+        None,
+        200,
+        id="questions-of-a-waiting-job",
     ),
-    pytest.param(a_report, "GET", "questions", None, 200, id="questions-of-a-report"),
+    pytest.param(a_report, "GET", "/report", None, 200, id="questions-of-a-report"),
     pytest.param(
-        a_waiting_job, "POST", "answers", {"revision": 0}, 201, id="answers-continue"
+        a_waiting_job, "POST", "/answer", {"revision": 0}, 200, id="answers-continue"
     ),
     pytest.param(
         a_waiting_job,
         "POST",
-        "answers",
+        "/answer",
         skip_the_first_early_question,
         200,
         id="answers-save-a-skip",
     ),
-    pytest.param(a_report_that_asks, "POST", "answers", DRAFT, 200, id="drafts"),
+    pytest.param(a_report_that_asks, "POST", "/answer", DRAFT, 200, id="drafts"),
     pytest.param(
         a_waiting_job,
         "POST",
-        "amendments",
+        "/amend",
         {"text": "The API also writes to an audit log.", "revision": 0},
-        201,
+        200,
         id="amendments",
     ),
-    pytest.param(
-        a_final_report, "POST", "corrections", CORRECTION, 200, id="corrections"
-    ),
-    pytest.param(a_follow_up, "GET", "changes", None, 200, id="changes"),
-    pytest.param(
-        the_parent_of_a_follow_up,
-        "GET",
-        "changes",
-        None,
-        200,
-        id="changes-of-an-older-parent",
-    ),
+    pytest.param(a_final_report, "POST", "/correct", CORRECTION, 200, id="corrections"),
 ]
 
 
-def call(client, method: str, job: str, route: str, body, token: str = "alice-token"):
-    return client.request(
-        method, f"/v1/jobs/{job}/{route}", json=body, headers=auth(token)
-    )
+def web_call(client, method: str, job: str, route: str, body):
+    return client.request(method, f"{route}/{job}", json=body, headers=SAME_ORIGIN)
 
 
-@pytest.mark.parametrize(("seed", "method", "route", "body", "ok"), PARSING_ROUTES)
-def test_a_parsing_route_refuses_a_record_of_another_schema_version(
-    seed, method, route, body, ok
+@pytest.mark.parametrize(("seed", "method", "route", "body", "ok"), WEB_PARSING_ROUTES)
+def test_a_web_route_refuses_a_record_of_another_schema_version(
+    seed,
+    method,
+    route,
+    body,
+    ok,
+    tiers,  # noqa: F811
 ):
-    client, store = catalog_client()
+    client, store = seeded_client(tiers)
     job, stored = seed(store)
     body = body(client, job) if callable(body) else body
     aged(store, stored, OLDER)
 
-    response = call(client, method, job, route, body)
+    response = web_call(client, method, job, route, body)
 
     assert response.status_code == 409, response.text
-    assert response.headers["content-type"] == "application/problem+json"
-    detail = response.json()["detail"]
-    assert f"schema version {OLDER}" in detail
-    assert f"schema version {SCHEMA_VERSION}" in detail
-    assert detail.endswith("submit the job again")
+    if method == "POST":
+        message = response.json()["message"]
+        assert f"schema version {OLDER}" in message
+        assert f"schema version {SCHEMA_VERSION}" in message
+        assert message.endswith("submit the job again")
 
 
-@pytest.mark.parametrize(("seed", "method", "route", "body", "ok"), PARSING_ROUTES)
-def test_a_record_of_this_version_is_served(seed, method, route, body, ok):
-    client, store = catalog_client()
+@pytest.mark.parametrize(("seed", "method", "route", "body", "ok"), WEB_PARSING_ROUTES)
+def test_a_web_route_serves_a_record_of_this_version(
+    seed,
+    method,
+    route,
+    body,
+    ok,
+    tiers,  # noqa: F811
+):
+    client, store = seeded_client(tiers)
     job, stored = seed(store)
     body = body(client, job) if callable(body) else body
     aged(store, stored, SCHEMA_VERSION)
 
-    response = call(client, method, job, route, body)
+    response = web_call(client, method, job, route, body)
 
     assert response.status_code == ok, response.text
 
 
-def test_a_submission_refuses_to_carry_answers_from_a_record_of_another_version():
-    client, store = catalog_client()
-    earlier = waiting(store)
+@pytest.mark.parametrize(("version", "compared"), [(OLDER, False), (None, True)])
+def test_a_follow_up_compares_only_with_a_parent_of_this_version(
+    version,
+    compared,
+    tiers,  # noqa: F811
+):
+    """The report page of a follow-up compares it with its parent only where
+    the store holds the parent under this service's schema version; else
+    the page shows no comparison."""
+    client, store = seeded_client(tiers)
+    parent = completed(store, WEB_OWNER)
+    child = completed(
+        store,
+        WEB_OWNER,
+        resumption=follow_up(parent).resumption,
+        parent_revision=0,
+    )
+    aged(store, parent, version or SCHEMA_VERSION)
+
+    response = client.get(f"/report/{child}")
+
+    assert response.status_code == 200, response.text
+    block = re.search(r'id="changes"[^>]*>(.*?)</script>', response.text, re.DOTALL)
+    assert block is not None
+    assert ("findings" in json.loads(block.group(1))) is compared
+
+
+def test_a_submission_refuses_to_carry_answers_from_a_record_of_another_version(
+    tiers,  # noqa: F811
+):
+    client, store = seeded_client(tiers)
+    earlier = waiting(store, owner=WEB_OWNER)
     aged(store, earlier, OLDER)
 
-    response = client.post(
-        "/v1/jobs",
-        json=submission(questions=True, answers_from=earlier),
-        headers=auth(),
-    )
+    response = submit_carrying(client, earlier)
 
     assert response.status_code == 409, response.text
-    assert "submit the job again" in response.json()["detail"]
+    assert "submit the job again" in response.json()["message"]
 
 
 def test_the_report_and_the_status_serve_a_record_of_another_schema_version():
@@ -207,13 +249,14 @@ def test_the_report_and_the_status_serve_a_record_of_another_schema_version():
     assert status.status_code == 200, status.text
 
 
-def test_another_owner_reads_a_record_of_another_version_as_missing():
-    client, store = catalog_client()
-    job = waiting(store)
+@pytest.mark.member
+def test_another_owner_reads_a_record_of_another_version_as_missing(
+    tiers,  # noqa: F811
+):
+    client, store = seeded_client(tiers)
+    job = waiting(store, owner="bob")
     aged(store, job, OLDER)
-    # bob holds a principal, so the read reaches the ownership check.
-    waiting(store, owner="bob")
 
-    response = call(client, "GET", job, "questions", None, token="bob-token")
+    response = client.get(f"/workspace/runs/{job}")
 
     assert response.status_code == 404, response.text

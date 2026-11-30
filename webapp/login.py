@@ -60,6 +60,7 @@ from webauthn.helpers.structs import (
 from katra.account_model import (
     LOGIN_RECORD_LIFE,
     MAX_PASSKEYS,
+    AccountName,
     Actor,
     NewPasskey,
     PasskeyHolder,
@@ -80,6 +81,7 @@ from katra.authorization import (
     authorize,
     held,
     record_refusal,
+    refused_attempt,
     stream_check,
 )
 from katra.jobs import StreamClose
@@ -117,6 +119,10 @@ SESSION_ENDED_FRAME = 'event: session-ended\ndata: {"reason": "session-ended"}\n
 
 #: Why a request is refused, as the page reads it.
 Reason = Literal["setup-required", "login-required", "session-ended", "reauth-required"]
+
+#: Why the web app refuses a passkey login, as its ``login_refused`` Audit
+#: Record states it. An account cause takes its word from :data:`~katra.accounts.SessionEnd`.
+LoginRefusal = Literal["sign-count", "account-disabled", "no-web-login"]
 
 _ID = "{run_id}"
 
@@ -164,6 +170,21 @@ ROUTES: dict[tuple[str, str], RouteRow] = {
     ),
     ("POST", "/settings/rows"): RouteRow(
         credential="session", family="settings", verb="read"
+    ),
+    ("GET", "/accounts"): RouteRow(
+        credential="session", family="accounts", verb="read"
+    ),
+    ("GET", "/accounts/list"): RouteRow(
+        credential="session", family="accounts", verb="read"
+    ),
+    ("POST", "/accounts/machines"): RouteRow(
+        credential="session", family="accounts", verb="create"
+    ),
+    ("POST", "/accounts/{owner_id}/api-keys"): RouteRow(
+        credential="session", family="api_keys", verb="create"
+    ),
+    ("DELETE", "/accounts/{owner_id}/api-keys/{key_id}"): RouteRow(
+        credential="session", family="api_keys", verb="delete"
     ),
     ("GET", "/files"): RouteRow(credential="session", family="files", verb="create"),
     ("GET", "/workspace/files"): RouteRow(
@@ -508,7 +529,7 @@ class _SetupStart(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     code: str = Field(min_length=1, max_length=256)
-    name: str = Field(min_length=1, max_length=200)
+    name: AccountName
 
 
 class _Credential(BaseModel):
@@ -594,18 +615,7 @@ async def _refused_attempt(request: Request, message: str) -> Response:
     """Count one refused attempt of the login row, and answer it. The refusal
     that fills a window writes the summary Audit Record (ADR 0145)."""
     gate = access(request)
-    address = client_address(request)
-    if gate.limiter.refused("login", address):
-        emit(
-            await gate.accounts.audit(
-                AuditEntry(
-                    event="rate_limited",
-                    outcome="refused",
-                    actor=_actor(request),
-                    detail={"route": "login"},
-                )
-            )
-        )
+    emit(await refused_attempt(gate.accounts, gate.limiter, "login", _actor(request)))
     return JSONResponse({"message": message}, status_code=400)
 
 
@@ -840,11 +850,13 @@ async def _log_in(
         )
         return await _refused_attempt(request, "The passkey was not accepted.")
     new_count = verified.new_sign_count
-    reason = None
+    reason: LoginRefusal | None = None
     if (holder.sign_count > 0 or new_count > 0) and new_count <= holder.sign_count:
         reason = "sign-count"
     elif holder.account.disabled_at is not None:
-        reason = "disabled"
+        reason = "account-disabled"
+    elif not holder.account.web_login:
+        reason = "no-web-login"
     if reason is not None:
         emit(
             await gate.accounts.audit(

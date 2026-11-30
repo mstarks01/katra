@@ -157,6 +157,26 @@ def client_for(tiers, runner, catalog=True):
     return TestClient(app_for(tiers, runner, catalog), base_url=LOOPBACK)
 
 
+def seeded_client(tiers, runner=None, catalog=True):
+    """The web app over a memory store the test seeds, and that store.
+
+    A job the test seeds reads as the caller's own where ``WEB_OWNER`` owns it.
+    """
+    from webapp.main import Workspace
+
+    store = memory_store()
+    runner = PausingRunner(catalog) if runner is None else runner
+    app = app_for(tiers, runner, catalog, Workspace(store=store))
+    return TestClient(app, base_url=LOOPBACK), store
+
+
+def served_questions(client, run_id: str) -> dict:
+    """Every question the run asks, as the web app serves them: in a save's
+    answer, in the stream's ``questions`` frame and on the report page."""
+    answers = client.app.state.cell.current.answers
+    return asyncio.run(answers.questions(run_id, WEB_OWNER))
+
+
 def start(client, questions: bool) -> str:
     started = client.post(
         "/analyze",

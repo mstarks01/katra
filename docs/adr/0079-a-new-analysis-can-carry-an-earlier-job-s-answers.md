@@ -12,6 +12,8 @@
 - **Amended by**: [ADR 0116](0116-an-owner-maps-a-carried-answer-s-element-to-a-new-one.md),
   where the owner maps a carried answer's element to an element of the new
   model under another name
+- **Amended by**: [#2435](https://github.com/mstarks01/katra/issues/2435),
+  by a ruling of the maintainer
 
 ## Context
 
@@ -30,6 +32,11 @@ one reader of what a job holds: a final report's corrections over a report's
 draft, the draft over the answers its run read or its pause saved, and those
 over what it carried. The new job keeps them in `JobRecord.carried`, apart
 from its own answers, so its extraction and its catalog pass never read them.
+
+> **Amended by [#2435](https://github.com/mstarks01/katra/issues/2435).** By a
+> ruling of the maintainer, `POST /v1/jobs` refuses `answers_from` with `422`,
+> because a Machine Account's job asks no questions and carries no answers (ADR
+> 0146). Only the web app's `/analyze` takes the field.
 
 **The new job's own questions decide which answers it takes.** Each carried
 answer passes the new job's answer check, as an amendment's carried answer

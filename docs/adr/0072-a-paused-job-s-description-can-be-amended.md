@@ -5,6 +5,8 @@
 - **Effort**: [#1542](https://github.com/mstarks01/katra/issues/1542) (F)
 - **Relates to**: [ADR 0053](0053-a-paused-job-asks-in-bounded-rounds.md),
   whose rounds the amended job asks again
+- **Amended by**: [#2435](https://github.com/mstarks01/katra/issues/2435),
+  by a ruling of the maintainer
 
 ## Context
 
@@ -59,6 +61,10 @@ old model comes back on the new one.
 
 The routes are `POST /v1/jobs/{id}/amendments` and the first-run app's
 `POST /amend/{run}`.
+
+> **Amended by [#2435](https://github.com/mstarks01/katra/issues/2435).** By a
+> ruling of the maintainer, `/v1` has no amendment route (ADR 0146). The one
+> route is the web app's `POST /amend/{run}`.
 
 ## Evidence
 

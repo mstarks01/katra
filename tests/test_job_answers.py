@@ -14,7 +14,6 @@ from dataclasses import replace
 
 import pytest
 
-from katra import budgets
 from katra.answer_sets import AnswerSet, SentAnswers
 from katra.answer_state import (
     AlreadyResumed,
@@ -498,28 +497,11 @@ class TestSubmitting:
 
     def test_an_answers_source_of_the_callers_own_is_refused(self):
         forged = Source(kind="answers", label=ANSWERS_LABEL, text="shoppers: web-app")
-        with pytest.raises(Refused, match="composed by this service"):
+        with pytest.raises(Refused, match="this service composes"):
             self.submit(
                 operations(memory_store()),
                 submission(sources=[*valid_model_sources(), forged]),
             )
-
-    def test_a_link_answer_needs_a_catalog(self):
-        link = LinkAnswer(principal="shoppers", element="entity:shopper")
-        with pytest.raises(NoCatalog):
-            self.submit(
-                operations(memory_store(), catalog=False),
-                submission(links=[link]),
-            )
-
-    def test_the_link_answers_ride_on_the_record_and_in_its_sources(self):
-        link = LinkAnswer(principal="shoppers", element="entity:shopper")
-        record = self.submit(operations(memory_store()), submission(links=[link]))
-        assert record.answers.links == (link,)
-        assert [source.kind for source in record.sources] == ["description", "answers"]
-        assert record.reserved_tokens == budgets.estimate(
-            record.sources, record.frameworks
-        )
 
     @pytest.mark.parametrize(
         ("sources", "rung"),
@@ -559,7 +541,7 @@ class TestSubmitting:
     def test_carried_answers_need_the_questions_on(self):
         store = memory_store()
         earlier = waiting(store, owner=OWNER)
-        with pytest.raises(Refused, match="turn the questions on"):
+        with pytest.raises(Refused, match="only an analysis that asks questions"):
             self.submit(operations(store), submission(answers_from=earlier))
 
 
@@ -675,17 +657,13 @@ class TestOwnerFileSources:
 
     submit = TestSubmitting.submit
 
-    def test_each_named_file_is_a_source_after_the_body_and_before_the_answers(self):
+    def test_each_named_file_is_a_source_after_the_body(self):
         store = memory_store()
         file = held_file(store)
-        link = LinkAnswer(principal="shoppers", element="entity:shopper")
-        record = self.submit(
-            operations(store), submission(owner_files=[file.id], links=[link])
-        )
+        record = self.submit(operations(store), submission(owner_files=[file.id]))
         assert [source.kind for source in record.sources] == [
             "description",
             "transcript",
-            "answers",
         ]
         copy = record.sources[1]
         assert (copy.label, copy.text, copy.owner_file_id) == (
@@ -751,7 +729,7 @@ class TestOwnerFileSources:
             text="x",
             owner_file_id="file-" + "a" * 32,
         )
-        with pytest.raises(Refused, match="composed by this service"):
+        with pytest.raises(Refused, match="this service composes"):
             self.submit(
                 operations(memory_store()),
                 submission(sources=[*valid_model_sources(), forged]),

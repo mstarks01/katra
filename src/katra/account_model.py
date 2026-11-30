@@ -7,12 +7,18 @@ imports no SQLAlchemy, so ``import katra`` works without the ``sql`` extra
 
 from __future__ import annotations
 
+import base64
 import hashlib
+import re
 import secrets
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Literal
+from typing import Annotated, Literal
+
+from pydantic import AfterValidator
+
+from katra.sources import plain_name
 
 #: How long a Session lasts with no request, and in all (ADR 0139).
 SESSION_IDLE = timedelta(hours=1)
@@ -25,6 +31,23 @@ MAX_SESSIONS = 10
 LOGIN_RECORD_LIFE = timedelta(minutes=10)
 #: How old a login may be and still count as a recent login (ADR 0139).
 RECENT_LOGIN = timedelta(minutes=15)
+#: How many API Keys one Machine Account holds (ADR 0151).
+MAX_API_KEYS = 2
+#: The lives in days that an administrator can give an API Key, and the
+#: default (ADR 0151).
+KeyDays = Literal[30, 90, 365]
+DEFAULT_KEY_DAYS: KeyDays = 90
+#: The Accounts page lists each key that expires within this time (ADR 0151).
+KEY_WARNING = timedelta(days=14)
+#: The start of each API Key. ``/v1`` tells a key from a JWT by it.
+API_KEY_PREFIX = "katra_api_"
+#: An API Key: the prefix and 256 random bits as 52 lowercase base32
+#: characters.
+API_KEY_SHAPE = re.compile(API_KEY_PREFIX + "[a-z2-7]{52}")
+#: How many of the last characters of a key the store keeps as its hint.
+KEY_HINT_CHARS = 4
+#: The most characters of an account name, after the trim.
+MAX_ACCOUNT_NAME_CHARS = 200
 
 #: The kinds of object whose owner
 #: :meth:`katra.accounts.AccountStore.owner_of` reads.
@@ -47,6 +70,42 @@ def digest(secret: str | bytes) -> str:
 def new_token() -> str:
     """A new 256-bit random value from the operating system, as URL-safe text."""
     return secrets.token_urlsafe(32)
+
+
+def account_name(value: str) -> str:
+    """The name of an account as a person gives it: trimmed, then at most
+    :data:`MAX_ACCOUNT_NAME_CHARS` characters on one line with no control
+    or formatting character. It is the one reader of the rule of an account
+    name, for the setup and for a Machine Account.
+    ``tests/test_one_reader_lints.py`` holds this rule."""
+    name = plain_name(value.strip())
+    if not 1 <= len(name) <= MAX_ACCOUNT_NAME_CHARS:
+        raise ValueError(f"must hold 1 to {MAX_ACCOUNT_NAME_CHARS} characters")
+    return name
+
+
+#: A body field that holds an account name (:func:`account_name`).
+AccountName = Annotated[str, AfterValidator(account_name)]
+
+
+def new_api_key() -> str:
+    """A new API Key: :data:`API_KEY_PREFIX` and 256 random bits from the
+    operating system, as 52 lowercase base32 characters (ADR 0151)."""
+    text = base64.b32encode(secrets.token_bytes(32)).decode().rstrip("=").lower()
+    return API_KEY_PREFIX + text
+
+
+def key_expired(expires_at: datetime, now: datetime) -> bool:
+    """Whether an API Key that expires at ``expires_at`` has expired at
+    ``now`` (ADR 0151). Each check of a key's expiry calls it.
+    ``tests/test_one_reader_lints.py`` holds this rule."""
+    return expires_at <= now
+
+
+def is_api_key(bearer: str) -> bool:
+    """Whether ``/v1`` reads the bearer value ``bearer`` as an API Key and
+    not as a JWT: the prefix decides (ADR 0151)."""
+    return bearer.startswith(API_KEY_PREFIX)
 
 
 @dataclass(frozen=True)
@@ -74,6 +133,14 @@ class Account:
     email: str | None
     disabled_at: datetime | None
     made_by_recovery: bool
+
+    @property
+    def web_login(self) -> bool:
+        """Whether a person can log in to the web app with the account. A
+        Machine Account has no web login and no Session, and only ``/v1``
+        serves it (ADR 0146). It is the one reader of the account's kind.
+        ``tests/test_one_reader_lints.py`` holds this rule."""
+        return self.kind == "person"
 
     def actor(self, client_address: str | None, request_id: str | None) -> Actor:
         """The account as the actor of an Audit Record."""
@@ -137,6 +204,68 @@ class InstallState:
 
     recovery_number: int
     setup_code_sha256: str | None
+
+
+#: The two kinds of ``/v1`` credential of a Machine Account (ADR 0146).
+CredentialKind = Literal["api_key", "principal"]
+
+
+@dataclass(frozen=True)
+class Credential:
+    """The credential that a ``/v1`` request presented, and its Account."""
+
+    kind: CredentialKind
+    #: The ID of the ``api_keys`` row or of the ``principals`` row.
+    id: str
+    account: Account
+
+
+@dataclass(frozen=True)
+class KeyCheck:
+    """What the store found for a presented API Key. ``credential`` is
+    ``None`` for an unknown key, which a revoked key is too."""
+
+    credential: Credential | None
+    expired: bool
+
+
+@dataclass(frozen=True)
+class IssuedKey:
+    """A new API Key. ``key`` leaves the service once, in the response of
+    its create."""
+
+    id: str
+    key: str
+    hint: str
+    expires_at: datetime
+
+
+@dataclass(frozen=True)
+class KeyView:
+    """One API Key as the Accounts page shows it: never the key itself."""
+
+    id: str
+    owner_id: str
+    hint: str
+    created_at: datetime
+    expires_at: datetime
+    last_used_at: datetime | None
+
+    @property
+    def label(self) -> str:
+        """The key as a page names it: the prefix and the hint."""
+        return f"{API_KEY_PREFIX}…{self.hint}"
+
+    def expired(self, now: datetime) -> bool:
+        """Whether the key expired at or before ``now``."""
+        return key_expired(self.expires_at, now)
+
+    def expiring(self, now: datetime) -> bool:
+        """Whether the key is still valid at ``now`` and expires in the next
+        :data:`KEY_WARNING`."""
+        return not key_expired(self.expires_at, now) and (
+            self.expires_at <= now + KEY_WARNING
+        )
 
 
 @dataclass(frozen=True)

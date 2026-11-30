@@ -14,11 +14,15 @@ from katra.answer_state import Answers
 from katra.carried_renames import ElementRename, renamed
 from katra.fact_answers import FactAnswer, key_ref
 from katra.fact_writes import capability_statements
+from tests.factories import WEB_OWNER
 from tests.test_answer_shares import MODEL, STORE
-from tests.test_api import auth, submission
+from tests.test_api import auth
 from tests.test_evals_early_answerers import _capability
 from tests.test_links import catalog_client
 from tests.test_pause import waiting
+from tests.test_reuse_answers import carry
+from tests.test_webapp import SAME_ORIGIN
+from tests.test_webapp_questions import seeded_client, tiers  # noqa: F401
 
 OLD_STORE = "store:orders-database"
 OLD_FLOW = "flow:process:web-app>store:orders-database>store-order"
@@ -123,8 +127,8 @@ def test_the_body_reads_renames_and_left_out_keeps_them():
 
 
 class TestTheRoute:
-    def _carrying(self, store):
-        job = waiting(store)
+    def _carrying(self, store, owner=WEB_OWNER):
+        job = waiting(store, owner=owner)
         record = asyncio.run(store.get(job))
         asyncio.run(
             store.save(
@@ -133,30 +137,34 @@ class TestTheRoute:
         )
         return job
 
-    def test_a_saved_rename_survives_the_store_and_reaches_the_next_job(self):
-        client, store = catalog_client()
+    def test_a_saved_rename_survives_the_store_and_reaches_the_next_job(
+        self,
+        tiers,  # noqa: F811
+    ):
+        client, store = seeded_client(tiers)
         job = self._carrying(store)
 
         saved = client.post(
-            f"/v1/jobs/{job}/answers",
+            f"/answer/{job}",
             json={"save": True, "revision": 0, "renames": [TO_STORE.model_dump()]},
-            headers=auth(),
+            headers=SAME_ORIGIN,
         )
-        read = client.get(f"/v1/jobs/{job}/questions", headers=auth()).json()
+        read = client.get(f"/workspace/runs/{job}").json()["questions"]
 
-        assert saved.status_code < 300, saved.text
+        assert saved.status_code == 200, saved.text
         assert read["carried_renames"][0]["earlier"] == OLD_STORE
         assert read["carried_dropped"] == []
         held = asyncio.run(store.get(job)).held_answers()
         assert [a.key[0] for a in held.facts] == ["store:orders-db"]
 
-    def test_another_owner_cannot_rename(self):
-        client, store = catalog_client()
-        job = self._carrying(store)
+    @pytest.mark.member
+    def test_another_owner_cannot_rename(self, tiers):  # noqa: F811
+        client, store = seeded_client(tiers)
+        job = self._carrying(store, owner="bob")
         refused = client.post(
-            f"/v1/jobs/{job}/answers",
+            f"/answer/{job}",
             json={"save": True, "revision": 0, "renames": [TO_STORE.model_dump()]},
-            headers=auth("bob-token"),
+            headers=SAME_ORIGIN,
         )
         assert refused.status_code == 404
         assert asyncio.run(store.get(job)).carried_renames == []
@@ -170,11 +178,7 @@ class TestTheRoute:
                 record.model_copy(update={"answers": AnswerSet(facts=(ENCRYPTED,))})
             )
         )
-        child = client.post(
-            "/v1/jobs",
-            json=submission(questions=True, answers_from=earlier),
-            headers=auth(),
-        ).json()["job_id"]
+        child = carry(store, earlier)
         assert client.delete(f"/v1/jobs/{earlier}", headers=auth()).status_code == 204
 
         assert asyncio.run(store.get(child)).carried.facts == (ENCRYPTED,)

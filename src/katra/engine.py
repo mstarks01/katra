@@ -47,10 +47,7 @@ from katra.deployment import Deployment
 from katra.graph import ENTRY_EXTRACT
 from katra.job_answers import RunnerFor
 from katra.jobs import JobRecord, NodeCallback, PipelineOutcome
-from katra.links import (
-    refuse_owner_file_sources,
-    with_link_answers,
-)
+from katra.links import refuse_answers_source, refuse_owner_file_sources
 from katra.pipeline import entry_of
 from katra.principals import (
     Identity,
@@ -354,7 +351,7 @@ class Engine:
         # takes no link answers and no Owner File.
         try:
             refuse_owner_file_sources(sources)
-            with_link_answers(sources, ())
+            refuse_answers_source(sources)
         except ValueError as exc:
             raise EngineInputError(str(exc)) from exc
         breach = self._limits.breach(sources)

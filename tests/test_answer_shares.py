@@ -21,9 +21,20 @@ from katra.answer_state import Answers, SavedAnswers
 from katra.fact_answers import MAX_FACT_ANSWERS, MAX_HELD_FACTS, FactAnswer
 from katra.jobs import JobRecord
 from katra.system_model import ELEMENT_ID_MAX_CHARS, SystemModel, control_from_text
-from tests.factories import sample_report, sample_selection, sample_threat, valid_model
-from tests.test_api import admit, auth, make_client
+from tests.factories import (
+    WEB_OWNER,
+    admit,
+    sample_report,
+    sample_selection,
+    sample_threat,
+    valid_model,
+)
 from tests.test_questions import DESCRIPTION
+from tests.test_webapp_questions import (  # noqa: F401
+    seeded_client,
+    served_questions,
+    tiers,
+)
 
 AUTH = ("", "authentication", "", "", "", "")
 
@@ -163,13 +174,13 @@ def test_one_request_counts_each_covered_part_toward_its_bound():
         read_answers({"shares": shares, "save": True, "revision": 0})
 
 
-def test_the_questions_route_returns_the_held_shares():
-    """A reload and an API client read the coverage back (ADR 0114)."""
+def test_the_served_questions_return_the_held_shares(tiers):  # noqa: F811
+    """A reload reads the coverage back (ADR 0114)."""
     held = _save(AnswerSet(), SentAnswers(shares=(_share("mutual TLS", STORE, READ),)))
-    client, store = make_client()
+    client, store = seeded_client(tiers)
     record = JobRecord.create(
         assertion_pass=True,
-        owner_id="alice",
+        owner_id=WEB_OWNER,
         sources=[DESCRIPTION],
         frameworks=sample_selection(),
         answers=held,
@@ -178,7 +189,7 @@ def test_the_questions_route_returns_the_held_shares():
     record.report = sample_report([sample_threat()])
     record.transition("completed")
     asyncio.run(admit(store, record))
-    served = client.get(f"/v1/jobs/{record.id}/questions", headers=auth()).json()
+    served = served_questions(client, record.id)
     assert served["answered_shares"] == [held.shares[0].model_dump(mode="json")]
     assert served["draft_shares"] == []
 

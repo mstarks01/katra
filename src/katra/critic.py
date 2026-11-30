@@ -515,8 +515,8 @@ def shown_rows(
 def _reaches_control_step(verdict: ProposedVerdict) -> bool:
     """Whether the critic's control step rules on this verdict's draft (ADR 0126).
 
-    **The one reader** of the steps that reach the control step, which
-    ``ONE_READERS`` in ``tests/test_one_reader_lints.py`` holds. A draft kept,
+    **The one reader** of the steps that reach the control step.
+    ``ONE_READERS`` in ``tests/test_one_reader_lints.py`` holds this rule. A draft kept,
     or rejected for ``control``, reached the step. A draft rejected for
     ``evidence``, ``reasoning`` or ``lane`` stopped at an earlier step, so it
     answers no Control row.

@@ -709,10 +709,6 @@ LOC_READERS: dict[Site, str] = {
         "it names a mark by its position where the place holds the mark's key,"
         " because the key is caller text; ``error_place`` then makes the place"
     ),
-    ("src/katra/api.py", "_body_refused"): (
-        "it puts the reader's places under ``body``, where every other"
-        " refusal of a request body sits; ``error_place`` then makes the place"
-    ),
 }
 
 
@@ -2482,6 +2478,19 @@ def _reads_the_evidence_routes(node: ast.AST) -> bool:
     return False
 
 
+def _counts_a_refused_attempt(node: ast.AST) -> bool:
+    """``limiter.refused(...)``: the count of a refused attempt of an address."""
+    match node:
+        case ast.Call(func=ast.Attribute(attr="refused")):
+            return True
+    return False
+
+
+def _compares_an_account_kind(node: ast.AST) -> bool:
+    """A compare with the kind ``"machine"`` or ``"person"`` on one side."""
+    return _compares_with(node, "machine") or _compares_with(node, "person")
+
+
 #: Each rule a docstring calls "the one reader" of, by the rule's name.
 ONE_READERS: dict[str, _OneReader] = {
     "which alternate routes an ASVS reference record may name": _OneReader(
@@ -3472,6 +3481,38 @@ ONE_READERS: dict[str, _OneReader] = {
         {},
         "src/katra/",
     ),
+    "the count of a refused attempt, and the summary it writes": _OneReader(
+        _counts_a_refused_attempt,
+        ("src/katra/authorization.py", "refused_attempt"),
+        {},
+        "",
+    ),
+    "the rule of an account name": _OneReader(
+        lambda node: (
+            _is_name(node, "MAX_ACCOUNT_NAME_CHARS")
+            and isinstance(getattr(node, "ctx", None), ast.Load)
+        ),
+        ("src/katra/account_model.py", "account_name"),
+        {
+            ("webapp/accounts_page.py", "make_machine"): (
+                "it words the one message for each body that the model"
+                " refuses, an extra key included, with the bound of a name"
+            ),
+        },
+        "",
+    ),
+    "which surface an account's kind serves": _OneReader(
+        _compares_an_account_kind,
+        ("src/katra/account_model.py", "web_login"),
+        {
+            ("src/katra/accounts.py", "issue_api_key"): (
+                "it reads the kind column under the row lock of the issuer's"
+                " transaction, where no Account exists yet, to refuse a key"
+                " to a person"
+            ),
+        },
+        "",
+    ),
 }
 
 
@@ -3785,3 +3826,48 @@ def test_the_session_end_rules_have_one_reader():
     so the guard and the event stream of both apps end a Session by one rule
     (ADR 0139)."""
     assert _sites(_reads_a_session_end_rule) == [("src/katra/accounts.py", "session")]
+
+
+def _compares_an_expiry(node: ast.AST) -> bool:
+    """A compare with ``expires_at``, as a name or an attribute, on one side."""
+    return isinstance(node, ast.Compare) and any(
+        _is_name(part, "expires_at")
+        or (isinstance(part, ast.Attribute) and part.attr == "expires_at")
+        for part in (node.left, *node.comparators)
+    )
+
+
+def test_a_key_s_expiry_has_one_reader():
+    """Only ``key_expired`` decides whether an API Key expired, so the ``/v1``
+    check, the check of an open event stream and the Accounts page read one
+    rule (ADR 0151). ``KeyView.expiring`` compares the expiry with the
+    warning time after it asks ``key_expired``. Each login record site reads
+    the expiry of a login record, which is another rule."""
+    assert _sites(_compares_an_expiry) == [
+        ("src/katra/account_model.py", "expiring"),
+        ("src/katra/account_model.py", "key_expired"),
+        ("src/katra/accounts.py", "add_login_record"),
+        ("src/katra/accounts.py", "take_login_record"),
+    ]
+
+
+def test_only_the_issuer_makes_an_api_key():
+    """Only ``issue_api_key`` calls ``new_api_key``, so each key gets its
+    digest, its hint and its bound in one transaction (ADR 0151)."""
+    assert _sites(lambda node: _calls(node, "new_api_key")) == [
+        ("src/katra/accounts.py", "issue_api_key")
+    ]
+
+
+def test_the_rows_of_a_refused_known_caller_have_one_bound():
+    """Only ``bounded_record`` reads the ``access`` row of the limiter, so the
+    refusal records of both apps share one bound (ADR 0145)."""
+
+    def reads_the_bound(node: ast.AST) -> bool:
+        return (
+            _calls(node, "retry_after")
+            and bool(node.args)
+            and _is_constant(node.args[0], "access")
+        )
+
+    assert _sites(reads_the_bound) == [("src/katra/authorization.py", "bounded_record")]

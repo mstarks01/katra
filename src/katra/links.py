@@ -236,8 +236,8 @@ def refuse_answers_source(sources: Sequence[Source]) -> None:
     """
     if any(source.kind == "answers" for source in sources):
         raise ValueError(
-            "an answers source is composed by this service from 'links';"
-            " submit the answers there"
+            "this service composes an answers source from a job's answers;"
+            " a submission must not send one"
         )
 
 
@@ -249,23 +249,22 @@ def refuse_owner_file_sources(sources: Sequence[Source]) -> None:
     """
     if any(source.owner_file_id is not None for source in sources):
         raise ValueError(
-            "a source that names an Owner File is composed by this service;"
-            " submit no owner_file_id"
+            "this service composes each source that names an Owner File;"
+            " a submission must not send an owner_file_id"
         )
 
 
 def with_link_answers(
     sources: Sequence[Source],
     links: Sequence[LinkAnswer],
-    facts: Sequence[FactAnswer] = (),
+    facts: Sequence[FactAnswer],
     controls: ControlLines = (),
 ) -> list[Source]:
     """A job's sources, with its answers composed into one more.
 
     ``facts`` is every fact the run writes, and ``controls`` each fact a
-    Control writes with the Control's name (:func:`_composed`). A caller may not submit an ``answers`` Source of its own
-    (:func:`refuse_answers_source`), and an entry point that takes no answers
-    still refuses one.
+    Control writes with the Control's name (:func:`_composed`). A caller may
+    not submit an ``answers`` Source of its own (:func:`refuse_answers_source`).
     """
     refuse_answers_source(sources)
     if not links and not facts:

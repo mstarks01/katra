@@ -306,6 +306,7 @@ from katra.vendors import (
     missing_sdk,
     vendor_for,
 )
+from webapp.accounts_page import add_account_routes
 from webapp.controls_page import (
     ControlBody,
     ControlEdit,
@@ -340,6 +341,7 @@ from webapp.page import (
     client_scripts,
     escape,
     json_body,
+    json_message,
     render,
     response,
     script_json,
@@ -415,6 +417,10 @@ _DIAGNOSTIC_GRANTS = Grants(style=True)
 #: The Settings page draws its table from the data in the page, and posts a
 #: save to ``/settings``.
 _SETTINGS_GRANTS = Grants(script=True, style=True, connect=True)
+
+#: The Accounts page calls ``/accounts/list`` and the routes that make a
+#: Machine Account and make and revoke an API Key.
+_ACCOUNTS_GRANTS = Grants(script=True, style=True, connect=True)
 
 #: The Files page calls ``/workspace/files`` to list, add and delete files.
 _FILES_GRANTS = Grants(script=True, style=True, connect=True)
@@ -854,10 +860,11 @@ class _Submission(BaseModel):
     """The body of ``POST /analyze``, and the one statement of the keys it takes.
 
     Each field that ``POST /v1/jobs`` also takes is the field
-    :class:`~katra.api.JobSubmission` declares, so the two entry
-    points refuse the same values with the same sentence. ``name`` is the
-    form's ``system_name``; the route reads it with
-    :func:`~katra.sources.clean_system_name`.
+    :class:`~katra.api.JobSubmission` declares, so a malformed value of
+    such a field gets one sentence on both routes. ``POST /v1/jobs`` also
+    refuses ``questions: true``, any ``answers_from`` and a ``links`` list
+    that is not empty (ADR 0146). ``name`` is the form's ``system_name``;
+    the route reads it with :func:`~katra.sources.clean_system_name`.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -891,7 +898,8 @@ class _AliasBody(BaseModel):
 
 
 #: The ``control_scopes`` key of an ``/answer`` body (ADR 0124). Only this
-#: route takes it: the ``/v1`` answer body refuses the key.
+#: route takes it: :class:`~katra.answer_bodies.AnswersSubmission` does not
+#: declare the key.
 _CONTROL_SCOPES: TypeAdapter[list[ControlScopeEntry]] = TypeAdapter(
     list[ControlScopeEntry]
 )
@@ -956,9 +964,9 @@ class _UnknownKey(Exception):
 def _body_of(raw: object, model: type[BaseModel]) -> dict[str, object]:
     """``raw`` as a JSON object that holds only the keys ``model`` declares.
 
-    Each route names the model of its body, and the /v1 models refuse any
-    other key (``extra="forbid"``), so both entry points refuse the same
-    bodies. The refusal names the keys the route takes, never the one sent.
+    Each route names the model of its body, and each such model refuses any
+    other key (``extra="forbid"``). The refusal names the keys the route
+    takes, never the one sent.
     Raises ``TypeError`` for a body that is not an object.
     """
     if not isinstance(raw, dict):
@@ -1505,10 +1513,6 @@ def _name_taken(name: str) -> str:
     )
 
 
-def _message(status: int, message: str) -> JSONResponse:
-    return JSONResponse({"message": message}, status_code=status)
-
-
 async def _refused(status: int, request: Request, exc: Exception) -> JSONResponse:
     fields = exc.fields() if isinstance(exc, Refused) else {}
     words = _refusal_message(exc) or _NOT_STARTED
@@ -1567,14 +1571,14 @@ def _refusal_message(refusal: Exception) -> str | None:
 async def _not_admitted(request: Request, exc: NotAdmitted) -> JSONResponse:
     words = _refusal_message(exc)
     if words is not None:
-        return _message(409, words)
+        return json_message(409, words)
     logger.error("job was not admitted: %s", exc.admission.outcome)
-    return _message(500, _NOT_STARTED)
+    return json_message(500, _NOT_STARTED)
 
 
 async def _worded(status: int, request: Request, exc: Exception) -> JSONResponse:
     """The page's words for ``exc``, under ``status``."""
-    return _message(status, _refusal_message(exc) or _NOT_STARTED)
+    return json_message(status, _refusal_message(exc) or _NOT_STARTED)
 
 
 async def _cell_empty(request: Request, exc: CellEmpty) -> Response:
@@ -1686,6 +1690,7 @@ def create_app(
     app.state.access = gate
     app.exception_handler(Answer)(answered)
     add_login_routes(app)
+    add_account_routes(app)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=LOOPBACK_HOSTS)
     app.add_middleware(SecurityHeaders)
     app.add_middleware(RequestIds)
@@ -1700,10 +1705,10 @@ def create_app(
 
     def unavailable() -> JSONResponse:
         """The app came up without a runner: the diagnostic page says why."""
-        return _message(503, str(state.error))
+        return json_message(503, str(state.error))
 
     def no_such_run() -> JSONResponse:
-        return _message(404, "This analysis is no longer available.")
+        return json_message(404, "This analysis is no longer available.")
 
     @app.get("/", response_class=HTMLResponse)
     async def form_page(request: Request) -> Response:
@@ -1791,7 +1796,7 @@ def create_app(
         try:
             save = parse_save(await json_body(request, MAX_SAVE_BYTES))
         except ValueError:
-            return _message(
+            return json_message(
                 400,
                 "Expected a JSON object with a 'revision', a 'changes' object and"
                 " a 'remove' list.",
@@ -1821,10 +1826,12 @@ def create_app(
             )
         except OSError as exc:
             logger.error("the settings could not be written: %s", exc)
-            return _message(500, f"The settings could not be written: {exc.strerror}")
+            return json_message(
+                500, f"The settings could not be written: {exc.strerror}"
+            )
         match outcome:
             case SaveConflict():
-                return _message(409, _RELOAD_MESSAGE)
+                return json_message(409, _RELOAD_MESSAGE)
             case SaveRefused(found):
                 return _refused_save(found)
             case Saved(saved_env):
@@ -1849,13 +1856,33 @@ def create_app(
         try:
             changes = parse_changes(await json_body(request, MAX_SAVE_BYTES))
         except ValueError:
-            return _message(400, "Expected a JSON object with a 'changes' object.")
+            return json_message(400, "Expected a JSON object with a 'changes' object.")
         return JSONResponse({"shown": store_shown(process_env, changes)})
 
     @app.get("/example", response_class=PlainTextResponse)
     async def example() -> Response:
         """The sample description, read from the file the examples also run."""
         return PlainTextResponse(SAMPLE.read_text(encoding="utf-8"))
+
+    @app.get("/accounts", response_class=HTMLResponse)
+    async def accounts_page(request: Request) -> Response:
+        """The Accounts page: each account, and the API Keys of each Machine
+        Account (ADRs 0146, 0151)."""
+        return response(
+            shown(
+                render(
+                    _ACCOUNTS_PAGE,
+                    _ACCOUNTS_GRANTS,
+                    script=client_scripts(
+                        "sidebar.js", "service_answer.js", "accounts.js"
+                    ),
+                    workspace_style=WORKSPACE_STYLE,
+                    sidebar=_SIDEBAR,
+                    theme=_THEME,
+                ),
+                request,
+            )
+        )
 
     @app.get("/files", response_class=HTMLResponse)
     async def files_page(request: Request) -> Response:
@@ -1905,13 +1932,13 @@ def create_app(
             body = _body_of(raw, _FileUpload)
             upload = _FileUpload.model_validate(body)
         except _UnknownKey as exc:
-            return _message(400, str(exc))
+            return json_message(400, str(exc))
         except TypeError:
-            return _message(
+            return json_message(
                 400, "Expected a JSON object with a name, a kind, a format and a text."
             )
         except ValueError as exc:
-            return _message(400, refusal_text(exc))
+            return json_message(400, refusal_text(exc))
         refusal = upload_refusal(
             upload.name,
             upload.kind,
@@ -1921,7 +1948,7 @@ def create_app(
             page_labels=_RESERVED_NAMES,
         )
         if refusal is not None:
-            return _message(400, refusal)
+            return json_message(400, refusal)
         file = OwnerFile.create(
             owner_id=granted_owner(request),
             name=upload.name,
@@ -1935,16 +1962,16 @@ def create_app(
             case "added":
                 return JSONResponse(_file_view(file), status_code=201)
             case "name_in_use":
-                return _message(409, name_in_use(upload.name))
+                return json_message(409, name_in_use(upload.name))
             case "over_limit":
-                return _message(409, over_limit(current.max_owner_files))
+                return json_message(409, over_limit(current.max_owner_files))
 
     @app.delete("/workspace/files/{file_id}")
     async def delete_owner_file(file_id: str, request: Request) -> Response:
         """Delete an Owner File and keep nothing. Each job that used it keeps
         its own copy (ADR 0119)."""
         if not await workspace.store.delete_file(file_id, granted_owner(request)):
-            return _message(404, _NO_SUCH_FILE)
+            return json_message(404, _NO_SUCH_FILE)
         return Response(status_code=204)
 
     @app.get("/controls", response_class=HTMLResponse)
@@ -1988,11 +2015,11 @@ def create_app(
         try:
             return model.model_validate(_body_of(raw, model))
         except _UnknownKey as exc:
-            return _message(400, str(exc))
+            return json_message(400, str(exc))
         except TypeError:
-            return _message(400, _CONTROL_BODY)
+            return json_message(400, _CONTROL_BODY)
         except ValueError as exc:
-            return _message(400, save_refusal(exc))
+            return json_message(400, save_refusal(exc))
 
     @app.post("/workspace/controls")
     async def add_control(request: Request) -> Response:
@@ -2004,20 +2031,20 @@ def create_app(
         try:
             control, texts = saved_control(save, owner_id=granted_owner(request))
         except ValueError as exc:
-            return _message(400, save_refusal(exc))
+            return json_message(400, save_refusal(exc))
         limits = current.control_limits
         outcome = await workspace.store.add_control(control, texts, limits=limits)
         match outcome:
             case "added":
                 return JSONResponse(control_view(control), status_code=201)
             case EvidenceRefusal(message=message):
-                return _message(400, message)
+                return json_message(400, message)
             case "name_in_use":
-                return _message(409, _name_taken(save.name))
+                return json_message(409, _name_taken(save.name))
             case "alias_in_use":
-                return _message(409, _CONTROL_ALIAS_IN_USE)
+                return json_message(409, _CONTROL_ALIAS_IN_USE)
             case "over_limit":
-                return _message(409, controls_full(limits))
+                return json_message(409, controls_full(limits))
 
     def stale_control(latest: Control) -> JSONResponse:
         """The ``409`` of an edit that read an older version. It carries the
@@ -2040,7 +2067,7 @@ def create_app(
             return edit
         stored = await workspace.store.get_control(control_id, granted_owner(request))
         if stored is None:
-            return _message(404, _NO_SUCH_CONTROL)
+            return json_message(404, _NO_SUCH_CONTROL)
         if stored.updated_at != edit.updated_at:
             return stale_control(stored)
         try:
@@ -2051,7 +2078,7 @@ def create_app(
                 held=stored.document.evidence,
             )
         except ValueError as exc:
-            return _message(400, save_refusal(exc))
+            return json_message(400, save_refusal(exc))
         outcome = await workspace.store.replace_control(
             control,
             texts,
@@ -2062,25 +2089,25 @@ def create_app(
             case "replaced":
                 return JSONResponse(control_view(control))
             case EvidenceRefusal(message=message):
-                return _message(400, message)
+                return json_message(400, message)
             case "absent":
-                return _message(404, _NO_SUCH_CONTROL)
+                return json_message(404, _NO_SUCH_CONTROL)
             case "stale":
                 latest = await workspace.store.get_control(control_id, stored.owner_id)
                 if latest is None:
-                    return _message(404, _NO_SUCH_CONTROL)
+                    return json_message(404, _NO_SUCH_CONTROL)
                 return stale_control(latest)
             case "name_in_use":
-                return _message(409, _name_taken(edit.name))
+                return json_message(409, _name_taken(edit.name))
             case "alias_in_use":
-                return _message(409, _CONTROL_ALIAS_IN_USE)
+                return json_message(409, _CONTROL_ALIAS_IN_USE)
 
     @app.delete("/workspace/controls/{control_id}")
     async def delete_control(control_id: str, request: Request) -> Response:
         """Delete the Control and its evidence, and keep nothing.
         Each job that applied it keeps its own copy (ADR 0127)."""
         if not await workspace.store.delete_control(control_id, granted_owner(request)):
-            return _message(404, _NO_SUCH_CONTROL)
+            return json_message(404, _NO_SUCH_CONTROL)
         return Response(status_code=204)
 
     @app.get("/workspace/controls/{control_id}/evidence/{evidence_id}")
@@ -2091,17 +2118,17 @@ def create_app(
         attachment under the file's own name: only a text that matches the
         digest the Control lists."""
         if not EVIDENCE_ID_PATTERN.fullmatch(evidence_id):
-            return _message(404, _NO_SUCH_EVIDENCE)
+            return json_message(404, _NO_SUCH_EVIDENCE)
         owner_id = granted_owner(request)
         stored = await workspace.store.get_control(control_id, owner_id)
         # read_evidence answers the text only, so the name comes from the
         # document of the same Control.
         file = None if stored is None else stored.document.file(evidence_id)
         if file is None:
-            return _message(404, _NO_SUCH_EVIDENCE)
+            return json_message(404, _NO_SUCH_EVIDENCE)
         text = await workspace.store.read_evidence(control_id, evidence_id, owner_id)
         if text is None:
-            return _message(404, _NO_SUCH_EVIDENCE)
+            return json_message(404, _NO_SUCH_EVIDENCE)
         # RFC 6266: the plain name is a fixed fallback, and filename* carries
         # the owner's name percent-encoded, so only letters, digits and
         # "_.-~" reach the header as themselves.
@@ -2121,14 +2148,14 @@ def create_app(
         try:
             alias = _AliasBody.model_validate(_body_of(raw, _AliasBody)).alias
         except _UnknownKey as exc:
-            return _message(400, str(exc))
+            return json_message(400, str(exc))
         except TypeError:
-            return _message(400, "Expected a JSON object with an alias.")
+            return json_message(400, "Expected a JSON object with an alias.")
         except ValueError as exc:
-            return _message(400, save_refusal(exc))
+            return json_message(400, save_refusal(exc))
         control = await workspace.store.get_control(control_id, granted_owner(request))
         if control is None:
-            return _message(404, _NO_SUCH_CONTROL)
+            return json_message(404, _NO_SUCH_CONTROL)
         document = control.document
         scope = document.scope
         try:
@@ -2136,7 +2163,7 @@ def create_app(
                 scope.model_dump() | {"aliases": [*scope.aliases, alias]}
             )
         except ValueError as exc:
-            return _message(400, save_refusal(exc))
+            return json_message(400, save_refusal(exc))
         outcome = await workspace.store.replace_control(
             Control.create(
                 owner_id=control.owner_id,
@@ -2150,19 +2177,19 @@ def create_app(
             case "replaced":
                 return JSONResponse({"aliases": widened.aliases})
             case "absent":
-                return _message(404, _NO_SUCH_CONTROL)
+                return json_message(404, _NO_SUCH_CONTROL)
             case "stale":
-                return _message(
+                return json_message(
                     409, "This Control changed at the same time. Try again."
                 )
             case "alias_in_use":
-                return _message(
+                return json_message(
                     409, f"Another Control's scope already holds “{alias}”."
                 )
             case "name_in_use":
-                return _message(409, "Another Control took this name. Try again.")
+                return json_message(409, "Another Control took this name. Try again.")
             case EvidenceRefusal(message=message):
-                return _message(409, message)
+                return json_message(409, message)
 
     @app.get("/workspace/runs")
     async def workspace_runs(request: Request) -> Response:
@@ -2267,7 +2294,7 @@ def create_app(
         if not group:
             return no_such_run()
         if not all(ended(job) for job in group):
-            return _message(409, _STILL_RUNNING)
+            return json_message(409, _STILL_RUNNING)
         deleted: list[str] = []
         caller: Caller = request.state.caller
         for job in reversed(group):
@@ -2300,7 +2327,7 @@ def create_app(
         if not group:
             return no_such_run()
         if not await workspace.stop(job.id for job in group if not ended(job)):
-            return _message(409, _NOT_RUNNING)
+            return json_message(409, _NOT_RUNNING)
         group = await workspace.analysis(answers, run_id, granted_owner(request))
         return Response(status_code=204 if all(map(ended, group)) else 202)
 
@@ -2312,13 +2339,13 @@ def create_app(
         body = await _job_body(request, answers)
         sent = body.get("title") if isinstance(body, dict) else None
         if not isinstance(sent, str):
-            return _message(400, _NAME_REFUSED)
+            return json_message(400, _NAME_REFUSED)
         try:
             title = clean_system_name(sent)
         except ValueError as refused:
             # The reasons of the rule name a bound or a character class, never
             # the text it refused.
-            return _message(422, f"The title {refused}.")
+            return json_message(422, f"The title {refused}.")
         group = await workspace.analysis(answers, run_id, granted_owner(request))
         if not group:
             return no_such_run()
@@ -2334,9 +2361,9 @@ def create_app(
         try:
             body = _body_of(raw, _Submission)
         except _UnknownKey as exc:
-            return _message(400, str(exc))
+            return json_message(400, str(exc))
         except TypeError:
-            return _message(
+            return json_message(
                 400,
                 "Expected a JSON body with a 'sources' list and a 'frameworks'"
                 " list naming frameworks this install carries.",
@@ -2346,11 +2373,11 @@ def create_app(
         except ValueError as exc:
             # The sentence /v1 answers with: each field and rule a schema
             # refusal names, and never a value the submitter sent.
-            return _message(400, refusal_text(exc))
+            return json_message(400, refusal_text(exc))
         try:
             name = clean_system_name(submission.name)
         except ValueError:
-            return _message(400, _NAME_REFUSED)
+            return json_message(400, _NAME_REFUSED)
         # The steps are the one submission's (:meth:`JobAnswers.submit`); this
         # route maps a selection refusal to the page's status, and a handler
         # answers each other refusal. The room is made around the whole
@@ -2373,7 +2400,7 @@ def create_app(
                 )
         except SelectionError as exc:
             # The framework or option the refusal names, never a value sent.
-            return _message(400, refusal_text(exc))
+            return json_message(400, refusal_text(exc))
         return JSONResponse({"run": started.job_id})
 
     @app.post("/answer/{run_id}")
@@ -2393,7 +2420,7 @@ def create_app(
         try:
             control_scopes = _control_scopes(raw)
         except ValidationError as refused:
-            return _message(400, refusal_text(refused))
+            return json_message(400, refusal_text(refused))
         try:
             submitted = read_answers(raw)
         except BodyRefused as refused:
@@ -2402,7 +2429,7 @@ def create_app(
             )
             if refused.over_a_bound:
                 message += ". Save your answers in parts, then run the follow-up."
-            return _message(400, message)
+            return json_message(400, message)
         owner_id = granted_owner(request)
         # A save starts no job, so it needs no room.
         room = (
@@ -2439,7 +2466,7 @@ def create_app(
         try:
             amendment = read_amendment(await _job_body(request, answers))
         except BodyRefused as refused:
-            return _message(400, str(refused))
+            return json_message(400, str(refused))
         owner_id = granted_owner(request)
         async with workspace.make_room(answers, owner_id, answering=run_id):
             started = await answers.amend(
@@ -2587,7 +2614,7 @@ def create_app(
         try:
             corrections = read_corrections(await _job_body(request, answers))
         except BodyRefused as refused:
-            return _message(
+            return json_message(
                 400,
                 await _refusal_words(refused, answers, run_id, granted_owner(request)),
             )
@@ -2965,6 +2992,7 @@ _STYLE = """
 _FORM_PAGE = (Path(__file__).parent / "workspace.html").read_text(encoding="utf-8")
 _SETTINGS_PAGE = (Path(__file__).parent / "settings.html").read_text(encoding="utf-8")
 _FILES_PAGE = (Path(__file__).parent / "files.html").read_text(encoding="utf-8")
+_ACCOUNTS_PAGE = (Path(__file__).parent / "accounts.html").read_text(encoding="utf-8")
 _CONTROLS_PAGE = (Path(__file__).parent / "controls.html").read_text(encoding="utf-8")
 #: The format table as each page that uploads reads it, and the ``accept``
 #: attribute of its file field: both from :data:`FORMATS` (ADR 0120).

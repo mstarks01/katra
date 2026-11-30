@@ -10,6 +10,8 @@
   which replaces the rounds before the analysis with one list
 - **Relates to**: [ADR 0053](0053-a-paused-job-asks-in-bounded-rounds.md)
 - **Evidence**: `QA-2026-09-26-03-E22` in `evals/experiments/`
+- **Amended by**: [#2435](https://github.com/mstarks01/katra/issues/2435),
+  by a ruling of the maintainer
 
 ## Context
 
@@ -80,6 +82,10 @@ correction submits the description again.
 job envelope leaves out for its weight, so the finished job's question routes
 read it by name (`JobStore.resumption`). Until they did, `/v1` read every
 report as not final and admitted a second follow-up.
+
+> **Amended by [#2435](https://github.com/mstarks01/katra/issues/2435).** By a
+> ruling of the maintainer, `/v1` has no question routes and no `/changes`
+> route (ADR 0146). The web app's routes read the resumption by name.
 
 E22 is one case, five runs an arm, and three answers. The equal-effort paid
 run on #1289 would measure a second follow-up directly.

@@ -19,7 +19,13 @@ from katra.errors import MAX_RENDERED_ERRORS, refusal_text
 from katra.jobs import JobRecord
 from katra.question_kinds import QUESTION_KINDS
 from tests import test_webapp
-from tests.factories import asking_threat, sample_report, sample_selection, valid_model
+from tests.factories import (
+    WEB_OWNER,
+    asking_threat,
+    sample_report,
+    sample_selection,
+    valid_model,
+)
 from tests.test_api import admit, auth, make_client
 from tests.test_questions import DESCRIPTION
 from tests.test_sitting_app import (
@@ -38,6 +44,7 @@ from tests.test_webapp_questions import (
     asking_report,
     client_for,
     ran,
+    seeded_client,
     start,
 )
 
@@ -65,7 +72,7 @@ def fact(fact_key: list[str], value: str = "unknown", **more) -> dict:
 SOURCE = {"kind": "description", "label": "a", "text": "b"}
 STRIDE = {"name": "stride", "options": {}}
 
-#: Each refusal of ``/v1``: (route, body). ``{job}`` is a finished report.
+#: Each refusal of ``/v1``: (route, body).
 V1_CASES = {
     "an invented body key": (
         "/v1/jobs",
@@ -96,73 +103,16 @@ V1_CASES = {
         "/v1/jobs",
         {"sources": [SOURCE | {"kind": MARKER}], "frameworks": [STRIDE]},
     ),
-    "a value outside a closed set": (
-        "/v1/jobs/{job}/answers",
-        {"facts": [fact(key(capability=CAPABILITY[-1]), MARKER)]},
-    ),
-    "an unknown element": (
-        "/v1/jobs/{job}/answers",
-        {"facts": [fact(key(element_id=MARKER, attribute="exposure"))]},
-    ),
-    "an unknown attribute": (
-        "/v1/jobs/{job}/answers",
-        {"facts": [fact(key(element_id=PROCESS, attribute=MARKER))]},
-    ),
-    "an unknown capability": (
-        "/v1/jobs/{job}/answers",
-        {"facts": [fact(key(capability=MARKER))]},
-    ),
-    "an unknown assertion row": (
-        "/v1/jobs/{job}/answers",
-        {"facts": [fact(key(assertion=MARKER))]},
-    ),
-    "an unknown question kind": (
-        "/v1/jobs/{job}/answers",
-        {"facts": [fact(key(element_id=MARKER, question=MARKER))]},
-    ),
-    "a key in two spellings": (
-        "/v1/jobs/{job}/answers",
-        {
-            "facts": [
-                fact(key(element_id=MARKER, attribute="exposure", assertion=MARKER))
-            ]
-        },
-    ),
-    "an unasked subject": (
-        "/v1/jobs/{job}/answers",
-        {"facts": [fact(key(subject=MARKER), "x")]},
-    ),
-    "an unknown facet": (
-        "/v1/jobs/{job}/answers",
-        {
-            "facts": [
-                {
-                    "key": key(element_id=PROCESS, question=FACETED),
-                    "facets": {MARKER: "yes"},
-                }
-            ]
-        },
-    ),
-    "a facet answer outside its set": (
-        "/v1/jobs/{job}/answers",
-        {
-            "facts": [
-                {
-                    "key": key(element_id=PROCESS, question=FACETED),
-                    "facets": {QUESTION_KINDS[FACETED].facets[0].id: MARKER},
-                }
-            ]
-        },
-    ),
 }
 
 
 def _finished(store) -> str:
-    """A finished report that asks a free-text fact and a closed one, in ``store``."""
+    """A finished report of the web app's caller that asks a free-text fact
+    and a closed one, in ``store``."""
     record = JobRecord.create(
         assertion_pass=True,
         ask_questions=True,
-        owner_id="alice",
+        owner_id=WEB_OWNER,
         sources=[DESCRIPTION],
         frameworks=sample_selection(),
     )
@@ -178,8 +128,59 @@ def _finished(store) -> str:
 
 
 #: Each refusal of the first-run app: (run, route, body). The run is
-#: ``paused``, ``finished`` or ``final``; ``{run}`` is its ID.
+#: ``paused``, ``finished``, ``final`` or ``reported``; ``{run}`` is its ID.
 APP_CASES = {
+    "a value outside a closed set": (
+        "reported",
+        "/answer/{run}",
+        {"facts": [fact(key(capability=CAPABILITY[-1]), MARKER)]},
+    ),
+    "an unknown attribute": (
+        "reported",
+        "/answer/{run}",
+        {"facts": [fact(key(element_id=PROCESS, attribute=MARKER))]},
+    ),
+    "an unknown capability": (
+        "reported",
+        "/answer/{run}",
+        {"facts": [fact(key(capability=MARKER))]},
+    ),
+    "an unknown assertion row": (
+        "reported",
+        "/answer/{run}",
+        {"facts": [fact(key(assertion=MARKER))]},
+    ),
+    "an unknown question kind": (
+        "reported",
+        "/answer/{run}",
+        {"facts": [fact(key(element_id=MARKER, question=MARKER))]},
+    ),
+    "a key in two spellings": (
+        "reported",
+        "/answer/{run}",
+        {
+            "facts": [
+                fact(key(element_id=MARKER, attribute="exposure", assertion=MARKER))
+            ]
+        },
+    ),
+    "an unasked subject": (
+        "reported",
+        "/answer/{run}",
+        {"facts": [fact(key(subject=MARKER), "x")]},
+    ),
+    "a facet answer outside its set": (
+        "reported",
+        "/answer/{run}",
+        {
+            "facts": [
+                {
+                    "key": key(element_id=PROCESS, question=FACETED),
+                    "facets": {QUESTION_KINDS[FACETED].facets[0].id: MARKER},
+                }
+            ]
+        },
+    ),
     "an invented option key": (
         None,
         "/analyze",
@@ -273,7 +274,8 @@ APP_CASES = {
 
 
 def _run(client, state: str | None) -> str:
-    """A run of the first-run app in ``state``."""
+    """A run of the first-run app in ``state``: ``paused``, ``finished`` or
+    ``final``."""
     if state is None:
         return ""
     if state == "paused":
@@ -297,19 +299,24 @@ def _run(client, state: str | None) -> str:
     [("v1", name) for name in V1_CASES] + [("app", name) for name in APP_CASES],
 )
 def test_a_refusal_never_repeats_what_the_caller_sent(surface, case, tiers):
-    """Each refusal answers 4xx, and its body holds no part of the marker."""
+    """Each refusal answers 4xx, and its body holds no part of the marker. A
+    404 would be a missing route or run, so no case answers it."""
     if surface == "v1":
-        client, store = make_client()
+        client, _ = make_client()
         route, body = V1_CASES[case]
-        route = route.format(job=_finished(store))
         response = client.post(route, json=body, headers=auth())
     else:
         state, route, body = APP_CASES[case]
-        catalog = state != "final"
-        client = client_for(tiers, PausingRunner(catalog=catalog), catalog=catalog)
-        route = route.format(run=_run(client, state))
-        response = client.post(route, json=body, headers=SAME_ORIGIN)
+        if state == "reported":
+            client, store = seeded_client(tiers)
+            run = _finished(store)
+        else:
+            catalog = state != "final"
+            client = client_for(tiers, PausingRunner(catalog=catalog), catalog=catalog)
+            run = _run(client, state)
+        response = client.post(route.format(run=run), json=body, headers=SAME_ORIGIN)
     assert 400 <= response.status_code < 500, response.text
+    assert response.status_code != 404, response.text
     assert "echomarker" not in response.text.lower(), response.text
 
 

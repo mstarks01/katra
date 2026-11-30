@@ -69,6 +69,7 @@ from tests.factories import (
     DEFAULT_FRAMEWORKS,
     SEEDING_BUDGET,
     TOKENS,
+    WEB_OWNER,
     admit,
     sample_report,
     sample_selection,
@@ -82,12 +83,16 @@ from tests.test_api import (
     TEST_MAX_ACTIVE_JOBS,
     FakeVerifier,
     auth,
-    submission,
 )
 from tests.test_controls import CONTROL_ID, copied_control
 from tests.test_job_store import DeletingReads, follow_up, new_record
+from tests.test_pause import waiting
 from tests.test_resume import LINK
-from tests.test_webapp_questions import PausingRunner
+from tests.test_reuse_answers import carry
+from tests.test_webapp import LOOPBACK, SAME_ORIGIN, startup_for
+from tests.test_webapp_questions import PausingRunner, ran, tiers  # noqa: F401
+from webapp.main import Workspace
+from webapp.main import create_app as create_web_app
 from webapp.settings_view import _withheld
 
 #: A fact key the store keeps without reading it.
@@ -115,6 +120,15 @@ def app_over(store: WorkStore, runner=None):
         carried_frameworks=DEFAULT_FRAMEWORKS,
         carries_catalog=True,
     )
+
+
+def web_over(store: WorkStore, tiers, runner=None) -> TestClient:  # noqa: F811
+    """The web app over ``store``, as a deployment that builds a catalog."""
+    runner = PausingRunner() if runner is None else runner
+    app = create_web_app(
+        startup_for(tiers, runner, catalog=True), Workspace(store=store)
+    )
+    return TestClient(app, base_url=LOOPBACK)
 
 
 def start(env: dict[str, str]) -> None:
@@ -403,31 +417,30 @@ class TestTheStartupOrder:
 class TestARestart:
     """A second app over the same database and root serves what the first one kept."""
 
-    def test_a_paused_job_is_answered_after_a_restart(self, env):
-        with TestClient(app_over(build_store(env))) as client:
-            response = client.post(
-                "/v1/jobs", json=submission(questions=True), headers=auth()
-            )
-            assert response.status_code == 201
-            job = response.json()["job_id"]
-            assert client.get(f"/v1/jobs/{job}", headers=auth()).json()["status"] == (
-                "awaiting-answers"
-            )
+    def test_a_paused_job_is_answered_after_a_restart(
+        self,
+        env,
+        tiers,  # noqa: F811
+    ):
+        job = waiting(build_store(env), owner=WEB_OWNER)
+        with web_over(build_store(env), tiers) as client:
+            reopened = client.get(f"/workspace/runs/{job}").json()
+            assert reopened["status"] == "awaiting-answers"
 
         runner = PausingRunner()
-        with TestClient(app_over(build_store(env), runner)) as client:
-            questions = client.get(f"/v1/jobs/{job}/questions", headers=auth())
-            assert questions.status_code == 200
+        with web_over(build_store(env), tiers, runner) as client:
+            questions = client.get(f"/workspace/runs/{job}").json()["questions"]
+            assert questions["run"] == job
             response = client.post(
-                f"/v1/jobs/{job}/answers",
+                f"/answer/{job}",
                 json={"links": [LINK.model_dump()], "revision": 0},
-                headers=auth(),
+                headers=SAME_ORIGIN,
             )
-            assert response.status_code == 201
-            child = response.json()["job_id"]
-            body = client.get(f"/v1/jobs/{child}", headers=auth()).json()
-            report = client.get(f"/v1/jobs/{child}/report", headers=auth())
-        assert body["status"] == "completed"
+            assert response.status_code == 200, response.text
+            child = response.json()["run"]
+            status = ran(client, child)
+            report = client.get(f"/report/{child}")
+        assert status == "completed"
         assert runner.resumed_links == [[LINK]]
         assert report.status_code == 200
 
@@ -438,32 +451,32 @@ class TestARestart:
             body = client.get(f"/v1/jobs/{job}", headers=auth()).json()
         assert (body["status"], body["error"]) == ("failed", RESTART_FAILURE_MESSAGE)
 
-    def test_a_report_its_events_and_its_answers_live_through_a_restart(self, env):
-        with TestClient(app_over(build_store(env))) as client:
-            job = client.post(
-                "/v1/jobs", json=submission(questions=True), headers=auth()
-            ).json()["job_id"]
+    def test_a_report_its_events_and_its_answers_live_through_a_restart(
+        self,
+        env,
+        tiers,  # noqa: F811
+    ):
+        job = waiting(build_store(env), owner=WEB_OWNER)
+        store = build_store(env)
+        with web_over(store, tiers) as client:
             child = client.post(
-                f"/v1/jobs/{job}/answers",
+                f"/answer/{job}",
                 json={"links": [LINK.model_dump()], "revision": 0},
-                headers=auth(),
-            ).json()["job_id"]
-            before = client.get(f"/v1/jobs/{child}/report", headers=auth()).json()
-            events = client.get(f"/v1/jobs/{child}/events", headers=auth()).text
+                headers=SAME_ORIGIN,
+            ).json()["run"]
+            assert ran(client, child) == "completed"
+            before = asyncio.run(store.report_json(child, WEB_OWNER))
+            events = client.get(f"/events/{child}").text
 
         store = build_store(env)
-        with TestClient(app_over(store)) as client:
-            after = client.get(f"/v1/jobs/{child}/report", headers=auth()).json()
-            replayed = client.get(f"/v1/jobs/{child}/events", headers=auth()).text
-            carrying = client.post(
-                "/v1/jobs",
-                json=submission(questions=True, answers_from=child),
-                headers=auth(),
-            )
+        with web_over(store, tiers) as client:
+            after = asyncio.run(store.report_json(child, WEB_OWNER))
+            replayed = client.get(f"/events/{child}").text
+            served = client.get(f"/report/{child}")
         assert after == before
         assert replayed == events
-        assert carrying.status_code == 201
-        carried = asyncio.run(store.get(carrying.json()["job_id"])).carried
+        assert served.status_code == 200, served.text
+        carried = asyncio.run(store.get(carry(store, child, WEB_OWNER))).carried
         assert carried.links == (LINK,)
 
 
@@ -474,14 +487,20 @@ class TestADeleteBeforeTheAdmission:
     @pytest.mark.parametrize(
         ("route", "body"),
         [
-            ("answers", {"links": [LINK.model_dump()], "revision": 0}),
+            ("answer", {"links": [LINK.model_dump()], "revision": 0}),
             (
-                "amendments",
+                "amend",
                 {"text": "The database is on a private network.", "revision": 0},
             ),
         ],
     )
-    def test_the_child_reads_as_missing_and_no_run_starts(self, env, route, body):
+    def test_the_child_reads_as_missing_and_no_run_starts(
+        self,
+        env,
+        route,
+        body,
+        tiers,  # noqa: F811
+    ):
         store = build_store(env)
         runner = PausingRunner()
         started = []
@@ -500,17 +519,15 @@ class TestADeleteBeforeTheAdmission:
             return await reserve(record, **bounds)
 
         runner.run = counting
-        with TestClient(app_over(store, runner)) as client:
-            job = client.post(
-                "/v1/jobs", json=submission(questions=True), headers=auth()
-            ).json()["job_id"]
-            owner_id = asyncio.run(store.get(job)).owner_id
+        job = waiting(store, owner=WEB_OWNER)
+        with web_over(store, tiers, runner) as client:
             store.reserve = deleting_first
-            response = client.post(f"/v1/jobs/{job}/{route}", json=body, headers=auth())
-            parent = client.get(f"/v1/jobs/{job}", headers=auth())
-        assert (response.status_code, parent.status_code) == (404, 404)
-        assert started == [job]
-        assert asyncio.run(store.owned_jobs(owner_id)) == []
+            response = client.post(f"/{route}/{job}", json=body, headers=SAME_ORIGIN)
+            parent = client.get(f"/workspace/runs/{job}")
+        assert (response.status_code, parent.status_code) == (409, 404)
+        assert response.json()["message"] == "This analysis was deleted."
+        assert started == []
+        assert asyncio.run(store.owned_jobs(WEB_OWNER)) == []
 
 
 def every_field(owner_id: str = "alice") -> JobRecord:
@@ -610,10 +627,10 @@ class TestTheJsonRoundTrip:
         assert stored.model_dump_json() == record.model_dump_json()
 
 
-def completed_job(store: JobStore) -> JobRecord:
+def completed_job(store: JobStore, owner: str = "alice") -> JobRecord:
     record = JobRecord.create(
         assertion_pass=True,
-        owner_id="alice",
+        owner_id=owner,
         sources=[Source.description("a web app storing orders")],
         frameworks=sample_selection(),
     )
@@ -678,18 +695,27 @@ class TestTheDigestCheck:
         assert response.status_code == 500
         assert response.json()["detail"] == "an internal error occurred"
 
-    @pytest.mark.parametrize(
-        ("path", "name"),
-        [("report", "report.json"), ("questions", "sources.json")],
-    )
-    def test_a_delete_during_the_read_answers_404(self, env, path, name):
+    def test_a_delete_during_the_read_answers_404(self, env):
         objects = DeletingReads(build_object_store(env))
         store = objects.store = JOB_STORES["sql"].build(env, objects)
         record = completed_job(store)
-        objects.deleting = {object_key("alice", record.id, name)}
+        objects.deleting = {object_key("alice", record.id, "report.json")}
         with TestClient(app_over(store), raise_server_exceptions=False) as client:
-            response = client.get(f"/v1/jobs/{record.id}/{path}", headers=auth())
+            response = client.get(f"/v1/jobs/{record.id}/report", headers=auth())
         assert response.status_code == 404
+
+    def test_a_delete_during_the_read_of_the_sources_answers_404(
+        self,
+        env,
+        tiers,  # noqa: F811
+    ):
+        objects = DeletingReads(build_object_store(env))
+        store = objects.store = JOB_STORES["sql"].build(env, objects)
+        record = completed_job(store, WEB_OWNER)
+        objects.deleting = {object_key(WEB_OWNER, record.id, "sources.json")}
+        with web_over(store, tiers) as client:
+            response = client.get(f"/workspace/runs/{record.id}")
+        assert response.status_code == 404, response.text
 
     def test_a_foreign_read_never_reaches_the_object(self, env):
         """The owner is checked on the row first, so a foreign read of a job
@@ -714,18 +740,25 @@ class TestTheReport:
         assert response.status_code == 200
         assert response.content == stored
 
-    def test_sources_of_another_schema_version_are_never_parsed(self, env):
+    def test_sources_of_another_schema_version_are_never_parsed(
+        self,
+        env,
+        tiers,  # noqa: F811
+    ):
         """The status route and the delete read the envelope, which holds no
         part that the schema version covers, and a parsing route answers 409."""
         store = build_store(env)
         record = completed_job(store)
         of_another_version(env, store, record)
+        operated = completed_job(store, WEB_OWNER)
+        of_another_version(env, store, operated)
         with TestClient(app_over(store)) as client:
             status = client.get(f"/v1/jobs/{record.id}", headers=auth())
-            questions = client.get(f"/v1/jobs/{record.id}/questions", headers=auth())
             deleted = client.delete(f"/v1/jobs/{record.id}", headers=auth())
+        with web_over(store, tiers) as client:
+            parsed = client.get(f"/workspace/runs/{operated.id}")
         assert status.status_code == 200, status.text
-        assert questions.status_code == 409, questions.text
+        assert parsed.status_code == 409, parsed.text
         assert deleted.status_code == 204, deleted.text
 
     def test_the_restart_scan_fails_a_job_of_another_schema_version(self, env):
@@ -845,7 +878,7 @@ class TestAStoredValueThisServiceDoesNotList:
             status = client.get(f"/v1/jobs/{record.id}", headers=auth())
             pages = [
                 client.get(f"/v1/jobs/{record.id}/{page}", headers=auth())
-                for page in ("report", "questions", "events")
+                for page in ("report", "events")
             ]
         assert status.status_code == 200, status.text
         assert status.json() == {
@@ -948,9 +981,13 @@ class TestAStoredValueThisServiceDoesNotList:
         assert served.status_code == 200, served.text
         assert refused.status_code == 409, refused.text
 
-    def test_a_part_read_by_name_that_does_not_parse_is_unreadable(self, env):
+    def test_a_part_read_by_name_that_does_not_parse_is_unreadable(
+        self,
+        env,
+        tiers,  # noqa: F811
+    ):
         store = build_store(env)
-        record = completed_job(store)
+        record = completed_job(store, WEB_OWNER)
         sources = b'[{"x": 1}]'
         report_file(env, record).with_name("sources.json").write_bytes(sources)
         with sqlite_file(database_of(env)) as connection:
@@ -959,10 +996,10 @@ class TestAStoredValueThisServiceDoesNotList:
                 (hashlib.sha256(sources).hexdigest(), record.id),
             )
         with pytest.raises(UnreadableSchema):
-            asyncio.run(store.sources(record.id, "alice"))
-        with TestClient(app_over(store)) as client:
-            questions = client.get(f"/v1/jobs/{record.id}/questions", headers=auth())
-        assert questions.status_code == 409, questions.text
+            asyncio.run(store.sources(record.id, WEB_OWNER))
+        with web_over(store, tiers) as client:
+            page = client.get(f"/workspace/runs/{record.id}")
+        assert page.status_code == 409, page.text
 
     @pytest.mark.parametrize("case", UNLISTED_EVENTS)
     def test_events_after_raises_unreadable_and_never_repeats_the_text(self, env, case):

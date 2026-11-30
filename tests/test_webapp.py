@@ -35,7 +35,7 @@ from katra import (
     StubPipelineRunner,
 )
 from katra.answer_shares import SharedAnswer
-from katra.answer_state import ANSWER_LIMITS
+from katra.answer_state import ANSWER_LIMITS, AlreadyResumed
 from katra.api import (
     JOB_REFUSAL_STATUS,
     max_body_bytes,
@@ -79,6 +79,7 @@ from tests.factories import (
     secret_env,
     seed_account,
 )
+from webapp.accounts_page import MAX_ACCOUNTS_BODY_BYTES
 from webapp.login import MAX_LOGIN_BODY_BYTES
 from webapp.main import (
     PAGE_SOURCE_LABELS,
@@ -402,7 +403,7 @@ def test_every_write_route_refuses_a_request_that_is_not_same_origin(client):
         for method in sorted(getattr(route, "methods", None) or ())
         if method in {"POST", "PUT", "DELETE"}
     ]
-    assert len(writes) == 22, writes
+    assert len(writes) == 25, writes
     for method, path in writes:
         response = client.request(
             method, path, json={}, headers={"Sec-Fetch-Site": "cross-site"}
@@ -438,6 +439,8 @@ def _body_routes(client) -> list[tuple[str, str, int]]:
         "/setup/passkey": MAX_LOGIN_BODY_BYTES,
         "/login": MAX_LOGIN_BODY_BYTES,
         "/account/passkeys": MAX_LOGIN_BODY_BYTES,
+        "/accounts/machines": MAX_ACCOUNTS_BODY_BYTES,
+        "/accounts/{owner_id}/api-keys": MAX_ACCOUNTS_BODY_BYTES,
     }
     routes = [
         (method, route.path)
@@ -459,7 +462,7 @@ def _body_routes(client) -> list[tuple[str, str, int]]:
 
 
 def test_each_body_route_is_counted(client):
-    assert len(_body_routes(client)) == 13
+    assert len(_body_routes(client)) == 15
 
 
 def test_each_write_route_refuses_a_body_that_is_not_json(client):
@@ -826,7 +829,7 @@ def test_each_run_route_answers_a_malformed_id_as_a_missing_run_before_the_store
                 ("PUT", "/workspace/runs/{run_id}/title"): {"title": "Orders"},
             },
             headers=SAME_ORIGIN,
-            others=("file_id", "control_id", "evidence_id"),
+            others=("file_id", "control_id", "evidence_id", "owner_id", "key_id"),
         )
 
 
@@ -1822,6 +1825,7 @@ PAGE_SCRIPTS = {
         "settings.js",
         "files.js",
         "controls.js",
+        "accounts.js",
     ),
     "webapp/offline_sitting.py": "offline_sitting.js",
     "webapp/report_view.html": (
@@ -2374,9 +2378,16 @@ def _raised_by(module) -> set[type[Exception]]:
     return {getattr(module, name) for name in raised}
 
 
+#: The refusals that only the answer operations raise (``answer`` and
+#: ``amend``), which only the web app serves (ADR 0146).
+_ANSWER_REFUSALS = frozenset({AlreadyResumed})
+
+
 def test_both_drivers_answer_every_refusal_of_the_module(tiers):
-    """A refusal neither driver handles is answered as a 500, so each driver
-    holds a handler for every exception the module exports or raises."""
+    """A driver answers a refusal that it does not handle with a 500, so each driver
+    holds a handler for every exception the module exports or raises. The
+    ``/v1`` driver serves no answer operation, so it needs no handler for a
+    refusal that only those operations raise."""
     import katra.job_answers as module
 
     exported = {
@@ -2388,8 +2399,10 @@ def test_both_drivers_answer_every_refusal_of_the_module(tiers):
     assert exported, "the module exports no refusal: the scan read nothing"
     assert refusals > exported, "the module passes no refusal on: the scan read nothing"
     assert set(JOB_REFUSAL_STATUS) <= refusals, "a row names no refusal of the module"
+    assert _ANSWER_REFUSALS <= refusals
+    needed = {"api": refusals - _ANSWER_REFUSALS, "webapp": refusals}
     for driver, app in _driver_apps(tiers).items():
-        missing = refusals - set(app.exception_handlers)
+        missing = needed[driver] - set(app.exception_handlers)
         assert not missing, f"{driver} has no handler for {missing}"
 
 

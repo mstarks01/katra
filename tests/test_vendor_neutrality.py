@@ -73,6 +73,7 @@ from pydantic import BaseModel
 # Imported first so the model-cost map is pinned before anything reaches
 # litellm; `vendor_keyed_tables` imports every shipped module.
 from katra import model_gate  # noqa: F401
+from katra.account_model import CredentialKind
 from katra.store_settings import DatabaseCredentialMode
 from katra.vendors import (
     VENDOR_NAMES,
@@ -103,6 +104,10 @@ OWN_VOCABULARIES: dict[str, frozenset] = {
     # `iam` is the word that CredentialMode uses, and a database has no
     # `api_key`.
     "katra.sql_store.DATABASE_CREDENTIALS": frozenset(get_args(DatabaseCredentialMode)),
+    # The two kinds of /v1 credential of a Machine Account: an `api_key` row
+    # and a `principal` row (ADR 0146). Its `api_key` is the word that
+    # CredentialMode uses, and a Machine Account has no `iam`.
+    "katra.accounts._LAST_USE": frozenset(get_args(CredentialKind)),
 }
 
 #: Every vendor name, as one alternation, built from the registry. Written down

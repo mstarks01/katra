@@ -3,10 +3,9 @@
 from __future__ import annotations
 
 from katra.detected_facts import detected_facts
-from tests.factories import valid_model
-from tests.test_api import auth
-from tests.test_links import catalog_client
+from tests.factories import WEB_OWNER, valid_model
 from tests.test_pause import waiting
+from tests.test_webapp_questions import seeded_client, tiers  # noqa: F401
 
 
 def _element(element_id: str) -> dict:
@@ -44,10 +43,10 @@ def test_a_flow_names_its_ends_and_a_zone_is_named():
     assert zone == names["boundary:internal-network"]
 
 
-def test_only_a_waiting_job_sends_them():
-    client, store = catalog_client()
-    job = waiting(store)
-    read = client.get(f"/v1/jobs/{job}/questions", headers=auth()).json()
+def test_only_a_waiting_job_sends_them(tiers):  # noqa: F811
+    client, store = seeded_client(tiers)
+    job = waiting(store, owner=WEB_OWNER)
+    read = client.get(f"/workspace/runs/{job}").json()["questions"]
     assert [p["element"] for p in read["detected_facts"]] == [
         e.id for e in valid_model().elements()
     ]

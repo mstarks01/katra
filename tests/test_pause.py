@@ -12,8 +12,10 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
+from dataclasses import replace
 
 import pytest
+from fastapi.testclient import TestClient
 from starlette.requests import ClientDisconnect
 
 from katra import graph
@@ -33,6 +35,7 @@ from katra.report import NodeRun
 from katra.sources import Source
 from tests.factories import (
     DESCRIPTION_TEXT,
+    WEB_OWNER,
     adk_runner,
     emitted,
     sample_selection,
@@ -41,7 +44,21 @@ from tests.factories import (
 )
 from tests.test_api import admit, auth, submission
 from tests.test_links import catalog_client
-from tests.test_resume import LINK, PRINCIPAL, parent_catalog, recorded_entries
+from tests.test_resume import (
+    LINK,
+    PRINCIPAL,
+    parent_catalog,
+    recorded_entries,
+    web_recorded_entries,
+)
+from tests.test_webapp import (  # noqa: F401
+    LOOPBACK,
+    SAME_ORIGIN,
+    startup_for,
+    tiers,
+)
+from tests.test_webapp_questions import seeded_client, start
+from webapp.main import create_app
 
 
 def asking_job(
@@ -161,14 +178,18 @@ def waiting(store, owner="alice", checkpoint=True) -> str:
     return record.id
 
 
+def web_entries(tiers, catalog: bool) -> tuple[TestClient, list[str]]:  # noqa: F811
+    """The web app, and the graph entry that runs each job it starts."""
+    client = TestClient(
+        create_app(startup_for(tiers, catalog=catalog)), base_url=LOOPBACK
+    )
+    return client, web_recorded_entries(client)
+
+
 class TestTheRoutes:
-    def test_a_submission_with_questions_runs_the_head_only(self):
-        client, _ = catalog_client()
-        entries = recorded_entries(client)
-        response = client.post(
-            "/v1/jobs", json=submission(questions=True), headers=auth()
-        )
-        assert response.status_code == 201
+    def test_a_submission_with_questions_runs_the_head_only(self, tiers):  # noqa: F811
+        client, entries = web_entries(tiers, catalog=True)
+        start(client, questions=True)
         assert entries == [graph.ENTRY_HEAD_ONLY]
 
     def test_an_autonomous_submission_never_pauses(self):
@@ -177,57 +198,48 @@ class TestTheRoutes:
         client.post("/v1/jobs", json=submission(), headers=auth())
         assert entries == [graph.ENTRY_EXTRACT]
 
-    def test_questions_pause_a_job_where_no_catalog_is_built(self):
-        from tests.test_api import make_client
-
-        client, _ = make_client()
-        entries = recorded_entries(client)
-        response = client.post(
-            "/v1/jobs", json=submission(questions=True), headers=auth()
-        )
-        assert response.status_code == 201
+    def test_questions_pause_a_job_where_no_catalog_is_built(self, tiers):  # noqa: F811
+        client, entries = web_entries(tiers, catalog=False)
+        start(client, questions=True)
         assert entries == [graph.ENTRY_HEAD_ONLY]
 
-    def test_a_link_answer_is_still_refused_where_no_catalog_is_built(self):
-        from tests.test_api import make_client
-
-        client, _ = make_client()
-        response = client.post(
-            "/v1/jobs", json=submission(links=[LINK.model_dump()]), headers=auth()
-        )
-        assert response.status_code == 400
-
-    def test_a_waiting_job_serves_its_questions_from_its_checkpoint(self):
-        client, store = catalog_client()
-        job = waiting(store)
-        response = client.get(f"/v1/jobs/{job}/questions", headers=auth())
+    def test_a_waiting_job_serves_its_questions_from_its_checkpoint(
+        self,
+        tiers,  # noqa: F811
+    ):
+        client, store = seeded_client(tiers)
+        job = waiting(store, owner=WEB_OWNER)
+        response = client.get(f"/workspace/runs/{job}")
         assert response.status_code == 200
-        (question,) = response.json()["link_questions"]
+        (question,) = response.json()["questions"]["link_questions"]
         assert question["principal"] == "customer accounts"
 
-    def test_answers_resume_a_waiting_job_from_its_checkpoint(self):
-        client, store = catalog_client()
-        job = waiting(store)
-        entries = recorded_entries(client)
+    def test_answers_resume_a_waiting_job_from_its_checkpoint(
+        self,
+        tiers,  # noqa: F811
+    ):
+        client, store = seeded_client(tiers)
+        job = waiting(store, owner=WEB_OWNER)
+        entries = web_recorded_entries(client)
         response = client.post(
-            f"/v1/jobs/{job}/answers",
+            f"/answer/{job}",
             json={"links": [LINK.model_dump()], "revision": 0},
-            headers=auth(),
+            headers=SAME_ORIGIN,
         )
-        assert response.status_code == 201
-        child = asyncio.run(store.get(response.json()["job_id"]))
+        assert response.status_code == 200, response.text
+        child = asyncio.run(store.get(response.json()["run"]))
         assert child.resumption.parent_id == job
         assert child.resumption.checkpoint == held()
         assert entries == [graph.ENTRY_RESUME]
 
-    def test_no_answers_continues_a_waiting_job(self):
-        client, store = catalog_client()
-        job = waiting(store)
+    def test_no_answers_continues_a_waiting_job(self, tiers):  # noqa: F811
+        client, store = seeded_client(tiers)
+        job = waiting(store, owner=WEB_OWNER)
         response = client.post(
-            f"/v1/jobs/{job}/answers", json={"links": [], "revision": 0}, headers=auth()
+            f"/answer/{job}", json={"links": [], "revision": 0}, headers=SAME_ORIGIN
         )
-        assert response.status_code == 201
-        child = asyncio.run(store.get(response.json()["job_id"]))
+        assert response.status_code == 200, response.text
+        child = asyncio.run(store.get(response.json()["run"]))
         assert child.answers.links == ()
         assert [source.kind for source in child.sources] == ["description"]
 
@@ -249,12 +261,17 @@ class TestTheRoutes:
         )
         assert admission.outcome == "admitted"
 
-    def test_another_caller_s_waiting_job_is_not_found(self):
-        client, store = catalog_client()
+    @pytest.mark.member
+    def test_another_caller_s_waiting_job_is_not_found(self, tiers):  # noqa: F811
+        """A member reads only the member's own jobs; an administrator may
+        read another account's job (ADR 0145)."""
+        client, store = seeded_client(tiers)
         job = waiting(store, owner="bob")
-        assert (
-            client.get(f"/v1/jobs/{job}/questions", headers=auth()).status_code == 404
+        assert client.get(f"/workspace/runs/{job}").status_code == 404
+        answered = client.post(
+            f"/answer/{job}", json={"links": [], "revision": 0}, headers=SAME_ORIGIN
         )
+        assert answered.status_code == 404
 
 
 def test_the_link_question_s_principal_is_the_catalog_s():
@@ -438,38 +455,45 @@ class TestThePausePathIsCertified:
         assert result.certified is parent_certified
         assert result.complete
 
-    def test_a_waiting_job_s_questions_and_answers_follow_the_gate(self):
+    def test_a_waiting_job_s_questions_and_answers_follow_the_gate(
+        self,
+        tiers,  # noqa: F811
+    ):
         from katra.certification import CertifyResult, UncertifiedNode
 
-        client, store = catalog_client()
-        client.app.state.certification = self.gate()
-        job = waiting(store)
+        client, store = seeded_client(tiers)
+        current = client.app.state.cell.current
+        client.app.state.cell.current = replace(
+            current, answers=replace(current.answers, gate=self.gate())
+        )
+        job = waiting(store, owner=WEB_OWNER)
         record = asyncio.run(store.get(job))
         record.certification = CertifyResult(
             certified=False,
             uncertified=(UncertifiedNode(node="extract", fingerprint=self.FP),),
         )
         asyncio.run(store.save(record))
-        questions = client.get(f"/v1/jobs/{job}/questions", headers=auth())
+        questions = client.get(f"/workspace/runs/{job}")
         answers = client.post(
-            f"/v1/jobs/{job}/answers", json={"links": [], "revision": 0}, headers=auth()
+            f"/answer/{job}", json={"links": [], "revision": 0}, headers=SAME_ORIGIN
         )
         assert questions.status_code == 409
         assert answers.status_code == 409
-        assert questions.json()["uncertified_nodes"][0]["node"] == "extract"
+        assert "withheld" in questions.json()["message"]
 
-    def test_the_resumed_job_carries_its_parent_s_verdict(self):
+    def test_the_resumed_job_carries_its_parent_s_verdict(self, tiers):  # noqa: F811
         from katra.certification import CertifyResult
 
-        client, store = catalog_client()
-        job = waiting(store)
+        client, store = seeded_client(tiers)
+        job = waiting(store, owner=WEB_OWNER)
         record = asyncio.run(store.get(job))
         record.certification = CertifyResult(certified=True)
         asyncio.run(store.save(record))
         response = client.post(
-            f"/v1/jobs/{job}/answers", json={"links": [], "revision": 0}, headers=auth()
+            f"/answer/{job}", json={"links": [], "revision": 0}, headers=SAME_ORIGIN
         )
-        child = asyncio.run(store.get(response.json()["job_id"]))
+        assert response.status_code == 200, response.text
+        child = asyncio.run(store.get(response.json()["run"]))
         assert child.resumption.certification == CertifyResult(certified=True)
 
 

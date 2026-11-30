@@ -85,10 +85,9 @@ from katra.jobs import (
     readable,
 )
 from katra.links import (
-    LinkAnswer,
     NoCatalogError,
+    refuse_answers_source,
     refuse_owner_file_sources,
-    with_link_answers,
 )
 from katra.pipeline import entry_of
 from katra.questions import question_fallback
@@ -410,7 +409,6 @@ class Submission:
     sources: Sequence[Source]
     frameworks: Sequence[Requested]
     system_name: str | None = None
-    links: Sequence[LinkAnswer] = ()
     questions: bool = False
     answers_from: str | None = None
     owner_files: Sequence[str] = ()
@@ -623,13 +621,9 @@ class JobAnswers:
            :class:`~katra.selection.SelectionError`;
         2. the sources: the body's, with a caller's ``owner_file_id`` refused
            (:func:`~katra.links.refuse_owner_file_sources`), then a
-           copy of each Owner File it names (:meth:`owner_file_sources`), then
-           the link answers composed in, which raises the :class:`NoCatalog`
-           refusal :meth:`answer` makes, or :class:`Refused` for the
-           ``ValueError`` of :func:`~katra.links.with_link_answers`;
-           the answers go only onto a job that has sources of its own, because
-           answers alone would carry the body past the ladder's empty-sources
-           rung;
+           copy of each Owner File it names (:meth:`owner_file_sources`), and
+           a caller's own ``answers`` Source refused as :class:`Refused` by
+           :func:`~katra.links.refuse_answers_source`;
         3. the source limits, which raise
            :class:`~katra.answer_state.SourcesOverLimit`;
         4. the carried answers, by :meth:`carried_from`;
@@ -644,8 +638,6 @@ class JobAnswers:
         model.
         """
         selection = resolve_selection(self.carried_frameworks, submission.frameworks)
-        if submission.links and not self.carries_catalog:
-            raise NoCatalog()
         sources = list(submission.sources)
         self._refusing(refuse_owner_file_sources, sources)
         sources += await self.owner_file_sources(owner_id, submission.owner_files)
@@ -654,8 +646,7 @@ class JobAnswers:
         for copy in controls:
             if changes_nothing(copy, names):
                 raise Refused(not_for_this_analysis(copy.document.name))
-        if sources:
-            sources = self._refusing(with_link_answers, sources, submission.links)
+        self._refusing(refuse_answers_source, sources)
         breach = self.limits.breach(sources)
         if breach is not None:
             raise SourcesOverLimit(breach)
@@ -667,7 +658,6 @@ class JobAnswers:
             sources=sources,
             frameworks=selection,
             system_name=submission.system_name,
-            answers=AnswerSet(links=tuple(submission.links)),
             carried=carried,
             controls=controls,
             ask_questions=submission.questions,
@@ -915,8 +905,8 @@ class JobAnswers:
             return NO_ANSWERS
         if not asks:
             raise Refused(
-                "answers from an earlier analysis are offered as questions;"
-                " turn the questions on to carry them"
+                "an analysis offers the answers of an earlier analysis as"
+                " questions, so only an analysis that asks questions carries them"
             )
         earlier = await self.parsable(job_id, owner_id)
         held = earlier.held_answers()

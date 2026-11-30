@@ -28,27 +28,35 @@ from katra.fact_answers import FactAnswer
 from katra.jobs import Checkpoint, JobRecord
 from katra.pipeline import _seeded_state
 from katra.sources import ANSWERS_LABEL, Source, SourceLimits
-from tests.factories import DESCRIPTION_TEXT, sample_selection, valid_model, write_text
-from tests.test_api import auth
-from tests.test_links import catalog_client
+from tests import test_webapp
+from tests.factories import (
+    DESCRIPTION_TEXT,
+    WEB_OWNER,
+    sample_selection,
+    valid_model,
+    write_text,
+)
 from tests.test_pause import waiting
+from tests.test_webapp import SAME_ORIGIN
+from tests.test_webapp_questions import (
+    ran,
+    seeded_client,
+    served_questions,
+)
 
 ROOM = SourceLimits(max_total_bytes=100_000, max_sources=5)
 AMENDMENT = "A nightly batch loader also writes to the orders database."
 STORE = "store:orders-db"
 
-
-def _client():
-    client, store = catalog_client()
-    client.app.state.limits = ROOM
-    return client, store
+#: The shipped tier config, as the webapp tests build it.
+tiers = test_webapp.tiers
 
 
 def _amend(client, job, revision=0, text=AMENDMENT):
     return client.post(
-        f"/v1/jobs/{job}/amendments",
+        f"/amend/{job}",
         json={"text": text, "revision": revision},
-        headers=auth(),
+        headers=SAME_ORIGIN,
     )
 
 
@@ -76,9 +84,9 @@ def _open_key(state):
 
 
 class TestTheRoute:
-    def test_an_amendment_starts_a_job_that_extracts_the_description_again(self):
-        client, store = _client()
-        job = waiting(store)
+    def test_an_amendment_starts_a_job_that_extracts_the_description_again(self, tiers):
+        client, store = seeded_client(tiers)
+        job = waiting(store, owner=WEB_OWNER)
         saved = FactAnswer(
             key=(STORE, "encryption_at_rest", "", "", "", ""), value="AES"
         )
@@ -89,69 +97,64 @@ class TestTheRoute:
 
         response = _amend(client, job)
 
-        assert response.status_code == 201, response.text
-        child = asyncio.run(store.get(response.json()["job_id"]))
+        assert response.status_code == 200, response.text
+        child = asyncio.run(store.get(response.json()["run"]))
         assert [source.label for source in child.sources][-1] == f"{AMENDMENT_LABEL} 1"
         assert child.sources[-1].text == AMENDMENT
         assert child.amends == job and child.ask_questions
         assert child.resumption is None, "it extracts again; it does not resume"
         assert child.carried.facts == (saved,) and child.answers.empty
 
-    def test_the_paused_job_is_held_while_the_amended_job_is_alive(self):
-        client, store = _client()
-        job = waiting(store)
-        child = _amend(client, job).json()["job_id"]
+    def test_the_paused_job_is_held_while_the_amended_job_is_alive(self, tiers):
+        client, store = seeded_client(tiers)
+        job = waiting(store, owner=WEB_OWNER)
+        child = _amend(client, job).json()["run"]
+        assert ran(client, child) == "awaiting-answers"
         child_record = asyncio.run(store.get(child))
         asyncio.run(store.save(child_record.model_copy(update={"status": "running"})))
 
-        held_by = client.get(f"/v1/jobs/{job}/questions", headers=auth()).json()
-        assert held_by["resumed_by"] == child
+        assert served_questions(client, job)["resumed_by"] == child
         again = _amend(client, job)
         assert again.status_code == 409
         answered = client.post(
-            f"/v1/jobs/{job}/answers", json={"links": [], "revision": 0}, headers=auth()
+            f"/answer/{job}", json={"links": [], "revision": 0}, headers=SAME_ORIGIN
         )
         assert answered.status_code == 409
 
-    def test_a_failed_amended_job_frees_the_paused_job(self):
-        client, store = _client()
-        job = waiting(store)
-        child = _amend(client, job).json()["job_id"]
+    def test_a_failed_amended_job_frees_the_paused_job(self, tiers):
+        client, store = seeded_client(tiers)
+        job = waiting(store, owner=WEB_OWNER)
+        child = _amend(client, job).json()["run"]
+        assert ran(client, child) == "awaiting-answers"
         spent = asyncio.run(store.get(child))
         asyncio.run(store.save(spent.model_copy(update={"status": "failed"})))
-        assert _amend(client, job).status_code == 201
+        again = _amend(client, job)
+        assert again.status_code == 200, again.text
 
-    def test_an_amendment_names_the_revision_it_read(self):
-        client, store = _client()
-        job = waiting(store)
+    def test_an_amendment_names_the_revision_it_read(self, tiers):
+        client, store = seeded_client(tiers)
+        job = waiting(store, owner=WEB_OWNER)
         assert _amend(client, job, revision=3).status_code == 409
         missing = client.post(
-            f"/v1/jobs/{job}/amendments", json={"text": AMENDMENT}, headers=auth()
+            f"/amend/{job}", json={"text": AMENDMENT}, headers=SAME_ORIGIN
         )
-        assert missing.status_code == 422
+        assert missing.status_code == 400
 
-    def test_an_empty_amendment_is_refused_by_the_source_rule(self):
-        client, store = _client()
-        job = waiting(store)
+    def test_an_empty_amendment_is_refused_by_the_source_rule(self, tiers):
+        client, store = seeded_client(tiers)
+        job = waiting(store, owner=WEB_OWNER)
         response = _amend(client, job, text="")
         assert response.status_code == 400, response.text
-        assert "text must not be blank" in response.json()["detail"]
+        assert "text must not be blank" in response.json()["message"]
 
-    def test_only_a_waiting_job_takes_an_amendment(self):
+    def test_only_a_waiting_job_takes_an_amendment(self, tiers):
         from tests.test_questions import TestTheRoutes
 
-        client, store = _client()
-        finished = TestTheRoutes().completed(store)
+        client, store = seeded_client(tiers)
+        finished = TestTheRoutes().completed(store, WEB_OWNER)
         response = _amend(client, finished)
         assert response.status_code == 400
-        assert "only a job waiting on answers" in response.json()["detail"]
-
-    def test_an_amendment_is_held_to_the_source_limits(self):
-        client, store = _client()
-        client.app.state.limits = SourceLimits(max_total_bytes=600, max_sources=5)
-        job = waiting(store)
-        response = _amend(client, job, text="x" * 2_000)
-        assert response.status_code in {400, 413}
+        assert "only a job waiting on answers" in response.json()["message"]
 
     def test_the_amended_job_s_extraction_reads_no_carried_answer(self):
         """The carried answers wait for its questions; the extraction and the
