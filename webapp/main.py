@@ -861,10 +861,9 @@ class _Submission(BaseModel):
     Each field that ``POST /v1/jobs`` also takes is the field
     :class:`~katra.api.JobSubmission` declares, so a malformed value of
     such a field gets one sentence on both routes. ``POST /v1/jobs`` also
-    refuses ``questions: true``, any ``answers_from`` and any ``links``
-    (ADR 0146). ``name`` is the
-    form's ``system_name``; the route reads it with
-    :func:`~katra.sources.clean_system_name`.
+    refuses ``questions: true``, any ``answers_from`` and a ``links`` list
+    that is not empty (ADR 0146). ``name`` is the form's ``system_name``;
+    the route reads it with :func:`~katra.sources.clean_system_name`.
     """
 
     model_config = ConfigDict(extra="forbid")

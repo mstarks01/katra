@@ -236,8 +236,8 @@ def refuse_answers_source(sources: Sequence[Source]) -> None:
     """
     if any(source.kind == "answers" for source in sources):
         raise ValueError(
-            "an answers source is composed by this service from a job's"
-            " answers; a submission may not send one"
+            "this service composes an answers source from a job's answers;"
+            " a submission must not send one"
         )
 
 
@@ -249,15 +249,15 @@ def refuse_owner_file_sources(sources: Sequence[Source]) -> None:
     """
     if any(source.owner_file_id is not None for source in sources):
         raise ValueError(
-            "a source that names an Owner File is composed by this service;"
-            " submit no owner_file_id"
+            "this service composes each source that names an Owner File;"
+            " a submission must not send an owner_file_id"
         )
 
 
 def with_link_answers(
     sources: Sequence[Source],
     links: Sequence[LinkAnswer],
-    facts: Sequence[FactAnswer] = (),
+    facts: Sequence[FactAnswer],
     controls: ControlLines = (),
 ) -> list[Source]:
     """A job's sources, with its answers composed into one more.

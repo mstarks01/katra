@@ -3495,8 +3495,8 @@ ONE_READERS: dict[str, _OneReader] = {
         ("src/katra/account_model.py", "account_name"),
         {
             ("webapp/accounts_page.py", "make_machine"): (
-                "it words the refusal of the form with the bound, after"
-                " account_name refused the name in the body model"
+                "it words the one message for each body that the model"
+                " refuses, an extra key included, with the bound of a name"
             ),
         },
         "",

@@ -369,8 +369,8 @@ async def refused_attempt(
     """Count one refused attempt of ``actor``'s address on ``route``. The
     refusal that fills a window writes the summary Audit Record of the
     window (ADR 0145); each other refusal writes nothing. It is the one
-    reader of the limiter's count of a refused attempt, which
-    ``tests/test_one_reader_lints.py`` holds."""
+    reader of the limiter's count of a refused attempt.
+    ``tests/test_one_reader_lints.py`` holds this rule."""
     if not limiter.refused(route, actor.client_address):
         return []
     return await checks.audit(

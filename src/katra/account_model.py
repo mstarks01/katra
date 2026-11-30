@@ -76,8 +76,8 @@ def account_name(value: str) -> str:
     """The name of an account as a person gives it: trimmed, then at most
     :data:`MAX_ACCOUNT_NAME_CHARS` characters on one line with no control
     or formatting character. It is the one reader of the rule of an account
-    name, for the setup and for a Machine Account, which
-    ``tests/test_one_reader_lints.py`` holds."""
+    name, for the setup and for a Machine Account.
+    ``tests/test_one_reader_lints.py`` holds this rule."""
     name = plain_name(value.strip())
     if not 1 <= len(name) <= MAX_ACCOUNT_NAME_CHARS:
         raise ValueError(f"must hold 1 to {MAX_ACCOUNT_NAME_CHARS} characters")
@@ -137,9 +137,9 @@ class Account:
     @property
     def web_login(self) -> bool:
         """Whether a person can log in to the web app with the account. A
-        Machine Account has no web login and no Session, and only it is served
-        by ``/v1`` (ADR 0146). It is the one reader of the account's kind,
-        which ``tests/test_one_reader_lints.py`` holds."""
+        Machine Account has no web login and no Session, and only ``/v1``
+        serves it (ADR 0146). It is the one reader of the account's kind.
+        ``tests/test_one_reader_lints.py`` holds this rule."""
         return self.kind == "person"
 
     def actor(self, client_address: str | None, request_id: str | None) -> Actor:

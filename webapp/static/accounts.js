@@ -38,7 +38,7 @@
 
   const keyCell = (account) => {
     const cell = node("td");
-    if (account.kind !== "machine") return cell;
+    if (account.web_login) return cell;
     const held = data.keys.filter((key) => key.owner_id === account.owner_id);
     const list = node("ul", undefined, "keys");
     held.forEach((key) => list.append(keyLine(key)));
@@ -70,7 +70,7 @@
       const row = node("tr");
       row.append(
         node("td", account.name, "name"),
-        node("td", account.kind === "machine" ? "Machine Account" : "Person"),
+        node("td", account.web_login ? "Person" : "Machine Account"),
         node("td", account.disabled ? `${account.role}, disabled` : account.role),
         keyCell(account),
       );

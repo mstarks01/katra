@@ -905,8 +905,8 @@ class JobAnswers:
             return NO_ANSWERS
         if not asks:
             raise Refused(
-                "answers from an earlier analysis are offered as questions, so"
-                " only an analysis that asks questions carries them"
+                "an analysis offers the answers of an earlier analysis as"
+                " questions, so only an analysis that asks questions carries them"
             )
         earlier = await self.parsable(job_id, owner_id)
         held = earlier.held_answers()

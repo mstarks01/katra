@@ -194,7 +194,7 @@ def test_an_owner_file_copy_of_the_callers_own_is_refused():
     forged = Source(
         kind="transcript", label="Forged", text="x", owner_file_id="file-" + "a" * 32
     )
-    with pytest.raises(EngineInputError, match="composed by this service"):
+    with pytest.raises(EngineInputError, match="this service composes"):
         asyncio.run(engine.analyze([forged]))
 
 

@@ -66,9 +66,14 @@ def add_account_routes(app: FastAPI) -> None:
 
     @app.get("/accounts/list")
     async def account_list(request: Request) -> Response:
-        """Each account, and each API Key with its hint and no key. A key
-        that is still valid and expires in the next ``KEY_WARNING`` is marked
-        ``expiring``, and a key past its expiry is marked ``expired``."""
+        """Each account, and each API Key with its hint and no key.
+
+        An account states ``web_login``
+        (:attr:`~katra.account_model.Account.web_login`), and the page reads it
+        to tell a Machine Account from a person. The list marks a key that is
+        still valid and expires in the next ``KEY_WARNING`` as ``expiring``,
+        and a key past its expiry as ``expired``.
+        """
         store = access(request).accounts
         now = datetime.now(UTC)
         return JSONResponse(
@@ -77,7 +82,7 @@ def add_account_routes(app: FastAPI) -> None:
                     {
                         "owner_id": account.owner_id,
                         "name": account.name,
-                        "kind": account.kind,
+                        "web_login": account.web_login,
                         "role": account.role,
                         "disabled": account.disabled_at is not None,
                     }
@@ -107,12 +112,14 @@ def add_account_routes(app: FastAPI) -> None:
 
     @app.post("/accounts/machines")
     async def make_machine(request: Request) -> Response:
-        """Make a Machine Account with the ``member`` role (ADR 0146)."""
+        """Make a Machine Account with the ``member`` role (ADR 0146). One
+        message answers each body that the model refuses."""
         body = await _read(request, _NewMachine)
         if not isinstance(body, _NewMachine):
             return _message(
                 400,
-                f"Give a name of 1 to {MAX_ACCOUNT_NAME_CHARS} characters on one line.",
+                f"Send only a name of 1 to {MAX_ACCOUNT_NAME_CHARS} characters"
+                " on one line.",
             )
         caller: Caller = request.state.caller
         owner_id, rows = await access(request).accounts.make_machine(

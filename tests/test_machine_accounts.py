@@ -77,7 +77,7 @@ class TestMachineAccounts:
     def test_an_administrator_makes_a_machine_account_with_the_member_role(self, web):
         client, store = web
         owner_id = make_machine(client)
-        [row] = [row for row in listed(client)["accounts"] if row["kind"] == "machine"]
+        [row] = [row for row in listed(client)["accounts"] if not row["web_login"]]
         assert (row["owner_id"], row["name"], row["role"]) == (
             owner_id,
             "ci-pipeline",
@@ -115,6 +115,17 @@ class TestMachineAccounts:
             "/accounts/machines", json={"name": name}, headers=SAME_ORIGIN
         )
         assert made.status_code == 400
+
+    @pytest.mark.parametrize(
+        "body", [{"name": "x" * 201}, {"name": "build bot", "role": "administrator"}]
+    )
+    def test_the_message_is_true_for_each_refused_body(self, web, body):
+        """A name over its bound and an extra key beside a valid name get one
+        message, and it asks for only a name."""
+        client, _ = web
+        made = client.post("/accounts/machines", json=body, headers=SAME_ORIGIN)
+        assert made.status_code == 400
+        assert made.json()["message"].startswith("Send only a name of 1 to 200")
 
 
 @pytest.mark.member

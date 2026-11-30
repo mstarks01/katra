@@ -118,7 +118,9 @@ class TestTheResumedRun:
             assertion_pass=True,
             ask_questions=True,
             owner_id="idp|user-1",
-            sources=with_link_answers([Source.description(DESCRIPTION_TEXT)], links),
+            sources=with_link_answers(
+                [Source.description(DESCRIPTION_TEXT)], links, ()
+            ),
             frameworks=sample_selection(),
             answers=AnswerSet(links=tuple(links)),
             resumption=Resumption(
@@ -179,7 +181,7 @@ class TestTheAnswerRoute:
             ask_questions=True,
             owner_id=subject,
             sources=with_link_answers(
-                [Source.description(DESCRIPTION_TEXT)], list(links)
+                [Source.description(DESCRIPTION_TEXT)], list(links), ()
             ),
             frameworks=sample_selection(),
             answers=AnswerSet(links=tuple(links)),

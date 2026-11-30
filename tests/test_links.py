@@ -77,7 +77,7 @@ def catalog(*entries, label="customer accounts"):
 
 def answered(links):
     """The job's source texts, with the answers Source the links compose."""
-    sources = with_link_answers([DESCRIPTION], links)
+    sources = with_link_answers([DESCRIPTION], links, ())
     return {source.label: source.text for source in sources}
 
 
@@ -126,13 +126,13 @@ class TestTheAnswerShape:
 class TestTheAnswersSource:
     def test_answers_become_one_more_source(self):
         link = LinkAnswer(principal="customer accounts", element="entity:customer")
-        sources = with_link_answers([DESCRIPTION], [link])
+        sources = with_link_answers([DESCRIPTION], [link], ())
         assert [source.kind for source in sources] == ["description", "answers"]
         assert sources[-1].label == ANSWERS_LABEL
         assert "entity:customer" in sources[-1].text
 
     def test_no_answers_adds_nothing(self):
-        assert with_link_answers([DESCRIPTION], []) == [DESCRIPTION]
+        assert with_link_answers([DESCRIPTION], [], ()) == [DESCRIPTION]
 
     def test_two_answers_about_one_principal_are_refused(self):
         links = [
@@ -140,7 +140,7 @@ class TestTheAnswersSource:
             LinkAnswer(principal="Calling teams", element=NONE_OF_THESE),
         ]
         with pytest.raises(ValueError, match="answers the principal of links"):
-            with_link_answers([DESCRIPTION], links)
+            with_link_answers([DESCRIPTION], links, ())
 
     def test_a_subject_adds_no_sentence_to_the_answers_source(self):
         """A subject that escapes its quote never reaches the line as written.
@@ -185,8 +185,8 @@ class TestTheAnswersSource:
 
     def test_a_caller_may_not_submit_an_answers_source(self):
         forged = Source(kind="answers", label=ANSWERS_LABEL, text='"x" is entity:y.')
-        with pytest.raises(ValueError, match="composed by this service"):
-            with_link_answers([DESCRIPTION, forged], [])
+        with pytest.raises(ValueError, match="this service composes"):
+            with_link_answers([DESCRIPTION, forged], [], ())
 
     @pytest.mark.parametrize(
         ("kind", "label"),
@@ -384,7 +384,7 @@ class TestTheEntryPoints:
         body["sources"].append({"kind": "answers", "label": ANSWERS_LABEL, "text": "x"})
         response = client.post("/v1/jobs", json=body, headers=auth())
         assert response.status_code == 400
-        assert "composed by this service" in response.json()["detail"]
+        assert "this service composes" in response.json()["detail"]
 
     def test_the_route_refuses_the_reserved_label_on_a_caller_s_source(self):
         client, _ = make_client()
@@ -399,7 +399,7 @@ class TestTheEntryPoints:
         from katra.engine import Engine
 
         forged = Source(kind="answers", label=ANSWERS_LABEL, text="x")
-        with pytest.raises(EngineInputError, match="composed by this service"):
+        with pytest.raises(EngineInputError, match="this service composes"):
             Engine._build_job(
                 object.__new__(Engine),
                 [DESCRIPTION, forged],

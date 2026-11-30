@@ -497,7 +497,7 @@ class TestSubmitting:
 
     def test_an_answers_source_of_the_callers_own_is_refused(self):
         forged = Source(kind="answers", label=ANSWERS_LABEL, text="shoppers: web-app")
-        with pytest.raises(Refused, match="composed by this service"):
+        with pytest.raises(Refused, match="this service composes"):
             self.submit(
                 operations(memory_store()),
                 submission(sources=[*valid_model_sources(), forged]),
@@ -729,7 +729,7 @@ class TestOwnerFileSources:
             text="x",
             owner_file_id="file-" + "a" * 32,
         )
-        with pytest.raises(Refused, match="composed by this service"):
+        with pytest.raises(Refused, match="this service composes"):
             self.submit(
                 operations(memory_store()),
                 submission(sources=[*valid_model_sources(), forged]),
