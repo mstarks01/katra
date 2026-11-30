@@ -594,6 +594,18 @@ def _override_form(value: object) -> str:
     return str(value)
 
 
+def shown_value(var: str, value: str) -> str | None:
+    """What the page shows of the value ``value`` of ``var``, or ``None``
+    where it shows no value: the line of a variable that no loader reads,
+    which the page names only by its key and line number; a key setting,
+    which the page shows only as saved or not; and a value that holds a
+    password (:func:`_withheld`). An Audit Record of a save holds no more
+    than this."""
+    if var not in deployment_variables() or var in secret_vars():
+        return None
+    return _withheld(value)
+
+
 def _withheld(value: str) -> str | None:
     """``value``, or ``None`` where :func:`holds_password` finds a password,
     which the page never shows."""

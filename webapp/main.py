@@ -162,7 +162,7 @@ from katra.api import (
     max_control_body_bytes,
 )
 from katra.assertions import FACET_ANSWERS
-from katra.audit import AuditEntry, emit
+from katra.audit import AuditEntry, AuditOutcome, emit
 from katra.authorization import Caller, granted_owner
 from katra.budgets import BudgetPolicy
 from katra.certification import CertificationGate
@@ -1801,14 +1801,14 @@ def create_app(
 
         caller = caller_of(request)
 
-        async def record(changes: Mapping[str, object]) -> None:
+        async def record(changes: Mapping[str, object], written: bool) -> None:
             emit(
                 await gate.accounts.audit(
                     AuditEntry(
                         event="settings_changed",
-                        outcome="allowed",
+                        outcome=_save_outcome(written),
                         actor=caller.actor,
-                        detail={"changes": changes},
+                        detail={"changes": changes, "written": written},
                     )
                 )
             )
@@ -2803,6 +2803,15 @@ async def _stream(
         yield _frame("stopped", {})
     else:
         yield _frame("failed", {"message": record.error or "The analysis failed."})
+
+
+def _save_outcome(written: bool) -> AuditOutcome:
+    """The outcome of the Audit Record of a settings save. A write that fails
+    after the first row takes ``refused``: the outcome set of ADR 0145 has no
+    ``failed``."""
+    if written:
+        return "allowed"
+    return "refused"
 
 
 def caller_of(request: Request) -> Caller:

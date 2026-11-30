@@ -56,7 +56,7 @@ from katra.store_backends import retention_days
 from katra.store_settings import StoreConfigError
 from katra.vendors import VENDORS
 from webapp.settings_page import CHANGED_SAMPLING, SETTINGS, sampling_key
-from webapp.settings_view import build_app_store
+from webapp.settings_view import build_app_store, shown_value
 
 logger = logging.getLogger("webapp")
 
@@ -386,11 +386,12 @@ def _refusal_of(error: ConfigError) -> Refusal:
 
 
 #: What an Audit Record says of a changed secret: never its value.
-SecretChange = Literal["set", "replaced", "removed"]
+#: What an Audit Record says of a change whose value the page does not show.
+HiddenChange = Literal["set", "replaced", "removed"]
 
 
-def _secret_change(old: str | None, new: str | None) -> SecretChange:
-    """What a record says of a key setting whose line changed."""
+def _hidden_change(old: str | None, new: str | None) -> HiddenChange:
+    """What a record says of a line whose value the page does not show."""
     if old is None:
         return "set"
     if new is None:
@@ -401,23 +402,27 @@ def _secret_change(old: str | None, new: str | None) -> SecretChange:
 def settings_changes(
     before: Mapping[str, str], after: Mapping[str, str]
 ) -> dict[str, object]:
-    """Each variable whose line a save changes, for its Audit Record: the
-    value before and after the save of a variable that holds no secret
-    (``old`` and ``new``), and only ``set``,
-    ``replaced`` or ``removed`` for a key setting (#2432, ticket 3).
-
-    A key setting's line names its key file, so the record never holds a
-    key."""
-    secrets = secret_vars()
+    """Each variable whose line a save changes, for its Audit Record (ADR
+    0145). The record never holds more than the page shows
+    (:func:`~webapp.settings_view.shown_value`): it holds the value before
+    and after the save (``old`` and ``new``) where the page shows both, and
+    else only ``set``, ``replaced`` or ``removed``. So a key, a password in a
+    database URL and an unknown line never reach the record."""
     changes: dict[str, object] = {}
     for var in sorted(before.keys() | after.keys()):
         old, new = before.get(var), after.get(var)
         if old == new:
             continue
-        if var not in secrets:
-            changes[var] = {"old": old, "new": new}
-            continue
-        changes[var] = _secret_change(old, new)
+        shown = [
+            None if value is None else shown_value(var, value) for value in (old, new)
+        ]
+        hidden = any(
+            value is not None and seen is None
+            for value, seen in zip((old, new), shown, strict=True)
+        )
+        changes[var] = (
+            _hidden_change(old, new) if hidden else {"old": shown[0], "new": shown[1]}
+        )
     return changes
 
 
@@ -428,7 +433,7 @@ async def apply_save(
     process_env: Mapping[str, str],
     build: Callable[[Mapping[str, str]], BuiltT],
     swap: Callable[[BuiltT], None],
-    record: Callable[[Mapping[str, object]], Awaitable[None]],
+    record: Callable[[Mapping[str, object], bool], Awaitable[None]],
 ) -> SaveOutcome:
     """Check ``save`` against the ``settings.env`` at ``path``, write it, and
     give the value that the check built to ``swap`` (ADR 0092, ADR 0093).
@@ -448,9 +453,11 @@ async def apply_save(
     whole save.
 
     ``record`` writes the Audit Record of the changes
-    (:func:`settings_changes`) before the write of ``settings.env``. Where it
-    raises, the save writes nothing and the error goes on (ADR 0145: no row,
-    no action).
+    (:func:`settings_changes`) before the write of ``settings.env``, with
+    ``True``. Where it raises, the save writes nothing and the error goes on
+    (ADR 0145: no row, no action). Where the write then fails, ``record``
+    writes a second row with ``False``. A save that changes no line writes
+    no row and no file.
     """
     async with lock:
         try:
@@ -474,7 +481,7 @@ async def _commit(
     save: Save,
     process_env: Mapping[str, str],
     build: Callable[[Mapping[str, str]], BuiltT],
-    record: Callable[[Mapping[str, object]], Awaitable[None]],
+    record: Callable[[Mapping[str, object], bool], Awaitable[None]],
 ) -> tuple[BuiltT, Mapping[str, str]] | SaveConflict | SaveRefused:
     """The steps of :func:`apply_save` up to the replace of ``settings.env``:
     the value that the check built and the saved mapping, or the outcome
@@ -499,13 +506,21 @@ async def _commit(
         # save drops, so the lines and the mapping are made again after it.
         saved = _saved_lines(lines, save, written, _unused_keys(built.tiers))
         env = merged_env(process_env, saved, path)
-        await record(
-            settings_changes(
-                {var: line.value for var, line in lines.items()},
-                {var: line.value for var, line in saved.items()},
-            )
+        changes = settings_changes(
+            {var: line.value for var, line in lines.items()},
+            {var: line.value for var, line in saved.items()},
         )
-        write_settings_env(path, {var: line.value for var, line in saved.items()})
+        if changes:
+            await record(changes, True)
+            try:
+                write_settings_env(
+                    path, {var: line.value for var, line in saved.items()}
+                )
+            except OSError:
+                # The first record says the save goes on; this one says the
+                # file did not change.
+                await record(changes, False)
+                raise
         committed = True
     finally:
         if not committed:

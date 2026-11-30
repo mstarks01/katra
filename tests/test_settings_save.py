@@ -949,7 +949,7 @@ def applied(
     )
 
 
-async def record_nothing(changes) -> None:
+async def record_nothing(changes, written) -> None:
     """The Audit Record of a save in a test with no account store."""
 
 
@@ -974,15 +974,29 @@ def audit_rows(client) -> list[tuple[str, dict]]:
 
 
 class TestTheAuditRecordOfASave:
-    """#2432: the Settings page writes ``settings.env`` behind the audit
-    writer. A row holds the value before and the value after the save of each
-    key that holds no secret, and only set, replaced or removed for a key."""
+    """ADR 0145: the Settings page writes ``settings.env`` behind the audit
+    writer. A row holds no more than the page shows: the value before and
+    after the save where the page shows it, and else only set, replaced or
+    removed."""
 
-    def test_a_save_writes_its_changes_before_the_file(self, tmp_path):
+    def test_the_record_comes_before_the_file_and_holds_no_key(
+        self, tmp_path, monkeypatch
+    ):
         old_key = key_on_disk(tmp_path)
         client, _ = app_on(tmp_path, hand_written(KATRA_ANTHROPIC_API_KEY_FILE=old_key))
+        before = settings_text(tmp_path)
+        accounts = client.app.state.access.accounts
+        written_at_record: list[bool] = []
+        audit = accounts.audit
+
+        async def watched(entry):
+            written_at_record.append(settings_text(tmp_path) != before)
+            return await audit(entry)
+
+        monkeypatch.setattr(accounts, "audit", watched)
         saved = save(client, {"tiers.base.model": OTHER_MODEL, ANTHROPIC_KEY: KEY})
         assert saved.status_code == 200, saved.text
+        assert written_at_record == [False], "the row comes before the file"
         [(_, detail)] = [
             row for row in audit_rows(client) if row[0] == "settings_changed"
         ]
@@ -990,6 +1004,7 @@ class TestTheAuditRecordOfASave:
             "KATRA_ANTHROPIC_API_KEY_FILE": "replaced",
             "KATRA_MODEL_BASE_MODEL": {"old": BASE_MODEL, "new": OTHER_MODEL},
         }
+        assert detail["written"] is True
         assert KEY not in json.dumps(detail)
 
     def test_a_save_whose_record_fails_writes_nothing(self, tmp_path, monkeypatch):
@@ -1004,15 +1019,62 @@ class TestTheAuditRecordOfASave:
             save(client, {"tiers.base.model": OTHER_MODEL})
         assert settings_text(tmp_path) == before
 
+    def test_a_write_that_fails_after_the_record_writes_a_second_row(
+        self, tmp_path, monkeypatch
+    ):
+        client, _ = app_on(tmp_path, hand_written())
 
-def test_each_secret_change_names_no_value():
+        def fails(path, values):
+            raise OSError(28, "No space left on device")
+
+        monkeypatch.setattr(settings_save, "write_settings_env", fails)
+        saved = save(client, {"tiers.base.model": OTHER_MODEL})
+        assert saved.status_code == 500
+        rows = [row for row in audit_rows(client) if row[0] == "settings_changed"]
+        assert [detail["written"] for _, detail in rows] == [True, False]
+
+    def test_a_save_that_changes_nothing_writes_no_row_and_no_file(self, tmp_path):
+        client, _ = app_on(tmp_path, hand_written())
+        before = settings_text(tmp_path)
+        assert save(client, {}).status_code == 200
+        assert settings_text(tmp_path) == before
+        assert [row for row in audit_rows(client) if row[0] == "settings_changed"] == []
+
+
+@pytest.mark.parametrize(
+    ("before", "after", "recorded"),
+    [
+        ({}, {"KATRA_ANTHROPIC_API_KEY_FILE": "/a"}, "set"),
+        (
+            {"KATRA_ANTHROPIC_API_KEY_FILE": "/a"},
+            {"KATRA_ANTHROPIC_API_KEY_FILE": "/b"},
+            "replaced",
+        ),
+        ({"KATRA_ANTHROPIC_API_KEY_FILE": "/a"}, {}, "removed"),
+        # The page names an unknown line only by its key and line number.
+        ({"KATRA_NOT_A_SETTING": "hunter2"}, {}, "removed"),
+        # The page withholds a database URL that holds a password.
+        (
+            {},
+            {"KATRA_DATABASE_URL": "postgresql+asyncpg://u:hunter2@db.example/jobs"},
+            "set",
+        ),
+    ],
+)
+def test_a_record_holds_no_value_that_the_page_withholds(before, after, recorded):
     from webapp.settings_save import settings_changes
 
-    var = "KATRA_ANTHROPIC_API_KEY_FILE"
-    assert settings_changes({}, {var: "/a"}) == {var: "set"}
-    assert settings_changes({var: "/a"}, {var: "/b"}) == {var: "replaced"}
-    assert settings_changes({var: "/a"}, {}) == {var: "removed"}
-    assert settings_changes({var: "/a"}, {var: "/a"}) == {}
+    [(_, change)] = settings_changes(before, after).items()
+    assert change == recorded
+    assert "hunter2" not in json.dumps(change)
+
+
+def test_a_value_that_the_page_shows_is_recorded_before_and_after():
+    from webapp.settings_save import settings_changes
+
+    var = "KATRA_MODEL_BASE_MODEL"
+    assert settings_changes({var: "a"}, {var: "b"}) == {var: {"old": "a", "new": "b"}}
+    assert settings_changes({var: "a"}, {var: "a"}) == {}
 
 
 class TestTheSaveOperation:
