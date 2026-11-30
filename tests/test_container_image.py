@@ -135,6 +135,12 @@ LAYER_INSTRUCTIONS = frozenset({"FROM", "RUN", "COPY", "ADD"})
 #: frontend, or ``# escape=``, which changes how the parser reads each line.
 _DIRECTIVE = re.compile(r"#\s*(?:syntax|escape|check)\s*=", re.IGNORECASE)
 
+#: A character that is not printable ASCII and not a line end. Python reads
+#: some of these characters, such as ``\r`` and ``\x1f``, as white space or as
+#: a line end, and BuildKit does not. So the lint refuses each of them, and
+#: reads only text on which the two agree.
+_FOREIGN = re.compile(r"[^\n -~]")
+
 #: The digest of an image reference.
 _DIGEST = re.compile(r"@sha256:[0-9a-f]{64}$")
 
@@ -193,15 +199,16 @@ def instructions(text: str) -> list[str]:
     """The instructions of the ``Dockerfile`` ``text``, each on one line.
 
     Docker removes each comment line and each blank line first, so a ``\\``
-    at the end of a comment continues nothing. Then a line that ends in ``\\``
-    continues on the next line.
+    at the end of a comment continues nothing. Then Docker removes each ``\\``
+    at the end of a line, with the line end, and puts nothing in its place.
+    The text holds only the characters that :data:`_FOREIGN` lets through.
     """
     code = "\n".join(
         line
         for line in text.splitlines()
         if line.strip() and not line.strip().startswith("#")
     )
-    joined = re.sub(r"\\[ \t]*\n", " ", code)
+    joined = re.sub(r"\\ *\n", "", code)
     return [" ".join(line.split()) for line in joined.splitlines()]
 
 
@@ -227,13 +234,23 @@ def stages(text: str) -> list[list[str]]:
     return found
 
 
+def _foreign_faults(text: str) -> list[str]:
+    """One fault for each distinct character of ``text`` that
+    :data:`_FOREIGN` refuses."""
+    return [
+        f"a character that is not printable ASCII: {char!r}"
+        for char in sorted(set(_FOREIGN.findall(text)))
+    ]
+
+
 def dockerfile_faults(text: str) -> list[str]:
     """Each way that ``text`` breaks the rules of the image."""
-    faults = [
+    faults = _foreign_faults(text)
+    faults.extend(
         f"a parser directive: {line.strip()}"
         for line in text.splitlines()
         if _DIRECTIVE.match(line.strip())
-    ]
+    )
     built = stages(text)
     if len(built) != len(STAGES):
         faults.append(f"{len(built)} stages, and the list names {len(STAGES)}")
@@ -330,7 +347,7 @@ def dockerignore_faults(text: str, gitignore: str) -> list[str]:
     that the image uses.
     """
     found = rules(text)
-    faults = []
+    faults = _foreign_faults(text + gitignore)
     if not found or found[0] != "*":
         faults.append("the first rule must exclude each path: *")
     let_in = [rule for rule in found if rule.startswith("!")]
@@ -612,6 +629,31 @@ def _changed(old: str, new: str) -> str:
             "an instruction that is not on the list: USER root",
             id="a comment that ends in a backslash before a USER",
         ),
+        pytest.param(
+            "/home/katra/.config /home/katra/.config/katra \\\n",
+            "/home/katra/.config /home/katra/.config/katra \\\n"
+            "\x1f#; pip install pytest; install -d \\\n",
+            "a character that is not printable ASCII: '\\x1f'",
+            id="a unit separator before a comment in a RUN",
+        ),
+        pytest.param(
+            "--ignore-scripts &&",
+            "--ignore-scripts\x1f &&",
+            "a character that is not printable ASCII: '\\x1f'",
+            id="a unit separator after an npm option",
+        ),
+        pytest.param(
+            "/home/katra/.config /home/katra/.config/katra \\\n",
+            "/home/katra/.config /home/katra/.config/katra \\\r# x\n",
+            "a character that is not printable ASCII: '\\r'",
+            id="a carriage return before a comment in a RUN",
+        ),
+        pytest.param(
+            "PYTHONUNBUFFERED=1 \\\n    KATRA_BIND=0.0.0.0",
+            "PYTHONUNBUFFERED=1\\\nKATRA_BIND=0.0.0.0",
+            "stage image: an instruction that is not on the list: ENV",
+            id="a continuation that joins two words",
+        ),
     ],
 )
 def test_a_dockerfile_that_breaks_a_rule_fails(old, new, fault):
@@ -690,6 +732,24 @@ def test_a_dockerfile_that_breaks_a_rule_fails(old, new, fault):
             "a path that the image does not use: !.git",
             id="a comment that ends in a backslash before the git store",
         ),
+        pytest.param(
+            "\n*\n",
+            "\n\x1f*\n",
+            "a character that is not printable ASCII: '\\x1f'",
+            id="a unit separator before *",
+        ),
+        pytest.param(
+            "\n*\n",
+            "\n*\x1f\n",
+            "a character that is not printable ASCII: '\\x1f'",
+            id="a unit separator after *",
+        ),
+        pytest.param(
+            "\n*\n",
+            "\n*\x1e\n",
+            "a character that is not printable ASCII: '\\x1e'",
+            id="a record separator after *",
+        ),
     ],
 )
 def test_a_dockerignore_that_lets_in_another_path_fails(old, new, fault):
@@ -735,10 +795,17 @@ _NOT_IN_THE_IMAGE = {
 }
 
 
-def test_each_file_that_the_code_of_the_image_reads_from_the_repo_is_in_the_context():
-    """A ``REPO_ROOT / ...`` path in the code of the image, ``src`` and
-    ``webapp``, names a file that the image must hold, so the context lets in
-    that path or a folder above it."""
+def test_each_literal_repo_root_path_of_the_image_code_is_in_the_context():
+    """A literal chain of strings on ``REPO_ROOT`` or ``_REPO_ROOT``, such as
+    ``REPO_ROOT / "examples" / "orders.md"``, in the code of the image,
+    ``src`` and ``webapp``, names a file that the image must hold. So the
+    context lets in that path or a folder above it.
+
+    The test reads only such a literal chain. It does not read a path that
+    the code builds in another way. For example,
+    ``katra.frameworks.asvs.roster`` builds its lanes path from ``__file__``,
+    and writes it only when it runs as a script.
+    """
     named = {
         "/".join(re.findall(r'"([^"]+)"', match))
         for path in without(source_files(*PYTHON), _NOT_IN_THE_IMAGE)
