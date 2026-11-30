@@ -25,7 +25,7 @@ from katra.sources import SourceLimits
 from tests import test_webapp
 from tests.factories import WEB_OWNER, sample_report, sample_selection, sample_threat
 from tests.test_answer_admission import TestTheRevision
-from tests.test_api import admit
+from tests.test_api import FailingRunner, admit
 from tests.test_questions import DESCRIPTION
 from tests.test_webapp_questions import ran, seeded_client, served_questions
 
@@ -68,9 +68,9 @@ def _finished(store, count=MAX_FACT_ANSWERS + 1, earlier=()):
     return record.id
 
 
-def _client(tiers):
+def _client(tiers, runner=None):
     """The web app over a store the test seeds, with room for a large draft."""
-    client, store = seeded_client(tiers)
+    client, store = seeded_client(tiers, runner)
     cell = client.app.state.cell
     cell.current = replace(
         cell.current, answers=replace(cell.current.answers, limits=ROOM)
@@ -261,9 +261,13 @@ class TestTheDraft:
         again = _post(client, job, {"links": [], "facts": [], "revision": 1})
         assert first.status_code == 200 and again.status_code == 409
 
-        ran(client, first.json()["run"])
-        spent = asyncio.run(store.get(first.json()["run"]))
-        asyncio.run(store.save(spent.model_copy(update={"status": "failed"})))
+        client, store = _client(tiers, FailingRunner())
+        job = _finished(store, count=3)
+        _post(client, job, {"facts": _facts([0, 1]), "save": True, "revision": 0})
+        first = _post(client, job, {"links": [], "facts": [], "revision": 1})
+        assert first.status_code == 200, first.text
+        assert ran(client, first.json()["run"]) == "failed"
+        assert asyncio.run(store.get(first.json()["run"])).status == "failed"
         held = served_questions(client, job)
         assert held["resumed_by"] is None and len(held["draft_facts"]) == 2
         retried = _post(client, job, {"links": [], "facts": [], "revision": 1})

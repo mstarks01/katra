@@ -24,7 +24,12 @@ from sqlalchemy.exc import OperationalError
 from katra import migrations
 from katra.answer_sets import NO_SENT_ANSWERS
 from katra.fact_answers import FactAnswer
-from katra.jobs import RESTART_FAILURE_MESSAGE, InMemoryJobStore, JobRecord
+from katra.jobs import (
+    NEVER_STARTED_MESSAGE,
+    RESTART_FAILURE_MESSAGE,
+    InMemoryJobStore,
+    JobRecord,
+)
 from katra.sources import Source
 from katra.sql_store import RevisionNotHeld
 from katra.store_backends import build_store
@@ -91,6 +96,36 @@ def app(tiers) -> TestClient:
     return TestClient(
         create_app(startup_for(tiers, runner, catalog=False)), base_url=LOOPBACK
     )
+
+
+def _sources_file(durable: dict[str, str], run: str) -> Path:
+    """The sources object of the app operator's job ``run``."""
+    return Path(durable["KATRA_OBJECT_ROOT"], WEB_OWNER, run, "sources.json")
+
+
+def _unparsable_sources(durable: dict[str, str], run: str) -> None:
+    """Store sources of ``run`` that do not parse, under a digest that
+    matches them."""
+    sources = b'[{"x": 1}]'
+    _sources_file(durable, run).write_bytes(sources)
+    with sqlite_file(database_of(durable)) as connection:
+        connection.execute(
+            "UPDATE jobs SET sources_sha256 = ? WHERE id = ?",
+            (hashlib.sha256(sources).hexdigest(), run),
+        )
+
+
+#: Each way the sources object of a stored job fails its read: missing,
+#: changed after its digest, or text that does not parse.
+UNREAD_SOURCES = {
+    "a missing sources object": lambda durable, run: _sources_file(
+        durable, run
+    ).unlink(),
+    "a changed sources object": lambda durable, run: _sources_file(
+        durable, run
+    ).write_bytes(b"[]"),
+    "sources that do not parse": _unparsable_sources,
+}
 
 
 def submit(client, *, questions: bool) -> str:
@@ -434,13 +469,85 @@ class TestARestart:
         (row,) = payload(final_page, "corrections")["answers"]
         assert (row["answer"]["value"], row["corrected"]) == ("unknown", True)
 
-    def test_a_queued_run_reads_as_failed_after_it(self, tiers, durable):
+    def test_a_running_run_reads_as_failed_after_it(self, tiers, durable):
+        with app(tiers) as client:
+            completed(client)
+        running = running_run(build_store(durable))
+        with app(tiers) as client:
+            body = client.get(f"/workspace/runs/{running}").json()
+        assert (body["status"], body["error"]) == ("failed", RESTART_FAILURE_MESSAGE)
+
+    def test_a_queued_run_of_another_schema_version_never_starts(self, tiers, durable):
+        with app(tiers) as client:
+            completed(client)
+        store = build_store(durable)
+        queued = queued_run(store)
+        record = asyncio.run(store.get(queued))
+        record.schema_version = "2.10"
+        asyncio.run(store.save(record))
+
+        with app(tiers):
+            pass
+
+        stored = asyncio.run(build_store(durable).owned(queued, WEB_OWNER))
+        assert (stored.status, stored.error) == ("failed", NEVER_STARTED_MESSAGE)
+
+    @pytest.mark.parametrize(
+        "case", [*(case for case in UNLISTED if case != "a status"), *UNREAD_SOURCES]
+    )
+    def test_an_unreadable_queued_run_stops_no_start(
+        self, tiers, durable, case, caplog
+    ):
+        """A queued job that the start cannot read stays queued, and the
+        start logs it, as the restart scan does for a running job. A row
+        value, or a sources object that is missing, changed or does not
+        parse, makes the job unreadable."""
+        with app(tiers) as client:
+            completed(client)
+        queued = queued_run(build_store(durable))
+        if case in UNREAD_SOURCES:
+            UNREAD_SOURCES[case](durable, queued)
+        else:
+            store_unlisted(database_of(durable), queued, case)
+
+        with caplog.at_level(logging.WARNING, logger="webapp"), app(tiers) as client:
+            assert client.get("/").status_code == 200
+
+        with sqlite_file(database_of(durable)) as connection:
+            (status,) = connection.execute(
+                "SELECT status FROM jobs WHERE id = ?", (queued,)
+            ).fetchone()
+        assert status == "queued"
+        assert f"the start cannot read queued job {queued}" in caplog.text
+
+    def test_a_queued_run_that_another_writer_moved_logs_no_line(self, tiers, caplog):
+        """The start logs a job that never started only where its fail
+        writes, as ``/v1`` does."""
+        store = memory_store()
+        first = Workspace(store=store)
+        with TestClient(create_app(startup_for(tiers), first), base_url=LOOPBACK):
+            pass
+        queued = queued_run(store)
+        record = asyncio.run(store.get(queued))
+        record.schema_version = "2.10"
+        asyncio.run(store.save(record))
+        workspace = Workspace(store=FailsNoQueuedJob(store))
+
+        with (
+            caplog.at_level(logging.WARNING, logger="webapp"),
+            TestClient(create_app(startup_for(tiers), workspace), base_url=LOOPBACK),
+        ):
+            pass
+
+        assert "never started" not in caplog.text
+
+    def test_a_queued_run_runs_after_it(self, tiers, durable):
+        """ADR 0154: a start keeps each queued job and starts it."""
         with app(tiers) as client:
             completed(client)
         queued = queued_run(build_store(durable))
         with app(tiers) as client:
-            body = client.get(f"/workspace/runs/{queued}").json()
-        assert (body["status"], body["error"]) == ("failed", RESTART_FAILURE_MESSAGE)
+            assert ran(client, queued) == "completed"
 
 
 class TestARecordOfAnotherSchemaVersion:
@@ -627,6 +734,33 @@ def queued_run(store) -> str:
         return record.id
 
     return asyncio.run(seed())
+
+
+def running_run(store) -> str:
+    """The ID of a running job of the app's operator, put in ``store``."""
+    job = queued_run(store)
+
+    async def start() -> None:
+        record = await store.get(job)
+        record.transition("running")
+        await store.save(record)
+
+    asyncio.run(start())
+    return job
+
+
+class FailsNoQueuedJob:
+    """A store in which another writer moves each queued job before its
+    fail, so the fail writes nothing."""
+
+    def __init__(self, store: InMemoryJobStore) -> None:
+        self._store = store
+
+    def __getattr__(self, name: str):
+        return getattr(self._store, name)
+
+    async def fail_queued(self, job_id: str, error: str) -> bool:
+        return False
 
 
 class ChangesTheOldestOnAdmission:

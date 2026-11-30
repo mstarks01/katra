@@ -549,7 +549,7 @@ def with_machines(store: Any, *subs: str) -> Any:
         for sub in subs:
             await seed_machine(store, sub)
 
-    asyncio.run(seed())
+    in_thread(seed())
     return store
 
 
@@ -1726,3 +1726,12 @@ SCRIPTED_FRAMEWORKS: Mapping[FrameworkName, ScriptedFramework] = MappingProxyTyp
         ),
     }
 )
+
+
+def in_thread(work: Any) -> Any:
+    """Run the coroutine ``work`` on a loop in a thread of its own, so a test
+    that runs a loop, as a browser test does, can call it too."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        return pool.submit(asyncio.run, work).result()

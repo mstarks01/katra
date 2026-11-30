@@ -1,4 +1,4 @@
-"""One reader each for the TOML files, the boolean flags and ``settings.env``.
+"""One reader each for the TOML files, the boolean flags and the secret files.
 
 Four loaders refuse the same two failures the same way: a file that cannot
 be read, and a file that is not TOML. Each one names its own error class, so
@@ -7,26 +7,22 @@ The loaders whose refusals differ by design — the framework list, which names
 a missing file on its own, and the keyring, which does not echo the reason —
 keep their own read.
 
-The first-run app reads ``settings.env`` from the settings directory, in the
-strict format of ADR 0092, and the Settings page writes it with
-:func:`write_settings_env`. :func:`value_refusal` is the one value rule: the
-reader's caller and the writer of the file call it. :func:`write_private`
-replaces a file in the settings directory, and :func:`create_private` makes a
-new one. Both make the file by one rule.
+The settings directory holds only the generated secret key (ADR 0153).
+:func:`create_private` makes a new file in it. :func:`value_refusal` is the
+one value rule of a Deployment Setting, from the process environment or from
+the job store (ADR 0092).
 
-:func:`private_fd` is the one permission rule, in the manner of OpenSSH. Both
-drivers open the settings directory, ``settings.env`` and each secret file
-through it. :func:`secret_refusal` is the one rule for the content of a secret
-file.
+:func:`private_fd` is the one permission rule, in the manner of OpenSSH. The
+service opens the settings directory and each secret file through it.
+:func:`secret_refusal` is the one rule for the content of a secret.
+:class:`SettingsEnv` gives a secret that the job store holds to
+:func:`read_secret_file`, the one reader of a secret.
 """
 
 from __future__ import annotations
 
-import hashlib
 import logging
 import os
-import re
-import secrets
 import stat
 import tomllib
 from collections.abc import Iterator, Mapping
@@ -41,35 +37,44 @@ from katra.errors import ConfigError
 logger = logging.getLogger(__name__)
 
 #: The variable that moves the settings directory. The app reads it from the
-#: process environment only, because ``settings.env`` cannot name its own
-#: location.
+#: process environment only (ADR 0153).
 SETTINGS_DIR_VAR = "KATRA_SETTINGS_DIR"
-SETTINGS_FILE = "settings.env"
 MAX_VALUE_CHARS = 4096
-_KEY = re.compile(r"KATRA_[A-Z0-9_]+")
 
 
 class SettingsFileError(ConfigError):
-    """A ``settings.env`` that the first-run app cannot run on.
+    """A settings directory or a file in it that the service cannot use. A
+    message names the path and never the content."""
 
-    A message names the file, the line number and the key, and never the
-    value, because a line can hold a secret by mistake.
+
+class SettingsEnv(Mapping[str, str]):
+    """The settings that a Deployment reads: each value by its variable, and
+    each secret that the job store holds by the variable of its secret file.
+
+    A stored secret is not a value of the mapping and is not in the repr.
+    Only :func:`stored_secret` reads it, so a copy of the mapping, a log
+    line or a job summary never holds it.
     """
 
+    def __init__(self, values: Mapping[str, str], secrets: Mapping[str, str]) -> None:
+        self._values = dict(values)
+        self._secrets = dict(secrets)
 
-class SettingsLine(NamedTuple):
-    """The value of one ``settings.env`` line, and its line number."""
+    def __getitem__(self, var: str) -> str:
+        return self._values[var]
 
-    number: int
-    value: str
+    def __iter__(self) -> Iterator[str]:
+        return iter(self._values)
 
+    def __len__(self) -> int:
+        return len(self._values)
 
-class SettingsFile(NamedTuple):
-    """The lines of ``settings.env`` and the revision of the bytes they came
-    from: their SHA-256. A missing file has the revision of no bytes."""
+    def __repr__(self) -> str:
+        return f"SettingsEnv({len(self._values)} values, {len(self._secrets)} secrets)"
 
-    revision: str
-    lines: dict[str, SettingsLine]
+    def stored_secret(self, var: str) -> str | None:
+        """The secret of ``var`` that the job store gives, or ``None``."""
+        return self._secrets.get(var)
 
 
 def read_toml(path: Path | str, error: type[Exception]) -> dict[str, Any]:
@@ -209,111 +214,13 @@ def private_fd(
         os.close(fd)
 
 
-def read_private(
-    path: Path | str, error: type[Exception], *, secret: bool = False
-) -> bytes:
+def read_private(path: Path | str, error: type[Exception], *, secret: bool) -> bytes:
     """The content of the file ``path``, read through :func:`private_fd`."""
     with (
         private_fd(path, error, secret=secret) as fd,
         open(fd, "rb", closefd=False) as file,
     ):
         return file.read()
-
-
-def read_settings_env(path: Path) -> dict[str, SettingsLine]:
-    """Each key of ``settings.env`` with its value and line number, by
-    :func:`read_settings`."""
-    return read_settings(path).lines
-
-
-def read_settings(path: Path) -> SettingsFile:
-    """The lines of ``settings.env`` and their revision, from one read.
-
-    A missing file is no lines. Each line is ``KEY=value`` or empty, ``KEY``
-    matches ``KATRA_[A-Z0-9_]+``, and the value is all of the text after
-    the first ``=``. The file has no quotes, no ``export``, no ``$``
-    expansion and no comments. The split is on ``\\n`` only, so a ``\\r`` or
-    a Unicode line separator stays in a line, where the key pattern or the
-    value rule refuses it. The caller applies :func:`value_refusal` and
-    decides which keys it knows.
-
-    The directory and the file each pass :func:`private_fd` where they exist.
-    """
-    try:
-        with private_fd(path.parent, SettingsFileError):
-            pass
-        data = read_private(path, SettingsFileError)
-    except FileNotFoundError:
-        data = b""
-    except OSError as exc:
-        raise SettingsFileError(f"{path}: cannot be read: {exc.strerror}") from exc
-    try:
-        text = data.decode("utf-8")
-    except UnicodeDecodeError as exc:
-        raise SettingsFileError(f"{path}: is not UTF-8") from exc
-    lines: dict[str, SettingsLine] = {}
-    for number, line in enumerate(text.split("\n"), start=1):
-        if not line:
-            continue
-        key, sep, value = line.partition("=")
-        if not sep or not _KEY.fullmatch(key):
-            raise SettingsFileError(
-                f"{path} line {number}: is not KEY=value with a KEY that matches"
-                f" {_KEY.pattern}"
-            )
-        if key in lines:
-            raise SettingsFileError(
-                f"{path} line {number}: sets {key} again, after line"
-                f" {lines[key].number}"
-            )
-        lines[key] = SettingsLine(number, value)
-    return SettingsFile(hashlib.sha256(data).hexdigest(), lines)
-
-
-def write_settings_env(path: Path, values: Mapping[str, str]) -> None:
-    """Write ``values`` as ``settings.env``, one ``KEY=value`` line each, by
-    :func:`write_private`.
-
-    Each key must match the key pattern and each value must pass
-    :func:`value_refusal`, or it raises :class:`SettingsFileError` and writes
-    nothing.
-    """
-    for key, value in values.items():
-        if not _KEY.fullmatch(key):
-            raise SettingsFileError(f"{key!r} does not match {_KEY.pattern}")
-        if refusal := value_refusal(value):
-            raise SettingsFileError(f"{key} {refusal}")
-    data = "".join(f"{key}={value}\n" for key, value in values.items()).encode()
-    write_private(path, data)
-
-
-def write_private(path: Path, data: bytes) -> None:
-    """Replace the file ``path`` with ``data`` (ADR 0092).
-
-    The first write makes the directory with mode ``0700``. The directory must
-    then pass :func:`private_fd`. The data goes to a new temporary file in the
-    same directory, made by :func:`create_private`'s rule, then ``os.replace``
-    puts it at ``path``. The mode of a directory that exists does not change.
-
-    It returns once the replace is done: a caller reads a return as "``data``
-    is at ``path``", and an exception as "``path`` is as it was". A failure of
-    the ``fsync`` on the directory after the replace logs a warning and does
-    not raise, because ``data`` is at ``path``.
-    """
-    with _private_directory(path.parent) as directory:
-        temporary = path.parent / f".{path.name}.{secrets.token_hex(8)}"
-        _create(temporary, data)
-        try:
-            os.replace(temporary, path)
-        except BaseException:
-            temporary.unlink(missing_ok=True)
-            raise
-        try:
-            os.fsync(directory)
-        except OSError as exc:
-            logger.warning(
-                "%s is in place, but the directory fsync failed: %s", path, exc
-            )
 
 
 def create_private(path: Path, data: bytes) -> None:
@@ -356,11 +263,12 @@ def _create(path: Path, data: bytes) -> None:
 def value_refusal(value: str) -> str | None:
     """Why the value rule refuses ``value``, or ``None`` where it passes.
 
-    **The one value rule of ``settings.env``** (ADR 0092). Each refused form
-    gives another reader of the file a different value or a second entry.
-    systemd ``EnvironmentFile=`` removes whitespace at the ends, reads ``\\``
-    as an escape and a line continuation, and reads a value that starts with
-    a quote as quoted text that can span lines. A shell that sources the file
+    **The one value rule of a Deployment Setting** (ADRs 0092, 0153), from the
+    process environment or from a settings row. Each refused form gives the
+    operator's launcher file a different value or a second entry. systemd
+    ``EnvironmentFile=`` removes whitespace at the ends, reads ``\\`` as an
+    escape and a line continuation, and reads a value that starts with a
+    quote as quoted text that can span lines. A shell that sources the file
     expands ``$``. The reason names the rule and never repeats the value.
     """
     if len(value) > MAX_VALUE_CHARS:
@@ -426,11 +334,20 @@ def refuse_bare_secret(
         )
 
 
+def stored_secret(env: Mapping[str, str], var: str) -> str | None:
+    """The secret of ``var`` that ``env`` holds where it is a
+    :class:`SettingsEnv`, or ``None``. :func:`read_secret_file` reads a
+    stored secret through it, and the diagnostic page asks it whether a
+    variable is set."""
+    return env.stored_secret(var) if isinstance(env, SettingsEnv) else None
+
+
 def read_secret_file(
     env: Mapping[str, str], var: str, error: type[Exception]
 ) -> bytes | None:
-    """The content of the secret file that ``var`` names, or ``None`` if
-    ``var`` is unset.
+    """The content of the secret file that ``var`` names, or the secret of
+    ``var`` that a :class:`SettingsEnv` holds, or ``None`` if neither gives
+    one.
 
     **The one reader of a secret file.** Raises ``error`` when the environment
     holds the secret itself (:func:`refuse_bare_secret`), when the file cannot
@@ -442,7 +359,8 @@ def read_secret_file(
     refuse_bare_secret(env, var, error)
     path = env.get(var, "").strip()
     if not path:
-        return None
+        stored = stored_secret(env, var)
+        return None if stored is None else stored.encode()
     try:
         return read_private(path, error, secret=True)
     except OSError as exc:

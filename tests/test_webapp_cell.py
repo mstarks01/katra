@@ -19,7 +19,9 @@ from fastapi.testclient import TestClient
 
 from katra import ConfigError
 from katra.certification import CertifyResult
+from katra.deployment import FrameworkNotCarried
 from katra.jobs import (
+    NEVER_STARTED_MESSAGE,
     RESTART_FAILURE_MESSAGE,
     JobRecord,
     JobStore,
@@ -106,8 +108,9 @@ def broken(tiers) -> Startup:
     )
 
 
-def queued_job(store: JobStore) -> str:
-    """The ID of a queued job of the operator, put in ``store``."""
+def queued_job(store: JobStore, ceiling: int = 1) -> str:
+    """The ID of a queued job of the operator, put in ``store`` under the
+    in-flight ``ceiling``."""
     record = JobRecord.create(
         assertion_pass=True,
         owner_id=WEB_OWNER,
@@ -117,17 +120,32 @@ def queued_job(store: JobStore) -> str:
 
     async def seed() -> None:
         await seed_account(store, WEB_OWNER)
-        admission = await store.reserve(record, ceiling=1, budget=SEEDING_BUDGET)
+        admission = await store.reserve(record, ceiling=ceiling, budget=SEEDING_BUDGET)
         assert admission.outcome == "admitted", admission
 
     asyncio.run(seed())
     return record.id
 
 
+def running_job(store: JobStore) -> str:
+    """The ID of a running job of the operator, put in ``store``."""
+    job = queued_job(store)
+
+    async def start() -> None:
+        record = await store.get(job)
+        assert record is not None
+        record.transition("running")
+        await store.save(record)
+
+    asyncio.run(start())
+    return job
+
+
 class TestTheStoreStartsWithoutTheDeployment:
     def test_the_restart_scan_runs_when_the_deployment_does_not_build(self, tiers):
         store = memory_store()
-        queued = queued_job(store)
+        running = running_job(store)
+        queued = queued_job(store, ceiling=2)
 
         with TestClient(
             create_app(broken(tiers), Workspace(store=store)), base_url=LOOPBACK
@@ -135,9 +153,48 @@ class TestTheStoreStartsWithoutTheDeployment:
             page = client.get("/")
 
         assert page.status_code == 503
-        record = asyncio.run(store.get(queued))
-        assert record is not None
+        record = asyncio.run(store.get(running))
         assert (record.status, record.error) == ("failed", RESTART_FAILURE_MESSAGE)
+        assert asyncio.run(store.get(queued)).status == "queued"
+
+
+class TestAQueuedJob:
+    """ADR 0154: a start keeps each queued job and starts it on the cell."""
+
+    def test_the_start_runs_each_queued_job(self, tiers):
+        """The store gives the queued jobs oldest first (``test_job_store``);
+        their runs then interleave."""
+        store = memory_store()
+        first, second = queued_job(store), queued_job(store, ceiling=2)
+        runner = Recording()
+
+        with TestClient(
+            create_app(startup_for(tiers, runner), Workspace(store=store)),
+            base_url=LOOPBACK,
+        ) as client:
+            for job in (first, second):
+                client.get(f"/events/{job}")
+
+        assert sorted(runner.jobs) == sorted([first, second])
+        assert asyncio.run(store.get(second)).status == "completed"
+
+    def test_a_job_whose_selection_the_cell_does_not_carry_never_starts(self, tiers):
+        store = memory_store()
+        job = queued_job(store)
+        startup = replace(startup_for(tiers), carried_frameworks=())
+
+        def runner_for(selection, entry):
+            raise FrameworkNotCarried("stride")
+
+        startup = replace(
+            startup,
+            settings=replace(stub_settings(), runner_for=runner_for),
+        )
+        with TestClient(create_app(startup, Workspace(store=store)), base_url=LOOPBACK):
+            pass
+
+        record = asyncio.run(store.get(job))
+        assert (record.status, record.error) == ("failed", NEVER_STARTED_MESSAGE)
 
     def test_an_unusable_store_setting_stops_it(self, tiers, monkeypatch):
         monkeypatch.setenv("KATRA_JOB_STORE", "redis")

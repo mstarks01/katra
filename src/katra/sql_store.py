@@ -140,11 +140,13 @@ from katra.jobs import (
     JobRecord,
     JobStatus,
     Resumption,
+    StatusMoved,
     UnreadableRecord,
     UnreadableSchema,
     UsageRow,
     check_bounds,
     check_save,
+    check_status_save,
     ended,
     envelope_parts,
     holds_a_slot,
@@ -156,6 +158,7 @@ from katra.jobs import (
 )
 from katra.objects import (
     ControlKey,
+    CorruptObject,
     FileKey,
     JobKey,
     ObjectName,
@@ -168,6 +171,7 @@ from katra.objects import (
 )
 from katra.owner_files import FileAdmission, OwnerFile
 from katra.report import Report
+from katra.settings_rows import SettingsRows
 from katra.sources import Source
 from katra.store_settings import (
     DATABASE_CA_FILE_VAR,
@@ -186,10 +190,6 @@ from katra.store_settings import (
 from katra.vendors import REGION
 
 logger = logging.getLogger(__name__)
-
-
-class CorruptObject(RuntimeError):
-    """An object that a row names is missing, or its digest does not match."""
 
 
 class _UtcTime(TypeDecorator[datetime]):
@@ -595,7 +595,7 @@ install = Table(
 
 #: The ``deployment_settings`` table (ADR 0153): one row for each Deployment
 #: Setting that the Settings page edits, as text or as a ciphertext.
-Table(
+deployment_settings = Table(
     "deployment_settings",
     METADATA,
     Column("key", Text, primary_key=True),
@@ -1636,6 +1636,8 @@ class SqlJobStore:
         self._owner_lock = _database(engine.url).owner_lock
         #: The account tables of this store (#2428).
         self.accounts = AccountStore(self._transaction)
+        #: The Deployment Settings of this store (ADR 0153).
+        self.settings = SettingsRows(self._transaction)
 
     @asynccontextmanager
     async def _transaction(
@@ -2063,6 +2065,7 @@ class SqlJobStore:
                     jobs.c.owner_id,
                     jobs.c.schema_version,
                     jobs.c.report_sha256,
+                    jobs.c.status,
                 ).where(jobs.c.id == record.id)
             )
             row = found.one_or_none()
@@ -2074,6 +2077,7 @@ class SqlJobStore:
             events = texts.all()
         if row is None:
             raise ValueError(f"job {record.id!r} does not exist")
+        check_status_save(record, row.status)
         check_save(record, row.report_sha256, _stored_events(row, events))
         values = _job_row(record)
         # Only set_title writes the title after admission (ADR 0106), and
@@ -2095,15 +2099,24 @@ class SqlJobStore:
                 await self._objects.delete(key)
                 await self._objects.put(key, data)
             values["report_sha256"] = object_digest(data)
-        await self._write(record, values)
+        await self._write(record, values, row.status)
 
-    async def _write(self, record: JobRecord, values: Mapping[str, Any]) -> None:
+    async def _write(
+        self, record: JobRecord, values: Mapping[str, Any], read: JobStatus
+    ) -> None:
         """Write ``values`` to the job row of ``record``, and the events that
-        ``record`` gained, in one write transaction."""
+        ``record`` gained, in one write transaction. The write requires the
+        status ``read`` that the caller read, so a start or another writer that
+        moved the job in between makes it raise
+        :class:`~katra.jobs.StatusMoved` and write nothing (ADR 0154)."""
+        key = (jobs.c.id == record.id) & (jobs.c.status == read)
         async with self._transaction(writes=True) as connection:
-            await connection.execute(
-                update(jobs).where(jobs.c.id == record.id).values(values)
-            )
+            written = await connection.execute(update(jobs).where(key).values(values))
+            if written.rowcount == 0:
+                stored = await connection.scalar(
+                    select(jobs.c.status).where(jobs.c.id == record.id)
+                )
+                raise StatusMoved(record.id, stored)
             stored = await connection.scalar(
                 select(func.count())
                 .select_from(job_events)
@@ -2416,8 +2429,9 @@ class SqlJobStore:
                 if await _ended(connection, row)
             ]
 
-    async def fail_in_flight(self) -> list[str]:
-        """Fail each queued or running job with :data:`RESTART_FAILURE_MESSAGE`.
+    async def fail_running(self) -> list[str]:
+        """Fail each running job with :data:`RESTART_FAILURE_MESSAGE`, and keep
+        each queued job (ADR 0154).
 
         The restart scan (#1529), through :meth:`JobRecord.transition` as on
         every store, so each failed job keeps its full charge and gets a
@@ -2430,25 +2444,61 @@ class SqlJobStore:
         async with self._transaction() as connection:
             found = await connection.execute(
                 select(jobs.c.id, jobs.c.owner_id)
-                .where(jobs.c.status.not_in(sorted(TERMINAL_STATUSES)))
+                .where(jobs.c.status == "running")
                 .order_by(jobs.c.created_at, jobs.c.id)
             )
             in_flight = found.all()
-        failed = []
-        for job_id, owner_id in in_flight:
-            record = await self.owned(job_id, owner_id)
-            if record is None:
-                continue
-            if not isinstance(record, JobRecord):
-                logger.error("the restart scan cannot fail unreadable job %s", job_id)
-                continue
-            record.transition("failed")
-            record.error = RESTART_FAILURE_MESSAGE
+        return [
+            job_id
+            for job_id, owner_id in in_flight
+            if await self._fail(job_id, owner_id, "running", RESTART_FAILURE_MESSAGE)
+        ]
+
+    async def _fail(
+        self, job_id: str, owner_id: str, read: JobStatus, error: str
+    ) -> bool:
+        """Fail the job ``job_id`` that the caller read as ``read``, with
+        ``error``, and give whether it failed. It reads the job as an
+        envelope and writes only the columns that the transition and the
+        error change, so it fails a job of any schema version. It leaves an
+        :class:`UnreadableRecord` as stored and logs it. A job that another
+        writer moved after the read stays as that writer stored it, and the
+        fail gives False (ADR 0154)."""
+        record = await self.owned(job_id, owner_id)
+        if record is None:
+            return False
+        if not isinstance(record, JobRecord):
+            logger.error("the start cannot fail unreadable job %s", job_id)
+            return False
+        if record.status != read:
+            return False
+        record.transition("failed")
+        record.error = error
+        try:
             await self._write(
-                record, {name: getattr(record, name) for name in _FAILED_COLUMNS}
+                record, {name: getattr(record, name) for name in _FAILED_COLUMNS}, read
             )
-            failed.append(job_id)
-        return failed
+        except StatusMoved:
+            return False
+        return True
+
+    async def queued(self) -> list[tuple[str, str]]:
+        async with self._transaction() as connection:
+            found = await connection.execute(
+                select(jobs.c.id, jobs.c.owner_id)
+                .where(jobs.c.status == "queued")
+                .order_by(jobs.c.created_at, jobs.c.id)
+            )
+            return [(row.id, row.owner_id) for row in found]
+
+    async def fail_queued(self, job_id: str, error: str) -> bool:
+        async with self._transaction() as connection:
+            owner_id = await connection.scalar(
+                select(jobs.c.owner_id).where(jobs.c.id == job_id)
+            )
+        if owner_id is None:
+            return False
+        return await self._fail(job_id, owner_id, "queued", error)
 
     async def add_file(
         self,

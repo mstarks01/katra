@@ -32,7 +32,6 @@ from katra.settings_variables import deployment_variables, secret_vars
 from katra.sql_store import DATABASE_CREDENTIALS, DATABASES
 from katra.store_backends import (
     RETENTION_DAYS_VAR,
-    build_store,
     retention_days,
 )
 from katra.store_settings import (
@@ -40,8 +39,8 @@ from katra.store_settings import (
     DATABASE_VARIABLES,
     StoreConfigError,
 )
-from katra.vendors import REGION, VENDORS, CredentialMode, vendor_for
-from tests.factories import PROJECT_ROOT, TEST_TIER_ENV, declared_env, secret_env
+from katra.vendors import VENDORS, CredentialMode, vendor_for
+from tests.factories import PROJECT_ROOT, TEST_TIER_ENV, declared_env
 from tests.source_tree import PYTHON, module_name, parse, source_files
 from webapp import settings_page
 from webapp.settings_page import EXAMPLES, IAM_SETUP, SETTINGS
@@ -256,39 +255,9 @@ class TestTheChoices:
         assert sorted(_CONTROLS.get(key, {}).get("options", [])) == names
 
 
-#: The settings of a PostgreSQL job store with a filesystem object store, from
-#: the examples. Each store example is checked over this base.
-STORE_BASE = {
-    "KATRA_JOB_STORE": "sql",
-    "KATRA_DATABASE_URL": EXAMPLES["store.database_url"],
-    "KATRA_DATABASE_CREDENTIALS": "password",
-    **secret_env(DATABASE_PASSWORD_FILE_VAR, "not-a-real-password"),
-    "KATRA_OBJECT_STORE": "filesystem",
-    "KATRA_OBJECT_ROOT": EXAMPLES["store.object_root"],
-}
-
-#: The settings over :data:`STORE_BASE` of an ``s3`` object store with the key
-#: pair, which reads the other object settings.
-S3_STORE = {
-    "KATRA_OBJECT_STORE": "s3",
-    "KATRA_OBJECT_ROOT": "",
-    "KATRA_OBJECT_BUCKET": EXAMPLES["store.object_bucket"],
-    "KATRA_OBJECT_REGION": EXAMPLES["store.object_region"],
-    "KATRA_OBJECT_CREDENTIALS": "api_key",
-    **{
-        var: secret_env(var, f"not-a-real-{var.lower()}")[var]
-        for var in S3_KEY_FILES.values()
-    },
-}
-
-
 def _passes_its_loader(key: str, example: str) -> None:
     """Run ``example`` through the loader that reads ``key``; raise where the
-    loader refuses it.
-
-    The region of the database needs the identity of a platform to build a
-    store, so it runs through the shape that the loader checks first.
-    """
+    loader refuses it."""
     var = SETTINGS[key].variable
     assert var is not None, key
     if key.startswith("tiers."):
@@ -305,17 +274,8 @@ def _passes_its_loader(key: str, example: str) -> None:
                 vendor.credential_kwargs(env, mode)
     elif key.startswith("resilience."):
         load_resilience(PROJECT_ROOT / "config" / "resilience.toml", {var: example})
-    elif key == "store.database_region":
-        assert REGION.fullmatch(example)
     else:
-        s3 = (
-            S3_STORE
-            if var.startswith("KATRA_OBJECT_") and key != "store.object_root"
-            else {}
-        )
-        env = STORE_BASE | s3 | {var: example}
-        build_store({name: value for name, value in env.items() if value})
-        retention_days(env)
+        raise AssertionError(f"{key} has an example and no loader check")
 
 
 class TestTheExamples:
@@ -325,9 +285,8 @@ class TestTheExamples:
 
     def test_each_free_text_field_has_one(self):
         """A key field and a choice have none. A setting that no value passes
-        has none: the upstreams of a vendor that routes to one provider, the
-        charges of a vendor with one charge mode, and the CA file, whose loader
-        opens the file."""
+        has none: the upstreams of a vendor that routes to one provider and the
+        charges of a vendor with one charge mode."""
         no_example = {
             f"upstreams.{name}"
             for name, vendor in VENDORS.items()
@@ -338,7 +297,6 @@ class TestTheExamples:
             for name, vendor in VENDORS.items()
             if len(vendor.charge_modes) < 2
         }
-        no_example.add("store.database_ca_file")
         free_text = {
             key
             for key, setting in SETTINGS.items()

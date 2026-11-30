@@ -27,6 +27,7 @@ from katra.engine import DEFAULT_CALLER
 from katra.errors import MAX_RENDERED_ERRORS, ConfigError
 from katra.jobs import (
     JOB_ID_PATTERN,
+    NEVER_STARTED_MESSAGE,
     RESTART_FAILURE_MESSAGE,
     AdmissionOutcome,
     InMemoryJobStore,
@@ -841,19 +842,30 @@ def seed(store: InMemoryJobStore, subject: str, status: JobStatus) -> JobRecord:
 
 
 class TestTheRestartScan:
-    """#1529: the app fails each job in flight before it takes a request."""
+    """#1529 and ADR 0154: the app fails each running job before it takes a
+    request. ``/v1`` starts no queued job, so its start fails each queued job,
+    which then holds no place."""
 
-    def test_a_job_in_flight_at_startup_reads_as_failed(self):
+    def test_a_running_job_at_startup_reads_as_failed(self):
         store = memory_store(*TOKENS.values())
-        jobs = [seed(store, "alice", status).id for status in ("queued", "running")]
+        running = seed(store, "alice", "running").id
         client, _ = make_client(store=store)
         with client:
-            bodies = [
-                client.get(f"/v1/jobs/{job}", headers=auth()).json() for job in jobs
-            ]
-        assert [(body["status"], body["error"]) for body in bodies] == [
-            ("failed", RESTART_FAILURE_MESSAGE)
-        ] * 2
+            failed = client.get(f"/v1/jobs/{running}", headers=auth()).json()
+        assert (failed["status"], failed["error"]) == (
+            "failed",
+            RESTART_FAILURE_MESSAGE,
+        )
+
+    def test_a_queued_job_at_startup_never_starts_and_frees_its_place(self):
+        store = memory_store(*TOKENS.values())
+        queued = seed(store, "alice", "queued").id
+        client, _ = make_client(store=store, max_active_jobs=1)
+        with client:
+            ended = client.get(f"/v1/jobs/{queued}", headers=auth()).json()
+            admitted = client.post("/v1/jobs", json=submission(), headers=auth())
+        assert (ended["status"], ended["error"]) == ("failed", NEVER_STARTED_MESSAGE)
+        assert admitted.status_code == 201, admitted.text
 
 
 def completed_days_ago(store: InMemoryJobStore, days: int) -> str:
@@ -1326,7 +1338,7 @@ class TestBodyCapOnEveryPost:
             await send({"type": "http.response.start", "status": 201, "headers": []})
             await send({"type": "http.response.body", "body": b""})
 
-        middleware = BodyLimitMiddleware(inner, max_bytes=16)
+        middleware = BodyLimitMiddleware(inner, max_bytes=lambda: 16)
         scope = {
             "type": "http",
             "method": method,
@@ -1500,7 +1512,7 @@ class TestAHeaderThatDoesNotSpellANumber:
         makes the bound true — so a header that names no number must read as no
         claim rather than as a crash.
         """
-        middleware = BodyLimitMiddleware(lambda *_: None, max_bytes=1000)
+        middleware = BodyLimitMiddleware(lambda *_: None, max_bytes=lambda: 1000)
         scope = {
             "type": "http",
             "headers": [(b"content-length", declared.encode("latin-1", "replace"))],
@@ -1510,7 +1522,7 @@ class TestAHeaderThatDoesNotSpellANumber:
 
     def test_a_content_length_over_the_cap_is_still_refused_before_a_byte(self):
         # The repair must not close the fast path it guards.
-        middleware = BodyLimitMiddleware(lambda *_: None, max_bytes=1000)
+        middleware = BodyLimitMiddleware(lambda *_: None, max_bytes=lambda: 1000)
         scope = {"type": "http", "headers": [(b"content-length", b"1001")]}
 
         assert middleware._declared_over_cap(scope) is True

@@ -1,5 +1,5 @@
-"""The permission rule of the settings files and the secret files, and the
-secret rule (ADR 0092).
+"""The permission rule of the settings directory and the secret files, and
+the secret rule (ADR 0092).
 
 The tests make real files with real modes in a temporary directory. The loader
 tests drive :func:`~katra.config_files.private_fd` and
@@ -20,20 +20,21 @@ from katra import config_files
 from katra.api import create_app as create_v1_app
 from katra.config_files import (
     MAX_VALUE_CHARS,
+    SETTINGS_DIR_VAR,
     SettingsFileError,
     read_private,
     read_secret,
-    read_settings_env,
 )
 from katra.deployment import Deployment
+from katra.secret_key import SecretKeyError, load_keys
 from katra.vendors import ProviderAuthError
 from tests.factories import TEST_CREDENTIAL_ENV, TEST_TIER_ENV, TOKENS, memory_store
 from tests.test_api import FakeVerifier, auth, submission
 from tests.test_settings_env import (
     hand_written,
+    key_in,
     private_file,
     settings_client,
-    write_settings,
 )
 
 #: The key file of the base tier, which the runner build reads.
@@ -58,17 +59,17 @@ def key_env(path: Path) -> dict[str, str]:
 class TestThePermissionRule:
     @pytest.mark.parametrize("mode", [0o620, 0o602, 0o666])
     def test_a_file_that_others_can_write_is_refused(self, tmp_path, mode):
-        path = private_file(tmp_path / "settings.env", "", mode)
+        path = private_file(tmp_path / "private", "", mode)
         with pytest.raises(SettingsFileError) as refused:
-            read_private(path, SettingsFileError)
+            read_private(path, SettingsFileError, secret=False)
         assert str(refused.value) == (
             f"{path}: mode {mode:04o} lets the group or other users write it"
         )
 
     @pytest.mark.parametrize("mode", [0o600, 0o640, 0o644, 0o400])
     def test_a_file_that_others_cannot_write_passes(self, tmp_path, mode):
-        path = private_file(tmp_path / "settings.env", "A", mode)
-        assert read_private(path, SettingsFileError) == b"A"
+        path = private_file(tmp_path / "private", "A", mode)
+        assert read_private(path, SettingsFileError, secret=False) == b"A"
 
     @pytest.mark.parametrize("mode", [0o604, 0o644])
     def test_a_secret_that_others_can_read_is_refused(self, tmp_path, mode):
@@ -83,11 +84,11 @@ class TestThePermissionRule:
         assert read_secret(key_env(path), KEY_VAR, ProviderAuthError) == "SECRET"
 
     def test_a_file_of_another_owner_is_refused(self, tmp_path, monkeypatch):
-        path = private_file(tmp_path / "settings.env", "")
+        path = private_file(tmp_path / "private", "")
         other = os.geteuid() + 1
         monkeypatch.setattr(config_files.os, "geteuid", lambda: other)
         with pytest.raises(SettingsFileError, match="is not the process user"):
-            read_private(path, SettingsFileError)
+            read_private(path, SettingsFileError, secret=False)
 
     def test_it_reads_the_open_file_and_not_the_path(self, tmp_path, monkeypatch):
         """A file that replaces the path after the open does not pass."""
@@ -108,9 +109,10 @@ class TestThePermissionRule:
     def test_a_settings_directory_that_others_can_write_is_refused(self, tmp_path):
         directory = tmp_path / "settings"
         directory.mkdir(mode=0o700)
+        private_file(directory / "secret.key", "k" * 32)
         directory.chmod(0o770)
-        with pytest.raises(SettingsFileError, match=f"{directory}: mode 0770"):
-            read_settings_env(directory / "settings.env")
+        with pytest.raises(SecretKeyError, match=f"{directory}: mode 0770"):
+            load_keys({SETTINGS_DIR_VAR: str(directory)})
 
 
 class TestTheSecretRule:
@@ -148,26 +150,16 @@ class TestTheSecretRule:
 
 
 class TestTheFirstRunApp:
-    def page(self, directory: Path, **overrides: str):
-        write_settings(directory, hand_written(**overrides))
-        client = settings_client(directory)
+    def page(self, directory: Path, **process: str):
+        client = settings_client(directory, process, rows=hand_written())
         return client.get("/")
 
-    def test_a_settings_env_that_others_can_write_stops_it(self, tmp_path):
-        write_settings(tmp_path, hand_written()).chmod(0o620)
-        client = settings_client(tmp_path)
-
-        page = client.get("/")
-
-        assert page.status_code == 503
-        assert f"{tmp_path / 'settings.env'}: mode 0620" in page.text
-
-    def test_a_settings_directory_that_others_can_write_stops_it(self, tmp_path):
+    def test_a_settings_directory_that_others_can_write_stops_the_start(self, tmp_path):
+        key_in(tmp_path)
         tmp_path.chmod(0o777)
-        page = self.page(tmp_path)
 
-        assert page.status_code == 503
-        assert f"{tmp_path}: mode 0777" in page.text
+        with pytest.raises(SecretKeyError, match=f"{tmp_path}: mode 0777"):
+            settings_client(tmp_path, rows=hand_written())
 
     def test_a_secret_that_others_can_read_stops_it(self, tmp_path):
         key = private_file(tmp_path / "openai_api_key", "SECRET", 0o604)

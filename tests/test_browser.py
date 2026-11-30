@@ -1358,12 +1358,15 @@ def test_an_older_list_answer_leaves_the_newer_list(page):
 
 
 def test_the_settings_page_runs_its_script(browser, tmp_path):
-    from tests.test_settings_env import env_in, hand_written, write_settings
-    from webapp.main import create_app
+    from tests.test_settings_env import hand_written, settings_app
     from webapp.settings_page import EXAMPLES
 
-    write_settings(tmp_path, hand_written(KATRA_MODEL_STRONG_MODEL="gemini-9.9-pro"))
-    for url in serve(create_app(env=env_in(tmp_path, KATRA_MAX_SOURCES="5"))):
+    app, _ = settings_app(
+        tmp_path,
+        hand_written(KATRA_MODEL_STRONG_MODEL="gemini-9.9-pro"),
+        KATRA_MAX_SOURCES="5",
+    )
+    for url in serve(app):
         page, errors = opened(browser, url + "/settings")
         page.wait_for_selector("#settings-rows tr[data-key]")
         assert page.is_hidden("#changes-panel")
@@ -1417,8 +1420,7 @@ def test_the_settings_page_shows_the_model_of_each_node(browser, tmp_path):
     """Each LLM node has a read-only row with its model and its source, and
     the page names the file that sets an override (#2352)."""
     from katra.model_tiers import LLM_NODES
-    from tests.test_settings_env import env_in, hand_written, write_settings
-    from webapp.main import create_app
+    from tests.test_settings_env import hand_written, settings_app
 
     tiers = tmp_path / "model_tiers.toml"
     tiers.write_text(
@@ -1429,8 +1431,7 @@ def test_the_settings_page_shows_the_model_of_each_node(browser, tmp_path):
         'model = "claude-opus-5"\n',
         encoding="utf-8",
     )
-    write_settings(tmp_path, hand_written())
-    app = create_app(env=env_in(tmp_path, KATRA_TIERS_FILE=str(tiers)))
+    app, _ = settings_app(tmp_path, hand_written(), KATRA_TIERS_FILE=str(tiers))
     for url in serve(app):
         page, errors = opened(browser, url + "/settings")
         page.wait_for_selector("#settings-rows tr[data-node]")
@@ -1460,12 +1461,11 @@ def test_the_settings_page_shows_the_model_of_each_node(browser, tmp_path):
 
 
 def test_the_settings_page_saves_resets_and_refuses_a_stale_tab(browser, tmp_path):
-    from tests.test_settings_env import env_in, hand_written, write_settings
-    from webapp.main import create_app
+    from tests.test_settings_env import hand_written, settings_app, stored
 
-    write_settings(tmp_path, hand_written())
+    app, store = settings_app(tmp_path, hand_written())
     timeout = 'tr[data-key="resilience.timeout_ms"]'
-    for url in serve(create_app(env=env_in(tmp_path))):
+    for url in serve(app):
         page, errors = opened(browser, url + "/settings")
         other, other_errors = opened(browser, url + "/settings")
         page.locator(f"{timeout} input").fill("")
@@ -1485,7 +1485,7 @@ def test_the_settings_page_saves_resets_and_refuses_a_stale_tab(browser, tmp_pat
         page.wait_for_selector("#save-status", state="visible")
         status = page.locator("#save-status").inner_text()
         changed = page.locator(timeout).inner_text()
-        written = (tmp_path / "settings.env").read_text()
+        written = stored(store).values
 
         other.locator('tr[data-key="resilience.attempts"] input').fill("2")
         other.click("#save-changes")
@@ -1495,7 +1495,7 @@ def test_the_settings_page_saves_resets_and_refuses_a_stale_tab(browser, tmp_pat
         page.locator(f"{timeout} button.reset").click()
         page.click("#save-changes")
         page.wait_for_selector(f"{timeout} >> text=resilience.toml")
-        reset = (tmp_path / "settings.env").read_text()
+        reset = stored(store).values
         page.close()
         other.close()
     assert errors == other_errors == [], f"the settings page raised: {errors}"
@@ -1503,40 +1503,26 @@ def test_the_settings_page_saves_resets_and_refuses_a_stale_tab(browser, tmp_pat
     assert "Timeout ms: Enter a whole number." in refused
     assert "next analysis uses the new settings" in status
     assert "this page" in changed and "Shipped:" in changed
-    assert "KATRA_TIMEOUT_MS=5000" in written
+    assert written["KATRA_TIMEOUT_MS"] == "5000"
     assert "KATRA_TIMEOUT_MS" not in reset
     assert "Reload the page" in stale
 
 
-def test_the_store_rows_follow_the_unsaved_store_choices(browser, tmp_path):
-    """A store choice shows the rows it reads before any save, so one save
-    sets the job store and the settings it needs."""
-    from tests.test_settings_env import env_in, hand_written, write_settings
-    from webapp.main import create_app
+def test_the_store_rows_show_only(browser, tmp_path):
+    """Only the process environment sets a store setting, so each store row
+    shows its value and offers no control (ADR 0153)."""
+    from tests.test_settings_env import hand_written, settings_app
 
-    write_settings(tmp_path, hand_written())
+    app, _ = settings_app(tmp_path, hand_written())
     shown = "#settings-rows tr[data-key^='store.']"
-    for url in serve(create_app(env=env_in(tmp_path))):
+    for url in serve(app):
         page, errors = opened(browser, url + "/settings")
         page.wait_for_selector(shown)
         on_default = page.eval_on_selector_all(
             shown, "rows => rows.map(r => r.dataset.key)"
         )
-        page.select_option('tr[data-key="store.job_store"] select', "sql")
-        page.wait_for_selector('tr[data-key="store.object_store"]')
-        page.select_option('tr[data-key="store.object_store"] select', "gcs")
-        page.wait_for_selector('tr[data-key="store.object_bucket"]')
-        page.locator('tr[data-key="store.database_url"] input').fill(
-            "postgresql+asyncpg://katra@db.example.com/katra"
-        )
-        page.locator("#settings-search").click()
-        page.wait_for_selector('tr[data-key="store.database_credentials"]')
-        on_gcs = page.eval_on_selector_all(
-            shown, "rows => rows.map(r => r.dataset.key)"
-        )
-        page.select_option('tr[data-key="store.job_store"] select', "memory")
-        page.wait_for_selector('tr[data-key="store.object_store"]', state="detached")
-        listed = page.locator("#changes-list").inner_text()
+        controls = page.locator(f"{shown} :is(input, select)").count()
+        said = page.locator('tr[data-key="store.job_store"]').inner_text()
         page.close()
     assert errors == [], f"the settings page raised: {errors}"
     # With no store setting, the page shows the default SQLite store (ADR 0111).
@@ -1547,15 +1533,8 @@ def test_the_store_rows_follow_the_unsaved_store_choices(browser, tmp_path):
         "store.object_store",
         "store.object_root",
     }
-    assert {
-        "store.database_url",
-        "store.database_credentials",
-        "store.object_store",
-        "store.object_bucket",
-        "store.object_credentials",
-    } <= set(on_gcs)
-    assert "store.object_root" not in on_gcs
-    assert "This setting is inactive" in listed
+    assert controls == 0
+    assert "Shown only" in said
 
 
 def test_a_thinking_row_follows_its_tier_model_and_resets_to_the_default(
@@ -1564,13 +1543,12 @@ def test_a_thinking_row_follows_its_tier_model_and_resets_to_the_default(
     """The base tier's model takes no level, the strong tier's model takes one,
     "The model's own level" removes a saved level, and a model typed on the
     page that takes none hides the levels before any save."""
-    from tests.test_settings_env import env_in, hand_written, write_settings
-    from webapp.main import create_app
+    from tests.test_settings_env import hand_written, settings_app, stored
 
-    write_settings(tmp_path, hand_written())
+    app, store = settings_app(tmp_path, hand_written())
     base = 'tr[data-key="sampling.base.thinking"]'
     strong = 'tr[data-key="sampling.strong.thinking"]'
-    for url in serve(create_app(env=env_in(tmp_path))):
+    for url in serve(app):
         page, errors = opened(browser, url + "/settings")
         page.wait_for_selector(strong)
         base_text = page.locator(base).inner_text()
@@ -1580,12 +1558,12 @@ def test_a_thinking_row_follows_its_tier_model_and_resets_to_the_default(
         page.select_option(f"{strong} select", "high")
         page.click("#save-changes")
         page.wait_for_selector("#save-status", state="visible")
-        written = (tmp_path / "settings.env").read_text()
+        written = stored(store).values
 
         page.select_option(f"{strong} select", "")
         page.click("#save-changes")
         page.wait_for_selector(f"{strong} >> text=default")
-        removed = (tmp_path / "settings.env").read_text()
+        removed = stored(store).values
 
         page.select_option('tr[data-key="tiers.strong.vendor"] select', "openai")
         model = page.locator('tr[data-key="tiers.strong.model"] input')
@@ -1598,18 +1576,18 @@ def test_a_thinking_row_follows_its_tier_model_and_resets_to_the_default(
     assert "This model takes no thinking level." in base_text
     assert base_selects == 0
     assert offered == ["The model's own level", "low", "medium", "high"]
-    assert "KATRA_SAMPLING_STRONG_THINKING=high" in written
-    assert "THINKING" not in removed
+    assert written["KATRA_SAMPLING_STRONG_THINKING"] == "high"
+    assert "KATRA_SAMPLING_STRONG_THINKING" not in removed
     assert "This model takes no thinking level." in typed
     assert typed_selects == 0
 
 
 def test_the_settings_page_saves_a_key_with_the_vendor_that_needs_it(browser, tmp_path):
-    from tests.test_settings_env import env_in, hand_written, write_settings
-    from webapp.main import create_app
+    from katra.secret_key import decrypt
+    from tests.test_settings_env import KEY, hand_written, settings_app, stored
 
     key = "sk-typed-in-the-browser-never-shown"
-    write_settings(
+    app, store = settings_app(
         tmp_path,
         hand_written(
             KATRA_MODEL_STRONG_VENDOR="anthropic",
@@ -1618,7 +1596,7 @@ def test_the_settings_page_saves_a_key_with_the_vendor_that_needs_it(browser, tm
     )
     vendor = 'tr[data-key="tiers.strong.vendor"] select'
     key_row = 'tr[data-key="credentials.anthropic.api_key"]'
-    for url in serve(create_app(env=env_in(tmp_path))):
+    for url in serve(app):
         page, errors = opened(browser, url + "/settings")
         page.wait_for_selector(key_row)
         page.select_option(vendor, "openai")
@@ -1639,12 +1617,9 @@ def test_the_settings_page_saves_a_key_with_the_vendor_that_needs_it(browser, tm
     assert "a new key" in listed and key not in listed
     assert "A key is saved" in shown
     assert key not in html
-    [line] = [
-        line
-        for line in (tmp_path / "settings.env").read_text(encoding="utf-8").split("\n")
-        if line.startswith("KATRA_ANTHROPIC_API_KEY_FILE=")
-    ]
-    assert Path(line.partition("=")[2]).read_text(encoding="utf-8") == key
+    sealed = stored(store).ciphertexts["KATRA_ANTHROPIC_API_KEY_FILE"]
+    assert key.encode() not in sealed
+    assert decrypt(KEY, "KATRA_ANTHROPIC_API_KEY_FILE", "ciphertext", sealed) == key
 
 
 @pytest.mark.parametrize(
@@ -1656,15 +1631,13 @@ def test_the_settings_page_saves_a_key_with_the_vendor_that_needs_it(browser, tm
         ({"base": "openai", "strong": "vertex"}, "anthropic"),
     ],
 )
-def test_the_page_warns_of_each_key_line_that_the_save_removes(
+def test_the_page_warns_of_each_key_that_the_save_removes(
     browser, tmp_path, vendors, override
 ):
     """The page and the server each read which saved key a save removes:
-    the warnings before the save name the key lines that it removes. An
+    the warnings before the save name the keys that it removes. An
     override's vendor keeps its key on both sides."""
-    from katra.settings_variables import secret_vars
-    from tests.test_settings_env import env_in, hand_written, write_settings
-    from webapp.main import create_app
+    from tests.test_settings_env import hand_written, settings_app, stored
     from webapp.settings_page import SETTINGS
 
     models = {
@@ -1684,9 +1657,9 @@ def test_the_page_warns_of_each_key_line_that_the_save_removes(
             encoding="utf-8",
         )
         process["KATRA_TIERS_FILE"] = str(tiers)
-    path = write_settings(tmp_path, hand_written())
-    before = path.read_text(encoding="utf-8")
-    for url in serve(create_app(env=env_in(tmp_path, **process))):
+    app, store = settings_app(tmp_path, hand_written(), **process)
+    before = set(stored(store).ciphertexts)
+    for url in serve(app):
         page, errors = opened(browser, url + "/settings")
         page.wait_for_selector('tr[data-key="tiers.base.model"]')
         for tier, vendor in vendors.items():
@@ -1699,14 +1672,8 @@ def test_the_page_warns_of_each_key_line_that_the_save_removes(
         page.click("#save-changes")
         page.wait_for_selector("#save-status", state="visible")
         page.close()
-    after = path.read_text(encoding="utf-8")
-    removed = {
-        key
-        for key, setting in SETTINGS.items()
-        if setting.variable in secret_vars()
-        and f"{setting.variable}=" in before
-        and f"{setting.variable}=" not in after
-    }
+    gone = before - set(stored(store).ciphertexts)
+    removed = {key for key, setting in SETTINGS.items() if setting.variable in gone}
     assert errors == [], f"the settings page raised: {errors}"
     assert removed == warned
     if override is not None:
@@ -1714,12 +1681,13 @@ def test_the_page_warns_of_each_key_line_that_the_save_removes(
 
 
 def test_a_tier_model_suggests_the_models_of_the_vendor_just_chosen(browser, tmp_path):
-    from tests.test_settings_env import env_in, hand_written, write_settings
-    from webapp.main import create_app
+    from tests.test_settings_env import hand_written, settings_app
 
-    write_settings(tmp_path, hand_written(KATRA_MODEL_STRONG_MODEL="gemini-9.9-pro"))
+    app, _ = settings_app(
+        tmp_path, hand_written(KATRA_MODEL_STRONG_MODEL="gemini-9.9-pro")
+    )
     model = 'tr[data-key="tiers.strong.model"]'
-    for url in serve(create_app(env=env_in(tmp_path))):
+    for url in serve(app):
         page, errors = opened(browser, url + "/settings")
         page.wait_for_selector(model)
         before = page.locator(f"{model} input").get_attribute("list")
@@ -1737,11 +1705,10 @@ def test_a_tier_model_suggests_the_models_of_the_vendor_just_chosen(browser, tmp
 def test_a_saved_vendor_that_names_an_object_key_still_draws_the_table(
     browser, tmp_path
 ):
-    from tests.test_settings_env import env_in, hand_written, write_settings
-    from webapp.main import create_app
+    from tests.test_settings_env import hand_written, settings_app
 
-    write_settings(tmp_path, hand_written(KATRA_MODEL_STRONG_VENDOR="__proto__"))
-    for url in serve(create_app(env=env_in(tmp_path))):
+    app, _ = settings_app(tmp_path, hand_written(KATRA_MODEL_STRONG_VENDOR="__proto__"))
+    for url in serve(app):
         page, errors = opened(browser, url + "/settings")
         page.wait_for_selector('tr[data-key="tiers.strong.model"]')
         note = page.locator('tr[data-key="tiers.strong.model"]').inner_text()
@@ -5820,12 +5787,11 @@ def test_a_control_change_behind_the_hold_goes_to_no_run(zoned_page):
 
 
 def test_a_settings_save_whose_answer_is_not_json_says_to_reload(browser, tmp_path):
-    from tests.test_settings_env import env_in, hand_written, write_settings
-    from webapp.main import create_app
+    from tests.test_settings_env import hand_written, settings_app
 
-    write_settings(tmp_path, hand_written())
+    app, _ = settings_app(tmp_path, hand_written())
     timeout = 'tr[data-key="resilience.timeout_ms"]'
-    for url in serve(create_app(env=env_in(tmp_path))):
+    for url in serve(app):
         page, errors = opened(browser, url + "/settings")
         page.route(
             "**/settings",

@@ -1,5 +1,5 @@
 """Offline checks of the Settings script: a pending edit while a save is in
-flight, a page that cannot save, and the keys the script never spells."""
+flight, the reset of the lost secrets, and the keys the script never spells."""
 
 from __future__ import annotations
 
@@ -35,13 +35,13 @@ const rows = [
     value: null, shipped: null, source: "page", source_text: "this page", mark: "changes", secret: true,
     key_saved: false, vendor: "anthropic", modes: ["api_key"] },
 ];
-const settings = { revision: "one", rows, modes: { anthropic: ["api_key"], openai: ["api_key"] },
-  vendor_rows: ["tiers.base.vendor"], override_vendors: [], nodes: { file: null, refusal: null, rows: [] }, models: {}, iam: [], unknown: [], settings_file: "settings.env",
-  error: null, settings_file_refusal: null, ...__PAGE__ };
+const settings = { revision: 1, rows, modes: { anthropic: ["api_key"], openai: ["api_key"] },
+  vendor_rows: ["tiers.base.vendor"], override_vendors: [], nodes: { file: null, refusal: null, rows: [] }, models: {}, iam: [], unknown: [],
+  error: null, reset: null, reset_words: "reset the secrets", ...__PAGE__ };
 const ids = Object.fromEntries([
   "settings", "settings-rows", "model-lists", "settings-search", "changes-list",
   "changes-panel", "changes-column", "save-changes", "discard-changes", "save-errors", "save-status",
-  "engine-error", "unknown-lines", "settings-file",
+  "engine-error", "unknown-lines",
 ].map((id) => [id, new Node(id)]));
 ids.settings.textContent = JSON.stringify(settings);
 const layout = new Node("layout");
@@ -100,18 +100,15 @@ eval(scriptText + `
   assert(item);
   assert(text(item).includes("stays pending"));
   assert(!text(item).includes("private-key"));
-  const restartHint = (row) => notes(row).some((note) => note && text(note).includes("after a restart"));
-  assert.strictEqual(restartHint({ ...rowOf("tiers.base.vendor"), store: true }), true);
-  assert.strictEqual(restartHint(rowOf("tiers.base.vendor")), false);
   const pendingSave = save();
   assert.strictEqual(layout.inert, true);
   assert.strictEqual(document.getElementById("unknown-lines").inert, true);
   assert.strictEqual(document.getElementById("save-changes").disabled, true);
   assert.deepStrictEqual(sent.changes, { "tiers.base.vendor": "openai" });
   resolveSave({ ok: true, json: async () => ({ settings: {
-    ...${JSON.stringify(settings)}, revision: "two", rows: ${JSON.stringify(rows)}.map((row) =>
+    ...${JSON.stringify(settings)}, revision: 2, rows: ${JSON.stringify(rows)}.map((row) =>
       row.key === "tiers.base.vendor" ? { ...row, value: "openai" } : row),
-  }, restart: [] }) });
+  } }) });
   await pendingSave;
   assert.strictEqual(layout.inert, false);
   assert.strictEqual(changes.has("tiers.base.vendor"), false);
@@ -126,33 +123,36 @@ eval(scriptText + `
 """)
 
 
-@pytest.mark.parametrize(
-    "error",
-    [
-        pytest.param("null", id="the engine runs"),
-        pytest.param('"settings.env: mode 0775"', id="the engine did not start"),
-    ],
-)
-def test_a_refused_settings_file_disables_the_save_and_names_the_refusal(error):
-    """Where the app refuses ``settings.env``, no save can pass, so the page
-    offers none and shows the refusal once, whether or not the engine runs."""
+def test_the_reset_lists_what_it_clears_and_sends_only_the_typed_words():
+    """Where no loaded key matches the stored key ID, the banner lists what the
+    reset clears, and its button sends the reset only after the typed words."""
     _run(
         r"""
-let sent = false;
-globalThis.fetch = () => { sent = true; return new Promise(() => {}); };
+const sent = [];
+globalThis.fetch = (url, init) => {
+  sent.push([url, init.method, JSON.parse(init.body)]);
+  return new Promise(() => {});
+};
+const find = (node, tag) =>
+  node.tag === tag ? node : node.children.map((child) => typeof child === "string" ? null : find(child, tag)).find(Boolean);
 eval(scriptText + `
-change(rowOf("tiers.base.vendor"), "openai");
-assert.strictEqual(document.getElementById("save-changes").disabled, true);
-assert.strictEqual(document.getElementById("discard-changes").disabled, false);
 const banner = document.getElementById("engine-error");
 assert.strictEqual(banner.hidden, false);
-assert(text(banner).includes("cannot save"));
-assert.strictEqual(text(banner).split("settings.env: mode 0775").length, 2);
-save();
-assert.strictEqual(sent, false);
+assert(text(banner).includes("anthropic api key"));
+const input = find(banner, "input");
+const button = find(banner, "button");
+assert.strictEqual(button.disabled, true);
+input.value = "reset";
+input.listeners.input();
+assert.strictEqual(button.disabled, true);
+input.value = "reset the secrets";
+input.listeners.input();
+assert.strictEqual(button.disabled, false);
+button.listeners.click();
+assert.deepStrictEqual(sent, [["/settings/secrets", "DELETE", { confirm: "reset the secrets" }]]);
 `);
 """,
-        page=f'{{ revision: null, error: {error}, settings_file_refusal: "settings.env: mode 0775" }}',
+        page='{ reset: ["anthropic api key", "Each client secret of an identity source"] }',
     )
 
 

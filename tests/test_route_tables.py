@@ -28,8 +28,10 @@ from tests.test_webapp import startup_for, tiers  # noqa: F401
 from webapp import login
 from webapp.main import Workspace, create_app
 
-#: The ten permissions that need a recent login (#2432).
+#: The permissions that need a recent login (#2432): the ten of ticket 1 and
+#: the reset of the lost secrets (ADR 0153).
 RECENT_LOGIN = {
+    "settings.delete",
     "identity_sources.change",
     "principals.change_own",
     "principals.delete_own",
@@ -69,7 +71,7 @@ def test_each_permission_has_a_route_or_waits_for_its_ticket():
     assert not AWAITING_ROUTES & used
 
 
-def test_the_ten_permissions_need_a_recent_login():
+def test_each_permission_that_needs_a_recent_login():
     assert {name for name, row in PERMISSIONS.items() if row.recent_login} == (
         RECENT_LOGIN
     )

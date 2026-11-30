@@ -28,11 +28,13 @@ and the service creates no Principal and no Account.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import os
 from collections import Counter
-from collections.abc import Callable, Mapping, Sequence
-from dataclasses import replace
+from collections.abc import AsyncIterator, Callable, Mapping, Sequence
+from contextlib import asynccontextmanager
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from functools import partial
 from http import HTTPStatus
@@ -107,6 +109,7 @@ from katra.job_answers import (
     Withheld,
 )
 from katra.jobs import (
+    NEVER_STARTED_MESSAGE,
     Admission,
     DeleteRefusal,
     Envelope,
@@ -127,7 +130,9 @@ from katra.links import (
 from katra.log_lines import REQUEST_ID, RequestIds
 from katra.parsing import ascii_int
 from katra.rate_limit import RateLimiter, client_address
+from katra.secret_key import LoadedKeys, load_keys
 from katra.selection import SelectionError
+from katra.settings_variables import build_revision
 from katra.sources import (
     MAX_LABEL_CHARS,
     LimitRung,
@@ -270,9 +275,11 @@ class BodyLimitMiddleware:
     :class:`~katra.sources.SourceLimits` remains the contract.
     """
 
-    def __init__(self, app, *, max_bytes: int) -> None:
+    def __init__(self, app, *, max_bytes: Callable[[], int]) -> None:
+        """``max_bytes`` reads the cap of the Deployment that the app holds
+        now."""
         self._app = app
-        self._max_bytes = max_bytes
+        self._cap = max_bytes
 
     async def __call__(self, scope, receive, send) -> None:
         if scope["type"] != "http" or scope["method"] != "POST":
@@ -291,7 +298,7 @@ class BodyLimitMiddleware:
                 disconnected = True
                 break
             body += message.get("body", b"")
-            if len(body) > self._max_bytes:
+            if len(body) > self._cap():
                 await self._refuse(scope, receive, send)
                 return
             if not message.get("more_body", False):
@@ -309,12 +316,12 @@ class BodyLimitMiddleware:
                     value.decode("latin-1").strip(),
                     max_digits=_CONTENT_LENGTH_DIGITS,
                 )
-                return declared is not None and declared > self._max_bytes
+                return declared is not None and declared > self._cap()
         return False
 
     async def _refuse(self, scope, receive, send) -> None:
         response = _problem_response(
-            413, f"request body exceeds the {self._max_bytes} byte limit"
+            413, f"request body exceeds the {self._cap()} byte limit"
         )
         await response(scope, receive, send)
 
@@ -751,6 +758,8 @@ async def _guard(
         request, None if credentials is None else credentials.credentials
     )
     request.state.caller = caller
+    # The settings revision, read with the token check (ADR 0153).
+    await _refresh(request.app)
     target = row.target_of(request.path_params, caller.account.owner_id)
     if row.family is None or row.verb is None:
         raise RuntimeError(
@@ -916,6 +925,115 @@ def _setting(
     return read(deployment)
 
 
+def _hold(
+    state: Any,
+    deployment: Deployment | None,
+    *,
+    limits: SourceLimits | None = None,
+    job_deadline_seconds: float | None = None,
+    max_active_jobs: int | None = None,
+    budget: BudgetPolicy | None = None,
+    carried_frameworks: Sequence[FrameworkName] | None = None,
+    carries_catalog: bool | None = None,
+) -> None:
+    """Hold each setting that the routes read on ``state``: the caller's,
+    else the deployment's (:func:`_setting`)."""
+    state.carried_frameworks = tuple(
+        _setting(
+            carried_frameworks,
+            deployment,
+            "carried_frameworks",
+            lambda d: d.carried_frameworks,
+        )
+    )
+    state.carries_catalog = _setting(
+        carries_catalog, deployment, "carries_catalog", lambda d: d.carries_catalog
+    )
+    state.limits = _setting(
+        limits, deployment, "limits", lambda d: d.resilience.source_limits()
+    )
+    state.job_deadline_seconds = _setting(
+        job_deadline_seconds,
+        deployment,
+        "job_deadline_seconds",
+        lambda d: d.job_deadline_seconds(),
+    )
+    state.max_active_jobs = _setting(
+        max_active_jobs,
+        deployment,
+        "max_active_jobs",
+        lambda d: d.resilience.max_active_jobs,
+    )
+    state.budget = _setting(
+        budget, deployment, "budget", lambda d: d.resilience.budget_policy()
+    )
+
+
+@dataclass
+class _SettingsCell:
+    """The keys and the settings revision of the Deployment that ``/v1``
+    builds from the settings rows of its store (ADR 0153)."""
+
+    keys: LoadedKeys
+    revision: int | None = None
+    lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+
+
+async def _refresh(app: FastAPI) -> None:
+    """Build the Deployment of the stored settings revision where it is newer
+    than the one that ``app`` holds, once for each revision, under a lock
+    (:func:`~katra.settings_variables.build_revision`).
+
+    A first build that fails stops the start. A later revision that does not
+    build refuses each new job. An app with an injected deployment or runner
+    has no cell.
+    """
+    cell: _SettingsCell | None = app.state.settings_cell
+    if cell is None:
+        return
+    settings = app.state.store.settings
+    if cell.revision is not None and await settings.revision() <= cell.revision:
+        return
+    async with cell.lock:
+        result = await build_revision(
+            settings,
+            os.environ,
+            cell.keys,
+            Deployment.from_env,
+            after=cell.revision,
+            error_of=lambda _: None,
+        )
+        if result is None:
+            return
+        cell.keys = result.keys
+        if result.built is None:
+            if cell.revision is None and result.error is not None:
+                raise result.error
+            app.state.runner_for = _no_runner
+        else:
+            app.state.runner_for = result.built.runner
+            app.state.certification = result.built.gate
+            _hold(app.state, result.built)
+        cell.revision = result.revision
+
+
+async def _fail_queued(store: JobStore) -> None:
+    """Fail each queued job with :data:`~katra.jobs.NEVER_STARTED_MESSAGE`.
+    ``/v1`` starts no queued job, so a queued job would hold its place and
+    never end (ADR 0154)."""
+    for job_id, _ in await store.queued():
+        if await store.fail_queued(job_id, NEVER_STARTED_MESSAGE):
+            logger.warning(
+                "queued job %s never started: this service starts no queued job",
+                job_id,
+            )
+
+
+def _no_runner(selection: object, entry: object = ENTRY_EXTRACT) -> PipelineRunner:
+    """The runner of a settings revision that does not build: none."""
+    raise ConfigError("the settings revision of this service does not build")
+
+
 def create_app(
     *,
     deployment: Deployment | None = None,
@@ -959,16 +1077,26 @@ def create_app(
     At startup, before the app takes a request, the app runs
     :func:`~katra.store_backends.store_lifespan` over its store: it reads the
     retention setting, the store runs its startup check, and then the restart
-    scan fails each job that is queued or running in the store.
+    scan fails each running job in the store. The app then builds its
+    Deployment from the settings rows and fails each queued job, because it
+    starts none (ADR 0154).
     """
+
     # No schema routes: the schema states the bounds and the source kinds a
     # caller may not send, and the three webapps close them too.
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        async with store_lifespan(app.state.store, os.environ):
+            await _refresh(app)
+            await _fail_queued(app.state.store)
+            yield
+
     app = FastAPI(
         title="Katra",
         docs_url=None,
         redoc_url=None,
         openapi_url=None,
-        lifespan=lambda app: store_lifespan(app.state.store, os.environ),
+        lifespan=lifespan,
         dependencies=[Depends(_guard)],
     )
     app.state.store = store if store is not None else build_store()
@@ -981,42 +1109,30 @@ def create_app(
     app.state.accounts = accounts
     app.state.limiter = RateLimiter()
     app.state.event_streams = Counter()
+    # With no deployment and no runner, the Deployment is the one that the
+    # settings rows of the store build, at the start and at each newer
+    # revision (ADR 0153).
+    from_rows = runner is None and deployment is None
+    app.state.settings_cell = (
+        _SettingsCell(load_keys(os.environ)) if from_rows else None
+    )
     if runner is not None:
         app.state.runner_for = lambda selection, entry=ENTRY_EXTRACT: runner
         app.state.certification = None
-    else:
-        deployment = deployment if deployment is not None else Deployment.from_env()
+    elif deployment is not None:
         app.state.runner_for = deployment.runner
         app.state.certification = deployment.gate
-    app.state.carried_frameworks = tuple(
-        _setting(
-            carried_frameworks,
+    if not from_rows:
+        _hold(
+            app.state,
             deployment,
-            "carried_frameworks",
-            lambda d: d.carried_frameworks,
+            limits=limits,
+            job_deadline_seconds=job_deadline_seconds,
+            max_active_jobs=max_active_jobs,
+            budget=budget,
+            carried_frameworks=carried_frameworks,
+            carries_catalog=carries_catalog,
         )
-    )
-    app.state.carries_catalog = _setting(
-        carries_catalog, deployment, "carries_catalog", lambda d: d.carries_catalog
-    )
-    app.state.limits = limits = _setting(
-        limits, deployment, "limits", lambda d: d.resilience.source_limits()
-    )
-    app.state.job_deadline_seconds = _setting(
-        job_deadline_seconds,
-        deployment,
-        "job_deadline_seconds",
-        lambda d: d.job_deadline_seconds(),
-    )
-    app.state.max_active_jobs = _setting(
-        max_active_jobs,
-        deployment,
-        "max_active_jobs",
-        lambda d: d.resilience.max_active_jobs,
-    )
-    app.state.budget = _setting(
-        budget, deployment, "budget", lambda d: d.resilience.budget_policy()
-    )
     app.state.verifier = verifier if verifier is not None else SourceVerifier()
 
     @app.exception_handler(StarletteHTTPException)
@@ -1063,7 +1179,9 @@ def create_app(
     async def _over_limit(request: Request, exc: SourcesOverLimit):
         return _problem_response(_STATUS_BY_RUNG[exc.breach.rung], str(exc))
 
-    app.add_middleware(BodyLimitMiddleware, max_bytes=max_body_bytes(limits))
+    app.add_middleware(
+        BodyLimitMiddleware, max_bytes=lambda: max_body_bytes(app.state.limits)
+    )
     app.add_middleware(RequestIds)
 
     @app.get("/healthz")

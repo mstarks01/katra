@@ -484,10 +484,6 @@ NEWLINE_SPLITS: dict[Site, str] = {
         "CommonMark ends a line only at \\n, \\r\\n or \\r, and the body's"
         " \\r\\n and \\r become \\n first"
     ),
-    ("src/katra/config_files.py", "read_settings"): (
-        "a \\r or a Unicode line separator stays in a settings line, where the"
-        " key pattern or the value rule refuses it"
-    ),
     ("src/katra/evidence.py", "catalog_refs"): (
         "the inverse of the \\n join of render_catalog's rows"
     ),
@@ -817,8 +813,10 @@ def test_a_drafts_direction_has_one_field():
 def test_the_cell_has_one_reader():
     """Only ``Cell.read`` reads the cell for a route that needs a ``Current``.
 
-    The Settings page serves while the cell is empty, and it reads the cell
-    only to choose whether to show the startup error.
+    ``Cell.error`` serves the Settings page and the reset of the lost
+    secrets, which serve while the cell is empty: it reads the cell only to
+    choose whether to show the startup error. The start of the queued jobs
+    runs no route, and it leaves each job queued while the cell is empty.
     """
 
     def reads_the_cell(node: ast.AST) -> bool:
@@ -828,19 +826,10 @@ def test_the_cell_has_one_reader():
 
     sites = _sites(reads_the_cell)
     assert [site for site in sites if site[0].startswith("webapp/")] == [
+        ("webapp/main.py", "error"),
         ("webapp/main.py", "read"),
-        ("webapp/main.py", "settings_page"),
+        ("webapp/main.py", "start_queued"),
     ]
-
-
-def test_settings_env_has_one_writer():
-    """Only the save operation writes ``settings.env``.
-
-    The replace of the file is the one step that commits a save (ADR 0093),
-    so a second caller would commit a save that skips the checks before it.
-    """
-    sites = _sites(lambda node: _calls(node, "write_settings_env"))
-    assert sites == [("webapp/settings_save.py", "_commit")]
 
 
 def test_an_evidence_file_by_id_has_one_reader():
@@ -2491,8 +2480,46 @@ def _compares_an_account_kind(node: ast.AST) -> bool:
     return _compares_with(node, "machine") or _compares_with(node, "person")
 
 
+def _seals_with_aes_gcm(verb: str) -> Callable[[ast.AST], bool]:
+    """A ``verb`` call on an ``AESGCM`` object: ``AESGCM(key).encrypt(...)``
+    or ``AESGCM(key).decrypt(...)``."""
+
+    def match(node: ast.AST) -> bool:
+        match node:
+            case ast.Call(
+                func=ast.Attribute(
+                    value=ast.Call(func=ast.Name(id="AESGCM")), attr=name
+                )
+            ):
+                return name == verb
+        return False
+
+    return match
+
+
+def test_only_the_secret_key_module_holds_the_cipher():
+    """Only ``encrypt`` and ``decrypt`` name ``AESGCM``, so no other code
+    writes or reads a stored secret around their form."""
+    assert _sites(lambda node: _is_name(node, "AESGCM")) == [
+        ("src/katra/secret_key.py", "decrypt"),
+        ("src/katra/secret_key.py", "encrypt"),
+    ]
+
+
 #: Each rule a docstring calls "the one reader" of, by the rule's name.
 ONE_READERS: dict[str, _OneReader] = {
+    "the form of a stored secret's ciphertext, as written": _OneReader(
+        _seals_with_aes_gcm("encrypt"),
+        ("src/katra/secret_key.py", "encrypt"),
+        {},
+        "",
+    ),
+    "the form of a stored secret's ciphertext, as read": _OneReader(
+        _seals_with_aes_gcm("decrypt"),
+        ("src/katra/secret_key.py", "decrypt"),
+        {},
+        "",
+    ),
     "which alternate routes an ASVS reference record may name": _OneReader(
         _reads_the_evidence_routes,
         ("evals/harness/reference.py", "route_issues"),
@@ -2787,10 +2814,6 @@ ONE_READERS: dict[str, _OneReader] = {
         {
             ("webapp/settings_page.py", "_credential_settings"): (
                 "it names a key's setting on the page from the variable, and it"
-                " refuses nothing"
-            ),
-            ("webapp/settings_save.py", "_key_stem"): (
-                "it names the stem of a key file from the variable, and it"
                 " refuses nothing"
             ),
         },

@@ -21,23 +21,23 @@ from katra.deployment import (
 from katra.errors import ConfigError
 from katra.model_gate import tool_models
 from katra.model_tiers import LLM_NODES, TIER_NAMES, env_vars_for, lane_key
+from katra.secret_key import SecretKey
 from katra.settings_variables import secret_vars
 from katra.store_backends import env_variables as store_variables
 from katra.vendors import VENDOR_NAMES
 from tests.factories import (
     PROJECT_ROOT,
-    TEST_CREDENTIAL_ENV,
-    TEST_TIER_ENV,
-    memory_store,
     secret_env,
 )
 from tests.test_settings_env import (
+    TEST_KEYS,
     env_in,
     hand_written,
+    key_in,
+    seeded_store,
     settings_client,
-    write_settings,
 )
-from tests.test_webapp import LOOPBACK, SAME_ORIGIN, _island
+from tests.test_webapp import LOOPBACK, _island
 from webapp.main import Workspace, create_app
 from webapp.settings_page import (
     CHANGED_SAMPLING,
@@ -50,18 +50,17 @@ from webapp.settings_page import (
 KEY = "sk-ant-page-must-never-show-this"
 
 
-def client_for(tmp_path, settings: str = "", **process: str) -> TestClient:
-    if settings:
-        write_settings(tmp_path, settings)
-    return settings_client(tmp_path, process)
+def client_for(tmp_path, rows: dict | None = None, **process: str) -> TestClient:
+    return settings_client(tmp_path, process, rows=rows)
 
 
 def memory_client(tmp_path, **process: str) -> TestClient:
     """The app on a memory store of its own, so a store setting that the
     startup would refuse still reaches the page."""
-    write_settings(tmp_path, hand_written())
+    key_in(tmp_path)
     app = create_app(
-        workspace=Workspace(store=memory_store()), env=env_in(tmp_path, **process)
+        workspace=Workspace(store=seeded_store(hand_written(), TEST_KEYS)),
+        env=env_in(tmp_path, **process),
     )
     return TestClient(app, base_url=LOOPBACK)
 
@@ -276,7 +275,7 @@ class TestSecrets:
         key_env = secret_env("KATRA_ANTHROPIC_API_KEY_FILE", KEY)
         path = key_env["KATRA_ANTHROPIC_API_KEY_FILE"]
         caplog.set_level(logging.DEBUG)
-        client = client_for(tmp_path, hand_written(**key_env))
+        client = client_for(tmp_path, hand_written(), **key_env)
 
         response = client.get("/settings")
 
@@ -301,10 +300,25 @@ class TestSecrets:
             assert {"value", "shipped", "file"}.isdisjoint(row)
 
     def test_a_missing_key_file_reads_as_no_key(self, tmp_path):
-        settings = hand_written(KATRA_ANTHROPIC_API_KEY_FILE=str(tmp_path / "absent"))
-        rows = rows_of(client_for(tmp_path, settings))
+        absent = str(tmp_path / "absent")
+        rows = rows_of(
+            client_for(tmp_path, hand_written(), KATRA_ANTHROPIC_API_KEY_FILE=absent)
+        )
 
         assert rows["credentials.anthropic.api_key"]["key_saved"] is False
+
+    def test_a_stored_key_reads_as_saved_and_never_shows(self, tmp_path):
+        response = client_for(tmp_path, hand_written()).get("/settings")
+
+        row = {r["key"]: r for r in page_data(response)["rows"]}[
+            "credentials.anthropic.api_key"
+        ]
+        assert (row["secret"], row["key_saved"], row["source"]) == (
+            True,
+            True,
+            "page",
+        )
+        assert TEST_KEYS["KATRA_ANTHROPIC_API_KEY_FILE"] not in response.text
 
     @pytest.mark.parametrize(
         "url",
@@ -449,127 +463,6 @@ class TestWhatTheSelectionShows:
 
 def store_shown_of(client) -> set[str]:
     return set(page_data(client.get("/settings"))["store_shown"])
-
-
-def rows_for(client, changes: dict, **headers: str):
-    return client.post(
-        "/settings/rows", json={"changes": changes}, headers=SAME_ORIGIN | headers
-    )
-
-
-class TestTheStoreRowsOfUnsavedChanges:
-    def test_an_unsaved_store_choice_shows_the_settings_it_reads(self, tmp_path):
-        client = client_for(tmp_path, hand_written())
-
-        answer = rows_for(
-            client, {"store.job_store": "sql", "store.object_store": "gcs"}
-        )
-
-        assert answer.status_code == 200, answer.text
-        shown = set(answer.json()["shown"])
-        assert {
-            "store.database_url",
-            "store.object_store",
-            "store.object_bucket",
-            "store.object_credentials",
-        } <= shown
-        assert "store.object_root" not in shown
-
-    @pytest.mark.parametrize(
-        ("store", "keys"),
-        [
-            (
-                "s3",
-                {
-                    "store.object_access_key_id_file",
-                    "store.object_secret_access_key_file",
-                },
-            ),
-            ("gcs", {"store.object_service_account_key_file"}),
-        ],
-    )
-    @pytest.mark.parametrize(
-        ("mode", "shows_keys"), [("api_key", True), ("iam", False)]
-    )
-    def test_the_key_rows_follow_the_credential_mode(
-        self, tmp_path, store, keys, mode, shows_keys
-    ):
-        client = client_for(tmp_path, hand_written())
-
-        answer = rows_for(
-            client,
-            {
-                "store.job_store": "sql",
-                "store.object_store": store,
-                "store.object_credentials": mode,
-            },
-        )
-
-        shown = {key for key in answer.json()["shown"] if key.endswith("_file")}
-        assert shown == (keys if shows_keys else set())
-
-    def test_the_gcs_key_row_is_a_write_only_key_field(self, tmp_path):
-        rows = rows_of(client_for(tmp_path, hand_written()))
-
-        row = rows["store.object_service_account_key_file"]
-        assert row["secret"] is True
-        assert "value" not in row
-
-    def test_a_null_change_unsets_a_saved_store_setting(self, tmp_path):
-        write_settings(tmp_path, hand_written(KATRA_JOB_STORE="sql"))
-        client = TestClient(
-            create_app(workspace=Workspace(store=memory_store()), env=env_in(tmp_path)),
-            base_url=LOOPBACK,
-        )
-        assert "store.database_url" in store_shown_of(client)
-
-        answer = rows_for(client, {"store.job_store": None})
-
-        assert answer.json()["shown"] == DEFAULT_SHOWN
-
-    def test_the_process_environment_wins_over_a_change(self, tmp_path):
-        client = memory_client(tmp_path, KATRA_JOB_STORE="memory")
-
-        answer = rows_for(client, {"store.job_store": "sql"})
-
-        assert answer.json()["shown"] == ["store.job_store", "store.retention_days"]
-
-    def test_a_change_of_another_setting_counts_for_nothing(self, tmp_path):
-        client = client_for(tmp_path, hand_written())
-
-        answer = rows_for(client, {"tiers.base.model": "sql", "no.such.key": "sql"})
-
-        assert answer.json()["shown"] == DEFAULT_SHOWN
-
-    @pytest.mark.parametrize(
-        ("body", "media_type", "status"),
-        [
-            (b"not json", "application/json", 400),
-            (b"[]", "application/json", 400),
-            (b'{"changes": {"k": 1}}', "application/json", 400),
-            (b"[" * 10_000, "application/json", 400),
-            (b'{"changes": {}}', "text/plain", 415),
-        ],
-    )
-    def test_a_body_that_is_not_changes_is_refused(
-        self, tmp_path, body, media_type, status
-    ):
-        client = client_for(tmp_path, hand_written())
-
-        refused = client.post(
-            "/settings/rows",
-            content=body,
-            headers=SAME_ORIGIN | {"Content-Type": media_type},
-        )
-
-        assert refused.status_code == status, refused.text
-
-    def test_a_cross_origin_request_is_refused(self, tmp_path):
-        client = client_for(tmp_path, hand_written())
-
-        refused = rows_for(client, {}, **{"Sec-Fetch-Site": "cross-site"})
-
-        assert refused.status_code == 403
 
 
 class TestModelSuggestions:
@@ -731,45 +624,43 @@ class TestAnEngineThatDoesNotBuild:
         assert response.status_code == 503
         assert 'href="/settings"' in response.text
 
-    def test_an_unknown_line_shows_its_key_and_line_number(self, tmp_path):
-        client = client_for(tmp_path, hand_written() + "KATRA_RENAMED=1\n")
+    def test_an_unknown_row_shows_its_key(self, tmp_path):
+        client = client_for(tmp_path, hand_written(KATRA_RENAMED="1"))
 
         data = page_data(client.get("/settings"))
 
-        line = len(TEST_TIER_ENV | TEST_CREDENTIAL_ENV) + 1
-        assert data["unknown"] == [{"key": "KATRA_RENAMED", "line": line}]
+        assert data["unknown"] == [{"key": "KATRA_RENAMED"}]
         assert "KATRA_RENAMED" in data["error"]
         assert rows_of(client)["tiers.base.model"]["source"] == "page"
 
 
-class TestARefusedSettingsFile:
-    """A save needs the revision of ``settings.env``, so where the app refuses
-    the file, the page data names the refusal for the script to show."""
+class TestTheRevisionAndTheKey:
+    def test_the_data_carries_the_settings_revision(self, tmp_path):
+        data = page_data(client_for(tmp_path, hand_written()).get("/settings"))
 
-    def test_a_file_the_startup_refuses_names_its_refusal(self, tmp_path):
-        tmp_path.chmod(0o775)
+        assert (data["revision"], data["reset"]) == (1, None)
 
-        data = page_data(client_for(tmp_path).get("/settings"))
-
-        assert data["revision"] is None
-        assert "mode 0775" in data["settings_file_refusal"]
-        assert data["error"] == data["settings_file_refusal"]
-
-    def test_a_file_refused_after_the_engine_built_names_its_refusal(self, tmp_path):
-        client = client_for(tmp_path, hand_written())
-        tmp_path.chmod(0o775)
+    def test_a_key_that_does_not_match_the_stored_key_id_offers_the_reset(
+        self, tmp_path
+    ):
+        store = seeded_store(hand_written(), TEST_KEYS, key=SecretKey(b"o" * 32))
+        client = settings_client(tmp_path, store=store)
 
         data = page_data(client.get("/settings"))
 
-        assert data["error"] is None
-        assert data["revision"] is None
-        assert "mode 0775" in data["settings_file_refusal"]
+        assert data["reset"] == [
+            "anthropic api key",
+            "openai api key",
+            "Each client secret of an identity source",
+        ]
+        assert "KATRA_SECRET_KEY_FILE" in data["error"]
+        assert client.get("/").status_code == 503
 
-    def test_a_file_the_app_reads_has_no_refusal(self, tmp_path):
-        data = page_data(client_for(tmp_path, hand_written()).get("/settings"))
+    def test_a_store_setting_shows_only(self, tmp_path):
+        row = rows_of(client_for(tmp_path, hand_written()))["store.job_store"]
 
-        assert data["revision"] is not None
-        assert data["settings_file_refusal"] is None
+        assert (row["mark"], row["store"]) == ("shows", True)
+        assert "process environment" in row["reason"]
 
 
 class TestLoopbackControls:

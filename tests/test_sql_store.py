@@ -42,6 +42,7 @@ from katra.jobs import (
     JobStore,
     PipelineCompleted,
     Resumption,
+    StatusMoved,
     UnreadableRecord,
     UnreadableSchema,
     WorkStore,
@@ -50,12 +51,11 @@ from katra.jobs import (
     parent_of,
     readable,
 )
-from katra.objects import build_object_store, object_key
+from katra.objects import CorruptObject, build_object_store, object_key
 from katra.report import NodeRun, Report, TokenUsage
 from katra.sources import Source
 from katra.sql_store import (
     METADATA,
-    CorruptObject,
     RecordObjectField,
     RevisionNotHeld,
     SqlJobStore,
@@ -444,9 +444,9 @@ class TestARestart:
         assert runner.resumed_links == [[LINK]]
         assert report.status_code == 200
 
-    def test_a_queued_job_reads_as_failed_after_a_restart(self, env):
+    def test_a_running_job_reads_as_failed_after_a_restart(self, env):
         with TestClient(app_over(build_store(env))):
-            job = queued(build_store(env))
+            job = in_flight(build_store(env), "running")
         with TestClient(app_over(build_store(env))) as client:
             body = client.get(f"/v1/jobs/{job}", headers=auth()).json()
         assert (body["status"], body["error"]) == ("failed", RESTART_FAILURE_MESSAGE)
@@ -620,6 +620,10 @@ class TestTheJsonRoundTrip:
             update={"status": "queued", "report": None, "events": record.events[:1]}
         )
         asyncio.run(admit(store, first))
+        running = record.model_copy(
+            update={"status": "running", "report": None, "events": record.events[:2]}
+        )
+        asyncio.run(store.save(running))
         asyncio.run(store.save(record))
         stored = asyncio.run(store.get(record.id))
         for name in JobRecord.model_fields:
@@ -772,7 +776,7 @@ class TestTheReport:
         record.transition("running")
         asyncio.run(admit(store, record))
         of_another_version(env, store, record)
-        assert asyncio.run(store.fail_in_flight()) == [record.id]
+        assert asyncio.run(store.fail_running()) == [record.id]
         failed = asyncio.run(store.owned(record.id, "alice"))
         assert (failed.status, failed.error) == ("failed", RESTART_FAILURE_MESSAGE)
 
@@ -866,6 +870,22 @@ class TestAStoredValueThisServiceDoesNotList:
         assert isinstance(listed[1], UnreadableRecord)
         assert not readable(listed[1])
         assert listed[1].status == (None if case == "a status" else "completed")
+
+    def test_a_save_over_an_unlisted_status_is_refused_and_writes_nothing(self, env):
+        store = build_store(env)
+        job = in_flight(store, "queued")
+        record = asyncio.run(store.get(job))
+        store_unlisted(database_of(env), job, "a status")
+        record.transition("running")
+
+        with pytest.raises(StatusMoved, match="a status this service does not list"):
+            asyncio.run(store.save(record))
+
+        with sqlite_file(database_of(env)) as connection:
+            (status,) = connection.execute(
+                "SELECT status FROM jobs WHERE id = ?", (job,)
+            ).fetchone()
+        assert status == UNLISTED["a status"][1]
 
     @pytest.mark.parametrize("case", UNLISTED)
     def test_the_status_route_says_unreadable_and_each_page_answers_409(
@@ -1034,16 +1054,16 @@ class TestAStoredValueThisServiceDoesNotList:
 
     def test_the_restart_scan_leaves_an_unreadable_job_as_stored(self, env, caplog):
         store = build_store(env)
-        job = queued(store)
+        job = in_flight(store, "running")
         store_unlisted(database_of(env), job, "an event kind")
         with caplog.at_level(logging.ERROR, "katra.sql_store"):
-            assert asyncio.run(store.fail_in_flight()) == []
+            assert asyncio.run(store.fail_running()) == []
         assert job in caplog.text
         with sqlite_file(database_of(env)) as connection:
             (status,) = connection.execute(
                 "SELECT status FROM jobs WHERE id = ?", (job,)
             ).fetchone()
-        assert status == "queued"
+        assert status == "running"
         start(env)
 
     def test_the_log_names_the_field_and_never_the_value(self, env, caplog):
@@ -1148,10 +1168,10 @@ class TestAStoreFailureAsARunStartsOrEnds:
         store = build_store(env)
         write = SqlJobStore._write
 
-        async def refuse_the_start(self, record, values):
+        async def refuse_the_start(self, record, values, read):
             if record.status == "running":
                 raise OSError("the database refused the write")
-            await write(self, record, values)
+            await write(self, record, values, read)
 
         monkeypatch.setattr(SqlJobStore, "_write", refuse_the_start)
         runner = CountingRunner()
@@ -1180,10 +1200,10 @@ class TestAStoreFailureAsARunStartsOrEnds:
         store = build_store(env)
         write = SqlJobStore._write
 
-        async def refuse_the_completion(self, record, values):
+        async def refuse_the_completion(self, record, values, read):
             if record.status == "completed":
                 raise OSError("the database refused the write")
-            await write(self, record, values)
+            await write(self, record, values, read)
 
         monkeypatch.setattr(SqlJobStore, "_write", refuse_the_completion)
         runner = CountingRunner()
@@ -1215,10 +1235,10 @@ class TestAStoreFailureAsARunStartsOrEnds:
         store = build_store(env)
         write = SqlJobStore._write
 
-        async def refuse_each_end(self, record, values):
+        async def refuse_each_end(self, record, values, read):
             if record.status != "running":
                 raise OSError("the database is gone")
-            await write(self, record, values)
+            await write(self, record, values, read)
 
         monkeypatch.setattr(SqlJobStore, "_write", refuse_each_end)
         runner = CountingRunner()
@@ -1228,7 +1248,7 @@ class TestAStoreFailureAsARunStartsOrEnds:
         assert stored.status == "running"
         assert "until the restart scan fails it" in caplog.text
         monkeypatch.setattr(SqlJobStore, "_write", write)
-        assert asyncio.run(store.fail_in_flight()) == [stored.id]
+        assert asyncio.run(store.fail_running()) == [stored.id]
 
 
 class TestTheObjectRoot:

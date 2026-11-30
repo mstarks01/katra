@@ -15,6 +15,7 @@ from collections.abc import AsyncGenerator, Sequence
 from itertools import permutations
 
 import pytest
+from fastapi.testclient import TestClient
 from google.adk.agents import LlmAgent
 from google.adk.models import LlmResponse
 
@@ -894,8 +895,10 @@ def test_the_api_runs_jobs_through_the_real_graph_by_default(monkeypatch):
 
     app = create_app(store=memory_store(*TOKENS.values()), verifier=NoVerifier())
     # A runner is built per selection, so the app holds a function from one to
-    # its runner rather than a single runner built up front.
-    runner = app.state.runner_for(DEFAULT_FRAMEWORKS)
+    # its runner rather than a single runner built up front. The app builds
+    # its Deployment from the settings rows at its start.
+    with TestClient(app):
+        runner = app.state.runner_for(DEFAULT_FRAMEWORKS)
     assert isinstance(runner, AdkPipelineRunner)
 
 

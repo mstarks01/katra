@@ -433,7 +433,6 @@ def _body_routes(client) -> list[tuple[str, str, int]]:
     """
     limits = {
         "/settings": MAX_SAVE_BYTES,
-        "/settings/rows": MAX_SAVE_BYTES,
         "/workspace/controls": max_control_body_bytes(WEBAPP_CONTROL_LIMITS),
         "/setup/options": MAX_LOGIN_BODY_BYTES,
         "/setup/passkey": MAX_LOGIN_BODY_BYTES,
@@ -462,7 +461,7 @@ def _body_routes(client) -> list[tuple[str, str, int]]:
 
 
 def test_each_body_route_is_counted(client):
-    assert len(_body_routes(client)) == 15
+    assert len(_body_routes(client)) == 14
 
 
 def test_each_write_route_refuses_a_body_that_is_not_json(client):
