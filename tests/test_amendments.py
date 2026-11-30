@@ -64,8 +64,8 @@ class _Held(StubPipelineRunner):
 
     async def run(self, job, on_node):
         self.running.set()
-        while not self.release.is_set():
-            await asyncio.sleep(0.01)
+        if not await asyncio.to_thread(self.release.wait, 5):
+            raise TimeoutError("the test never released the held job")
         return await super().run(job, on_node)
 
 
@@ -132,14 +132,18 @@ class TestTheRoute:
         child = _amend(client, job).json()["run"]
         assert runner.running.wait(5), "the amended job never started"
 
-        held_by = served_questions(client, job)
-        again = _amend(client, job)
-        answered = client.post(
-            f"/answer/{job}", json={"links": [], "revision": 0}, headers=SAME_ORIGIN
-        )
-        runner.release.set()
-        ran(client, child)
+        try:
+            held_by = served_questions(client, job)
+            again = _amend(client, job)
+            answered = client.post(
+                f"/answer/{job}",
+                json={"links": [], "revision": 0},
+                headers=SAME_ORIGIN,
+            )
+        finally:
+            runner.release.set()
 
+        assert ran(client, child) == "completed"
         assert held_by["resumed_by"] == child
         assert again.status_code == 409
         assert answered.status_code == 409
