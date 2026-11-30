@@ -37,7 +37,7 @@ from dataclasses import replace
 from datetime import datetime
 from functools import partial
 from http import HTTPStatus
-from typing import TYPE_CHECKING, Annotated, Any, Literal, TypeGuard, TypeVar
+from typing import TYPE_CHECKING, Annotated, Any, Literal, TypeVar
 from uuid import uuid4
 
 import anyio.to_thread
@@ -57,7 +57,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.types import Receive, Scope, Send
 
-from katra.account_model import Account, Credential, is_api_key
+from katra.account_model import Account, Actor, Credential, is_api_key
 from katra.answer_bodies import (
     BodyRefused,
     read_amendment,
@@ -82,6 +82,7 @@ from katra.authorization import (
     bounded_record,
     granted_owner,
     record_refusal,
+    refused_attempt,
     stream_check,
 )
 from katra.budgets import BudgetPolicy
@@ -632,10 +633,10 @@ _NO_ACCOUNT = (
 )
 
 
-def serves(account: Account | None) -> TypeGuard[Account]:
+def serves(account: Account) -> bool:
     """Whether ``/v1`` serves ``account``: an enabled Machine Account
     (ADR 0146). The token check and the event stream's check both read it."""
-    return account is not None and account.kind == "machine" and not account.disabled_at
+    return account.kind == "machine" and not account.disabled_at
 
 
 def _accounts(request: Request) -> AccountStore:
@@ -648,41 +649,47 @@ async def _caller(request: Request, token: str | None) -> Caller:
     ``token`` is an API Key where it has the key's prefix, and an OIDC JWT
     otherwise (ADR 0151). A token that does not verify, an unknown key and a
     revoked key get one ``401``, and each counts against the rate limit of
-    its address. An expired key is a ``401`` with ``key-expired``. A valid
-    token whose Principal has no Account is a ``403``, and the service stores
-    nothing about it. A known caller whose Account ``/v1`` does not serve,
-    a person's or a disabled one, is a ``403`` with an Audit Record. ``/v1``
-    never makes a Principal or an Account. The first use of each key and
-    each Principal writes an Audit Record; each other accepted request
-    writes a log line only.
+    its address. An expired key is a ``401`` with ``key-expired``, and it
+    counts too. The refusal that fills a window writes the summary Audit
+    Record (ADR 0145). A valid token whose Principal has no Account is a
+    ``403``, and the service stores nothing about it. A known caller whose
+    Account ``/v1`` does not serve, a person's or a disabled one, is a
+    ``403`` with an Audit Record. ``/v1`` never makes a Principal or an
+    Account. The first use of each key and each Principal writes an Audit
+    Record; each other accepted request writes a log line only.
     """
     limiter: RateLimiter = request.app.state.limiter
-    address = client_address(request)
-    wait = limiter.retry_after("v1", address)
+    accounts = _accounts(request)
+    actor = Actor(client_address=client_address(request), request_id=REQUEST_ID.get())
+    wait = limiter.retry_after("v1", actor.client_address)
     if wait is not None:
         raise HTTPException(
             status_code=429,
             detail="too many refused credentials; try again later",
             headers={"Retry-After": str(wait)},
         )
+
+    async def refused(detail: str | None = None) -> HTTPException:
+        emit(await refused_attempt(accounts, limiter, "v1", actor))
+        return _unauthorized() if detail is None else _unauthorized(detail)
+
     if token is None:
-        limiter.refused("v1", address)
-        raise _unauthorized()
-    accounts = _accounts(request)
+        raise await refused()
     if is_api_key(token):
         check = await accounts.api_key(token)
         credential = check.credential
         if credential is None:
             # The log line names no part of the key (ADR 0151).
             logger.info("rejected an unknown API Key")
-            limiter.refused("v1", address)
-            raise _unauthorized()
+            raise await refused()
         if check.expired:
-            limiter.refused("v1", address)
             await _refuse_known(request, credential, "key-expired")
-            raise _unauthorized("key-expired")
+            raise await refused("key-expired")
     else:
-        found = await _principal(request, token)
+        try:
+            found = await _principal(request, token)
+        except AuthenticationError:
+            raise await refused() from None
         if found is None:
             logger.warning("refused a valid token that names no Machine Account")
             raise HTTPException(status_code=403, detail=_NO_ACCOUNT)
@@ -693,8 +700,8 @@ async def _caller(request: Request, token: str | None) -> Caller:
     caller = Caller(
         account=credential.account,
         login_at=None,
-        client_address=address,
-        request_id=REQUEST_ID.get(),
+        client_address=actor.client_address,
+        request_id=actor.request_id,
     )
     emit(await accounts.use_credential(credential, caller.actor))
     # ADR 0146: an accepted request writes a log line, not an Audit Record.
@@ -709,17 +716,13 @@ async def _caller(request: Request, token: str | None) -> Caller:
 
 async def _principal(request: Request, token: str) -> Credential | None:
     """The Principal of the OIDC ``token`` with its Account, or ``None`` for a
-    valid token whose Principal is unknown. A token that does not verify is
-    a ``401`` that counts against the rate limit."""
+    valid token whose Principal is unknown. It raises
+    :class:`~katra.auth.AuthenticationError` for a token that does not
+    verify."""
     accounts = _accounts(request)
     verifier: TokenVerifier = request.app.state.verifier
-    try:
-        sources = await accounts.api_sources()
-        identity = await anyio.to_thread.run_sync(verifier.verify, token, sources)
-    except AuthenticationError:
-        limiter: RateLimiter = request.app.state.limiter
-        limiter.refused("v1", client_address(request))
-        raise _unauthorized() from None
+    sources = await accounts.api_sources()
+    identity = await anyio.to_thread.run_sync(verifier.verify, token, sources)
     return await accounts.principal_credential(identity.issuer, identity.sub)
 
 

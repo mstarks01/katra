@@ -35,7 +35,7 @@ from katra.audit import Actor, AuditEntry, AuditRow
 from katra.controls import CONTROL_ID_PATTERN
 from katra.jobs import JOB_ID_PATTERN, StreamClose
 from katra.owner_files import OWNER_FILE_ID_PATTERN
-from katra.rate_limit import RateLimiter
+from katra.rate_limit import LimitedRoute, RateLimiter
 
 logger = logging.getLogger(__name__)
 
@@ -360,6 +360,24 @@ async def record_refusal(
             target_id=None if target is None else target.id,
             detail={"reason": refusal.reason},
         ),
+    )
+
+
+async def refused_attempt(
+    checks: Checks, limiter: RateLimiter, route: LimitedRoute, actor: Actor
+) -> list[AuditRow]:
+    """Count one refused attempt of ``actor``'s address on ``route``. The
+    refusal that fills a window writes the summary Audit Record of the
+    window (ADR 0145); each other refusal writes nothing."""
+    if not limiter.refused(route, actor.client_address):
+        return []
+    return await checks.audit(
+        AuditEntry(
+            event="rate_limited",
+            outcome="refused",
+            actor=actor,
+            detail={"route": route},
+        )
     )
 
 

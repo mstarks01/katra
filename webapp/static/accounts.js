@@ -25,7 +25,8 @@
     const line = node("li");
     const used = key.last_used_at ? `last use ${day(key.last_used_at)}` : "never used";
     line.append(node("code", key.label), " ");
-    line.append(node("span", `expires ${day(key.expires_at)}`, key.expiring ? "expiring" : ""));
+    const expiry = key.expired ? `expired ${day(key.expires_at)}` : `expires ${day(key.expires_at)}`;
+    line.append(node("span", expiry, key.expired || key.expiring ? "expiring" : ""));
     line.append(`, ${used} `);
     const revoke = node("button", "Revoke");
     revoke.type = "button";
@@ -125,7 +126,7 @@
     const answer = await fetch(
       `/accounts/${encodeURIComponent(key.owner_id)}/api-keys/${encodeURIComponent(key.id)}`,
       {method: "DELETE"});
-    if (!answer.ok && answer.status !== 404) {
+    if (!answer.ok) {
       show("accounts-problem", await messageOf(answer, "The key was not revoked."));
     }
     await load();

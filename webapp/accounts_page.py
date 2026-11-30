@@ -16,24 +16,23 @@ from typing import get_args
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+from pydantic import BaseModel, ConfigDict, ValidationError
 
 from katra.account_model import (
     DEFAULT_KEY_DAYS,
     KEY_WARNING,
+    MAX_ACCOUNT_NAME_CHARS,
     MAX_API_KEYS,
+    AccountName,
     KeyDays,
 )
 from katra.audit import emit
 from katra.authorization import Caller
-from katra.sources import plain_name
 from webapp.login import access
 from webapp.page import json_body
 
 #: The most bytes that a body of an Accounts route holds.
 MAX_ACCOUNTS_BODY_BYTES = 16 * 1024
-#: The most characters of a Machine Account's name.
-MAX_ACCOUNT_NAME_CHARS = 200
 
 _NO_MACHINE = "No Machine Account has this ID."
 
@@ -41,21 +40,13 @@ _NO_MACHINE = "No Machine Account has this ID."
 class _NewMachine(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    name: str = Field(max_length=MAX_ACCOUNT_NAME_CHARS)
-
-    @field_validator("name")
-    @classmethod
-    def _plain(cls, value: str) -> str:
-        value = plain_name(value.strip())
-        if not value:
-            raise ValueError("is empty")
-        return value
+    name: AccountName
 
 
 class _NewKey(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
-    days: KeyDays = DEFAULT_KEY_DAYS
+    days: KeyDays
 
 
 def _message(status: int, message: str) -> JSONResponse:
@@ -76,7 +67,8 @@ def add_account_routes(app: FastAPI) -> None:
     @app.get("/accounts/list")
     async def account_list(request: Request) -> Response:
         """Each account, and each API Key with its hint and no key. A key
-        that expires in the next ``KEY_WARNING`` is marked ``expiring``."""
+        that is still valid and expires in the next ``KEY_WARNING`` is marked
+        ``expiring``, and a key past its expiry is marked ``expired``."""
         store = access(request).accounts
         now = datetime.now(UTC)
         return JSONResponse(
@@ -101,6 +93,7 @@ def add_account_routes(app: FastAPI) -> None:
                         "last_used_at": None
                         if key.last_used_at is None
                         else key.last_used_at.isoformat(),
+                        "expired": key.expired(now),
                         "expiring": key.expiring(now),
                     }
                     for key in await store.api_keys()
@@ -133,8 +126,10 @@ def add_account_routes(app: FastAPI) -> None:
         """Issue an API Key, and show it once (ADR 0151)."""
         body = await _read(request, _NewKey)
         if not isinstance(body, _NewKey):
-            days = ", ".join(str(days) for days in get_args(KeyDays))
-            return _message(400, f"A key expires after {days} days.")
+            *first, last = (str(days) for days in get_args(KeyDays))
+            return _message(
+                400, f"A key expires after {', '.join(first)} or {last} days."
+            )
         caller: Caller = request.state.caller
         made = await access(request).accounts.issue_api_key(
             owner_id, days=body.days, actor=caller.actor
@@ -170,6 +165,6 @@ def add_account_routes(app: FastAPI) -> None:
             owner_id, key_id, caller.actor
         )
         if rows is None:
-            return _message(404, "This API Key is no longer held.")
+            return _message(404, "The account has no API Key with this ID.")
         emit(rows)
         return Response(status_code=204)

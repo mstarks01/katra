@@ -8,17 +8,20 @@ import hashlib
 import logging
 import re
 from datetime import UTC, datetime, timedelta
+from functools import partial
 
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select, update
 
 from katra.account_model import Actor
+from katra.rate_limit import LIMITS
 from katra.sql_store import accounts, api_keys, audit_records, principals, sessions
-from tests.factories import TEST_ISSUER, memory_store, seed_machine
-from tests.test_api import auth, make_client, submission, submit
-from tests.test_login import rows, write
+from tests.factories import TEST_ISSUER, memory_store, seed_login, seed_machine
+from tests.test_api import auth, make_client, seed, submission, submit
+from tests.test_login import CODE, log_in, rows, set_up, started, write  # noqa: F401
 from tests.test_webapp import startup_for, tiers  # noqa: F401
+from webapp.login import SESSION_COOKIE
 from webapp.main import Workspace, create_app
 
 SECURE = "https://localhost"
@@ -54,8 +57,10 @@ def make_machine(client, name: str = "ci-pipeline") -> str:
     return made.json()["owner_id"]
 
 
-def make_key(client, owner_id: str, **body) -> dict:
-    made = client.post(f"/accounts/{owner_id}/api-keys", json=body, headers=SAME_ORIGIN)
+def make_key(client, owner_id: str, days: int = 90) -> dict:
+    made = client.post(
+        f"/accounts/{owner_id}/api-keys", json={"days": days}, headers=SAME_ORIGIN
+    )
     assert made.status_code == 201, made.text
     return made.json()
 
@@ -78,22 +83,27 @@ class TestMachineAccounts:
         )
         assert "account_created" in events(store)
 
-    def test_a_machine_account_has_no_way_in_to_the_web_app(self, web):
-        """No Principal, so no passkey login names it, and no Session."""
+    def test_a_session_of_a_machine_account_ends_at_its_first_request(self, web):
+        """A Machine Account has no web login (ADR 0146): a Session row that
+        names one, such as one that a bound Principal would start, ends."""
         client, store = web
         owner_id = make_machine(client)
-        assert (
-            rows(store, select(principals).where(principals.c.owner_id == owner_id))
-            == []
+        token = client.portal.call(partial(seed_login, store, owner_id, role="member"))
+        client.cookies.set(SESSION_COOKIE, token)
+        refused = client.get("/workspace/runs")
+        assert (refused.status_code, refused.json()["reason"]) == (
+            401,
+            "session-ended",
         )
         assert (
             rows(store, select(sessions).where(sessions.c.owner_id == owner_id)) == []
         )
 
-    def test_the_accounts_page_lists_each_account(self, web):
+    def test_an_administrator_opens_the_accounts_page(self, web):
         client, _ = web
         page = client.get("/accounts", headers={"Accept": "text/html"})
         assert page.status_code == 200
+        assert 'id="accounts-list"' in page.text
         assert "Create a Machine Account" in page.text
 
     @pytest.mark.parametrize("name", ["", " ", "a\nb", "x" * 201])
@@ -146,25 +156,28 @@ class TestApiKeys:
             or api_keys.c.digest.unique
         )
 
-    @pytest.mark.parametrize(
-        ("body", "days"), [({}, 90), ({"days": 30}, 30), ({"days": 365}, 365)]
-    )
-    def test_a_key_takes_30_90_or_365_days_and_90_by_default(self, web, body, days):
+    @pytest.mark.parametrize("days", [30, 90, 365])
+    def test_a_key_takes_30_90_or_365_days(self, web, days):
         client, store = web
         before = datetime.now(UTC)
-        make_key(client, make_machine(client), **body)
+        make_key(client, make_machine(client), days)
         [row] = rows(store, select(api_keys.c.expires_at, api_keys.c.created_at))
         assert row.expires_at - row.created_at == timedelta(days=days)
         assert row.created_at >= before
 
-    @pytest.mark.parametrize("days", [0, 60, 366, "90", None])
-    def test_another_life_is_refused(self, web, days):
+    @pytest.mark.parametrize(
+        "body",
+        [{"days": 0}, {"days": 60}, {"days": 366}, {"days": "90"}, {"days": None}, {}],
+    )
+    def test_another_life_or_none_is_refused(self, web, body):
+        """The page always sends a life, so a body with none is refused."""
         client, _ = web
         owner_id = make_machine(client)
         made = client.post(
-            f"/accounts/{owner_id}/api-keys", json={"days": days}, headers=SAME_ORIGIN
+            f"/accounts/{owner_id}/api-keys", json=body, headers=SAME_ORIGIN
         )
         assert made.status_code == 400
+        assert made.json()["message"] == "A key expires after 30, 90 or 365 days."
 
     def test_a_third_key_is_refused(self, web):
         client, store = web
@@ -172,14 +185,16 @@ class TestApiKeys:
         make_key(client, owner_id)
         make_key(client, owner_id)
         third = client.post(
-            f"/accounts/{owner_id}/api-keys", json={}, headers=SAME_ORIGIN
+            f"/accounts/{owner_id}/api-keys", json={"days": 90}, headers=SAME_ORIGIN
         )
         assert third.status_code == 409
         assert len(rows(store, select(api_keys))) == 2
 
     def test_a_person_s_account_gets_no_key(self, web):
         client, store = web
-        made = client.post("/accounts/operator/api-keys", json={}, headers=SAME_ORIGIN)
+        made = client.post(
+            "/accounts/operator/api-keys", json={"days": 90}, headers=SAME_ORIGIN
+        )
         assert made.status_code == 404
         assert rows(store, select(api_keys)) == []
 
@@ -207,6 +222,21 @@ class TestApiKeys:
         expiring = {row["id"]: row["expiring"] for row in listed(client)["keys"]}
         assert expiring == {soon["id"]: True, later["id"]: False}
 
+    def test_an_expired_key_is_not_one_that_expires_soon(self, web):
+        client, store = web
+        owner_id = make_machine(client)
+        made = make_key(client, owner_id)
+        write(
+            store,
+            update(api_keys).values(expires_at=datetime.now(UTC) - timedelta(days=1)),
+        )
+        [row] = listed(client)["keys"]
+        assert (row["id"], row["expiring"], row["expired"]) == (
+            made["id"],
+            False,
+            True,
+        )
+
     def test_a_revoke_removes_the_key_and_writes_a_record(self, web):
         client, store = web
         owner_id = make_machine(client)
@@ -226,7 +256,7 @@ class TestApiKeys:
             update(sessions).values(login_at=datetime.now(UTC) - timedelta(minutes=20)),
         )
         made = client.post(
-            f"/accounts/{owner_id}/api-keys", json={}, headers=SAME_ORIGIN
+            f"/accounts/{owner_id}/api-keys", json={"days": 90}, headers=SAME_ORIGIN
         )
         assert (made.status_code, made.json()["reason"]) == (401, "reauth-required")
 
@@ -375,3 +405,88 @@ class TestTheCheckOfAnOpenStream:
         write(store, update(accounts).values(disabled_at=datetime.now(UTC)))
         now = asyncio.run(store.accounts.credential_now(credential))
         assert now is not None and now.account.disabled_at is not None
+
+
+@pytest.mark.no_login
+def test_a_passkey_of_a_machine_account_does_not_log_in(started):  # noqa: F811
+    """The passkey login refuses a Machine Account, as the Session reader
+    does (ADR 0146)."""
+    client, store = started(KATRA_SETUP_CODE=CODE)
+    device = set_up(client)
+    write(store, update(accounts).values(role="member", kind="machine"))
+    client.cookies.clear()
+    before = rows(store, select(sessions.c.id_sha256))
+    refused = log_in(client, device)
+    assert refused.status_code == 400
+    assert rows(store, select(sessions.c.id_sha256)) == before
+    assert "no-web-login" in rows(store, select(audit_records.c.detail))[-1].detail
+
+
+class TestTheV1RateLimitSummary:
+    def test_the_refusal_that_fills_a_window_writes_one_summary(self):
+        client, store = make_client()
+        for _ in range(LIMITS["v1"].calls + 3):
+            client.get("/v1/jobs/job-x", headers=auth("forged-token"))
+        summaries = rows(
+            store,
+            select(audit_records.c.detail).where(
+                audit_records.c.event == "rate_limited"
+            ),
+        )
+        assert [row.detail for row in summaries] == ['{"route": "v1"}']
+
+
+class TestTheFirstUseIsRecordedOnce:
+    def test_two_first_uses_at_once_write_one_record(self):
+        store = memory_store("alice")
+        key = issued(store, "alice")
+        credential = asyncio.run(store.accounts.api_key(key)).credential
+
+        async def both():
+            return await asyncio.gather(
+                store.accounts.use_credential(credential, Actor()),
+                store.accounts.use_credential(credential, Actor()),
+            )
+
+        written = asyncio.run(both())
+        assert sorted(len(rows_) for rows_ in written) == [0, 1]
+
+
+class TestAnOpenV1Stream:
+    """An open ``/v1`` event stream reads its credential before each batch
+    (ADR 0149)."""
+
+    @pytest.mark.parametrize("end", ["revoke", "expiry"])
+    def test_a_revoke_or_an_expiry_closes_the_stream_of_a_running_job(
+        self, monkeypatch, end
+    ):
+        client, store = make_client()
+        key = issued(store, "alice")
+        record = seed(store, "alice", "running")
+        [key_row] = rows(store, select(api_keys.c.id))
+        read = store.events_after
+        reads = []
+
+        async def events_after(job_id, seen):
+            """The store's read, which ends the key after the first batch, as
+            an administrator does while the stream is open. A third read
+            means the stream stayed open, and the job then ends."""
+            reads.append(seen)
+            if len(reads) == 1:
+                if end == "revoke":
+                    await store.accounts.revoke_api_key("alice", key_row.id, Actor())
+                else:
+                    async with store._transaction(writes=True) as connection:
+                        await connection.execute(
+                            update(api_keys).values(expires_at=datetime.now(UTC))
+                        )
+            if len(reads) > 2:
+                return "failed", []
+            return await read(job_id, seen)
+
+        monkeypatch.setattr(store, "events_after", events_after)
+        monkeypatch.setattr("katra.jobs.POLL_SECONDS", 0)
+        response = client.get(f"/v1/jobs/{record.id}/events", headers=auth(key))
+        assert response.status_code == 200
+        assert '"running"' in response.text
+        assert len(reads) == 1

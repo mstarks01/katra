@@ -3787,21 +3787,27 @@ def test_the_session_end_rules_have_one_reader():
     assert _sites(_reads_a_session_end_rule) == [("src/katra/accounts.py", "session")]
 
 
+def _compares_an_expiry(node: ast.AST) -> bool:
+    """A compare with ``expires_at``, as a name or an attribute, on one side."""
+    return isinstance(node, ast.Compare) and any(
+        _is_name(part, "expires_at")
+        or (isinstance(part, ast.Attribute) and part.attr == "expires_at")
+        for part in (node.left, *node.comparators)
+    )
+
+
 def test_a_key_s_expiry_has_one_reader():
-    """Only ``_key_check`` decides whether an API Key expired, so the ``/v1``
-    check and the check before each batch of an event stream refuse one key
-    by one rule (ADR 0151)."""
-
-    def decides_expiry(node: ast.AST) -> bool:
-        """``expired=`` with a value that is not a constant: an unknown key
-        is never expired, and states so as ``False``."""
-        return (
-            isinstance(node, ast.keyword)
-            and node.arg == "expired"
-            and not isinstance(node.value, ast.Constant)
-        )
-
-    assert _sites(decides_expiry) == [("src/katra/accounts.py", "_key_check")]
+    """Only ``key_expired`` decides whether an API Key expired, so the ``/v1``
+    check, the check of an open event stream and the Accounts page read one
+    rule (ADR 0151). ``KeyView.expiring`` compares the expiry with the
+    warning time after it asks ``key_expired``. Each login record site reads
+    the expiry of a login record, which is another rule."""
+    assert _sites(_compares_an_expiry) == [
+        ("src/katra/account_model.py", "expiring"),
+        ("src/katra/account_model.py", "key_expired"),
+        ("src/katra/accounts.py", "add_login_record"),
+        ("src/katra/accounts.py", "take_login_record"),
+    ]
 
 
 def test_only_the_issuer_makes_an_api_key():

@@ -595,17 +595,21 @@ Only an administrator sees the link and opens the page (ADR 0149).
 
 **Create a Machine Account** makes an account for a program, such as a CI
 pipeline, that submits jobs through `/v1`. A Machine Account has the `member`
-role, no Principal and no web login (ADR 0146).
+role and no web login: the service refuses its passkey login and ends each
+Session that names it (ADR 0146). Its credential on `/v1` is an API Key, or
+one Principal that a Link Code binds.
 
 Each Machine Account row holds its **API Keys**, at most 2. "Create an API
-Key" asks for a life of 30, 90 or 365 days, 90 by default, and needs a login
+Key" asks for a life of 30, 90 or 365 days, with 90 selected, and needs a login
 in the last 15 minutes. The page then shows the new key once, with "Copy";
 the service keeps only a digest and the last 4 characters as a hint. "Revoke"
 deletes a key, and the next request with it gets the answer of an unknown key.
-A banner lists each key that expires in the next 14 days (ADR 0151). The
+A banner lists each valid key that expires in the next 14 days, and the row of
+an expired key says that it expired (ADR 0151). The
 [HTTP API guide](HTTP-API.md#api-keys) gives the answers of `/v1` to a key.
 
-Each create, each revoke and each new Machine Account writes an Audit Record.
+The service writes an Audit Record when an administrator makes a Machine
+Account, makes a key or revokes a key.
 
 ## The Settings page
 

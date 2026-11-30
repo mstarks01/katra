@@ -69,6 +69,7 @@ from katra.account_model import (
     SessionView,
     TargetKind,
     digest,
+    key_expired,
     new_api_key,
     new_token,
 )
@@ -504,10 +505,10 @@ class AccountStore:
         or ``None``, and the audit rows that the read wrote.
 
         **The one reader of "the session is live"** (ADR 0139). A session
-        past its idle timeout or its lifetime, or of a disabled account, ends
-        here, with an Audit Record. ``touch`` gives a live one a new last-use
-        time; an event stream reads with ``touch=False``, so its reads do not
-        keep the session alive.
+        past its idle timeout or its lifetime, of a disabled account, or of
+        an account with no web login, ends here, with an Audit Record.
+        ``touch`` gives a live one a new last-use time; an event stream reads
+        with ``touch=False``, so its reads do not keep the session alive.
         """
         t = _tables()
         key = t.sessions.c.id_sha256 == id_sha256
@@ -533,6 +534,8 @@ class AccountStore:
                 cause = "lifetime"
             elif row.disabled_at is not None:
                 cause = "account-disabled"
+            elif not account.web_login:
+                cause = "no-web-login"
             if cause is not None:
                 rows = await _end_sessions(
                     connection, key, account.actor(None, None), cause
@@ -816,17 +819,23 @@ class AccountStore:
         self, credential: Credential, actor: Actor
     ) -> list[AuditRow]:
         """Store the time of this use of ``credential``. The first use writes
-        an Audit Record; each later use writes nothing (ADR 0146)."""
+        an Audit Record; each later use writes nothing (ADR 0146).
+
+        One ``UPDATE`` that matches only a row with no last use decides the
+        first use, so two first uses at once write one record.
+        """
         t = _tables()
         table_name, column_name = _LAST_USE[credential.kind]
         table = getattr(t, table_name)
         which = table.c.id == credential.id
+        last = table.c[column_name]
+        now = {column_name: datetime.now(UTC)}
         async with self._transaction(writes=True) as connection:
-            last = await connection.scalar(select(table.c[column_name]).where(which))
-            await connection.execute(
-                update(table).where(which).values({column_name: datetime.now(UTC)})
+            first = await connection.execute(
+                update(table).where(which, last.is_(None)).values(now)
             )
-            if last is not None:
+            if first.rowcount != 1:
+                await connection.execute(update(table).where(which).values(now))
                 return []
             return [
                 await append(
@@ -857,7 +866,7 @@ async def _key_check(
     connection: AsyncConnection, which: ColumnElement[bool]
 ) -> KeyCheck:
     """The API Key row that ``which`` selects, with its Account, and whether
-    it expired: **the one reader of a key's expiry** (ADR 0151)."""
+    it expired (:func:`~katra.account_model.key_expired`)."""
     t = _tables()
     row = (
         await connection.execute(
@@ -880,7 +889,7 @@ async def _key_check(
         credential=Credential(
             kind="api_key", id=row.credential_id, account=_account(row)
         ),
-        expired=row.expires_at <= datetime.now(UTC),
+        expired=key_expired(row.expires_at, datetime.now(UTC)),
     )
 
 
@@ -982,6 +991,7 @@ SessionEnd = Literal[
     "idle-timeout",
     "lifetime",
     "account-disabled",
+    "no-web-login",
 ]
 
 

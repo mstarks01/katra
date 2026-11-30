@@ -177,10 +177,10 @@ flowchart LR
   a second paid run that nobody submitted. The job keeps its full token
   charge.
 - `awaiting-answers` — only for a job submitted with `"questions": true`,
-  which `/v1` refuses (see below). The run stopped after its assertion pass and waits for you, for as long as it
-  takes. `GET /v1/jobs/{id}/questions` lists what it asks, and
-  `POST /v1/jobs/{id}/answers` continues it as a new job (see below). A waiting
-  job takes none of your in-flight slots.
+  which `/v1` refuses (see below). The run stopped after its assertion pass
+  and waits for you, for as long as it takes. `GET /v1/jobs/{id}/questions`
+  lists what it asks, and `POST /v1/jobs/{id}/answers` continues it as a new
+  job (see below). A waiting job takes none of your in-flight slots.
 - `stopped` — a person stopped the run in the first-run app. The job holds
   no report and no error, and it keeps its token reservation. `/v1` has no
   route that stops a job
@@ -264,13 +264,13 @@ with `422` (ADR 0146). The value must be a JSON boolean: the service refuses
 the questions of a job that the web app starts with `"questions": true`.
 
 **Ask before the analysis runs.** A job with `"questions": true` stops after
-extraction, and after the assertion pass where the deployment runs one. It ends in `awaiting-answers` and waits.
-Its questions come from what it has read so far. Answer them with the route
-below, or send `{"links": []}` to continue without answers; either starts the
-analysis as a new job. A job submitted without `questions`, such as an
-autonomous run, never stops, and its report asks no questions. A deployment
-that builds no assertion catalog asks no link question, and asks its early
-questions.
+extraction, and after the assertion pass where the deployment runs one. It ends
+in `awaiting-answers` and waits. Its questions come from what it has read so
+far. Answer them with the route below, or send `{"links": []}` to continue
+without answers; either starts the analysis as a new job. A job submitted
+without `questions`, such as an autonomous run, never stops, and its report
+asks no questions. A deployment that builds no assertion catalog asks no link
+question, and asks its early questions.
 
 A waiting job also lists `early_questions`: the open facts of its model, most
 likely needed first, before any finding exists. Each entry is
@@ -831,8 +831,8 @@ URL, a cookie or a log line.
 
 A Machine Account holds at most 2 keys, so a program can move to a new key
 before an administrator revokes the first key. Each key expires 30, 90 or 365
-days after its create, 90 by default. The Accounts page lists each key that
-expires in the next 14 days.
+days after the administrator makes it. The Accounts page lists each valid key
+that expires in the next 14 days.
 
 | Key | Answer |
 | --- | --- |
@@ -857,7 +857,9 @@ never the `sub`. `/v1` never makes a Principal or an Account.
 
 Each key and each Principal stores the time of its last use. The rate limit
 counts refused credentials for each client address in a sliding
-window of 10 minutes. The 31st refused token gets `429` with `Retry-After`.
+window of 10 minutes. The 31st refused credential gets `429` with
+`Retry-After`, and the refusal that fills a window writes one summary Audit
+Record.
 An IPv6 address counts by its `/64`.
 
 ### The sources that `/v1` trusts

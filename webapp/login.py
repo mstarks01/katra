@@ -60,6 +60,7 @@ from webauthn.helpers.structs import (
 from katra.account_model import (
     LOGIN_RECORD_LIFE,
     MAX_PASSKEYS,
+    AccountName,
     Actor,
     NewPasskey,
     PasskeyHolder,
@@ -80,6 +81,7 @@ from katra.authorization import (
     authorize,
     held,
     record_refusal,
+    refused_attempt,
     stream_check,
 )
 from katra.jobs import StreamClose
@@ -523,7 +525,7 @@ class _SetupStart(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     code: str = Field(min_length=1, max_length=256)
-    name: str = Field(min_length=1, max_length=200)
+    name: AccountName
 
 
 class _Credential(BaseModel):
@@ -609,18 +611,7 @@ async def _refused_attempt(request: Request, message: str) -> Response:
     """Count one refused attempt of the login row, and answer it. The refusal
     that fills a window writes the summary Audit Record (ADR 0145)."""
     gate = access(request)
-    address = client_address(request)
-    if gate.limiter.refused("login", address):
-        emit(
-            await gate.accounts.audit(
-                AuditEntry(
-                    event="rate_limited",
-                    outcome="refused",
-                    actor=_actor(request),
-                    detail={"route": "login"},
-                )
-            )
-        )
+    emit(await refused_attempt(gate.accounts, gate.limiter, "login", _actor(request)))
     return JSONResponse({"message": message}, status_code=400)
 
 
@@ -860,6 +851,8 @@ async def _log_in(
         reason = "sign-count"
     elif holder.account.disabled_at is not None:
         reason = "disabled"
+    elif not holder.account.web_login:
+        reason = "no-web-login"
     if reason is not None:
         emit(
             await gate.accounts.audit(
