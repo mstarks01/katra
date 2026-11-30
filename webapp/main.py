@@ -162,6 +162,7 @@ from katra.api import (
     max_control_body_bytes,
 )
 from katra.assertions import FACET_ANSWERS
+from katra.audit import AuditEntry, emit
 from katra.authorization import Caller, granted_owner
 from katra.budgets import BudgetPolicy
 from katra.certification import CertificationGate
@@ -243,6 +244,7 @@ from katra.jobs import (
     PipelineRunner,
     RefusalOutcome,
     StopSignal,
+    StreamClose,
     WorkStore,
     ended,
     event_frames,
@@ -1797,8 +1799,24 @@ def create_app(
         def swap(built: Startup) -> None:
             cell.current = built.current(workspace.store)
 
+        caller = caller_of(request)
+
+        async def record(changes: Mapping[str, object]) -> None:
+            emit(
+                await gate.accounts.audit(
+                    AuditEntry(
+                        event="settings_changed",
+                        outcome="allowed",
+                        actor=caller.actor,
+                        detail={"changes": changes},
+                    )
+                )
+            )
+
         try:
-            outcome = await apply_save(save_lock, path, save, process_env, build, swap)
+            outcome = await apply_save(
+                save_lock, path, save, process_env, build, swap, record
+            )
         except OSError as exc:
             logger.error("the settings could not be written: %s", exc)
             return _message(500, f"The settings could not be written: {exc.strerror}")
@@ -2699,7 +2717,7 @@ async def _stream(
     progress: Callable[[Sequence[JobEvent]], dict[str, object]] | None,
     *,
     owner_id: str,
-    check: Callable[[], Awaitable[str | None]],
+    check: Callable[[], Awaitable[StreamClose | None]],
 ) -> AsyncIterator[str]:
     """Every status event the store records for the job, as it records them,
     then one frame for how it ended. Where ``progress`` is given, each node
@@ -2725,7 +2743,7 @@ async def _stream(
         yield f"event: node\ndata: {json.dumps(progress([]))}\n\n"
     refused = False
 
-    async def checked() -> str | None:
+    async def checked() -> StreamClose | None:
         nonlocal refused
         last = await check()
         refused = last is not None

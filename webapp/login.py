@@ -59,6 +59,7 @@ from webauthn.helpers.structs import (
 
 from katra.account_model import (
     LOGIN_RECORD_LIFE,
+    MAX_PASSKEYS,
     Actor,
     NewPasskey,
     PasskeyHolder,
@@ -81,6 +82,7 @@ from katra.authorization import (
     record_refusal,
     stream_check,
 )
+from katra.jobs import StreamClose
 from katra.log_lines import REQUEST_ID
 from katra.rate_limit import RateLimiter, client_address
 from webapp.page import Grants, is_same_origin, json_body, render, response
@@ -346,11 +348,7 @@ async def guard(request: Request) -> None:
     request.state.caller = caller
     if row.family is None or row.verb is None:
         return
-    target = None
-    if row.target is not None and row.kind is not None:
-        target = Target(kind=row.kind, id=request.path_params.get(row.target, ""))
-    elif row.kind == "account":
-        target = Target(kind="account", id=caller.account.owner_id)
+    target = row.target_of(request.path_params, caller.account.owner_id)
     gate = access(request)
     try:
         grant = await authorize(gate.accounts, caller, row.family, row.verb, target)
@@ -392,7 +390,7 @@ def _answer_to(refusal: Refusal, target: Target | None) -> Answer:
     )
 
 
-async def check_stream(request: Request, job_id: str) -> str | None:
+async def check_stream(request: Request, job_id: str) -> StreamClose | None:
     """The check of an event stream of this app before each batch: the
     Session and the Account as the store holds them now
     (:func:`~katra.authorization.stream_check`)."""
@@ -524,7 +522,7 @@ def _registration_options(
     user_handle: bytes,
     name: str,
     challenge: bytes,
-    held: Sequence[bytes],
+    excluded: Sequence[bytes],
 ) -> str:
     return webauthn.options_to_json(
         webauthn.generate_registration_options(
@@ -542,7 +540,7 @@ def _registration_options(
             supported_pub_key_algs=PASSKEY_ALGORITHMS,
             exclude_credentials=[
                 PublicKeyCredentialDescriptor(id=credential_id)
-                for credential_id in held
+                for credential_id in excluded
             ],
         )
     )
@@ -576,16 +574,19 @@ def _registered(
     )
 
 
+def _too_many(wait: int, message: str) -> Answer:
+    """The ``429`` of a limiter row, with ``Retry-After``."""
+    return Answer(
+        JSONResponse(
+            {"message": message}, status_code=429, headers={"Retry-After": str(wait)}
+        )
+    )
+
+
 async def _limited(request: Request) -> None:
     wait = access(request).limiter.retry_after("login", client_address(request))
     if wait is not None:
-        raise Answer(
-            JSONResponse(
-                {"message": "Too many refused attempts. Try again later."},
-                status_code=429,
-                headers={"Retry-After": str(wait)},
-            )
-        )
+        raise _too_many(wait, "Too many refused attempts. Try again later.")
 
 
 async def _refused_attempt(request: Request, message: str) -> Response:
@@ -696,14 +697,8 @@ def add_login_routes(app: FastAPI) -> None:
         address = client_address(request)
         wait = gate.limiter.retry_after("login_options", address)
         if wait is not None:
-            raise Answer(
-                JSONResponse(
-                    {"message": "Too many logins started. Try again later."},
-                    status_code=429,
-                    headers={"Retry-After": str(wait)},
-                )
-            )
-        gate.limiter.refused("login_options", address)
+            raise _too_many(wait, "Too many logins started. Try again later.")
+        gate.limiter.hit("login_options", address)
         challenge = os.urandom(32)
         token = await gate.accounts.add_login_record("login", challenge=challenge)
         options = webauthn.generate_authentication_options(
@@ -757,13 +752,13 @@ def add_login_routes(app: FastAPI) -> None:
         # One WebAuthn user handle for each account: the passkey Principal's
         # ``sub``. Each passkey the account holds is excluded, so one device
         # does not register twice.
-        user_handle, held = await gate.accounts.passkey_user(
+        user_handle, credential_ids = await gate.accounts.passkey_user(
             request.state.session.principal_id
         )
         token = await gate.accounts.add_login_record("passkey", challenge=challenge)
         answer = Response(
             _registration_options(
-                gate.rp_id, user_handle, caller.account.name, challenge, held
+                gate.rp_id, user_handle, caller.account.name, challenge, credential_ids
             ),
             media_type="application/json",
         )
@@ -787,11 +782,15 @@ def add_login_routes(app: FastAPI) -> None:
                 {"message": "The passkey was not accepted."}, status_code=400
             )
         caller: Caller = request.state.caller
-        emit(
-            await gate.accounts.add_passkey(
-                request.state.session.principal_id, passkey, caller.actor
-            )
+        rows = await gate.accounts.add_passkey(
+            request.state.session.principal_id, passkey, caller.actor
         )
+        if rows is None:
+            return JSONResponse(
+                {"message": f"An account holds at most {MAX_PASSKEYS} passkeys."},
+                status_code=409,
+            )
+        emit(rows)
         return JSONResponse({"added": True}, status_code=201)
 
 

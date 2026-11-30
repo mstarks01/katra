@@ -27,11 +27,11 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
-from collections.abc import Callable, Collection, Iterable, Mapping
+from collections.abc import Awaitable, Callable, Collection, Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from secrets import token_hex
-from typing import Protocol, TypeVar
+from typing import Literal, Protocol, TypeVar
 
 from katra.config_files import (
     SettingsFileError,
@@ -385,6 +385,41 @@ def _refusal_of(error: ConfigError) -> Refusal:
     return Refusal(key, str(error))
 
 
+#: What an Audit Record says of a changed secret: never its value.
+SecretChange = Literal["set", "replaced", "removed"]
+
+
+def _secret_change(old: str | None, new: str | None) -> SecretChange:
+    """What a record says of a key setting whose line changed."""
+    if old is None:
+        return "set"
+    if new is None:
+        return "removed"
+    return "replaced"
+
+
+def settings_changes(
+    before: Mapping[str, str], after: Mapping[str, str]
+) -> dict[str, object]:
+    """Each variable whose line a save changes, for its Audit Record: the old
+    and the new value of a variable that holds no secret, and only ``set``,
+    ``replaced`` or ``removed`` for a key setting (#2432, ticket 3).
+
+    A key setting's line names its key file, so the record never holds a
+    key."""
+    secrets = secret_vars()
+    changes: dict[str, object] = {}
+    for var in sorted(before.keys() | after.keys()):
+        old, new = before.get(var), after.get(var)
+        if old == new:
+            continue
+        if var not in secrets:
+            changes[var] = {"old": old, "new": new}
+            continue
+        changes[var] = _secret_change(old, new)
+    return changes
+
+
 async def apply_save(
     lock: asyncio.Lock,
     path: Path,
@@ -392,6 +427,7 @@ async def apply_save(
     process_env: Mapping[str, str],
     build: Callable[[Mapping[str, str]], BuiltT],
     swap: Callable[[BuiltT], None],
+    record: Callable[[Mapping[str, object]], Awaitable[None]],
 ) -> SaveOutcome:
     """Check ``save`` against the ``settings.env`` at ``path``, write it, and
     give the value that the check built to ``swap`` (ADR 0092, ADR 0093).
@@ -409,10 +445,15 @@ async def apply_save(
 
     A :class:`~katra.config_files.SettingsFileError` refuses the
     whole save.
+
+    ``record`` writes the Audit Record of the changes
+    (:func:`settings_changes`) before the write of ``settings.env``. Where it
+    raises, the save writes nothing and the error goes on (ADR 0145: no row,
+    no action).
     """
     async with lock:
         try:
-            committed = await _commit(path, save, process_env, build)
+            committed = await _commit(path, save, process_env, build, record)
         except SettingsFileError as exc:
             return SaveRefused((Refusal(None, str(exc)),))
         if isinstance(committed, SaveConflict | SaveRefused):
@@ -432,6 +473,7 @@ async def _commit(
     save: Save,
     process_env: Mapping[str, str],
     build: Callable[[Mapping[str, str]], BuiltT],
+    record: Callable[[Mapping[str, object]], Awaitable[None]],
 ) -> tuple[BuiltT, Mapping[str, str]] | SaveConflict | SaveRefused:
     """The steps of :func:`apply_save` up to the replace of ``settings.env``:
     the value that the check built and the saved mapping, or the outcome
@@ -456,6 +498,12 @@ async def _commit(
         # save drops, so the lines and the mapping are made again after it.
         saved = _saved_lines(lines, save, written, _unused_keys(built.tiers))
         env = merged_env(process_env, saved, path)
+        await record(
+            settings_changes(
+                {var: line.value for var, line in lines.items()},
+                {var: line.value for var, line in saved.items()},
+            )
+        )
         write_settings_env(path, {var: line.value for var, line in saved.items()})
         committed = True
     finally:

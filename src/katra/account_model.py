@@ -17,6 +17,8 @@ from typing import Literal
 #: How long a Session lasts with no request, and in all (ADR 0139).
 SESSION_IDLE = timedelta(hours=1)
 SESSION_LIFETIME = timedelta(hours=8)
+#: How many passkeys the passkey Principal of one account holds (ADR 0151).
+MAX_PASSKEYS = 10
 #: How many Sessions one account holds (ADR 0139).
 MAX_SESSIONS = 10
 #: How long a login record lasts: the life of ``__Host-katra-login``.

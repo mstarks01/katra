@@ -118,24 +118,31 @@ class RateLimiter:
         wait = times[0] + limit.window_seconds - self._clock()
         return max(1, math.ceil(wait))
 
-    def refused(self, route: LimitedRoute, address: str | None) -> bool:
-        """Count one attempt of ``address`` on ``route``. True where this
-        attempt fills the window and no summary of a full window of the
-        address is younger than one window: the one moment that the summary
-        Audit Record of the window is written (ADR 0145)."""
+    def hit(self, route: LimitedRoute, address: str | None) -> int:
+        """Count one call of ``address`` on ``route``, and give how many calls
+        of the address the window holds now. A request with no address
+        counts nothing and gives 0."""
         key = counted_address(address)
         if key is None:
-            return False
+            return 0
         table = self._refused[route]
         times = self._times(route, key)
-        now = self._clock()
-        times.append(now)
+        times.append(self._clock())
         table[key] = times
         table.move_to_end(key)
         while len(table) > MAX_ADDRESSES:
             table.popitem(last=False)
-        if len(times) < LIMITS[route].attempts:
+        return len(times)
+
+    def refused(self, route: LimitedRoute, address: str | None) -> bool:
+        """Count one refused attempt of ``address`` on ``route``. True where
+        this refusal fills the window and no summary of a full window of the
+        address is younger than one window: the one moment that the summary
+        Audit Record of the window is written (ADR 0145)."""
+        key = counted_address(address)
+        if key is None or self.hit(route, address) < LIMITS[route].attempts:
             return False
+        now = self._clock()
         summaries = self._summarized[route]
         last = summaries.get(key)
         if last is not None and now - last < LIMITS[route].window_seconds:

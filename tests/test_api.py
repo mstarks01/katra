@@ -1543,3 +1543,45 @@ def test_the_service_serves_no_schema_route(path):
     and the three webapps close these routes too (run 11)."""
     client, _ = make_client()
     assert client.get(path).status_code == 404
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"jwks_url": "http://plain.example/jwks", "api_audience": "katra-api"},
+        {"jwks_url": "https://plain.example/jwks", "api_audience": ""},
+    ],
+)
+def test_a_source_row_the_verifier_refuses_takes_only_itself_out(bad, caplog):
+    """The verifier's settings read each source row: a row that they refuse
+    is out of use and logged, and each other source still serves."""
+    from datetime import UTC, datetime
+
+    from sqlalchemy import insert
+
+    from katra.sql_store import identity_sources
+
+    store = memory_store(*TOKENS.values())
+
+    async def add_bad():
+        async with store._transaction(writes=True) as connection:
+            await connection.execute(
+                insert(identity_sources).values(
+                    id="source-bad",
+                    kind="oidc",
+                    admits="invitation",
+                    enabled=True,
+                    name="Bad",
+                    issuer="https://plain.example",
+                    created_at=datetime.now(UTC),
+                    **bad,
+                )
+            )
+
+    asyncio.run(add_bad())
+    with caplog.at_level(logging.ERROR):
+        sources = asyncio.run(store.accounts.api_sources())
+    assert [source.issuer for source in sources] == ["https://issuer.example"]
+    assert "https://plain.example" in caplog.text
+    client, _ = make_client(store=store)
+    assert client.post("/v1/jobs", json=submission(), headers=auth()).status_code == 201

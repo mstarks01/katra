@@ -29,12 +29,14 @@ from datetime import UTC, datetime
 from typing import Any, Literal
 from uuid import uuid4
 
+from pydantic import ValidationError
 from sqlalchemy import (
     ColumnElement,
     Row,
     case,
     delete,
     exists,
+    func,
     insert,
     select,
     update,
@@ -43,6 +45,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 
 from katra.account_model import (
     LOGIN_RECORD_LIFE,
+    MAX_PASSKEYS,
     MAX_SESSIONS,
     SESSION_IDLE,
     SESSION_LIFETIME,
@@ -59,8 +62,20 @@ from katra.account_model import (
     new_token,
 )
 from katra.audit import Actor, AuditEntry, AuditRow, audit_fields, chain_hash
+from katra.auth import OidcSettings
+from katra.errors import refusal_line
 
 logger = logging.getLogger(__name__)
+
+#: The table and the key column of each kind of target, which
+#: :meth:`AccountStore.owner_of` reads. The table answers for every name of
+#: :data:`~katra.account_model.TargetKind`.
+OWNER_TABLES: dict[TargetKind, tuple[str, str]] = {
+    "job": ("jobs", "id"),
+    "control": ("controls", "id"),
+    "file": ("owner_files", "id"),
+    "account": ("accounts", "owner_id"),
+}
 
 Transaction = Callable[..., AbstractAsyncContextManager[AsyncConnection]]
 
@@ -422,10 +437,25 @@ class AccountStore:
 
     async def add_passkey(
         self, principal_id: str, passkey: NewPasskey, actor: Actor
-    ) -> list[AuditRow]:
+    ) -> list[AuditRow] | None:
         """Keep a new passkey of the Principal ``principal_id``, with its
-        Audit Record (ADR 0139)."""
+        Audit Record (ADR 0139), or ``None`` where the Principal already
+        holds :data:`MAX_PASSKEYS` (ADR 0151). The count and the insert share
+        one transaction, under a lock of the Principal's row."""
+        t = _tables()
         async with self._transaction(writes=True) as connection:
+            await connection.execute(
+                select(t.principals.c.id)
+                .where(t.principals.c.id == principal_id)
+                .with_for_update()
+            )
+            count = await connection.scalar(
+                select(func.count())
+                .select_from(t.passkeys)
+                .where(t.passkeys.c.principal_id == principal_id)
+            )
+            if (count or 0) >= MAX_PASSKEYS:
+                return None
             passkey_id = await _insert_passkey(connection, principal_id, passkey)
             return [
                 await append(
@@ -537,12 +567,9 @@ class AccountStore:
         :func:`~katra.authorization.authorize`, **calls it** (ADR 0149).
         """
         t = _tables()
-        table, key = {
-            "job": (t.jobs, t.jobs.c.id),
-            "control": (t.controls, t.controls.c.id),
-            "file": (t.owner_files, t.owner_files.c.id),
-            "account": (t.accounts, t.accounts.c.owner_id),
-        }[kind]
+        table_name, key_name = OWNER_TABLES[kind]
+        table = getattr(t, table_name)
+        key = table.c[key_name]
         async with self._transaction() as connection:
             owner = await connection.scalar(
                 select(table.c.owner_id).where(key == object_id)
@@ -587,18 +614,24 @@ class AccountStore:
             ).all()
         usable = []
         for row in rows:
-            # A JWKS URL that is not https is no basis to trust a key, so
-            # that source is out of use and the others serve.
-            if not str(row.jwks_url).lower().startswith("https://"):
+            try:
+                settings = OidcSettings(
+                    issuer=row.issuer, audience=row.api_audience, jwks_url=row.jwks_url
+                )
+            except ValidationError as refused:
+                # A row that the verifier's settings refuse, such as a JWKS
+                # URL that is not https, takes only its own source out of use.
                 logger.error(
-                    "the OIDC source of issuer %r has a JWKS URL that is not"
-                    " https; its tokens are refused",
+                    "the OIDC source of issuer %r is out of use: %s",
                     row.issuer,
+                    refusal_line(refused.errors()),
                 )
                 continue
             usable.append(
                 ApiSource(
-                    issuer=row.issuer, audience=row.api_audience, jwks_url=row.jwks_url
+                    issuer=settings.issuer,
+                    audience=settings.audience,
+                    jwks_url=settings.jwks_url,
                 )
             )
         return usable

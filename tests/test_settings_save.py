@@ -944,8 +944,75 @@ def applied(
             env_in(tmp_path),
             build,
             swap,
+            record_nothing,
         )
     )
+
+
+async def record_nothing(changes) -> None:
+    """The Audit Record of a save in a test with no account store."""
+
+
+def audit_rows(client) -> list[tuple[str, dict]]:
+    """Each Audit Record of the app's store: its event and its detail."""
+    from sqlalchemy import select
+
+    from katra.sql_store import audit_records
+
+    async def read():
+        accounts = client.app.state.access.accounts
+        async with accounts._transaction() as connection:
+            return (
+                await connection.execute(
+                    select(audit_records.c.event, audit_records.c.detail).order_by(
+                        audit_records.c.seq
+                    )
+                )
+            ).all()
+
+    return [(row.event, json.loads(row.detail)) for row in asyncio.run(read())]
+
+
+class TestTheAuditRecordOfASave:
+    """#2432: the Settings page writes ``settings.env`` behind the audit
+    writer. A row holds the old and the new value of each key that holds no
+    secret, and only set, replaced or removed for a key."""
+
+    def test_a_save_writes_its_changes_before_the_file(self, tmp_path):
+        old_key = key_on_disk(tmp_path)
+        client, _ = app_on(tmp_path, hand_written(KATRA_ANTHROPIC_API_KEY_FILE=old_key))
+        saved = save(client, {"tiers.base.model": OTHER_MODEL, ANTHROPIC_KEY: KEY})
+        assert saved.status_code == 200, saved.text
+        [(_, detail)] = [
+            row for row in audit_rows(client) if row[0] == "settings_changed"
+        ]
+        assert detail["changes"] == {
+            "KATRA_ANTHROPIC_API_KEY_FILE": "replaced",
+            "KATRA_MODEL_BASE_MODEL": {"old": BASE_MODEL, "new": OTHER_MODEL},
+        }
+        assert KEY not in json.dumps(detail)
+
+    def test_a_save_whose_record_fails_writes_nothing(self, tmp_path, monkeypatch):
+        client, _ = app_on(tmp_path, hand_written())
+        before = settings_text(tmp_path)
+
+        async def fails(entry):
+            raise RuntimeError("the audit table is down")
+
+        monkeypatch.setattr(client.app.state.access.accounts, "audit", fails)
+        with pytest.raises(RuntimeError):
+            save(client, {"tiers.base.model": OTHER_MODEL})
+        assert settings_text(tmp_path) == before
+
+
+def test_each_secret_change_names_no_value():
+    from webapp.settings_save import settings_changes
+
+    var = "KATRA_ANTHROPIC_API_KEY_FILE"
+    assert settings_changes({}, {var: "/a"}) == {var: "set"}
+    assert settings_changes({var: "/a"}, {var: "/b"}) == {var: "replaced"}
+    assert settings_changes({var: "/a"}, {}) == {var: "removed"}
+    assert settings_changes({var: "/a"}, {var: "/a"}) == {}
 
 
 class TestTheSaveOperation:

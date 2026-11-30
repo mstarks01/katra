@@ -32,7 +32,7 @@ from starlette.requests import HTTPConnection
 from katra.account_model import RECENT_LOGIN, Account, Role, TargetKind
 from katra.audit import Actor, AuditEntry, AuditRow
 from katra.controls import CONTROL_ID_PATTERN
-from katra.jobs import JOB_ID_PATTERN
+from katra.jobs import JOB_ID_PATTERN, StreamClose
 from katra.owner_files import OWNER_FILE_ID_PATTERN
 from katra.rate_limit import RateLimiter
 
@@ -342,11 +342,12 @@ async def record_refusal(
     """Write the Audit Record of a refusal of a known caller (ADR 0145).
 
     The ``access`` row of the limiter bounds the rows of one address in one
-    window, so a probe cannot grow the table without limit; past the bound,
-    the refusal goes only to the log stream.
+    window, so a probe cannot grow the table without limit. Past the bound,
+    and for a request with no client address, which the limiter cannot
+    count, the refusal goes only to the log stream.
     """
     address = caller.client_address
-    if limiter.retry_after("access", address) is not None:
+    if address is None or limiter.retry_after("access", address) is not None:
         logger.warning(
             "refused %s of account %s: %s",
             "a target" if target is None else f"{target.kind} {target.id!r}",
@@ -354,7 +355,7 @@ async def record_refusal(
             refusal.reason,
         )
         return []
-    limiter.refused("access", address)
+    limiter.hit("access", address)
     return await checks.audit(
         AuditEntry(
             event="access_refused",
@@ -372,25 +373,26 @@ async def stream_check(
     read_caller: Callable[[], Awaitable[Caller | None]],
     job_id: str,
     *,
-    gone: str,
-) -> str | None:
+    gone: str | None,
+) -> StreamClose | None:
     """The check that an event stream of either app runs before each batch
     (ADRs 0139, 0149).
 
     ``read_caller`` reads the caller again, as the store holds it now, or
     gives ``None`` where its session or its account ended; the stream then
-    closes with ``gone``. A refusal of the access closes it with no frame.
+    closes with the frame ``gone``. A refusal of the access closes it with no
+    frame.
     An event stream is one request, so its opening check wrote the one
     Audit Record of an access to another account's job (ADR 0145), and this
     check writes none.
     """
     caller = await read_caller()
     if caller is None:
-        return gone
+        return StreamClose(last_frame=gone)
     try:
         await _decide(checks, caller, "work", "read", Target("job", job_id))
     except Refusal:
-        return ""
+        return StreamClose(last_frame=None)
     return None
 
 
@@ -414,6 +416,17 @@ class RouteRow:
     #: the caller's jobs; no kind is a ``create`` or an install permission.
     target: str | None = None
     kind: TargetKind | None = None
+
+    def target_of(self, path_params: Mapping[str, str], owner_id: str) -> Target | None:
+        """The target of a request on this row: the object that its path
+        parameter names, the caller's own account where the row names a kind
+        and no parameter, or ``None`` for a ``create`` or an install
+        permission. The guard of each app reads the target here."""
+        if self.kind is None:
+            return None
+        if self.target is None:
+            return Target(kind=self.kind, id=owner_id)
+        return Target(kind=self.kind, id=path_params.get(self.target, ""))
 
     @property
     def permissions(self) -> frozenset[Permission]:

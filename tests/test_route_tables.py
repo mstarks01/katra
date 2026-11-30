@@ -6,6 +6,7 @@ import asyncio
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from fastapi import Request
 from fastapi.routing import APIRoute
 
 from katra import api
@@ -195,3 +196,97 @@ def test_the_store_reads_each_owner_kind():
     asyncio.run(seed_account(store, "alice"))
     assert asyncio.run(store.accounts.owner_of("account", "alice")) == "alice"
     assert asyncio.run(store.accounts.owner_of("job", "job-" + "c" * 32)) is None
+
+
+def test_a_row_with_a_kind_and_no_parameter_targets_the_caller():
+    from katra.authorization import RouteRow, Target
+
+    row = RouteRow(credential="token", family="work", verb="read", kind="account")
+    assert row.target_of({}, "alice") == Target("account", "alice")
+    job = RouteRow(
+        credential="token", family="work", verb="read", target="job_id", kind="job"
+    )
+    assert job.target_of({"job_id": "job-x"}, "alice") == Target("job", "job-x")
+    assert (
+        RouteRow(credential="token", family="work", verb="create").target_of(
+            {}, "alice"
+        )
+        is None
+    )
+
+
+def test_a_v1_row_of_the_caller_s_own_account_is_served(monkeypatch):
+    """The ``/v1`` guard reads the target of a row with a kind and no path
+    parameter from the caller, as the web app's guard does."""
+    from katra.authorization import RouteRow
+    from tests.factories import TOKENS
+    from tests.test_api import auth
+
+    client, _ = make_client()
+
+    @client.app.get("/v1/own")
+    async def own(request: Request) -> dict:
+        return {"owner": request.state.grant.owner_id}
+
+    monkeypatch.setitem(
+        api.ROUTES,
+        ("GET", "/v1/own"),
+        RouteRow(credential="token", family="work", verb="read", kind="account"),
+    )
+    answer = client.get("/v1/own", headers=auth())
+    assert answer.status_code == 200, answer.text
+    assert answer.json() == {"owner": TOKENS["alice-token"]}
+
+
+def test_a_refusal_with_no_client_address_writes_no_row():
+    """The limiter cannot count a request with no address, so its refusal
+    goes only to the log."""
+    from katra.authorization import record_refusal
+    from katra.rate_limit import RateLimiter
+
+    checks = Checks()
+    anonymous = caller()
+    anonymous = Caller(
+        account=anonymous.account,
+        login_at=anonymous.login_at,
+        client_address=None,
+        request_id=None,
+    )
+    for _ in range(20):
+        written = asyncio.run(
+            record_refusal(checks, RateLimiter(), anonymous, BOB_JOB, NotFound("x"))
+        )
+        assert written == []
+    assert checks.audit_rows == []
+
+
+@pytest.mark.parametrize(
+    ("table", "closed"),
+    [
+        ("ID_PATTERNS", "TargetKind"),
+        ("_NOT_FOUND", "TargetKind"),
+        ("OWNER_TABLES", "TargetKind"),
+        ("LIMITS", "LimitedRoute"),
+        ("PERMISSIONS", "Permission"),
+    ],
+)
+def test_each_table_answers_for_its_closed_set(table, closed):
+    """A table keyed by a Literal holds one row for each member of it."""
+    from typing import get_args
+
+    from katra import account_model, accounts, authorization, rate_limit
+    from webapp import login as web_login
+
+    homes = {
+        "ID_PATTERNS": authorization,
+        "_NOT_FOUND": web_login,
+        "OWNER_TABLES": accounts,
+        "LIMITS": rate_limit,
+        "PERMISSIONS": authorization,
+    }
+    sets = {
+        "TargetKind": account_model.TargetKind,
+        "LimitedRoute": rate_limit.LimitedRoute,
+        "Permission": authorization.Permission,
+    }
+    assert set(getattr(homes[table], table)) == set(get_args(sets[closed]))

@@ -41,6 +41,7 @@ AuditEvent = Literal[
     "access_refused",
     "rate_limited",
     "passkey_added",
+    "settings_changed",
 ]
 
 #: Whether the service allowed the action.
@@ -115,6 +116,8 @@ OCSF_CLASSES: dict[AuditEvent, tuple[int, int, int]] = {
     "rate_limited": (3002, 3, 1),
     # Account Change (3001): other.
     "passkey_added": (3001, 3, 99),
+    # API Activity (6003): update.
+    "settings_changed": (6003, 6, 3),
 }
 
 

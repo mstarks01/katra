@@ -37,7 +37,7 @@ from dataclasses import replace
 from datetime import datetime
 from functools import partial
 from http import HTTPStatus
-from typing import TYPE_CHECKING, Annotated, Any, Literal, TypeVar
+from typing import TYPE_CHECKING, Annotated, Any, Literal, TypeGuard, TypeVar
 from uuid import uuid4
 
 import anyio.to_thread
@@ -57,6 +57,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.types import Receive, Scope, Send
 
+from katra.account_model import Account
 from katra.answer_bodies import (
     BodyRefused,
     read_amendment,
@@ -76,7 +77,6 @@ from katra.authorization import (
     ReauthRequired,
     Refusal,
     RouteRow,
-    Target,
     Verb,
     authorize,
     granted_owner,
@@ -631,6 +631,12 @@ _NO_ACCOUNT = (
 )
 
 
+def serves(account: Account | None) -> TypeGuard[Account]:
+    """Whether ``/v1`` serves ``account``: an enabled Machine Account
+    (ADR 0146). The token check and the event stream's check both read it."""
+    return account is not None and account.kind == "machine" and not account.disabled_at
+
+
 def _accounts(request: Request) -> AccountStore:
     return request.app.state.accounts
 
@@ -664,7 +670,7 @@ async def _caller(request: Request, token: str | None) -> Caller:
         limiter.refused("v1", address)
         raise _unauthorized() from None
     account = await accounts.principal_account(identity.issuer, identity.sub)
-    if account is None or account.kind != "machine" or account.disabled_at:
+    if not serves(account):
         logger.warning("refused a valid token that names no Machine Account")
         raise HTTPException(status_code=403, detail=_NO_ACCOUNT)
     # ADR 0146: an accepted request writes a log line, not an Audit Record.
@@ -700,9 +706,7 @@ async def _guard(
         request, None if credentials is None else credentials.credentials
     )
     request.state.caller = caller
-    target = None
-    if row.target is not None and row.kind is not None:
-        target = Target(kind=row.kind, id=request.path_params.get(row.target, ""))
+    target = row.target_of(request.path_params, caller.account.owner_id)
     if row.family is None or row.verb is None:
         raise RuntimeError(
             f"the token row of {request.method} {row} names no permission"
@@ -1295,7 +1299,7 @@ def create_app(
             """The Machine Account as the store holds it now: a disable, a
             role change or a delete reaches the open stream."""
             account = await accounts.account(caller.account.owner_id)
-            if account is None or account.kind != "machine" or account.disabled_at:
+            if not serves(account):
                 return None
             return replace(caller, account=account)
 
@@ -1304,7 +1308,7 @@ def create_app(
             job_id,
             seen,
             gone=request.is_disconnected,
-            check=partial(stream_check, accounts, caller_now, job_id, gone=""),
+            check=partial(stream_check, accounts, caller_now, job_id, gone=None),
         )
 
         return _CountedStream(

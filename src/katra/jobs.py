@@ -1752,6 +1752,14 @@ class InMemoryJobStore:
         return failed
 
 
+@dataclass(frozen=True)
+class StreamClose:
+    """The end of an event stream that its check decides, with the last frame
+    it sends, or ``None`` where it sends none."""
+
+    last_frame: str | None
+
+
 #: How long an event stream waits before it asks the store for new events.
 POLL_SECONDS = 0.2
 
@@ -1763,7 +1771,7 @@ async def event_frames(
     *,
     gone: Callable[[], Awaitable[bool]] | None = None,
     frame: Callable[[JobEvent], str | None] = JobEvent.sse_frame,
-    check: Callable[[], Awaitable[str | None]],
+    check: Callable[[], Awaitable[StreamClose | None]],
 ) -> AsyncIterator[str]:
     """The job's events past ``seen``, as server-sent frames, as the store
     records them. ``frame`` writes the frame of one event, or gives ``None``
@@ -1777,12 +1785,12 @@ async def event_frames(
     stream ends and gives its slot back.
 
     ``check`` runs before each batch of events (ADR 0149). It gives ``None``
-    to go on, or the last frame of the stream, which may be empty.
+    to go on, or the :class:`StreamClose` that ends the stream.
     """
     while True:
-        if (last := await check()) is not None:
-            if last:
-                yield last
+        if (close := await check()) is not None:
+            if close.last_frame is not None:
+                yield close.last_frame
             return
         try:
             progress = await store.events_after(job_id, seen)

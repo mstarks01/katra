@@ -23,6 +23,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select, update
 
 from katra.account_model import digest
+from katra.jobs import StreamClose
 from katra.sql_store import accounts, audit_records, install, jobs, passkeys, sessions
 from tests.factories import memory_store
 from tests.passkeys import Authenticator, bytes64
@@ -501,7 +502,9 @@ class TestAnEndedSession:
         job = self.foreign_job(store)
         assert asyncio.run(check_stream(request, job)) is None
         write(store, sessions.delete())
-        assert asyncio.run(check_stream(request, job)) == SESSION_ENDED_FRAME
+        assert asyncio.run(check_stream(request, job)) == StreamClose(
+            SESSION_ENDED_FRAME
+        )
 
     def test_a_disable_closes_the_stream(self, started):
         from webapp.login import SESSION_ENDED_FRAME, check_stream
@@ -511,7 +514,9 @@ class TestAnEndedSession:
         request = self.stream_request(client, store)
         job = self.foreign_job(store)
         write(store, update(accounts).values(disabled_at=datetime.now(UTC)))
-        assert asyncio.run(check_stream(request, job)) == SESSION_ENDED_FRAME
+        assert asyncio.run(check_stream(request, job)) == StreamClose(
+            SESSION_ENDED_FRAME
+        )
 
     def test_a_role_change_closes_the_stream_of_another_account_s_job(self, started):
         from webapp.login import check_stream
@@ -522,7 +527,7 @@ class TestAnEndedSession:
         job = self.foreign_job(store)
         assert asyncio.run(check_stream(request, job)) is None
         write(store, update(accounts).values(role="member"))
-        assert asyncio.run(check_stream(request, job)) == ""
+        assert asyncio.run(check_stream(request, job)) == StreamClose(None)
 
     def test_a_long_stream_of_another_account_s_job_writes_one_record(self, started):
         """ADR 0145: an event stream is one request, so its opening check
@@ -571,7 +576,9 @@ class TestTheEventFrames:
 
         async def check():
             calls.append(len(calls))
-            return "event: session-ended\ndata: {}\n\n" if len(calls) == 3 else None
+            if len(calls) == 3:
+                return StreamClose("event: session-ended\ndata: {}\n\n")
+            return None
 
         async def read():
             return [
@@ -700,3 +707,26 @@ class TestAnAdministratorDelete:
             deleted = client.delete(f"/workspace/runs/{job}", headers=SAME_ORIGIN)
         assert deleted.status_code == 204, deleted.text
         assert f"deleted job {job} of owner bob: cause administrator" in caplog.text
+
+
+class TestThePasskeyBound:
+    """ADR 0151: an account holds at most 10 passkeys."""
+
+    def add(self, client):
+        options = client.post("/account/passkeys/options", headers=SAME_ORIGIN)
+        return client.post(
+            "/account/passkeys",
+            json={"credential": Authenticator().created(options.json())},
+            headers=SAME_ORIGIN,
+        )
+
+    def test_the_tenth_is_kept_and_the_eleventh_refused(self, started):
+        client, store = started(KATRA_SETUP_CODE=CODE)
+        set_up(client)
+        for _ in range(9):
+            assert self.add(client).status_code == 201
+        assert len(rows(store, select(passkeys.c.id))) == 10
+        refused = self.add(client)
+        assert refused.status_code == 409
+        assert "at most 10 passkeys" in refused.json()["message"]
+        assert len(rows(store, select(passkeys.c.id))) == 10
