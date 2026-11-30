@@ -474,7 +474,7 @@ login_records = Table(
 )
 
 #: The ``api_keys`` table (ADR 0151): a digest of each API Key.
-Table(
+api_keys = Table(
     "api_keys",
     METADATA,
     Column("id", String(64), primary_key=True),

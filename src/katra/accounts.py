@@ -8,9 +8,9 @@ caller writes their lines with :func:`~katra.audit.emit` after the commit.
 
 The rules this module keeps:
 
-* **A secret is stored as its SHA-256 digest.** A Setup Code, a session ID and
-  a login record ID go to the browser or the log once; the store holds only
-  :func:`digest` of each.
+* **A secret is stored as its SHA-256 digest.** A Setup Code, a session ID, a
+  login record ID and an API Key go to the browser or the log once; the store
+  holds only :func:`digest` of each.
 * **A login record is accepted once.** :meth:`AccountStore.take_login_record`
   deletes the row that it returns, in one transaction.
 * **The sign count never goes down** (ADR 0151): :meth:`AccountStore.log_in`
@@ -25,7 +25,8 @@ import json
 import logging
 from collections.abc import Callable
 from contextlib import AbstractAsyncContextManager
-from datetime import UTC, datetime
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 from uuid import uuid4
 
@@ -44,14 +45,23 @@ from sqlalchemy import (
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from katra.account_model import (
+    API_KEY_SHAPE,
+    KEY_HINT_CHARS,
     LOGIN_RECORD_LIFE,
+    MAX_API_KEYS,
     MAX_PASSKEYS,
     MAX_SESSIONS,
     SESSION_IDLE,
     SESSION_LIFETIME,
     Account,
     ApiSource,
+    Credential,
+    CredentialKind,
     InstallState,
+    IssuedKey,
+    KeyCheck,
+    KeyDays,
+    KeyView,
     LoginPurpose,
     LoginRecord,
     NewPasskey,
@@ -59,6 +69,7 @@ from katra.account_model import (
     SessionView,
     TargetKind,
     digest,
+    new_api_key,
     new_token,
 )
 from katra.audit import Actor, AuditEntry, AuditRow, audit_fields, chain_hash
@@ -549,17 +560,6 @@ class AccountStore:
                 connection, t.sessions.c.id_sha256 == id_sha256, actor, "logout"
             )
 
-    async def account(self, owner_id: str) -> Account | None:
-        """The Account of ``owner_id`` as it is now, or ``None``."""
-        t = _tables()
-        async with self._transaction() as connection:
-            row = (
-                await connection.execute(
-                    select(t.accounts).where(t.accounts.c.owner_id == owner_id)
-                )
-            ).one_or_none()
-        return None if row is None else _account(row)
-
     async def owner_of(self, kind: TargetKind, object_id: str) -> str | None:
         """The owner ID of the object ``object_id`` of ``kind``, or ``None``.
 
@@ -576,12 +576,12 @@ class AccountStore:
             )
         return None if owner is None else str(owner)
 
-    async def principal_account(self, issuer: str, sub: str) -> Account | None:
-        """The Account of the Principal of ``sub`` on the enabled OIDC source
-        of ``issuer``, or ``None``. It makes nothing (ADR 0146)."""
+    async def principal_credential(self, issuer: str, sub: str) -> Credential | None:
+        """The Principal of ``sub`` on the enabled OIDC source of ``issuer``,
+        with its Account, or ``None``. It makes nothing (ADR 0146)."""
         t = _tables()
         query = (
-            select(*t.accounts.c)
+            select(t.principals.c.id.label("credential_id"), *t.accounts.c)
             .select_from(
                 t.identity_sources.join(
                     t.principals, t.principals.c.source_id == t.identity_sources.c.id
@@ -596,7 +596,9 @@ class AccountStore:
         )
         async with self._transaction() as connection:
             row = (await connection.execute(query)).one_or_none()
-        return None if row is None else _account(row)
+        if row is None:
+            return None
+        return Credential(kind="principal", id=row.credential_id, account=_account(row))
 
     async def api_sources(self) -> list[ApiSource]:
         """Each enabled OIDC source that has an API audience (ADR 0146)."""
@@ -635,6 +637,251 @@ class AccountStore:
                 )
             )
         return usable
+
+    async def all_accounts(self) -> list[Account]:
+        """Each Account of the install, by name."""
+        t = _tables()
+        async with self._transaction() as connection:
+            found = await connection.execute(
+                select(t.accounts).order_by(t.accounts.c.name, t.accounts.c.owner_id)
+            )
+            return [_account(row) for row in found]
+
+    async def api_keys(self) -> list[KeyView]:
+        """Each API Key of the install, with no key and no digest."""
+        t = _tables()
+        key = t.api_keys.c
+        async with self._transaction() as connection:
+            found = await connection.execute(
+                select(
+                    key.id,
+                    key.owner_id,
+                    key.hint,
+                    key.created_at,
+                    key.expires_at,
+                    key.last_used_at,
+                ).order_by(key.expires_at, key.id)
+            )
+            return [KeyView(**row._mapping) for row in found]
+
+    async def make_machine(self, name: str, actor: Actor) -> tuple[str, list[AuditRow]]:
+        """Make a Machine Account with the ``member`` role and no Principal, so
+        that no web login names it (ADR 0146). Return its owner ID."""
+        t = _tables()
+        owner_id = str(uuid4())
+        async with self._transaction(writes=True) as connection:
+            await connection.execute(
+                insert(t.accounts).values(
+                    owner_id=owner_id,
+                    kind="machine",
+                    role="member",
+                    name=name,
+                    made_by_recovery=False,
+                    created_at=datetime.now(UTC),
+                )
+            )
+            row = await append(
+                connection,
+                AuditEntry(
+                    event="account_created",
+                    outcome="allowed",
+                    actor=actor,
+                    target_kind="account",
+                    target_id=owner_id,
+                    detail={"kind": "machine", "role": "member"},
+                ),
+            )
+        return owner_id, [row]
+
+    async def issue_api_key(
+        self, owner_id: str, *, days: KeyDays, actor: Actor
+    ) -> tuple[IssuedKey, list[AuditRow]] | KeyRefusal:
+        """**The one issuer of an API Key** (ADR 0151).
+
+        The store keeps the SHA-256 of the key and its last
+        :data:`~katra.account_model.KEY_HINT_CHARS` characters. The count and
+        the insert share one transaction, under a lock of the account's row,
+        so two creates at once cannot pass
+        :data:`~katra.account_model.MAX_API_KEYS`.
+        """
+        t = _tables()
+        now = datetime.now(UTC)
+        async with self._transaction(writes=True) as connection:
+            kind = await connection.scalar(
+                select(t.accounts.c.kind)
+                .where(t.accounts.c.owner_id == owner_id)
+                .with_for_update()
+            )
+            if kind != "machine":
+                return "no-machine-account"
+            held = await connection.scalar(
+                select(func.count())
+                .select_from(t.api_keys)
+                .where(t.api_keys.c.owner_id == owner_id)
+            )
+            if (held or 0) >= MAX_API_KEYS:
+                return "key-limit"
+            key = new_api_key()
+            issued = IssuedKey(
+                id=str(uuid4()),
+                key=key,
+                hint=key[-KEY_HINT_CHARS:],
+                expires_at=now + timedelta(days=days),
+            )
+            await connection.execute(
+                insert(t.api_keys).values(
+                    id=issued.id,
+                    digest=digest(key),
+                    owner_id=owner_id,
+                    hint=issued.hint,
+                    expires_at=issued.expires_at,
+                    created_at=now,
+                )
+            )
+            row = await append(
+                connection,
+                AuditEntry(
+                    event="api_key_created",
+                    outcome="allowed",
+                    actor=actor,
+                    target_kind="account",
+                    target_id=owner_id,
+                    detail={"api_key_id": issued.id, "hint": issued.hint, "days": days},
+                ),
+            )
+        return issued, [row]
+
+    async def revoke_api_key(
+        self, owner_id: str, key_id: str, actor: Actor
+    ) -> list[AuditRow] | None:
+        """Delete the API Key ``key_id`` of ``owner_id``, with its Audit Record,
+        or ``None`` where the account holds no such key. A revoked key is then
+        an unknown key."""
+        t = _tables()
+        which = (t.api_keys.c.id == key_id) & (t.api_keys.c.owner_id == owner_id)
+        async with self._transaction(writes=True) as connection:
+            hint = await connection.scalar(select(t.api_keys.c.hint).where(which))
+            if hint is None:
+                return None
+            await connection.execute(delete(t.api_keys).where(which))
+            return [
+                await append(
+                    connection,
+                    AuditEntry(
+                        event="api_key_revoked",
+                        outcome="allowed",
+                        actor=actor,
+                        target_kind="account",
+                        target_id=owner_id,
+                        detail={"api_key_id": key_id, "hint": hint},
+                    ),
+                )
+            ]
+
+    async def api_key(self, presented: str) -> KeyCheck:
+        """**The one resolver of a presented API Key** (ADR 0151): its key row
+        and Account, found by the SHA-256 of the key. It writes nothing."""
+        if not API_KEY_SHAPE.fullmatch(presented):
+            return KeyCheck(credential=None, expired=False)
+        t = _tables()
+        async with self._transaction() as connection:
+            return await _key_check(
+                connection, t.api_keys.c.digest == digest(presented)
+            )
+
+    async def credential_now(self, credential: Credential) -> Credential | None:
+        """``credential`` with its Account as the store holds them now, or
+        ``None`` where the key or the Principal is gone or the key expired. An
+        event stream reads it before each batch."""
+        t = _tables()
+        async with self._transaction() as connection:
+            if credential.kind == "api_key":
+                check = await _key_check(connection, t.api_keys.c.id == credential.id)
+                return None if check.expired else check.credential
+            row = (
+                await connection.execute(
+                    select(*t.accounts.c)
+                    .select_from(
+                        t.principals.join(
+                            t.accounts,
+                            t.accounts.c.owner_id == t.principals.c.owner_id,
+                        )
+                    )
+                    .where(t.principals.c.id == credential.id)
+                )
+            ).one_or_none()
+        return None if row is None else replace(credential, account=_account(row))
+
+    async def use_credential(
+        self, credential: Credential, actor: Actor
+    ) -> list[AuditRow]:
+        """Store the time of this use of ``credential``. The first use writes
+        an Audit Record; each later use writes nothing (ADR 0146)."""
+        t = _tables()
+        table_name, column_name = _LAST_USE[credential.kind]
+        table = getattr(t, table_name)
+        which = table.c.id == credential.id
+        async with self._transaction(writes=True) as connection:
+            last = await connection.scalar(select(table.c[column_name]).where(which))
+            await connection.execute(
+                update(table).where(which).values({column_name: datetime.now(UTC)})
+            )
+            if last is not None:
+                return []
+            return [
+                await append(
+                    connection,
+                    AuditEntry(
+                        event="credential_used",
+                        outcome="allowed",
+                        actor=actor,
+                        detail={"credential": credential.kind, "id": credential.id},
+                    ),
+                )
+            ]
+
+
+#: Why the store refuses to issue an API Key.
+KeyRefusal = Literal["no-machine-account", "key-limit"]
+
+#: The table and the last-use column of each kind of ``/v1`` credential. The
+#: table answers for every name of
+#: :data:`~katra.account_model.CredentialKind`.
+_LAST_USE: dict[CredentialKind, tuple[str, str]] = {
+    "api_key": ("api_keys", "last_used_at"),
+    "principal": ("principals", "last_login_at"),
+}
+
+
+async def _key_check(
+    connection: AsyncConnection, which: ColumnElement[bool]
+) -> KeyCheck:
+    """The API Key row that ``which`` selects, with its Account, and whether
+    it expired: **the one reader of a key's expiry** (ADR 0151)."""
+    t = _tables()
+    row = (
+        await connection.execute(
+            select(
+                t.api_keys.c.id.label("credential_id"),
+                t.api_keys.c.expires_at,
+                *t.accounts.c,
+            )
+            .select_from(
+                t.api_keys.join(
+                    t.accounts, t.accounts.c.owner_id == t.api_keys.c.owner_id
+                )
+            )
+            .where(which)
+        )
+    ).one_or_none()
+    if row is None:
+        return KeyCheck(credential=None, expired=False)
+    return KeyCheck(
+        credential=Credential(
+            kind="api_key", id=row.credential_id, account=_account(row)
+        ),
+        expired=row.expires_at <= datetime.now(UTC),
+    )
 
 
 async def _passkey_source(connection: AsyncConnection) -> str:

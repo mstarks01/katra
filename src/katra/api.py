@@ -57,7 +57,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.types import Receive, Scope, Send
 
-from katra.account_model import Account
+from katra.account_model import Account, Credential, is_api_key
 from katra.answer_bodies import (
     BodyRefused,
     read_amendment,
@@ -69,7 +69,7 @@ from katra.answer_state import (
     SourcesOverLimit,
     StaleRevision,
 )
-from katra.audit import emit
+from katra.audit import AuditEntry, emit
 from katra.auth import AuthenticationError, SourceVerifier, TokenVerifier
 from katra.authorization import (
     Caller,
@@ -79,6 +79,7 @@ from katra.authorization import (
     RouteRow,
     Verb,
     authorize,
+    bounded_record,
     granted_owner,
     record_refusal,
     stream_check,
@@ -582,11 +583,11 @@ def _problem_response(
     )
 
 
-def _unauthorized() -> HTTPException:
+def _unauthorized(
+    detail: str = "valid bearer credentials are required",
+) -> HTTPException:
     return HTTPException(
-        status_code=401,
-        detail="valid bearer credentials are required",
-        headers={"WWW-Authenticate": "Bearer"},
+        status_code=401, detail=detail, headers={"WWW-Authenticate": "Bearer"}
     )
 
 
@@ -644,11 +645,16 @@ def _accounts(request: Request) -> AccountStore:
 async def _caller(request: Request, token: str | None) -> Caller:
     """The Machine Account of the bearer ``token`` (ADR 0146).
 
-    A token that does not verify is a ``401``, and it counts against the
-    rate limit of its address. A valid token whose Principal has no Account,
-    or whose Account is a person's or is disabled, is a ``403``, and the
-    service stores nothing about it. ``/v1`` never makes a Principal or an
-    Account.
+    ``token`` is an API Key where it has the key's prefix, and an OIDC JWT
+    otherwise (ADR 0151). A token that does not verify, an unknown key and a
+    revoked key get one ``401``, and each counts against the rate limit of
+    its address. An expired key is a ``401`` with ``key-expired``. A valid
+    token whose Principal has no Account is a ``403``, and the service stores
+    nothing about it. A known caller whose Account ``/v1`` does not serve,
+    a person's or a disabled one, is a ``403`` with an Audit Record. ``/v1``
+    never makes a Principal or an Account. The first use of each key and
+    each Principal writes an Audit Record; each other accepted request
+    writes a log line only.
     """
     limiter: RateLimiter = request.app.state.limiter
     address = client_address(request)
@@ -659,28 +665,80 @@ async def _caller(request: Request, token: str | None) -> Caller:
             detail="too many refused credentials; try again later",
             headers={"Retry-After": str(wait)},
         )
-    accounts = _accounts(request)
-    verifier: TokenVerifier = request.app.state.verifier
-    try:
-        if token is None:
-            raise AuthenticationError("no bearer token")
-        sources = await accounts.api_sources()
-        identity = await anyio.to_thread.run_sync(verifier.verify, token, sources)
-    except AuthenticationError:
+    if token is None:
         limiter.refused("v1", address)
-        raise _unauthorized() from None
-    account = await accounts.principal_account(identity.issuer, identity.sub)
-    if not serves(account):
-        logger.warning("refused a valid token that names no Machine Account")
+        raise _unauthorized()
+    accounts = _accounts(request)
+    if is_api_key(token):
+        check = await accounts.api_key(token)
+        credential = check.credential
+        if credential is None:
+            # The log line names no part of the key (ADR 0151).
+            logger.info("rejected an unknown API Key")
+            limiter.refused("v1", address)
+            raise _unauthorized()
+        if check.expired:
+            limiter.refused("v1", address)
+            await _refuse_known(request, credential, "key-expired")
+            raise _unauthorized("key-expired")
+    else:
+        found = await _principal(request, token)
+        if found is None:
+            logger.warning("refused a valid token that names no Machine Account")
+            raise HTTPException(status_code=403, detail=_NO_ACCOUNT)
+        credential = found
+    if not serves(credential.account):
+        await _refuse_known(request, credential, "not-served")
         raise HTTPException(status_code=403, detail=_NO_ACCOUNT)
-    # ADR 0146: an accepted request writes a log line, not an Audit Record.
-    logger.info("accepted the token of Machine Account %s", account.owner_id)
-    return Caller(
-        account=account,
+    caller = Caller(
+        account=credential.account,
         login_at=None,
         client_address=address,
         request_id=REQUEST_ID.get(),
     )
+    emit(await accounts.use_credential(credential, caller.actor))
+    # ADR 0146: an accepted request writes a log line, not an Audit Record.
+    logger.info(
+        "accepted the %s of Machine Account %s",
+        credential.kind,
+        credential.account.owner_id,
+    )
+    request.state.credential = credential
+    return caller
+
+
+async def _principal(request: Request, token: str) -> Credential | None:
+    """The Principal of the OIDC ``token`` with its Account, or ``None`` for a
+    valid token whose Principal is unknown. A token that does not verify is
+    a ``401`` that counts against the rate limit."""
+    accounts = _accounts(request)
+    verifier: TokenVerifier = request.app.state.verifier
+    try:
+        sources = await accounts.api_sources()
+        identity = await anyio.to_thread.run_sync(verifier.verify, token, sources)
+    except AuthenticationError:
+        limiter: RateLimiter = request.app.state.limiter
+        limiter.refused("v1", client_address(request))
+        raise _unauthorized() from None
+    return await accounts.principal_credential(identity.issuer, identity.sub)
+
+
+#: Why ``/v1`` refuses a known caller, as its Audit Record names it.
+CredentialRefusal = Literal["key-expired", "not-served"]
+
+
+async def _refuse_known(
+    request: Request, credential: Credential, reason: CredentialRefusal
+) -> None:
+    """Write the Audit Record of a refusal of a known caller (ADR 0145)."""
+    account = credential.account
+    entry = AuditEntry(
+        event="credential_refused",
+        outcome="refused",
+        actor=account.actor(client_address(request), REQUEST_ID.get()),
+        detail={"reason": reason, "credential": credential.kind, "id": credential.id},
+    )
+    emit(await bounded_record(_accounts(request), request.app.state.limiter, entry))
 
 
 async def _guard(
@@ -1048,6 +1106,13 @@ def create_app(
         background_tasks: BackgroundTasks,
         owner_id: str = Depends(granted_owner),
     ) -> JSONResponse:
+        if submission.questions:
+            # ADR 0146: no person answers the questions of a program.
+            raise HTTPException(
+                status_code=422,
+                detail="a Machine Account's job asks no questions; send"
+                " questions false",
+            )
         # The route maps the refusals to their statuses; the steps are the
         # one submission's (:meth:`JobAnswers.submit`). A selection refusal
         # is a shape fault, so it takes the status the input ladder answers
@@ -1295,13 +1360,16 @@ def create_app(
 
         accounts = _accounts(request)
 
+        credential: Credential = request.state.credential
+
         async def caller_now() -> Caller | None:
-            """The Machine Account as the store holds it now: a disable, a
-            role change or a delete reaches the open stream."""
-            account = await accounts.account(caller.account.owner_id)
-            if not serves(account):
+            """The credential and the Machine Account as the store holds them
+            now: a revoke, an expiry, a disable, a role change or a delete
+            reaches the open stream."""
+            held = await accounts.credential_now(credential)
+            if held is None or not serves(held.account):
                 return None
-            return replace(caller, account=account)
+            return replace(caller, account=held.account)
 
         frames = event_frames(
             store,

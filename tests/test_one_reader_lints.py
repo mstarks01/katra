@@ -3785,3 +3785,42 @@ def test_the_session_end_rules_have_one_reader():
     so the guard and the event stream of both apps end a Session by one rule
     (ADR 0139)."""
     assert _sites(_reads_a_session_end_rule) == [("src/katra/accounts.py", "session")]
+
+
+def test_a_key_s_expiry_has_one_reader():
+    """Only ``_key_check`` decides whether an API Key expired, so the ``/v1``
+    check and the check before each batch of an event stream refuse one key
+    by one rule (ADR 0151)."""
+
+    def decides_expiry(node: ast.AST) -> bool:
+        """``expired=`` with a value that is not a constant: an unknown key
+        is never expired, and states so as ``False``."""
+        return (
+            isinstance(node, ast.keyword)
+            and node.arg == "expired"
+            and not isinstance(node.value, ast.Constant)
+        )
+
+    assert _sites(decides_expiry) == [("src/katra/accounts.py", "_key_check")]
+
+
+def test_only_the_issuer_makes_an_api_key():
+    """Only ``issue_api_key`` calls ``new_api_key``, so each key gets its
+    digest, its hint and its bound in one transaction (ADR 0151)."""
+    assert _sites(lambda node: _calls(node, "new_api_key")) == [
+        ("src/katra/accounts.py", "issue_api_key")
+    ]
+
+
+def test_the_rows_of_a_refused_known_caller_have_one_bound():
+    """Only ``bounded_record`` reads the ``access`` row of the limiter, so the
+    refusal records of both apps share one bound (ADR 0145)."""
+
+    def reads_the_bound(node: ast.AST) -> bool:
+        return (
+            _calls(node, "retry_after")
+            and bool(node.args)
+            and _is_constant(node.args[0], "access")
+        )
+
+    assert _sites(reads_the_bound) == [("src/katra/authorization.py", "bounded_record")]

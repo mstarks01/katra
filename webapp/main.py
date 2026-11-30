@@ -306,6 +306,7 @@ from katra.vendors import (
     missing_sdk,
     vendor_for,
 )
+from webapp.accounts_page import add_account_routes
 from webapp.controls_page import (
     ControlBody,
     ControlEdit,
@@ -415,6 +416,10 @@ _DIAGNOSTIC_GRANTS = Grants(style=True)
 #: The Settings page draws its table from the data in the page, and posts a
 #: save to ``/settings``.
 _SETTINGS_GRANTS = Grants(script=True, style=True, connect=True)
+
+#: The Accounts page calls ``/accounts/list`` and the routes that make a
+#: Machine Account and make and revoke an API Key.
+_ACCOUNTS_GRANTS = Grants(script=True, style=True, connect=True)
 
 #: The Files page calls ``/workspace/files`` to list, add and delete files.
 _FILES_GRANTS = Grants(script=True, style=True, connect=True)
@@ -1686,6 +1691,7 @@ def create_app(
     app.state.access = gate
     app.exception_handler(Answer)(answered)
     add_login_routes(app)
+    add_account_routes(app)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=LOOPBACK_HOSTS)
     app.add_middleware(SecurityHeaders)
     app.add_middleware(RequestIds)
@@ -1856,6 +1862,26 @@ def create_app(
     async def example() -> Response:
         """The sample description, read from the file the examples also run."""
         return PlainTextResponse(SAMPLE.read_text(encoding="utf-8"))
+
+    @app.get("/accounts", response_class=HTMLResponse)
+    async def accounts_page(request: Request) -> Response:
+        """The Accounts page: each account, and the API Keys of each Machine
+        Account (ADRs 0146, 0151)."""
+        return response(
+            shown(
+                render(
+                    _ACCOUNTS_PAGE,
+                    _ACCOUNTS_GRANTS,
+                    script=client_scripts(
+                        "sidebar.js", "service_answer.js", "accounts.js"
+                    ),
+                    workspace_style=WORKSPACE_STYLE,
+                    sidebar=_SIDEBAR,
+                    theme=_THEME,
+                ),
+                request,
+            )
+        )
 
     @app.get("/files", response_class=HTMLResponse)
     async def files_page(request: Request) -> Response:
@@ -2965,6 +2991,7 @@ _STYLE = """
 _FORM_PAGE = (Path(__file__).parent / "workspace.html").read_text(encoding="utf-8")
 _SETTINGS_PAGE = (Path(__file__).parent / "settings.html").read_text(encoding="utf-8")
 _FILES_PAGE = (Path(__file__).parent / "files.html").read_text(encoding="utf-8")
+_ACCOUNTS_PAGE = (Path(__file__).parent / "accounts.html").read_text(encoding="utf-8")
 _CONTROLS_PAGE = (Path(__file__).parent / "controls.html").read_text(encoding="utf-8")
 #: The format table as each page that uploads reads it, and the ``accept``
 #: attribute of its file field: both from :data:`FORMATS` (ADR 0120).

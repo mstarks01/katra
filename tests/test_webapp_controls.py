@@ -725,12 +725,10 @@ class TestV1:
         assert not asyncio.run(store.owned_jobs("alice"))
 
     def test_an_answer_with_control_scopes_is_refused(self):
-        client, _ = make_client(runner=PausingRunner())
-        body = {
-            "sources": one_source(),
-            "frameworks": one_framework(),
-            "questions": True,
-        }
+        """The body is refused before the job's state is read: a ``/v1`` job
+        asks no questions (ADR 0146)."""
+        client, _ = make_client()
+        body = {"sources": one_source(), "frameworks": one_framework()}
         job_id = client.post("/v1/jobs", json=body, headers=auth()).json()["job_id"]
         refused = client.post(
             f"/v1/jobs/{job_id}/answers",

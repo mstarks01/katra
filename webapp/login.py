@@ -165,6 +165,21 @@ ROUTES: dict[tuple[str, str], RouteRow] = {
     ("POST", "/settings/rows"): RouteRow(
         credential="session", family="settings", verb="read"
     ),
+    ("GET", "/accounts"): RouteRow(
+        credential="session", family="accounts", verb="read"
+    ),
+    ("GET", "/accounts/list"): RouteRow(
+        credential="session", family="accounts", verb="read"
+    ),
+    ("POST", "/accounts/machines"): RouteRow(
+        credential="session", family="accounts", verb="create"
+    ),
+    ("POST", "/accounts/{owner_id}/api-keys"): RouteRow(
+        credential="session", family="api_keys", verb="create"
+    ),
+    ("DELETE", "/accounts/{owner_id}/api-keys/{key_id}"): RouteRow(
+        credential="session", family="api_keys", verb="delete"
+    ),
     ("GET", "/files"): RouteRow(credential="session", family="files", verb="create"),
     ("GET", "/workspace/files"): RouteRow(
         credential="session", family="files", verb="read", kind="account"

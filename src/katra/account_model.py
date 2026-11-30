@@ -7,7 +7,9 @@ imports no SQLAlchemy, so ``import katra`` works without the ``sql`` extra
 
 from __future__ import annotations
 
+import base64
 import hashlib
+import re
 import secrets
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -25,6 +27,21 @@ MAX_SESSIONS = 10
 LOGIN_RECORD_LIFE = timedelta(minutes=10)
 #: How old a login may be and still count as a recent login (ADR 0139).
 RECENT_LOGIN = timedelta(minutes=15)
+#: How many API Keys one Machine Account holds (ADR 0151).
+MAX_API_KEYS = 2
+#: The lives in days that an administrator can give an API Key, and the
+#: default (ADR 0151).
+KeyDays = Literal[30, 90, 365]
+DEFAULT_KEY_DAYS: KeyDays = 90
+#: How soon an expiry is that the Accounts page shows (ADR 0151).
+KEY_WARNING = timedelta(days=14)
+#: The start of each API Key. ``/v1`` tells a key from a JWT by it.
+API_KEY_PREFIX = "katra_api_"
+#: An API Key: the prefix and 256 random bits as 52 lowercase base32
+#: characters.
+API_KEY_SHAPE = re.compile(API_KEY_PREFIX + "[a-z2-7]{52}")
+#: How many of the last characters of a key the store keeps as its hint.
+KEY_HINT_CHARS = 4
 
 #: The kinds of object whose owner
 #: :meth:`katra.accounts.AccountStore.owner_of` reads.
@@ -47,6 +64,19 @@ def digest(secret: str | bytes) -> str:
 def new_token() -> str:
     """A new 256-bit random value from the operating system, as URL-safe text."""
     return secrets.token_urlsafe(32)
+
+
+def new_api_key() -> str:
+    """A new API Key: :data:`API_KEY_PREFIX` and 256 random bits from the
+    operating system, as 52 lowercase base32 characters (ADR 0151)."""
+    text = base64.b32encode(secrets.token_bytes(32)).decode().rstrip("=").lower()
+    return API_KEY_PREFIX + text
+
+
+def is_api_key(bearer: str) -> bool:
+    """Whether ``/v1`` reads the bearer value ``bearer`` as an API Key and
+    not as a JWT: the prefix decides (ADR 0151)."""
+    return bearer.startswith(API_KEY_PREFIX)
 
 
 @dataclass(frozen=True)
@@ -137,6 +167,61 @@ class InstallState:
 
     recovery_number: int
     setup_code_sha256: str | None
+
+
+#: The two kinds of ``/v1`` credential of a Machine Account (ADR 0146).
+CredentialKind = Literal["api_key", "principal"]
+
+
+@dataclass(frozen=True)
+class Credential:
+    """The credential that a ``/v1`` request presented, and its Account."""
+
+    kind: CredentialKind
+    #: The ID of the ``api_keys`` row or of the ``principals`` row.
+    id: str
+    account: Account
+
+
+@dataclass(frozen=True)
+class KeyCheck:
+    """What the store found for a presented API Key. ``credential`` is
+    ``None`` for an unknown key, which a revoked key is too."""
+
+    credential: Credential | None
+    expired: bool
+
+
+@dataclass(frozen=True)
+class IssuedKey:
+    """A new API Key. ``key`` leaves the service once, in the response of
+    its create."""
+
+    id: str
+    key: str
+    hint: str
+    expires_at: datetime
+
+
+@dataclass(frozen=True)
+class KeyView:
+    """One API Key as the Accounts page shows it: never the key itself."""
+
+    id: str
+    owner_id: str
+    hint: str
+    created_at: datetime
+    expires_at: datetime
+    last_used_at: datetime | None
+
+    @property
+    def label(self) -> str:
+        """The key as a page names it: the prefix and the hint."""
+        return f"{API_KEY_PREFIX}…{self.hint}"
+
+    def expiring(self, now: datetime) -> bool:
+        """Whether the key expires in the next :data:`KEY_WARNING`."""
+        return self.expires_at - now <= KEY_WARNING
 
 
 @dataclass(frozen=True)

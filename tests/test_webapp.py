@@ -79,6 +79,7 @@ from tests.factories import (
     secret_env,
     seed_account,
 )
+from webapp.accounts_page import MAX_ACCOUNTS_BODY_BYTES
 from webapp.login import MAX_LOGIN_BODY_BYTES
 from webapp.main import (
     PAGE_SOURCE_LABELS,
@@ -402,7 +403,7 @@ def test_every_write_route_refuses_a_request_that_is_not_same_origin(client):
         for method in sorted(getattr(route, "methods", None) or ())
         if method in {"POST", "PUT", "DELETE"}
     ]
-    assert len(writes) == 22, writes
+    assert len(writes) == 25, writes
     for method, path in writes:
         response = client.request(
             method, path, json={}, headers={"Sec-Fetch-Site": "cross-site"}
@@ -438,6 +439,8 @@ def _body_routes(client) -> list[tuple[str, str, int]]:
         "/setup/passkey": MAX_LOGIN_BODY_BYTES,
         "/login": MAX_LOGIN_BODY_BYTES,
         "/account/passkeys": MAX_LOGIN_BODY_BYTES,
+        "/accounts/machines": MAX_ACCOUNTS_BODY_BYTES,
+        "/accounts/{owner_id}/api-keys": MAX_ACCOUNTS_BODY_BYTES,
     }
     routes = [
         (method, route.path)
@@ -459,7 +462,7 @@ def _body_routes(client) -> list[tuple[str, str, int]]:
 
 
 def test_each_body_route_is_counted(client):
-    assert len(_body_routes(client)) == 13
+    assert len(_body_routes(client)) == 15
 
 
 def test_each_write_route_refuses_a_body_that_is_not_json(client):
@@ -826,7 +829,7 @@ def test_each_run_route_answers_a_malformed_id_as_a_missing_run_before_the_store
                 ("PUT", "/workspace/runs/{run_id}/title"): {"title": "Orders"},
             },
             headers=SAME_ORIGIN,
-            others=("file_id", "control_id", "evidence_id"),
+            others=("file_id", "control_id", "evidence_id", "owner_id", "key_id"),
         )
 
 
@@ -1822,6 +1825,7 @@ PAGE_SCRIPTS = {
         "settings.js",
         "files.js",
         "controls.js",
+        "accounts.js",
     ),
     "webapp/offline_sitting.py": "offline_sitting.js",
     "webapp/report_view.html": (
