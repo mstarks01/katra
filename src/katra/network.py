@@ -31,6 +31,7 @@ minimum version.
 from __future__ import annotations
 
 import ipaddress
+import os
 import re
 import ssl
 import tempfile
@@ -150,7 +151,7 @@ def network_settings(env: Mapping[str, str]) -> NetworkSettings:
     key = env.get(TLS_KEY_FILE_VAR, "").strip()
     tls = None
     if cert or key:
-        tls = _tls(env, origin, cert)
+        tls = _tls(env, origin, cert, key)
     elif origin.scheme == "https" and not ipaddress.ip_address(bind).is_loopback:
         raise NetworkConfigError(
             f"an https {PUBLIC_ORIGIN_VAR} with the bind {bind} needs the app's"
@@ -212,6 +213,8 @@ def _port(text: str) -> int:
 
 
 def _bind(text: str) -> str:
+    """The bind as the socket takes it. An IPv4-mapped bind stays IPv6, so
+    the bind does not read through :func:`parse_address`."""
     try:
         return str(ipaddress.ip_address(text))
     except ValueError:
@@ -277,10 +280,12 @@ def _is_dns_name(host: str) -> bool:
     )
 
 
-def _tls(env: Mapping[str, str], origin: PublicOrigin, cert: str) -> ssl.SSLContext:
+def _tls(
+    env: Mapping[str, str], origin: PublicOrigin, cert: str, key: str
+) -> ssl.SSLContext:
     """The context of the app's own TLS: checks 3, 5 and 6, and TLS 1.2 as the
     minimum version. The context loads the bytes that the checks read."""
-    if not cert or not env.get(TLS_KEY_FILE_VAR, "").strip():
+    if not cert or not key:
         missing = TLS_CERT_FILE_VAR if not cert else TLS_KEY_FILE_VAR
         raise NetworkConfigError(
             f"{missing} is not set: the app's own TLS needs"
@@ -291,7 +296,7 @@ def _tls(env: Mapping[str, str], origin: PublicOrigin, cert: str) -> ssl.SSLCont
             f"{TLS_CERT_FILE_VAR} needs an https {PUBLIC_ORIGIN_VAR}"
         )
     pem = _read_certificate(cert)
-    key = read_secret_file(env, TLS_KEY_FILE_VAR, NetworkConfigError)
+    key_pem = _read_key(env)
     try:
         names = _dns_names(x509.load_pem_x509_certificates(pem)[0])
     except ValueError:
@@ -305,15 +310,28 @@ def _tls(env: Mapping[str, str], origin: PublicOrigin, cert: str) -> ssl.SSLCont
         )
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.minimum_version = ssl.TLSVersion.TLSv1_2
-    with _unnamed(pem, key or b"") as (cert_path, key_path):
-        try:
-            context.load_cert_chain(cert_path, key_path)
-        except ssl.SSLError:
-            raise NetworkConfigError(
-                f"the key of {TLS_KEY_FILE_VAR} does not match the certificate"
-                f" of {TLS_CERT_FILE_VAR}"
-            ) from None
+    try:
+        with _unnamed(pem, key_pem) as (cert_path, key_path):
+            context.load_cert_chain(cert_path, key_path, password=_encrypted)
+    except ssl.SSLError:
+        raise NetworkConfigError(
+            f"the key of {TLS_KEY_FILE_VAR} does not match the certificate"
+            f" of {TLS_CERT_FILE_VAR}"
+        ) from None
+    except OSError as exc:
+        raise NetworkConfigError(
+            f"{TLS_KEY_FILE_VAR}: the app has no place to hold the key for its"
+            f" TLS ({type(exc).__name__})"
+        ) from None
     return context
+
+
+def _encrypted() -> bytes:
+    """The password callback of the key: the start asks for no password, so
+    an encrypted key stops it."""
+    raise NetworkConfigError(
+        f"{TLS_KEY_FILE_VAR}: the key is encrypted; give the key without a password"
+    )
 
 
 def _read_certificate(path: str) -> bytes:
@@ -330,17 +348,38 @@ def _read_certificate(path: str) -> bytes:
         ) from None
 
 
+def _read_key(env: Mapping[str, str]) -> bytes:
+    """The content of the key file, a secret file
+    (:func:`~katra.config_files.read_secret_file`). Each refusal names
+    :data:`TLS_KEY_FILE_VAR` once."""
+    try:
+        content = read_secret_file(env, TLS_KEY_FILE_VAR, NetworkConfigError)
+    except NetworkConfigError as exc:
+        if TLS_KEY_FILE_VAR in str(exc):
+            raise
+        raise NetworkConfigError(f"{TLS_KEY_FILE_VAR}: {exc}") from None
+    if content is None:
+        raise NetworkConfigError(f"{TLS_KEY_FILE_VAR} is not set")
+    return content
+
+
 @contextmanager
 def _unnamed(*contents: bytes) -> Iterator[list[str]]:
     """A path for each of ``contents``, because ``ssl`` loads a key only from
-    a path. Each path opens a temporary file with no name in a directory, so
-    no other file and no other process can take its place."""
+    a path. Each path opens a file with no name: a file in memory where the
+    kernel has ``memfd_create``, and an unnamed temporary file elsewhere. A
+    system with no place for the file raises :class:`OSError`."""
     with ExitStack() as files:
         paths = []
         for content in contents:
-            file = files.enter_context(tempfile.TemporaryFile())
+            if hasattr(os, "memfd_create"):
+                fd = os.memfd_create("katra-tls", os.MFD_CLOEXEC)
+                file = files.enter_context(open(fd, "w+b"))
+            else:
+                file = files.enter_context(tempfile.TemporaryFile())
             file.write(content)
             file.flush()
+            file.seek(0)
             paths.append(f"/dev/fd/{file.fileno()}")
         yield paths
 

@@ -1524,7 +1524,7 @@ source, and a save refuses it. A change takes effect at the next start.
 | `KATRA_BIND` | an IP address, for example `127.0.0.1` or `0.0.0.0` | Optional. The default is `127.0.0.1`. |
 | `KATRA_PORT` | a whole number from 1 to 65535 | Optional. The default is `8000`. The app listens on this port. |
 | `KATRA_TLS_CERT_FILE` | the path of a PEM certificate file | Set it with `KATRA_TLS_KEY_FILE`. The certificate must name the host of the origin. The origin must be `https`. |
-| `KATRA_TLS_KEY_FILE` | the path of the PEM key file of the certificate | Set it with `KATRA_TLS_CERT_FILE`. The key must match the certificate. The key file is a secret file: see [File permissions](#file-permissions). |
+| `KATRA_TLS_KEY_FILE` | the path of the PEM key file of the certificate | Set it with `KATRA_TLS_CERT_FILE`. The key must match the certificate and must have no password. The key file is a secret file: see [File permissions](#file-permissions). |
 | `KATRA_TRUSTED_PROXIES` | addresses and networks, separated by commas, for example `10.0.0.0/8,192.0.2.7` | Optional. The default is an empty list. `0.0.0.0/0` and `::/0` stop the start. |
 
 The Public Origin is the address that people open. The bind and the port are

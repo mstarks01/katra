@@ -9,6 +9,7 @@ import datetime
 import ipaddress
 import os
 import ssl
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -34,7 +35,11 @@ from katra.rate_limit import client_address
 
 
 def tls_files(
-    directory: Path, *names: str, key_mode: int = 0o600, stem: str = "server"
+    directory: Path,
+    *names: str,
+    key_mode: int = 0o600,
+    stem: str = "server",
+    password: bytes | None = None,
 ) -> dict[str, str]:
     """A self-signed certificate for ``names`` and its key, in ``directory``,
     as the two settings that name them. With no ``names``, the certificate
@@ -66,7 +71,9 @@ def tls_files(
         key.private_bytes(
             serialization.Encoding.PEM,
             serialization.PrivateFormat.PKCS8,
-            serialization.NoEncryption(),
+            serialization.NoEncryption()
+            if password is None
+            else serialization.BestAvailableEncryption(password),
         )
     )
     key_path.chmod(key_mode)
@@ -203,6 +210,7 @@ class TestTheAppsOwnTls:
         assert network.tls is None
         assert network.hsts
 
+    @pytest.mark.filterwarnings("ignore:ssl.TLSVersion.TLSv1:DeprecationWarning")
     def test_the_certificate_and_its_key_serve_tls_1_2_or_later(
         self, tmp_path, monkeypatch
     ):
@@ -256,6 +264,47 @@ class TestTheAppsOwnTls:
         with pytest.raises(NetworkConfigError, match=TLS_KEY_FILE_VAR):
             network_settings({**HTTPS, **files})
 
+    def test_an_encrypted_key_is_refused_by_its_setting(self, tmp_path):
+        """The start asks for no password: it names the encrypted key."""
+        files = tls_files(tmp_path, "katra.example.com", password=b"secret")
+        with pytest.raises(NetworkConfigError, match=f"{TLS_KEY_FILE_VAR}.*encrypted"):
+            network_settings({**HTTPS, **files})
+
+    @pytest.mark.parametrize("memory", [True, False])
+    def test_the_key_loads_from_memory_or_an_unnamed_file(
+        self, tmp_path, monkeypatch, memory
+    ):
+        """A kernel with ``memfd_create`` holds the key in memory; another
+        system holds it in an unnamed temporary file."""
+        made = []
+
+        def memfd_create(name: str, flags: int = 0) -> int:
+            made.append(name)
+            return os.open(tmp_path, os.O_RDWR | os.O_TMPFILE, 0o600)
+
+        if memory:
+            monkeypatch.setattr(os, "memfd_create", memfd_create, raising=False)
+            monkeypatch.setattr(os, "MFD_CLOEXEC", 1, raising=False)
+        else:
+            monkeypatch.delattr(os, "memfd_create", raising=False)
+        files = tls_files(tmp_path, "katra.example.com")
+        assert network_settings({**HTTPS, **files}).tls is not None
+        assert len(made) == (2 if memory else 0)
+
+    def test_no_place_for_the_key_is_refused_by_its_setting(
+        self, tmp_path, monkeypatch
+    ):
+        """A read-only root file system has no temporary directory."""
+
+        def no_directory(*args: object, **kwargs: object) -> None:
+            raise FileNotFoundError("No usable temporary directory")
+
+        monkeypatch.delattr(os, "memfd_create", raising=False)
+        monkeypatch.setattr(tempfile, "TemporaryFile", no_directory)
+        files = tls_files(tmp_path, "katra.example.com")
+        with pytest.raises(NetworkConfigError, match=TLS_KEY_FILE_VAR):
+            network_settings({**HTTPS, **files})
+
     def test_a_certificate_with_no_alternative_name_is_refused(self, tmp_path):
         """The common name names no host: only a DNS alternative name does."""
         with pytest.raises(NetworkConfigError, match="does not name"):
@@ -275,9 +324,17 @@ class TestTheAppsOwnTls:
     def test_a_key_that_others_read_or_the_group_writes_is_refused(
         self, tmp_path, mode, words
     ):
+        """The refusal names the setting, as each start refusal does."""
         files = tls_files(tmp_path, "katra.example.com", key_mode=mode)
-        with pytest.raises(NetworkConfigError, match=words):
+        with pytest.raises(NetworkConfigError, match=f"^{TLS_KEY_FILE_VAR}: .*{words}"):
             network_settings({**HTTPS, **files})
+
+    def test_a_missing_key_names_its_setting_once(self, tmp_path):
+        files = tls_files(tmp_path, "katra.example.com")
+        os.remove(files[TLS_KEY_FILE_VAR])
+        with pytest.raises(NetworkConfigError) as refused:
+            network_settings({**HTTPS, **files})
+        assert str(refused.value).count(TLS_KEY_FILE_VAR) == 1
 
     @pytest.mark.parametrize("missing", [TLS_CERT_FILE_VAR, TLS_KEY_FILE_VAR])
     def test_one_file_without_the_other_is_refused(self, tmp_path, missing):
