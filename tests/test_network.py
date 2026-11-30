@@ -38,8 +38,7 @@ def tls_files(
 ) -> dict[str, str]:
     """A self-signed certificate for ``names`` and its key, in ``directory``,
     as the two settings that name them. With no ``names``, the certificate
-    has the common name ``katra.example.com`` and no subject alternative
-    name."""
+    has the common name katra.example.com and no subject alternative name."""
     key = ec.generate_private_key(ec.SECP256R1())
     common_name = names[0] if names else "katra.example.com"
     subject = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, common_name)])

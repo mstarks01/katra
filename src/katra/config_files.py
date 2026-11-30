@@ -214,12 +214,16 @@ def private_fd(
         os.close(fd)
 
 
-def read_private(path: Path | str, error: type[Exception], *, secret: bool) -> bytes:
-    """The content of the file ``path``, read through :func:`private_fd`."""
-    with (
-        private_fd(path, error, secret=secret) as fd,
-        open(fd, "rb", closefd=False) as file,
-    ):
+def read_private(path: Path | str, error: type[Exception]) -> bytes:
+    """The content of the file ``path``, which is no secret, read through
+    :func:`private_fd`."""
+    with private_fd(path, error) as fd:
+        return _content(fd)
+
+
+def _content(fd: int) -> bytes:
+    """The content of the open file ``fd``. The descriptor stays open."""
+    with open(fd, "rb", closefd=False) as file:
         return file.read()
 
 
@@ -363,7 +367,8 @@ def read_secret_file(
         stored = stored_secret(env, var)
         return None if stored is None else stored.encode()
     try:
-        return read_private(path, error, secret=True)
+        with private_fd(path, error, secret=True) as fd:
+            return _content(fd)
     except OSError as exc:
         raise error(
             f"{var} names a file this service cannot read ({type(exc).__name__})"

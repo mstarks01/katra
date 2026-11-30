@@ -320,7 +320,7 @@ def _read_certificate(path: str) -> bytes:
     """The content of the certificate file, read under the permission rule
     (:func:`~katra.config_files.private_fd`)."""
     try:
-        return read_private(path, NetworkConfigError, secret=False)
+        return read_private(path, NetworkConfigError)
     except NetworkConfigError as exc:
         raise NetworkConfigError(f"{TLS_CERT_FILE_VAR}: {exc}") from None
     except OSError as exc:

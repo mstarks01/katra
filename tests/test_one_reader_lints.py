@@ -1611,11 +1611,9 @@ def test_a_secret_file_has_one_reader():
     """Each loader of a key or a password asks ``read_secret`` or, for the
     JSON key of the ``gcs`` row and the key of the app's own TLS,
     ``read_secret_file`` with its own error class, so the mode rule of a
-    secret file has one reader. ``read_private`` passes the ``secret`` of its
-    caller on, and only ``read_secret_file`` gives it ``True``."""
+    secret file has one reader."""
     assert _sites(_reads_a_secret_file) == [
-        ("src/katra/config_files.py", "read_private"),
-        ("src/katra/config_files.py", "read_secret_file"),
+        ("src/katra/config_files.py", "read_secret_file")
     ]
 
 

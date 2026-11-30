@@ -61,7 +61,7 @@ class TestThePermissionRule:
     def test_a_file_that_others_can_write_is_refused(self, tmp_path, mode):
         path = private_file(tmp_path / "private", "", mode)
         with pytest.raises(SettingsFileError) as refused:
-            read_private(path, SettingsFileError, secret=False)
+            read_private(path, SettingsFileError)
         assert str(refused.value) == (
             f"{path}: mode {mode:04o} lets the group or other users write it"
         )
@@ -69,7 +69,7 @@ class TestThePermissionRule:
     @pytest.mark.parametrize("mode", [0o600, 0o640, 0o644, 0o400])
     def test_a_file_that_others_cannot_write_passes(self, tmp_path, mode):
         path = private_file(tmp_path / "private", "A", mode)
-        assert read_private(path, SettingsFileError, secret=False) == b"A"
+        assert read_private(path, SettingsFileError) == b"A"
 
     @pytest.mark.parametrize("mode", [0o604, 0o644])
     def test_a_secret_that_others_can_read_is_refused(self, tmp_path, mode):
@@ -88,7 +88,7 @@ class TestThePermissionRule:
         other = os.geteuid() + 1
         monkeypatch.setattr(config_files.os, "geteuid", lambda: other)
         with pytest.raises(SettingsFileError, match="is not the process user"):
-            read_private(path, SettingsFileError, secret=False)
+            read_private(path, SettingsFileError)
 
     def test_it_reads_the_open_file_and_not_the_path(self, tmp_path, monkeypatch):
         """A file that replaces the path after the open does not pass."""

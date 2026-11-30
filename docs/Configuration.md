@@ -1551,7 +1551,7 @@ of an `https` origin carries
 `preload`.
 
 **Set the final origin before the setup.** A passkey belongs to the host of
-the origin. When the host changes, each passkey of the old host stops: it
+the origin. When the host changes, each passkey of the replaced host stops: it
 does not log in and does not count as an administrator. To recover after a
 change of the host:
 
