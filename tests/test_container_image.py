@@ -19,7 +19,7 @@ from pathlib import Path
 import pytest
 
 from katra import deployment
-from tests.source_tree import REPO_ROOT
+from tests.source_tree import REPO_ROOT, source_files
 
 pytestmark = pytest.mark.lint
 
@@ -685,7 +685,7 @@ def test_each_file_that_the_web_app_reads_from_the_repo_is_in_the_context():
     must hold, so the context lets in that path or a folder above it."""
     named = {
         "/".join(re.findall(r'"([^"]+)"', match))
-        for path in (REPO_ROOT / "webapp").rglob("*.py")
+        for path in source_files("webapp")
         for match in re.findall(
             r'\bREPO_ROOT((?:\s*/\s*"[^"]+")+)', path.read_text(encoding="utf-8")
         )
