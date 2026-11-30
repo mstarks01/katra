@@ -353,8 +353,9 @@ def read_secret_file(
     holds the secret itself (:func:`refuse_bare_secret`), when the file cannot
     be read, or when it fails :func:`private_fd` for a secret file. The message
     names the variable or the file, and never the content (OWASP A09).
-    :func:`read_secret` reads a secret text through it, and the ``api_key``
-    mode of the ``gcs`` object store reads its JSON key (ADR 0108).
+    :func:`read_secret` reads a secret text through it, the ``api_key``
+    mode of the ``gcs`` object store reads its JSON key (ADR 0108), and the
+    app's own TLS reads its key (ADR 0141).
     """
     refuse_bare_secret(env, var, error)
     path = env.get(var, "").strip()

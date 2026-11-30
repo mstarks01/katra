@@ -1213,20 +1213,22 @@ A secret file is a file that one of these variables names: the `_FILE`
 variable of each vendor key, `KATRA_OBJECT_ACCESS_KEY_ID_FILE`,
 `KATRA_OBJECT_SECRET_ACCESS_KEY_FILE`,
 `KATRA_OBJECT_SERVICE_ACCOUNT_KEY_FILE`, `KATRA_DATABASE_PASSWORD_FILE`,
-`KATRA_SECRET_KEY_FILE`, `KATRA_SECRET_OLD_KEY_FILE` and the generated
-`secret.key`. `KATRA_TIERS_FILE` and
-`KATRA_DATABASE_CA_FILE` do not name a secret.
+`KATRA_SECRET_KEY_FILE`, `KATRA_SECRET_OLD_KEY_FILE`, `KATRA_TLS_KEY_FILE`
+and the generated `secret.key`. `KATRA_TIERS_FILE`, `KATRA_DATABASE_CA_FILE`
+and `KATRA_TLS_CERT_FILE` do not name a secret.
 
 The secret is the content of the file without one final newline, because an
 editor ends a file with a newline. The secret must not be empty, must be printable, must have no whitespace at either end,
 and must have 4,096 characters or fewer. A space, a `\` or a `$` inside a
 secret is allowed. A refusal names the variable and the rule, and never the
 secret. The service account key of `KATRA_OBJECT_SERVICE_ACCOUNT_KEY_FILE`
-is the one exception: it is the JSON file as Google downloads it, with its line
+is one exception: it is the JSON file as Google downloads it, with its line
 breaks, and at most 16 KiB. Its `token_uri` must be
 `https://oauth2.googleapis.com/token`, and its `universe_domain` must be absent
 or `googleapis.com`. The Settings page takes the key as one
 line of 4,096 characters or fewer, under the rule of each other secret.
+The key of `KATRA_TLS_KEY_FILE` is the other exception: it is a PEM file with
+its line breaks, and only the permission rule above applies to it.
 
 ### Config paths (override where files are read from)
 
@@ -1522,7 +1524,7 @@ source, and a save refuses it. A change takes effect at the next start.
 | `KATRA_BIND` | an IP address, for example `127.0.0.1` or `0.0.0.0` | Optional. The default is `127.0.0.1`. |
 | `KATRA_PORT` | a whole number from 1 to 65535 | Optional. The default is `8000`. The app listens on this port. |
 | `KATRA_TLS_CERT_FILE` | the path of a PEM certificate file | Set it with `KATRA_TLS_KEY_FILE`. The certificate must name the host of the origin. The origin must be `https`. |
-| `KATRA_TLS_KEY_FILE` | the path of the PEM key file of the certificate | Set it with `KATRA_TLS_CERT_FILE`. The key must match the certificate, and the group and other users must not read the file. |
+| `KATRA_TLS_KEY_FILE` | the path of the PEM key file of the certificate | Set it with `KATRA_TLS_CERT_FILE`. The key must match the certificate. The key file is a secret file: see [File permissions](#file-permissions). |
 | `KATRA_TRUSTED_PROXIES` | addresses and networks, separated by commas, for example `10.0.0.0/8,192.0.2.7` | Optional. The default is an empty list. `0.0.0.0/0` and `::/0` stop the start. |
 
 The Public Origin is the address that people open. The bind and the port are
@@ -1535,7 +1537,9 @@ A value that the check refuses stops the start, and the log line names the
 setting. The start refuses an `https` origin on a bind that is not a loopback
 address unless the app serves TLS itself, so the hop from a proxy to the app
 is TLS too. An `https` origin on a loopback bind can run plain `http` behind a
-proxy on the same host. An `http` `localhost` origin on `0.0.0.0` is allowed,
+proxy on the same host. The start refuses an `http` origin with
+`KATRA_TLS_CERT_FILE` or `KATRA_TLS_KEY_FILE`, because the browser then opens
+`http` and the app serves only TLS. An `http` `localhost` origin on `0.0.0.0` is allowed,
 because a container needs it. The start writes one log line that names the
 bind, the port and the origin.
 
@@ -1547,7 +1551,7 @@ of an `https` origin carries
 `preload`.
 
 **Set the final origin before the setup.** A passkey belongs to the host of
-the origin. When the host changes, each passkey of the other host stops: it
+the origin. When the host changes, each passkey of the old host stops: it
 does not log in and does not count as an administrator. To recover after a
 change of the host:
 

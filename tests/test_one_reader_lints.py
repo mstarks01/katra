@@ -1595,22 +1595,27 @@ def test_an_object_digest_is_read_through_its_column_table():
 
 
 def _reads_a_secret_file(node: ast.AST) -> bool:
-    """Whether ``node`` opens a private file under the rule of a secret file.
-    ``read_private`` passes its own ``secret`` on, which is no new read."""
+    """Whether ``node`` opens a private file under the rule of a secret file,
+    or may: a ``secret`` that is not the constant ``False`` counts, so that a
+    name does not hide a read."""
     return (_calls(node, "read_private") or _calls(node, "private_fd")) and any(
         keyword.arg == "secret"
-        and isinstance(keyword.value, ast.Constant)
-        and keyword.value.value is True
+        and not (
+            isinstance(keyword.value, ast.Constant) and keyword.value.value is False
+        )
         for keyword in node.keywords
     )
 
 
 def test_a_secret_file_has_one_reader():
     """Each loader of a key or a password asks ``read_secret`` or, for the
-    JSON key of the ``gcs`` row, ``read_secret_file`` with its own error class,
-    so the mode rule of a secret file has one reader."""
+    JSON key of the ``gcs`` row and the key of the app's own TLS,
+    ``read_secret_file`` with its own error class, so the mode rule of a
+    secret file has one reader. ``read_private`` passes the ``secret`` of its
+    caller on, and only ``read_secret_file`` gives it ``True``."""
     assert _sites(_reads_a_secret_file) == [
-        ("src/katra/config_files.py", "read_secret_file")
+        ("src/katra/config_files.py", "read_private"),
+        ("src/katra/config_files.py", "read_secret_file"),
     ]
 
 

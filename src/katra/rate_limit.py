@@ -25,7 +25,7 @@ from typing import Literal
 
 from starlette.requests import HTTPConnection
 
-from katra.network import TrustedProxies
+from katra.network import TrustedProxies, parse_address
 
 #: The routes that a row of :data:`LIMITS` guards: the refused logins,
 #: Setup Codes and passkey responses; the refused ``/v1`` credentials; the
@@ -78,7 +78,7 @@ def client_address(connection: HTTPConnection, proxies: TrustedProxies) -> str |
     if not forwarded:
         return address
     for entry in reversed(forwarded.split(",")):
-        if not _parsed(entry.strip()):
+        if parse_address(entry.strip()) is None:
             return address
         address = entry.strip()
         if not _trusted(address, proxies):
@@ -86,22 +86,9 @@ def client_address(connection: HTTPConnection, proxies: TrustedProxies) -> str |
     return address
 
 
-def _parsed(text: str) -> bool:
-    try:
-        ipaddress.ip_address(text)
-    except ValueError:
-        return False
-    return True
-
-
 def _trusted(address: str, proxies: TrustedProxies) -> bool:
-    try:
-        parsed = ipaddress.ip_address(address)
-    except ValueError:
-        return False
-    if isinstance(parsed, ipaddress.IPv6Address) and parsed.ipv4_mapped is not None:
-        parsed = parsed.ipv4_mapped
-    return any(parsed in network for network in proxies)
+    parsed = parse_address(address)
+    return parsed is not None and any(parsed in network for network in proxies)
 
 
 def counted_address(address: str | None) -> str | None:
@@ -116,12 +103,9 @@ def counted_address(address: str | None) -> str | None:
     """
     if address is None:
         return None
-    try:
-        parsed = ipaddress.ip_address(address)
-    except ValueError:
+    parsed = parse_address(address)
+    if parsed is None:
         return address
-    if isinstance(parsed, ipaddress.IPv6Address) and parsed.ipv4_mapped is not None:
-        return str(parsed.ipv4_mapped)
     if parsed.version == 6:
         return str(ipaddress.ip_network(f"{parsed}/64", strict=False))
     return str(parsed)

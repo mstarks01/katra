@@ -37,11 +37,14 @@ def tls_files(
     directory: Path, *names: str, key_mode: int = 0o600, stem: str = "server"
 ) -> dict[str, str]:
     """A self-signed certificate for ``names`` and its key, in ``directory``,
-    as the two settings that name them."""
+    as the two settings that name them. With no ``names``, the certificate
+    has the common name ``katra.example.com`` and no subject alternative
+    name."""
     key = ec.generate_private_key(ec.SECP256R1())
-    subject = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, names[0])])
+    common_name = names[0] if names else "katra.example.com"
+    subject = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, common_name)])
     now = datetime.datetime.now(datetime.UTC)
-    certificate = (
+    builder = (
         x509.CertificateBuilder()
         .subject_name(subject)
         .issuer_name(subject)
@@ -49,12 +52,13 @@ def tls_files(
         .serial_number(x509.random_serial_number())
         .not_valid_before(now - datetime.timedelta(days=1))
         .not_valid_after(now + datetime.timedelta(days=1))
-        .add_extension(
+    )
+    if names:
+        builder = builder.add_extension(
             x509.SubjectAlternativeName([x509.DNSName(name) for name in names]),
             critical=False,
         )
-        .sign(key, hashes.SHA256())
-    )
+    certificate = builder.sign(key, hashes.SHA256())
     cert_path = directory / f"{stem}.crt"
     key_path = directory / f"{stem}.key"
     cert_path.write_bytes(certificate.public_bytes(serialization.Encoding.PEM))
@@ -142,15 +146,38 @@ class TestTheOriginHost:
             network_settings({PUBLIC_ORIGIN_VAR: origin})
 
     @pytest.mark.parametrize(
-        "origin", ["https://192.0.2.7", "https://[2001:db8::1]", "https://[::1]:8443"]
+        "origin",
+        [
+            "https://192.0.2.7",
+            "https://[2001:db8::1]",
+            "https://[::1]:8443",
+            "https://123",
+            "https://1.2.3",
+            "https://0x7f.1",
+            "https://katra.0x1f",
+            "https://katra.0x",
+            "https://katra.example.123",
+        ],
     )
     def test_an_https_origin_on_an_address_is_refused(self, origin):
+        """A browser reads a host whose last label is a number as an IPv4
+        address, so that host is an address too."""
         with pytest.raises(NetworkConfigError, match="DNS name"):
             network_settings({PUBLIC_ORIGIN_VAR: origin})
 
+    @pytest.mark.parametrize(
+        "origin", ["https://katra.example.com", "https://1x.example.com"]
+    )
+    def test_a_last_label_with_a_letter_is_a_dns_name(self, origin):
+        assert str(network_settings({PUBLIC_ORIGIN_VAR: origin}).origin) == origin
+
 
 class TestTheBindAndThePort:
-    @pytest.mark.parametrize("bind", ["", "localhost", "0.0.0.0:80", "katra"])
+    @pytest.mark.parametrize("bind", ["", " "])
+    def test_an_empty_bind_takes_the_default(self, bind):
+        assert network_settings({BIND_VAR: bind}).bind == "127.0.0.1"
+
+    @pytest.mark.parametrize("bind", ["localhost", "0.0.0.0:80", "katra"])
     def test_a_bind_that_is_no_address_is_refused(self, bind):
         with pytest.raises(NetworkConfigError, match=BIND_VAR):
             network_settings({BIND_VAR: bind})
@@ -166,7 +193,7 @@ HTTPS = {PUBLIC_ORIGIN_VAR: "https://katra.example.com", BIND_VAR: "0.0.0.0"}
 
 
 class TestTheAppsOwnTls:
-    """Check 3 and check 5, and the TLS 1.2 floor."""
+    """Checks 3, 5 and 6, and the TLS 1.2 floor."""
 
     def test_an_https_origin_on_a_network_bind_needs_the_certificate(self):
         with pytest.raises(NetworkConfigError, match=TLS_CERT_FILE_VAR):
@@ -177,12 +204,38 @@ class TestTheAppsOwnTls:
         assert network.tls is None
         assert network.hsts
 
-    def test_the_certificate_and_its_key_serve_tls_1_2_or_later(self, tmp_path):
+    def test_the_certificate_and_its_key_serve_tls_1_2_or_later(
+        self, tmp_path, monkeypatch
+    ):
+        """The floor holds where the OpenSSL default allows TLS 1.0."""
+
+        new = ssl.SSLContext.__new__
+
+        def low_floor(cls, *args, **kwargs):
+            context = new(cls, *args, **kwargs)
+            context.minimum_version = ssl.TLSVersion.TLSv1
+            return context
+
+        monkeypatch.setattr(ssl.SSLContext, "__new__", low_floor)
         network = network_settings(
             {**HTTPS, **tls_files(tmp_path, "katra.example.com")}
         )
         assert network.tls is not None
         assert network.tls.minimum_version == ssl.TLSVersion.TLSv1_2
+
+    def test_the_context_holds_the_key_that_the_check_read(self, tmp_path, monkeypatch):
+        """A key file that replaces the path after the check does not reach
+        the context."""
+        files = tls_files(tmp_path, "katra.example.com")
+        other = tls_files(tmp_path, "katra.example.com", stem="other")
+        parse = x509.load_pem_x509_certificates
+
+        def parse_then_swap(pem: bytes) -> list[x509.Certificate]:
+            os.replace(other[TLS_KEY_FILE_VAR], files[TLS_KEY_FILE_VAR])
+            return parse(pem)
+
+        monkeypatch.setattr(x509, "load_pem_x509_certificates", parse_then_swap)
+        assert network_settings({**HTTPS, **files}).tls is not None
 
     def test_a_wildcard_certificate_names_one_label(self, tmp_path):
         files = tls_files(tmp_path, "*.example.com")
@@ -204,10 +257,27 @@ class TestTheAppsOwnTls:
         with pytest.raises(NetworkConfigError, match=TLS_KEY_FILE_VAR):
             network_settings({**HTTPS, **files})
 
-    @pytest.mark.parametrize("mode", [0o640, 0o604])
-    def test_a_key_that_the_group_or_others_can_read_is_refused(self, tmp_path, mode):
+    def test_a_certificate_with_no_alternative_name_is_refused(self, tmp_path):
+        """The common name names no host: only a DNS alternative name does."""
+        with pytest.raises(NetworkConfigError, match="does not name"):
+            network_settings({**HTTPS, **tls_files(tmp_path)})
+
+    @pytest.mark.parametrize("mode", [0o440, 0o400, 0o640])
+    def test_the_group_may_read_the_key(self, tmp_path, mode):
+        """The key file follows the rule of each secret file (ADR 0092), so a
+        Kubernetes ``fsGroup`` mount works."""
         files = tls_files(tmp_path, "katra.example.com", key_mode=mode)
-        with pytest.raises(NetworkConfigError, match=TLS_KEY_FILE_VAR):
+        assert network_settings({**HTTPS, **files}).tls is not None
+
+    @pytest.mark.parametrize(
+        ("mode", "words"),
+        [(0o604, "other users read"), (0o660, "group or other users write")],
+    )
+    def test_a_key_that_others_read_or_the_group_writes_is_refused(
+        self, tmp_path, mode, words
+    ):
+        files = tls_files(tmp_path, "katra.example.com", key_mode=mode)
+        with pytest.raises(NetworkConfigError, match=words):
             network_settings({**HTTPS, **files})
 
     @pytest.mark.parametrize("missing", [TLS_CERT_FILE_VAR, TLS_KEY_FILE_VAR])
@@ -224,7 +294,8 @@ class TestTheAppsOwnTls:
             network_settings({**HTTPS, **files})
 
     def test_tls_on_an_http_origin_is_refused(self, tmp_path):
-        with pytest.raises(NetworkConfigError, match=TLS_CERT_FILE_VAR):
+        """Check 6: the browser opens ``http``, and the app serves only TLS."""
+        with pytest.raises(NetworkConfigError, match="needs an https"):
             network_settings(tls_files(tmp_path, "localhost"))
 
     def test_hsts_is_only_for_an_https_origin_and_never_preloads(self):
@@ -304,6 +375,13 @@ class TestTheClientAddress:
 
     def test_a_listed_peer_with_no_header_is_the_client(self):
         assert client_address(request_from("10.0.0.1"), PROXIES) == "10.0.0.1"
+
+    def test_a_listed_peer_with_an_empty_header_is_the_client(self):
+        assert client_address(request_from("10.0.0.1", ""), PROXIES) == "10.0.0.1"
+
+    def test_an_ipv4_mapped_entry_of_a_listed_proxy_is_a_proxy(self):
+        request = request_from("10.0.0.1", "198.51.100.1, ::ffff:10.0.0.2")
+        assert client_address(request, PROXIES) == "198.51.100.1"
 
     def test_a_chain_of_proxies_only_gives_its_leftmost_address(self):
         request = request_from("10.0.0.1", "10.0.0.3, 10.0.0.2")

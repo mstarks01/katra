@@ -5,7 +5,9 @@
 - **Effort**: [#2411](https://github.com/mstarks01/katra/issues/2411), on the
   multi-user accounts map [#2404](https://github.com/mstarks01/katra/issues/2404)
 - **Amended by**: [ADR 0153](0153-each-instance-reads-the-deployment-settings-from-the-job-store.md),
-  [ADR 0154](0154-the-first-release-builds-one-source-one-instance-and-no-live-network-change.md)
+  [ADR 0154](0154-the-first-release-builds-one-source-one-instance-and-no-live-network-change.md),
+  the maintainer's ruling on
+  [#2437](https://github.com/mstarks01/katra/issues/2437) (2026-11-30)
 
 ## Context
 
@@ -53,6 +55,17 @@ that names the setting, unless each of these is true:
    file that match. The group and other users cannot read the key file.
 4. The trusted proxy list does not hold `0.0.0.0/0` or `::/0`.
 5. The certificate names the origin's host.
+
+> **Amended by the maintainer's ruling on [#2437](https://github.com/mstarks01/katra/issues/2437) (2026-11-30).**
+> The key file follows the rule of each other secret file (ADR 0092): other
+> users cannot read it, and the group and other users cannot write it. The
+> group can read it, so that a Kubernetes `fsGroup` mount works. The app loads
+> the certificate and the key that the check read, and does not open the
+> paths again.
+>
+> A sixth check stops the start, by the same ruling: an `http` origin with a
+> certificate file or a key file. The browser opens `http`, and the app then
+> serves only TLS, so no page loads.
 
 An `http` `localhost` origin with a non-loopback bind is allowed, because a
 container needs it. The startup writes one log line that names the bind and
