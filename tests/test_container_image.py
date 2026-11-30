@@ -14,6 +14,7 @@ nothing and copies only the result of the build stages.
 """
 
 import re
+import sys
 from pathlib import Path
 
 import pytest
@@ -244,8 +245,11 @@ def _foreign_faults(text: str) -> list[str]:
 
 
 def dockerfile_faults(text: str) -> list[str]:
-    """Each way that ``text`` breaks the rules of the image."""
+    """Each way that ``text`` breaks the rules of the image. A character that
+    :data:`_FOREIGN` refuses stops the read, so no reader sees it."""
     faults = _foreign_faults(text)
+    if faults:
+        return faults
     faults.extend(
         f"a parser directive: {line.strip()}"
         for line in text.splitlines()
@@ -344,10 +348,13 @@ def dockerignore_faults(text: str, gitignore: str) -> list[str]:
     The rules are exactly ``*``, then one ``!`` rule for each path of
     :data:`CONTEXT`, then the exclusions of :data:`EXCLUDED_AGAIN` and of the
     credential patterns, in order. So no other exclusion keeps out a file
-    that the image uses.
+    that the image uses. A character that :data:`_FOREIGN` refuses stops the
+    read, so no reader sees it.
     """
-    found = rules(text)
     faults = _foreign_faults(text + gitignore)
+    if faults:
+        return faults
+    found = rules(text)
     if not found or found[0] != "*":
         faults.append("the first rule must exclude each path: *")
     let_in = [rule for rule in found if rule.startswith("!")]
@@ -389,16 +396,40 @@ def dockerignore_faults(text: str, gitignore: str) -> list[str]:
     return faults
 
 
+def _text(path: Path) -> str:
+    """The text of ``path`` as BuildKit reads it: each ``\\r`` stays."""
+    return path.read_bytes().decode("utf-8")
+
+
 def _dockerfile() -> str:
-    return (REPO_ROOT / "Dockerfile").read_text(encoding="utf-8")
+    return _text(REPO_ROOT / "Dockerfile")
 
 
 def _dockerignore() -> str:
-    return (REPO_ROOT / ".dockerignore").read_text(encoding="utf-8")
+    return _text(REPO_ROOT / ".dockerignore")
 
 
 def _gitignore() -> str:
-    return (REPO_ROOT / ".gitignore").read_text(encoding="utf-8")
+    return _text(REPO_ROOT / ".gitignore")
+
+
+def test_a_carriage_return_in_a_file_reaches_the_lint(tmp_path, monkeypatch):
+    """Python reads a ``\\r`` on disk as a line end, and BuildKit keeps it
+    in the line. So each reader of the three files keeps it, and the lint
+    refuses it."""
+    clean = {
+        "Dockerfile": _dockerfile(),
+        ".dockerignore": _dockerignore(),
+        ".gitignore": _gitignore(),
+    }
+    for name, text in clean.items():
+        (tmp_path / name).write_bytes(text.replace("\n", "\r", 1).encode("utf-8"))
+    monkeypatch.setattr(sys.modules[__name__], "REPO_ROOT", tmp_path)
+    fault = "a character that is not printable ASCII: '\\r'"
+
+    assert fault in dockerfile_faults(_dockerfile())
+    assert fault in dockerignore_faults(_dockerignore(), clean[".gitignore"])
+    assert fault in dockerignore_faults(clean[".dockerignore"], _gitignore())
 
 
 def test_the_dockerfile_keeps_the_fixed_stages_and_layers():
