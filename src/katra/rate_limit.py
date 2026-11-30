@@ -34,8 +34,8 @@ LimitedRoute = Literal["login", "v1", "login_options", "access"]
 
 @dataclass(frozen=True)
 class Limit:
-    """One row of :data:`LIMITS`: the attempts that one address may make in
-    one window."""
+    """One row of :data:`LIMITS`: the calls that one address may make in
+    one window (``attempts``)."""
 
     attempts: int
     window_seconds: float
@@ -84,7 +84,7 @@ def counted_address(address: str | None) -> str | None:
 
 
 class RateLimiter:
-    """The attempts of each counted address, by route.
+    """The calls of each counted address, by route.
 
     ``clock`` gives monotonic seconds; a test replaces it.
     """
@@ -100,7 +100,7 @@ class RateLimiter:
         }
 
     def _times(self, route: LimitedRoute, key: str) -> deque[float]:
-        """The attempt times of ``key`` inside the window, oldest first."""
+        """The call times of ``key`` inside the window, oldest first."""
         times = self._calls[route].get(key, deque())
         cutoff = self._clock() - LIMITS[route].window_seconds
         while times and times[0] <= cutoff:
