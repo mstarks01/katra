@@ -29,7 +29,7 @@ from katra.account_model import (
 from katra.audit import emit
 from katra.authorization import Caller
 from webapp.login import access
-from webapp.page import json_body
+from webapp.page import json_body, json_message
 
 #: The most bytes that a body of an Accounts route holds.
 MAX_ACCOUNTS_BODY_BYTES = 16 * 1024
@@ -47,10 +47,6 @@ class _NewKey(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
     days: KeyDays
-
-
-def _message(status: int, message: str) -> JSONResponse:
-    return JSONResponse({"message": message}, status_code=status)
 
 
 async def _read(request: Request, model: type[BaseModel]) -> BaseModel | None:
@@ -116,7 +112,7 @@ def add_account_routes(app: FastAPI) -> None:
         message answers each body that the model refuses."""
         body = await _read(request, _NewMachine)
         if not isinstance(body, _NewMachine):
-            return _message(
+            return json_message(
                 400,
                 f"Send only a name of 1 to {MAX_ACCOUNT_NAME_CHARS} characters"
                 " on one line.",
@@ -134,7 +130,7 @@ def add_account_routes(app: FastAPI) -> None:
         body = await _read(request, _NewKey)
         if not isinstance(body, _NewKey):
             *first, last = (str(days) for days in get_args(KeyDays))
-            return _message(
+            return json_message(
                 400, f"A key expires after {', '.join(first)} or {last} days."
             )
         caller: Caller = request.state.caller
@@ -143,9 +139,9 @@ def add_account_routes(app: FastAPI) -> None:
         )
         match made:
             case "no-machine-account":
-                return _message(404, _NO_MACHINE)
+                return json_message(404, _NO_MACHINE)
             case "key-limit":
-                return _message(
+                return json_message(
                     409,
                     f"A Machine Account holds at most {MAX_API_KEYS} API Keys."
                     " Revoke one first.",
@@ -172,6 +168,6 @@ def add_account_routes(app: FastAPI) -> None:
             owner_id, key_id, caller.actor
         )
         if rows is None:
-            return _message(404, "The account has no API Key with this ID.")
+            return json_message(404, "The account has no API Key with this ID.")
         emit(rows)
         return Response(status_code=204)

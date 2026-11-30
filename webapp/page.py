@@ -273,6 +273,12 @@ def refuse_cross_origin(request: Request) -> None:
         )
 
 
+def json_message(status: int, message: str) -> JSONResponse:
+    """A JSON refusal or answer of ``status`` that carries ``message`` for the
+    page to show."""
+    return JSONResponse({"message": message}, status_code=status)
+
+
 def invalid_request(errors: Sequence[Mapping[str, Any]]) -> JSONResponse:
     """The ``422`` of a request the schema refuses: each place and its rule in
     one line, and no value that the caller sent."""
