@@ -18,8 +18,9 @@
 * ``GET /healthz`` — unauthenticated, for Cloud Run probes.
 
 Every error body is RFC 9457 ``application/problem+json``. Every `/v1` route
-requires a verified bearer token. The token's source and ``sub`` name a
-**Principal** of a Machine Account, whose owner ID owns each job (ADR 0146).
+requires a bearer value: an API Key of a Machine Account (ADR 0151), or a
+verified token whose source and ``sub`` name a **Principal** of a Machine
+Account. That Machine Account's owner ID owns each job (ADR 0146).
 Job reads are owner-only, and return 404 rather than 403 for a non-owner, so
 nobody can enumerate job IDs. A valid token with no Machine Account gets 403,
 and the service creates no Principal and no Account.
@@ -616,9 +617,10 @@ _NO_ACCOUNT = (
 
 
 def serves(account: Account) -> bool:
-    """Whether ``/v1`` serves ``account``: an enabled Machine Account
-    (ADR 0146). The token check and the event stream's check both read it."""
-    return account.kind == "machine" and not account.disabled_at
+    """Whether ``/v1`` serves ``account``: an enabled account with no web
+    login, which is a Machine Account (ADR 0146). The token check and the
+    event stream's check both read it."""
+    return not account.web_login and not account.disabled_at
 
 
 def _accounts(request: Request) -> AccountStore:

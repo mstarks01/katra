@@ -236,8 +236,8 @@ def refuse_answers_source(sources: Sequence[Source]) -> None:
     """
     if any(source.kind == "answers" for source in sources):
         raise ValueError(
-            "an answers source is composed by this service from 'links';"
-            " submit the answers there"
+            "an answers source is composed by this service from a job's"
+            " answers; a submission may not send one"
         )
 
 
@@ -263,9 +263,8 @@ def with_link_answers(
     """A job's sources, with its answers composed into one more.
 
     ``facts`` is every fact the run writes, and ``controls`` each fact a
-    Control writes with the Control's name (:func:`_composed`). A caller may not submit an ``answers`` Source of its own
-    (:func:`refuse_answers_source`), and an entry point that takes no answers
-    still refuses one.
+    Control writes with the Control's name (:func:`_composed`). A caller may
+    not submit an ``answers`` Source of its own (:func:`refuse_answers_source`).
     """
     refuse_answers_source(sources)
     if not links and not facts:

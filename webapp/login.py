@@ -120,6 +120,10 @@ SESSION_ENDED_FRAME = 'event: session-ended\ndata: {"reason": "session-ended"}\n
 #: Why a request is refused, as the page reads it.
 Reason = Literal["setup-required", "login-required", "session-ended", "reauth-required"]
 
+#: Why a passkey login is refused, as its ``login_refused`` Audit Record states
+#: it. An account cause takes its word from :data:`~katra.accounts.SessionEnd`.
+LoginRefusal = Literal["sign-count", "account-disabled", "no-web-login"]
+
 _ID = "{run_id}"
 
 
@@ -846,11 +850,11 @@ async def _log_in(
         )
         return await _refused_attempt(request, "The passkey was not accepted.")
     new_count = verified.new_sign_count
-    reason = None
+    reason: LoginRefusal | None = None
     if (holder.sign_count > 0 or new_count > 0) and new_count <= holder.sign_count:
         reason = "sign-count"
     elif holder.account.disabled_at is not None:
-        reason = "disabled"
+        reason = "account-disabled"
     elif not holder.account.web_login:
         reason = "no-web-login"
     if reason is not None:

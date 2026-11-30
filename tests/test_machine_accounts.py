@@ -9,19 +9,21 @@ import logging
 import re
 from datetime import UTC, datetime, timedelta
 from functools import partial
+from typing import get_args
 
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select, update
 
 from katra.account_model import Actor
+from katra.accounts import SessionEnd
 from katra.rate_limit import LIMITS
 from katra.sql_store import accounts, api_keys, audit_records, principals, sessions
 from tests.factories import TEST_ISSUER, memory_store, seed_login, seed_machine
 from tests.test_api import auth, make_client, seed, submission, submit
 from tests.test_login import CODE, log_in, rows, set_up, started, write  # noqa: F401
 from tests.test_webapp import startup_for, tiers  # noqa: F401
-from webapp.login import SESSION_COOKIE
+from webapp.login import SESSION_COOKIE, LoginRefusal
 from webapp.main import Workspace, create_app
 
 SECURE = "https://localhost"
@@ -444,6 +446,23 @@ def test_a_passkey_of_a_machine_account_does_not_log_in(started):  # noqa: F811
     assert refused.status_code == 400
     assert rows(store, select(sessions.c.id_sha256)) == before
     assert "no-web-login" in rows(store, select(audit_records.c.detail))[-1].detail
+
+
+@pytest.mark.no_login
+def test_a_passkey_of_a_disabled_account_is_refused_with_the_session_word(
+    started,  # noqa: F811
+):
+    """A login refusal and a Session end name the cause of an account with
+    one word each."""
+    client, store = started(KATRA_SETUP_CODE=CODE)
+    device = set_up(client)
+    write(store, update(accounts).values(disabled_at=datetime.now(UTC)))
+    client.cookies.clear()
+    refused = log_in(client, device)
+    assert refused.status_code == 400
+    detail = rows(store, select(audit_records.c.detail))[-1].detail
+    assert '"account-disabled"' in detail
+    assert set(get_args(LoginRefusal)) - {"sign-count"} <= set(get_args(SessionEnd))
 
 
 class TestTheV1RateLimitSummary:

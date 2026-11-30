@@ -86,8 +86,8 @@ from katra.jobs import (
 )
 from katra.links import (
     NoCatalogError,
+    refuse_answers_source,
     refuse_owner_file_sources,
-    with_link_answers,
 )
 from katra.pipeline import entry_of
 from katra.questions import question_fallback
@@ -623,8 +623,7 @@ class JobAnswers:
            (:func:`~katra.links.refuse_owner_file_sources`), then a
            copy of each Owner File it names (:meth:`owner_file_sources`), and
            a caller's own ``answers`` Source refused as :class:`Refused` by
-           :func:`~katra.links.with_link_answers`; a new job takes no link
-           answer, because no surface submits one;
+           :func:`~katra.links.refuse_answers_source`;
         3. the source limits, which raise
            :class:`~katra.answer_state.SourcesOverLimit`;
         4. the carried answers, by :meth:`carried_from`;
@@ -647,8 +646,7 @@ class JobAnswers:
         for copy in controls:
             if changes_nothing(copy, names):
                 raise Refused(not_for_this_analysis(copy.document.name))
-        if sources:
-            sources = self._refusing(with_link_answers, sources, ())
+        self._refusing(refuse_answers_source, sources)
         breach = self.limits.breach(sources)
         if breach is not None:
             raise SourcesOverLimit(breach)
@@ -907,8 +905,8 @@ class JobAnswers:
             return NO_ANSWERS
         if not asks:
             raise Refused(
-                "answers from an earlier analysis are offered as questions;"
-                ' tick "Ask me questions" to carry them'
+                "answers from an earlier analysis are offered as questions, so"
+                " only an analysis that asks questions carries them"
             )
         earlier = await self.parsable(job_id, owner_id)
         held = earlier.held_answers()

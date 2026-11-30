@@ -2478,6 +2478,19 @@ def _reads_the_evidence_routes(node: ast.AST) -> bool:
     return False
 
 
+def _counts_a_refused_attempt(node: ast.AST) -> bool:
+    """``limiter.refused(...)``: the count of a refused attempt of an address."""
+    match node:
+        case ast.Call(func=ast.Attribute(attr="refused")):
+            return True
+    return False
+
+
+def _compares_an_account_kind(node: ast.AST) -> bool:
+    """A compare with the kind ``"machine"`` or ``"person"`` on one side."""
+    return _compares_with(node, "machine") or _compares_with(node, "person")
+
+
 #: Each rule a docstring calls "the one reader" of, by the rule's name.
 ONE_READERS: dict[str, _OneReader] = {
     "which alternate routes an ASVS reference record may name": _OneReader(
@@ -3467,6 +3480,38 @@ ONE_READERS: dict[str, _OneReader] = {
         ("src/katra/assertions.py", MODULE_OWNER),
         {},
         "src/katra/",
+    ),
+    "the count of a refused attempt, and the summary it writes": _OneReader(
+        _counts_a_refused_attempt,
+        ("src/katra/authorization.py", "refused_attempt"),
+        {},
+        "",
+    ),
+    "the rule of an account name": _OneReader(
+        lambda node: (
+            _is_name(node, "MAX_ACCOUNT_NAME_CHARS")
+            and isinstance(getattr(node, "ctx", None), ast.Load)
+        ),
+        ("src/katra/account_model.py", "account_name"),
+        {
+            ("webapp/accounts_page.py", "make_machine"): (
+                "it words the refusal of the form with the bound, after"
+                " account_name refused the name in the body model"
+            ),
+        },
+        "",
+    ),
+    "which surface an account's kind serves": _OneReader(
+        _compares_an_account_kind,
+        ("src/katra/account_model.py", "web_login"),
+        {
+            ("src/katra/accounts.py", "issue_api_key"): (
+                "it reads the kind column under the row lock of the issuer's"
+                " transaction, where no Account exists yet, to refuse a key"
+                " to a person"
+            ),
+        },
+        "",
     ),
 }
 

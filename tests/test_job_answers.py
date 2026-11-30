@@ -541,7 +541,7 @@ class TestSubmitting:
     def test_carried_answers_need_the_questions_on(self):
         store = memory_store()
         earlier = waiting(store, owner=OWNER)
-        with pytest.raises(Refused, match="Ask me questions"):
+        with pytest.raises(Refused, match="only an analysis that asks questions"):
             self.submit(operations(store), submission(answers_from=earlier))
 
 

@@ -859,8 +859,10 @@ class _Submission(BaseModel):
     """The body of ``POST /analyze``, and the one statement of the keys it takes.
 
     Each field that ``POST /v1/jobs`` also takes is the field
-    :class:`~katra.api.JobSubmission` declares, so the two entry
-    points refuse the same values with the same sentence. ``name`` is the
+    :class:`~katra.api.JobSubmission` declares, so a malformed value of
+    such a field gets one sentence on both routes. ``POST /v1/jobs`` also
+    refuses ``questions: true``, any ``answers_from`` and any ``links``
+    (ADR 0146). ``name`` is the
     form's ``system_name``; the route reads it with
     :func:`~katra.sources.clean_system_name`.
     """
@@ -963,8 +965,8 @@ def _body_of(raw: object, model: type[BaseModel]) -> dict[str, object]:
     """``raw`` as a JSON object that holds only the keys ``model`` declares.
 
     Each route names the model of its body, and each such model refuses any
-    other key (``extra="forbid"``), so the app and ``POST /v1/jobs`` refuse
-    the same submission bodies. The refusal names the keys the route takes, never the one sent.
+    other key (``extra="forbid"``). The refusal names the keys the route
+    takes, never the one sent.
     Raises ``TypeError`` for a body that is not an object.
     """
     if not isinstance(raw, dict):
