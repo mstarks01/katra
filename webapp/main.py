@@ -896,7 +896,8 @@ class _AliasBody(BaseModel):
 
 
 #: The ``control_scopes`` key of an ``/answer`` body (ADR 0124). Only this
-#: route takes it: the ``/v1`` answer body refuses the key.
+#: route takes it: :class:`~katra.answer_bodies.AnswersSubmission` does not
+#: declare the key.
 _CONTROL_SCOPES: TypeAdapter[list[ControlScopeEntry]] = TypeAdapter(
     list[ControlScopeEntry]
 )
@@ -961,9 +962,9 @@ class _UnknownKey(Exception):
 def _body_of(raw: object, model: type[BaseModel]) -> dict[str, object]:
     """``raw`` as a JSON object that holds only the keys ``model`` declares.
 
-    Each route names the model of its body, and the /v1 models refuse any
-    other key (``extra="forbid"``), so both entry points refuse the same
-    bodies. The refusal names the keys the route takes, never the one sent.
+    Each route names the model of its body, and each such model refuses any
+    other key (``extra="forbid"``), so the app and ``POST /v1/jobs`` refuse
+    the same submission bodies. The refusal names the keys the route takes, never the one sent.
     Raises ``TypeError`` for a body that is not an object.
     """
     if not isinstance(raw, dict):

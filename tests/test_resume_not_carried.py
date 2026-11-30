@@ -1,8 +1,8 @@
 """A Resumed Job whose selection the Deployment no longer carries (ADR 0093, #1774).
 
 A live swap can remove a framework that a paused job selected. The resume is
-then refused with a 409 that names the framework, in both drivers, and the
-writes that start no job stay allowed.
+then refused with a 409 that names the framework, and the writes that start
+no job stay allowed.
 """
 
 from __future__ import annotations
@@ -18,19 +18,18 @@ from katra.fact_answers import FactAnswer
 from katra.framework_config import CARRIED_VAR
 from katra.jobs import InMemoryJobStore, JobRecord
 from tests import test_webapp
-from tests.factories import sample_selection
+from tests.factories import WEB_OWNER, sample_selection
 from tests.test_answer_admission import _known_answer
-from tests.test_api import auth
 from tests.test_corrections import ASKED, correct, finished
 from tests.test_deployment import VERTEX_TIERS
 from tests.test_job_answers import OWNER, Starts, operations, valid_model_sources
-from tests.test_links import catalog_client
-from tests.test_pause import waiting
 from tests.test_questions import TestTheRoutes
 from tests.test_webapp_questions import (
     SAME_ORIGIN,
     PausingRunner,
     client_for,
+    seeded_client,
+    served_questions,
     shown_list,
     start,
 )
@@ -74,79 +73,12 @@ def test_the_admission_passes_it_through_and_holds_no_slot():
     assert starts.started == []
 
 
-class TestV1:
-    def test_a_resume_is_a_409_that_names_the_framework(self):
-        client, store = catalog_client()
-        waited = waiting(store)
-        client.app.state.runner_for = removed
-
-        refused = client.post(
-            f"/v1/jobs/{waited}/answers",
-            headers=auth(),
-            json={"links": [], "revision": 0},
-        )
-
-        assert refused.status_code == 409, refused.text
-        assert "does not carry stride" in refused.json()["detail"]
-
-    def test_an_amendment_is_a_409_that_names_the_framework(self):
-        client, store = catalog_client()
-        waited = waiting(store)
-        client.app.state.runner_for = removed
-
-        refused = client.post(
-            f"/v1/jobs/{waited}/amendments",
-            headers=auth(),
-            json={"text": "a CDN", "revision": 0},
-        )
-
-        assert refused.status_code == 409, refused.text
-        assert "does not carry stride" in refused.json()["detail"]
-
-    def test_a_save_on_the_paused_job_still_passes(self):
-        client, store = catalog_client()
-        waited = waiting(store)
-        body = client.get(f"/v1/jobs/{waited}/questions", headers=auth()).json()
-        client.app.state.runner_for = removed
-
-        saved = client.post(
-            f"/v1/jobs/{waited}/answers",
-            headers=auth(),
-            json={
-                "facts": [_known_answer(body["early_questions"][0])],
-                "save": True,
-                "revision": 0,
-            },
-        )
-
-        assert saved.status_code == 200, saved.text
-
-    def test_a_draft_on_a_report_still_passes(self):
-        client, store = catalog_client()
-        done = TestTheRoutes().completed(store)
-        body = client.get(f"/v1/jobs/{done}/questions", headers=auth()).json()
-        client.app.state.runner_for = removed
-
-        saved = client.post(
-            f"/v1/jobs/{done}/answers",
-            headers=auth(),
-            json={
-                "facts": [_known_answer(body["fact_questions"][0])],
-                "save": True,
-                "revision": 0,
-            },
-        )
-
-        assert saved.status_code == 200, saved.text
-
-    def test_a_correction_still_passes(self):
-        client, store = catalog_client()
-        job = finished(store)
-        client.app.state.runner_for = removed
-
-        corrected = correct(client, job, FactAnswer(key=ASKED.key, value="unknown"))
-
-        assert corrected.status_code == 200, corrected.text
+def narrowed(client) -> None:
+    """Swap the app's runner lookup for one on ``NARROWED``."""
+    cell = client.app.state.cell
+    cell.current = replace(
+        cell.current, answers=replace(cell.current.answers, runner_for=removed)
+    )
 
 
 class TestTheFirstRunApp:
@@ -154,10 +86,7 @@ class TestTheFirstRunApp:
         client = client_for(tiers, PausingRunner(catalog=False), catalog=False)
         paused = start(client, questions=True)
         shown = shown_list(client, paused)
-        cell = client.app.state.cell
-        cell.current = replace(
-            cell.current, answers=replace(cell.current.answers, runner_for=removed)
-        )
+        narrowed(client)
         return client, paused, shown
 
     def test_a_resume_is_a_409_that_names_the_framework(self, tiers):
@@ -188,3 +117,42 @@ class TestTheFirstRunApp:
         )
 
         assert saved.status_code == 200, saved.text
+
+    def test_an_amendment_is_a_409_that_names_the_framework(self, tiers):
+        client, paused, _ = self.paused_then_narrowed(tiers)
+
+        refused = client.post(
+            f"/amend/{paused}",
+            json={"text": "a CDN", "revision": 0},
+            headers=SAME_ORIGIN,
+        )
+
+        assert refused.status_code == 409, refused.text
+        assert "does not carry stride" in refused.json()["message"]
+
+    def test_a_draft_on_a_report_still_passes(self, tiers):
+        client, store = seeded_client(tiers, catalog=False)
+        done = TestTheRoutes().completed(store, WEB_OWNER)
+        body = served_questions(client, done)
+        narrowed(client)
+
+        saved = client.post(
+            f"/answer/{done}",
+            json={
+                "facts": [_known_answer(body["fact_questions"][0])],
+                "save": True,
+                "revision": 0,
+            },
+            headers=SAME_ORIGIN,
+        )
+
+        assert saved.status_code == 200, saved.text
+
+    def test_a_correction_still_passes(self, tiers):
+        client, store = seeded_client(tiers, catalog=False)
+        job = finished(store, owner=WEB_OWNER)
+        narrowed(client)
+
+        corrected = correct(client, job, FactAnswer(key=ASKED.key, value="unknown"))
+
+        assert corrected.status_code == 200, corrected.text

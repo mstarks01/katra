@@ -1,14 +1,13 @@
 """Each body a job's answer routes take, read through :func:`_read`.
 
-``POST /v1/jobs/{id}/answers``, ``/amendments`` and ``/corrections``, and the
-first-run app's ``/answer``, ``/amend`` and ``/correct``, each take a JSON body.
-Both drivers hand the parsed body to one of :func:`read_answers`,
-:func:`read_amendment` and :func:`read_corrections`, and get back a typed
+The first-run app's ``/answer``, ``/amend`` and ``/correct`` each take a JSON
+body. The app hands the parsed body to one of :func:`read_answers`,
+:func:`read_amendment` and :func:`read_corrections`, and gets back a typed
 value or a :class:`BodyRefused`. So this module applies the rules a body meets:
 the keys it may carry, the shape and bound of each field, and the strictness
-of ``save`` and ``revision``. Each driver only maps a refusal to its own
-transport: the ``/v1`` routes to a ``422`` problem that lists each place, the
-first-run app to a page message.
+of ``save`` and ``revision``. The app only maps a refusal to a page message.
+``/v1`` has no answer route, because no person answers the questions of a
+Machine Account (ADR 0146).
 
 **The split with admission.** This module reads shape and names the
 **Question** a refused fact answer answers; it reads no job. Whether the
@@ -16,9 +15,8 @@ presented questions are listed, whether a skip is of a presented question,
 whether the revision is current, and whether an answer fits its question are
 rules of the job, and :class:`~katra.job_answers.JobAnswers` applies
 them after the body is read. The reader bounds each list and each field; it
-does not bound the body's size. ``/v1`` bounds that with its body limit
-middleware before the body is parsed, and the first-run app, which serves
-only its own loopback page, applies no body limit on these routes.
+does not bound the body's size: the first-run app bounds it before it parses
+the body.
 """
 
 from __future__ import annotations

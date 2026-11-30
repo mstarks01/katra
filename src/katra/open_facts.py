@@ -2,7 +2,7 @@
 
 A ``needs-info`` verdict names what has to be answered in ``related_unknowns``.
 Every surface that shows such a fact words it here, so the early list, the
-report, ``/v1`` and a refusal ask it alike: :func:`label_of` for the question,
+report and a refusal ask it alike: :func:`label_of` for the question,
 :func:`group_of` for the group a page lists it in. This module also names the
 elements and references a report writes (:func:`reference_labels`), lists the
 attributes the model leaves open (:func:`gaps`), decides which

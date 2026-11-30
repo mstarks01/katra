@@ -86,7 +86,7 @@ pipeline with a `resolve_model` that returns a `BaseLlm` stand-in, as
   reads.
 - API Keys: an unknown key (`katra_api_` and 52 `a`) gets the same 401 as a
   revoked one; an expired key gets 401 with `key-expired`;
-  `"questions": true` gets 422.
+  `"questions": true`, any `answers_from` or a non-empty `links` gets 422.
 - A valid token with no Machine Account (`IssuerVerifier` in
   `tests/test_api.py`) → 403 with "ask an administrator".
 - Errors: no/expired/tampered token → 401 problem+json with

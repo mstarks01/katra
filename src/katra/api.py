@@ -15,8 +15,6 @@
   ``Last-Event-ID``.
 * ``GET /v1/jobs/{id}/report`` — the full report once the job completes, and a
   409 before that.
-* ``GET /v1/jobs/{id}/changes`` — for a follow-up, how each finding moved since
-  the report its answers came from, under the same rule as both reports.
 * ``GET /healthz`` — unauthenticated, for Cloud Run probes.
 
 Every error body is RFC 9457 ``application/problem+json``. Every `/v1` route
@@ -43,7 +41,6 @@ from uuid import uuid4
 import anyio.to_thread
 from fastapi import (
     BackgroundTasks,
-    Body,
     Depends,
     FastAPI,
     HTTPException,
@@ -58,16 +55,8 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.types import Receive, Scope, Send
 
 from katra.account_model import Account, Actor, Credential, is_api_key
-from katra.answer_bodies import (
-    BodyRefused,
-    read_amendment,
-    read_answers,
-    read_corrections,
-)
 from katra.answer_state import (
-    AlreadyResumed,
     SourcesOverLimit,
-    StaleRevision,
 )
 from katra.audit import AuditEntry, emit
 from katra.auth import AuthenticationError, SourceVerifier, TokenVerifier
@@ -101,7 +90,6 @@ from katra.fact_answers import FACT_VALUE_MAX_CHARS
 from katra.frameworks import PACKAGES
 from katra.graph import ENTRY_EXTRACT
 from katra.job_answers import (
-    DraftSaved,
     JobAnswers,
     JobDataMissing,
     NoCatalog,
@@ -129,7 +117,6 @@ from katra.jobs import (
     WorkStore,
     event_frames,
     execute_job,
-    is_follow_up,
 )
 from katra.links import (
     MAX_LINK_ANSWERS,
@@ -139,7 +126,6 @@ from katra.links import (
 from katra.log_lines import REQUEST_ID, RequestIds
 from katra.parsing import ascii_int
 from katra.rate_limit import RateLimiter, client_address
-from katra.report_changes import report_changes
 from katra.selection import SelectionError
 from katra.sources import (
     MAX_LABEL_CHARS,
@@ -436,18 +422,19 @@ class JobSubmission(BaseModel):
     #: is what this field exists to avoid. The body as a whole stays bounded by
     #: ``BodyLimitMiddleware``.
     system_name: str | None = None
-    #: Answers to an earlier report's link questions: which component each
-    #: principal is. Composed into one more Source and written as stated
-    #: ``represented-by`` rows; see :mod:`katra.links`.
+    #: Link answers. ``/v1`` refuses a list that is not empty, because a
+    #: Machine Account's job takes no answer (ADR 0146).
     links: list[LinkAnswer] = Field(default_factory=list, max_length=MAX_LINK_ANSWERS)
     #: Stop after the assertion pass, publish the questions, and wait for a
     #: person to answer them; the report then offers its one follow-up. Off by
     #: default, so an autonomous caller's job never waits and its report asks
-    #: nothing (#1252). Strict, as ``save`` is: ``"yes"`` asks nothing.
+    #: nothing (#1252). Strict, as ``save`` is: ``"yes"`` asks nothing. The
+    #: web app's form reads this field; ``/v1`` refuses ``true`` (ADR 0146).
     questions: bool = Field(default=False, strict=True)
     #: An earlier job of the caller's whose answers this job carries, and
     #: whose questions take each one they still ask (ADR 0079). It needs
     #: ``questions``: a job that does not pause never reads what it carries.
+    #: The web app's form reads this field; ``/v1`` refuses it (ADR 0146).
     answers_from: str | None = Field(default=None, max_length=64)
 
     @field_validator("system_name")
@@ -598,12 +585,7 @@ _JOB = "{job_id}"
 _JOB_ROUTES: tuple[tuple[str, str, Verb], ...] = (
     ("GET", "", "read"),
     ("DELETE", "", "delete"),
-    ("POST", "/answers", "change"),
     ("GET", "/report", "read"),
-    ("GET", "/changes", "read"),
-    ("POST", "/amendments", "change"),
-    ("POST", "/corrections", "change"),
-    ("GET", "/questions", "read"),
     ("GET", "/events", "read"),
 )
 
@@ -893,10 +875,6 @@ JOB_REFUSAL_STATUS: dict[type[Exception], int] = {
     FrameworkNotCarried: 409,
 }
 
-#: The refusals that the ``/v1`` routes answer by a table. The first-run app
-#: answers :class:`AlreadyResumed` with a handler of its own.
-_REFUSAL_STATUS = {**JOB_REFUSAL_STATUS, AlreadyResumed: 409}
-
 
 def _invalid_body(errors: Sequence[Mapping[str, Any]]) -> JSONResponse:
     """The ``422`` that lists each place a body fails and what the rule said."""
@@ -1047,21 +1025,13 @@ def create_app(
     async def _validation_error(request: Request, exc: RequestValidationError):
         return _invalid_body(exc.errors())
 
-    @app.exception_handler(BodyRefused)
-    async def _body_refused(request: Request, exc: BodyRefused):
-        # The reader's places start at the body's own keys; the request's
-        # places start at ``body``, as every other refusal of a body does.
-        return _invalid_body(
-            [{**error, "loc": ("body", *error["loc"])} for error in exc.errors]
-        )
-
     @app.exception_handler(Exception)
     async def _unhandled_error(request: Request, exc: Exception):
         error_id = uuid4().hex
         logger.exception("unhandled error %s", error_id)
         return _problem_response(500, "an internal error occurred", error_id=error_id)
 
-    for refusal, status in _REFUSAL_STATUS.items():
+    for refusal, status in JOB_REFUSAL_STATUS.items():
         app.add_exception_handler(refusal, partial(_refusal_response, status))
 
     @app.exception_handler(Withheld)
@@ -1087,10 +1057,6 @@ def create_app(
         logger.error("job was not admitted: %s", exc.admission.outcome)
         return _problem_response(500, "an internal error occurred")
 
-    @app.exception_handler(StaleRevision)
-    async def _stale(request: Request, exc: StaleRevision):
-        return _problem_response(409, f"{exc}; read the questions again")
-
     @app.exception_handler(SourcesOverLimit)
     async def _over_limit(request: Request, exc: SourcesOverLimit):
         return _problem_response(_STATUS_BY_RUNG[exc.breach.rung], str(exc))
@@ -1109,12 +1075,17 @@ def create_app(
         background_tasks: BackgroundTasks,
         owner_id: str = Depends(granted_owner),
     ) -> JSONResponse:
-        if submission.questions:
-            # ADR 0146: no person answers the questions of a program.
+        if (
+            submission.questions
+            or submission.answers_from is not None
+            or submission.links
+        ):
+            # ADR 0146: no person answers the questions of a program, so its
+            # job takes no answer: no carry and no link answer.
             raise HTTPException(
                 status_code=422,
-                detail="a Machine Account's job asks no questions; send"
-                " questions false",
+                detail="a Machine Account's job asks no questions and takes no"
+                " answers; send questions false, no answers_from and no links",
             )
         # The route maps the refusals to their statuses; the steps are the
         # one submission's (:meth:`JobAnswers.submit`). A selection refusal
@@ -1128,7 +1099,6 @@ def create_app(
                     sources=submission.sources,
                     frameworks=submission.frameworks,
                     system_name=submission.system_name,
-                    links=submission.links,
                     questions=submission.questions,
                     answers_from=submission.answers_from,
                 ),
@@ -1137,40 +1107,6 @@ def create_app(
         except SelectionError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from None
         return _started(started)
-
-    @app.post("/v1/jobs/{job_id}/answers", status_code=201)
-    async def answer_job(
-        job_id: str,
-        request: Request,
-        background_tasks: BackgroundTasks,
-        raw: Annotated[Any, Body()],
-        owner_id: str = Depends(granted_owner),
-    ) -> JSONResponse:
-        """Answer a finished report's questions, and resume its job from ``prepare``.
-
-        The new job runs on the parent's own model and catalog with the answers
-        written in, so an answer applies to the catalog that asked the
-        question, and no extraction or assertion pass runs again (#1252). It
-        is admitted as a new job, against the ceiling and the token budget,
-        because its lanes and critics spend model calls.
-
-        With ``save``, a waiting job keeps the answers, and a finished
-        report keeps them as a draft; either answers ``200`` with its own ID,
-        no model runs, and a save never starts the analysis. A report's run
-        composes its draft with what it is sent (ADR 0070). A waiting job,
-        and every save, takes answers only against the current revision:
-        ``400`` where none is sent, ``409`` where it has moved.
-        """
-        answers = read_answers(raw)
-        outcome = await _answers(request).answer(
-            job_id, owner_id, answers, start=_starter(request, background_tasks)
-        )
-        if isinstance(outcome, Started):
-            return _started(outcome)
-        body: dict[str, Any] = {"job_id": outcome.job_id, "saved": True}
-        if isinstance(outcome, DraftSaved):
-            body["revision"] = outcome.revision
-        return JSONResponse(body)
 
     @app.get(
         "/v1/jobs/{job_id}",
@@ -1227,121 +1163,6 @@ def create_app(
         job_id: str, request: Request, owner_id: str = Depends(granted_owner)
     ) -> JSONResponse:
         return JSONResponse(await _servable_report(request, job_id, owner_id))
-
-    @app.get("/v1/jobs/{job_id}/changes")
-    async def get_changes(
-        job_id: str, request: Request, owner_id: str = Depends(granted_owner)
-    ) -> JSONResponse:
-        """How each finding of a follow-up moved since the report before it (#561).
-
-        Both reports are served under their own rule first, so a comparison
-        never names a finding of a report this caller may not read. ``409``
-        where the job is not a follow-up, the store no longer holds the report
-        its answers came from, or either record has a schema version other
-        than this service's.
-        """
-        answers = _answers(request)
-        record = await answers.parsable(job_id, owner_id)
-        answers.servable(record)
-        store: JobStore = request.app.state.store
-        # The envelope leaves the resumption out, so it is read by name.
-        resumption = await store.resumption(job_id, owner_id)
-        if not is_follow_up(resumption):
-            raise HTTPException(
-                status_code=409,
-                detail="the job is not a follow-up: it resumed from no finished report",
-            )
-        try:
-            parent = await answers.parsable(resumption.parent_id, owner_id)
-            answers.servable(parent)
-            before = await store.report(parent.id, owner_id)
-            if before is None:
-                await answers.missing(parent, "report")
-        except NoSuchJob:
-            raise HTTPException(
-                status_code=409,
-                detail="the report this follow-up's answers came from is no longer held",
-            ) from None
-        after = await store.report(job_id, owner_id)
-        if after is None:
-            await answers.missing(record, "report")
-        changes = await anyio.to_thread.run_sync(report_changes, before, after)
-        return JSONResponse(
-            {
-                "job_id": job_id,
-                "parent_id": resumption.parent_id,
-                "findings": [change.to_json() for change in changes],
-            }
-        )
-
-    @app.post("/v1/jobs/{job_id}/amendments", status_code=201)
-    async def amend_job(
-        job_id: str,
-        request: Request,
-        background_tasks: BackgroundTasks,
-        raw: Annotated[Any, Body()],
-        owner_id: str = Depends(granted_owner),
-    ) -> JSONResponse:
-        """Extract a paused job's description again with an amendment (ADR 0072).
-
-        Starts a **new** job from the paused job's sources with the amendment
-        added; it pauses again, and carries the paused job's answers, which
-        its own questions take where they still ask them. ``201`` with its
-        ``job_id``. ``400`` where the job does not wait on answers, ``409``
-        where its revision has moved or a job already locks it.
-        """
-        body = read_amendment(raw)
-        started = await _answers(request).amend(
-            job_id,
-            owner_id,
-            body.text,
-            revision=body.revision,
-            start=_starter(request, background_tasks),
-        )
-        return _started(started)
-
-    @app.post("/v1/jobs/{job_id}/corrections")
-    async def correct_job(
-        job_id: str,
-        request: Request,
-        raw: Annotated[Any, Body()],
-        owner_id: str = Depends(granted_owner),
-    ) -> JSONResponse:
-        """Correct a final report's answers, and run nothing (ADR 0054).
-
-        The corrections are kept beside the report; the report is not
-        rewritten. ``400`` where the job's report is not final, a correction
-        names no answer the report read, or changes none. ``409`` where
-        another correction moved the revision that the request names.
-        """
-        body = read_corrections(raw)
-        corrected = await _answers(request).correct(
-            job_id, owner_id, body.facts, revision=body.revision
-        )
-        return JSONResponse(
-            {
-                "job_id": corrected.job_id,
-                "revision": corrected.revision,
-                "corrections": [
-                    fact.model_dump(mode="json") for fact in corrected.corrections
-                ],
-                "corrected_findings": corrected.corrected_findings,
-            }
-        )
-
-    @app.get("/v1/jobs/{job_id}/questions")
-    async def get_questions(
-        job_id: str, request: Request, owner_id: str = Depends(granted_owner)
-    ) -> JSONResponse:
-        """What a job asks the submitter, derived at read time.
-
-        A job waiting on answers asks about the checkpoint it holds, and its
-        open facts are ranked before any finding exists. A finished job asks
-        about its report, served under the report's own rule, so a report that
-        is withheld withholds its questions too.
-        """
-        payload = await _answers(request).questions(job_id, owner_id)
-        return JSONResponse({"job_id": job_id} | payload)
 
     @app.get("/v1/jobs/{job_id}/events")
     async def stream_events(

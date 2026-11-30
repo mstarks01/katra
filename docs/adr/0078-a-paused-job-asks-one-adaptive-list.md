@@ -42,6 +42,8 @@
   tuned models.
   `tests/test_answer_admission.py::TestTheListRanksByBandAndUnitsThenByWhatAnAnswerSettles`
   and `tests/test_pause_summary.py`.
+- **Amended by**: [#2435](https://github.com/mstarks01/katra/issues/2435),
+  by a ruling of the maintainer
 
 ## Context
 
@@ -171,6 +173,10 @@ whole list, `early_blocked` and `early_unnecessary` are new, each row
 carries `reason` and `rank`, and `early_remaining` and `early_withheld` are
 gone. There is no round-shaped payload beside it: the first-run page and the
 eval replay are the callers, and both read the list.
+
+> **Amended by [#2435](https://github.com/mstarks01/katra/issues/2435).** By a
+> ruling of the maintainer, `/v1` has no questions route (ADR 0146). The web
+> app serves this payload.
 
 **The first-run page saves each answer as the submitter gives it.** The page
 shows the whole list, sends what it presented, and names no round. A chosen

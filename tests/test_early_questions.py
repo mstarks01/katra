@@ -38,10 +38,15 @@ from katra.system_model import (
     attribute_names,
     control_from_text,
 )
-from tests.factories import valid_model
+from tests.factories import WEB_OWNER, valid_model
 from tests.source_tree import REPO_ROOT
-from tests.test_api import auth
-from tests.test_pause import catalog_client, waiting
+from tests.test_job_store import completed
+from tests.test_pause import waiting
+from tests.test_webapp_questions import (  # noqa: F401
+    seeded_client,
+    served_questions,
+    tiers,
+)
 
 STORE = "store:orders-db"
 PROCESS = "process:web-app"
@@ -332,11 +337,11 @@ def test_the_shipped_prior_puts_an_unknown_attribute_near_the_top():
     )
 
 
-class TestTheRoute:
-    def test_a_waiting_job_ranks_its_open_facts(self):
-        client, store = catalog_client()
-        job = waiting(store)
-        body = client.get(f"/v1/jobs/{job}/questions", headers=auth()).json()
+class TestTheWebApp:
+    def test_a_waiting_job_ranks_its_open_facts(self, tiers):  # noqa: F811
+        client, store = seeded_client(tiers)
+        job = waiting(store, owner=WEB_OWNER)
+        body = client.get(f"/workspace/runs/{job}").json()["questions"]
         listed = early_questions(
             valid_model(), {"stride": {}}, store_catalog(store, job)
         )
@@ -352,12 +357,10 @@ class TestTheRoute:
         ]
         assert body["early_questions"]
 
-    def test_a_finished_job_asks_nothing_early(self):
-        from tests.test_questions import TestTheRoutes
-
-        client, store = catalog_client()
-        job = TestTheRoutes().completed(store)
-        body = client.get(f"/v1/jobs/{job}/questions", headers=auth()).json()
+    def test_a_finished_job_asks_nothing_early(self, tiers):  # noqa: F811
+        client, store = seeded_client(tiers)
+        job = completed(store, WEB_OWNER, ask_questions=True)
+        body = served_questions(client, job)
         assert body["early_questions"] == []
 
 

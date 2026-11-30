@@ -467,7 +467,7 @@ def test_the_route_table_is_the_apps_routes():
 
 
 def test_the_question_limits_are_the_early_rules():
-    text = flat(HTTP_API.read_text(encoding="utf-8"))
+    text = flat(WEB_APP.read_text(encoding="utf-8"))
     policy = re.search(r"names the policy that built it \(`([a-z0-9-]+)`\)", text)
     floors = re.search(
         r"A field question needs a `score` of at least (\d+), and a capability"
@@ -480,15 +480,13 @@ def test_the_question_limits_are_the_early_rules():
         text,
     )
     unlimited = "Field questions have no limit" in text
-    links = re.search(r"or there are more than (\d+) entries", text)
 
-    assert policy and floors and limit and unlimited and links
+    assert policy and floors and limit and unlimited
     capability, field = EARLY_RULES["capability"], EARLY_RULES["field"]
     assert policy[1] == POLICY_VERSION
     assert (float(floors[1]), float(floors[2])) == (field.floor, capability.floor)
     assert int(limit[1]) == capability.limit
     assert field.limit is None
-    assert int(links[1]) == MAX_LINK_ANSWERS
 
 
 # The early entry: the keys a waiting job's early question carries.
@@ -498,7 +496,7 @@ def test_the_early_entry_names_every_key_the_service_sends():
     """The documented keys of an ``early_questions`` entry are the keys of a
     served one: :meth:`~katra.early_questions.EarlyQuestion.to_json`
     and what the question set adds beside it."""
-    text = flat(HTTP_API.read_text(encoding="utf-8"))
+    text = flat(WEB_APP.read_text(encoding="utf-8"))
     entry = re.search(
         r"A waiting job also lists `early_questions`:.*?Each entry is `\{([^}]*)\}`",
         text,
@@ -513,7 +511,7 @@ def test_the_early_entry_names_every_key_the_service_sends():
 
 def test_the_detected_type_list_is_every_element_prefix():
     """``detected_facts`` sends an element's ``id_prefix`` as its ``type``."""
-    text = flat(HTTP_API.read_text(encoding="utf-8"))
+    text = flat(WEB_APP.read_text(encoding="utf-8"))
     listed = re.search(
         r"`type` is the prefix of the element's ID: one of ([^.]*)\.", text
     )
@@ -540,7 +538,7 @@ def test_each_fact_key_example_is_a_key_the_service_reads():
     """A fact question's ``key`` and a fact answer read as the service reads them."""
     keyed = [
         found
-        for block in _JSON_FENCE.findall(HTTP_API.read_text(encoding="utf-8"))
+        for block in _JSON_FENCE.findall(WEB_APP.read_text(encoding="utf-8"))
         if '"key"' in block
         for found in _keyed(json.loads(block))
     ]
@@ -568,7 +566,7 @@ def test_the_ground_block_and_table_name_every_ground_kind():
 
 
 def test_the_fact_kind_list_is_every_spelling():
-    text = HTTP_API.read_text(encoding="utf-8")
+    text = WEB_APP.read_text(encoding="utf-8")
     bullet = re.search(r"^- `kind` is (.*?)^- ", text, re.DOTALL | re.MULTILINE)
 
     assert bullet
@@ -576,7 +574,7 @@ def test_the_fact_kind_list_is_every_spelling():
 
 
 def test_the_history_list_is_every_fact_status():
-    text = flat(HTTP_API.read_text(encoding="utf-8"))
+    text = flat(WEB_APP.read_text(encoding="utf-8"))
     sentence = re.search(
         r"carries `history`, what became of it at the pause: (.*?)\. ", text
     )
@@ -902,14 +900,14 @@ BOUND_COPIES: list[tuple[Path, str, int]] = [
         MAX_LABEL_CHARS,
     ),
     (
-        HTTP_API,
+        WEB_APP,
         r"one line, at most (\d+) characters, in your own words",
         MAX_DETAIL_CHARS,
     ),
-    (HTTP_API, r"that line may hold at most ([\d,]+) characters", EXCERPT_MAX_CHARS),
-    (HTTP_API, r"or a line longer than ([\d,]+) characters", EXCERPT_MAX_CHARS),
-    (HTTP_API, r"more than its limit: (\d+) links", MAX_LINK_ANSWERS),
-    (HTTP_API, r"more than its limit: \d+ links, (\d+) facts", MAX_FACT_ANSWERS),
+    (WEB_APP, r"that line may hold at most ([\d,]+) characters", EXCERPT_MAX_CHARS),
+    (WEB_APP, r"or a line longer than ([\d,]+) characters", EXCERPT_MAX_CHARS),
+    (WEB_APP, r"more than its limit: (\d+) links", MAX_LINK_ANSWERS),
+    (WEB_APP, r"more than its limit: \d+ links, (\d+) facts", MAX_FACT_ANSWERS),
     (HTTP_API, r"`pg_advisory_xact_lock\((\d+)\)`", _ADMISSION_LOCK_KEY),
     (HTTP_API, r"a whole number of days from 1 to (\d+)", MAX_RETENTION_DAYS),
     (HTTP_API, r"must be a whole number from 1 to (\d+)", MAX_RETENTION_DAYS),
@@ -947,7 +945,7 @@ def test_the_attribute_bound_is_each_attribute_field():
     its field on the element, and every such free-text field takes one bound.
     A closed attribute, such as ``exposure``, takes one of its choices."""
     (stated,) = _numbers(
-        HTTP_API, r"An attribute other than `data_description` takes at most (\d+)"
+        WEB_APP, r"An attribute other than `data_description` takes at most (\d+)"
     )
     bounds = {
         max_length_of(element, attribute)

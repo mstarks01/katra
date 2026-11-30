@@ -9,6 +9,8 @@
 - **Evidence**: `tests/test_job_store.py`
   (`test_two_corrections_that_read_one_revision_land_once`),
   `tests/test_corrections.py` and `tests/test_webapp_questions.py`
+- **Amended by**: [#2435](https://github.com/mstarks01/katra/issues/2435),
+  by a ruling of the maintainer
 
 ## Context
 
@@ -30,6 +32,10 @@ ADR 0070 gives a save and a draft a revision check, but not a correction.
 /v1/jobs/{id}/corrections` and the web app's `/correct/{run}` take a
 required `revision`. The answer state refuses a missing revision with `400`
 and an earlier one with `409`.
+
+> **Amended by [#2435](https://github.com/mstarks01/katra/issues/2435).** By a
+> ruling of the maintainer, `/v1` has no corrections route (ADR 0146). The web
+> app's `/correct/{run}` takes the required `revision`.
 
 **The store checks the revision and writes the next one in one step**, as it
 does for a save and a draft. Both job stores keep this contract. Of two

@@ -47,7 +47,6 @@ from katra.store_settings import StoreConfigError
 from katra.validation import ValidationIssue
 from katra.vendors import ProviderAuthError
 from tests.factories import (
-    A_FACT_ANSWER,
     DEFAULT_FRAMEWORKS,
     MISSING_JOB,
     SEEDING_BUDGET,
@@ -720,7 +719,7 @@ class TestMachineAccounts:
     """``/v1`` serves only a Machine Account, which a token's Principal names
     on an OIDC source (ADR 0146)."""
 
-    PATHS = ("", "/report", "/events", "/questions", "/changes")
+    PATHS = ("", "/report", "/events")
 
     def test_a_known_account_reads_a_foreign_job_as_a_missing_one(self):
         client, _ = make_client()
@@ -906,19 +905,32 @@ class TestTheRetentionSweep:
             assert client.get(f"/v1/jobs/{kept}", headers=auth()).status_code == 200
 
 
+class TestTheAnswerRoutesAreTheWebApps:
+    """A job's questions, answers, amendments, corrections and changes are
+    routes of the web app only: a Machine Account's job asks nothing, so it
+    has no follow-up to compare (ADR 0146)."""
+
+    @pytest.mark.parametrize(
+        ("method", "tail"),
+        [
+            ("GET", "/questions"),
+            ("GET", "/changes"),
+            ("POST", "/answers"),
+            ("POST", "/amendments"),
+            ("POST", "/corrections"),
+        ],
+    )
+    def test_each_answers_404_on_an_own_job(self, method, tail):
+        client, _ = make_client()
+        job_id = submit(client)
+        response = client.request(
+            method, f"/v1/jobs/{job_id}{tail}", headers=auth(), json={}
+        )
+        assert response.status_code == 404
+
+
 class TestTheJobIdCheck:
     """Each route that takes a job ID checks its shape before the lookup (#1686)."""
-
-    #: A body that each POST route validates, so that a request reaches the
-    #: lookup. A route without an entry gets no body, and its 422 fails the test.
-    BODIES: ClassVar[dict[tuple[str, str], dict]] = {
-        ("POST", "/v1/jobs/{job_id}/answers"): {"links": [], "facts": []},
-        ("POST", "/v1/jobs/{job_id}/amendments"): {"text": "a CDN", "revision": 0},
-        ("POST", "/v1/jobs/{job_id}/corrections"): {
-            "facts": [A_FACT_ANSWER],
-            "revision": 0,
-        },
-    }
 
     def test_each_route_answers_a_malformed_id_as_a_missing_job_before_the_store(
         self,
@@ -932,7 +944,7 @@ class TestTheJobIdCheck:
             store,
             parameter="job_id",
             foreign=foreign,
-            bodies=self.BODIES,
+            bodies={},
             headers=auth("bob-token"),
         )
 
@@ -960,10 +972,6 @@ class TestDelete:
             ("get", "", None),
             ("get", "/report", None),
             ("get", "/events", None),
-            ("get", "/questions", None),
-            ("get", "/changes", None),
-            ("post", "/answers", {"links": [], "facts": []}),
-            ("post", "/amendments", {"text": "a CDN", "revision": 0}),
             ("delete", "", None),
         ):
             deleted, missing = (
@@ -1343,8 +1351,6 @@ class TestBodyCapOnEveryPost:
         [
             ("", "/v1/jobs"),
             ("/api", "/api/v1/jobs"),
-            ("", "/v1/jobs/abc/answers"),
-            ("/api", "/api/v1/jobs/abc/answers"),
             ("", "/v1/anything"),
         ],
     )
@@ -1364,7 +1370,7 @@ class TestBodyCapOnEveryPost:
             for route in client.app.routes
             if "POST" in getattr(route, "methods", ())
         ]
-        assert "/v1/jobs/abc/answers" in paths
+        assert "/v1/jobs" in paths
         for path in paths:
             response = client.post(
                 path, content=over_cap, headers={"content-type": "application/json"}

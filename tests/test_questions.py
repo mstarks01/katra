@@ -460,17 +460,28 @@ class TestTheResumedRunWithoutACatalog:
         assert outcome.report.assertions is None
 
 
+def fact_client():
+    """The web app on an install that builds no catalog, over a store the test
+    seeds, and that store."""
+    from katra.deployment import Deployment
+    from tests.test_webapp import TEST_TIER_ENV
+    from tests.test_webapp_questions import seeded_client
+
+    tiers = Deployment.from_env(env=TEST_TIER_ENV).tiers
+    return seeded_client(tiers, catalog=False)
+
+
 class TestTheRoutes:
     """Fact answers need no catalog, so they work on a default deployment."""
 
-    def completed(self, store):
+    def completed(self, store, owner="alice"):
         from tests.factories import asking_threat, sample_report
         from tests.test_api import admit
 
         # An analysis that asks: only its report offers follow-up questions.
         record = JobRecord.create(
             assertion_pass=True,
-            owner_id="alice",
+            owner_id=owner,
             sources=[DESCRIPTION],
             frameworks=sample_selection(),
             ask_questions=True,
@@ -485,11 +496,18 @@ class TestTheRoutes:
         asyncio.run(admit(store, record))
         return record.id
 
-    def test_a_fact_answer_resumes_a_job_where_no_catalog_is_built(self):
-        from tests.test_api import auth, make_client
+    def post(self, client, job, *facts):
+        from tests.test_webapp import SAME_ORIGIN
 
-        client, store = make_client()
-        job = self.completed(store)
+        return client.post(
+            f"/answer/{job}", json={"facts": list(facts)}, headers=SAME_ORIGIN
+        )
+
+    def test_a_fact_answer_resumes_a_job_where_no_catalog_is_built(self):
+        from tests.factories import WEB_OWNER
+
+        client, store = fact_client()
+        job = self.completed(store, WEB_OWNER)
         answer = {
             "key": [
                 valid_model().data_flows[1].id,
@@ -501,33 +519,30 @@ class TestTheRoutes:
             ],
             "value": "TLS 1.3",
         }
-        response = client.post(
-            f"/v1/jobs/{job}/answers", json={"facts": [answer]}, headers=auth()
-        )
-        assert response.status_code == 201, response.text
-        child = asyncio.run(store.get(response.json()["job_id"]))
+        response = self.post(client, job, answer)
+        assert response.status_code == 200, response.text
+        child = asyncio.run(store.get(response.json()["run"]))
         assert child.answers.facts == (FactAnswer.model_validate(answer),)
         assert child.resumption.checkpoint.assertions is None
 
     def test_a_fact_the_report_does_not_hold_is_refused(self):
-        from tests.test_api import auth, make_client
+        from tests.factories import WEB_OWNER
 
-        client, store = make_client()
-        job = self.completed(store)
+        client, store = fact_client()
+        job = self.completed(store, WEB_OWNER)
         wrong = {"key": [flow_id(), "exposure", "", "", "", ""], "value": "internal"}
-        response = client.post(
-            f"/v1/jobs/{job}/answers", json={"facts": [wrong]}, headers=auth()
-        )
-        assert response.status_code == 400
+        assert self.post(client, job, wrong).status_code == 400
 
-    def test_the_questions_route_lists_the_fact_questions(self):
-        from tests.test_api import auth, make_client
+    def test_the_report_page_lists_the_fact_questions(self):
+        from tests.factories import WEB_OWNER
+        from tests.test_webapp import _island
 
-        client, store = make_client()
-        job = self.completed(store)
-        body = client.get(f"/v1/jobs/{job}/questions", headers=auth()).json()
-        assert "fact_questions" in body
-        assert isinstance(body["fact_questions"], list)
+        client, store = fact_client()
+        job = self.completed(store, WEB_OWNER)
+        page = client.get(f"/report/{job}")
+        assert page.status_code == 200, page.text
+        asked = _island(page.text, "fact_questions")
+        assert [question["key"][1] for question in asked] == ["encryption_in_transit"]
 
 
 PRINCIPAL = "principal:customer-accounts"

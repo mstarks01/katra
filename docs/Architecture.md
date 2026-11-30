@@ -355,8 +355,8 @@ report at all, and the fingerprints that show what drifted live inside it.
 Nothing about certification appears in the job status view — it is operator-only.
 
 **A job that asks questions is certified in two parts.** It pauses after its
-head, and the service certifies the nodes the head ran at that point. The
-questions route and the answers route refuse a waiting job under the same rules
+head, and the service certifies the nodes the head ran at that point. The web
+app refuses the questions and the answers of a waiting job under the same rules
 as a report. The job that the answers start runs the rest of the graph and
 carries the head's result. Its report is served only where both parts pass. A
 job that answers a finished report carries that report's result in the same

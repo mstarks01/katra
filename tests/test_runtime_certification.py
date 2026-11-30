@@ -9,6 +9,7 @@ provider — the runner is a stand-in and the manifests are built in memory.
 from __future__ import annotations
 
 import asyncio
+from dataclasses import replace
 
 import pytest
 from fastapi.testclient import TestClient
@@ -40,6 +41,8 @@ from tests.factories import (
     stand_in_engine,
 )
 from tests.test_api import FakeVerifier, auth, submit
+from tests.test_webapp import SAME_ORIGIN
+from tests.test_webapp_questions import client_for, start, tiers  # noqa: F401
 
 FP_A = "a" * 64
 
@@ -120,18 +123,33 @@ class TestAnnotateByDefault:
 
 
 class TestRequireCertifiedWithholds:
-    def test_a_withheld_report_withholds_its_questions(self):
-        """The questions are a view of the report, so they follow its gate."""
+    def test_a_withheld_report_withholds_its_questions(
+        self,
+        tiers,  # noqa: F811
+    ):
+        """The questions are a view of the report, so they follow its gate:
+        the web app serves no report page to carry them, and refuses an answer."""
         result = CertifyResult(
             certified=False,
             uncertified=({"node": "critic", "fingerprint": FP_A},),
         )
-        client = make_client(result, gate(require_certified=True))
-        job_id = submit(client)
-        response = client.get(f"/v1/jobs/{job_id}/questions", headers=auth())
+        client = client_for(tiers, CertifyingRunner(result))
+        current = client.app.state.cell.current
+        client.app.state.cell.current = replace(
+            current, answers=replace(current.answers, gate=gate(require_certified=True))
+        )
+        run = start(client, questions=False)
+        client.get(f"/events/{run}")
 
-        assert response.status_code == 409
-        assert "link_questions" not in response.text
+        page = client.get(f"/report/{run}")
+        answered = client.post(
+            f"/answer/{run}", json={"links": [], "revision": 0}, headers=SAME_ORIGIN
+        )
+
+        assert page.status_code == 404
+        assert answered.status_code == 409, answered.text
+        assert "link_questions" not in answered.text
+        assert "withheld" in answered.json()["message"]
 
     def test_an_uncertified_report_is_withheld_when_the_knob_is_on(self):
         result = CertifyResult(

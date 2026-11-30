@@ -7,12 +7,23 @@ Deterministic, credential-free, and free of provider calls.
 
 from __future__ import annotations
 
+import asyncio
+import json
+import re
+
+import pytest
+
 from katra.claim_identity import finding_key
 from katra.claims import UnknownRef, Verdict
 from katra.report_changes import report_changes
 from katra.system_model import ModelIndex
-from tests.factories import sample_report, sample_threat, valid_model
+from tests import test_webapp
+from tests.factories import WEB_OWNER, sample_report, sample_threat, valid_model
 from tests.test_asvs import sample_asvs_claim
+from tests.test_webapp_questions import seeded_client
+
+#: The shipped tier config, as the webapp tests build it.
+tiers = test_webapp.tiers
 
 NEEDS_INFO = Verdict(
     status="needs-info",
@@ -76,8 +87,8 @@ def test_a_catalog_claim_is_keyed_by_its_requirement():
     assert finding_key(first, flows) != finding_key(other, flows)
 
 
-def _completed(store, report, resumption=None):
-    """A completed job of alice's, holding ``report``."""
+def _completed(store, report, resumption=None, owner="alice"):
+    """A completed job of ``owner``'s, holding ``report``."""
     import asyncio
 
     from katra.jobs import JobRecord
@@ -86,7 +97,7 @@ def _completed(store, report, resumption=None):
 
     record = JobRecord.create(
         assertion_pass=True,
-        owner_id="alice",
+        owner_id=owner,
         sources=[Source.description("A web app talks to a database.")],
         frameworks=sample_selection(),
     )
@@ -112,63 +123,59 @@ def _follow_up_of(parent_id):
     )
 
 
-class TestTheChangesRoute:
-    """``GET /v1/jobs/{id}/changes`` serves the comparison to any client (#561)."""
+def _changes(page: str) -> dict:
+    """The ``changes`` island of a report page."""
+    block = re.search(r'id="changes"[^>]*>(.*?)</script>', page, re.DOTALL)
+    assert block is not None
+    return json.loads(block.group(1))
 
-    def test_a_follow_up_lists_how_each_finding_moved(self):
-        from tests.test_api import auth, make_client
 
-        client, store = make_client()
-        parent = _completed(store, sample_report([sample_threat(verdict=NEEDS_INFO)]))
+class TestTheReportPage:
+    """The web app's report page of a follow-up shows the comparison (#561).
+    A report that is not a follow-up shows none:
+    ``tests/test_webapp_questions.py::TestTheWholeFlow::test_a_follow_up_s_page_compares_it_with_the_report_before``.
+    """
+
+    def test_a_follow_up_lists_how_each_finding_moved(self, tiers):
+        client, store = seeded_client(tiers)
+        parent = _completed(
+            store, sample_report([sample_threat(verdict=NEEDS_INFO)]), owner=WEB_OWNER
+        )
         child = _completed(
-            store, sample_report([sample_threat()]), _follow_up_of(parent)
+            store,
+            sample_report([sample_threat()]),
+            _follow_up_of(parent),
+            owner=WEB_OWNER,
         )
 
-        response = client.get(f"/v1/jobs/{child}/changes", headers=auth())
+        response = client.get(f"/report/{child}")
 
         assert response.status_code == 200, response.text
-        body = response.json()
-        assert body["parent_id"] == parent
-        assert [(f["change"], f["before"], f["after"]) for f in body["findings"]] == [
+        findings = _changes(response.text)["findings"]
+        assert [(f["change"], f["before"], f["after"]) for f in findings] == [
             ("changed", "needs-info", "confirmed")
         ]
 
-    def test_a_job_that_is_not_a_follow_up_is_refused(self):
-        from tests.test_api import auth, make_client
+    def test_a_follow_up_whose_earlier_report_is_gone_shows_no_comparison(self, tiers):
+        client, store = seeded_client(tiers)
+        parent = _completed(store, sample_report([]), owner=WEB_OWNER)
+        child = _completed(
+            store, sample_report([]), _follow_up_of(parent), owner=WEB_OWNER
+        )
+        assert isinstance(asyncio.run(store.delete(parent, WEB_OWNER)), int)
 
-        client, store = make_client()
-        job = _completed(store, sample_report([sample_threat()]))
+        response = client.get(f"/report/{child}")
 
-        response = client.get(f"/v1/jobs/{job}/changes", headers=auth())
+        assert response.status_code == 200, response.text
+        assert _changes(response.text) == {}
 
-        assert response.status_code == 409
-        assert "not a follow-up" in response.text
+    @pytest.mark.member
+    def test_another_owner_reads_nothing(self, tiers):
+        client, store = seeded_client(tiers)
+        parent = _completed(store, sample_report([]), owner="bob")
+        child = _completed(store, sample_report([]), _follow_up_of(parent), owner="bob")
 
-    def test_a_follow_up_whose_earlier_report_is_gone_is_refused(self):
-        import asyncio
-
-        from tests.test_api import auth, make_client
-
-        client, store = make_client()
-        parent = _completed(store, sample_report([]))
-        child = _completed(store, sample_report([]), _follow_up_of(parent))
-        assert isinstance(asyncio.run(store.delete(parent, "alice")), int)
-
-        response = client.get(f"/v1/jobs/{child}/changes", headers=auth())
-
-        assert response.status_code == 409
-        assert "no longer held" in response.text
-
-    def test_another_subject_reads_nothing(self):
-        from tests.test_api import auth, make_client
-
-        client, store = make_client()
-        parent = _completed(store, sample_report([]))
-        child = _completed(store, sample_report([]), _follow_up_of(parent))
-
-        response = client.get(f"/v1/jobs/{child}/changes", headers=auth("bob-token"))
-
-        assert response.status_code == 404
+        assert client.get(f"/report/{child}").status_code == 404
 
 
 def test_two_mechanisms_under_one_key_are_matched_apart():

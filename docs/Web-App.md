@@ -959,6 +959,537 @@ and description in the tab, with the account ID, until a new login of the same
 account. Each request reads the Session and the Account, and one route table
 and one check decide each access (ADR 0149).
 
+## Questions and answers
+
+This section gives the rules of the questions, the answers, the amendments
+and the corrections of an analysis, and the routes that the pages send.
+[Question progress and reports](#question-progress-and-reports) tells how the
+page saves an answer. `/v1` asks no questions
+([HTTP API](HTTP-API.md#questions-and-links)).
+
+| Route | Body | Answer |
+| --- | --- | --- |
+| `POST /analyze` | The submission, with `"questions": true` where **Ask me questions** is ticked, and `answers_from` for **Reuse answers from**. | `{"run"}`: the ID of the new job. |
+| `POST /answer/{run}` | `links`, `facts`, `shares`, `skip`, `presented`, `renames`, `control_scopes`, `revision` and `save`. | `{"run"}` with the ID of the new job where the answers start one. A save to a paused job answers `{"run"}` with the job's questions object. A save of a report's draft answers `{"saved": true, "revision"}`. |
+| `POST /amend/{run}` | `{"text", "revision"}`. | `{"run"}`: the ID of the new job. |
+| `POST /correct/{run}` | `{"facts", "revision"}`. | `{"run"}`. No job starts. |
+
+A refusal is JSON with a `message`. A refusal of a capability contradiction
+also carries `contradiction` (see [Refusals](#refusals-of-an-answer)).
+
+**Where the questions are.** A paused analysis gives its questions in the
+`questions` object of `GET /workspace/runs/{run}`. The object holds `run`,
+`link_questions`, `fact_questions`, `early_questions`, `early_blocked`,
+`early_unnecessary`, `policy_version`, `fallback`, `final`, `early_stop`,
+`early_held_back`, `early_below_floor`, `early_summary`, `framework_gates`,
+`skipped_early`, `skipped_links`, `answered_early`, `answered_links`,
+`revision`, `resumed_by`, `answer_limits`, `carried_kept`,
+`carried_kept_links`, `carried_dropped`, `carried_dropped_links`,
+`carried_renames`, `rename_choices`, `detected_facts` and `element_hues`. The
+report page of a finished analysis holds its questions, its draft and its
+corrections in the page. The service derives each list from the job when the
+page reads it. `resumed_by` names the job that this job's answers started,
+while that job is in flight or has its report. The job then asks nothing until
+that job fails.
+
+**A waiting job is certified in two parts.** The service checks a paused job
+over the nodes it ran before it paused, under the rules of
+[When the report is withheld](HTTP-API.md#when-the-report-is-withheld). The
+questions and the answers of a paused job are refused with `409` under the
+same rules. The job that your answers start carries the result of the job
+that you answered, paused or finished. Its report is served only where both
+runs pass. `/answer/{run}`, `/amend/{run}`, `/correct/{run}` and an
+`answers_from` also refuse with `409` a job of
+[another schema version](HTTP-API.md#a-job-from-an-older-schema-version).
+An unreadable job that continues another job locks that job only where its
+stored status is `completed` or `awaiting-answers`.
+
+### Link questions
+
+A report can ask which element of the model a **principal** is: "shopper
+accounts", "the calling teams", "ML engineers". The sources state facts about
+these principals, such as "no MFA for shopper accounts". They never say which
+element each principal is, so no rule can place those facts.
+`link_questions` lists the questions. Each entry is
+`{key, principal, rows, options, suggested}`. `rows` is the number of stated
+facts that an answer places. `options` lists the elements that an answer can
+name, each as `{id, name}`. `suggested` is the one option whose name matches
+the principal, with no regard to case, punctuation or a plural, or `null`. It
+is a suggestion only: an answer places a fact, and a suggestion places
+nothing. The question with the most rows comes first.
+
+A link answer is `{"principal", "element"}`. `element` is the ID of an
+external entity, a process or a data store, or `none` where the principal is
+no element of the model. A link answer can name only a principal that the job
+asked about, or one that an earlier save answered. An answer about a
+principal replaces an earlier answer about the same principal.
+
+### Questions before the analysis
+
+**Ask before the analysis runs.** A job with `"questions": true` stops after
+extraction, and after the assertion pass where the deployment runs one. It
+ends in `awaiting-answers` and waits. Its questions come from what it read so
+far. Answer them with `POST /answer/{run}`, or send `{"links": []}` to
+continue with no answers. Each of the two starts the analysis as a new job. A
+job with `questions` off never stops, and its report asks no questions. A
+deployment that builds no assertion catalog asks no link question, and asks
+its early questions.
+
+A waiting job also lists `early_questions`: the open facts of its model, the
+most likely needed first, before any finding exists. Each entry is
+`{key, kind, label, reasons, frameworks, choices, form, suggestions, facets,
+asks, max_length, decisions, group, group_heading, element, parent, gates,
+excerpt, reason, rank}`. `kind`, `form`, `suggestions`, `facets`, `asks` and
+`max_length` have the meaning that they have for
+[the report's open facts](#the-reports-open-facts). An early question asks
+every facet of its question. `frameworks` names the selected frameworks that
+an answer serves. `choices` lists each choice as `{id, name}`. `name` is the
+name of the element where the choice is an element, and is empty otherwise.
+`excerpt` is the words of the source that the question's element came from.
+It is empty where the question names no element. `group` is the question kind
+or the attribute. `group_heading` is its question with no element named, so a
+page can ask each question once and list the elements under it by their
+`element` name. The list keeps its order in a group and across the groups.
+
+`reasons` gives the effect sentence of each rule that reads the fact on the
+element: what an answer informs. Where no rule reads the fact, it gives one
+sentence that says why the job asks the question. The list ranks a field
+question by its relevance, and the floor reads its score. The entry sends
+neither value. The job asks an attribute only where the model, with the
+assertion catalog applied, leaves it open: `unknown`, possibly with a
+qualification after it, or a zone that the service inferred. Send the answers
+as `facts`. The analysis then reads your answers, so the findings rest on
+them.
+
+**A paused job asks one adaptive list**
+([ADR 0078](adr/0078-a-paused-job-asks-one-adaptive-list.md)).
+`early_questions` holds every recommended question of the pause at once, the
+most useful first. `policy_version` names the policy that built it
+(`adaptive-1`). The `decisions` of a question counts its choices: one for
+each facet, or else one. A field question needs a `score` of at least 1, and
+a capability question at least 2. One pause asks at most 30 capability
+questions for each selected framework. A question that two frameworks share
+counts for each of them
+([ADR 0074](adr/0074-each-framework-has-its-own-question-limit.md)).
+Field questions have no limit: the floor decides which of them the list asks
+([ADR 0088](adr/0088-field-questions-have-no-limit.md)).
+
+A capability question whose `parent` is open is not in the list. It is in
+`early_blocked`, with the `reason` `parent-undecided`, and takes no place. It
+joins the list when the parent gets the answer "yes". In the turn of one
+framework, the list ranks a capability by its band and by the units that it
+can settle. It ranks a field question by the prior for each choice. What an
+answer settles breaks a tie. Each capability row carries `rank`:
+`settles_at_most` and `settles_at_least` over its answers, and for each
+answer what it `settles` and what it `unlocks`. `settles` is the other
+questions that the answer proves settled or unnecessary. `unlocks` is the
+questions that the answer adds to the list. The `rank` of a field row is
+`null`, because no rule proves that a field answer removes another question.
+An answer can add questions, and it can remove them. `early_unnecessary` lists
+each question of the first list that a saved answer proved unnecessary, with
+its `reason`: `parent-absent`, `gate-satisfied`, `gate-refuted`,
+`fact-settled` or `no-longer-needed-by-selected-units`.
+
+**Save to keep the answers.** Send answers with `"save": true`. The service
+writes them onto the job, and no model runs. The answer holds the questions
+with the saved answers in. A save can also send `skip`: a list of keys of
+listed questions that you set aside to answer later. A skip is not an answer.
+The fact stays open, the list leaves it out, and it takes no place under the
+limit. A link question takes a skip by its `key`, a string. The skip places the
+principal nowhere, and it is not `"none"`. `skipped_early` lists each skipped
+early question, and `skipped_links` each skipped link question. The service
+still takes an answer to a skipped question. A question with facets can take a
+skip beside a part answer. The service keeps the facets sent and sets the other
+facets aside. A skip beside a complete answer is refused. A save must answer or
+skip at least one question.
+
+**Say what you presented.** A save or a start of a paused job sends
+`presented`: the keys of the early questions that the page showed. The job
+records them as shown. The report reads that record to tell a skipped
+question from a question left blank or never shown
+([ADR 0069](adr/0069-a-skip-is-of-a-question-the-page-presented.md)).
+The service takes a skip only of a presented question, and refuses with `400`
+a key that the list does not hold. Send only the keys that the page showed.
+
+**Send the revision you read.** `revision` counts the saves of a job: the
+saves of a paused job, the saved drafts of a finished report, or the
+corrections of a final report. Each answer to a paused job, each save and
+each correction carries the `revision` that its questions came with. The
+service refuses with `400` an answer with no revision, and with `409` an
+answer whose revision another save moved. Of two saves that read one
+revision, only the first saves. So a page left open on an earlier revision
+cannot write over a later one. A finished report's run can send its
+`revision`, and the service checks it where it does. A save never starts the
+analysis. When the saved answers leave nothing to ask, `early_stop` says so,
+and a send with no `save` starts the analysis. `answered_early` and
+`answered_links` list each saved answer with its question, and you can send a
+new answer to each of them. A question with facets stays in the list while a
+facet has no answer.
+
+**An empty list does not say that every fact is settled**
+([ADR 0068](adr/0068-a-pause-says-what-it-leaves-open.md)). `early_stop` is
+`null` while the job asks something. It is `budget-exhausted` when the limits
+hold questions back, `below-floor` when only questions under a floor are left,
+`skipped` when the submitter skipped each question left, and `nothing-left`
+when no open question is left. `early_held_back` lists the questions that the
+limits hold back (`reason` `answer-limit`). `early_below_floor` lists the open
+questions under a floor (`below-floor`). The list leaves them out, and the
+service still takes an answer to one. `early_summary` says what the list holds
+and what the pause leaves open:
+
+- the questions that the list recommends (`recommended`), and their
+  `recommended_choices`;
+- the questions that the page presented so far (`introduced`), and their
+  `choices`;
+- the saved answers that are `settled`, `partial` or `unknown`;
+- the questions `skipped`, `held_back`, `below_floor`, `blocked` and
+  `unnecessary`;
+- for each framework that runs and whose units apply by a rule over
+  capabilities, its units by state and band (`applicability`), with the
+  unknown units that no open question can settle (`unaskable`). These are
+  units, not findings.
+
+**A framework that does not run asks nothing**
+([ADR 0067](adr/0067-a-paused-job-asks-what-decides-a-framework-first.md)).
+`framework_gates` maps each selected framework to its precondition, read with
+the saved answers in: `satisfied`, `refuted` or `undecidable`. A refuted
+framework asks no question. An undecidable framework asks only the facts that
+decide it, first and outside the limits. Each such question lists the
+framework in `gates`. `early_blocked` holds the questions that an undecidable
+framework asks when its gate is satisfied, at or above the floor, with the
+`reason` `gate-undecided`. So a page can say what a gate answer unlocks.
+
+**Review what the extraction read.** The `detected_facts` of a paused job lists
+each element of its model, in model order, with `name`, `type`, the `excerpt`
+and the `source_label` that it came from, and `facts`. `facts` holds each
+attribute that the model states, as `{"attribute", "value", "inferred"}`.
+`type` is the prefix of the element's ID: one of `entity`, `process`, `store`,
+`flow` and `boundary`. An attribute that the model leaves `unknown` is an open
+fact and the job asks it, so the list leaves it out. `inferred` holds the basis
+where extraction recorded the value as an assumption. It is empty where a
+source states the value. A finished report lists no detected facts: its model
+is in the report. Correct a wrong fact with an amendment.
+
+**Colour each element.** `element_hues` gives the hue of each element in
+degrees, by element ID: the colour of the element's tag on the pages.
+
+A paused job lives through a restart on the `sql` store, and the `memory`
+store loses it (see [Where the runs are kept](#where-the-runs-are-kept)).
+
+### Amendments
+
+**An amendment corrects the model itself**
+([ADR 0072](adr/0072-a-paused-job-s-description-can-be-amended.md)). An answer
+cannot add a component or a flow, and a fact that the model states takes no
+answer. Send `POST /amend/{run}` with what is true, in your own words, and
+the `revision` that you read. A new job extracts the sources again with the
+amendment added, and pauses again. The amendment's label is `Amendment` and
+the lowest number that no source label of the job uses. The new job carries
+the answers of this job. Its own questions take each answer that they still
+ask, and `carried_dropped` and `carried_dropped_links` list the others. While
+the new job is in flight or has a report, this job takes no answer. Where the
+new job fails, this job takes answers again.
+
+The service refuses an amendment with `400` where the job does not wait on
+answers, `text` is blank or `revision` is missing. It refuses with `409` where
+the revision moved before or during the read, or where a job already locks
+this one. A job that selects a framework that the settings do not carry is
+refused as [What you select](#what-you-select) tells.
+
+### Carried answers
+
+**Carry the answers of an earlier job.** Tick **Reuse answers from** and
+choose an earlier analysis. `POST /analyze` then sends `answers_from`, the ID
+of that job, beside `"questions": true`. The new job carries each answer that
+the earlier job holds: its saved answers, a report's draft and a final
+report's corrections, each later one over the earlier one. Its own questions
+take each answer that they still ask, and `carried_dropped` and
+`carried_dropped_links` list the others. An answer names an element by its
+ID, and an ID follows the element's name. So an answer carries where the new
+description gives the element the same name. A job that you do not own reads
+as `404`. The service refuses with `400` where `questions` is off, or where
+the earlier job holds no answer. The earlier job does not change, and a later
+delete of it does not change what the new job carries. See
+[ADR 0079](adr/0079-a-new-analysis-can-carry-an-earlier-job-s-answers.md).
+
+`carried_kept` lists the key of each carried fact answer that the questions of
+this job take. `carried_kept_links` lists the `key` of each link question
+whose carried answer the job takes. So a page can show which answers came from
+the earlier job. An answer that you save to the same question replaces the
+carried answer and leaves these lists. Each entry of `carried_dropped` has a
+`reason`. The reason is `missing-element` where the entry names an element
+that this model does not have. It is `not-taken` where the questions of this
+job refuse the entry, because the sources state the fact or no question asks
+it.
+
+**Map a renamed element** where the new description gives it a different name
+([ADR 0116](adr/0116-an-owner-maps-a-carried-answer-s-element-to-a-new-one.md)).
+`rename_choices` lists each missing element with the elements of its type
+that it can map to. Send a save to the paused job with `renames`: each rename
+that the job holds after the save, each as
+`{"earlier": "<missing element ID>", "element": "<element ID of this model>"}`.
+Leave `renames` out to keep the renames that the job holds. The service
+carries the answers of the element to the element that you name, and the
+answers of each flow whose ID names it. The service never maps an element by
+a similar name. It refuses with `400` a rename to an element of another type,
+a rename to an element that a carried answer already names, a rename of an
+element that no carried answer names, and two renames of one element.
+`carried_renames` lists the renames that the job holds.
+
+### The report's open facts
+
+Most findings are conditional: they rest on facts that the sources never
+state, such as how a flow is protected. `fact_questions` lists each such fact
+that the findings of the report cite. The facts that the most important
+waiting findings need come first. For example, a critical finding that waits
+on two facts comes before a low finding that waits on one
+([ADR 0056](adr/0056-the-findings-that-wait-decide-the-follow-up-order.md)).
+`band` names the most important finding that waits on the question, such as
+`critical` for STRIDE or `level 1` for ASVS:
+
+```json
+{"key": ["flow:entity:customer>process:web-app>login", "encryption_in_transit", "", "", "", ""],
+ "kind": "attribute", "basis": "evidence",
+ "label": "Is the connection Customer → Web App encrypted?",
+ "cited_by": 4, "covered_so_far": 3, "choices": [],
+ "form": "control", "suggestions": ["HTTPS", "TLS 1.3", "TLS 1.2"],
+ "max_length": 200, "band": "high",
+ "findings": ["stride/I-01", "stride/I-02", "stride/T-03", "stride/T-04"]}
+```
+
+- `key` names the fact. Send it back with no change in your answer.
+- `kind` is one of these:
+  - `attribute`: a value that the model left unknown, a trust zone that the
+    service inferred, or a value that the catalog's facts contradict or leave
+    open;
+  - `assertion`: a fact that the sources left open or disagree about, such as
+    a fact about a principal or a credential, or a fact for one scope, such as
+    one environment. The key names the place of the fact, so it stays the same
+    after you answer;
+  - `question`: one of a fixed list of questions about one element, such as
+    "What limits bound the requests the Web App accepts?";
+  - `subject`: a question that the reviewer wrote in its own words, because
+    no listed question fitted. A subject is one line, with no double quote and
+    no control or formatting character. The service refuses a key that names
+    another subject;
+  - `capability`: a closed fact about the whole application, such as a
+    browser frontend.
+- `basis` is `evidence` where the evidence of a finding rests on the fact,
+  and `critic` where only the reviewer's verdict names it. The `evidence`
+  questions come first, and their order stays the same when the analysis runs
+  again on the same drafts. The `critic` questions follow, and their order can
+  change, because the reviewer's verdicts vary between runs.
+- `fallback` counts the reviewer's questions that used the fixed list
+  (`typed`), the questions that it wrote in its own words (`free_text`), and
+  the share that fell back (`rate`).
+- `covered_so_far` is the number of findings that have an answer to each fact
+  that they wait on, after you answer this question and each question above
+  it. It counts answers, not verdicts: only the run after the answers rules on
+  each finding again. A draft that the reviewer rejected still ranks the
+  questions, but no count includes it. Answer from the top, as far as you
+  like. The list has no cap.
+- `form` says how to answer. `choice` means one of `choices`. `control` means
+  a control with no closed set, such as `authentication`. Send `none` where
+  there is none, `unknown` where nobody knows, or name the mechanism.
+  `suggestions` then lists common mechanisms to start from, and your text can
+  say more, such as how a key is rotated. `facets` means a question kind with
+  several parts, listed in `facets` as `{id, question}`. Answer each part that
+  you can with `yes`, `no`, `not applicable` or `unknown`, and send them as a
+  `facets` map in place of `value`. The service writes the line of the answer
+  from them. `text` means free text.
+- `max_length` is the longest answer that the fact takes, in characters. It is
+  the smaller of the attribute's own limit, such as 200 for `authentication`,
+  and the room on the line that the answer writes. That room keeps space for
+  the longest `detail`, so an answer at `max_length` takes any detail. The
+  service refuses one character more.
+- `choices` lists the values that the fact takes. A question kind that asks
+  whether something holds, such as "Can content it takes run code with its
+  authority?", takes `yes` or `no`. An empty list means free text on one line.
+  The service writes each answer as one line of the answers source, and that
+  line may hold at most 1,000 characters. So the words of the line and the
+  name of the fact leave less than that for the answer. An attribute other than
+  `data_description` takes at most 200 characters. An answer about a control,
+  such as `authentication`, names the mechanism, or is `none` where there is
+  none. It cannot be blank or start with another negation, such as "no" or
+  "not". It cannot start with a doubt, such as "TBD" or "I don't know": send
+  `unknown` for that.
+- The value `unknown` says that you do not know. Each fact takes it, whatever
+  its `choices`. The service writes nothing for it, so the fact stays open, and
+  the analysis reads your answer as a line of the answers source.
+- `findings` names each finding that waits on the fact, as
+  `framework/claim`. A finding is covered when each question that names it has
+  an answer, in any order. So you can count what a set of answers covers.
+
+Send `facts` beside `links` or in place of them:
+
+```json
+{"facts": [{"key": ["flow:entity:customer>process:web-app>login",
+                    "encryption_in_transit", "", "", "", ""], "value": "TLS 1.3"},
+           {"key": ["process:web-app", "", "", "", "capacity-limits", ""],
+            "facets": {"rate": "yes", "quota": "not applicable"}}]}
+```
+
+A question kind with facets takes only a `facets` map, or the value
+`unknown`. A facet that you leave out has no answer. In a later save, a facet
+answer adds to the earlier answer: a facet that you leave out keeps its
+earlier answer. An answer whose facets are all `unknown` says that you do not
+know. A finding counts as covered only when each facet of the kind has `yes`,
+`no` or `not applicable`, because the reviewer names the kind that a finding
+waits on, not a facet.
+
+The service takes a fact answer only for a fact that this job asked: a
+question in `early_questions` while the job waits at its pause, or in
+`fact_questions` when it is finished. A fact that an earlier save answered can
+take a new answer.
+
+The service takes an attribute answer only where the model leaves the
+attribute open, where the catalog's facts contradict the attribute or leave it
+open, or where an earlier save answered it. The service reads the model with
+the assertion catalog applied, as the analysis reads it. So a fact that the
+catalog states takes no answer, also while the job waits at its pause. The
+service refuses with `400` an answer to an attribute that the sources state.
+While the job waits at its pause, an `unknown` answer to a fact that an
+earlier save settled takes back the earlier answer, and the fact is open
+again. The follow-up of a report refuses it: send a value to change it.
+
+The service writes an attribute answer onto the model that the new job
+analyses, and the notes of the element say that you gave it. The answer
+removes each unscoped catalog fact about that attribute, and a
+`superseded-by-answer` issue names each removed fact. A fact that the sources
+state only for a scope, such as one environment, stays in the catalog beside
+your answer, and your answer settles the attribute. An inferred trust zone
+that you answer is not marked as inferred. An assertion answer replaces the
+open fact at its place with a stated fact. An answer to a question kind writes
+a stated fact for each part that it answers, about that element, unless the
+sources state that part. An assertion answer, or a part, removes each catalog
+fact at its place (the same subject, fact and scope) that is open, set aside
+(`unsupported` or `unresolved`), states the same value as your answer, or
+disagrees with your answer. A `superseded-by-answer` issue names each removed
+fact that holds a value. A fact that can hold beside your answer, such as a
+second mechanism of one connection, stays. A subject answer reaches the
+analysis as your words in the answers source. Your answer settles the fact,
+also where the sources said a different thing. Fact answers need no assertion
+catalog, so each deployment takes them.
+
+### The follow-up
+
+**Answer against the finished job.** This is the usual way after a report:
+
+```http
+POST /answer/{run}
+Content-Type: application/json
+
+{"links": [{"principal": "shopper accounts", "element": "entity:shopper"}]}
+```
+
+The service starts a new job and answers with its `run`. That job continues
+from the System Model and the catalog of the finished job, so no extraction
+and no assertion pass runs again. Your answers apply to the catalog that asked
+the question, and only the analysis and the review steps use model calls. It
+is a new job: it counts toward the runs of your account and the token budget,
+and the service refuses it in the same ways as a submission. The report of the
+finished job does not change.
+
+**A report gives one follow-up.** The questions of a report are its
+follow-up. Only the report of a job with `"questions": true` asks them. The
+report of each other job lists no question and refuses an answer with `400`.
+Answer the questions, and the analysis runs one more time. The report of that
+run is final: `final` is `true`, it asks no questions, and the service
+refuses an answer to it with `400`. The follow-up does not ask a fact that an
+earlier answer answered, and an "I don't know" answer counts. The follow-up
+asks a question with facets again only for the facets that no answer
+answered. You can still send a new answer to a fact that an earlier save
+answered, to change it.
+
+Each fact question carries `needs`: each finding that waits on the question,
+with the facets that it needs. A finding that names none of the facets needs
+each facet, and a fact answered in one value has no facets
+([ADR 0073](adr/0073-a-finding-can-wait-on-some-facets-and-an-answer-can-carry-a-detail.md)).
+Each question also carries `asks`: the facets that its waiting findings need,
+which the page shows as inputs. You can still answer each facet
+([ADR 0112](adr/0112-the-report-page-asks-only-the-facets-its-findings-need.md)).
+
+**A shared answer covers several elements.** A body can carry `shares`, each
+as `{"answer": {"key": [...], ...}, "covers": ["<element id>", ...]}`. The key
+of the answer is the key of the question of each element, with the element
+left empty. The service writes the answer as the own answer of each covered
+element, and checks each one as any other answer. The service refuses with
+`400` a body that also gives a covered element its own answer, and a body
+with two shares of one question. A share replaces the earlier share of its
+question. So an element that leaves `covers` loses the answer that the share
+wrote, and an empty `covers` takes the share back. A later answer of the
+element's own takes the element out of the share. Each covered element counts
+toward the bound of fact answers in one request. The questions object holds
+the held shares as `answered_shares` and the draft shares of a report as
+`draft_shares`
+([ADR 0114](adr/0114-a-shared-answer-is-stored-with-the-elements-it-covers.md)).
+
+**An answer can carry a detail.** A fact answer can carry a `detail`: one
+line, at most 300 characters, in your own words, such as an exception to a
+"yes". It follows the answer on its line of the answers source, and no code
+reads a fact out of it.
+
+Each fact question also carries `history`, what became of it at the pause:
+
+- `skipped`: you skipped it;
+- `unanswered`: the page showed it, and you left it blank;
+- `partial`: you answered some facets;
+- `unknown`: the answer was "I don't know";
+- `answered`: the answer gave a known value to each facet that the finding
+  needs;
+- `open`: the page never showed it.
+
+A follow-up must add information: a new or a changed link, or an answer whose
+known content changes. Where each answer is `unknown` or repeats an earlier
+answer, the service refuses with `400`, no job starts, and the follow-up stays
+available.
+
+**A follow-up larger than one request saves a draft**
+([ADR 0070](adr/0070-a-follow-up-saves-a-draft-in-batches.md)). One request
+carries at most the `answer_limits` that the questions publish: `facts`,
+`links` and `skips` for one request, `held_facts` and `held_links` for all the
+answers that a job holds, and `detail` for the characters of the detail of one
+answer. A report can ask more than one request carries. Send `"save": true`
+with your `revision` to keep a batch as a draft. No job starts, and the
+follow-up stays available. The report page shows the draft. A later batch
+replaces an earlier draft answer to the same fact or principal. A send with no
+`save` runs the follow-up on the draft and the answers that it carries, and an
+empty send runs it on the draft alone. A change to an earlier answer counts in
+the batch that sends it.
+
+### Corrections
+
+**A final report takes corrections.** Send them to `POST /correct/{run}`: a
+new value for an answer that the run of the report read, or `unknown` where
+the answer was a guess. The service keeps them beside the report, and does not
+write the report again. The report page lists them with each corrected
+finding: each finding that quotes the value or the detail of a corrected
+answer, in its line or in a line that a Control wrote the fact on, or that
+grounds on its attribute or on a fact that the answer wrote, or that waits on
+it. The analysis does not run again. A correction carries the `revision` that
+its questions came with
+([ADR 0090](adr/0090-a-correction-names-the-revision-it-read.md)).
+
+The service refuses a correction with `400` where the report is not final,
+`facts` is empty, `revision` is missing, a correction names no answer that the
+report read, or a correction changes no answer. It refuses with `409` where
+another correction moved the revision.
+
+### Refusals of an answer
+
+| Status | Cause |
+| --- | --- |
+| `400` | `links` is sent and this deployment builds no assertion catalog. Two answers name the same principal or the same fact. A fact answer states a fact that cannot hold beside another answer of the request or an earlier answer, such as no validation beside a question part that says that the body is validated. A link answer names a principal that the job did not ask about. A fact answer names a fact that the job did not ask, a value that the fact cannot take, or a line longer than 1,000 characters. |
+| `400` | The answers leave a capability present while an ancestor capability is absent. The body then carries `contradiction`, `{"part", "ancestor"}`: the keys of the two capability questions, which a page can answer together in one request. |
+| `400` | `links` and `facts` are both empty and the job does not wait on answers. An empty list means "continue with no answers". Or the job's report is final: its follow-up ran. |
+| `400` | An entry of `links` or `facts` is malformed, or a list holds more than its limit: 50 links, 200 facts. |
+| `400` | The sources of the job, with the answers composed in, are over the size or count limit of this deployment. The service refuses a save too, so no saved answer holds a job that no start can run. |
+| `404` | The job is not yours, or does not exist. |
+| `409` | The job is not completed and does not wait on answers. Or its report is withheld, its report carries no catalog, or it is [from another schema version](HTTP-API.md#a-job-from-an-older-schema-version). |
+| `409` | The answers of the job already started a job that is in flight or finished. A job takes one continued job. It takes answers again only where that job failed, was rejected, was stopped, or is unreadable with a stored status other than `completed` or `awaiting-answers`. |
+| `409` | The answers start a job that selects a framework that this deployment does not carry, after a change of `KATRA_FRAMEWORKS_CARRIED`. The message names the framework. A save, a draft and a correction start no job, so they still pass. |
+| `409` | A save moved the revision after this request read it. |
+
 ## Frontend security controls
 
 Keep untrusted names, descriptions, question text and messages in text nodes.

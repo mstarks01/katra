@@ -22,8 +22,10 @@ from katra.jobs import Checkpoint, JobRecord, Resumption
 from katra.links import apply_answers
 from katra.report_conditions import corrected_findings
 from katra.sources import ANSWERS_LABEL, Source
+from tests import test_webapp
 from tests.factories import (
     DESCRIPTION_TEXT,
+    WEB_OWNER,
     asking_threat,
     sample_analysis,
     sample_report,
@@ -31,24 +33,32 @@ from tests.factories import (
     sample_threat,
     valid_model,
 )
-from tests.test_api import auth, make_client
 from tests.test_part_rows import PROCESS, kind_answer
+from tests.test_webapp import SAME_ORIGIN
+from tests.test_webapp_questions import (
+    seeded_client,
+    served_questions,
+)
 
 ASKED = UnknownRef(
     element_id=valid_model().data_flows[1].id, attribute="encryption_in_transit"
 )
 ANSWER = FactAnswer(key=ASKED.key, value="TLS 1.3")
 
+#: The shipped tier config, as the webapp tests build it.
+tiers = test_webapp.tiers
 
-def finished(store, *, final: bool = True) -> str:
-    """A completed job whose run read ``ANSWER``; its report is final where asked."""
+
+def finished(store, *, final: bool = True, owner: str = "alice") -> str:
+    """A completed job of ``owner``'s whose run read ``ANSWER``; its report is
+    final where asked."""
     from tests.test_api import admit
 
     report = sample_report([asking_threat(ASKED)])
     parent = JobRecord.create(
         assertion_pass=True,
         ask_questions=True,
-        owner_id="alice",
+        owner_id=owner,
         sources=[Source.description(DESCRIPTION_TEXT)],
         frameworks=sample_selection(),
     )
@@ -59,7 +69,7 @@ def finished(store, *, final: bool = True) -> str:
     record = JobRecord.create(
         assertion_pass=True,
         ask_questions=True,
-        owner_id="alice",
+        owner_id=owner,
         sources=[Source.description(DESCRIPTION_TEXT)],
         frameworks=sample_selection(),
         answers=AnswerSet(facts=(ANSWER,)),
@@ -79,44 +89,47 @@ def finished(store, *, final: bool = True) -> str:
 
 def correct(client, job, *facts, revision=0):
     return client.post(
-        f"/v1/jobs/{job}/corrections",
+        f"/correct/{job}",
         json={
             "facts": [fact.model_dump(mode="json") for fact in facts],
             "revision": revision,
         },
-        headers=auth(),
+        headers=SAME_ORIGIN,
     )
 
 
+def finished_client(tiers, *, final: bool = True):
+    """The web app, its store, and a finished job of the caller's from
+    :func:`finished`."""
+    client, store = seeded_client(tiers, catalog=False)
+    return client, store, finished(store, final=final, owner=WEB_OWNER)
+
+
 class TestTheRoute:
-    def test_a_final_report_takes_a_correction_and_names_what_it_reaches(self):
-        client, store = make_client()
-        job = finished(store)
+    def test_a_final_report_takes_a_correction_and_names_what_it_reaches(self, tiers):
+        client, store, job = finished_client(tiers)
         back = FactAnswer(key=ASKED.key, value="unknown")
 
         response = correct(client, job, back)
 
         assert response.status_code == 200, response.text
-        body = response.json()
-        assert body["corrections"] == [back.model_dump(mode="json")]
-        assert body["corrected_findings"] == ["stride/S-01"]
+        assert response.json() == {"run": job}
         record = asyncio.run(store.get(job))
         assert record.corrections == [back]
         assert record.answers.facts == (ANSWER,), (
             "the answers the run read stay as they were"
         )
-        questions = client.get(f"/v1/jobs/{job}/questions", headers=auth()).json()
-        assert questions["corrections"] == body["corrections"]
+        questions = served_questions(client, job)
+        assert questions["corrections"] == [back.model_dump(mode="json")]
         assert questions["corrected_findings"] == ["stride/S-01"]
 
-    def test_two_corrections_that_read_one_revision_land_once(self):
+    def test_two_corrections_that_read_one_revision_land_once(self, tiers):
         """The second correction would drop the first, so it gets 409 (ADR 0090)."""
-        client, store = make_client()
-        job = finished(store)
+        client, store, job = finished_client(tiers)
         first = correct(client, job, FactAnswer(key=ASKED.key, value="unknown"))
         second = correct(client, job, FactAnswer(key=ASKED.key, value="TLS 1.2"))
         assert first.status_code == 200, first.text
-        assert first.json()["revision"] == 1
+        assert asyncio.run(store.get(job)).revision == 1
         assert second.status_code == 409, second.text
         record = asyncio.run(store.get(job))
         assert [fact.value for fact in record.corrections] == ["unknown"]
@@ -125,11 +138,10 @@ class TestTheRoute:
         )
         assert again.status_code == 200, again.text
 
-    def test_a_correction_names_the_revision_it_read(self):
-        client, store = make_client()
-        job = finished(store)
+    def test_a_correction_names_the_revision_it_read(self, tiers):
+        client, _, job = finished_client(tiers)
         response = client.post(
-            f"/v1/jobs/{job}/corrections",
+            f"/correct/{job}",
             json={
                 "facts": [
                     ANSWER.model_copy(update={"value": "unknown"}).model_dump(
@@ -137,57 +149,50 @@ class TestTheRoute:
                     )
                 ]
             },
-            headers=auth(),
+            headers=SAME_ORIGIN,
         )
-        assert response.status_code == 422, response.text
+        assert response.status_code == 400, response.text
 
-    def test_an_empty_correction_is_refused_by_the_correction_rule(self):
-        client, store = make_client()
-        job = finished(store)
+    def test_an_empty_correction_is_refused_by_the_correction_rule(self, tiers):
+        client, _, job = finished_client(tiers)
         response = correct(client, job)
         assert response.status_code == 400, response.text
-        assert response.json()["detail"] == "a correction changes at least one answer"
+        assert response.json()["message"] == "a correction changes at least one answer"
 
-    def test_a_report_that_is_not_final_refuses_it(self):
-        client, store = make_client()
-        job = finished(store, final=False)
+    def test_a_report_that_is_not_final_refuses_it(self, tiers):
+        client, _, job = finished_client(tiers, final=False)
         response = correct(client, job, FactAnswer(key=ASKED.key, value="none"))
         assert response.status_code == 400
-        assert "only a final report" in response.json()["detail"]
+        assert "only a final report" in response.json()["message"]
 
-    def test_a_fact_the_run_did_not_read_is_refused(self):
-        client, store = make_client()
-        job = finished(store)
+    def test_a_fact_the_run_did_not_read_is_refused(self, tiers):
+        client, _, job = finished_client(tiers)
         other = (valid_model().data_flows[1].id, "authentication", "", "", "", "")
         response = correct(client, job, FactAnswer(key=other, value="none"))
         assert response.status_code == 400
-        assert "only an answer the report read" in response.json()["detail"]
-        assert "('" not in response.json()["detail"], "a label, never a raw key"
+        assert "only an answer the report read" in response.json()["message"]
+        assert "('" not in response.json()["message"], "a label, never a raw key"
 
-    def test_a_correction_that_changes_nothing_is_refused(self):
-        client, store = make_client()
-        job = finished(store)
+    def test_a_correction_that_changes_nothing_is_refused(self, tiers):
+        client, _, job = finished_client(tiers)
         response = correct(client, job, ANSWER)
         assert response.status_code == 400
-        assert "change no answer" in response.json()["detail"]
+        assert "change no answer" in response.json()["message"]
 
 
-def test_v1_reads_a_follow_up_s_report_as_final():
-    """The envelope left out the resumption, so /v1 read every report as not
-    final and admitted a second follow-up (#1336)."""
-    client, store = make_client()
-    job = finished(store)
-    body = client.get(f"/v1/jobs/{job}/questions", headers=auth()).json()
+def test_the_web_app_reads_a_follow_up_s_report_as_final(tiers):
+    """A follow-up's report is final, so it admits no second follow-up (#1336)."""
+    client, _, job = finished_client(tiers)
     again = client.post(
-        f"/v1/jobs/{job}/answers",
+        f"/answer/{job}",
         json={
             "facts": [FactAnswer(key=ASKED.key, value="none").model_dump(mode="json")]
         },
-        headers=auth(),
+        headers=SAME_ORIGIN,
     )
-    assert body["final"] is True
+    assert served_questions(client, job)["final"] is True
     assert again.status_code == 400
-    assert "this report is final" in again.json()["detail"]
+    assert "this report is final" in again.json()["message"]
 
 
 class TestWhichFindingsACorrectionReaches:

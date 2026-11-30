@@ -532,8 +532,8 @@ class QuestionSet:
     def to_json(self) -> dict[str, object]:
         """Every question with what a page shows beside it.
 
-        **The one payload**: the ``/v1`` questions route and the form page
-        both serve it, so a question has one shape on every surface.
+        **The one payload**: each page that shows the questions serves it,
+        so a question has one shape on every page.
         """
         index = ModelIndex.of(self.model)
         early = partial(self._early_row, index)

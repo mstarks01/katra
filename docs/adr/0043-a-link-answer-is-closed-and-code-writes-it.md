@@ -9,6 +9,8 @@
   a stated fact never makes a requirement pass, and [ADR 0042](0042-every-predicate-states-its-reader.md) on the
   rules that read principal facts
 - **Evidence**: `QA-2026-09-26-03-E2` and `-E3` in `evals/experiments/`
+- **Amended by**: [#2435](https://github.com/mstarks01/katra/issues/2435),
+  by a ruling of the maintainer
 
 ## Context
 
@@ -31,6 +33,11 @@ are derived from the report's catalog, never stored.
 **The answer is closed.** It names one entity, process or store by its element
 ID, or `none`. It arrives as a structured `links` field on the next
 submission, never as prose, so no model has to read it.
+
+> **Amended by [#2435](https://github.com/mstarks01/katra/issues/2435).** By a
+> ruling of the maintainer, `POST /v1/jobs` refuses a `links` list that is not
+> empty with `422`, and no new submission takes a link answer (ADR 0146). A
+> link answer arrives in the body of the web app's `POST /answer/{run}`.
 
 **Code composes the answers into a Source of kind `answers`**, and writes each
 answer as a stated `represented-by` row that quotes its line of that Source.

@@ -7,6 +7,8 @@
 - **Relates to**: [ADR 0043](0043-a-link-answer-is-closed-and-code-writes-it.md),
   whose answers this carries into the analysis
 - **Evidence**: `QA-2026-09-26-03-E3` and `-E4` in `evals/experiments/`
+- **Amended by**: [#2435](https://github.com/mstarks01/katra/issues/2435),
+  by a ruling of the maintainer
 
 ## Context
 
@@ -20,6 +22,12 @@ differently placed nothing (`unmatched-link`).
 **A caller answers against the finished job** with
 `POST /v1/jobs/{id}/answers`, and the service starts a **new** job that
 resumes from the finished one.
+
+> **Amended by [#2435](https://github.com/mstarks01/katra/issues/2435).** By a
+> ruling of the maintainer, `/v1` has no answer route: it serves only a Machine
+> Account, whose job asks no questions (ADR 0146). A person answers against the
+> finished job with the web app's `POST /answer/{run}`, and the rest of this
+> decision holds.
 
 **The new job starts at `prepare`**, on a graph entry of its own (`resume`).
 The finished job's **Valid System Model** and assertion record are copied onto

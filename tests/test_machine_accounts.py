@@ -373,6 +373,30 @@ class TestV1WithAnApiKey:
         assert response.status_code == 422
         assert response.headers["content-type"] == "application/problem+json"
 
+    def test_a_submission_that_carries_answers_gets_422(self):
+        """A carry needs the questions, which a Machine Account's job never
+        asks; the refusal comes before the earlier job is read."""
+        client, store = make_client()
+        earlier = client.post("/v1/jobs", json=submission(), headers=auth())
+        response = client.post(
+            "/v1/jobs",
+            json=submission(answers_from=earlier.json()["job_id"]),
+            headers=auth(),
+        )
+        assert response.status_code == 422
+        assert "answers_from" in response.json()["detail"]
+        assert len(asyncio.run(store.owned_jobs("alice"))) == 1
+
+    def test_a_submission_with_link_answers_gets_422(self):
+        client, store = make_client()
+        link = {"principal": "customer accounts", "element": "entity:customer"}
+        response = client.post(
+            "/v1/jobs", json=submission(links=[link]), headers=auth()
+        )
+        assert response.status_code == 422
+        assert "no links" in response.json()["detail"]
+        assert not asyncio.run(store.owned_jobs("alice"))
+
 
 class TestTheCheckOfAnOpenStream:
     """An event stream of ``/v1`` reads its credential again before each

@@ -35,7 +35,7 @@ from katra import (
     StubPipelineRunner,
 )
 from katra.answer_shares import SharedAnswer
-from katra.answer_state import ANSWER_LIMITS
+from katra.answer_state import ANSWER_LIMITS, AlreadyResumed
 from katra.api import (
     JOB_REFUSAL_STATUS,
     max_body_bytes,
@@ -2378,9 +2378,16 @@ def _raised_by(module) -> set[type[Exception]]:
     return {getattr(module, name) for name in raised}
 
 
+#: The refusals that only the answer operations raise (``answer`` and
+#: ``amend``), which only the web app serves (ADR 0146).
+_ANSWER_REFUSALS = frozenset({AlreadyResumed})
+
+
 def test_both_drivers_answer_every_refusal_of_the_module(tiers):
-    """A refusal neither driver handles is answered as a 500, so each driver
-    holds a handler for every exception the module exports or raises."""
+    """A refusal a driver does not handle is answered as a 500, so each driver
+    holds a handler for every exception the module exports or raises. The
+    ``/v1`` driver serves no answer operation, so it needs no handler for a
+    refusal that only those operations raise."""
     import katra.job_answers as module
 
     exported = {
@@ -2392,8 +2399,10 @@ def test_both_drivers_answer_every_refusal_of_the_module(tiers):
     assert exported, "the module exports no refusal: the scan read nothing"
     assert refusals > exported, "the module passes no refusal on: the scan read nothing"
     assert set(JOB_REFUSAL_STATUS) <= refusals, "a row names no refusal of the module"
+    assert _ANSWER_REFUSALS <= refusals
+    needed = {"api": refusals - _ANSWER_REFUSALS, "webapp": refusals}
     for driver, app in _driver_apps(tiers).items():
-        missing = refusals - set(app.exception_handlers)
+        missing = needed[driver] - set(app.exception_handlers)
         assert not missing, f"{driver} has no handler for {missing}"
 
 

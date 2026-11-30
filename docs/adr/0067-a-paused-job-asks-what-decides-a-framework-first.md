@@ -9,6 +9,8 @@
   not count the questions this adds
 - **Amended by**: [ADR 0135](0135-a-flow-protocol-can-satisfy-asvs-and-never-refute-it.md),
   which names two shapes that only a new submission decides
+- **Amended by**: [#2435](https://github.com/mstarks01/katra/issues/2435),
+  by a ruling of the maintainer
 
 ## Context
 
@@ -60,6 +62,10 @@ carries it as `framework_gates`. The first-run page states why a refuted
 framework will not run, and what an undecidable framework waits on. A pause
 with a framework that will not run does not start the analysis unseen, even
 where it asks nothing.
+
+> **Amended by [#2435](https://github.com/mstarks01/katra/issues/2435).** By a
+> ruling of the maintainer, `/v1` has no questions route (ADR 0146). The web
+> app's read of a waiting run carries `framework_gates`.
 
 **An "I don't know" answer to a gate question leaves the framework
 undecidable.** The question is not asked again, and the framework asks no

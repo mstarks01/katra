@@ -9,9 +9,11 @@ green unit test says the pieces work and never that the path does.
 from __future__ import annotations
 
 import asyncio
+from dataclasses import replace
 from types import MappingProxyType
 
 import pytest
+from fastapi.testclient import TestClient
 
 from katra import graph
 from katra.answer_sets import AnswerSet
@@ -31,16 +33,23 @@ from katra.jobs import (
 )
 from katra.links import LinkAnswer, with_link_answers
 from katra.sources import Source
+from tests import test_webapp
 from tests.factories import (
     DESCRIPTION_TEXT,
+    WEB_OWNER,
     adk_runner,
+    memory_store,
     sample_report,
     sample_selection,
     scripted_pipeline,
     valid_model,
 )
-from tests.test_api import admit, auth, seed
-from tests.test_links import catalog_client
+from tests.test_api import admit, seed
+from tests.test_webapp import LOOPBACK, SAME_ORIGIN, startup_for
+from webapp.main import Workspace, create_app
+
+#: The shipped tier config, as the webapp tests build it.
+tiers = test_webapp.tiers
 
 PRINCIPAL = "principal:customer-accounts"
 LINK = LinkAnswer(principal="customer accounts", element="entity:customer")
@@ -73,6 +82,31 @@ def recorded_entries(client) -> list[str]:
 
     client.app.state.runner_for = recording
     return entries
+
+
+def web_recorded_entries(client) -> list[str]:
+    """Which graph entry each job the web app ``client`` starts is run on."""
+    entries: list[str] = []
+    current = client.app.state.cell.current
+    runner_for = current.answers.runner_for
+
+    def recording(selection, entry=graph.ENTRY_EXTRACT):
+        entries.append(entry)
+        return runner_for(selection, entry)
+
+    client.app.state.cell.current = replace(
+        current, answers=replace(current.answers, runner_for=recording)
+    )
+    return entries
+
+
+def recording_client(tiers, catalog=True):
+    """The web app over a store the test seeds, that store, and which graph
+    entry each job the app starts is run on, in order."""
+    store = memory_store()
+    app = create_app(startup_for(tiers, catalog=catalog), Workspace(store=store))
+    client = TestClient(app, base_url=LOOPBACK)
+    return client, store, web_recorded_entries(client)
 
 
 class TestTheResumedRun:
@@ -136,8 +170,10 @@ def test_the_builder_refuses_an_assertion_pass_on_a_resumed_graph():
         scripted_pipeline({}, entry=graph.ENTRY_RESUME, assertions=True)
 
 
-class TestTheAnswersRoute:
-    def completed(self, store, subject="alice", assertions=True, links=()):
+class TestTheAnswerRoute:
+    """The web app's ``/answer/{run}`` on a finished report."""
+
+    def completed(self, store, subject=WEB_OWNER, assertions=True, links=()):
         record = JobRecord.create(
             assertion_pass=True,
             ask_questions=True,
@@ -159,17 +195,17 @@ class TestTheAnswersRoute:
 
     def post(self, client, job, *links):
         return client.post(
-            f"/v1/jobs/{job}/answers",
+            f"/answer/{job}",
             json={"links": [dict(link) for link in links]},
-            headers=auth(),
+            headers=SAME_ORIGIN,
         )
 
     def child(self, store, response):
-        assert response.status_code == 201, response.text
-        return asyncio.run(store.get(response.json()["job_id"]))
+        assert response.status_code == 200, response.text
+        return asyncio.run(store.get(response.json()["run"]))
 
-    def test_answers_resume_the_job_from_its_own_model_and_catalog(self):
-        client, store = catalog_client()
+    def test_answers_resume_the_job_from_its_own_model_and_catalog(self, tiers):
+        client, store, _ = recording_client(tiers)
         parent = self.completed(store)
         child = self.child(store, self.post(client, parent, LINK.model_dump()))
 
@@ -178,14 +214,13 @@ class TestTheAnswersRoute:
         assert child.answers.links == (LINK,)
         assert [source.kind for source in child.sources] == ["description", "answers"]
 
-    def test_the_resumed_job_is_run_from_prepare(self):
-        client, store = catalog_client()
-        entries = recorded_entries(client)
+    def test_the_resumed_job_is_run_from_prepare(self, tiers):
+        client, store, entries = recording_client(tiers)
         self.post(client, self.completed(store), LINK.model_dump())
         assert entries == [graph.ENTRY_RESUME]
 
-    def test_a_new_answer_replaces_the_parent_s_about_one_principal(self):
-        client, store = catalog_client()
+    def test_a_new_answer_replaces_the_parent_s_about_one_principal(self, tiers):
+        client, store, _ = recording_client(tiers)
         earlier = LinkAnswer(principal="Customer accounts", element="none")
         other = LinkAnswer(principal="ml engineers", element="none")
         parent = self.completed(store, links=[earlier, other])
@@ -196,42 +231,35 @@ class TestTheAnswersRoute:
         assert "entity:customer" in answers.text
         assert "none of the elements" in answers.text
 
-    def test_a_deployment_with_no_catalog_refuses(self):
-        from tests.test_api import make_client
-
-        client, store = make_client()
+    def test_a_deployment_with_no_catalog_refuses(self, tiers):
+        client, store, _ = recording_client(tiers, catalog=False)
         parent = self.completed(store)
         assert self.post(client, parent, LINK.model_dump()).status_code == 400
 
-    def test_a_report_with_no_catalog_refuses(self):
-        client, store = catalog_client()
+    def test_a_report_with_no_catalog_refuses(self, tiers):
+        client, store, _ = recording_client(tiers)
         parent = self.completed(store, assertions=False)
         assert self.post(client, parent, LINK.model_dump()).status_code == 409
 
-    def test_a_running_job_cannot_be_answered(self):
-        client, store = catalog_client()
-        record = seed(store, "alice", "running")
+    def test_a_running_job_cannot_be_answered(self, tiers):
+        client, store, _ = recording_client(tiers)
+        record = seed(store, WEB_OWNER, "running")
         assert self.post(client, record.id, LINK.model_dump()).status_code == 409
 
-    def test_another_caller_s_job_is_not_found(self):
-        client, store = catalog_client()
+    @pytest.mark.member
+    def test_another_caller_s_job_is_not_found(self, tiers):
+        """A member reaches only the member's own work."""
+        client, store, _ = recording_client(tiers)
         parent = self.completed(store, subject="bob")
         assert self.post(client, parent, LINK.model_dump()).status_code == 404
 
-    def test_two_answers_about_one_principal_are_refused(self):
-        client, store = catalog_client()
-        parent = self.completed(store)
-        twice = LinkAnswer(principal="Customer Accounts", element="none")
-        response = self.post(client, parent, LINK.model_dump(), twice.model_dump())
-        assert response.status_code == 400
-
-    def test_no_answers_against_a_finished_report_is_refused(self):
+    def test_no_answers_against_a_finished_report_is_refused(self, tiers):
         """Empty means "continue without answers", which only a waiting job can."""
-        client, store = catalog_client()
+        client, store, _ = recording_client(tiers)
         parent = self.completed(store)
         response = self.post(client, parent)
         assert response.status_code == 400
-        assert "continue without" in response.json()["detail"]
+        assert "continue without" in response.json()["message"]
 
 
 def test_a_resumption_is_absent_on_an_ordinary_job():

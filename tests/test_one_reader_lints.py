@@ -709,10 +709,6 @@ LOC_READERS: dict[Site, str] = {
         "it names a mark by its position where the place holds the mark's key,"
         " because the key is caller text; ``error_place`` then makes the place"
     ),
-    ("src/katra/api.py", "_body_refused"): (
-        "it puts the reader's places under ``body``, where every other"
-        " refusal of a request body sits; ``error_place`` then makes the place"
-    ),
 }
 
 
