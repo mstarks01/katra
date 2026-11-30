@@ -219,13 +219,12 @@ def settings_view(
         for key, setting in SETTINGS.items()
     }
     owners = _vendor_rows()
-    unowned = _vendor_variables() - owners.keys()
     stores = set(store_variables())
     secrets = secret_vars()
     rows = []
     for key, setting in SETTINGS.items():
         var = setting.variable
-        if setting.mark == "excluded" or var in unowned:
+        if not _has_row(setting):
             continue
         row = values[key] | {
             "key": key,
@@ -597,13 +596,23 @@ def _override_form(value: object) -> str:
 def shown_value(var: str, value: str) -> str | None:
     """What the page shows of the value ``value`` of ``var``, or ``None``
     where it shows no value: the line of a variable that no loader reads,
-    which the page names only by its key and line number; a key setting,
+    which the page names only by its key and line number; a variable with
+    no row on the page (:func:`_has_row`); a key setting,
     which the page shows only as saved or not; and a value that holds a
     password (:func:`_withheld`). An Audit Record of a save holds no more
     than this."""
-    if var not in deployment_variables() or var in secret_vars():
+    shown = {setting.variable for setting in SETTINGS.values() if _has_row(setting)}
+    if var not in shown or var in secret_vars():
         return None
     return _withheld(value)
+
+
+def _has_row(setting: Setting) -> bool:
+    """Whether the page shows a row for ``setting``: not for an ``excluded``
+    setting, nor for a vendor variable that no vendor reads."""
+    if setting.mark == "excluded":
+        return False
+    return setting.variable not in _vendor_variables() - _vendor_rows().keys()
 
 
 def _withheld(value: str) -> str | None:

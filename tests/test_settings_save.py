@@ -1053,6 +1053,8 @@ class TestTheAuditRecordOfASave:
         ({"KATRA_ANTHROPIC_API_KEY_FILE": "/a"}, {}, "removed"),
         # The page names an unknown line only by its key and line number.
         ({"KATRA_NOT_A_SETTING": "hunter2"}, {}, "removed"),
+        # The page shows no row for an excluded setting.
+        ({}, {"KATRA_PROMPTS_DIR": "/srv/hunter2"}, "set"),
         # The page withholds a database URL that holds a password.
         (
             {},
