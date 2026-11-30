@@ -401,8 +401,9 @@ def _secret_change(old: str | None, new: str | None) -> SecretChange:
 def settings_changes(
     before: Mapping[str, str], after: Mapping[str, str]
 ) -> dict[str, object]:
-    """Each variable whose line a save changes, for its Audit Record: the old
-    and the new value of a variable that holds no secret, and only ``set``,
+    """Each variable whose line a save changes, for its Audit Record: the
+    value before and after the save of a variable that holds no secret
+    (``old`` and ``new``), and only ``set``,
     ``replaced`` or ``removed`` for a key setting (#2432, ticket 3).
 
     A key setting's line names its key file, so the record never holds a

@@ -975,8 +975,8 @@ def audit_rows(client) -> list[tuple[str, dict]]:
 
 class TestTheAuditRecordOfASave:
     """#2432: the Settings page writes ``settings.env`` behind the audit
-    writer. A row holds the old and the new value of each key that holds no
-    secret, and only set, replaced or removed for a key."""
+    writer. A row holds the value before and the value after the save of each
+    key that holds no secret, and only set, replaced or removed for a key."""
 
     def test_a_save_writes_its_changes_before_the_file(self, tmp_path):
         old_key = key_on_disk(tmp_path)
