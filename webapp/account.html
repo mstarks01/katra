@@ -51,9 +51,23 @@
           <h2 id="ways-heading">Identities and passkeys</h2>
           <div id="ways"></div>
         </section>
+        <div id="ways-problem" class="problem" role="alert" hidden></div>
+        <section class="card" aria-labelledby="link-heading" id="link-card">
+          <h2 id="link-heading">Link Codes</h2>
+          <p id="link-rule" class="muted"></p>
+          <div class="actions"><button type="button" id="link-make">Make a Link Code</button></div>
+          <div id="new-link" class="row" hidden>
+            <span>Send this link only to the person, and check first that the request comes from the person. Katra shows it only now.</span>
+            <input id="new-link-value" readonly aria-label="The link of the new Link Code">
+            <button type="button" id="new-link-copy">Copy</button>
+          </div>
+          <div id="link-codes"></div>
+          <div id="link-problem" class="problem" role="alert" hidden></div>
+        </section>
         <section class="card" aria-labelledby="sessions-heading">
           <h2 id="sessions-heading">Sessions</h2>
-          <p id="sessions"></p>
+          <div class="row"><span id="sessions"></span><button type="button" id="sessions-end">End each session</button></div>
+          <div id="sessions-problem" class="problem" role="alert" hidden></div>
         </section>
         <section class="card lifecycle" aria-labelledby="life-heading">
           <h2 id="life-heading">Disable</h2>

@@ -359,6 +359,7 @@ from webapp.login import (
     setup_code,
     sidebar_for,
 )
+from webapp.own_account import add_own_account_routes
 from webapp.page import (
     WORKSPACE_STYLE,
     BodyUnread,
@@ -1932,6 +1933,7 @@ def create_app(
     app.exception_handler(Answer)(answered)
     add_login_routes(app)
     add_account_routes(app, workspace.fail_queued_of)
+    add_own_account_routes(app)
     app.add_middleware(HostCheck, host=network.allowed_host)
     app.add_middleware(SecurityHeaders, hsts=HSTS if network.hsts else None)
     app.add_middleware(RequestIds)
@@ -2115,7 +2117,11 @@ def create_app(
                     _ACCOUNTS_PAGE,
                     _ACCOUNTS_GRANTS,
                     script=client_scripts(
-                        "sidebar.js", "service_answer.js", "accounts.js"
+                        "sidebar.js",
+                        "service_answer.js",
+                        "passkey.js",
+                        "recent_login.js",
+                        "accounts.js",
                     ),
                     banners=admin_banners(gate.timeouts, cell_empty=cell.empty()),
                     workspace_style=WORKSPACE_STYLE,
@@ -2137,7 +2143,11 @@ def create_app(
                     _ACCOUNT_PAGE,
                     _ACCOUNTS_GRANTS,
                     script=client_scripts(
-                        "sidebar.js", "service_answer.js", "account.js"
+                        "sidebar.js",
+                        "service_answer.js",
+                        "passkey.js",
+                        "recent_login.js",
+                        "account.js",
                     ),
                     owner=escape(owner_id),
                     banners=admin_banners(gate.timeouts, cell_empty=cell.empty()),
@@ -2148,6 +2158,42 @@ def create_app(
                 request,
             )
         )
+
+    def own_page(
+        template: str, script: str
+    ) -> Callable[[Request], Awaitable[Response]]:
+        """A page of the caller's own account, which reads its data from a
+        JSON route of :mod:`webapp.own_account`."""
+
+        async def page(request: Request) -> Response:
+            return response(
+                shown(
+                    render(
+                        template,
+                        _ACCOUNTS_GRANTS,
+                        script=client_scripts(
+                            "sidebar.js",
+                            "service_answer.js",
+                            "passkey.js",
+                            "recent_login.js",
+                            script,
+                        ),
+                        workspace_style=WORKSPACE_STYLE,
+                        sidebar=_SIDEBAR,
+                        theme=_THEME,
+                    ),
+                    request,
+                )
+            )
+
+        return page
+
+    app.get("/account", response_class=HTMLResponse)(
+        own_page(_OWN_ACCOUNT_PAGE, "own_account.js")
+    )
+    app.get("/sessions", response_class=HTMLResponse)(
+        own_page(_SESSIONS_PAGE, "sessions.js")
+    )
 
     @app.get("/files", response_class=HTMLResponse)
     async def files_page(request: Request) -> Response:
@@ -3284,6 +3330,10 @@ _ACCOUNTS_PAGE = (Path(__file__).parent / "accounts.html").read_text(encoding="u
 _NOT_READY_PAGE = (Path(__file__).parent / "not_ready.html").read_text(encoding="utf-8")
 _ACCOUNT_PAGE = (Path(__file__).parent / "account.html").read_text(encoding="utf-8")
 _CONTROLS_PAGE = (Path(__file__).parent / "controls.html").read_text(encoding="utf-8")
+_OWN_ACCOUNT_PAGE = (Path(__file__).parent / "own_account.html").read_text(
+    encoding="utf-8"
+)
+_SESSIONS_PAGE = (Path(__file__).parent / "sessions.html").read_text(encoding="utf-8")
 #: The format table as each page that uploads reads it, and the ``accept``
 #: attribute of its file field: both from :data:`FORMATS` (ADR 0120).
 _SOURCE_FORMATS = script_json({name: asdict(row) for name, row in FORMATS.items()})

@@ -25,12 +25,18 @@ import logging
 import re
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Literal, Protocol
 
 from starlette.requests import HTTPConnection
 
-from katra.account_model import RECENT_LOGIN, Account, Role, TargetKind
+from katra.account_model import (
+    RECENT_LOGIN,
+    RECENT_LOGIN_PROMPT,
+    Account,
+    Role,
+    TargetKind,
+)
 from katra.audit import Actor, AuditEntry, AuditRow
 from katra.controls import CONTROL_ID_PATTERN
 from katra.jobs import JOB_ID_PATTERN, StreamClose
@@ -94,6 +100,7 @@ Permission = Literal[
     "principals.change_own",
     "principals.delete_own",
     "principals.delete_any",
+    "sessions.delete",
     "sessions.delete_own",
     "sessions.delete_any",
     "invitations.create",
@@ -152,6 +159,8 @@ PERMISSIONS: dict[Permission, PermissionRow] = {
     "principals.change_own": PermissionRow(recent_login=True, roles=_BOTH),
     "principals.delete_own": PermissionRow(recent_login=True, roles=_BOTH),
     "principals.delete_any": PermissionRow(recent_login=True, roles=_ADMIN),
+    # The end of each session of the install (ADR 0139).
+    "sessions.delete": PermissionRow(recent_login=True, roles=_ADMIN),
     "sessions.delete_own": PermissionRow(recent_login=True, roles=_BOTH),
     "sessions.delete_any": PermissionRow(recent_login=True, roles=_ADMIN),
     "invitations.create": PermissionRow(recent_login=True, roles=_ADMIN),
@@ -172,10 +181,6 @@ PERMISSIONS: dict[Permission, PermissionRow] = {
 AWAITING_ROUTES: frozenset[Permission] = frozenset(
     {
         "identity_sources.change",
-        "principals.delete_own",
-        "principals.delete_any",
-        "sessions.delete_own",
-        "sessions.delete_any",
     }
 )
 
@@ -277,10 +282,26 @@ def _permission(
     return name
 
 
+def recent_login_left(caller: Caller) -> timedelta:
+    """How long the caller's login still counts as a recent login: below
+    zero once it is older than :data:`~katra.account_model.RECENT_LOGIN`,
+    and for a ``/v1`` token, which has no login (ADR 0139). It is the one
+    reader of the window: the check of a write and the prompt of a page
+    read it."""
+    if caller.login_at is None:
+        return -RECENT_LOGIN
+    return caller.login_at + RECENT_LOGIN - datetime.now(UTC)
+
+
+def confirm_login(caller: Caller) -> bool:
+    """Whether a page with a recent-login write asks for a login at open:
+    less than :data:`~katra.account_model.RECENT_LOGIN_PROMPT` of the window
+    is left (ADR 0139)."""
+    return recent_login_left(caller) < RECENT_LOGIN_PROMPT
+
+
 def _recent(caller: Caller, permission: Permission) -> None:
-    if not PERMISSIONS[permission].recent_login:
-        return
-    if caller.login_at is None or datetime.now(UTC) - caller.login_at > RECENT_LOGIN:
+    if PERMISSIONS[permission].recent_login and recent_login_left(caller) < timedelta():
         raise ReauthRequired(permission)
 
 

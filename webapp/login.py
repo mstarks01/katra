@@ -36,6 +36,7 @@ import re
 import secrets
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
+from datetime import timedelta
 from typing import Annotated, Any, Literal, get_args
 
 import webauthn
@@ -63,6 +64,7 @@ from katra.account_model import (
     LOGIN_RECORD_LIFE,
     MAX_ACCOUNT_NAME_CHARS,
     MAX_PASSKEYS,
+    RECENT_LOGIN,
     AccountName,
     Actor,
     NewPasskey,
@@ -83,6 +85,7 @@ from katra.authorization import (
     Target,
     Verb,
     authorize,
+    confirm_login,
     held,
     record_refusal,
     refused_attempt,
@@ -92,7 +95,14 @@ from katra.jobs import StreamClose
 from katra.log_lines import REQUEST_ID
 from katra.network import NetworkSettings
 from katra.rate_limit import RateLimiter, client_address
-from webapp.page import Grants, is_same_origin, json_body, render, response
+from webapp.page import (
+    Grants,
+    client_script,
+    is_same_origin,
+    json_body,
+    render,
+    response,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -175,6 +185,33 @@ ROUTES: dict[tuple[str, str], RouteRow] = {
     ),
     ("POST", "/account/passkeys"): RouteRow(
         credential="session", family="principals", verb="change", kind="account"
+    ),
+    ("PUT", "/account/passkeys/{passkey_id}"): RouteRow(
+        credential="session", family="principals", verb="change", kind="account"
+    ),
+    ("GET", "/account"): RouteRow(credential="session"),
+    ("GET", "/account/detail"): RouteRow(credential="session"),
+    ("DELETE", "/accounts/{owner_id}/passkeys/{passkey_id}"): RouteRow(
+        credential="session",
+        family="principals",
+        verb="delete",
+        target="owner_id",
+        kind="account",
+    ),
+    ("GET", "/sessions"): RouteRow(credential="session"),
+    ("GET", "/sessions/list"): RouteRow(credential="session"),
+    ("DELETE", "/sessions/{session_id}"): RouteRow(
+        credential="session", family="sessions", verb="delete", kind="account"
+    ),
+    ("DELETE", "/accounts/{owner_id}/sessions"): RouteRow(
+        credential="session",
+        family="sessions",
+        verb="delete",
+        target="owner_id",
+        kind="account",
+    ),
+    ("DELETE", "/sessions"): RouteRow(
+        credential="session", family="sessions", verb="delete"
     ),
     ("GET", "/"): RouteRow(credential="session", family="work", verb="create"),
     ("GET", "/example"): RouteRow(credential="session", family="work", verb="create"),
@@ -547,6 +584,16 @@ async def check_stream(request: Request, job_id: str) -> StreamClose | None:
     return await stream_check(accounts, caller_now, job_id, gone=SESSION_ENDED_FRAME)
 
 
+def recent_login_fields(caller: Caller) -> dict[str, int | bool]:
+    """The fields of the data of a page with a recent-login write, which its
+    banner and its words read (ADR 0139): the window in minutes, and whether
+    the page asks for a login at open."""
+    return {
+        "recent_login_minutes": RECENT_LOGIN // timedelta(minutes=1),
+        "confirm_login": confirm_login(caller),
+    }
+
+
 def browser_label(user_agent: str) -> str:
     """A short label such as "Firefox on Windows", for the ``browser_label``
     column of a Session row."""
@@ -653,7 +700,6 @@ class _Credential(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     credential: dict[str, Any]
-    name: str = Field(default="Passkey", min_length=1, max_length=100)
 
 
 def _registration_options(
@@ -685,11 +731,24 @@ def _registration_options(
     )
 
 
+def suggested_name(user_agent: str, transports: Sequence[str]) -> str:
+    """The name that Katra gives a new passkey, which the person can change
+    (#2425 D3): "Phone" for a passkey on another device over ``hybrid``,
+    "Security key" over ``usb`` or ``nfc``, and the browser label of
+    :func:`browser_label` otherwise. Each registration reads it."""
+    if "hybrid" in transports:
+        return "Phone"
+    if {"usb", "nfc"} & set(transports):
+        return "Security key"
+    return browser_label(user_agent)
+
+
 def _registered(
-    credential: dict[str, Any], challenge: bytes, gate: Access, name: str
+    credential: dict[str, Any], challenge: bytes, request: Request
 ) -> NewPasskey | None:
-    """The passkey of a registration response, or ``None`` where the library
-    refuses it."""
+    """The passkey of a registration response, with its suggested name, or
+    ``None`` where the library refuses it."""
+    gate = access(request)
     try:
         verified = webauthn.verify_registration_response(
             credential=credential,
@@ -702,13 +761,14 @@ def _registered(
     except (WebAuthnException, ValueError, KeyError):
         logger.info("refused a passkey registration")
         return None
-    transports = credential.get("response", {}).get("transports", [])
+    sent = credential.get("response", {}).get("transports", [])
+    transports = [item for item in sent if isinstance(item, str)][:8]
     return NewPasskey(
         credential_id=verified.credential_id,
         public_key=verified.credential_public_key,
         sign_count=verified.sign_count,
-        transports=[item for item in transports if isinstance(item, str)][:8],
-        name=name,
+        transports=transports,
+        name=suggested_name(request.headers.get("user-agent", ""), transports),
         rp_id=gate.rp_id,
     )
 
@@ -797,7 +857,7 @@ def add_login_routes(app: FastAPI) -> None:
             return await _refused_attempt(
                 request, "The setup step expired. Start again."
             )
-        passkey = _registered(body.credential, record.challenge, gate, body.name)
+        passkey = _registered(body.credential, record.challenge, request)
         if passkey is None:
             return await _refused_attempt(request, "The passkey was not accepted.")
         made = await gate.accounts.finish_setup(
@@ -869,7 +929,7 @@ def add_login_routes(app: FastAPI) -> None:
             or record.invitation_digest is None
         ):
             return await _refused_attempt(request, "The step expired. Start again.")
-        passkey = _registered(body.credential, record.challenge, gate, body.name)
+        passkey = _registered(body.credential, record.challenge, request)
         if passkey is None:
             return await _refused_attempt(request, "The passkey was not accepted.")
         made = await gate.accounts.accept_invitation(
@@ -956,7 +1016,7 @@ def add_login_routes(app: FastAPI) -> None:
             or record.link_code_digest is None
         ):
             return await _refused_attempt(request, "The step expired. Start again.")
-        passkey = _registered(body.credential, record.challenge, gate, body.name)
+        passkey = _registered(body.credential, record.challenge, request)
         if passkey is None:
             return await _refused_attempt(request, "The passkey was not accepted.")
         earlier = request.cookies.get(SESSION_COOKIE)
@@ -980,7 +1040,7 @@ def add_login_routes(app: FastAPI) -> None:
             case "passkey-limit":
                 return _passkey_bound()
         token, rows = made
-        return _session_answer(token, rows, "/account")
+        return _session_answer(token, rows, "/account#end-others")
 
     @app.get("/login", response_class=HTMLResponse)
     async def login_page(request: Request) -> Response:
@@ -1076,7 +1136,7 @@ def add_login_routes(app: FastAPI) -> None:
             return JSONResponse(
                 {"message": "The step expired. Try again."}, status_code=400
             )
-        passkey = _registered(body.credential, record.challenge, gate, body.name)
+        passkey = _registered(body.credential, record.challenge, request)
         if passkey is None:
             return JSONResponse(
                 {"message": "The passkey was not accepted."}, status_code=400
@@ -1277,47 +1337,11 @@ _LOGIN_PAGE = (
 """
 )
 
-_PASSKEY_SCRIPT = r"""
-"use strict";
-const bytes = (text) => Uint8Array.from(
-  atob(text.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((text.length + 3) % 4)),
-  (c) => c.charCodeAt(0));
-const text64 = (buffer) => btoa(String.fromCharCode(...new Uint8Array(buffer)))
-  .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+_PASSKEY_SCRIPT = (
+    '"use strict";\n'
+    + client_script("passkey.js")
+    + r"""
 const shown = (message) => { document.getElementById("error").textContent = message || ""; };
-async function post(path, body) {
-  const reply = await fetch(path, {method: "POST", headers: {"Content-Type": "application/json"},
-    body: JSON.stringify(body || {})});
-  const data = await reply.json().catch(() => ({}));
-  if (!reply.ok) throw new Error(data.message || "The request failed.");
-  return data;
-}
-async function created(options) {
-  options.challenge = bytes(options.challenge);
-  options.user.id = bytes(options.user.id);
-  options.excludeCredentials = (options.excludeCredentials || []).map((c) => ({...c, id: bytes(c.id)}));
-  const made = await navigator.credentials.create({publicKey: options});
-  return {id: made.id, rawId: text64(made.rawId), type: made.type,
-    response: {clientDataJSON: text64(made.response.clientDataJSON),
-      attestationObject: text64(made.response.attestationObject),
-      transports: made.response.getTransports ? made.response.getTransports() : []},
-    clientExtensionResults: {}};
-}
-async function asserted(options) {
-  options.challenge = bytes(options.challenge);
-  options.allowCredentials = (options.allowCredentials || []).map((c) => ({...c, id: bytes(c.id)}));
-  const got = await navigator.credentials.get({publicKey: options});
-  return {id: got.id, rawId: text64(got.rawId), type: got.type,
-    response: {clientDataJSON: text64(got.response.clientDataJSON),
-      authenticatorData: text64(got.response.authenticatorData),
-      signature: text64(got.response.signature),
-      userHandle: got.response.userHandle ? text64(got.response.userHandle) : null},
-    clientExtensionResults: {}};
-}
-async function addPasskey(name) {
-  const options = await post("/account/passkeys/options");
-  await post("/account/passkeys", {credential: await created(options), name});
-}
 const setup = document.getElementById("setup");
 if (setup) {
   const fragment = new URLSearchParams(location.hash.slice(1));
@@ -1330,15 +1354,15 @@ if (setup) {
     shown("");
     const code = document.getElementById("code").value;
     try {
-      const options = await post("/setup/options",
+      const options = await passkeys.post("/setup/options",
         {code, name: document.getElementById("name").value});
-      await post("/setup/passkey", {code, credential: await created(options)});
+      await passkeys.post("/setup/passkey", {code, credential: await passkeys.created(options)});
       setup.hidden = true;
       document.getElementById("second").hidden = false;
     } catch (error) { shown(error.message); }
   });
   document.getElementById("add-second").addEventListener("click", async () => {
-    try { await addPasskey("Second passkey"); location.assign("/"); }
+    try { await passkeys.add(); location.assign("/"); }
     catch (error) { shown(error.message); }
   });
   document.getElementById("skip").addEventListener("click", () => location.assign("/"));
@@ -1352,9 +1376,9 @@ if (invitation) {
     event.preventDefault();
     shown("");
     try {
-      const options = await post("/invitation/options",
+      const options = await passkeys.post("/invitation/options",
         {code, name: document.getElementById("name").value});
-      const reply = await post("/invitation/passkey", {credential: await created(options)});
+      const reply = await passkeys.post("/invitation/passkey", {credential: await passkeys.created(options)});
       location.assign(reply.next);
     } catch (error) { shown(error.message); }
   });
@@ -1366,7 +1390,7 @@ if (link) {
   let started = null;
   (async () => {
     if (!code) { shown("The link holds no Link Code. Open the link that you got."); return; }
-    try { started = await post("/link/options", {code}); }
+    try { started = await passkeys.post("/link/options", {code}); }
     catch (error) { shown(error.message); return; }
     document.getElementById("link-account").textContent =
       `This Link Code adds a passkey to the account ${started.account}.`;
@@ -1389,8 +1413,8 @@ if (link) {
     shown("");
     const remove = [...link.querySelectorAll("input:checked")].map((box) => box.value);
     try {
-      const reply = await post("/link/passkey",
-        {credential: await created(started.options), remove});
+      const reply = await passkeys.post("/link/passkey",
+        {credential: await passkeys.created(started.options), remove});
       location.assign(reply.next);
     } catch (error) { shown(error.message); }
   });
@@ -1400,10 +1424,10 @@ if (login) {
   login.addEventListener("click", async () => {
     shown("");
     try {
-      const options = await post("/login/options");
-      const reply = await post("/login", {credential: await asserted(options)});
+      const reply = await passkeys.logIn();
       location.assign(reply.next);
     } catch (error) { shown(error.message); }
   });
 }
 """
+)

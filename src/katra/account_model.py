@@ -53,6 +53,11 @@ MAX_SESSIONS = 10
 LOGIN_RECORD_LIFE = timedelta(minutes=10)
 #: How old a login may be and still count as a recent login (ADR 0139).
 RECENT_LOGIN = timedelta(minutes=15)
+#: A page with a recent-login write asks for a login at open when less than
+#: this time of the window is left (ADR 0139).
+RECENT_LOGIN_PROMPT = timedelta(minutes=5)
+#: The most characters of the name of a passkey.
+MAX_PASSKEY_NAME_CHARS = 100
 #: How many API Keys one Machine Account holds (ADR 0151).
 MAX_API_KEYS = 2
 #: The lives in days that an administrator can give an API Key, and the
@@ -116,6 +121,20 @@ def account_name(value: str) -> str:
 
 #: A body field that holds an account name (:func:`account_name`).
 AccountName = Annotated[str, AfterValidator(account_name)]
+
+
+def passkey_name(value: str) -> str:
+    """The name of a passkey as a person gives it: trimmed, then at most
+    :data:`MAX_PASSKEY_NAME_CHARS` characters on one line with no control or
+    formatting character."""
+    name = plain_name(value.strip())
+    if not 1 <= len(name) <= MAX_PASSKEY_NAME_CHARS:
+        raise ValueError(f"must hold 1 to {MAX_PASSKEY_NAME_CHARS} characters")
+    return name
+
+
+#: A body field that holds a passkey name (:func:`passkey_name`).
+PasskeyName = Annotated[str, AfterValidator(passkey_name)]
 
 
 def new_api_key() -> str:
@@ -195,6 +214,16 @@ class SessionView:
     last_used_at: datetime
     #: The settings revision that the store held at the read (ADR 0153).
     settings_revision: int
+
+
+@dataclass(frozen=True)
+class SessionRow:
+    """One live Session as the Sessions page lists it."""
+
+    id_sha256: str
+    browser_label: str
+    login_at: datetime
+    last_used_at: datetime
 
 
 @dataclass(frozen=True)

@@ -159,7 +159,7 @@ class TestTheSetup:
         options = client.post("/account/passkeys/options", headers=SAME_ORIGIN)
         added = client.post(
             "/account/passkeys",
-            json={"credential": second.created(options.json()), "name": "Phone"},
+            json={"credential": second.created(options.json())},
             headers=SAME_ORIGIN,
         )
         assert added.status_code == 201, added.text

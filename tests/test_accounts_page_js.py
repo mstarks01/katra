@@ -22,6 +22,7 @@ class Node {
     this.value = ""; this.hidden = false; this.disabled = false; this.listeners = {};
   }
   append(...children) { this.children.push(...children); }
+  prepend(...children) { this.children.unshift(...children); }
   replaceChildren(...children) { this.children = []; this.append(...children); }
   setAttribute(name, value) { this[name] = value; }
   addEventListener(name, listener) { this.listeners[name] = listener; }
@@ -67,6 +68,8 @@ def _run(body: str) -> None:
             "-e",
             _HARNESS + body,
             str(STATIC / "service_answer.js"),
+            str(STATIC / "passkey.js"),
+            str(STATIC / "recent_login.js"),
             str(STATIC / "accounts.js"),
         ],
         capture_output=True,

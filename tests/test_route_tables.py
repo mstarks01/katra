@@ -44,6 +44,8 @@ RECENT_LOGIN = {
     "accounts.role.change",
     # The disable and the re-enable, by the ruling of #2438.
     "accounts.status.change",
+    # The end of each session of the install (ADR 0139, #2439).
+    "sessions.delete",
 }
 
 
@@ -291,6 +293,7 @@ def test_a_refusal_with_no_client_address_writes_no_row():
         ("LIMITS", "LimitedRoute"),
         ("PERMISSIONS", "Permission"),
         ("_REFUSED", "AccountRefusal"),
+        ("_PASSKEY_REFUSED", "PasskeyRefusal"),
     ],
 )
 def test_each_table_answers_for_its_closed_set(table, closed):
@@ -308,11 +311,13 @@ def test_each_table_answers_for_its_closed_set(table, closed):
         "LIMITS": rate_limit,
         "PERMISSIONS": authorization,
         "_REFUSED": accounts_page,
+        "_PASSKEY_REFUSED": accounts_page,
     }
     sets = {
         "TargetKind": account_model.TargetKind,
         "LimitedRoute": rate_limit.LimitedRoute,
         "Permission": authorization.Permission,
         "AccountRefusal": accounts.AccountRefusal,
+        "PasskeyRefusal": accounts.PasskeyRefusal,
     }
     assert set(getattr(homes[table], table)) == set(get_args(sets[closed]))

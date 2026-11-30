@@ -304,3 +304,363 @@ class TestTheUseOfALinkCode:
         started = open_link(client, link_code(client, owner_id))
         assert finish_link(client, started, ["extra-0"]).status_code == 200
         assert len(passkey_ids(store, owner_id)) == 10
+
+
+def remove(client, owner_id: str, passkey_id: str):
+    return client.delete(
+        f"/accounts/{owner_id}/passkeys/{passkey_id}", headers=SAME_ORIGIN
+    )
+
+
+def as_person(client, device: Authenticator) -> None:
+    """Log in with ``device`` in place of the administrator."""
+    client.cookies.clear()
+    assert log_in(client, device).status_code == 200
+
+
+def add_passkey(client) -> Authenticator:
+    """Register a new passkey on the caller's account."""
+    options = client.post("/account/passkeys/options", headers=SAME_ORIGIN)
+    device = Authenticator()
+    added = client.post(
+        "/account/passkeys",
+        json={"credential": device.created(options.json())},
+        headers=SAME_ORIGIN,
+    )
+    assert added.status_code == 201, added.text
+    return device
+
+
+class TestThePersonRemovesAPasskey:
+    def test_it_ends_the_sessions_of_the_passkey_and_keeps_the_others(self, web):
+        client, store = web
+        owner_id, first = person(client, store)
+        as_person(client, first)
+        second = add_passkey(client)
+        [first_id, second_id] = passkey_ids(store, owner_id)
+        mine = client.cookies[SESSION_COOKIE]
+        as_person(client, second)
+        removed = remove(client, owner_id, first_id)
+        assert removed.status_code == 200, removed.text
+        assert removed.json() == {"session_ended": False, "other_sessions": 0}
+        assert passkey_ids(store, owner_id) == [second_id]
+        left = rows(store, select(sessions).where(sessions.c.owner_id == owner_id))
+        assert [row.passkey_id for row in left] == [second_id]
+        client.cookies.set(SESSION_COOKIE, mine)
+        assert client.get("/workspace/runs").json()["reason"] == "session-ended"
+        assert "passkey_removed" in events(store)
+
+    def test_a_removal_of_the_passkey_of_this_session_ends_it(self, web):
+        client, store = web
+        owner_id, first = person(client, store)
+        as_person(client, first)
+        add_passkey(client)
+        [first_id, _] = passkey_ids(store, owner_id)
+        removed = remove(client, owner_id, first_id)
+        assert removed.json()["session_ended"] is True
+        assert client.get("/workspace/runs").status_code == 401
+
+    def test_it_needs_a_recent_login(self, web):
+        client, store = web
+        owner_id, first = person(client, store)
+        as_person(client, first)
+        add_passkey(client)
+        an_hour_ago(store)
+        [first_id, _] = passkey_ids(store, owner_id)
+        refused = remove(client, owner_id, first_id)
+        assert (refused.status_code, refused.json()["reason"]) == (
+            401,
+            "reauth-required",
+        )
+        assert len(passkey_ids(store, owner_id)) == 2
+
+    def test_the_last_passkey_of_an_account_with_no_other_principal_stays(self, web):
+        client, store = web
+        owner_id, first = person(client, store)
+        as_person(client, first)
+        [first_id] = passkey_ids(store, owner_id)
+        refused = remove(client, owner_id, first_id)
+        assert refused.status_code == 409, refused.text
+        assert passkey_ids(store, owner_id) == [first_id]
+
+    def test_a_passkey_of_another_host_is_no_way_in(self, web):
+        client, store = web
+        owner_id, first = person(client, store)
+        as_person(client, first)
+        add_passkey(client)
+        [first_id, second_id] = passkey_ids(store, owner_id)
+        write(
+            store,
+            update(passkeys)
+            .where(passkeys.c.id == second_id)
+            .values(rp_id="old.example"),
+        )
+        assert remove(client, owner_id, first_id).status_code == 409
+        assert remove(client, owner_id, second_id).status_code == 200
+
+    def test_a_passkey_of_another_account_reads_as_not_found(self, web):
+        client, store = web
+        owner_id, first = person(client, store)
+        other_id, _ = person(client, store, "Sam")
+        [other_key] = passkey_ids(store, other_id)
+        as_person(client, first)
+        assert remove(client, other_id, other_key).status_code == 404
+        assert remove(client, owner_id, other_key).status_code == 404
+        assert passkey_ids(store, other_id) == [other_key]
+
+
+class TestAnAdministratorRemovesAPasskey:
+    def test_it_removes_the_last_passkey_directly_with_a_record(self, web):
+        client, store = web
+        owner_id, _ = person(client, store)
+        [only] = passkey_ids(store, owner_id)
+        removed = remove(client, owner_id, only)
+        assert removed.status_code == 200, removed.text
+        assert passkey_ids(store, owner_id) == []
+        assert (
+            rows(store, select(sessions).where(sessions.c.owner_id == owner_id)) == []
+        )
+        assert {"access_any", "passkey_removed"} <= set(events(store))
+
+    def test_it_is_under_the_administrator_guard(self, web):
+        """``operator`` cannot log in, since its passkey is of another host:
+        a removal of the only passkey of the other administrator is
+        refused."""
+        client, store = web
+        admin = client.cookies[SESSION_COOKIE]
+        device = accept(client, invite(client, role="administrator"), name="Priya")
+        client.cookies.clear()
+        client.cookies.set(SESSION_COOKIE, admin)
+        owner_id = account_named(store, "Priya").owner_id
+        write(
+            store,
+            update(passkeys)
+            .where(passkeys.c.id == "passkey-operator")
+            .values(rp_id="old.example"),
+        )
+        [only] = passkey_ids(store, owner_id)
+        refused = remove(client, owner_id, only)
+        assert refused.status_code == 409, refused.text
+        assert "no administrator" in refused.json()["message"]
+        assert passkey_ids(store, owner_id) == [only]
+        client.cookies.clear()
+        assert log_in(client, device).status_code == 200
+
+
+def listed_sessions(client) -> list[dict]:
+    answer = client.get("/sessions/list")
+    assert answer.status_code == 200, answer.text
+    return answer.json()["sessions"]
+
+
+def two_sessions(client, store) -> tuple[str, Authenticator, str]:
+    """A person with two sessions of one passkey. The client holds the
+    newer one. Return the owner ID, the passkey and the older cookie."""
+    owner_id, device = person(client, store)
+    as_person(client, device)
+    older = client.cookies[SESSION_COOKIE]
+    as_person(client, device)
+    return owner_id, device, older
+
+
+def live(store, owner_id: str | None = None) -> int:
+    query = select(sessions.c.id_sha256)
+    if owner_id is not None:
+        query = query.where(sessions.c.owner_id == owner_id)
+    return len(rows(store, query))
+
+
+class TestTheSessionsPage:
+    def test_it_lists_each_live_session_with_its_browser_label(self, web):
+        client, store = web
+        owner_id, _, older = two_sessions(client, store)
+        write(
+            store,
+            update(sessions)
+            .where(sessions.c.id_sha256 != digest(client.cookies[SESSION_COOKIE]))
+            .where(sessions.c.id_sha256 != digest(older))
+            .values(last_used_at=datetime.now(UTC) - timedelta(hours=2)),
+        )
+        listed = listed_sessions(client)
+        assert [item["current"] for item in listed] == [True, False]
+        assert {item["browser_label"] for item in listed} == {
+            "A browser on an unknown system"
+        }
+        assert live(store, owner_id) == 2
+        assert ("session_ended") in events(store)
+        page = client.get("/sessions", headers={"Accept": "text/html"})
+        assert page.status_code == 200
+        assert 'id="sessions-list"' in page.text
+
+    def test_a_person_ends_one_session(self, web):
+        client, store = web
+        _, _, older = two_sessions(client, store)
+        ended = client.delete(f"/sessions/{digest(older)}", headers=SAME_ORIGIN)
+        assert ended.status_code == 204, ended.text
+        assert digest(older) not in [item["id"] for item in listed_sessions(client)]
+        client.cookies.set(SESSION_COOKIE, older)
+        assert client.get("/workspace/runs").json()["reason"] == "session-ended"
+
+    def test_the_end_needs_a_recent_login(self, web):
+        client, store = web
+        owner_id, _, older = two_sessions(client, store)
+        an_hour_ago(store)
+        refused = client.delete(f"/sessions/{digest(older)}", headers=SAME_ORIGIN)
+        assert (refused.status_code, refused.json()["reason"]) == (
+            401,
+            "reauth-required",
+        )
+        assert live(store, owner_id) == 3
+
+    def test_a_session_of_another_account_is_not_found(self, web):
+        client, store = web
+        admin = digest(client.cookies[SESSION_COOKIE])
+        two_sessions(client, store)
+        assert (
+            client.delete(f"/sessions/{admin}", headers=SAME_ORIGIN).status_code == 404
+        )
+        assert (
+            len(rows(store, select(sessions).where(sessions.c.id_sha256 == admin))) == 1
+        )
+
+    def test_a_person_ends_each_other_session(self, web):
+        client, store = web
+        owner_id, _, _ = two_sessions(client, store)
+        ended = client.delete(f"/accounts/{owner_id}/sessions", headers=SAME_ORIGIN)
+        assert ended.status_code == 200, ended.text
+        assert ended.json() == {"ended": 2}
+        assert [item["current"] for item in listed_sessions(client)] == [True]
+
+
+class TestAnAdministratorEndsSessions:
+    def test_of_one_account(self, web):
+        client, store = web
+        owner_id, _ = person(client, store)
+        other_id, _ = person(client, store, "Sam")
+        ended = client.delete(f"/accounts/{owner_id}/sessions", headers=SAME_ORIGIN)
+        assert ended.status_code == 200, ended.text
+        assert live(store, owner_id) == 0
+        assert live(store, other_id) == 1
+        assert "access_any" in events(store)
+
+    def test_of_the_install_keeps_the_caller_s_session(self, web):
+        client, store = web
+        person(client, store)
+        person(client, store, "Sam")
+        ended = client.delete("/sessions", headers=SAME_ORIGIN)
+        assert ended.status_code == 200, ended.text
+        assert ended.json() == {"ended": 2}
+        assert live(store) == 1
+        assert client.get("/sessions/list").status_code == 200
+
+    def test_each_end_needs_a_recent_login(self, web):
+        client, store = web
+        owner_id, _ = person(client, store)
+        an_hour_ago(store)
+        for path in ("/sessions", f"/accounts/{owner_id}/sessions"):
+            refused = client.delete(path, headers=SAME_ORIGIN)
+            assert refused.json()["reason"] == "reauth-required"
+        assert live(store) == 2
+
+    def test_a_member_ends_no_session_of_another_account(self, web):
+        client, store = web
+        other_id, _ = person(client, store, "Sam")
+        _, _, _ = two_sessions(client, store)
+        assert client.delete("/sessions", headers=SAME_ORIGIN).status_code == 403
+        missing = client.delete(f"/accounts/{other_id}/sessions", headers=SAME_ORIGIN)
+        assert missing.status_code == 404
+        assert live(store, other_id) == 1
+
+
+class TestThePersonsOwnPage:
+    def test_it_lists_the_passkeys_and_marks_the_one_of_this_session(self, web):
+        client, store = web
+        owner_id, first = person(client, store)
+        as_person(client, first)
+        add_passkey(client)
+        page = client.get("/account", headers={"Accept": "text/html"})
+        assert page.status_code == 200
+        assert 'id="passkeys"' in page.text
+        detail = client.get("/account/detail").json()
+        assert detail["owner_id"] == owner_id
+        assert [item["current"] for item in detail["passkeys"]] == [True, False]
+        assert (detail["max_passkeys"], detail["other_sessions"]) == (10, 1)
+
+    def test_a_new_passkey_takes_the_suggested_name(self, web):
+        """#2425 D3: the browser and the system name a passkey, a ``hybrid``
+        transport names a phone and ``usb`` names a security key."""
+        client, store = web
+        _, first = person(client, store)
+        as_person(client, first)
+        options = client.post("/account/passkeys/options", headers=SAME_ORIGIN)
+        response = Authenticator().created(options.json())
+        response["response"]["transports"] = ["hybrid", "internal"]
+        firefox = {
+            **SAME_ORIGIN,
+            "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) Firefox/140.0",
+        }
+        client.post("/account/passkeys", json={"credential": response}, headers=firefox)
+        names = [
+            item["name"] for item in client.get("/account/detail").json()["passkeys"]
+        ]
+        assert names == ["A browser on an unknown system", "Phone"]
+
+    def test_a_person_renames_a_passkey(self, web):
+        client, store = web
+        owner_id, first = person(client, store)
+        as_person(client, first)
+        [passkey_id] = passkey_ids(store, owner_id)
+        renamed = client.put(
+            f"/account/passkeys/{passkey_id}",
+            json={"name": "  Work laptop "},
+            headers=SAME_ORIGIN,
+        )
+        assert renamed.status_code == 204, renamed.text
+        [row] = rows(store, select(passkeys.c.name))[-1:]
+        assert row.name == "Work laptop"
+        assert "passkey_renamed" in events(store)
+        for name in ("", "a\nb", "x" * 101):
+            refused = client.put(
+                f"/account/passkeys/{passkey_id}",
+                json={"name": name},
+                headers=SAME_ORIGIN,
+            )
+            assert refused.status_code == 400
+
+    def test_a_rename_of_another_account_s_passkey_is_refused(self, web):
+        client, store = web
+        other_id, _ = person(client, store, "Sam")
+        [other_key] = passkey_ids(store, other_id)
+        renamed = client.put(
+            f"/account/passkeys/{other_key}", json={"name": "Mine"}, headers=SAME_ORIGIN
+        )
+        assert renamed.status_code == 404
+
+
+class TestTheLoginPromptAtOpen:
+    """ADR 0139: a page with a recent-login write asks for a login at open
+    when less than 5 minutes of the window are left."""
+
+    @pytest.mark.parametrize(
+        ("minutes_ago", "asks"), [(9, False), (11, True), (20, True)]
+    )
+    def test_each_page_with_such_a_write_reads_the_rule(self, web, minutes_ago, asks):
+        client, store = web
+        owner_id, _ = person(client, store)
+        write(
+            store,
+            update(sessions).values(
+                login_at=datetime.now(UTC) - timedelta(minutes=minutes_ago)
+            ),
+        )
+        for path in (
+            "/account/detail",
+            "/sessions/list",
+            "/accounts/list",
+            f"/accounts/{owner_id}/detail",
+        ):
+            data = client.get(path).json()
+            assert (data["confirm_login"], data["recent_login_minutes"]) == (
+                asks,
+                15,
+            ), path

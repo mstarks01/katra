@@ -3878,10 +3878,12 @@ def _reads_a_session_end_rule(node: ast.AST) -> bool:
 
 
 def test_the_session_end_rules_have_one_reader():
-    """Only ``AccountStore.session`` reads the idle timeout and the lifetime,
-    so the guard and the event stream of both apps end a Session by one rule
-    (ADR 0139)."""
-    assert _sites(_reads_a_session_end_rule) == [("src/katra/accounts.py", "session")]
+    """Only ``_end_cause`` reads the idle timeout and the lifetime, so the
+    guard, the event stream of both apps and the Sessions page end a Session
+    by one rule (ADR 0139)."""
+    assert _sites(_reads_a_session_end_rule) == [
+        ("src/katra/accounts.py", "_end_cause")
+    ]
 
 
 def _compares_an_expiry(node: ast.AST) -> bool:
