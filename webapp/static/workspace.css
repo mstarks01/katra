@@ -223,7 +223,7 @@ small {
   height:100dvh;
   overflow-y:auto
 }
-/* Settings and the theme switch, last in the sidebar whatever a page puts
+/* Log out and the theme switch, last in the sidebar whatever a page puts
    after the sidebar's own items. */
 .sidebar-foot {
   order:1;
@@ -370,6 +370,23 @@ small {
   border:1px solid transparent;
   color:var(--on-accent);
   margin-bottom:12px
+}
+/* The heading of the Administration group: a label, not a link. */
+.sidebar nav>.nav-heading {
+  margin:12px 0 0;
+  padding:12px 12px 4px;
+  border-top:1px solid var(--line);
+  border-radius:0;
+  color:var(--muted);
+  font-size:12px;
+  font-weight:600
+}
+.sidebar nav>.nav-heading:hover {
+  background:transparent;
+  color:var(--muted)
+}
+.sidebar-collapsed .sidebar nav>.nav-heading {
+  padding:0
 }
 .sidebar nav>.new-analysis:hover {
   background:var(--accent);
@@ -1200,6 +1217,9 @@ code {
   }
   .sidebar nav>.new-analysis {
     margin:0
+  }
+  .sidebar nav>.nav-heading {
+    display:none
   }
   .sidebar {
     position:static;

@@ -1,5 +1,5 @@
-"""Offline checks of the Accounts script: the class of a key's expiry, and
-the rows that show API Keys."""
+"""Offline checks of the Accounts script: the class of a key's expiry, the
+rows that show API Keys, and the list of open Invitations."""
 
 from __future__ import annotations
 
@@ -42,6 +42,9 @@ const listed = {
     { owner_id: "bot", name: "build bot", web_login: false, role: "member", disabled: false },
   ],
   keys: [key("old", "bot", true, false), key("soon", "bot", false, true)],
+  invitations: [
+    { id: "a".repeat(64), role: "member", note: "<img src=x>", expires_at: day(7) },
+  ],
   key_days: [30, 90, 365], default_key_days: 90, max_keys: 2, warning_days: 14,
 };
 globalThis.fetch = async () => ({ ok: true, json: async () => listed });
@@ -77,13 +80,47 @@ def test_an_expired_key_is_marked_expired_and_not_expiring():
     _run(r"""
 setImmediate(() => {
   const [person, bot] = ids["accounts-list"].children;
-  assert.deepStrictEqual(spans(person.children[3]), []);
+  assert.deepStrictEqual(spans(person.children[4]), []);
   const marked = Object.fromEntries(
-    spans(bot.children[3]).filter((span) => span.textContent.startsWith("expire"))
+    spans(bot.children[4]).filter((span) => span.textContent.startsWith("expire"))
       .map((span) => [span.textContent.split(" ")[0], span.className]));
   assert.deepStrictEqual(marked, { expired: "expired", expires: "expiring" });
   assert.deepStrictEqual(
     [person.children[1].textContent, bot.children[1].textContent],
     ["Person", "Machine Account"]);
+});
+""")
+
+
+def test_an_invitation_shows_its_note_as_text_and_its_role():
+    _run(r"""
+setImmediate(() => {
+  const [line] = ids["invitations"].children;
+  const [note, role] = line.children;
+  assert.deepStrictEqual([note.tag, note.textContent], ["strong", "<img src=x>"]);
+  assert.strictEqual(role.textContent, "member");
+  const [person] = ids["accounts-list"].children;
+  assert.strictEqual(person.children[0].children[0].href, "/accounts/person");
+});
+""")
+
+
+def test_the_kind_filter_shows_the_accounts_of_one_kind():
+    """The filter of the Accounts list (#2426 D3): All, People and Machine
+    Accounts, each with its count."""
+    _run(r"""
+setImmediate(() => {
+  const names = () => ids["accounts-list"].children
+    .map((row) => row.children[0].children[0].textContent);
+  assert.deepStrictEqual(names(), ["Ada", "build bot"]);
+  assert.deepStrictEqual(
+    ["all", "person", "machine"].map((kind) => ids[`filter-${kind}`].textContent),
+    ["All (2)", "People (1)", "Machine Accounts (1)"]);
+  ids["filter-machine"].listeners.click();
+  assert.deepStrictEqual(names(), ["build bot"]);
+  assert.strictEqual(ids["filter-machine"]["aria-pressed"], "true");
+  assert.strictEqual(ids["filter-all"]["aria-pressed"], "false");
+  ids["filter-person"].listeners.click();
+  assert.deepStrictEqual(names(), ["Ada"]);
 });
 """)

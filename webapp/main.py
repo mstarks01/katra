@@ -252,6 +252,7 @@ from katra.job_state import (
     why_not_continued,
 )
 from katra.jobs import (
+    ACCOUNT_DISABLED_MESSAGE,
     NEVER_STARTED_MESSAGE,
     DeleteRefusal,
     Envelope,
@@ -622,6 +623,17 @@ class Workspace:
                 await self._never_started(job_id, str(exc))
                 continue
             self.start(current.deadline_seconds, current.answers)(record, runner)
+
+    async def fail_queued_of(self, owner_ids: Collection[str]) -> None:
+        """Fail each queued job of the accounts ``owner_ids`` with
+        :data:`~katra.jobs.ACCOUNT_DISABLED_MESSAGE`: the disable of
+        ADR 0143. A disable calls it, and the start calls it for each disabled
+        account before it starts the queued jobs."""
+        for job_id, owner_id in await self.store.queued():
+            if owner_id in owner_ids and await self.store.fail_queued(
+                job_id, ACCOUNT_DISABLED_MESSAGE
+            ):
+                logger.warning("queued job %s failed: account-disabled", job_id)
 
     async def _never_started(self, job_id: str, reason: str) -> None:
         """Fail the queued job ``job_id`` with
@@ -1548,6 +1560,7 @@ _ADMISSION_MESSAGES: dict[RefusalOutcome, str] = {
     " report, or answer again only if it fails.",
     "parent_stale": _STALE_MESSAGE,
     "parent_missing": "This analysis was deleted.",
+    "account_disabled": "This account is disabled.",
 }
 
 
@@ -1768,7 +1781,8 @@ def create_app(
 
     At its start, the app re-encrypts the stored secrets where it loads an old
     key beside the current key (ADR 0150), builds the cell of the stored
-    settings revision, and starts each queued job (ADR 0154).
+    settings revision, fails each queued job of a disabled account (ADR 0143),
+    and starts each other queued job (ADR 0154).
 
     The app holds what the routes run on in one :class:`Cell`, as
     ``app.state.cell``. Each request with a Session reads the settings
@@ -1895,6 +1909,13 @@ def create_app(
             await open_setup_at_start(accounts, gate.rp_id, gate.origin, process_env)
             await _rotate_key(settings, keys)
             await load(await settings.revision())
+            await workspace.fail_queued_of(
+                {
+                    account.owner_id
+                    for account in await accounts.all_accounts()
+                    if account.disabled_at is not None
+                }
+            )
             await workspace.start_queued(cell)
             yield
 
@@ -1910,7 +1931,7 @@ def create_app(
     app.state.access = gate
     app.exception_handler(Answer)(answered)
     add_login_routes(app)
-    add_account_routes(app)
+    add_account_routes(app, workspace.fail_queued_of)
     app.add_middleware(HostCheck, host=network.allowed_host)
     app.add_middleware(SecurityHeaders, hsts=HSTS if network.hsts else None)
     app.add_middleware(RequestIds)
@@ -2097,6 +2118,28 @@ def create_app(
                         "sidebar.js", "service_answer.js", "accounts.js"
                     ),
                     banners=admin_banners(gate.timeouts, cell_empty=cell.empty()),
+                    workspace_style=WORKSPACE_STYLE,
+                    sidebar=_SIDEBAR,
+                    theme=_THEME,
+                ),
+                request,
+            )
+        )
+
+    @app.get("/accounts/{owner_id}", response_class=HTMLResponse)
+    async def account_page(owner_id: str, request: Request) -> Response:
+        """The page of one account: its role, its ways in, its sessions and
+        the disable (ADRs 0137, 0143). The page holds the escaped account ID,
+        and reads the account from ``/accounts/{owner_id}/detail``."""
+        return response(
+            shown(
+                render(
+                    _ACCOUNT_PAGE,
+                    _ACCOUNTS_GRANTS,
+                    script=client_scripts(
+                        "sidebar.js", "service_answer.js", "account.js"
+                    ),
+                    owner=escape(owner_id),
                     workspace_style=WORKSPACE_STYLE,
                     sidebar=_SIDEBAR,
                     theme=_THEME,
@@ -3238,6 +3281,7 @@ _SETTINGS_PAGE = (Path(__file__).parent / "settings.html").read_text(encoding="u
 _FILES_PAGE = (Path(__file__).parent / "files.html").read_text(encoding="utf-8")
 _ACCOUNTS_PAGE = (Path(__file__).parent / "accounts.html").read_text(encoding="utf-8")
 _NOT_READY_PAGE = (Path(__file__).parent / "not_ready.html").read_text(encoding="utf-8")
+_ACCOUNT_PAGE = (Path(__file__).parent / "account.html").read_text(encoding="utf-8")
 _CONTROLS_PAGE = (Path(__file__).parent / "controls.html").read_text(encoding="utf-8")
 #: The format table as each page that uploads reads it, and the ``accept``
 #: attribute of its file field: both from :data:`FORMATS` (ADR 0120).

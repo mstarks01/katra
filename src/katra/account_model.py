@@ -70,16 +70,22 @@ API_KEY_SHAPE = re.compile(API_KEY_PREFIX + "[a-z2-7]{52}")
 KEY_HINT_CHARS = 4
 #: The most characters of an account name, after the trim.
 MAX_ACCOUNT_NAME_CHARS = 200
+#: How long an Invitation lasts (ADR 0137).
+INVITATION_LIFE = timedelta(days=7)
+#: The most characters of the note of an Invitation.
+MAX_NOTE_CHARS = 200
 
 #: The kinds of object whose owner
 #: :meth:`katra.accounts.AccountStore.owner_of` reads.
 TargetKind = Literal["job", "control", "file", "account"]
 #: What a login record is for.
-LoginPurpose = Literal["setup", "login", "passkey"]
+LoginPurpose = Literal["setup", "login", "passkey", "invitation"]
 #: The two Roles (ADR 0149).
 Role = Literal["administrator", "member"]
 #: The two kinds of Account.
 AccountKind = Literal["person", "machine"]
+#: How a Principal joined its account: the CHECK ``principal_link_method``.
+LinkMethod = Literal["setup", "invitation", "link_code", "open_source"]
 
 
 def digest(secret: str | bytes) -> str:
@@ -197,6 +203,8 @@ class LoginRecord:
     challenge: bytes | None
     name: str | None
     user_handle: bytes | None
+    #: The digest of the Invitation of an ``invitation`` record.
+    invitation_digest: str | None = None
 
 
 @dataclass(frozen=True)
@@ -220,6 +228,60 @@ class PasskeyHolder:
     sign_count: int
     principal_id: str
     account: Account
+    #: Whether the passkey's Principal logs in to the account
+    #: (:func:`katra.accounts.way_in`).
+    logs_in: bool
+
+
+@dataclass(frozen=True)
+class InvitationView:
+    """One open Invitation as the Accounts page shows it: never its code.
+    The digest of the code is its ID."""
+
+    digest: str
+    role: Role
+    note: str | None
+    created_at: datetime
+    expires_at: datetime
+
+
+@dataclass(frozen=True)
+class IssuedInvitation:
+    """A new Invitation. ``code`` leaves the service once, in the link of the
+    create response."""
+
+    code: str
+    view: InvitationView
+
+
+@dataclass(frozen=True)
+class PasskeyView:
+    """One passkey as the account page shows it: never its key."""
+
+    name: str
+    created_at: datetime
+    last_used_at: datetime | None
+
+
+@dataclass(frozen=True)
+class PrincipalView:
+    """One way into an account, as the account page shows it."""
+
+    source_name: str
+    link_method: LinkMethod
+    linked_at: datetime
+    last_login_at: datetime | None
+    passkeys: tuple[PasskeyView, ...]
+
+
+@dataclass(frozen=True)
+class AccountDetail:
+    """One account as its page shows it."""
+
+    account: Account
+    created_at: datetime
+    principals: tuple[PrincipalView, ...]
+    sessions: int
 
 
 @dataclass(frozen=True)

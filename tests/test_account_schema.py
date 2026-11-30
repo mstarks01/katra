@@ -300,7 +300,7 @@ def test_the_migration_keeps_a_copy_of_each_closed_set():
     import importlib.util
     from typing import get_args
 
-    from katra.account_model import AccountKind, LoginPurpose, Role
+    from katra.account_model import AccountKind, LinkMethod, LoginPurpose, Role
     from katra.audit import AuditOutcome
 
     path = (
@@ -314,4 +314,5 @@ def test_the_migration_keeps_a_copy_of_each_closed_set():
     assert migration.ROLES == get_args(Role)
     assert migration.ACCOUNT_KINDS == get_args(AccountKind)
     assert migration.LOGIN_PURPOSES == get_args(LoginPurpose)
+    assert migration.LINK_METHODS == get_args(LinkMethod)
     assert migration.AUDIT_OUTCOMES == get_args(AuditOutcome)

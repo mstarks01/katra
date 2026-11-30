@@ -3541,9 +3541,17 @@ ONE_READERS: dict[str, _OneReader] = {
         ),
         ("src/katra/account_model.py", "account_name"),
         {
+            ("webapp/accounts_page.py", "account_list"): (
+                "it sends the bound to the Accounts page, which sets the"
+                " maxlength of the name field; the model still checks the name"
+            ),
             ("webapp/accounts_page.py", "make_machine"): (
                 "it words the one message for each body that the model"
                 " refuses, an extra key included, with the bound of a name"
+            ),
+            ("webapp/login.py", "<module>"): (
+                "it sets the maxlength of the name field of the setup and"
+                " Invitation pages; the model still checks the name"
             ),
         },
         "",
@@ -3890,13 +3898,48 @@ def test_a_key_s_expiry_has_one_reader():
     check, the check of an open event stream and the Accounts page read one
     rule (ADR 0151). ``KeyView.expiring`` compares the expiry with the
     warning time after it asks ``key_expired``. Each login record site reads
-    the expiry of a login record, which is another rule."""
+    the expiry of a login record, and ``_invitation_open`` the expiry of an
+    Invitation (ADR 0137): each is another rule."""
     assert _sites(_compares_an_expiry) == [
         ("src/katra/account_model.py", "expiring"),
         ("src/katra/account_model.py", "key_expired"),
+        ("src/katra/accounts.py", "_invitation_open"),
         ("src/katra/accounts.py", "add_login_record"),
         ("src/katra/accounts.py", "take_login_record"),
     ]
+
+
+def _reads_the_host(node: ast.AST) -> bool:
+    """A read of ``passkeys.c.rp_id``, of the table as a name or an attribute."""
+    return (
+        _is_attribute(node, "rp_id")
+        and _is_attribute(node.value, "c")
+        and (
+            _is_attribute(node.value.value, "passkeys")
+            or _is_name(node.value.value, "passkeys")
+        )
+    )
+
+
+def test_the_host_of_a_stored_passkey_has_one_reader():
+    """Only ``passkey_of_host`` reads the ``rp_id`` column of ``passkeys``, so
+    the passkey login and the guard of ADR 0143 count the passkeys of one
+    host (ADR 0154)."""
+    assert _sites(_reads_the_host) == [("src/katra/accounts.py", "passkey_of_host")]
+
+
+@pytest.mark.parametrize(
+    ("expression", "refused"),
+    [
+        ("t.passkeys.c.rp_id == rp_id", True),
+        ("passkeys.c.rp_id == rp_id", True),
+        ("t.sessions.c.rp_id == rp_id", False),
+        ("passkeys.c.id == passkey_id", False),
+    ],
+)
+def test_the_host_lint_reads_each_spelling(expression: str, refused: bool):
+    found = any(_reads_the_host(node) for node in ast.walk(ast.parse(expression)))
+    assert found is refused
 
 
 def test_only_the_issuer_makes_an_api_key():

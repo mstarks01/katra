@@ -278,6 +278,10 @@ NEVER_STARTED_MESSAGE = (
     "the job never started, because this service cannot run it; submit the job again"
 )
 
+#: The error of a queued job whose account an administrator disabled
+#: (ADR 0143): the reason ``account-disabled``.
+ACCOUNT_DISABLED_MESSAGE = "the job never started, because its account is disabled"
+
 
 class StatusMoved(Exception):
     """A save that the stored status of its job refuses: a start or another
@@ -813,6 +817,8 @@ def ended(record: Envelope) -> bool:
 # ``resumed_already`` says another job already resumes or amends the parent
 # and locks it. ``parent_stale`` says a save changed the parent's revision
 # after the caller read it, so the caller reads the questions again.
+# ``account_disabled`` says a disable of the owner's account landed after the
+# caller's check and before the job row (ADR 0143).
 #
 # ``RefusalOutcome`` is every outcome that refuses a submission a caller can
 # make, so each one has an answer the caller reads. It leaves out ``admitted``,
@@ -825,6 +831,7 @@ RefusalOutcome = Literal[
     "resumed_already",
     "parent_stale",
     "parent_missing",
+    "account_disabled",
 ]
 AdmissionOutcome = Literal["admitted", "duplicate", RefusalOutcome]
 

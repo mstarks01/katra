@@ -49,6 +49,11 @@ AuditEvent = Literal[
     "credential_refused",
     "secret_key_rotated",
     "secrets_reset",
+    "invitation_created",
+    "invitation_revoked",
+    "role_changed",
+    "account_disabled",
+    "account_enabled",
 ]
 
 #: Whether the service allowed the action.
@@ -135,6 +140,12 @@ OCSF_CLASSES: dict[AuditEvent, tuple[int, int, int]] = {
     "credential_refused": (3002, 3, 1),
     # API Activity (6003): delete.
     "secrets_reset": (6003, 6, 4),
+    # Account Change (3001): other, for a way in and a role; enable; disable.
+    "invitation_created": (3001, 3, 99),
+    "invitation_revoked": (3001, 3, 99),
+    "role_changed": (3001, 3, 99),
+    "account_enabled": (3001, 3, 2),
+    "account_disabled": (3001, 3, 5),
 }
 
 

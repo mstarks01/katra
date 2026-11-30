@@ -826,8 +826,9 @@ def _status_view(record: Envelope) -> JobStatusView:
 # ``AGENTS.md`` says to key — and because a missing key raises here rather than
 # falling through to a message about the wrong bound. Each entry carries its
 # status: a bound that clears with time is a 429, a job that already has its
-# resumed job is a 409, and a parent that a delete removed reads as a missing
-# job, with its 404.
+# resumed job is a 409, a parent that a delete removed reads as a missing
+# job, with its 404, and an account that a disable reached after the token
+# check gets the 403 of the token check.
 _REFUSALS: dict[RefusalOutcome, tuple[int, Callable[[Admission, int], str]]] = {
     "at_ceiling": (
         429,
@@ -873,6 +874,7 @@ _REFUSALS: dict[RefusalOutcome, tuple[int, Callable[[Admission, int], str]]] = {
         ),
     ),
     "parent_missing": (404, lambda admission, ceiling: "job not found"),
+    "account_disabled": (403, lambda admission, ceiling: _NO_ACCOUNT),
 }
 
 
