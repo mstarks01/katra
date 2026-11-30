@@ -19,7 +19,14 @@ from pathlib import Path
 import pytest
 
 from katra import deployment
-from tests.source_tree import REPO_ROOT, source_files
+from tests.source_tree import (
+    PYTHON,
+    REPO_ROOT,
+    WHOLE_TREE,
+    held_files,
+    source_files,
+    without,
+)
 
 pytestmark = pytest.mark.lint
 
@@ -44,8 +51,9 @@ _IMAGE_USER = (
 #: Each stage of the ``Dockerfile`` in order: its name, the pattern of each
 #: instruction that makes a layer in it, and the exact text of each other
 #: instruction in it, in order. The other instructions set only the metadata
-#: of the image, such as the user, the bind address and the command. The last
-#: stage is the image.
+#: of the image, such as the user, the bind address and the command. The order
+#: holds the metadata among themselves only: the lint does not fix the position
+#: of a metadata instruction among the layers. The last stage is the image.
 STAGES: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
     (
         "node",
@@ -182,14 +190,28 @@ _CREDENTIALS = "# Credentials and keys"
 
 
 def instructions(text: str) -> list[str]:
-    """The instructions of ``text``, each on one line, with no comment.
+    """The instructions of the ``Dockerfile`` ``text``, each on one line.
 
-    A line that ends in ``\\`` continues on the next line.
+    Docker removes each comment line and each blank line first, so a ``\\``
+    at the end of a comment continues nothing. Then a line that ends in ``\\``
+    continues on the next line.
     """
-    joined = re.sub(r"\\\n", " ", text)
-    lines = (line.strip() for line in joined.splitlines())
+    code = "\n".join(
+        line
+        for line in text.splitlines()
+        if line.strip() and not line.strip().startswith("#")
+    )
+    joined = re.sub(r"\\[ \t]*\n", " ", code)
+    return [" ".join(line.split()) for line in joined.splitlines()]
+
+
+def rules(text: str) -> list[str]:
+    """The rules of an ignore file ``text``: each line that is not blank and not
+    a comment. An ignore file has no continuation line."""
     return [
-        " ".join(line.split()) for line in lines if line and not line.startswith("#")
+        line.strip()
+        for line in text.splitlines()
+        if line.strip() and not line.startswith("#")
     ]
 
 
@@ -295,7 +317,7 @@ def credential_patterns(gitignore: str) -> list[str]:
     if not found:
         raise ValueError(f"the .gitignore has no block {_CREDENTIALS!r}")
     block = rest.split("\n\n", 1)[0].splitlines()[1:]
-    return instructions("\n".join(block))
+    return rules("\n".join(block))
 
 
 def dockerignore_faults(text: str, gitignore: str) -> list[str]:
@@ -307,11 +329,11 @@ def dockerignore_faults(text: str, gitignore: str) -> list[str]:
     credential patterns, in order. So no other exclusion keeps out a file
     that the image uses.
     """
-    rules = instructions(text)
+    found = rules(text)
     faults = []
-    if not rules or rules[0] != "*":
+    if not found or found[0] != "*":
         faults.append("the first rule must exclude each path: *")
-    let_in = [rule for rule in rules if rule.startswith("!")]
+    let_in = [rule for rule in found if rule.startswith("!")]
     faults.extend(
         f"a path that the image does not use: {rule}"
         for rule in let_in
@@ -323,15 +345,15 @@ def dockerignore_faults(text: str, gitignore: str) -> list[str]:
         for path in sorted(CONTEXT - named)
     )
     last = max(
-        (index for index, rule in enumerate(rules) if rule.startswith("!")),
+        (index for index, rule in enumerate(found) if rule.startswith("!")),
         default=-1,
     )
     faults.extend(
         f"an exclusion before the last ! rule: {rule}"
-        for rule in rules[1:last]
+        for rule in found[1:last]
         if not rule.startswith("!")
     )
-    after = rules[last + 1 :]
+    after = found[last + 1 :]
     excluded = EXCLUDED_AGAIN + tuple(
         f"**/{pattern}" for pattern in credential_patterns(gitignore)
     )
@@ -578,6 +600,18 @@ def _changed(old: str, new: str) -> str:
             "a parser directive: # escape=`",
             id="an escape directive",
         ),
+        pytest.param(
+            "# and stops it.\n",
+            "# and stops it. \\\nRUN pip install pytest\n",
+            "the image holds a build tool: RUN pip install pytest",
+            id="a comment that ends in a backslash before a RUN",
+        ),
+        pytest.param(
+            "# and stops it.\n",
+            "# and stops it. \\\nUSER root\n",
+            "an instruction that is not on the list: USER root",
+            id="a comment that ends in a backslash before a USER",
+        ),
     ],
 )
 def test_a_dockerfile_that_breaks_a_rule_fails(old, new, fault):
@@ -644,6 +678,18 @@ def test_a_dockerfile_that_breaks_a_rule_fails(old, new, fault):
             "an exclusion before the last ! rule: prompts",
             id="an exclusion between the ! rules",
         ),
+        pytest.param(
+            "**/*.jks\n",
+            "**/*.jks\n# end \\\n!tests\n",
+            "a path that the image does not use: !tests",
+            id="a comment that ends in a backslash before a ! rule",
+        ),
+        pytest.param(
+            "**/*.jks\n",
+            "**/*.jks\n# end \\\n!.git\n",
+            "a path that the image does not use: !.git",
+            id="a comment that ends in a backslash before the git store",
+        ),
     ],
 )
 def test_a_dockerignore_that_lets_in_another_path_fails(old, new, fault):
@@ -680,14 +726,24 @@ def test_the_image_workflow_runs_on_each_path_that_the_image_uses(event):
     assert workflow_paths(text, event) == expected
 
 
-def test_each_file_that_the_web_app_reads_from_the_repo_is_in_the_context():
-    """A ``REPO_ROOT / ...`` path in ``webapp/`` names a file that the image
-    must hold, so the context lets in that path or a folder above it."""
+#: The parts of :data:`~tests.source_tree.PYTHON` that the web app does not
+#: read from the image, with the reason.
+_NOT_IN_THE_IMAGE = {
+    "evals": "the eval harness runs from a checkout, and the image holds no evals",
+    "examples": "the example scripts run from a checkout; the image holds one input",
+    ".github/scripts": "the CI scripts run in a checkout on the CI runner, not in the image",
+}
+
+
+def test_each_file_that_the_code_of_the_image_reads_from_the_repo_is_in_the_context():
+    """A ``REPO_ROOT / ...`` path in the code of the image, ``src`` and
+    ``webapp``, names a file that the image must hold, so the context lets in
+    that path or a folder above it."""
     named = {
         "/".join(re.findall(r'"([^"]+)"', match))
-        for path in source_files("webapp")
+        for path in without(source_files(*PYTHON), _NOT_IN_THE_IMAGE)
         for match in re.findall(
-            r'\bREPO_ROOT((?:\s*/\s*"[^"]+")+)', path.read_text(encoding="utf-8")
+            r'\b_?REPO_ROOT((?:\s*/\s*"[^"]+")+)', path.read_text(encoding="utf-8")
         )
     }
     outside = {
@@ -698,6 +754,17 @@ def test_each_file_that_the_web_app_reads_from_the_repo_is_in_the_context():
 
     assert named
     assert outside == set()
+
+
+def test_the_only_ignore_file_of_the_build_is_the_dockerignore():
+    """BuildKit reads ``<Dockerfile name>.dockerignore`` before
+    ``.dockerignore``, so another ignore file would replace the one that the
+    lint reads."""
+    found = {path.name for path in held_files(*WHOLE_TREE)}
+
+    assert {name for name in found if name.endswith(".dockerignore")} == {
+        ".dockerignore"
+    }
 
 
 def test_each_default_path_of_the_deployment_is_in_the_context():
