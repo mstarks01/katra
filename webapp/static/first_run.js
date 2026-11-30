@@ -15,6 +15,40 @@
     status.hidden = true;
   };
 
+  // The typed form outlives the end of a Session in this tab, with the
+  // account that typed it, and comes back only after a new login of the same
+  // account (ADR 0139). A login of another account drops it unread.
+  const keptKey = "katra-kept-form";
+  const accountIsland = document.getElementById("account");
+  const account = accountIsland ? JSON.parse(accountIsland.textContent) : null;
+  const nameBox = document.getElementById("analysis-name");
+  const keepForm = () => {
+    try {
+      sessionStorage.setItem(keptKey, JSON.stringify({
+        account, name: nameBox.value, description: box.value,
+      }));
+    } catch {
+      // A tab with no storage keeps nothing; the login still goes on.
+    }
+  };
+  const toLogin = () => {
+    keepForm();
+    location.assign("/login");
+  };
+  try {
+    const kept = JSON.parse(sessionStorage.getItem(keptKey) || "null");
+    sessionStorage.removeItem(keptKey);
+    if (kept && kept.account === account) {
+      nameBox.value = kept.name;
+      box.value = kept.description;
+      // This page kept the form when the earlier session ended, so it says so.
+      problem.textContent = "Your session ended, and this page kept your form. Start the analysis again.";
+      problem.hidden = false;
+    }
+  } catch {
+    // Nothing kept, or no storage.
+  }
+
   // The picker. A checkbox reaches its own option controls through the row
   // that contains them, never through a selector built from its value: the
   // DOM already says which controls belong to which framework, and reading
@@ -369,6 +403,15 @@
           controls,
         }),
       });
+      if (started.status === 401) {
+        const refusal = await jsonOf(started);
+        if (refusal?.reason === "session-ended" || refusal?.reason === "login-required") {
+          toLogin();
+          return;
+        }
+        fail(refusal?.message ?? "The service could not start the analysis. Try again.");
+        return;
+      }
       if (!started.ok) {
         fail(await messageOf(started, "The service could not start the analysis. Try again."));
         // A chosen file or Control can be gone: the list shows it as missing.
@@ -1776,6 +1819,10 @@
       follow(JSON.parse(event.data).run);
     });
     stream.addEventListener("node", shown);
+    stream.addEventListener("session-ended", () => {
+      stream.close();
+      toLogin();
+    });
     stream.addEventListener("done", (event) => {
       stream.close();
       location.href = "/report/" + encodeURIComponent(runId);

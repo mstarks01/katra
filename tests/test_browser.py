@@ -24,6 +24,7 @@ import re
 import socket
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -73,6 +74,71 @@ def served(tiers):
     yield from serve(app)
 
 
+def logged_in(app):
+    """``app`` with the cookie of a seeded administrator Session on each
+    request that sends none, where ``app`` is the web app (ADR 0139). The
+    browser tests drive the pages, not the login. :func:`log_in_as` changes
+    the Session that the cookie names."""
+    gate = getattr(app.state, "access", None)
+    if gate is None:
+        return app
+    from webapp.login import SESSION_COOKIE
+
+    log_in_as(app, "operator")
+
+    async def with_cookie(scope, receive, send):
+        if scope["type"] == "http":
+            headers = list(scope["headers"])
+            if not any(SESSION_COOKIE.encode() in value for _, value in headers):
+                cookie = f"{SESSION_COOKIE}={app.state.test_session}"
+                headers.append((b"cookie", cookie.encode()))
+            scope = {**scope, "headers": headers}
+        await app(scope, receive, send)
+
+    return with_cookie
+
+
+def log_in_as(app, owner_id: str) -> None:
+    """Give the browser of ``app`` a new administrator Session of
+    ``owner_id``, as a new login does."""
+    from tests.factories import seed_login
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        app.state.test_session = pool.submit(
+            asyncio.run, seed_login(app.state.access.accounts, owner_id)
+        ).result()
+
+
+def end_sessions(app) -> None:
+    """End each Session of ``app``'s store, as a timeout does."""
+    from sqlalchemy import delete
+
+    from katra.sql_store import sessions
+
+    async def run():
+        async with app.state.access.accounts._transaction(writes=True) as connection:
+            await connection.execute(delete(sessions))
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        pool.submit(asyncio.run, run()).result()
+
+
+def delayed(app):
+    """``app``, which answers each HTTP request ``BROWSER_DELAY_MS`` late
+    where that variable is set. A run with a delay finds each read of the
+    page that does not wait for the fetch that fills it."""
+    delay = int(os.environ.get("BROWSER_DELAY_MS", "0")) / 1000
+    if not delay:
+        return app
+
+    async def late(scope, receive, send):
+        if scope["type"] == "http":
+            await asyncio.sleep(delay)
+        await app(scope, receive, send)
+
+    return late
+
+
 def serve(app):
     """Serve ``app`` on a free local port; yields its base URL."""
     try:
@@ -83,7 +149,9 @@ def serve(app):
         probe.bind(("127.0.0.1", 0))
         port = probe.getsockname()[1]
     server = uvicorn.Server(
-        uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning")
+        uvicorn.Config(
+            delayed(logged_in(app)), host="127.0.0.1", port=port, log_level="warning"
+        )
     )
     thread = threading.Thread(target=server.run, daemon=True)
     thread.start()
@@ -1116,9 +1184,31 @@ def test_workspace_reopens_grouped_questions_and_renders_names_as_text(page):
     page.wait_for_selector("#asked", state="visible")
 
 
+def idle(page) -> None:
+    """Wait until no run of the account runs. The web app runs one job at a
+    time for each account, and a job on the SQLite store takes a few
+    database writes to end.
+
+    ``wait_for_function`` does not poll a predicate that returns a promise:
+    a promise is true at once. So the predicate returns a promise that
+    settles only when the list holds no running run, and the wait's timeout
+    bounds it."""
+    page.wait_for_function(
+        """async () => {
+            const running = async () => (await (await fetch("/workspace/runs"))
+                .json()).some((run) => run.status === "running");
+            while (await running()) {
+                await new Promise((next) => requestAnimationFrame(next));
+            }
+            return true;
+        }"""
+    )
+
+
 def submitted(page, name: str) -> None:
-    """Start a run that completes, through the page's own fetch, so the
-    request carries the browser's ``Sec-Fetch-Site``."""
+    """Start a run through the page's own fetch, so the request carries the
+    browser's ``Sec-Fetch-Site``. A run of the hanging runner never ends, so
+    a test that needs the run to end waits with :func:`idle`."""
     from tests.test_webapp import posted
 
     body = json.dumps(posted("A web app talks to a database.") | {"name": name})
@@ -1131,8 +1221,12 @@ def submitted(page, name: str) -> None:
 
 
 def test_the_analyses_list_renames_filters_and_deletes(page):
+    # The app runs one job at a time for each account, and the status filter
+    # below finds no running run.
     submitted(page, '<img src=x onerror="alert(1)">')
+    idle(page)
     submitted(page, "Beta")
+    idle(page)
     page.goto("/?view=analyses")
     page.wait_for_selector("#analysis-rows tr >> nth=1")
     page.fill("#analysis-search", "beta")
@@ -2072,6 +2166,8 @@ def test_a_report_sits_in_the_workspace_with_its_analysis_tabs(page):
     page.click("#description-tab")
     page.wait_for_url("**view=description")
     page.locator("#description-panel").wait_for(state="visible")
+    # The page fills the description when its read of the run answers.
+    page.wait_for_function("() => document.querySelector('#description').value")
     assert page.input_value("#description")
     assert "/report/" not in page.url
 
@@ -2178,14 +2274,23 @@ class _WaitingAsvsRunner(web.PausingRunner):
     """Completes with an ASVS ruling that waits on :data:`WAITS_ON`."""
 
     def _stub_block(self, selection):
-        from katra.claims import UnknownRef, Verdict
+        from katra.claims import Ground, UnknownRef, Verdict
         from tests.test_asvs import _block, sample_asvs_claim
 
         if selection.name != "asvs":
             return super()._stub_block(selection)
+        # A ruling holds at least one ground, or the stored report does not
+        # parse when the store reads it back. The ground quotes the
+        # description that ``pause`` types.
         waiting = sample_asvs_claim().model_copy(
             update={
-                "grounds": [],
+                "grounds": [
+                    Ground(
+                        kind="quote",
+                        text="A web app talks to a database.",
+                        source_label="Pasted description",
+                    )
+                ],
                 "verdict": Verdict(
                     status="needs-info",
                     reason="The sources do not state this.",
@@ -2538,6 +2643,8 @@ def test_the_files_page_keeps_lists_and_deletes_a_file_as_text(page):
     """A name and a text that spell markup stay text (OWASP A03)."""
     page.goto("/files")
     assert page.get_attribute("#files-nav", "aria-current") == "page"
+    # The page shows the empty text when its read of the files lands.
+    page.wait_for_selector("#files-empty", state="visible")
     assert page.is_visible("#files-empty")
     hostile = '<img src=x onerror="window.ran=1">.txt'
     upload_to_files(page, hostile, "<script>window.ran=1</script> Ana: hi")
@@ -2754,7 +2861,12 @@ def save_control(page) -> None:
     """Save the editor, and wait until the list shows the saved name. A
     notice from an earlier save is already shown, so the notice alone does
     not say that the list has reloaded."""
-    with page.expect_response("**/workspace/controls**") as answered:
+    # The save, not the list read that the page may still have in flight.
+    with page.expect_response(
+        lambda response: (
+            "/workspace/controls" in response.url and response.request.method != "GET"
+        )
+    ) as answered:
         page.click("#save-control")
     assert answered.value.ok, answered.value.text()
     name = answered.value.json()["name"]
@@ -3800,6 +3912,8 @@ def test_a_failed_save_gives_focus_back(page):
 def test_the_controls_page_saves_each_card_and_shows_values_as_text(page):
     page.goto("/controls")
     assert page.get_attribute("#controls-nav", "aria-current") == "page"
+    # The page writes the empty text when its read of the Controls lands.
+    page.wait_for_selector("#controls-empty:not(:empty)")
     assert page.inner_text("#controls-empty") == "No Controls yet."
     assert page.inner_text("#controls-count") == "0 of 50 Controls"
     new_control(page, HOSTILE_CONTROL)
@@ -4514,6 +4628,7 @@ def test_the_form_and_the_service_agree_on_a_control_that_changes_nothing(
                  body: JSON.stringify(body)}).then((r) => r.status)""",
             body | {"controls": [control]},
         )
+        idle(page)
         assert page.is_enabled(f"#control-{control}") is fits, name
         assert (status == 200) is fits, (name, status)
 
@@ -4613,6 +4728,9 @@ def test_a_deleted_control_shows_missing_and_a_reopened_analysis_lists_its_copy(
     page.click("#go")
     page.wait_for_selector("#problem:not([hidden])")
     assert "no longer in Controls" in page.inner_text("#problem")
+    # The refusal reads the Controls again; the summary changes when the
+    # read lands.
+    page.wait_for_selector('#controls-summary .hint:has-text("missing.")')
     assert "1 ticked Control is missing." in page.inner_text("#controls-summary")
     page.click("#controls-choose")
     page.wait_for_selector("#controls-rows li >> text=Missing")
@@ -5747,3 +5865,48 @@ def test_the_review_pages_say_that_a_read_failed(browser, tmp_path):
             page.wait_for_selector(f"{line}:has-text('did not load')", timeout=3000)
             page.close()
             assert errors == [], f"{path} raised: {errors}"
+
+
+@pytest.fixture
+def served_app(tiers):
+    """The first-run app and its base URL, for a test that ends and starts
+    Sessions."""
+    app = web.app_for(tiers, web.PausingRunner(catalog=False), catalog=False)
+    for url in serve(app):
+        yield app, url
+
+
+@pytest.mark.parametrize(("owner", "kept"), [("operator", True), ("another", False)])
+def test_a_session_end_keeps_the_typed_form_for_the_same_account(
+    browser, served_app, owner, kept
+):
+    """ADR 0139: a refused submit sends the person to the login and keeps the
+    typed form in the tab. A new login of the same account gets it back; a
+    login of another account does not."""
+    app, url = served_app
+    context = browser.new_context(base_url=url)
+    page = context.new_page()
+    errors: list[str] = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.goto("/")
+    page.fill("#analysis-name", "Kept analysis")
+    page.fill("#description", "A web app talks to a database.")
+    open_frameworks(page)
+    for framework in page.locator('input[name="framework"]').all():
+        framework.check()
+    close_frameworks(page)
+    # The form's read of the Controls turns Go on; it must land before the
+    # Session ends, or the read is refused too.
+    page.wait_for_selector("#go:enabled")
+    end_sessions(app)
+    page.click("#go")
+    page.wait_for_url("**/login")
+    log_in_as(app, owner)
+    page.goto("/")
+    page.wait_for_selector("#description")
+    restored = page.input_value("#description")
+    note = page.text_content("#problem") or ""
+    context.close()
+    assert errors == []
+    assert restored == ("A web app talks to a database." if kept else "")
+    assert ("kept your form" in note) is kept

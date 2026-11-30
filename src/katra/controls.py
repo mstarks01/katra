@@ -461,14 +461,11 @@ class Control(BaseModel):
         return cls(owner_id=owner_id, updated_at=datetime.now(UTC), document=document)
 
 
-#: What one :meth:`~katra.jobs.JobStore.add_control` call did.
-#: ``name_in_use``, ``alias_in_use`` and ``over_limit`` refuse the save, and
-#: ``principal_exists`` refuses a new principal for an identity that holds one.
-ControlAdmission = Literal[
-    "added", "name_in_use", "alias_in_use", "over_limit", "principal_exists"
-]
+#: What one :meth:`~katra.jobs.WorkStore.add_control` call did.
+#: ``name_in_use``, ``alias_in_use`` and ``over_limit`` refuse the save.
+ControlAdmission = Literal["added", "name_in_use", "alias_in_use", "over_limit"]
 
-#: What one :meth:`~katra.jobs.JobStore.replace_control` call did.
+#: What one :meth:`~katra.jobs.WorkStore.replace_control` call did.
 #: ``absent`` where the owner holds no Control of the ID, and ``stale`` where
 #: a save changed the Control after the caller read it.
 ControlReplacement = Literal[

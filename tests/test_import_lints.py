@@ -147,3 +147,41 @@ def test_nothing_turns_the_context_into_evidence():
         "src/katra/graph.py",
         "src/katra/report.py",
     }
+
+
+#: The import names that the ``sql`` extra brings (ADR 0023).
+SQL_EXTRA = ("sqlalchemy", "aiosqlite", "asyncpg", "alembic")
+
+_IMPORT_WITHOUT = """
+import importlib.abc
+import sys
+
+
+class Blocked(importlib.abc.MetaPathFinder):
+    def find_spec(self, name, path, target=None):
+        if name.partition(".")[0] in {blocked!r}:
+            raise ImportError(f"{{name}} is blocked")
+
+
+sys.meta_path.insert(0, Blocked())
+import katra
+
+print(katra.create_app.__name__)
+"""
+
+
+def test_the_package_imports_without_the_sql_extra():
+    """ADR 0023: the ``sql`` extra is optional, so ``import katra`` reads no
+    module of it. The account store imports it only where a store is built."""
+    import subprocess
+
+    result = subprocess.run(
+        [sys.executable, "-c", _IMPORT_WITHOUT.format(blocked=set(SQL_EXTRA))],
+        capture_output=True,
+        text=True,
+        check=False,
+        cwd=REPO_ROOT,
+        env={"PYTHONPATH": str(REPO_ROOT / "src")},
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == "create_app"

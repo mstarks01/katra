@@ -41,16 +41,14 @@ from katra.job_state import StoredRefusal, why_not_continued
 from katra.jobs import (
     Admission,
     Checkpoint,
-    InMemoryJobStore,
     PipelineAwaiting,
 )
 from katra.links import with_link_answers
 from katra.pipeline import _seeded_state
-from katra.principals import Identity, Principal
 from katra.sources import text_digest
 from katra.system_model import Assumption, DataStore, ElementControl, TrustBoundary
 from tests import test_webapp
-from tests.factories import valid_model
+from tests.factories import WEB_OWNER, memory_store, seed_account, valid_model
 from tests.test_api import auth, make_client, one_framework, one_source
 from tests.test_controls import fact, row
 from tests.test_webapp import LOOPBACK, SAME_ORIGIN, posted
@@ -62,13 +60,13 @@ from tests.test_webapp_questions import (
     app_for,
     ran,
 )
-from webapp.main import _NOT_CONTINUED, OPERATOR, Workspace
+from webapp.main import _NOT_CONTINUED, Workspace
 from webapp.progress import INITIAL_PROGRESS_WORDS, run_stages
 
 tiers = test_webapp.tiers
 
 #: Another operator, whose Controls this one must not reach.
-BOB = Identity.local("bob")
+BOB = "bob"
 
 LIMITS = test_webapp.WEBAPP_CONTROL_LIMITS
 
@@ -142,7 +140,7 @@ class Owner:
 
     def __init__(self, tiers) -> None:
         self.tiers = tiers
-        self.store = InMemoryJobStore()
+        self.store = memory_store()
         self.runner = ZonedRunner()
         self.restart()
 
@@ -154,12 +152,10 @@ class Owner:
         self.client = TestClient(app, base_url=LOOPBACK)
 
     def owner_id(self) -> str:
-        held = asyncio.run(self.store.principal(OPERATOR))
-        assert held is not None
-        return held.owner_id
+        return WEB_OWNER
 
     def keep(
-        self, name: str, scope: dict, *, rows=None, facts=None, identity=OPERATOR
+        self, name: str, scope: dict, *, rows=None, facts=None, owner_id=WEB_OWNER
     ) -> str:
         """Keep a Control of ``scope`` with one evidence file, and return its ID."""
         text = f"{name}: on\n"
@@ -186,19 +182,12 @@ class Owner:
                 ],
             }
         )
-        held = asyncio.run(self.store.principal(identity))
-        principal = None
-        if held is None:
-            principal = Principal.new(identity)
-            owner_id = principal.owner_id
-        else:
-            owner_id = held.owner_id
+        asyncio.run(seed_account(self.store, owner_id))
         outcome = asyncio.run(
             self.store.add_control(
                 Control.create(owner_id=owner_id, document=document),
                 {evidence_id: text},
                 limits=LIMITS,
-                principal=principal,
             )
         )
         assert outcome == "added", outcome
@@ -503,7 +492,7 @@ class TestTheSubmission:
 
     def test_a_missing_and_another_owner_s_id_get_one_refusal(self, owner):
         owner.keep("SSO", {"type": "application"})
-        foreign = owner.keep("Theirs", {"type": "application"}, identity=BOB)
+        foreign = owner.keep("Theirs", {"type": "application"}, owner_id=BOB)
         missing = owner.submit(f"control-{'0' * 32}")
         theirs = owner.submit(foreign)
         assert missing.status_code == theirs.status_code == 400
@@ -705,12 +694,13 @@ class TestKeepThisName:
         billing = owner.keep("Billing", {"type": "process", "name": "Billing"})
         assert self.alias(owner, billing, "Web App").status_code == 409
 
+    @pytest.mark.member
     def test_an_unknown_and_a_foreign_control_are_missing(self, owner):
         owner.keep("SSO", {"type": "application"})
         foreign = owner.keep(
             "Theirs",
             {"type": "process", "name": "X"},
-            identity=BOB,
+            owner_id=BOB,
         )
         assert self.alias(owner, foreign, "Y").status_code == 404
         assert self.alias(owner, f"control-{'0' * 32}", "Y").status_code == 404
@@ -732,7 +722,7 @@ class TestV1:
         body = {"sources": one_source(), "frameworks": one_framework(), key: []}
         refused = client.post("/v1/jobs", json=body, headers=auth())
         assert refused.status_code == 422
-        assert not store._records
+        assert not asyncio.run(store.owned_jobs("alice"))
 
     def test_an_answer_with_control_scopes_is_refused(self):
         client, _ = make_client(runner=PausingRunner())

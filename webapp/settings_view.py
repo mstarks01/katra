@@ -37,7 +37,7 @@ withheld.
 from __future__ import annotations
 
 import contextlib
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any, Literal, TypedDict, get_args
@@ -86,7 +86,7 @@ from katra.store_backends import (
     MAX_RETENTION_DAYS,
     MIN_RETENTION_DAYS,
     RETENTION_DAYS_VAR,
-    JobStore,
+    WorkStore,
     build_store,
     job_store_name,
 )
@@ -169,7 +169,7 @@ def with_store_defaults(env: Mapping[str, str]) -> dict[str, str]:
     return {**store_defaults(env), **env}
 
 
-def build_app_store(env: Mapping[str, str]) -> JobStore:
+def build_app_store(env: Mapping[str, str]) -> WorkStore:
     """The job store of this app, from ``env`` over its defaults.
 
     **The one builder of this app's store**, at its startup and in the check
@@ -219,13 +219,13 @@ def settings_view(
         for key, setting in SETTINGS.items()
     }
     owners = _vendor_rows()
-    unowned = _vendor_variables() - owners.keys()
     stores = set(store_variables())
     secrets = secret_vars()
+    rowless = _rowless()
     rows = []
     for key, setting in SETTINGS.items():
         var = setting.variable
-        if setting.mark == "excluded" or var in unowned:
+        if not _has_row(setting, rowless):
             continue
         row = values[key] | {
             "key": key,
@@ -242,7 +242,10 @@ def settings_view(
             **(owners.get(var, {}) if var is not None else {}),
         }
         if var in secrets:
-            row |= {"secret": True, "key_saved": _key_saved(row.pop("value"))}
+            # shown_value gives no value of a key setting; the row shows only
+            # whether its key file exists.
+            row |= {"secret": True, "key_saved": row.get("key_saved", False)}
+            row.pop("value")
             row.pop("shipped", None)
         rows.append(row)
     return {
@@ -541,16 +544,29 @@ def _value(
     files: _Files,
     defaults: Mapping[str, str],
 ) -> dict[str, Any]:
-    """The value of one setting and its source, with the shipped value where
-    ``settings.env`` sets it. ``defaults`` are the store defaults of the
-    settings as merged."""
+    """The value of one setting as the page shows it (:func:`_shown`) and its
+    source, with the shipped value where ``settings.env`` sets it.
+    ``defaults`` are the store defaults of the settings as merged."""
     var = setting.variable
     if var is not None and var in process_env:
-        return _sourced("process", _withheld(process_env[var]), variable=var)
+        return _shown(var, process_env[var], _sourced("process", None, variable=var))
     base = _base(setting, files, defaults)
     if var is not None and var in page:
-        return _sourced("page", _withheld(page[var].value), shipped=base["value"])
+        shipped = None if base["value"] is None else shown_value(var, base["value"])
+        return _shown(var, page[var].value, _sourced("page", None, shipped=shipped))
+    if var is not None and base["value"] is not None:
+        return _shown(var, base["value"], base)
     return base
+
+
+def _shown(var: str, value: str, row: dict[str, Any]) -> dict[str, Any]:
+    """``row`` with what the page shows of ``value`` (:func:`shown_value`).
+    A key setting also gets whether its key file exists (``key_saved``),
+    which only the value itself tells."""
+    row = row | {"value": shown_value(var, value)}
+    if var in secret_vars():
+        row["key_saved"] = _key_saved(value)
+    return row
 
 
 def _base(setting: Setting, files: _Files, defaults: Mapping[str, str]) -> dict:
@@ -592,6 +608,37 @@ def _override_form(value: object) -> str:
     if isinstance(value, list):
         return ",".join(str(item) for item in value)
     return str(value)
+
+
+def shown_value(var: str, value: str) -> str | None:
+    """What the page shows of the value ``value`` of ``var``, or ``None``
+    where it shows no value. The page and the Audit Record of a save both
+    read this rule. The page shows no value for:
+
+    * the line of a variable that no loader reads, which the page names
+      only by its key and line number;
+    * a variable with no row on the page (:func:`_has_row`);
+    * a key setting, which the page shows only as saved or not;
+    * a value that holds a password (:func:`_withheld`).
+    """
+    rowless = _rowless()
+    shown = {
+        setting.variable for setting in SETTINGS.values() if _has_row(setting, rowless)
+    }
+    if var not in shown or var in secret_vars():
+        return None
+    return _withheld(value)
+
+
+def _has_row(setting: Setting, rowless: Collection[str]) -> bool:
+    """Whether the page shows a row for ``setting``: not for an ``excluded``
+    setting, nor for a variable of ``rowless`` (:func:`_rowless`)."""
+    return setting.mark != "excluded" and setting.variable not in rowless
+
+
+def _rowless() -> set[str]:
+    """Each vendor variable that no vendor reads, which has no row."""
+    return _vendor_variables() - _vendor_rows().keys()
 
 
 def _withheld(value: str) -> str | None:

@@ -1,0 +1,462 @@
+"""The Permissions, the Roles and the one check of each access (ADR 0149).
+
+:func:`authorize` is **the one check**. It reads the owner of a target through
+:meth:`~katra.accounts.AccountStore.owner_of`, which only its decision
+(:func:`_decide`) calls, and returns a :class:`Grant`. A route takes an owner
+ID only from a grant.
+
+* An object of the caller's account needs the ``_own`` form of the
+  permission, and a refusal there is a 403 (:class:`Forbidden`).
+* An object of another account needs the ``_any`` form. Without it, the
+  object reads as one that does not exist (:class:`NotFound`). With it, the
+  check writes an Audit Record before the route reads the object, and
+  refuses where that write fails.
+* A permission whose row sets :attr:`PermissionRow.recent_login` needs a
+  login in the last :data:`~katra.account_model.RECENT_LOGIN`
+  (:class:`ReauthRequired`).
+
+Each app keeps one route table of :class:`RouteRow`, keyed by method and
+path, and one dependency on the whole app reads it.
+"""
+
+from __future__ import annotations
+
+import logging
+import re
+from collections.abc import Awaitable, Callable, Mapping
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from typing import Literal, Protocol
+
+from starlette.requests import HTTPConnection
+
+from katra.account_model import RECENT_LOGIN, Account, Role, TargetKind
+from katra.audit import Actor, AuditEntry, AuditRow
+from katra.controls import CONTROL_ID_PATTERN
+from katra.jobs import JOB_ID_PATTERN, StreamClose
+from katra.owner_files import OWNER_FILE_ID_PATTERN
+from katra.rate_limit import RateLimiter
+
+logger = logging.getLogger(__name__)
+
+#: The shape of the ID of each kind of target. An ID of another shape reads
+#: as missing before the check reads the store. The table answers for every
+#: name of :data:`~katra.account_model.TargetKind`.
+ID_PATTERNS: dict[TargetKind, re.Pattern[str]] = {
+    "job": JOB_ID_PATTERN,
+    "control": CONTROL_ID_PATTERN,
+    "file": OWNER_FILE_ID_PATTERN,
+    "account": re.compile(r"[0-9A-Za-z-]{1,64}"),
+}
+
+#: The family of each permission: the part of its name before the verb.
+Family = Literal[
+    "work",
+    "controls",
+    "files",
+    "settings",
+    "identity_sources",
+    "principals",
+    "sessions",
+    "invitations",
+    "link_codes",
+    "api_keys",
+    "accounts.role",
+]
+
+#: Each permission that a Role can hold.
+Permission = Literal[
+    "work.create",
+    "work.read_own",
+    "work.read_any",
+    "work.change_own",
+    "work.change_any",
+    "work.delete_own",
+    "work.delete_any",
+    "controls.create",
+    "controls.read_own",
+    "controls.read_any",
+    "controls.change_own",
+    "controls.change_any",
+    "controls.delete_own",
+    "controls.delete_any",
+    "files.create",
+    "files.read_own",
+    "files.read_any",
+    "files.delete_own",
+    "files.delete_any",
+    "settings.read",
+    "settings.change",
+    "identity_sources.change",
+    "principals.change_own",
+    "principals.delete_own",
+    "principals.delete_any",
+    "sessions.delete_own",
+    "sessions.delete_any",
+    "invitations.create",
+    "link_codes.create",
+    "api_keys.create",
+    "accounts.role.change",
+]
+
+
+@dataclass(frozen=True)
+class PermissionRow:
+    """One row of :data:`PERMISSIONS`."""
+
+    #: Whether the action needs a login in the last 15 minutes (ADR 0139).
+    recent_login: bool
+    #: The roles that hold the permission.
+    roles: frozenset[Role]
+
+
+_BOTH: frozenset[Role] = frozenset({"administrator", "member"})
+_ADMIN: frozenset[Role] = frozenset({"administrator"})
+
+#: Each permission, with its recent-login rule and its roles (ADR 0149). The
+#: table answers for every name of :data:`Permission`.
+PERMISSIONS: dict[Permission, PermissionRow] = {
+    "work.create": PermissionRow(recent_login=False, roles=_BOTH),
+    "work.read_own": PermissionRow(recent_login=False, roles=_BOTH),
+    "work.read_any": PermissionRow(recent_login=False, roles=_ADMIN),
+    "work.change_own": PermissionRow(recent_login=False, roles=_BOTH),
+    "work.change_any": PermissionRow(recent_login=False, roles=_ADMIN),
+    "work.delete_own": PermissionRow(recent_login=False, roles=_BOTH),
+    "work.delete_any": PermissionRow(recent_login=False, roles=_ADMIN),
+    "controls.create": PermissionRow(recent_login=False, roles=_BOTH),
+    "controls.read_own": PermissionRow(recent_login=False, roles=_BOTH),
+    "controls.read_any": PermissionRow(recent_login=False, roles=_ADMIN),
+    "controls.change_own": PermissionRow(recent_login=False, roles=_BOTH),
+    "controls.change_any": PermissionRow(recent_login=False, roles=_ADMIN),
+    "controls.delete_own": PermissionRow(recent_login=False, roles=_BOTH),
+    "controls.delete_any": PermissionRow(recent_login=False, roles=_ADMIN),
+    "files.create": PermissionRow(recent_login=False, roles=_BOTH),
+    "files.read_own": PermissionRow(recent_login=False, roles=_BOTH),
+    "files.read_any": PermissionRow(recent_login=False, roles=_ADMIN),
+    "files.delete_own": PermissionRow(recent_login=False, roles=_BOTH),
+    "files.delete_any": PermissionRow(recent_login=False, roles=_ADMIN),
+    "settings.read": PermissionRow(recent_login=False, roles=_ADMIN),
+    "settings.change": PermissionRow(recent_login=False, roles=_ADMIN),
+    "identity_sources.change": PermissionRow(recent_login=True, roles=_ADMIN),
+    "principals.change_own": PermissionRow(recent_login=True, roles=_BOTH),
+    "principals.delete_own": PermissionRow(recent_login=True, roles=_BOTH),
+    "principals.delete_any": PermissionRow(recent_login=True, roles=_ADMIN),
+    "sessions.delete_own": PermissionRow(recent_login=True, roles=_BOTH),
+    "sessions.delete_any": PermissionRow(recent_login=True, roles=_ADMIN),
+    "invitations.create": PermissionRow(recent_login=True, roles=_ADMIN),
+    "link_codes.create": PermissionRow(recent_login=True, roles=_ADMIN),
+    "api_keys.create": PermissionRow(recent_login=True, roles=_ADMIN),
+    "accounts.role.change": PermissionRow(recent_login=True, roles=_ADMIN),
+}
+
+#: The recent-login permissions that no route checks. The test of unused
+#: permissions reads this set; a route that checks one removes it here.
+AWAITING_ROUTES: frozenset[Permission] = frozenset(
+    {
+        "identity_sources.change",
+        "principals.delete_own",
+        "principals.delete_any",
+        "sessions.delete_own",
+        "sessions.delete_any",
+        "invitations.create",
+        "link_codes.create",
+        "api_keys.create",
+        "accounts.role.change",
+    }
+)
+
+#: The verbs of a family.
+Verb = Literal["create", "read", "change", "delete"]
+
+
+def granted_owner(request: HTTPConnection) -> str:
+    """The owner ID of the request's grant, which the guard of each app
+    keeps on the request: the one source of a route's owner."""
+    grant: Grant = request.state.grant
+    return grant.owner_id
+
+
+def held(role: Role) -> frozenset[Permission]:
+    """The permissions that ``role`` holds. A page shows a link or a button
+    only where this set holds the permission of its route."""
+    return frozenset(name for name, row in PERMISSIONS.items() if role in row.roles)
+
+
+@dataclass(frozen=True)
+class Caller:
+    """Who makes a request: the account, and the login that it rests on."""
+
+    account: Account
+    #: The time of the login of the web session, or ``None`` for a ``/v1``
+    #: token, which has no login.
+    login_at: datetime | None
+    client_address: str | None
+    request_id: str | None
+
+    @property
+    def actor(self) -> Actor:
+        return self.account.actor(self.client_address, self.request_id)
+
+
+@dataclass(frozen=True)
+class Target:
+    """The object of a request: a kind and an ID."""
+
+    kind: TargetKind
+    id: str
+
+
+@dataclass(frozen=True)
+class Grant:
+    """What :func:`authorize` allowed: the permission and the owner ID of the
+    target. It serves one request."""
+
+    permission: Permission
+    owner_id: str
+    #: The audit rows that the check wrote, for the log after the request.
+    audit: tuple[AuditRow, ...] = ()
+
+
+#: Why :func:`authorize` refused, as an Audit Record names it.
+RefusalReason = Literal["not-found", "forbidden", "reauth-required"]
+
+
+class Refusal(Exception):
+    """A refusal of :func:`authorize`."""
+
+    reason: RefusalReason
+
+
+class NotFound(Refusal):
+    """The target does not exist, or it is another account's and the caller
+    holds no ``_any`` permission: both read the same."""
+
+    reason = "not-found"
+
+
+class Forbidden(Refusal):
+    """The caller's role does not hold the permission for its own object."""
+
+    reason = "forbidden"
+
+
+class ReauthRequired(Refusal):
+    """The permission needs a recent login, and the caller's login is older."""
+
+    reason = "reauth-required"
+
+
+class Checks(Protocol):
+    """What the check reads and writes in the store."""
+
+    async def owner_of(self, kind: TargetKind, object_id: str) -> str | None: ...
+
+    async def audit(self, entry: AuditEntry) -> list[AuditRow]: ...
+
+
+def _permission(
+    family: Family, verb: Verb, scope: Literal["", "_own", "_any"]
+) -> Permission:
+    name = f"{family}.{verb}{scope}"
+    if name not in PERMISSIONS:
+        raise ValueError(f"no permission {name}")
+    return name
+
+
+def _recent(caller: Caller, permission: Permission) -> None:
+    if not PERMISSIONS[permission].recent_login:
+        return
+    if caller.login_at is None or datetime.now(UTC) - caller.login_at > RECENT_LOGIN:
+        raise ReauthRequired(permission)
+
+
+async def _decide(
+    checks: Checks,
+    caller: Caller,
+    family: Family,
+    verb: Verb,
+    target: Target | None,
+) -> tuple[Permission, str]:
+    """The permission that allows the access and the owner ID of the target,
+    or the refusal. It writes nothing."""
+    held_now = held(caller.account.role)
+    owner = caller.account.owner_id
+    if target is None:
+        permission = _permission(family, verb, "")
+        if permission not in held_now:
+            raise Forbidden(permission)
+        _recent(caller, permission)
+        return permission, owner
+    if not ID_PATTERNS[target.kind].fullmatch(target.id):
+        raise NotFound(target.id)
+    found = await checks.owner_of(target.kind, target.id)
+    if found is None:
+        raise NotFound(target.id)
+    scope: Literal["_own", "_any"] = "_own" if found == owner else "_any"
+    permission = _permission(family, verb, scope)
+    if permission not in held_now:
+        if scope == "_any":
+            raise NotFound(target.id)
+        raise Forbidden(permission)
+    _recent(caller, permission)
+    return permission, found
+
+
+async def authorize(
+    checks: Checks,
+    caller: Caller,
+    family: Family,
+    verb: Verb,
+    target: Target | None,
+) -> Grant:
+    """**The one check of each access** (ADR 0149).
+
+    ``target`` is ``None`` for a ``create``, whose new object belongs to the
+    caller's account, and for an administrative permission, whose scope is
+    the install. A list of another account's objects names that account as
+    its target. An access to another account's object writes its Audit
+    Record before the route reads the object.
+    """
+    permission, owner = await _decide(checks, caller, family, verb, target)
+    if owner == caller.account.owner_id or target is None:
+        return Grant(permission=permission, owner_id=owner)
+    rows = await checks.audit(
+        AuditEntry(
+            event="access_any",
+            outcome="allowed",
+            actor=caller.actor,
+            target_kind=target.kind,
+            target_id=target.id,
+            detail={"permission": permission, "owner_id": owner},
+        )
+    )
+    return Grant(permission=permission, owner_id=owner, audit=tuple(rows))
+
+
+async def record_refusal(
+    checks: Checks,
+    limiter: RateLimiter,
+    caller: Caller,
+    target: Target | None,
+    refusal: Refusal,
+) -> list[AuditRow]:
+    """Write the Audit Record of a refusal of a known caller (ADR 0145).
+
+    The ``access`` row of the limiter bounds the rows of one address in one
+    window, so a probe cannot grow the table without limit. Past the bound,
+    and for a request with no client address, which the limiter cannot
+    count, the refusal goes only to the log stream.
+    """
+    address = caller.client_address
+    if address is None or limiter.retry_after("access", address) is not None:
+        logger.warning(
+            "refused %s of account %s: %s",
+            "a target" if target is None else f"{target.kind} {target.id!r}",
+            caller.account.owner_id,
+            refusal.reason,
+        )
+        return []
+    limiter.hit("access", address)
+    return await checks.audit(
+        AuditEntry(
+            event="access_refused",
+            outcome="refused",
+            actor=caller.actor,
+            target_kind=None if target is None else target.kind,
+            target_id=None if target is None else target.id,
+            detail={"reason": refusal.reason},
+        )
+    )
+
+
+async def stream_check(
+    checks: Checks,
+    read_caller: Callable[[], Awaitable[Caller | None]],
+    job_id: str,
+    *,
+    gone: str | None,
+) -> StreamClose | None:
+    """The check that an event stream of either app runs before each batch
+    (ADRs 0139, 0149).
+
+    ``read_caller`` reads the caller again, as the store holds it now, or
+    gives ``None`` where its session or its account ended; the stream then
+    closes with the frame ``gone``. A refusal of the access closes it with no
+    frame.
+    An event stream is one request, so its opening check wrote the one
+    Audit Record of an access to another account's job (ADR 0145), and this
+    check writes none.
+    """
+    caller = await read_caller()
+    if caller is None:
+        return StreamClose(last_frame=gone)
+    try:
+        await _decide(checks, caller, "work", "read", Target("job", job_id))
+    except Refusal:
+        return StreamClose(last_frame=None)
+    return None
+
+
+#: Which credential a route takes. ``none`` is a public route; ``setup`` is
+#: a route of the setup, which the Setup Code guards; ``login`` is a step of
+#: a login; ``session`` is a web Session; ``token`` is a ``/v1`` bearer token.
+Credential = Literal["none", "setup", "login", "session", "token"]
+
+
+@dataclass(frozen=True)
+class RouteRow:
+    """One row of an app's route table."""
+
+    credential: Credential
+    #: The family and verb that the route checks, or ``None`` where the
+    #: credential alone admits it.
+    family: Family | None = None
+    verb: Verb | None = None
+    #: The path parameter that holds the target, and the target's kind. The
+    #: ``account`` kind with no parameter is the caller's own account, such
+    #: as a list of the caller's jobs; no kind is a ``create`` or an install
+    #: permission.
+    target: str | None = None
+    kind: TargetKind | None = None
+
+    def __post_init__(self) -> None:
+        # Only the caller's own account is a target with no path parameter.
+        if self.kind not in (None, "account") and self.target is None:
+            raise ValueError(f"a {self.kind} target needs a path parameter")
+
+    def target_of(self, path_params: Mapping[str, str], owner_id: str) -> Target | None:
+        """The target of a request on this row: the object that its path
+        parameter names, the caller's own account where the row names the
+        ``account`` kind and no parameter, or ``None`` for a ``create`` or an
+        install permission. The guard of each app reads the target here."""
+        if self.kind is None:
+            return None
+        if self.target is None:
+            return Target(kind="account", id=owner_id)
+        return Target(kind=self.kind, id=path_params.get(self.target, ""))
+
+    @property
+    def permissions(self) -> frozenset[Permission]:
+        """Each permission that the row can check."""
+        if self.family is None or self.verb is None:
+            return frozenset()
+        if self.kind is None:
+            return frozenset({_permission(self.family, self.verb, "")})
+        forms = {f"{self.family}.{self.verb}{scope}" for scope in ("_own", "_any")}
+        held = frozenset(name for name in PERMISSIONS if name in forms)
+        if not held:
+            raise ValueError(f"no permission {self.family}.{self.verb}_own")
+        return held
+
+
+RouteTable = Mapping[tuple[str, str], RouteRow]
+
+
+def route_permissions(*tables: RouteTable) -> frozenset[Permission]:
+    """Each permission that a row of ``tables`` checks."""
+    return frozenset(
+        permission
+        for table in tables
+        for row in table.values()
+        for permission in row.permissions
+    )

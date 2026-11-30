@@ -11,32 +11,30 @@ production wiring.
 ```python
 from katra import create_app
 
-app = create_app()  # configured store, real pipeline, configured JWT verifier
+app = create_app()  # configured store, real pipeline, token checks by source
 ```
 
-See [Configuration](Configuration.md) for the required
-[`KATRA_AUTH_PROVIDER` / `KATRA_OIDC_*`](#bearer-auth),
-the [`KATRA_JOB_STORE`](#job-storage) backend
+See [Bearer auth](#bearer-auth) for the identity sources that `/v1` trusts,
+[Configuration](Configuration.md) for the
+[`KATRA_JOB_STORE`](#job-storage) backend
 selection, and the
 [credentials](Configuration.md#provider-environment) for whichever model vendor
 each tier uses.
 
 ## Auth
 
-Every `/v1` route requires a bearer JWT (RS256, verified against the configured
-issuer, audience, and JWKS) from the selected auth provider — see
-[Bearer auth](#bearer-auth) below for supported identity providers and setup.
+Every `/v1` route requires a bearer JWT (RS256, verified against the issuer,
+audience and JWKS of the OIDC source row of its issuer) — see
+[Bearer auth](#bearer-auth) below.
 Job reads are **owner-only**: a request from
 anyone but the job's owner gets `404`, not `403`, so job IDs cannot be probed
 for existence. Rejection detail is generic on purpose — the real reason is
 logged, never returned.
 
-The token's issuer and `sub` claim name a **Principal**. The service gives each
-principal a random owner ID, and that owner ID owns each job of the principal
-(ADR 0064). Two identity providers that issue the same `sub` give two
-principals. The service creates a principal only when it admits the first job
-of the token, so a read creates none, and a refused submission leaves none. A
-token whose principal does not exist yet gets the same `404` as a missing job.
+The token's source and `sub` claim name a **Principal**, which links to one
+**Account**. The Account's owner ID owns each job (ADR 0146). The service
+creates no Principal and no Account. A valid token with no Account, or with a
+person's Account, gets `403`.
 
 ## Routes
 
@@ -812,125 +810,52 @@ backstop behind them both — see
 
 ## Bearer auth
 
-These apply to the `/v1` API only; the in-process engine uses none of them.
-Every `/v1` route requires a valid bearer token. The verifier returns the
-token's issuer and its `sub`, and that pair names a **Principal**. Job ownership
-binds to the principal's owner ID, never to the `sub`. The issuer `local:` is
-reserved for the web app and the in-process engine, and the `/v1` path refuses
-a token under it with `401`.
+These rules apply to the `/v1` API only. The in-process engine uses none of
+them. `/v1` serves only a **Machine Account** (ADR 0146). Each `/v1` route
+needs a valid bearer token, except `GET /healthz`.
 
-Log lines name an owner by the owner ID. One log line names the `sub`: the
-line that records a new principal.
+The service checks a token against the OIDC **Identity Source** of the
+token's `iss` claim. The source and the `sub` claim name a **Principal**, and
+the Principal links to one **Account**. The Account's owner ID owns each job,
+never the `sub`. `/v1` never makes a Principal or an Account.
 
-### How the provider is chosen
-
-`KATRA_AUTH_PROVIDER` selects the backend at deploy time and **fails closed** —
-an unset or unknown value stops startup rather than weakening or skipping the
-check. The value is never read from the request, so a token can't pick its own
-verifier.
-
-| Variable | Purpose |
+| Token | Answer |
 | --- | --- |
-| `KATRA_AUTH_PROVIDER` | Auth backend to use. Today: `oidc`. |
+| A token that does not verify | `401`. The address counts against the rate limit. |
+| A valid token whose Principal has no Account | `403`, with a message to ask an administrator. The service stores nothing about it. |
+| A valid token of a person's Account, or of a disabled Account | `403`, with the same message. |
+| A valid token of a Machine Account | The route runs. The service writes one log line, not an Audit Record. |
 
-Each backend reads its own prefixed settings. The `oidc` backend is a standard
-**OIDC JWT verifier**, configured through `KATRA_OIDC_*`:
+The rate limit counts refused tokens for each client address in a sliding
+window of 10 minutes. The 31st refused token gets `429` with `Retry-After`.
+An IPv6 address counts by its `/64`.
 
-| Variable | Purpose |
+### The sources that `/v1` trusts
+
+The verifier reads each enabled `oidc` row of the `identity_sources` table
+that has an API audience. These columns of the row set the check:
+
+| Column | Purpose |
 | --- | --- |
-| `KATRA_OIDC_ISSUER` | Expected `iss` claim — your IdP's issuer URL. |
-| `KATRA_OIDC_AUDIENCE` | Expected `aud` claim — the API's identifier at the IdP. |
-| `KATRA_OIDC_JWKS_URL` | JWKS endpoint the IdP publishes its signing keys at. |
-| `KATRA_OIDC_ALGORITHMS` | *Optional.* Comma-separated accepted signing algorithms. Defaults to `RS256`. |
+| `issuer` | The expected `iss` claim: the issuer URL of the identity provider. |
+| `api_audience` | The expected `aud` claim: the identifier of the API at the provider. It is not the client ID of the web login, so a web ID token does not work on `/v1`. |
+| `jwks_url` | The `https` URL at which the provider publishes its signing keys. |
 
-Tokens must carry `exp`, `iss`, `aud`, and `sub`, and be signed with one of the
-accepted algorithms; anything else is rejected with a single generic error (the
-real reason is logged, never returned).
+A token must carry `exp`, `iss`, `aud` and `sub`, and it must be signed with
+`RS256`. The service refuses any other token with one generic error, and
+writes the reason to the log.
+
+A Principal of a source links to a Machine Account through a row of
+`principals`. No page makes these rows. The tests and the
+[`verify` skill](../.claude/skills/verify/SKILL.md) write a Machine Account
+row, a source row and a Principal row into the store.
 
 #### Signing algorithms
 
-`RS256` is the default because it is OIDC Core's mandatory-to-implement
-algorithm, so a deployment that sets nothing works against any compliant IdP. An
-IdP signing something else — `ES256` is common — is configured, not code-changed:
-
-```bash
-export KATRA_OIDC_ALGORITHMS="ES256"        # or "RS256,ES256" during a rotation
-```
-
-The accepted set is an **allowlist**, and configuration chooses from it rather
-than extending it: `RS256/384/512`, `PS256/384/512`, `ES256/384/512`, `EdDSA`.
-
-Two things it will not accept, and the refusal is deliberate:
-
-- **`none`** — the unsigned-JWT algorithm. Accepting it makes every token
-  forgeable.
-- **`HS*`** — HMAC. Keys here arrive from a JWKS endpoint and are *public*, so
-  accepting a symmetric algorithm alongside asymmetric ones is the classic
-  key-confusion attack: an attacker re-signs a token they wrote using the public
-  key as the HMAC secret, and verification passes because the verifier treated a
-  verification key as a signing key.
-
-The list is also never read from the IdP's discovery document. Letting the party
-being verified declare how it is verified inverts the trust relationship the
-check exists to establish. A rejected algorithm fails at startup, naming what it
-rejected — not at the first request.
-
-### Supported identity providers
-
-The `oidc` backend speaks plain OIDC, so it works with **any OIDC-compliant
-identity provider**. Nothing in the implementation knows the name of one: the
-configuration surface is issuer, audience, JWKS endpoint and signing algorithms,
-which is OIDC's own vocabulary. For each provider, the settings come from its
-discovery document (`<issuer>/.well-known/openid-configuration` → `issuer`,
-`jwks_uri` and `id_token_signing_alg_values_supported`); the audience is the
-API/resource identifier you register for this service. Switching providers is a
-values change only — the variable names stay `KATRA_OIDC_*`. A principal
-of one issuer owns no job of a principal of another issuer, so a new issuer
-starts with no jobs.
-
-Listed alphabetically. None is more supported than any other, and the list is
-illustrative rather than exhaustive — an IdP absent from it is not unsupported.
-
-| Provider | Typical issuer (`KATRA_OIDC_ISSUER`) |
-| --- | --- |
-| Auth0 | `https://<tenant>.auth0.com/` |
-| AWS Cognito | `https://cognito-idp.<region>.amazonaws.com/<pool-id>` |
-| Keycloak | `https://<host>/realms/<realm>` |
-| Microsoft Entra ID (Azure AD) | `https://login.microsoftonline.com/<tenant-id>/v2.0` |
-| Okta | `https://<org>.okta.com/oauth2/<auth-server-id>` |
-| Ping (PingOne / PingFederate) | `https://auth.pingone.com/<env-id>/as` |
-
-### Example: Okta
-
-1. In the IdP, register this service as an API/resource and note the **audience**
-   (resource identifier) clients will request tokens for — e.g. `katra`.
-2. Fetch the discovery document to read the issuer and JWKS URL:
-   ```bash
-   curl -s https://<org>.okta.com/oauth2/<auth-server-id>/.well-known/openid-configuration \
-     | jq '{issuer, jwks_uri}'
-   ```
-3. Set the environment:
-   ```bash
-   export KATRA_AUTH_PROVIDER=oidc
-   export KATRA_OIDC_ISSUER="https://<org>.okta.com/oauth2/<auth-server-id>"
-   export KATRA_OIDC_AUDIENCE="katra"
-   export KATRA_OIDC_JWKS_URL="https://<org>.okta.com/oauth2/<auth-server-id>/v1/keys"
-   ```
-4. Start the app. Callers pass `Authorization: Bearer <token>` on every `/v1`
-   request; see the [HTTP API](HTTP-API.md) for the routes.
-
-Okta is the worked example because one had to be, not because it is preferred.
-Pointing at a different OIDC IdP (Auth0, Entra, Ping, …) is the same settings
-read from that IdP's discovery document — no code change, and a different
-signing algorithm is `KATRA_OIDC_ALGORITHMS` rather than a patch.
-
-### Adding a new backend
-
-A backend with a distinct name (or a non-OIDC mechanism — opaque-token
-introspection, mTLS, an API key) is a new entry in the `_FACTORIES` registry in
-[`src/katra/auth.py`](../src/katra/auth.py). Reuse
-`OidcJwtVerifier` for another OIDC issuer, or implement the `TokenVerifier`
-protocol (`verify(token) -> Identity`) for anything else; the API layer is unchanged.
+The verifier accepts `RS256` only, the algorithm that OIDC Core requires each
+provider to implement. No source row widens the set, and the service never
+reads it from the provider's discovery document. So an unsigned token and an
+HMAC token, which an attacker can sign with the public key, both fail.
 
 ## Job storage
 
@@ -966,9 +891,12 @@ does not read also stops the startup.
 
 ### The `memory` store
 
-The `memory` store keeps each job in the memory of one process. It needs no
-server and no extra package. A restart loses every job, and two instances do
-not share their jobs. Use it for a test, a demo or a development deployment.
+The `memory` store is the `sql` store on a SQLite database and a
+`filesystem` object root in a new private temporary directory. The process
+removes the directory when it exits. It needs no server, but it needs the
+`sql` extra, because the account tables live only in the `sql` store. A
+restart loses every job, account and Session, and two instances do not share
+them. Use it for a test, a demo or a development deployment.
 
 ### The `sql` store
 
@@ -981,8 +909,8 @@ carries all live through a restart. Install the `sql` extra for it:
 pip install 'katra[sql]'
 ```
 
-The extra holds SQLAlchemy, Alembic, `asyncpg` and `aiosqlite`. A `memory`
-deployment installs none of them.
+The extra holds SQLAlchemy, Alembic, `asyncpg` and `aiosqlite`. The `memory`
+store needs it too.
 
 The database is PostgreSQL, or SQLite on one host.
 
@@ -1416,7 +1344,8 @@ The orphan sweep runs on every start-up, also when `KATRA_RETENTION_DAYS`
 is unset. It runs after the retention sweep, at the same times. Each pass
 writes one line to the service log with the number of objects that it
 removed. A failed pass writes the error to the log, and the next pass runs.
-The `memory` store holds no objects, so its sweep removes nothing.
+The `memory` store keeps its objects under its temporary root, so its sweep
+works there as on the `sql` store.
 
 ### Adding a new backend
 
@@ -1438,7 +1367,7 @@ pair, so a new row runs every contract test. A new job store implements the
 
 | Method | What a backend must do |
 | --- | --- |
-| `reserve` | **Counts and inserts in one atomic operation.** Every bound admission enforces — the concurrency ceiling, the per-owner rate, the per-owner token budget and the deployment's global token budget — is enforced here and nowhere else. A backend that checks and then inserts has put the race back: two submissions that each read the count before either inserts both pass a ceiling of one. The same operation creates the **Principal** of a first submission, and only where it admits the job. It refuses with `principal_exists` where the identity already holds one. |
+| `reserve` | **Counts and inserts in one atomic operation.** Every bound admission enforces — the concurrency ceiling, the per-owner rate, the per-owner token budget and the deployment's global token budget — is enforced here and nowhere else. A backend that checks and then inserts has put the race back: two submissions that each read the count before either inserts both pass a ceiling of one. The record's owner is an **Account** that exists before its first job, and the operation makes no owner. |
 | `principal` | The principal of an issuer and a `sub`, or nothing. It creates nothing. |
 | `startup_check` | Raises where the store cannot serve. The `sql` store checks its schema revision, its tables and columns, and then its object store. The app calls it before the restart scan. |
 | `get` | The whole record, for the driver that runs the job. |

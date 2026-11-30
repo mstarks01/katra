@@ -33,7 +33,6 @@ from katra.frameworks.asvs.catalog import requirements_for
 from katra.frameworks.stride.record import STRIDE_CATEGORIES
 from katra.identity import IDENTITY_VERSION, build_identity
 from katra.jobs import (
-    InMemoryJobStore,
     JobRecord,
     PipelineCompleted,
     PipelineRejected,
@@ -55,10 +54,12 @@ from tests.factories import (
     EMPTY_CLAIMS,
     PROJECT_ROOT,
     SCRIPTED_FRAMEWORKS,
+    TOKENS,
     ScriptedLlm,
     adk_runner,
     claims_json,
     emitted,
+    memory_store,
     repo_tiers,
     sample_fingerprint,
     sample_proposal,
@@ -891,7 +892,7 @@ def test_the_api_runs_jobs_through_the_real_graph_by_default(monkeypatch):
         def verify(self, token: str) -> Identity:
             raise AssertionError("not reached")
 
-    app = create_app(store=InMemoryJobStore(), verifier=NoVerifier())
+    app = create_app(store=memory_store(*TOKENS.values()), verifier=NoVerifier())
     # A runner is built per selection, so the app holds a function from one to
     # its runner rather than a single runner built up front.
     runner = app.state.runner_for(DEFAULT_FRAMEWORKS)

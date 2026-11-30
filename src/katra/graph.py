@@ -1368,7 +1368,7 @@ def unfence(rendered: str) -> str:
 #: How many node bodies the live jobs of the process may await on a worker
 #: thread at once. A body whose job the deadline or a stop settled holds no
 #: token. Separate from anyio's default limiter on purpose: that one is also
-#: what `require_identity` verifies a bearer token through, and a graph that
+#: what the `/v1` guard verifies a bearer token through, and a graph that
 #: could fill it would make every arriving caller wait for a node body.
 #:
 #: Small because a node body is CPU-bound, so more threads than cores gives
@@ -1403,7 +1403,7 @@ def _node(func: Callable[..., Any], name: str) -> FunctionNode:
     @functools.wraps(func)
     async def offloaded(**kwargs: Any) -> Any:
         # On a limiter of its own, because the default one is shared and
-        # `require_identity` verifies every bearer token through it: node bodies
+        # the `/v1` guard verifies every bearer token through it: node bodies
         # filling all forty slots put an arriving caller behind a whole body
         # before their token was even read.
         #

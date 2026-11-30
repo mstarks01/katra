@@ -1763,9 +1763,9 @@ def _reads_a_request_body(node: ast.AST) -> bool:
 
 
 def test_a_request_body_has_one_reader():
-    """Only ``_json_body`` reads a write route's body, so each route has the
+    """Only ``json_body`` reads a write route's body, so each route has the
     size cap and the media-type check."""
-    assert _sites(_reads_a_request_body) == [("webapp/main.py", "_json_body")]
+    assert _sites(_reads_a_request_body) == [("webapp/page.py", "json_body")]
 
 
 def test_a_dropped_claim_is_built_only_by_its_constructor():
@@ -3770,3 +3770,18 @@ def _compares_a_place(node: ast.AST) -> bool:
     return isinstance(node, ast.Compare) and any(
         _calls(part, "place_identity") for part in ast.walk(node)
     )
+
+
+def _reads_a_session_end_rule(node: ast.AST) -> bool:
+    """A read of ``SESSION_IDLE`` or ``SESSION_LIFETIME``."""
+    match node:
+        case ast.Name(id="SESSION_IDLE" | "SESSION_LIFETIME", ctx=ast.Load()):
+            return True
+    return False
+
+
+def test_the_session_end_rules_have_one_reader():
+    """Only ``AccountStore.session`` reads the idle timeout and the lifetime,
+    so the guard and the event stream of both apps end a Session by one rule
+    (ADR 0139)."""
+    assert _sites(_reads_a_session_end_rule) == [("src/katra/accounts.py", "session")]

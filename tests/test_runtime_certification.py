@@ -22,7 +22,6 @@ from katra.certification import (
 )
 from katra.deployment import Deployment
 from katra.jobs import (
-    InMemoryJobStore,
     JobRecord,
     NodeCallback,
     PipelineCompleted,
@@ -35,6 +34,8 @@ from tests.factories import (
     SEEDING_BUDGET,
     TEST_CREDENTIAL_ENV,
     TEST_TIER_ENV,
+    TOKENS,
+    memory_store,
     sample_selection,
     stand_in_engine,
 )
@@ -73,7 +74,7 @@ def gate(require_certified: bool = False) -> CertificationGate:
 
 def make_client(result: CertifyResult, gate_policy: CertificationGate) -> TestClient:
     app = create_app(
-        store=InMemoryJobStore(),
+        store=memory_store(*TOKENS.values()),
         runner=CertifyingRunner(result),
         verifier=FakeVerifier(),
         limits=TEST_LIMITS,
@@ -96,7 +97,7 @@ class TestTheVerdictReachesTheRecord:
     def test_a_completed_job_carries_its_certification(self):
         client = make_client(CertifyResult(certified=True), gate())
         job_id = submit(client)
-        record = client.app.state.store._records[job_id]
+        record = asyncio.run(client.app.state.store.get(job_id))
         assert record.certification is not None
         assert record.certification.certified
 
@@ -195,7 +196,7 @@ class TestNothingReachesTheClientView:
         # The offline stand-ins carry no manifest; absence of a gate must not
         # withhold, or every test double would 409.
         app = create_app(
-            store=InMemoryJobStore(),
+            store=memory_store(*TOKENS.values()),
             runner=CertifyingRunner(CertifyResult(certified=False)),
             verifier=FakeVerifier(),
             limits=TEST_LIMITS,

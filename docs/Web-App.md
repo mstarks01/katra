@@ -1,14 +1,22 @@
 # The web app
 
-A local, single-user workspace for the analysis engine. Start with one system
-description, select the installed frameworks, answer grouped questions, and
+A local workspace for the analysis engine, which each account uses with its
+own login. Start with one system description, select the installed
+frameworks, answer grouped questions, and
 review the associated reports. See [First-Run](First-Run.md) for model setup.
 
 ```sh
 uv run python webapp/main.py
 ```
 
-Then <http://127.0.0.1:8000>.
+Then <http://localhost:8000>.
+
+A start with no administrator serves only the setup page. The app writes a
+link of the form `http://localhost:8000/setup#code=…` to its log, or uses the
+code that `KATRA_SETUP_CODE` holds. Open the link, give your name and make a
+passkey. Then add a second passkey on another device, or skip it. After that
+you log in with a passkey, and each page has a "Log out" control. Open the app
+at `localhost`, not at `127.0.0.1`: a passkey belongs to the host `localhost`.
 
 It **embeds the service in process**: its jobs live in a service job store, and
 the module that admits, stores and starts a job for the [`/v1` API](HTTP-API.md)
@@ -127,8 +135,8 @@ Model selection lives in
 overrides. To change the model of a tier, use the
 [Settings page](#the-settings-page). To give one node its own model, set an
 override in `config/model_tiers.toml`. The
-app has no authentication, so its save accepts only a request from the app's own
-page on loopback: the same `Host` and `Sec-Fetch-Site` checks as each other
+save needs an administrator's Session, and it accepts only a request from the
+app's own page: the same `Host` and `Sec-Fetch-Site` checks as each other
 writing route.
 
 **Progress, in stages.** A STRIDE run takes around 40 seconds, and each
@@ -701,15 +709,17 @@ or the directory, then reload the page.
 
 ## Its limits, which are the point
 
-- **Loopback only.** `127.0.0.1`, hard-bound, with no host flag and no override.
-  The no-auth posture is only safe there: anything reachable is an
-  unauthenticated proxy to your vendor bill. Remote authenticated access is what
-  [`/v1`](HTTP-API.md) is for.
-- **One run at a time.** A second submission while one is running is refused with
-  a message rather than queued.
-- **At most 20 runs.** The app holds at most 20 jobs, and it deletes the
-  oldest finished job first. A job the app cannot read has finished. A
-  job that waits for your answers is never deleted. When every held job waits
+- **Loopback only.** The app binds `127.0.0.1`, with no host flag and no
+  override, and its Public Origin is `http://localhost:8000`. Each route needs
+  a Session, which a passkey login starts. A program uses
+  [`/v1`](HTTP-API.md).
+- **One run at a time for each account.** A second submission of an account
+  while one of its runs is running is refused with a message rather than
+  queued.
+- **At most 20 runs for each account.** The app holds at most 20 jobs of each
+  account, and it deletes the oldest finished job of that account first. A
+  job the app cannot read has finished. A job that waits for your answers is
+  never deleted. When every held job waits
   for answers, a new submission is refused until you answer or continue one.
   A refused submission deletes nothing.
   A deleted job leaves the usage row the store's admission reads
@@ -752,8 +762,11 @@ this app does not know stops the startup. A data directory or a root that a
 group or others can open also stops the startup. The app does not change its
 mode.
 
-To keep nothing on disk, select the `memory` store on the Settings page. A
-restart then loses every run. A PostgreSQL database still needs
+To keep nothing past the process, select the `memory` store on the Settings
+page. It is the `sql` store on a SQLite database and an object root in a new
+private temporary directory, which the process removes when it exits, so it
+needs the `sql` extra. A restart then loses every run, account and Session.
+A PostgreSQL database still needs
 [the migration step](HTTP-API.md#the-migration-step) before the app starts.
 
 An unusable setting stops the startup, and the app does not fall back to
@@ -771,7 +784,7 @@ After a restart over a `sql` store, the list of analyses shows the runs from
 before the restart. Each report opens, and your drafts, saved answers and
 corrections stay. A run that waits for your answers can be answered.
 
-The bound of 20 runs applies to each store. The app chooses the runs to delete
+The bound of 20 runs applies to each account. The app chooses the runs to delete
 before it admits a new run, and it deletes them after the admission. A chosen
 run that changes in that time stays, and the app then holds one run over the
 bound. Each delete writes one log line with the cause `workspace`.
@@ -915,12 +928,13 @@ The status and framework selects filter it more.
   checkbox in the header selects each analysis that the filters show. The page
   lists each analysis that it could not delete, with the reason.
 
-The bound of 20 runs still applies. With the `memory` store, a restart clears
-everything; with a `sql` store, the analyses stay
-([Where the runs are kept](#where-the-runs-are-kept)). The UI does not write
-descriptions or answers to browser storage. Accounts and authorization between
-users require separate backend work; the workspace is still bound to
-loopback.
+The bound of 20 runs for each account still applies. With the `memory` store,
+a restart clears everything; with a `sql` store, the analyses stay
+([Where the runs are kept](#where-the-runs-are-kept)). The UI writes no answers
+to browser storage. When a Session ends, the analysis page keeps the typed name
+and description in the tab, with the account ID, until a new login of the same
+account. Each request reads the Session and the Account, and one route table
+and one check decide each access (ADR 0149).
 
 ## Frontend security controls
 
@@ -935,13 +949,14 @@ guidance. CSP supplements text-only rendering; it does not replace it.
 
 Run the offline workspace and browser tests to cover hostile names, same-origin
 write refusal, question revisions, reopening runs and responsive layouts.
-Treat this as a set of tested controls, not an OWASP certification. Do not
-expose this unauthenticated app to a network; introduce authenticated ownership
-checks for every analysis and report before adding multi-user access.
+Treat this as a set of tested controls, not an OWASP certification. The app
+binds to loopback; do not expose it to a network.
 
-The app has one local operator. Every job it holds belongs to one **Principal**
-under the reserved issuer `local:`, which no bearer token can name. The first
-analysis creates that principal; before it, the app lists no runs.
+Each job belongs to the **Account** whose Session submitted it. A member reads
+and changes only the jobs of its own account. A request for another account's
+job reads as a job that does not exist, unless the caller's role holds the
+permission for the work of every account; each such access writes an
+**Audit Record**.
 
 
 ### Question progress and reports

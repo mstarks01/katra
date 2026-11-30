@@ -6,17 +6,20 @@ description: Launch and drive the katra /v1 job API locally to verify changes at
 # Verifying Katra
 
 The runtime surface is the FastAPI app from `katra.api.create_app()`.
-Production auth needs `KATRA_AUTH_PROVIDER=oidc` plus `KATRA_OIDC_ISSUER`,
-`KATRA_OIDC_AUDIENCE`, and `KATRA_OIDC_JWKS_URL`; `create_app()` fails closed
-without them.
+`/v1` serves only a Machine Account. The verifier checks a token against the
+OIDC row of `identity_sources` whose issuer the token names, and the source
+and the `sub` name a Principal of a Machine Account. The launch below writes a
+Machine Account row, a source row and a Principal row into the store.
 
 ## Launch offline
 
 `OidcSettings` refuses a JWKS URL that is not `https://`, so a local JWKS
 server on `http://` cannot stand in for an IdP. Pass a verifier to
-`create_app()` in its place. A runner in place of a **Deployment** also needs
-each setting the Deployment would give. Take them from `tests/test_api.py`, as
-`make_client` does:
+`create_app()` in its place. `tests.factories.memory_store` gives a `memory`
+store with a Machine Account, a source row and a Principal for each `sub` it
+names. A runner in place of a **Deployment** also needs each setting the
+Deployment would give. Take them from `tests/test_api.py`, as `make_client`
+does:
 
 ```python
 import os
@@ -29,9 +32,10 @@ import uvicorn
 from katra import StubPipelineRunner
 from katra.api import create_app
 from tests import test_api
-from tests.factories import SEEDING_BUDGET
+from tests.factories import SEEDING_BUDGET, TOKENS, memory_store
 
 app = create_app(
+    store=memory_store(*TOKENS.values()),
     runner=StubPipelineRunner(),
     carried_frameworks=("stride",),
     carries_catalog=False,
@@ -44,12 +48,13 @@ app = create_app(
 uvicorn.run(app, port=8470)
 ```
 
-- Send `test_api.auth("alice-token")` as the header. `bob-token` and
-  `carol-token` are the other owners in `test_api.TOKENS`.
+- Send `test_api.auth("alice-token")` as the header. `bob-token`,
+  `carol-token` and `dave-token` are the other Machine Accounts in
+  `tests.factories.TOKENS`.
 - Set the env vars **before** you import `katra.api`.
-- `KATRA_JOB_STORE` has no default. For the `sql` store on SQLite, merge
-  `tests.sql_stores.sql_env(<new directory>)` into the environment in place of
-  `memory`.
+- `KATRA_JOB_STORE` has no default. For the `sql` store on SQLite, build the
+  store from `tests.sql_stores.sql_env(<new directory>)` and pass it through
+  `tests.factories.with_machines(store, *TOKENS.values())`.
 - uvicorn is a `web` dependency-group member, not a wheel dependency. The
   group is in `[tool.uv] default-groups`, so `uv sync` installs it.
 
@@ -70,7 +75,10 @@ pipeline with a `resolve_model` that returns a `BaseLlm` stand-in, as
 - `GET /v1/jobs/{id}` → completed + per-node progress; never contains the report.
 - `GET /v1/jobs/{id}/report` → full report JSON; `/events` → SSE stream that
   replays and closes on terminal jobs (`curl -N`, `Last-Event-ID` resumes).
-- Ownership: a second subject's token must get 404 (not 403) on all reads.
+- Ownership: a second Machine Account's token must get 404 (not 403) on all
+  reads.
+- A valid token with no Machine Account (`IssuerVerifier` in
+  `tests/test_api.py`) → 403 with "ask an administrator".
 - Errors: no/expired/tampered token → 401 problem+json with
   `WWW-Authenticate: Bearer`; sources over `max_source_bytes` or `max_sources`
   (`test_api.TEST_LIMITS` in the offline launch: 512 bytes, 3 sources) → 413; garbage JSON → 422.

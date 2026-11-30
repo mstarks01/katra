@@ -1445,19 +1445,11 @@ default for each one that is unset; see
 
 ### Bearer auth
 
-The [HTTP app](HTTP-API.md) reads these variables at startup and uses them to
-check the bearer token on each `/v1` request. The in-process engine does not
-read them. An unset or unknown `KATRA_AUTH_PROVIDER` stops the startup.
-[Bearer auth](HTTP-API.md#bearer-auth) in the HTTP API guide lists the
-accepted signing algorithms and shows how to set up an identity provider.
-
-| Variable | Purpose |
-| --- | --- |
-| `KATRA_AUTH_PROVIDER` | Auth backend to use. Today: `oidc`. |
-| `KATRA_OIDC_ISSUER` | Expected `iss` claim — your IdP's issuer URL. |
-| `KATRA_OIDC_AUDIENCE` | Expected `aud` claim — the API's identifier at the IdP. |
-| `KATRA_OIDC_JWKS_URL` | JWKS endpoint the IdP publishes its signing keys at. |
-| `KATRA_OIDC_ALGORITHMS` | *Optional.* Comma-separated accepted signing algorithms. Defaults to `RS256`. |
+The [HTTP app](HTTP-API.md) reads no variable to check a bearer token. It
+reads the OIDC rows of the `identity_sources` table in the job store, and it
+serves only a Machine Account. [Bearer auth](HTTP-API.md#bearer-auth) in the
+HTTP API guide lists the columns that set the check and the accepted signing
+algorithm.
 
 ## Input limits
 

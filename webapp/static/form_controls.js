@@ -1,8 +1,8 @@
 // The Controls of an analysis on the form page (ADRs 0124 and 0127).
 //
 // At the submission, the settings column names the ticked Controls in one
-// line, and "Choose Controls" opens a dialog that lists each Control the
-// operator keeps, ticked. The job copies each ticked one. The model
+// line, and "Choose Controls" opens a dialog that lists each Control of the
+// account, ticked. The job copies each ticked one. The model
 // exists only after the extraction, so the pause shows each copy with its
 // match: the element it matched, a zone's parts, or a choice of the elements
 // of its type. Each change there saves the `control_scopes` of the pause.
@@ -58,7 +58,7 @@ const formControls = (() => {
   // failed read after a good one keeps the last list and sets `stale`.
   let state = "loading";
   let stale = false;
-  // The operator's choice to continue without Controls. A good read clears it.
+  // The person's choice to continue without Controls. A good read clears it.
   let declined = false;
   // The form page sets `changed` to learn when `ready()` can change, and
   // holds its start button while the Controls of a submission are unknown.
@@ -129,7 +129,7 @@ const formControls = (() => {
     el("controls-apply").textContent = !names.length ? ""
       : el("ask").checked ? APPLY.asked : APPLY.unasked;
     const known = state === "loaded";
-    // Until a good read, the operator's choice decides what the line says.
+    // Until a good read, the person's choice decides what the line says.
     const view = !known && declined ? "declined" : state;
     el("controls-status").replaceChildren(...{
       loading: ["Loading your Controls…"],
@@ -196,7 +196,7 @@ const formControls = (() => {
     }
     drawChecklist();
   };
-  // Whether a submission knows its Controls: from a read, by the operator's
+  // Whether a submission knows its Controls: from a read, by the person's
   // choice, or from a reopened analysis.
   const ready = () => reopened || declined || state === "loaded";
   el("controls-retry")?.addEventListener("click", load);

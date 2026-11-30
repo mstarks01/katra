@@ -44,6 +44,7 @@ from katra.jobs import (
     Resumption,
     UnreadableRecord,
     UnreadableSchema,
+    WorkStore,
     event_frames,
     execute_job,
     parent_of,
@@ -67,10 +68,12 @@ from katra.validation import ValidationIssue
 from tests.factories import (
     DEFAULT_FRAMEWORKS,
     SEEDING_BUDGET,
+    TOKENS,
     admit,
     sample_report,
     sample_selection,
     valid_model,
+    with_machines,
 )
 from tests.sql_stores import database_of, migrate, sql_env, sqlite_file, sqlite_url
 from tests.test_api import (
@@ -93,10 +96,13 @@ KEY = ("df-1", "encryption_in_transit", "", "", "", "")
 
 @pytest.fixture
 def env(tmp_path: Path) -> dict[str, str]:
-    return sql_env(tmp_path)
+    """A fresh store's settings, with a Machine Account for each test token."""
+    settings = sql_env(tmp_path)
+    with_machines(build_store(settings), *TOKENS.values())
+    return settings
 
 
-def app_over(store: JobStore, runner=None):
+def app_over(store: WorkStore, runner=None):
     """The service app over ``store``, as a deployment that builds a catalog."""
     return create_app(
         store=store,
@@ -883,9 +889,7 @@ class TestAStoredValueThisServiceDoesNotList:
             sources=[Source.description("a web app storing orders")],
             frameworks=sample_selection(),
         )
-        admission = asyncio.run(
-            store.reserve(record, ceiling=1, budget=SEEDING_BUDGET, principal=None)
-        )
+        admission = asyncio.run(store.reserve(record, ceiling=1, budget=SEEDING_BUDGET))
         assert admission.outcome == "admitted"
 
     @pytest.mark.parametrize(("case", "status"), UNREADABLE_IN_FLIGHT)
@@ -987,7 +991,7 @@ class TestAStoredValueThisServiceDoesNotList:
         store_unlisted(database_of(env), job, case)
 
         async def frames() -> list[str]:
-            return [frame async for frame in event_frames(store, job)]
+            return [frame async for frame in event_frames(store, job, check=go_on)]
 
         assert asyncio.run(frames()) == []
 
@@ -1121,7 +1125,10 @@ class TestAStoreFailureAsARunStartsOrEnds:
 
     def test_a_report_put_that_fails(self, env):
         store = SqlJobStore(
-            engine_for(env), ReportPutFails(env), migrator="the migration step"
+            engine_for(env),
+            ReportPutFails(env),
+            migrator="the migration step",
+            durable=True,
         )
         runner = CountingRunner()
         stored = executed(store, runner)
@@ -1159,6 +1166,7 @@ class TestAStoreFailureAsARunStartsOrEnds:
             engine_for(env),
             ReportPutFails(env, hang=True),
             migrator="the migration step",
+            durable=True,
         )
         stored = executed(store, CountingRunner())
         assert stored.status == "failed"
@@ -1212,3 +1220,7 @@ def test_the_migration_creates_the_tables_the_store_reads(tmp_path):
 def test_the_record_object_fields_name_fields_of_a_record():
     """``RecordObjectField`` spells field names of ``JobRecord`` a second time."""
     assert set(get_args(RecordObjectField)) <= set(JobRecord.model_fields)
+
+
+async def go_on() -> None:
+    """The check of a stream whose caller may read on."""

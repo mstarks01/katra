@@ -30,6 +30,7 @@ from google.auth.exceptions import DefaultCredentialsError
 
 from katra import config_files
 from katra.certification import CertifyResult
+from katra.config_files import SettingsFileError
 from katra.model_gate import tool_models
 from tests.factories import TEST_CREDENTIAL_ENV, TEST_TIER_ENV
 from tests.test_runtime_certification import FP_A, CertifyingRunner
@@ -500,11 +501,14 @@ class TestAStaleSave:
 
         write_settings(tmp_path, hand_written())
         app = create_app(env=env_in(tmp_path), build=slow)
-        loaded = revision(TestClient(app, base_url=LOOPBACK))
+        client = TestClient(app, base_url=LOOPBACK)
+        loaded = revision(client)
 
         async def both() -> list[int]:
             transport = httpx.ASGITransport(app=app)
-            async with httpx.AsyncClient(transport=transport, base_url=LOOPBACK) as c:
+            async with httpx.AsyncClient(
+                transport=transport, base_url=LOOPBACK, cookies=client.cookies
+            ) as c:
                 responses = await asyncio.gather(
                     *(
                         c.post(
@@ -941,8 +945,194 @@ def applied(
             env_in(tmp_path),
             build,
             swap,
+            record_nothing,
         )
     )
+
+
+async def record_nothing(changes, step) -> None:
+    """The Audit Record of a save in a test with no account store."""
+
+
+def audit_rows(client) -> list[tuple[str, dict]]:
+    """Each Audit Record of the app's store: its event and its detail."""
+    from sqlalchemy import select
+
+    from katra.sql_store import audit_records
+
+    async def read():
+        accounts = client.app.state.access.accounts
+        async with accounts._transaction() as connection:
+            return (
+                await connection.execute(
+                    select(audit_records.c.event, audit_records.c.detail).order_by(
+                        audit_records.c.seq
+                    )
+                )
+            ).all()
+
+    return [(row.event, json.loads(row.detail)) for row in asyncio.run(read())]
+
+
+class TestTheAuditRecordOfASave:
+    """ADR 0145: the Settings page writes ``settings.env`` behind the audit
+    writer. A row holds no more than the page shows: the value before and
+    after the save where the page shows it, and else only set, replaced or
+    removed."""
+
+    def test_the_record_comes_before_the_file_and_holds_no_key(
+        self, tmp_path, monkeypatch
+    ):
+        old_key = key_on_disk(tmp_path)
+        client, _ = app_on(tmp_path, hand_written(KATRA_ANTHROPIC_API_KEY_FILE=old_key))
+        before = settings_text(tmp_path)
+        accounts = client.app.state.access.accounts
+        written_at_record: list[bool] = []
+        audit = accounts.audit
+
+        async def watched(entry):
+            written_at_record.append(settings_text(tmp_path) != before)
+            return await audit(entry)
+
+        monkeypatch.setattr(accounts, "audit", watched)
+        saved = save(client, {"tiers.base.model": OTHER_MODEL, ANTHROPIC_KEY: KEY})
+        assert saved.status_code == 200, saved.text
+        assert written_at_record == [False], "the row comes before the file"
+        [(_, detail)] = [
+            row for row in audit_rows(client) if row[0] == "settings_changed"
+        ]
+        assert detail["changes"] == {
+            "KATRA_ANTHROPIC_API_KEY_FILE": "replaced",
+            "KATRA_MODEL_BASE_MODEL": {"old": BASE_MODEL, "new": OTHER_MODEL},
+        }
+        assert detail["step"] == "before_write"
+        assert KEY not in json.dumps(detail)
+
+    def test_a_save_whose_record_fails_writes_nothing(self, tmp_path, monkeypatch):
+        client, _ = app_on(tmp_path, hand_written())
+        before = settings_text(tmp_path)
+
+        async def fails(entry):
+            raise RuntimeError("the audit table is down")
+
+        monkeypatch.setattr(client.app.state.access.accounts, "audit", fails)
+        with pytest.raises(RuntimeError):
+            save(client, {"tiers.base.model": OTHER_MODEL})
+        assert settings_text(tmp_path) == before
+
+    @pytest.mark.parametrize(
+        ("error", "status"),
+        [
+            (OSError(28, "No space left on device"), 500),
+            # private_fd refuses a directory whose mode changed after the read.
+            (SettingsFileError("the settings directory is not private"), 422),
+        ],
+    )
+    def test_a_write_that_fails_after_the_record_writes_a_second_row(
+        self, tmp_path, monkeypatch, error, status
+    ):
+        client, _ = app_on(tmp_path, hand_written())
+
+        def fails(path, values):
+            raise error
+
+        monkeypatch.setattr(settings_save, "write_settings_env", fails)
+        saved = save(client, {"tiers.base.model": OTHER_MODEL})
+        assert saved.status_code == status
+        rows = [row for row in audit_rows(client) if row[0] == "settings_changed"]
+        assert [detail["step"] for _, detail in rows] == [
+            "before_write",
+            "write_failed",
+        ]
+
+    def test_the_row_of_a_failed_write_is_refused(self):
+        from webapp.main import _save_outcome
+
+        assert _save_outcome("before_write") == "allowed"
+        assert _save_outcome("write_failed") == "refused"
+
+    def test_a_second_row_that_fails_keeps_the_write_error_as_its_cause(
+        self, tmp_path, monkeypatch
+    ):
+        client, _ = app_on(tmp_path, hand_written())
+        accounts = client.app.state.access.accounts
+        audit = accounts.audit
+        write_error = OSError(28, "No space left on device")
+
+        async def fails_second(entry):
+            if entry.detail.get("step") == "write_failed":
+                raise RuntimeError("the audit table is down")
+            return await audit(entry)
+
+        def fails(path, values):
+            raise write_error
+
+        monkeypatch.setattr(accounts, "audit", fails_second)
+        monkeypatch.setattr(settings_save, "write_settings_env", fails)
+        with pytest.raises(RuntimeError) as raised:
+            save(client, {"tiers.base.model": OTHER_MODEL})
+        assert raised.value.__cause__ is write_error
+
+    def test_a_save_that_changes_nothing_writes_no_row_and_no_file(self, tmp_path):
+        client, _ = app_on(tmp_path, hand_written())
+        before = settings_text(tmp_path)
+        assert save(client, {}).status_code == 200
+        assert settings_text(tmp_path) == before
+        assert [row for row in audit_rows(client) if row[0] == "settings_changed"] == []
+
+
+@pytest.mark.parametrize(
+    ("before", "after", "recorded"),
+    [
+        ({}, {"KATRA_ANTHROPIC_API_KEY_FILE": "/a"}, "set"),
+        (
+            {"KATRA_ANTHROPIC_API_KEY_FILE": "/a"},
+            {"KATRA_ANTHROPIC_API_KEY_FILE": "/b"},
+            "replaced",
+        ),
+        ({"KATRA_ANTHROPIC_API_KEY_FILE": "/a"}, {}, "removed"),
+        # The page names an unknown line only by its key and line number.
+        ({"KATRA_NOT_A_SETTING": "hunter2"}, {}, "removed"),
+        # The page shows no row for an excluded setting.
+        ({}, {"KATRA_PROMPTS_DIR": "/srv/hunter2"}, "set"),
+        # The page withholds a database URL that holds a password.
+        (
+            {},
+            {"KATRA_DATABASE_URL": "postgresql+asyncpg://u:hunter2@db.example/jobs"},
+            "set",
+        ),
+    ],
+)
+def test_a_record_holds_no_value_that_the_page_withholds(before, after, recorded):
+    from webapp.settings_save import settings_changes
+
+    [(_, change)] = settings_changes(before, after).items()
+    assert change == recorded
+    assert "hunter2" not in json.dumps(change)
+
+
+def test_the_page_reads_the_rule_that_the_record_reads(tmp_path, monkeypatch):
+    """One rule, one reader: each row's value on the page comes from
+    ``shown_value``, which the record of a save reads too."""
+    from webapp import settings_view
+
+    assert settings_save.shown_value is settings_view.shown_value
+    client, _ = app_on(tmp_path, hand_written())
+    monkeypatch.setattr(settings_view, "shown_value", lambda var, value: "ruled")
+    saved = save(client, {"tiers.base.model": OTHER_MODEL, "resilience.attempts": "2"})
+    rows = {row["key"]: row for row in saved.json()["settings"]["rows"]}
+    assert rows["tiers.base.model"]["value"] == "ruled"
+    # The shipped value beside a settings.env line reads the rule too.
+    assert rows["resilience.attempts"]["source"] == "page"
+    assert rows["resilience.attempts"]["shipped"] == "ruled"
+
+
+def test_a_value_that_the_page_shows_is_recorded_before_and_after():
+    from webapp.settings_save import settings_changes
+
+    var = "KATRA_MODEL_BASE_MODEL"
+    assert settings_changes({var: "a"}, {var: "b"}) == {var: {"old": "a", "new": "b"}}
+    assert settings_changes({var: "a"}, {var: "a"}) == {}
 
 
 class TestTheSaveOperation:

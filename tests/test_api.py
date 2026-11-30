@@ -8,7 +8,7 @@ from collections.abc import Sequence
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import ClassVar, get_args
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
@@ -51,23 +51,24 @@ from tests.factories import (
     DEFAULT_FRAMEWORKS,
     MISSING_JOB,
     SEEDING_BUDGET,
+    TOKENS,
     LookupSpy,
     admit,
     assert_each_route_checks_the_job_id,
     assert_job_ids_read_as_missing,
     identity_of,
+    memory_store,
     sample_selection,
+    seed_machine,
 )
 from tests.test_deployment import VERTEX_ENV
 from tests.test_parsing import ISDIGIT_TRAPS
-
-TOKENS = {"alice-token": "alice", "bob-token": "bob", "carol-token": "carol"}
 
 
 class FakeVerifier:
     """Each token in :data:`TOKENS` names its ``sub`` under the test issuer."""
 
-    def verify(self, token: str) -> Identity:
+    def verify(self, token: str, sources) -> Identity:
         try:
             return identity_of(TOKENS[token])
         except KeyError:
@@ -117,7 +118,7 @@ def make_client(
     raise_server_exceptions: bool = True,
     verifier=None,
 ) -> tuple[TestClient, InMemoryJobStore]:
-    store = store if store is not None else InMemoryJobStore()
+    store = store if store is not None else memory_store(*TOKENS.values())
     app = create_app(
         store=store,
         runner=runner if runner is not None else StubPipelineRunner(),
@@ -184,7 +185,7 @@ class TestInjectedBoundsMustBeStated:
     def test_a_runner_without_a_deadline_is_refused(self):
         with pytest.raises(ConfigError, match="job_deadline_seconds"):
             create_app(
-                store=InMemoryJobStore(),
+                store=memory_store(*TOKENS.values()),
                 runner=StubPipelineRunner(),
                 verifier=FakeVerifier(),
                 limits=TEST_LIMITS,
@@ -195,7 +196,7 @@ class TestInjectedBoundsMustBeStated:
     def test_a_runner_without_limits_is_refused(self):
         with pytest.raises(ConfigError, match="limits"):
             create_app(
-                store=InMemoryJobStore(),
+                store=memory_store(*TOKENS.values()),
                 runner=StubPipelineRunner(),
                 verifier=FakeVerifier(),
                 job_deadline_seconds=TEST_DEADLINE_SECONDS,
@@ -207,7 +208,7 @@ class TestInjectedBoundsMustBeStated:
     def test_a_runner_without_a_concurrency_ceiling_is_refused(self):
         with pytest.raises(ConfigError, match="max_active_jobs"):
             create_app(
-                store=InMemoryJobStore(),
+                store=memory_store(*TOKENS.values()),
                 runner=StubPipelineRunner(),
                 verifier=FakeVerifier(),
                 limits=TEST_LIMITS,
@@ -230,7 +231,9 @@ class TestEveryCarriedPackageReachesARunner:
     def test_the_route_can_build_a_runner_for_every_carried_package(self):
         deployment = Deployment.from_env(env=VERTEX_ENV)
         app = create_app(
-            deployment=deployment, store=InMemoryJobStore(), verifier=FakeVerifier()
+            deployment=deployment,
+            store=memory_store(*TOKENS.values()),
+            verifier=FakeVerifier(),
         )
         carried = tuple(deployment.carried_frameworks)
 
@@ -302,7 +305,9 @@ class TestARefusedSubmissionIsCheap:
 
         assert response.status_code == 422
         assert len(response.content) < 4_000, "the refusal must not amplify the request"
-        assert not store._records, "nothing reached admission, which is the point"
+        assert not asyncio.run(store.owned_jobs("alice")), (
+            "nothing reached admission, which is the point"
+        )
 
     def test_a_422_names_the_first_problems_and_says_how_many_more(self):
         client, _ = make_client()
@@ -705,20 +710,20 @@ class IssuerVerifier:
         "local-token": Identity.local(DEFAULT_CALLER),
     }
 
-    def verify(self, token: str) -> Identity:
+    def verify(self, token: str, sources) -> Identity:
         try:
             return self.IDENTITIES[token]
         except KeyError:
             raise AuthenticationError("invalid or expired credentials") from None
 
 
-class TestPrincipals:
-    """A token's issuer and ``sub`` name a principal, and the principal's owner
-    ID owns each job (ADR 0064)."""
+class TestMachineAccounts:
+    """``/v1`` serves only a Machine Account, which a token's Principal names
+    on an OIDC source (ADR 0146)."""
 
     PATHS = ("", "/report", "/events", "/questions", "/changes")
 
-    def test_a_known_principal_reads_a_foreign_job_as_a_missing_one(self):
+    def test_a_known_account_reads_a_foreign_job_as_a_missing_one(self):
         client, _ = make_client()
         job_id = submit(client, "alice-token")
         submit(client, "bob-token")
@@ -730,55 +735,57 @@ class TestPrincipals:
             assert foreign.status_code == 404
             assert foreign.json() == missing.json()
 
-    def test_an_unknown_principal_reads_every_job_as_a_missing_one(self):
-        client, _ = make_client()
-        job_id = submit(client, "alice-token")
-        submit(client, "bob-token")
-        for path in self.PATHS:
-            unknown = client.get(
-                f"/v1/jobs/{job_id}{path}", headers=auth("carol-token")
-            )
-            missing = client.get(
-                f"/v1/jobs/job-missing{path}", headers=auth("bob-token")
-            )
-            assert unknown.status_code == 404
-            assert unknown.json() == missing.json()
-
-    def test_a_read_creates_no_principal(self):
-        client, store = make_client()
-        job_id = submit(client, "alice-token")
-        client.get(f"/v1/jobs/{job_id}", headers=auth("carol-token"))
-        client.post(
-            f"/v1/jobs/{job_id}/answers",
-            json={"links": [], "facts": []},
-            headers=auth("carol-token"),
-        )
-        assert asyncio.run(store.principal(identity_of("carol"))) is None
-
-    def test_two_issuers_with_one_sub_are_two_owners(self):
-        client, store = make_client(verifier=IssuerVerifier())
-        job_id = submit(client, "one-token")
-        submit(client, "two-token")
-        one, two = (
-            asyncio.run(store.principal(IssuerVerifier.IDENTITIES[token]))
-            for token in ("one-token", "two-token")
-        )
-        assert one is not None and two is not None
-        assert one.owner_id != two.owner_id
-        foreign = client.get(f"/v1/jobs/{job_id}", headers=auth("two-token"))
-        assert foreign.status_code == 404
-
     @pytest.mark.parametrize(
         ("method", "path"), [("post", "/v1/jobs"), ("get", "/v1/jobs/job-x")]
     )
-    def test_a_token_under_the_local_issuer_is_refused(self, method, path):
+    @pytest.mark.parametrize("token", ["one-token", "local-token"])
+    def test_a_token_with_no_account_gets_403_and_makes_nothing(
+        self, method, path, token
+    ):
         client, store = make_client(verifier=IssuerVerifier())
-        response = client.request(
-            method, path, headers=auth("local-token"), json=submission()
+        before = asyncio.run(account_rows(store))
+        response = client.request(method, path, headers=auth(token), json=submission())
+        assert response.status_code == 403
+        assert "ask an administrator" in response.json()["detail"]
+        assert asyncio.run(account_rows(store)) == before
+
+    def test_a_token_of_a_persons_account_gets_403(self):
+        store = memory_store()
+        asyncio.run(seed_machine(store, "dave"))
+        asyncio.run(make_person(store, "dave"))
+        client, _ = make_client(store=store)
+        response = client.post(
+            "/v1/jobs", headers=auth("dave-token"), json=submission()
         )
-        assert response.status_code == 401
-        local = IssuerVerifier.IDENTITIES["local-token"]
-        assert asyncio.run(store.principal(local)) is None
+        assert response.status_code == 403
+        assert "ask an administrator" in response.json()["detail"]
+
+
+async def account_rows(store) -> tuple[int, int]:
+    """How many accounts and Principals ``store`` holds."""
+    from sqlalchemy import func, select
+
+    from katra.sql_store import accounts, principals
+
+    async with store._transaction() as connection:
+        return (
+            await connection.scalar(select(func.count()).select_from(accounts)),
+            await connection.scalar(select(func.count()).select_from(principals)),
+        )
+
+
+async def make_person(store, owner_id: str) -> None:
+    """Make the Machine Account ``owner_id`` a person's account."""
+    from sqlalchemy import update
+
+    from katra.sql_store import accounts
+
+    async with store._transaction(writes=True) as connection:
+        await connection.execute(
+            update(accounts)
+            .where(accounts.c.owner_id == owner_id)
+            .values(kind="person")
+        )
 
 
 class TestReport:
@@ -793,7 +800,7 @@ class TestReport:
         assert "alice" not in response.text
 
     def test_queued_job_report_is_409(self):
-        store = InMemoryJobStore()
+        store = memory_store(*TOKENS.values())
         record = JobRecord.create(
             assertion_pass=True,
             owner_id="alice",
@@ -839,7 +846,7 @@ class TestTheRestartScan:
     """#1529: the app fails each job in flight before it takes a request."""
 
     def test_a_job_in_flight_at_startup_reads_as_failed(self):
-        store = InMemoryJobStore()
+        store = memory_store(*TOKENS.values())
         jobs = [seed(store, "alice", status).id for status in ("queued", "running")]
         client, _ = make_client(store=store)
         with client:
@@ -865,7 +872,7 @@ class TestTheRetentionSweep:
 
     def test_a_value_that_is_not_a_period_stops_the_startup_first(self, monkeypatch):
         monkeypatch.setenv("KATRA_RETENTION_DAYS", "0")
-        store = InMemoryJobStore()
+        store = memory_store(*TOKENS.values())
         job = seed(store, "alice", "queued").id
         client, _ = make_client(store=store)
         with (
@@ -877,7 +884,7 @@ class TestTheRetentionSweep:
 
     def test_unset_keeps_every_job(self, monkeypatch):
         monkeypatch.delenv("KATRA_RETENTION_DAYS", raising=False)
-        store = InMemoryJobStore()
+        store = memory_store(*TOKENS.values())
         job = completed_days_ago(store, 10_000)
         client, _ = make_client(store=store)
         with client:
@@ -885,7 +892,7 @@ class TestTheRetentionSweep:
 
     def test_the_sweep_starts_with_the_app(self, monkeypatch):
         monkeypatch.setenv("KATRA_RETENTION_DAYS", "30")
-        store = InMemoryJobStore()
+        store = memory_store(*TOKENS.values())
         expired = completed_days_ago(store, 31)
         kept = completed_days_ago(store, 29)
         client, _ = make_client(store=store)
@@ -917,7 +924,7 @@ class TestTheJobIdCheck:
     def test_each_route_answers_a_malformed_id_as_a_missing_job_before_the_store(
         self,
     ):
-        store = LookupSpy()
+        store = LookupSpy(*TOKENS.values())
         client, _ = make_client(store=store)
         foreign = submit(client, "alice-token")
         submit(client, "bob-token")
@@ -933,7 +940,7 @@ class TestTheJobIdCheck:
     def test_answers_from_reads_a_malformed_id_as_a_missing_job_before_the_store(
         self,
     ):
-        store = LookupSpy()
+        store = LookupSpy(*TOKENS.values())
         client, _ = make_client(store=store)
         foreign = submit(client, "alice-token")
         submit(client, "bob-token")
@@ -989,7 +996,7 @@ class TestDelete:
 
     @pytest.mark.parametrize("status", ["queued", "running"])
     def test_a_job_in_flight_is_409_and_stays(self, status):
-        store = InMemoryJobStore()
+        store = memory_store(*TOKENS.values())
         record = seed(store, "alice", status)
         client, _ = make_client(store=store)
         response = client.delete(f"/v1/jobs/{record.id}", headers=auth())
@@ -1006,7 +1013,7 @@ class TestDelete:
         owner_id = asyncio.run(store.get(job_id)).owner_id
         child = follow_up(job_id).model_copy(update={"owner_id": owner_id})
         admission = asyncio.run(
-            store.reserve(child, ceiling=100, budget=SEEDING_BUDGET, principal=None)
+            store.reserve(child, ceiling=100, budget=SEEDING_BUDGET)
         )
         assert admission.outcome == "admitted", admission
         response = client.delete(f"/v1/jobs/{job_id}", headers=auth())
@@ -1039,16 +1046,13 @@ class TestDelete:
         assert response.status_code == 429
 
     def test_a_delete_writes_one_log_line_with_no_content(self, caplog):
-        client, store = make_client()
+        client, _ = make_client()
         job_id = submit(client)
-        principal = asyncio.run(store.principal(identity_of("alice")))
-        assert principal is not None
         with caplog.at_level(logging.INFO):
             client.delete(f"/v1/jobs/{job_id}", headers=auth())
-        [line] = caplog.messages
+        [line] = [line for line in caplog.messages if line.startswith("deleted")]
         assert line == (
-            f"deleted job {job_id} of owner {principal.owner_id}:"
-            " cause owner, 0 object(s) removed"
+            f"deleted job {job_id} of owner alice: cause owner, 2 object(s) removed"
         )
 
 
@@ -1073,10 +1077,8 @@ class TestAdmissionOutcomes:
         client, store = make_client(raise_server_exceptions=False)
         real = store.reserve
 
-        async def forged(record, *, ceiling, budget, principal=None):
-            admission = await real(
-                record, ceiling=ceiling, budget=budget, principal=principal
-            )
+        async def forged(record, *, ceiling, budget):
+            admission = await real(record, ceiling=ceiling, budget=budget)
             return replace(admission, outcome="unforeseen")
 
         store.reserve = forged
@@ -1088,7 +1090,8 @@ class TestAdmissionOutcomes:
         assert "was not admitted: unforeseen" in caplog.text
         # No task ran: a scheduled one completes before the client returns and
         # leaves the record terminal, so the reserved record is still queued.
-        assert [record.status for record in store._records.values()] == ["queued"]
+        [record] = asyncio.run(store.owned_jobs("alice"))
+        assert record.status == "queued"
 
     def test_a_runner_that_cannot_be_built_holds_no_reservation(self):
         """The lookup runs before the reservation, so a raise holds no slot."""
@@ -1144,7 +1147,7 @@ class TestConcurrencyCeiling:
 
     @pytest.mark.parametrize("status", ["queued", "running"])
     def test_a_submission_at_the_ceiling_is_refused(self, status):
-        store = InMemoryJobStore()
+        store = memory_store(*TOKENS.values())
         for _ in range(2):
             seed(store, "alice", status)
         client, _ = make_client(store=store, max_active_jobs=2)
@@ -1157,7 +1160,7 @@ class TestConcurrencyCeiling:
         # A refusal that still created the record would be a queue with extra
         # steps: the caller's place in the provider quota would be held anyway.
         # Asked through a fresh reservation, because the store has no bare count.
-        store = InMemoryJobStore()
+        store = memory_store(*TOKENS.values())
         seed(store, "alice", "running")
         client, _ = make_client(store=store, max_active_jobs=1)
         client.post("/v1/jobs", json=submission(), headers=auth())
@@ -1170,7 +1173,7 @@ class TestConcurrencyCeiling:
         assert asyncio.run(admit(store, probe)).active == 1
 
     def test_below_the_ceiling_a_submission_is_accepted(self):
-        store = InMemoryJobStore()
+        store = memory_store(*TOKENS.values())
         seed(store, "alice", "running")
         client, _ = make_client(store=store, max_active_jobs=2)
         response = client.post("/v1/jobs", json=submission(), headers=auth())
@@ -1179,7 +1182,7 @@ class TestConcurrencyCeiling:
     def test_terminal_jobs_do_not_hold_a_slot(self):
         # The ceiling is self-clearing: the end of one job is what admits the
         # next one, which is why it needs no window and no timer.
-        store = InMemoryJobStore()
+        store = memory_store(*TOKENS.values())
         for _ in range(5):
             seed(store, "alice", "completed")
         client, _ = make_client(store=store, max_active_jobs=1)
@@ -1189,7 +1192,7 @@ class TestConcurrencyCeiling:
     def test_the_ceiling_is_per_subject_not_per_service(self):
         # One noisy token must not lock every other caller out — that would be
         # the unbounded-consumption problem inverted, not solved.
-        store = InMemoryJobStore()
+        store = memory_store(*TOKENS.values())
         seed(store, "alice", "running")
         client, _ = make_client(store=store, max_active_jobs=1)
         response = client.post("/v1/jobs", json=submission(), headers=auth("bob-token"))
@@ -1201,7 +1204,7 @@ class TestConcurrencyCeiling:
         # submission that breaches a rung *and* sits on the ceiling hears about
         # the rung. Both answers refuse it and neither runs a model, which is
         # why the atomicity is worth the ordering.
-        store = InMemoryJobStore()
+        store = memory_store(*TOKENS.values())
         seed(store, "alice", "running")
         client, _ = make_client(store=store, max_active_jobs=1)
         response = client.post("/v1/jobs", json=submission(sources=[]), headers=auth())
@@ -1211,7 +1214,7 @@ class TestConcurrencyCeiling:
         # The ordering above does no harm to a caller who sent a valid
         # request: past the ladder, the ceiling is the only thing left to
         # refuse them, and it does.
-        store = InMemoryJobStore()
+        store = memory_store(*TOKENS.values())
         seed(store, "alice", "running")
         client, _ = make_client(store=store, max_active_jobs=1)
         response = client.post("/v1/jobs", json=submission(), headers=auth())
@@ -1221,7 +1224,7 @@ class TestConcurrencyCeiling:
         # A 429 nobody recorded makes the bound observable only to the caller it
         # refused; an operator cannot tell a client needing a larger share from
         # the consumption the ceiling exists to stop.
-        store = InMemoryJobStore()
+        store = memory_store(*TOKENS.values())
         seed(store, "alice", "running")
         client, _ = make_client(store=store, max_active_jobs=1)
         with caplog.at_level(logging.WARNING, logger="katra.api"):
@@ -1232,7 +1235,7 @@ class TestConcurrencyCeiling:
     def test_an_unauthenticated_submission_is_still_401(self):
         # The ceiling is per subject, so it cannot be consulted before there is
         # one. Auth stays the outermost gate.
-        store = InMemoryJobStore()
+        store = memory_store(*TOKENS.values())
         seed(store, "alice", "running")
         client, _ = make_client(store=store, max_active_jobs=1)
         response = client.post("/v1/jobs", json=submission())
@@ -1458,7 +1461,9 @@ class TestConsumptionBudgets:
 
     def test_a_refusal_is_logged_with_the_figure_the_response_withholds(self, caplog):
         tiny = self.TIGHT.model_copy(update={"global_max_tokens_per_window": 1})
-        client, _ = make_client(budget=tiny)
+        store = memory_store()
+        asyncio.run(seed_machine(store, "alice", owner_id=str(uuid4())))
+        client, _ = make_client(budget=tiny, store=store)
         with caplog.at_level(logging.WARNING, logger="katra.api"):
             client.post("/v1/jobs", json=submission(), headers=auth())
         refusal = next(r for r in caplog.records if "refused" in r.getMessage())
@@ -1538,3 +1543,45 @@ def test_the_service_serves_no_schema_route(path):
     and the three webapps close these routes too (run 11)."""
     client, _ = make_client()
     assert client.get(path).status_code == 404
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"jwks_url": "http://plain.example/jwks", "api_audience": "katra-api"},
+        {"jwks_url": "https://plain.example/jwks", "api_audience": ""},
+    ],
+)
+def test_a_source_row_the_verifier_refuses_takes_only_itself_out(bad, caplog):
+    """The verifier's settings read each source row: a row that they refuse
+    is out of use and logged, and each other source still serves."""
+    from datetime import UTC, datetime
+
+    from sqlalchemy import insert
+
+    from katra.sql_store import identity_sources
+
+    store = memory_store(*TOKENS.values())
+
+    async def add_bad():
+        async with store._transaction(writes=True) as connection:
+            await connection.execute(
+                insert(identity_sources).values(
+                    id="source-bad",
+                    kind="oidc",
+                    admits="invitation",
+                    enabled=True,
+                    name="Bad",
+                    issuer="https://plain.example",
+                    created_at=datetime.now(UTC),
+                    **bad,
+                )
+            )
+
+    asyncio.run(add_bad())
+    with caplog.at_level(logging.ERROR):
+        sources = asyncio.run(store.accounts.api_sources())
+    assert [source.issuer for source in sources] == ["https://issuer.example"]
+    assert "https://plain.example" in caplog.text
+    client, _ = make_client(store=store)
+    assert client.post("/v1/jobs", json=submission(), headers=auth()).status_code == 201

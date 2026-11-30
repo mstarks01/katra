@@ -7,9 +7,9 @@ import time
 import pytest
 from fastapi.testclient import TestClient
 
-from katra.jobs import InMemoryJobStore
 from katra.sources import MAX_SYSTEM_NAME_CHARS
 from tests import test_webapp_questions as web
+from tests.factories import memory_store
 from tests.test_webapp import BREAKOUT, LOOPBACK, SAME_ORIGIN, posted
 from webapp.main import DEFAULT_NAME
 from webapp.progress import STEP_WORDS, run_stages
@@ -125,7 +125,7 @@ TITLE = "My orders board"
 def _workspace_client(tiers, runner=None):
     from webapp.main import Workspace
 
-    workspace = Workspace(store=InMemoryJobStore())
+    workspace = Workspace(store=memory_store())
     runner = web.PausingRunner() if runner is None else runner
     client = TestClient(
         web.app_for(tiers, runner, workspace=workspace), base_url=LOOPBACK
@@ -178,7 +178,7 @@ class TestTheDelete:
                 client.delete(f"/workspace/runs/{run}", headers=SAME_ORIGIN).status_code
                 == 204
             )
-        assert run in workspace.store._usage
+        assert run in asyncio.run(usage_ids(workspace.store))
 
     def test_it_deletes_a_paused_analysis(self, tiers):
         client, _ = _workspace_client(tiers)
@@ -432,7 +432,7 @@ class AdmitsAChildOnDelete:
         if self.child is None:
             child = follow_up(job_id).model_copy(update={"owner_id": owner_id})
             admission = await self._store.reserve(
-                child, ceiling=100, budget=SEEDING_BUDGET, principal=None
+                child, ceiling=100, budget=SEEDING_BUDGET
             )
             assert admission.outcome == "admitted", admission
             self.child = child.id
@@ -444,7 +444,7 @@ def test_a_child_started_during_the_delete_keeps_the_analysis(tiers):
     route answers 409 and the analysis stays whole."""
     from webapp.main import Workspace
 
-    store = AdmitsAChildOnDelete(InMemoryJobStore())
+    store = AdmitsAChildOnDelete(memory_store())
     client = TestClient(
         web.app_for(tiers, web.PausingRunner(), workspace=Workspace(store=store)),
         base_url=LOOPBACK,
@@ -483,7 +483,7 @@ def test_a_refusal_partway_names_the_jobs_the_route_deleted(tiers):
     """The jobs deleted before a refusal stay deleted, and the 409 names them."""
     from webapp.main import Workspace
 
-    store = RefusesTheSecondDelete(InMemoryJobStore())
+    store = RefusesTheSecondDelete(memory_store())
     client = TestClient(
         web.app_for(tiers, web.PausingRunner(), workspace=Workspace(store=store)),
         base_url=LOOPBACK,
@@ -496,3 +496,13 @@ def test_a_refusal_partway_names_the_jobs_the_route_deleted(tiers):
         assert "deleted 1 of its jobs" in refused.json()["message"]
         assert asyncio.run(store.get(child)) is None
         assert asyncio.run(store.get(paused)) is not None
+
+
+async def usage_ids(store) -> set[str]:
+    """The job ID of each usage row that ``store`` keeps."""
+    from sqlalchemy import select
+
+    from katra.sql_store import usage_rows
+
+    async with store._transaction() as connection:
+        return set((await connection.execute(select(usage_rows.c.job_id))).scalars())

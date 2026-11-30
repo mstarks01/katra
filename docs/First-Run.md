@@ -54,7 +54,7 @@ recommended for your cost and quality needs.
 
 The Settings page of the local app sets the models and the keys in one save.
 Start the app as [step 3](#3-start-the-local-app) states, and open
-<http://127.0.0.1:8000/settings>. Until each tier has a model, the app shows a
+<http://localhost:8000/settings>. Until each tier has a model, the app shows a
 diagnostic page, and that page links to the Settings page.
 
 1. In **Models**, choose a vendor and type a model for each tier.
@@ -307,11 +307,19 @@ therefore incurs model charges.
 uv run python webapp/main.py
 ```
 
-Open <http://127.0.0.1:8000>.
+Open <http://localhost:8000>.
 
-The app is a local demonstration, not a production service. The implementation
-hard-codes `127.0.0.1:8000`, performs no user authentication, allows one active
-run, and keeps at most 20 recent runs. With no store setting, it keeps them in
+A start with no administrator serves only the setup page. The app writes a
+link of the form `http://localhost:8000/setup#code=…` to its log, or uses the
+code that `KATRA_SETUP_CODE` holds. Open the link, give your name and make a
+passkey. Then add a second passkey on another device, or skip it. After that
+you log in with a passkey, and each page has a "Log out" control. Open the app
+at `localhost`, not at `127.0.0.1`: a passkey belongs to the host `localhost`.
+
+The app is a local demonstration, not a production service. It binds to
+`127.0.0.1:8000`, and its Public Origin is `http://localhost:8000`. It allows
+one active run for each account, and keeps at most 20 recent runs for each
+account. With no store setting, it keeps them in
 SQLite in `~/.local/share/katra`, so a restart keeps them. You run no
 command to set this up. [The web app guide](Web-App.md#where-the-runs-are-kept)
 states the defaults and how to keep nothing on disk.

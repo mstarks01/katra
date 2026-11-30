@@ -26,9 +26,8 @@ from katra.config_files import (
     read_settings_env,
 )
 from katra.deployment import Deployment
-from katra.jobs import InMemoryJobStore
 from katra.vendors import ProviderAuthError
-from tests.factories import TEST_CREDENTIAL_ENV, TEST_TIER_ENV
+from tests.factories import TEST_CREDENTIAL_ENV, TEST_TIER_ENV, TOKENS, memory_store
 from tests.test_api import FakeVerifier, auth, submission
 from tests.test_settings_env import (
     hand_written,
@@ -189,7 +188,7 @@ class TestTheV1Service:
         env = TEST_TIER_ENV | TEST_CREDENTIAL_ENV | key_env(key)
         app = create_v1_app(
             deployment=Deployment.from_env(env),
-            store=InMemoryJobStore(),
+            store=memory_store(*TOKENS.values()),
             verifier=FakeVerifier(),
         )
 

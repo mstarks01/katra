@@ -1,10 +1,12 @@
 """One page, served safely: what authorises it, and what escapes into it.
 
 The three local apps — the first-run app, the review app and the sitting app —
-each serve HTML built from a template string, on loopback, to one operator. All
-three put the operator's own text into that HTML, and the first-run app also
-puts a submitter's untrusted prose there. Getting a value into a page safely is
-therefore one problem with one answer, and this module is that answer.
+each serve HTML built from a template string, on loopback. The review app and
+the sitting app serve one operator, and the first-run app serves the person of
+each logged-in account. All three put the reader's own text into that HTML,
+and the first-run app also puts a submitter's untrusted prose there. Getting a
+value into a page safely is therefore one problem with one answer, and this
+module is that answer.
 
 A page declares what it does, and the policy follows. :class:`Grants` names the
 three things a local page may be authorised to do, and :meth:`Grants.policy`
@@ -318,3 +320,39 @@ class SecurityHeaders:
             await send(message)
 
         await self._app(scope, receive, _send)
+
+
+class BodyUnread(Exception):
+    """A write route's body that :func:`json_body` does not read."""
+
+    def __init__(self, status: int, message: str) -> None:
+        super().__init__(message)
+        self.status = status
+
+
+async def body_unread(request: Request, exc: BodyUnread) -> JSONResponse:
+    return JSONResponse({"message": str(exc)}, status_code=exc.status)
+
+
+async def json_body(request: Request, limit: int) -> object:
+    """The request's body as JSON, or ``None`` for a body that is not JSON.
+
+    **The one reader of a write route's body.** It refuses a media type other
+    than ``application/json`` with a 415 and a body longer than ``limit``
+    bytes with a 413, and it stops the read at the first byte over the limit.
+    Each refusal raises :class:`BodyUnread`, which the app answers. ``None``
+    is a body that each route's own reader refuses as it refuses every other
+    body that is not an object, so a page gets one refusal wording.
+    """
+    media_type = request.headers.get("content-type", "").partition(";")[0]
+    if media_type.strip().lower() != "application/json":
+        raise BodyUnread(415, "This request takes a JSON body.")
+    data = bytearray()
+    async for chunk in request.stream():
+        data += chunk
+        if len(data) > limit:
+            raise BodyUnread(413, f"This request is at most {limit:,} bytes.")
+    try:
+        return json.loads(data)
+    except (ValueError, RecursionError):
+        return None

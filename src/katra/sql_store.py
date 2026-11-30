@@ -65,6 +65,7 @@ from pydantic import TypeAdapter, ValidationError
 from sqlalchemy import (
     BigInteger,
     Boolean,
+    CheckConstraint,
     Column,
     ColumnElement,
     CompoundSelect,
@@ -72,7 +73,9 @@ from sqlalchemy import (
     DateTime,
     Dialect,
     ForeignKey,
+    Index,
     Integer,
+    LargeBinary,
     MetaData,
     Row,
     Select,
@@ -87,6 +90,7 @@ from sqlalchemy import (
     inspect,
     or_,
     select,
+    text,
     union_all,
     update,
 )
@@ -98,7 +102,10 @@ from sqlalchemy.types import TypeDecorator
 from typing_extensions import override
 
 from katra import migrations
+from katra.account_model import AccountKind, LoginPurpose, Role
+from katra.accounts import AccountStore
 from katra.answer_sets import AnswerSet, SentAnswers
+from katra.audit import AuditOutcome
 from katra.aws_identity import platform_session
 from katra.budgets import BudgetPolicy
 from katra.carried_renames import ElementRename
@@ -160,7 +167,6 @@ from katra.objects import (
     object_key,
 )
 from katra.owner_files import FileAdmission, OwnerFile
-from katra.principals import Identity, Principal
 from katra.report import Report
 from katra.sources import Source
 from katra.store_settings import (
@@ -216,16 +222,388 @@ class _Json(TypeDecorator[str]):
 
 METADATA = MetaData()
 
-#: The ``principals`` table (ADR 0064): one row for each pair of issuer and
-#: ``sub``, and nothing more.
+
+def _one_of(column: str, members: tuple[str, ...]) -> str:
+    """The SQL of a ``CHECK`` that ``column`` holds one of ``members``."""
+    quoted = ", ".join(f"'{member}'" for member in members)
+    return f"{column} IN ({quoted})"
+
+
+def _account_key(
+    name: str = "owner_id", *, ondelete: Literal["CASCADE", "SET NULL"] = "CASCADE"
+) -> Column[Any]:
+    """A foreign key to ``accounts.owner_id`` (#2428): ``CASCADE`` for a row
+    that an account delete removes, ``SET NULL`` for a row that outlives it."""
+    return Column(
+        name,
+        String(64),
+        ForeignKey("accounts.owner_id", ondelete=ondelete),
+        nullable=ondelete == "SET NULL",
+        index=True,
+    )
+
+
+#: The ``identity_sources`` table (ADR 0137, #2428): the one ``passkey`` row
+#: and each OIDC source. A ``CHECK`` for each kind states its columns.
+identity_sources = Table(
+    "identity_sources",
+    METADATA,
+    Column("id", String(64), primary_key=True),
+    Column("kind", String(16), nullable=False),
+    Column("admits", String(16), nullable=False),
+    Column("enabled", Boolean, nullable=False),
+    Column("name", Text, nullable=False),
+    Column("issuer", Text, unique=True),
+    Column("client_id", Text),
+    Column("client_secret", LargeBinary),
+    Column("api_audience", Text),
+    Column("jwks_url", Text),
+    Column("group_claim", Text),
+    Column("mfa_rule", Text),
+    Column("confirmed_at", _UtcTime),
+    Column("created_at", _UtcTime, nullable=False),
+    CheckConstraint("kind IN ('passkey', 'oidc')", name="source_kind"),
+    CheckConstraint("admits IN ('invitation', 'open')", name="source_admits"),
+    CheckConstraint(
+        "kind <> 'passkey' OR (admits = 'invitation' AND issuer IS NULL"
+        " AND client_id IS NULL AND client_secret IS NULL"
+        " AND api_audience IS NULL AND jwks_url IS NULL"
+        " AND group_claim IS NULL AND mfa_rule IS NULL)",
+        name="passkey_source_columns",
+    ),
+    CheckConstraint(
+        "kind <> 'oidc' OR (issuer IS NOT NULL AND jwks_url IS NOT NULL"
+        " AND (client_id IS NOT NULL OR api_audience IS NOT NULL))",
+        name="oidc_source_columns",
+    ),
+    CheckConstraint(
+        "group_claim IS NULL OR admits = 'open'", name="mapped_source_is_open"
+    ),
+    Index(
+        "one_passkey_source",
+        "kind",
+        unique=True,
+        sqlite_where=text("kind = 'passkey'"),
+        postgresql_where=text("kind = 'passkey'"),
+    ),
+)
+
+#: The ``accounts`` table (#2428): the owner ID is the key, and each table
+#: that names an owner points at it.
+accounts = Table(
+    "accounts",
+    METADATA,
+    Column("owner_id", String(64), primary_key=True),
+    Column("kind", String(16), nullable=False),
+    Column("role", String(16), nullable=False),
+    Column("name", Text, nullable=False),
+    Column("email", Text),
+    Column("email_verified", Boolean),
+    Column(
+        "bound_source_id",
+        String(64),
+        ForeignKey("identity_sources.id", ondelete="SET NULL"),
+    ),
+    Column("disabled_at", _UtcTime),
+    Column("made_by_recovery", Boolean, nullable=False),
+    Column("max_jobs_per_window", Integer),
+    Column("max_tokens_per_window", BigInteger),
+    Column("max_running_jobs", Integer),
+    Column("max_kept_jobs", Integer),
+    Column("created_at", _UtcTime, nullable=False),
+    CheckConstraint(_one_of("kind", get_args(AccountKind)), name="account_kind"),
+    CheckConstraint(_one_of("role", get_args(Role)), name="account_role"),
+    CheckConstraint("kind <> 'machine' OR role = 'member'", name="machine_is_member"),
+)
+
+#: The ``group_roles`` table (#2428): the role of each group value of a source.
+Table(
+    "group_roles",
+    METADATA,
+    Column(
+        "source_id",
+        String(64),
+        ForeignKey("identity_sources.id", ondelete="CASCADE"),
+        primary_key=True,
+    ),
+    Column("group_value", Text, primary_key=True),
+    Column("role", String(16), nullable=False),
+    CheckConstraint(_one_of("role", get_args(Role)), name="group_role"),
+)
+
+#: The ``principals`` table (#2428): one identity of one source, linked to
+#: one account.
 principals = Table(
     "principals",
     METADATA,
-    Column("owner_id", String(64), primary_key=True),
-    Column("issuer", Text, nullable=False),
+    Column("id", String(64), primary_key=True),
+    _account_key(),
+    Column(
+        "source_id",
+        String(64),
+        ForeignKey("identity_sources.id", ondelete="CASCADE"),
+        nullable=False,
+    ),
     Column("sub", Text, nullable=False),
+    Column("last_email", Text),
+    Column("last_name", Text),
+    Column("linked_at", _UtcTime, nullable=False),
+    Column("link_method", String(16), nullable=False),
+    Column("last_login_at", _UtcTime),
+    UniqueConstraint("source_id", "sub"),
+    UniqueConstraint("owner_id", "source_id"),
+    CheckConstraint(
+        "link_method IN ('setup', 'invitation', 'link_code', 'open_source')",
+        name="principal_link_method",
+    ),
+)
+
+#: The ``passkeys`` table (ADR 0151): the public key of each passkey of a
+#: passkey Principal, with the host it belongs to.
+passkeys = Table(
+    "passkeys",
+    METADATA,
+    Column("id", String(64), primary_key=True),
+    Column(
+        "principal_id",
+        String(64),
+        ForeignKey("principals.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    ),
+    Column("credential_id", LargeBinary, nullable=False, unique=True),
+    Column("public_key", LargeBinary, nullable=False),
+    Column("sign_count", BigInteger, nullable=False),
+    Column("transports", _Json, nullable=False),
+    Column("name", Text, nullable=False),
+    Column("rp_id", Text, nullable=False),
     Column("created_at", _UtcTime, nullable=False),
-    UniqueConstraint("issuer", "sub"),
+    Column("last_used_at", _UtcTime),
+)
+
+#: The ``sessions`` table (ADR 0139): one row for each Session, keyed by the
+#: SHA-256 of its ID.
+sessions = Table(
+    "sessions",
+    METADATA,
+    Column("id_sha256", String(64), primary_key=True),
+    _account_key(),
+    Column(
+        "principal_id",
+        String(64),
+        ForeignKey("principals.id", ondelete="CASCADE"),
+        nullable=False,
+    ),
+    Column(
+        "passkey_id",
+        String(64),
+        ForeignKey("passkeys.id", ondelete="CASCADE"),
+        index=True,
+    ),
+    Column("amr", _Json),
+    Column("acr", Text),
+    Column("login_at", _UtcTime, nullable=False),
+    Column("last_used_at", _UtcTime, nullable=False),
+    Column("provider_sid", Text),
+    Column("provider_sub", Text),
+    Column("browser_label", Text, nullable=False),
+    Column("challenge", LargeBinary),
+    Column("test_login_claims", _Json),
+)
+
+#: The ``invitations`` table (ADR 0137): a digest of each open Invitation.
+Table(
+    "invitations",
+    METADATA,
+    Column("digest", String(64), primary_key=True),
+    Column("role", String(16), nullable=False),
+    Column("note", Text),
+    Column(
+        "source_id",
+        String(64),
+        ForeignKey("identity_sources.id", ondelete="CASCADE"),
+        nullable=False,
+    ),
+    Column("expires_at", _UtcTime, nullable=False),
+    _account_key("created_by", ondelete="SET NULL"),
+    Column("created_at", _UtcTime, nullable=False),
+    CheckConstraint(_one_of("role", get_args(Role)), name="invitation_role"),
+)
+
+#: The ``link_codes`` table (ADR 0144): a digest of each open Link Code.
+Table(
+    "link_codes",
+    METADATA,
+    Column("digest", String(64), primary_key=True),
+    _account_key(),
+    Column("expires_at", _UtcTime, nullable=False),
+    _account_key("created_by", ondelete="SET NULL"),
+    Column("created_at", _UtcTime, nullable=False),
+)
+
+#: The ``login_records`` table (ADR 0139): one login in progress, keyed by the
+#: SHA-256 of the ID that ``__Host-katra-login`` holds.
+login_records = Table(
+    "login_records",
+    METADATA,
+    Column("id_sha256", String(64), primary_key=True),
+    Column("purpose", String(16), nullable=False),
+    Column("state", Text),
+    Column("nonce", Text),
+    Column("pkce_verifier", Text),
+    Column(
+        "source_id", String(64), ForeignKey("identity_sources.id", ondelete="CASCADE")
+    ),
+    Column("return_page", Text),
+    Column(
+        "invitation_digest",
+        String(64),
+        ForeignKey("invitations.digest", ondelete="CASCADE"),
+    ),
+    Column(
+        "link_session",
+        String(64),
+        ForeignKey("sessions.id_sha256", ondelete="CASCADE"),
+    ),
+    Column("held_identity", _Json),
+    Column("challenge", LargeBinary),
+    Column("name", Text),
+    Column("user_handle", LargeBinary),
+    Column("expires_at", _UtcTime, nullable=False),
+    CheckConstraint(_one_of("purpose", get_args(LoginPurpose)), name="login_purpose"),
+)
+
+#: The ``api_keys`` table (ADR 0151): a digest of each API Key.
+Table(
+    "api_keys",
+    METADATA,
+    Column("id", String(64), primary_key=True),
+    Column("digest", String(64), nullable=False, unique=True),
+    _account_key(),
+    Column("hint", String(4), nullable=False),
+    Column("expires_at", _UtcTime, nullable=False),
+    Column("last_used_at", _UtcTime),
+    Column("created_at", _UtcTime, nullable=False),
+)
+
+#: The ``teams`` and ``team_members`` tables (ADR 0148).
+Table(
+    "teams",
+    METADATA,
+    Column("id", String(64), primary_key=True),
+    Column("name", Text, nullable=False, unique=True),
+    Column("created_at", _UtcTime, nullable=False),
+)
+Table(
+    "team_members",
+    METADATA,
+    Column(
+        "team_id",
+        String(64),
+        ForeignKey("teams.id", ondelete="CASCADE"),
+        primary_key=True,
+    ),
+    Column(
+        "owner_id",
+        String(64),
+        ForeignKey("accounts.owner_id", ondelete="CASCADE"),
+        primary_key=True,
+    ),
+)
+
+#: The Framework Restrictions and their audiences (ADR 0148).
+Table(
+    "framework_restrictions",
+    METADATA,
+    Column("framework", Text, primary_key=True),
+    Column("created_at", _UtcTime, nullable=False),
+)
+Table(
+    "restriction_teams",
+    METADATA,
+    Column(
+        "framework",
+        Text,
+        ForeignKey("framework_restrictions.framework", ondelete="CASCADE"),
+        primary_key=True,
+    ),
+    Column(
+        "team_id",
+        String(64),
+        ForeignKey("teams.id", ondelete="CASCADE"),
+        primary_key=True,
+    ),
+)
+Table(
+    "restriction_accounts",
+    METADATA,
+    Column(
+        "framework",
+        Text,
+        ForeignKey("framework_restrictions.framework", ondelete="CASCADE"),
+        primary_key=True,
+    ),
+    Column(
+        "owner_id",
+        String(64),
+        ForeignKey("accounts.owner_id", ondelete="CASCADE"),
+        primary_key=True,
+    ),
+)
+
+#: The ``audit_records`` table (ADR 0145): no foreign key, so a row outlives
+#: its account. :func:`katra.accounts.append` is the one writer.
+audit_records = Table(
+    "audit_records",
+    METADATA,
+    Column("seq", Integer, primary_key=True, autoincrement=False),
+    Column("time", _UtcTime, nullable=False),
+    Column("event", String(64), nullable=False),
+    Column("outcome", String(16), nullable=False),
+    Column("owner_id", String(64), index=True),
+    Column("account_name", Text),
+    Column("account_email", Text),
+    Column("client_address", Text),
+    Column("request_id", Text),
+    Column("issuer", Text),
+    Column("sub", Text),
+    Column("target_kind", String(16)),
+    Column("target_id", String(64)),
+    Column("detail", _Json, nullable=False),
+    Column("prev_hash", String(64), nullable=False),
+    Column("hash", String(64), nullable=False),
+    CheckConstraint(_one_of("outcome", get_args(AuditOutcome)), name="audit_outcome"),
+)
+
+#: The one ``install`` row (ADRs 0138, 0145, 0153): the recovery number, the
+#: Setup Code digest, the secret key ID, the settings revision and the head
+#: of the audit chain. Each audit write and the end of each setup lock it.
+install = Table(
+    "install",
+    METADATA,
+    Column("id", Integer, primary_key=True, autoincrement=False),
+    Column("recovery_number", BigInteger, nullable=False),
+    Column("setup_code_sha256", String(64)),
+    # Whether a recovery opened the current Setup Code (ADR 0138).
+    Column("setup_by_recovery", Boolean, nullable=False),
+    Column("secret_key_id", String(16)),
+    Column("settings_revision", BigInteger, nullable=False),
+    Column("audit_seq", Integer, nullable=False),
+    Column("audit_hash", String(64), nullable=False),
+    CheckConstraint("id = 1", name="one_install_row"),
+)
+
+#: The ``deployment_settings`` table (ADR 0153): one row for each Deployment
+#: Setting that the Settings page edits, as text or as a ciphertext.
+Table(
+    "deployment_settings",
+    METADATA,
+    Column("key", Text, primary_key=True),
+    Column("value", Text),
+    Column("ciphertext", LargeBinary),
+    CheckConstraint(
+        "(value IS NULL) <> (ciphertext IS NULL)", name="setting_value_or_secret"
+    ),
 )
 
 #: The ``jobs`` table: a column for each field of a :class:`JobRecord` but the
@@ -237,7 +615,7 @@ jobs = Table(
     Column(
         "owner_id",
         String(64),
-        ForeignKey("principals.owner_id"),
+        ForeignKey("accounts.owner_id", ondelete="CASCADE"),
         nullable=False,
         index=True,
     ),
@@ -248,6 +626,10 @@ jobs = Table(
     Column("status", String(32), nullable=False),
     Column("created_at", _UtcTime, nullable=False, index=True),
     Column("updated_at", _UtcTime, nullable=False),
+    # The start of a queued job and the surface that submitted it (#2428,
+    # decision 11). No code writes or reads them.
+    Column("started_at", _UtcTime),
+    Column("surface", String(8)),
     Column("reserved_tokens", BigInteger, nullable=False),
     Column("measured_tokens", BigInteger),
     Column("revision", Integer, nullable=False),
@@ -278,6 +660,7 @@ jobs = Table(
     Column("sources_sha256", String(64), nullable=False),
     Column("report_sha256", String(64)),
     Column("controls_sha256", String(64)),
+    CheckConstraint("surface IN ('web', 'v1')", name="job_surface"),
 )
 
 #: The ``job_events`` table: one row for each event, keyed by the job and the
@@ -285,7 +668,12 @@ jobs = Table(
 job_events = Table(
     "job_events",
     METADATA,
-    Column("job_id", String(64), ForeignKey("jobs.id"), primary_key=True),
+    Column(
+        "job_id",
+        String(64),
+        ForeignKey("jobs.id", ondelete="CASCADE"),
+        primary_key=True,
+    ),
     Column("seq", Integer, primary_key=True),
     Column("event", _Json, nullable=False),
 )
@@ -295,13 +683,8 @@ usage_rows = Table(
     "usage_rows",
     METADATA,
     Column("job_id", String(64), primary_key=True),
-    Column(
-        "owner_id",
-        String(64),
-        ForeignKey("principals.owner_id"),
-        nullable=False,
-        index=True,
-    ),
+    # A value with no foreign key: an account delete keeps the usage rows.
+    Column("owner_id", String(64), nullable=False, index=True),
     Column("created_at", _UtcTime, nullable=False, index=True),
     Column("reserved_tokens", BigInteger, nullable=False),
     Column("measured_tokens", BigInteger),
@@ -318,7 +701,7 @@ owner_files = Table(
     Column(
         "owner_id",
         String(64),
-        ForeignKey("principals.owner_id"),
+        ForeignKey("accounts.owner_id", ondelete="CASCADE"),
         nullable=False,
         index=True,
     ),
@@ -341,7 +724,7 @@ controls = Table(
     Column(
         "owner_id",
         String(64),
-        ForeignKey("principals.owner_id"),
+        ForeignKey("accounts.owner_id", ondelete="CASCADE"),
         nullable=False,
         index=True,
     ),
@@ -1222,22 +1605,37 @@ def _counted(since: datetime) -> CompoundSelect:
     )
 
 
-class SqlJobStore:
-    """:class:`~katra.jobs.JobStore` on a database and an object store."""
+async def _owner_held(connection: AsyncConnection, owner_id: str) -> None:
+    """Raise where no account holds ``owner_id``: a write for an owner with no
+    account is the caller's defect, because no store call creates an
+    account."""
+    held = select(accounts.c.owner_id).where(accounts.c.owner_id == owner_id)
+    if await connection.scalar(held) is None:
+        raise ValueError(f"owner {owner_id} holds no account")
 
-    #: The database and the object store keep each job through a restart.
-    durable = True
+
+class SqlJobStore:
+    """:class:`~katra.jobs.WorkStore` on a database and an object store."""
 
     def __init__(
-        self, engine: AsyncEngine, objects: ObjectStore, *, migrator: Migrator
+        self,
+        engine: AsyncEngine,
+        objects: ObjectStore,
+        *,
+        migrator: Migrator,
+        durable: bool,
     ) -> None:
         """``migrator`` is the process that migrates the database, which
-        decides the remedy that :meth:`startup_check` gives."""
+        decides the remedy that :meth:`startup_check` gives. ``durable`` is
+        whether the database and the object store outlive the process."""
+        self.durable = durable
         self._engine = engine
         self._objects = objects
         self._migrator = migrator
         self._admission_lock = _database(engine.url).admission_lock
         self._owner_lock = _database(engine.url).owner_lock
+        #: The account tables of this store (#2428).
+        self.accounts = AccountStore(self._transaction)
 
     @asynccontextmanager
     async def _transaction(
@@ -1332,7 +1730,6 @@ class SqlJobStore:
         *,
         ceiling: int,
         budget: BudgetPolicy,
-        principal: Principal | None,
     ) -> Admission:
         """Check every admission bound and insert, in one write transaction.
 
@@ -1342,8 +1739,6 @@ class SqlJobStore:
         the error. The admission of a child clears its parent's
         ``continue_refusal`` in the same transaction (ADR 0125).
         """
-        if principal is not None and principal.owner_id != record.owner_id:
-            raise ValueError(f"job {record.id} names another owner than its principal")
         async with self._transaction() as connection:
             held = await connection.scalar(_held(record.id))
         if held is not None:
@@ -1365,7 +1760,6 @@ class SqlJobStore:
                 record,
                 ceiling=ceiling,
                 budget=budget,
-                principal=principal,
                 digests={name: object_digest(data) for name, data in objects.items()},
             )
         except BaseException:
@@ -1406,15 +1800,13 @@ class SqlJobStore:
         *,
         ceiling: int,
         budget: BudgetPolicy,
-        principal: Principal | None,
         digests: Mapping[ObjectName, str],
     ) -> Admission:
         async with self._transaction(writes=True) as connection:
             await self._admission_lock(connection)
             if await connection.scalar(_held(record.id)) is not None:
                 return Admission(outcome="duplicate", active=0)
-            if not await self._principal_admits(connection, record.owner_id, principal):
-                return Admission(outcome="principal_exists", active=0)
+            await _owner_held(connection, record.owner_id)
             parent = parent_of(record)
             if parent is not None:
                 await self._lock(connection, parent)
@@ -1439,8 +1831,6 @@ class SqlJobStore:
             admission = check_bounds(record, held, ceiling=ceiling, budget=budget)
             if admission.outcome != "admitted":
                 return admission
-            if principal is not None:
-                await self._add_principal(connection, principal)
             if parent is not None:
                 await connection.execute(
                     update(jobs)
@@ -1461,23 +1851,6 @@ class SqlJobStore:
                 insert(job_events), _event_rows(record.id, record.events)
             )
         return admission
-
-    async def _principal(
-        self, connection: AsyncConnection, identity: Identity
-    ) -> Principal | None:
-        found = await connection.execute(
-            select(principals).where(
-                principals.c.issuer == identity.issuer,
-                principals.c.sub == identity.sub,
-            )
-        )
-        row = found.one_or_none()
-        return None if row is None else Principal(**row._mapping)
-
-    async def principal(self, identity: Identity) -> Principal | None:
-        """The principal of ``identity``, or ``None``. Creates nothing."""
-        async with self._transaction() as connection:
-            return await self._principal(connection, identity)
 
     async def _row(self, query: Select[Any]) -> tuple[Row[Any], list[str]] | None:
         """The job row that ``query`` selects, and its events as stored."""
@@ -2083,7 +2456,6 @@ class SqlJobStore:
         text: str,
         *,
         limit: int,
-        principal: Principal | None,
     ) -> FileAdmission:
         """Put the text, then count and insert the row in one write
         transaction (ADR 0118).
@@ -2091,15 +2463,13 @@ class SqlJobStore:
         The object goes first, so a row never names an object that does not
         exist, and it goes again at once where the insert is refused or raises.
         """
-        if principal is not None and principal.owner_id != file.owner_id:
-            raise ValueError(f"file {file.id} names another owner than its principal")
         data = text.encode("utf-8")
         if file.sha256 != object_digest(data):
             raise ValueError(f"file {file.id} holds another digest than its text")
         key = file_key(file.owner_id, file.id)
         await self._objects.put(key, data)
         try:
-            outcome = await self._insert_file(file, limit=limit, principal=principal)
+            outcome = await self._insert_file(file, limit=limit)
         except BaseException:
             await self._remove([key])
             raise
@@ -2107,38 +2477,7 @@ class SqlJobStore:
             await self._remove([key])
         return outcome
 
-    async def _principal_admits(
-        self,
-        connection: AsyncConnection,
-        owner_id: str,
-        principal: Principal | None,
-    ) -> bool:
-        """Whether a job, an upload or a save of ``owner_id`` may go on as to its
-        principal: ``principal`` is new and its identity holds none, or, without
-        ``principal``, the owner holds one. Without ``principal``, an owner who
-        holds none is a defect, and the call raises."""
-        if principal is not None:
-            return await self._principal(connection, principal.identity) is None
-        holder = select(principals.c.owner_id).where(principals.c.owner_id == owner_id)
-        if await connection.scalar(holder) is None:
-            raise ValueError(f"owner {owner_id} holds no principal")
-        return True
-
-    async def _add_principal(
-        self, connection: AsyncConnection, principal: Principal
-    ) -> None:
-        await connection.execute(
-            insert(principals).values(
-                owner_id=principal.owner_id,
-                issuer=principal.issuer,
-                sub=principal.sub,
-                created_at=principal.created_at,
-            )
-        )
-
-    async def _insert_file(
-        self, file: OwnerFile, *, limit: int, principal: Principal | None
-    ) -> FileAdmission:
+    async def _insert_file(self, file: OwnerFile, *, limit: int) -> FileAdmission:
         """Count the owner's files and insert the row under the owner's lock.
 
         ``UNIQUE (owner_id, name)`` refuses a duplicate name. Its refusal ends
@@ -2149,15 +2488,10 @@ class SqlJobStore:
         try:
             async with self._transaction(writes=True) as connection:
                 await self._owner_lock(connection, file.owner_id)
-                if not await self._principal_admits(
-                    connection, file.owner_id, principal
-                ):
-                    return "principal_exists"
+                await _owner_held(connection, file.owner_id)
                 count = select(func.count()).select_from(owner_files).where(owned)
                 if (await connection.scalar(count) or 0) >= limit:
                     return "over_limit"
-                if principal is not None:
-                    await self._add_principal(connection, principal)
                 await connection.execute(insert(owner_files).values(file.model_dump()))
         except IntegrityError:
             named = select(owner_files.c.id).where(
@@ -2232,7 +2566,6 @@ class SqlJobStore:
         texts: Mapping[str, str],
         *,
         limits: ControlLimits,
-        principal: Principal | None,
     ) -> ControlAdmission | EvidenceRefusal:
         """Put each evidence text, then count and insert the row in one write
         transaction (ADR 0127).
@@ -2240,10 +2573,6 @@ class SqlJobStore:
         The objects go first, so a row never lists an object that does not
         exist, and they go again at once where the insert is refused or raises.
         """
-        if principal is not None and principal.owner_id != control.owner_id:
-            raise ValueError(
-                f"control {control.document.id} names another owner than its principal"
-            )
         refused = control_refusal(control.document, texts, limits=limits)
         if refused is not None:
             return refused
@@ -2256,9 +2585,7 @@ class SqlJobStore:
                 )
         keys = await self._put_evidence(control, texts)
         try:
-            outcome = await self._insert_control(
-                control, limit=limits.max_controls, principal=principal
-            )
+            outcome = await self._insert_control(control, limit=limits.max_controls)
         except BaseException:
             await self._remove(keys)
             raise
@@ -2312,7 +2639,7 @@ class SqlJobStore:
             return await connection.scalar(named) is not None
 
     async def _insert_control(
-        self, control: Control, *, limit: int, principal: Principal | None
+        self, control: Control, *, limit: int
     ) -> ControlAdmission:
         """Count the owner's Controls and insert the row under the owner's lock,
         as :meth:`_insert_file` does."""
@@ -2320,18 +2647,13 @@ class SqlJobStore:
         try:
             async with self._transaction(writes=True) as connection:
                 await self._owner_lock(connection, control.owner_id)
-                if not await self._principal_admits(
-                    connection, control.owner_id, principal
-                ):
-                    return "principal_exists"
+                await _owner_held(connection, control.owner_id)
                 count = select(func.count()).select_from(controls).where(owned)
                 if (await connection.scalar(count) or 0) >= limit:
                     return "over_limit"
                 refused = await self._scope_refusal(connection, control)
                 if refused is not None:
                     return refused
-                if principal is not None:
-                    await self._add_principal(connection, principal)
                 await connection.execute(insert(controls).values(_control_row(control)))
         except IntegrityError:
             if not await self._name_in_use(control):

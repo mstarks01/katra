@@ -16,8 +16,9 @@ from datetime import UTC, datetime
 import pytest
 from fastapi.testclient import TestClient
 
-from katra.jobs import InMemoryJobStore, StubPipelineRunner
+from katra.jobs import StubPipelineRunner
 from katra.log_lines import LOG_CONFIG, JsonLines
+from tests.factories import TOKENS, memory_store
 from tests.source_tree import REPO_ROOT
 from tests.test_api import IssuerVerifier, auth, make_client, submission
 from tests.test_webapp import (  # noqa: F401
@@ -65,24 +66,30 @@ def only(lines: list[dict], logger: str) -> dict:
 def test_a_v1_line_is_one_json_object_with_the_fixed_fields(log_lines):
     client, _ = make_client(verifier=IssuerVerifier())
 
-    client.get(f"/v1/jobs/{JOB_ID}", headers=auth("local-token"))
+    client.get(f"/v1/jobs/{JOB_ID}", headers=auth("one-token"))
 
     line = only(log_lines(), "katra.api")
     assert list(line) == FIELDS
     assert line["severity"] == "WARNING"
-    assert "reserved local one" in line["message"]
+    assert "names no Machine Account" in line["message"]
     assert re.fullmatch(r"[0-9a-f]{32}", line["request_id"])
     stamp = datetime.fromisoformat(line["time"])
     assert stamp.utcoffset() == UTC.utcoffset(None)
 
 
-class BrokenStore(InMemoryJobStore):
-    async def principal(self, identity):
+def broken_store():
+    """A store whose account read raises."""
+    store = memory_store(*TOKENS.values())
+
+    async def down():
         raise RuntimeError("the store\nis down")
+
+    store.accounts.api_sources = down
+    return store
 
 
 def test_a_traceback_stays_inside_the_one_line(log_lines):
-    client, _ = make_client(store=BrokenStore(), raise_server_exceptions=False)
+    client, _ = make_client(store=broken_store(), raise_server_exceptions=False)
 
     response = client.get(f"/v1/jobs/{JOB_ID}", headers=auth())
 
@@ -123,8 +130,9 @@ def test_a_job_line_carries_the_id_of_the_request_that_started_the_job(log_lines
 
     lines = log_lines()
     job = only(lines, "katra.test")
-    admission = only(lines, "katra.principals")
-    assert job["request_id"] and job["request_id"] == admission["request_id"]
+    accepted = only(lines, "katra.api")
+    assert "accepted the token" in accepted["message"]
+    assert job["request_id"] and job["request_id"] == accepted["request_id"]
 
 
 def test_a_web_app_job_line_carries_a_request_id(

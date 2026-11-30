@@ -62,9 +62,9 @@ starts from that row.
 **A row names the person as the person was at the event.** It holds the account
 ID, a copy of the account's name and email, the client address and the request
 ID. A refused login with no account holds the issuer and `sub`. A settings
-change holds the old and new value of each key that holds no secret, and only
-`set`, `replaced` or `removed` for a secret key. No row holds a token, a cookie
-value, a code, an API Key or a secret value.
+change holds the old and new value only where the Settings page shows the
+value, and only `set`, `replaced` or `removed` for every other value. No row
+holds a token, a cookie value, a code, an API Key or a secret value.
 
 **The table holds the events that an administrator acts on.** A refusal writes
 a row once the service knows the caller or the identity. A login path writes one

@@ -19,7 +19,6 @@ from katra.deployment import (
     ConfigPaths,
 )
 from katra.errors import ConfigError
-from katra.jobs import InMemoryJobStore
 from katra.model_gate import tool_models
 from katra.model_tiers import LLM_NODES, TIER_NAMES, env_vars_for, lane_key
 from katra.settings_variables import secret_vars
@@ -29,6 +28,7 @@ from tests.factories import (
     PROJECT_ROOT,
     TEST_CREDENTIAL_ENV,
     TEST_TIER_ENV,
+    memory_store,
     secret_env,
 )
 from tests.test_settings_env import (
@@ -61,7 +61,7 @@ def memory_client(tmp_path, **process: str) -> TestClient:
     startup would refuse still reaches the page."""
     write_settings(tmp_path, hand_written())
     app = create_app(
-        workspace=Workspace(store=InMemoryJobStore()), env=env_in(tmp_path, **process)
+        workspace=Workspace(store=memory_store()), env=env_in(tmp_path, **process)
     )
     return TestClient(app, base_url=LOOPBACK)
 
@@ -518,9 +518,7 @@ class TestTheStoreRowsOfUnsavedChanges:
     def test_a_null_change_unsets_a_saved_store_setting(self, tmp_path):
         write_settings(tmp_path, hand_written(KATRA_JOB_STORE="sql"))
         client = TestClient(
-            create_app(
-                workspace=Workspace(store=InMemoryJobStore()), env=env_in(tmp_path)
-            ),
+            create_app(workspace=Workspace(store=memory_store()), env=env_in(tmp_path)),
             base_url=LOOPBACK,
         )
         assert "store.database_url" in store_shown_of(client)

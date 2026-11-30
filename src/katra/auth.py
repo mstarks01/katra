@@ -1,28 +1,20 @@
 """Bearer-token verification for the `/v1` API.
 
 Every `/v1` route requires a valid bearer token, and verification returns only
-the token's issuer and its ``sub`` claim. That pair is the
-:class:`~katra.principals.Identity` of a **Principal**, and job
-ownership binds to the principal's owner ID, never to the ``sub``.
+the token's issuer and its ``sub`` claim. That pair names a **Principal** of an
+OIDC **Identity Source**, and job ownership binds to the Account that the
+Principal links to, never to the ``sub`` (ADR 0146).
 
-The default ``oidc`` backend verifies OIDC JWTs. It checks the signature through
-JWKS, and the issuer, audience and expiry, which covers any standard OIDC
-identity provider. A deployment selects a backend with
-``KATRA_AUTH_PROVIDER``, and :func:`build_verifier` constructs it, so a new
-backend is one registry entry: another OIDC instance, or a new
-:class:`TokenVerifier` implementation for a different mechanism.
-
-Everything configurable here is spelled in OIDC's own vocabulary — issuer,
-audience, JWKS endpoint, and accepted signing algorithms — and nothing in this
-module knows the name of an identity provider. Ping, Auth0, Entra and Okta are
-all deployments of the same four variables. Where one appears in this
-repository, it appears as an example value rather than as a branch.
+:class:`SourceVerifier` trusts the OIDC source rows that have an API audience.
+It reads the token's ``iss`` claim, takes the one source of that issuer, and
+checks the signature through the source's JWKS, and the issuer, the audience
+and the expiry. A token of an issuer that no such row names is refused.
 
 Failure detail is asymmetric on purpose. The service logs the reason a token was
 rejected, and callers see one generic :class:`AuthenticationError`, because
 token errors must not become an oracle for probing the verifier.
 
-The service holds the JWKS endpoint to two bounds the library does not impose.
+The service holds each JWKS endpoint to two bounds the library does not impose.
 It must be ``https``; see :meth:`OidcSettings._https_jwks`. Its fetch may not
 stall a request past :data:`JWKS_TIMEOUT_SECONDS`. A fetch that fails or times
 out raises ``PyJWKClientConnectionError``, which is a ``PyJWTError``, so it
@@ -33,71 +25,25 @@ request rather than serving it on an unverified identity.
 from __future__ import annotations
 
 import logging
-import os
 import time
-from collections.abc import Callable, Mapping
-from typing import Any, Literal, Protocol
+from collections.abc import Sequence
+from typing import Protocol
 
 import jwt
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from katra.account_model import ApiSource
 from katra.principals import Identity
 from katra.sources import plain_name
 
 logger = logging.getLogger(__name__)
 
-_OIDC_ENV_SUFFIXES = {
-    "issuer": "ISSUER",
-    "audience": "AUDIENCE",
-    "jwks_url": "JWKS_URL",
-}
-
-# ``algorithms`` is read from the environment like the other three, but unlike
-# them it is optional: absent, the default below applies. That asymmetry is
-# deliberate — an issuer or an audience nobody chose is a misconfiguration, while
-# a signature algorithm nobody chose has a safe answer.
-_ALGORITHMS_SUFFIX = "ALGORITHMS"
-
-# What an OIDC provider may be trusted to have signed with. An **allowlist**,
-# and the two omissions are the entire security content of it:
-#
-# * ``none`` — the unsigned-JWT algorithm. Accepting it makes every token
-#   forgeable by anyone who can spell JSON.
-# * ``HS*`` — HMAC. The keys here arrive from a JWKS endpoint and are *public*,
-#   so accepting a symmetric algorithm alongside asymmetric ones is the classic
-#   key-confusion attack: an attacker re-signs a token they wrote using the
-#   public key as the HMAC secret, and verification passes because the verifier
-#   was willing to treat a verification key as a signing key. This is why the
-#   set cannot simply be "whatever PyJWT implements", and why a deployment
-#   cannot widen it: an operator does not get to add ``HS256`` here by putting
-#   it in a variable.
-#
-# What remains is the asymmetric families a standards-compliant IdP actually
-# advertises. RS256 is the OIDC Core mandatory-to-implement algorithm and stays
-# the default, so a deployment that sets nothing verifies exactly what it
-# verified before.
-ALLOWED_ALGORITHMS: frozenset[str] = frozenset(
-    {
-        "RS256",
-        "RS384",
-        "RS512",
-        "PS256",
-        "PS384",
-        "PS512",
-        "ES256",
-        "ES384",
-        "ES512",
-        "EdDSA",
-    }
-)
-
-DEFAULT_ALGORITHMS: tuple[str, ...] = ("RS256",)
-
-# Case-folded lookup back to the canonical spelling. Needed because the JWA
-# names are not uniformly upper-case: every family here is, except ``EdDSA``,
-# so upper-casing an operator's input would make the one mixed-case algorithm
-# in the set impossible to configure.
-_CANONICAL_ALGORITHMS = {name.upper(): name for name in ALLOWED_ALGORITHMS}
+# The one algorithm that the verifier accepts: RS256, which OIDC Core requires
+# each provider to implement. No source row and no provider widens it. It
+# leaves out ``none``, the unsigned JWT, and each ``HS*`` algorithm: the keys
+# come from a public JWKS endpoint, so a verifier that accepts HMAC lets an
+# attacker sign a token with the public key as the HMAC secret.
+ACCEPTED_ALGORITHMS: tuple[str, ...] = ("RS256",)
 
 # How long a JWKS fetch may hold a request before verification gives up.
 # PyJWKClient's own default is 30s, which is a request-path stall an unreachable
@@ -116,10 +62,6 @@ JWKS_TIMEOUT_SECONDS = 5.0
 JWKS_REFRESH_COOLDOWN_SECONDS = 60.0
 
 
-class AuthConfigError(ValueError):
-    """The auth configuration is missing or unusable."""
-
-
 class AuthenticationError(Exception):
     """Bearer credentials are missing, malformed, or failed verification."""
 
@@ -127,47 +69,17 @@ class AuthenticationError(Exception):
 class TokenVerifier(Protocol):
     """What the API layer requires of an auth backend."""
 
-    def verify(self, token: str) -> Identity: ...
+    def verify(self, token: str, sources: Sequence[ApiSource]) -> Identity: ...
 
 
 class OidcSettings(BaseModel):
-    """Where and how OIDC JWTs are verified; all three knobs are deploy-time."""
+    """Where and how the OIDC JWTs of one source are verified."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     issuer: str = Field(min_length=1)
     audience: str = Field(min_length=1)
     jwks_url: str = Field(min_length=1)
-    algorithms: tuple[str, ...] = DEFAULT_ALGORITHMS
-
-    @field_validator("algorithms")
-    @classmethod
-    def _allowed_algorithms(cls, value: tuple[str, ...]) -> tuple[str, ...]:
-        """Hold the accepted algorithms to :data:`ALLOWED_ALGORITHMS`.
-
-        Configurable, but from a fixed set rather than from whatever the IdP
-        advertises. Reading the algorithm list out of an issuer's discovery
-        document would let the party being verified decide how it is verified,
-        which inverts the trust relationship the check exists to establish; and
-        an unconstrained variable would let a deployment write ``HS256`` beside
-        a JWKS URL and turn a public key into a signing secret.
-
-        An empty list is refused rather than read as "no restriction": PyJWT
-        treats an empty ``algorithms`` as an error anyway, and a verifier whose
-        accepted set is silently empty is the shape a fail-open bug takes.
-        """
-        if not value:
-            raise ValueError("at least one signing algorithm is required")
-        rejected = sorted(set(value) - ALLOWED_ALGORITHMS)
-        if rejected:
-            allowed = ", ".join(sorted(ALLOWED_ALGORITHMS))
-            raise ValueError(
-                f"unsupported signing algorithm(s): {', '.join(rejected)}."
-                f" Allowed: {allowed}. Symmetric (HS*) and unsigned ('none')"
-                " algorithms are refused: JWKS keys are public, so accepting"
-                " one would let a public key be used as a signing secret."
-            )
-        return value
 
     @field_validator("jwks_url")
     @classmethod
@@ -178,79 +90,14 @@ class OidcSettings(BaseModel):
         is trusted, so plaintext transport makes token verification forgeable by
         anyone on the path: substitute the key set, sign your own token, become
         any principal. Refused rather than warned about, and with no loopback
-        exemption — this is deploy-time configuration, and a local identity
-        provider that speaks HTTP is a test fixture, which reaches
-        :class:`OidcJwtVerifier` by constructing it directly rather than through
-        the environment.
+        exemption: the account store builds these settings from each OIDC source
+        row, and a row that they refuse takes only its own source out of use. A
+        local identity provider that speaks HTTP is a test fixture, which reaches
+        :class:`OidcJwtVerifier` by constructing it directly.
         """
         if not value.lower().startswith("https://"):
             raise ValueError("jwks_url must be an https:// URL")
         return value
-
-    @classmethod
-    def from_env(
-        cls, environ: Mapping[str, str] = os.environ, *, prefix: str
-    ) -> OidcSettings:
-        """Read ``<prefix>_*`` settings from the env, failing closed on any gap.
-
-        Three variables are required and one — ``<prefix>_ALGORITHMS`` — is
-        optional, defaulting to :data:`DEFAULT_ALGORITHMS`. Whatever it names is
-        still checked against :data:`ALLOWED_ALGORITHMS`, so "configurable" here
-        means *choosing from a vetted set*, never widening it.
-        """
-        env_vars = {
-            field: f"{prefix}_{suffix}" for field, suffix in _OIDC_ENV_SUFFIXES.items()
-        }
-        # ``Any``, not ``object``: these values are handed to pydantic as
-        # ``**kwargs``, and it — not this loader — decides each field's type.
-        values: dict[str, Any] = {
-            field: environ.get(var, "") for field, var in env_vars.items()
-        }
-        missing = [env_vars[field] for field, value in values.items() if not value]
-        if missing:
-            raise AuthConfigError(
-                f"OIDC auth is not configured: set {', '.join(sorted(missing))}"
-            )
-
-        algorithms = _parse_algorithms(
-            environ.get(f"{prefix}_{_ALGORITHMS_SUFFIX}", "")
-        )
-        if algorithms is not None:
-            values["algorithms"] = algorithms
-
-        try:
-            return cls(**values)
-        except ValidationError as exc:
-            # Every other failure this loader can produce is an AuthConfigError,
-            # and a caller that catches the configuration error should not have
-            # to catch pydantic's as well to cover the same class of mistake.
-            raise AuthConfigError(f"OIDC auth is misconfigured: {exc}") from exc
-
-
-def _parse_algorithms(raw: str) -> tuple[str, ...] | None:
-    """A comma-separated algorithm list, or ``None`` when the variable is unset.
-
-    ``None`` rather than the default tuple, so the caller can leave the field
-    absent and let the model's own default apply — one definition of the
-    default instead of two that can drift.
-
-    Names are matched case-insensitively and mapped back to their canonical JWA
-    spelling, because ``rs256`` in a deployment manifest is a typo rather than a
-    request for a different algorithm, and failing on it teaches nothing. A name
-    that matches nothing is passed through unchanged so the validator can name
-    it in the error — silently dropping an unrecognised entry would let
-    ``HS256`` be configured and then quietly ignored, which reads to whoever
-    wrote it as an accepted setting.
-
-    Empty entries from a trailing comma are dropped; a variable that is *set*
-    but names nothing usable reaches the validator as an empty tuple and is
-    refused there, which is the fail-closed reading — an operator who set the
-    variable meant something by it.
-    """
-    if not raw.strip():
-        return None
-    names = (name.strip() for name in raw.split(",") if name.strip())
-    return tuple(_CANONICAL_ALGORITHMS.get(name.upper(), name) for name in names)
 
 
 def _clean_sub(sub: str) -> str:
@@ -361,7 +208,7 @@ class OidcJwtVerifier:
                 # PyJWTError. Handed the bare key instead, the same token
                 # reaches a `prepare_key` that raises TypeError, which is not.
                 signing_key,
-                algorithms=list(self._settings.algorithms),
+                algorithms=list(ACCEPTED_ALGORITHMS),
                 issuer=self._settings.issuer,
                 audience=self._settings.audience,
                 options={"require": ["exp", "iss", "aud", "sub"]},
@@ -382,32 +229,32 @@ class OidcJwtVerifier:
         return Identity(issuer=claims["iss"], sub=_clean_sub(claims["sub"]))
 
 
-VerifierFactory = Callable[[Mapping[str, str]], TokenVerifier]
+class SourceVerifier:
+    """Verify a token against the OIDC source of its issuer (ADR 0146).
 
-#: The auth backends ``KATRA_AUTH_PROVIDER`` may name.
-AuthProvider = Literal["oidc"]
-
-_FACTORIES: dict[AuthProvider, VerifierFactory] = {
-    "oidc": lambda env: OidcJwtVerifier(
-        OidcSettings.from_env(env, prefix="KATRA_OIDC")
-    ),
-}
-
-
-def build_verifier(env: Mapping[str, str] = os.environ) -> TokenVerifier:
-    """Select and construct the configured auth backend; fail closed.
-
-    The provider is chosen by ``KATRA_AUTH_PROVIDER`` at deploy time — never
-    by the request — so an empty or unknown value raises rather than falling
-    back to a weaker or absent check.
+    One :class:`OidcJwtVerifier` serves each source, and the verifier keeps it
+    while the source keeps its issuer, audience and JWKS URL, so its key cache
+    lives across requests.
     """
-    name = env.get("KATRA_AUTH_PROVIDER", "").strip().lower()
-    if not name:
-        raise AuthConfigError("set KATRA_AUTH_PROVIDER")
-    if name not in _FACTORIES:
-        known = ", ".join(sorted(_FACTORIES))
-        raise AuthConfigError(
-            f"unknown auth provider {name!r}; known providers: {known}"
+
+    def __init__(self) -> None:
+        self._verifiers: dict[OidcSettings, OidcJwtVerifier] = {}
+
+    def verify(self, token: str, sources: Sequence[ApiSource]) -> Identity:
+        """The issuer and ``sub`` of ``token``, checked against the one source
+        of ``sources`` that its unverified ``iss`` names."""
+        try:
+            issuer = jwt.decode(token, options={"verify_signature": False}).get("iss")
+        except (jwt.PyJWTError, TypeError, ValueError) as exc:
+            logger.info("rejected bearer token: %r", str(exc))
+            raise AuthenticationError("invalid or expired credentials") from exc
+        source = next((row for row in sources if row.issuer == issuer), None)
+        if source is None:
+            logger.info("rejected bearer token: no API source has its issuer")
+            raise AuthenticationError("invalid or expired credentials")
+        settings = OidcSettings(
+            issuer=source.issuer, audience=source.audience, jwks_url=source.jwks_url
         )
-    factory = _FACTORIES[name]
-    return factory(env)
+        if settings not in self._verifiers:
+            self._verifiers[settings] = OidcJwtVerifier(settings)
+        return self._verifiers[settings].verify(token)

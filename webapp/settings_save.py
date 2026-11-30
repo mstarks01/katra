@@ -27,11 +27,11 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
-from collections.abc import Callable, Collection, Iterable, Mapping
+from collections.abc import Awaitable, Callable, Collection, Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from secrets import token_hex
-from typing import Protocol, TypeVar
+from typing import Literal, Protocol, TypeVar
 
 from katra.config_files import (
     SettingsFileError,
@@ -56,7 +56,7 @@ from katra.store_backends import retention_days
 from katra.store_settings import StoreConfigError
 from katra.vendors import VENDORS
 from webapp.settings_page import CHANGED_SAMPLING, SETTINGS, sampling_key
-from webapp.settings_view import build_app_store
+from webapp.settings_view import build_app_store, shown_value
 
 logger = logging.getLogger("webapp")
 
@@ -385,6 +385,50 @@ def _refusal_of(error: ConfigError) -> Refusal:
     return Refusal(key, str(error))
 
 
+#: What an Audit Record says of a change whose value the page does not show.
+HiddenChange = Literal["set", "replaced", "removed"]
+
+#: The step of a save that an Audit Record of its changes comes from: the
+#: row before the write of ``settings.env``, and the row after a failed write.
+SaveStep = Literal["before_write", "write_failed"]
+
+
+def _hidden_change(old: str | None, new: str | None) -> HiddenChange:
+    """What a record says of a line whose value the page does not show."""
+    if old is None:
+        return "set"
+    if new is None:
+        return "removed"
+    return "replaced"
+
+
+def settings_changes(
+    before: Mapping[str, str], after: Mapping[str, str]
+) -> dict[str, object]:
+    """Each variable whose line a save changes, for its Audit Record (ADR
+    0145). The record never holds more than the page shows
+    (:func:`~webapp.settings_view.shown_value`): it holds the value before
+    and after the save (``old`` and ``new``) where the page shows both, and
+    else only ``set``, ``replaced`` or ``removed``. So a key, a password in a
+    database URL and an unknown line never reach the record."""
+    changes: dict[str, object] = {}
+    for var in sorted(before.keys() | after.keys()):
+        old, new = before.get(var), after.get(var)
+        if old == new:
+            continue
+        shown = [
+            None if value is None else shown_value(var, value) for value in (old, new)
+        ]
+        hidden = any(
+            value is not None and seen is None
+            for value, seen in zip((old, new), shown, strict=True)
+        )
+        changes[var] = (
+            _hidden_change(old, new) if hidden else {"old": shown[0], "new": shown[1]}
+        )
+    return changes
+
+
 async def apply_save(
     lock: asyncio.Lock,
     path: Path,
@@ -392,6 +436,7 @@ async def apply_save(
     process_env: Mapping[str, str],
     build: Callable[[Mapping[str, str]], BuiltT],
     swap: Callable[[BuiltT], None],
+    record: Callable[[Mapping[str, object], SaveStep], Awaitable[None]],
 ) -> SaveOutcome:
     """Check ``save`` against the ``settings.env`` at ``path``, write it, and
     give the value that the check built to ``swap`` (ADR 0092, ADR 0093).
@@ -409,10 +454,19 @@ async def apply_save(
 
     A :class:`~katra.config_files.SettingsFileError` refuses the
     whole save.
+
+    ``record`` writes the Audit Record of the changes
+    (:func:`settings_changes`) before the write of ``settings.env``, with the
+    step ``before_write``. Where it raises, the save writes nothing and the
+    error goes on (ADR 0145: no row, no action). Where the write then fails,
+    ``record`` writes a second row with the step ``write_failed``, and the
+    error of the write goes on; where that second row fails, its error goes
+    on with the error of the write as its cause. A save that changes no line
+    writes no row and no file.
     """
     async with lock:
         try:
-            committed = await _commit(path, save, process_env, build)
+            committed = await _commit(path, save, process_env, build, record)
         except SettingsFileError as exc:
             return SaveRefused((Refusal(None, str(exc)),))
         if isinstance(committed, SaveConflict | SaveRefused):
@@ -432,6 +486,7 @@ async def _commit(
     save: Save,
     process_env: Mapping[str, str],
     build: Callable[[Mapping[str, str]], BuiltT],
+    record: Callable[[Mapping[str, object], SaveStep], Awaitable[None]],
 ) -> tuple[BuiltT, Mapping[str, str]] | SaveConflict | SaveRefused:
     """The steps of :func:`apply_save` up to the replace of ``settings.env``:
     the value that the check built and the saved mapping, or the outcome
@@ -456,7 +511,24 @@ async def _commit(
         # save drops, so the lines and the mapping are made again after it.
         saved = _saved_lines(lines, save, written, _unused_keys(built.tiers))
         env = merged_env(process_env, saved, path)
-        write_settings_env(path, {var: line.value for var, line in saved.items()})
+        changes = settings_changes(
+            {var: line.value for var, line in lines.items()},
+            {var: line.value for var, line in saved.items()},
+        )
+        if changes:
+            await record(changes, "before_write")
+            try:
+                write_settings_env(
+                    path, {var: line.value for var, line in saved.items()}
+                )
+            except (OSError, SettingsFileError) as error:
+                # The first row comes before the write; this one says the
+                # file did not change.
+                try:
+                    await record(changes, "write_failed")
+                except Exception as failed:
+                    raise failed from error
+                raise
         committed = True
     finally:
         if not committed:

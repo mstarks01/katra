@@ -31,6 +31,7 @@ from katra.report import (
     TokenUsage,
 )
 from katra.sources import Source
+from katra.sql_store import SqlJobStore
 from katra.store_backends import build_store
 from katra.store_settings import StoreConfigError
 from katra.validation import ValidationIssue
@@ -177,13 +178,39 @@ class TestLifecycle:
 
 
 class TestBuildStore:
+    def test_the_memory_store_s_directory_goes_when_the_process_exits(self):
+        """The ``memory`` row keeps its database and objects in a private
+        temporary directory, which the process removes at its exit."""
+        import subprocess
+        import sys
+        from pathlib import Path
+
+        script = (
+            "from katra.store_backends import build_store\n"
+            "store = build_store({'KATRA_JOB_STORE': 'memory'})\n"
+            "print(store._engine.url.database)\n"
+        )
+        result = subprocess.run(
+            [sys.executable, "-c", script],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        database = Path(result.stdout.strip().splitlines()[-1])
+        assert database.name == "jobs.db"
+        assert not database.parent.exists()
+
     def test_builds_configured_backend(self):
+        """The ``memory`` row is the ``sql`` store on a private SQLite file,
+        which keeps the accounts, and loses all at a restart (#2428)."""
         store = build_store({"KATRA_JOB_STORE": "memory"})
-        assert isinstance(store, InMemoryJobStore)
+        assert isinstance(store, SqlJobStore)
+        assert store.accounts is not None
+        assert not store.durable
 
     def test_backend_selection_is_case_insensitive(self):
         store = build_store({"KATRA_JOB_STORE": "  Memory  "})
-        assert isinstance(store, InMemoryJobStore)
+        assert isinstance(store, SqlJobStore)
 
     def test_unset_backend_fails_closed(self):
         with pytest.raises(StoreConfigError, match="KATRA_JOB_STORE"):

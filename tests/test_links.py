@@ -40,7 +40,7 @@ from katra.links import (
 )
 from katra.sources import Source, quotable
 from katra.system_model import make_element_id
-from tests.factories import valid_model
+from tests.factories import TOKENS, memory_store, valid_model
 from tests.test_api import auth, make_client, submission
 from tests.test_graph import KEYS, FakeContext
 
@@ -357,10 +357,9 @@ def catalog_client():
     from fastapi.testclient import TestClient
 
     from katra.api import create_app
-    from katra.jobs import InMemoryJobStore
     from tests import test_api
 
-    store = InMemoryJobStore()
+    store = memory_store(*TOKENS.values())
     app = create_app(
         store=store,
         runner=test_api.StubPipelineRunner(),

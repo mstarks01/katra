@@ -1701,3 +1701,16 @@ a.analysis-row:hover {
 #files-rows .file-name {
   overflow-wrap:anywhere
 }
+
+.logout {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.5rem;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}

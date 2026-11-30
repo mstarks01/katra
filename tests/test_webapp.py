@@ -49,7 +49,6 @@ from katra.fact_answers import FactAnswer, key_ref
 from katra.job_answers import OWNER_FILE_GONE
 from katra.jobs import (
     JOB_ID_PATTERN,
-    InMemoryJobStore,
     JobRecord,
     RefusalOutcome,
 )
@@ -63,23 +62,25 @@ from katra.owner_files import (
     over_limit,
     too_large,
 )
-from katra.principals import LOCAL_ISSUER, Principal
 from katra.question_kinds import QUESTION_KINDS
 from katra.sources import ANSWERS_LABEL, FORMATS
 from katra.vendors import ProviderAuthError
 from tests.factories import (
     A_FACT_ANSWER,
     TEST_TIER_ENV,
+    WEB_OWNER,
     LookupSpy,
     admit,
     assert_each_route_checks_the_job_id,
     assert_job_ids_read_as_missing,
+    memory_store,
     report_state,
     sample_selection,
     secret_env,
+    seed_account,
 )
+from webapp.login import MAX_LOGIN_BODY_BYTES
 from webapp.main import (
-    OPERATOR,
     PAGE_SOURCE_LABELS,
     FileRefusal,
     FilesLimits,
@@ -335,7 +336,7 @@ def _reusing(tiers):
     from katra.answer_sets import AnswerSet
 
     startup = startup_for(tiers)
-    workspace = Workspace(store=InMemoryJobStore())
+    workspace = Workspace(store=memory_store())
     reusing = TestClient(create_app(startup, workspace), base_url=LOOPBACK)
     earlier = run_to_completion(reusing)
     record = asyncio.run(workspace.store.get(earlier))
@@ -401,7 +402,7 @@ def test_every_write_route_refuses_a_request_that_is_not_same_origin(client):
         for method in sorted(getattr(route, "methods", None) or ())
         if method in {"POST", "PUT", "DELETE"}
     ]
-    assert len(writes) == 15, writes
+    assert len(writes) == 22, writes
     for method, path in writes:
         response = client.request(
             method, path, json={}, headers={"Sec-Fetch-Site": "cross-site"}
@@ -413,35 +414,52 @@ def test_every_write_route_refuses_a_request_that_is_not_same_origin(client):
 
 
 #: The write routes that take no body.
-NO_BODY = {("POST", "/workspace/runs/{run_id}/stop")}
+NO_BODY = {
+    ("POST", "/workspace/runs/{run_id}/stop"),
+    ("POST", "/login/options"),
+    ("POST", "/logout"),
+    ("POST", "/account/passkeys/options"),
+}
 
 
 def _body_routes(client) -> list[tuple[str, str, int]]:
     """Each POST and PUT route that reads a body, as a request path, with the
-    most bytes it reads."""
-    control = max_control_body_bytes(WEBAPP_CONTROL_LIMITS)
+    most bytes it reads.
+
+    A route of a run names a run of the client's own account, because the
+    guard answers a missing run before the route reads its body. A route of
+    a Control is left to ``tests/test_webapp_controls.py`` for that reason.
+    """
     limits = {
         "/settings": MAX_SAVE_BYTES,
         "/settings/rows": MAX_SAVE_BYTES,
-        "/workspace/controls": control,
-        "/workspace/controls/{control_id}": control,
+        "/workspace/controls": max_control_body_bytes(WEBAPP_CONTROL_LIMITS),
+        "/setup/options": MAX_LOGIN_BODY_BYTES,
+        "/setup/passkey": MAX_LOGIN_BODY_BYTES,
+        "/login": MAX_LOGIN_BODY_BYTES,
+        "/account/passkeys": MAX_LOGIN_BODY_BYTES,
     }
+    routes = [
+        (method, route.path)
+        for route in client.app.routes
+        for method in sorted(getattr(route, "methods", None) or ())
+        if method in {"POST", "PUT"}
+        and (method, route.path) not in NO_BODY
+        and "{control_id}" not in route.path
+    ]
+    run = run_to_completion(client) if any("{run_id}" in p for _, p in routes) else ""
     return [
         (
             method,
-            route.path.replace("{run_id}", "job-missing").replace(
-                "{control_id}", "control-" + "0" * 32
-            ),
-            limits.get(route.path, max_body_bytes(WEBAPP_LIMITS)),
+            path.replace("{run_id}", run),
+            limits.get(path, max_body_bytes(WEBAPP_LIMITS)),
         )
-        for route in client.app.routes
-        for method in sorted(getattr(route, "methods", None) or ())
-        if method in {"POST", "PUT"} and (method, route.path) not in NO_BODY
+        for method, path in routes
     ]
 
 
 def test_each_body_route_is_counted(client):
-    assert len(_body_routes(client)) == 11
+    assert len(_body_routes(client)) == 13
 
 
 def test_each_write_route_refuses_a_body_that_is_not_json(client):
@@ -761,7 +779,7 @@ def test_an_option_that_is_not_a_closed_set_fails_loudly(client):
 
 def test_the_workspace_deletes_the_oldest_finished_job_and_stays_bounded(tiers):
     """Untrusted prose and its report never accumulate without bound."""
-    workspace = Workspace(store=InMemoryJobStore(), max_jobs=3)
+    workspace = Workspace(store=memory_store(), max_jobs=3)
     with TestClient(
         create_app(startup_for(tiers), workspace), base_url=LOOPBACK
     ) as client:
@@ -772,6 +790,7 @@ def test_the_workspace_deletes_the_oldest_finished_job_and_stays_bounded(tiers):
         assert client.get(f"/report/{runs[4]}").status_code == 200
 
 
+@pytest.mark.member
 def test_each_run_route_answers_a_malformed_id_as_a_missing_run_before_the_store(
     tiers,
 ):
@@ -855,7 +874,7 @@ def test_a_refused_submission_deletes_no_finished_job(tiers):
     )
     startup = replace(startup_for(tiers), settings=settings)
     with TestClient(
-        create_app(startup, Workspace(store=InMemoryJobStore(), max_jobs=2)),
+        create_app(startup, Workspace(store=memory_store(), max_jobs=2)),
         base_url=LOOPBACK,
     ) as client:
         runs = [run_to_completion(client) for _ in range(2)]
@@ -2374,25 +2393,19 @@ def test_both_drivers_answer_every_refusal_of_the_module(tiers):
         assert not missing, f"{driver} has no handler for {missing}"
 
 
-def test_the_operator_is_a_local_principal_that_the_first_run_creates(tiers):
-    """Before its first run the operator owns nothing, and every run reads as
-    missing; the first run creates the principal under the local issuer."""
-    from webapp.main import OPERATOR
-
+def test_the_first_run_belongs_to_the_account_of_the_session(tiers):
+    """Before its first run the account owns nothing, and every run reads as
+    missing; the run that it starts belongs to its account."""
     startup = startup_for(tiers)
-    workspace = Workspace(store=InMemoryJobStore())
+    workspace = Workspace(store=memory_store())
     client = TestClient(create_app(startup, workspace), base_url=LOOPBACK)
 
     assert client.get("/workspace/runs").json() == []
     assert client.get("/workspace/runs/job-missing").status_code == 404
-    assert asyncio.run(workspace.store.principal(OPERATOR)) is None
 
     run_id = run_to_completion(client)
 
-    principal = asyncio.run(workspace.store.principal(OPERATOR))
-    assert principal is not None
-    assert principal.issuer == LOCAL_ISSUER
-    assert asyncio.run(workspace.store.get(run_id)).owner_id == principal.owner_id
+    assert asyncio.run(workspace.store.get(run_id)).owner_id == WEB_OWNER
     assert [run["run"] for run in client.get("/workspace/runs").json()] == [run_id]
 
 
@@ -2413,17 +2426,15 @@ class TestOwnerFilesInAnAnalysis:
     TEXT = "Ana: the API uses mTLS."
 
     def client_with_a_file(self, tiers) -> tuple[TestClient, OwnerFile]:
-        store = InMemoryJobStore()
-        principal = Principal.new(OPERATOR)
+        store = memory_store()
+        asyncio.run(seed_account(store, WEB_OWNER))
         file = OwnerFile.create(
-            owner_id=principal.owner_id,
+            owner_id=WEB_OWNER,
             name="Kickoff call",
             kind="transcript",
             text=self.TEXT,
         )
-        added = asyncio.run(
-            store.add_file(file, self.TEXT, limit=100, principal=principal)
-        )
+        added = asyncio.run(store.add_file(file, self.TEXT, limit=100))
         assert added == "added"
         app = create_app(startup_for(tiers), workspace=Workspace(store=store))
         return TestClient(app, base_url=LOOPBACK), file
@@ -2636,3 +2647,17 @@ def test_the_page_names_a_label_for_each_source_it_makes():
     """The description and the default kind of each format row."""
     kinds = {"description", *(row.default_kind for row in FORMATS.values())}
     assert kinds <= PAGE_SOURCE_LABELS.keys()
+
+
+@pytest.mark.member
+def test_a_member_s_sidebar_has_no_settings_link(client):
+    """ADR 0149: a page shows a link only where the caller's role holds the
+    permission of the route that the link opens."""
+    page = client.get("/files").text
+    assert 'id="settings-nav"' not in page
+    assert 'id="files-nav"' in page
+    assert client.get("/settings").status_code == 403
+
+
+def test_an_administrator_s_sidebar_has_the_settings_link(client):
+    assert 'id="settings-nav"' in client.get("/files").text

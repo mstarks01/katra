@@ -69,19 +69,18 @@ from katra.objects import (
     object_key,
 )
 from katra.owner_files import OwnerFile
-from katra.principals import Identity, Principal
 from katra.report import SCHEMA_VERSION, NodeRun, TokenUsage
 from katra.sources import Source, text_digest
-from katra.sql_store import DATABASES
+from katra.sql_store import DATABASES, SqlJobStore
 from katra.store_backends import JOB_STORES, build_store
 from katra.store_settings import StoreConfigError
 from tests import test_resume
 from tests.factories import (
     SEEDING_BUDGET,
     admit,
-    new_principal,
     sample_report,
     sample_selection,
+    seed_account,
     valid_model,
 )
 from tests.sql_stores import (
@@ -151,6 +150,15 @@ def new_store(request, tmp_path_factory, monkeypatch):
 
 @pytest.fixture
 def store(new_store):
+    return new_store()
+
+
+@pytest.fixture
+def work_store(new_store):
+    """A store of a pair that keeps Owner Files and Controls: each ``sql``
+    pair. The in-memory store keeps only jobs (#2432)."""
+    if new_store is InMemoryJobStore:
+        pytest.skip("the in-memory store keeps no Owner File and no Control")
     return new_store()
 
 
@@ -229,13 +237,9 @@ def new_record(subject: str = "alice", reserved: int = 0) -> JobRecord:
 async def reserving(
     store, rec, *, ceiling: int = 100, budget: BudgetPolicy = POLICY
 ) -> Admission:
-    """Reserve ``rec``, and create its owner's principal where it has none."""
-    return await store.reserve(
-        rec,
-        ceiling=ceiling,
-        budget=budget,
-        principal=await new_principal(store, rec.owner_id),
-    )
+    """Reserve ``rec``, and give its owner an account where it has none."""
+    await seed_account(store, rec.owner_id)
+    return await store.reserve(rec, ceiling=ceiling, budget=budget)
 
 
 def reserve(store, rec, *, ceiling: int = 100, budget: BudgetPolicy = POLICY):
@@ -243,7 +247,7 @@ def reserve(store, rec, *, ceiling: int = 100, budget: BudgetPolicy = POLICY):
 
 
 def enrol(store, owner: str = "alice") -> None:
-    """Give ``owner`` a principal before a race, through a job that holds no
+    """Give ``owner`` an account before a race, through a job that holds no
     slot, no token and no parent: a rejected job that measured nothing."""
     record = new_record(owner)
     record.transition("running")
@@ -564,9 +568,7 @@ class TestReserve:
         async def scenario():
             await admit(store, new_record())
             refused = new_record()
-            outcome = await store.reserve(
-                refused, ceiling=1, budget=SEEDING_BUDGET, principal=None
-            )
+            outcome = await store.reserve(refused, ceiling=1, budget=SEEDING_BUDGET)
             return outcome, await store.get(refused.id)
 
         outcome, stored = asyncio.run(scenario())
@@ -580,7 +582,7 @@ class TestReserve:
             await admit(store, new_record())
             record = new_record()
             return await store.reserve(
-                record, ceiling=2, budget=SEEDING_BUDGET, principal=None
+                record, ceiling=2, budget=SEEDING_BUDGET
             ), await store.get(record.id)
 
         outcome, stored = asyncio.run(scenario())
@@ -608,9 +610,7 @@ class TestReserve:
         async def scenario():
             record = new_record()
             await admit(store, record)
-            return await store.reserve(
-                record, ceiling=2, budget=SEEDING_BUDGET, principal=None
-            )
+            return await store.reserve(record, ceiling=2, budget=SEEDING_BUDGET)
 
         assert asyncio.run(scenario()).outcome == "duplicate"
 
@@ -621,9 +621,7 @@ class TestReserve:
         async def scenario():
             record = new_record()
             await admit(store, record)
-            return await store.reserve(
-                record, ceiling=1, budget=SEEDING_BUDGET, principal=None
-            )
+            return await store.reserve(record, ceiling=1, budget=SEEDING_BUDGET)
 
         assert asyncio.run(scenario()).outcome == "duplicate"
 
@@ -639,7 +637,7 @@ class TestReserve:
             async def contend():
                 await start.wait()
                 return await store.reserve(
-                    new_record(), ceiling=2, budget=SEEDING_BUDGET, principal=None
+                    new_record(), ceiling=2, budget=SEEDING_BUDGET
                 )
 
             racers = [asyncio.create_task(contend()) for _ in range(20)]
@@ -657,9 +655,7 @@ class TestReserve:
         async def scenario():
             async def contend():
                 record = new_record()
-                outcome = await store.reserve(
-                    record, ceiling=3, budget=SEEDING_BUDGET, principal=None
-                )
+                outcome = await store.reserve(record, ceiling=3, budget=SEEDING_BUDGET)
                 return record.id, outcome.outcome
 
             results = await asyncio.gather(
@@ -800,7 +796,7 @@ class TestOrderingAndAtomicity:
             async def contend():
                 await start.wait()
                 return await store.reserve(
-                    new_record(reserved=400), ceiling=100, budget=POLICY, principal=None
+                    new_record(reserved=400), ceiling=100, budget=POLICY
                 )
 
             racers = [asyncio.create_task(contend()) for _ in range(20)]
@@ -1248,9 +1244,7 @@ class TestADeletedJobLeavesAUsageRow:
         job = completed(store)
         asyncio.run(store.delete(job, "alice"))
         reused = new_record().model_copy(update={"id": job})
-        admission = asyncio.run(
-            store.reserve(reused, ceiling=100, budget=POLICY, principal=None)
-        )
+        admission = asyncio.run(store.reserve(reused, ceiling=100, budget=POLICY))
         assert admission.outcome == "duplicate"
         assert asyncio.run(store.get(job)) is None
 
@@ -1277,9 +1271,7 @@ class TestADeletedJobLeavesAUsageRow:
             global_max_tokens_per_window=10**9,
         )
         admission = asyncio.run(
-            store.reserve(
-                new_record(), ceiling=100, budget=one_a_window, principal=None
-            )
+            store.reserve(new_record(), ceiling=100, budget=one_a_window)
         )
         assert admission.outcome == "over_rate"
 
@@ -1591,9 +1583,7 @@ class TestAFailedObjectDelete:
         objects.failing = {object_key("alice", job, "sources.json")}
         asyncio.run(store.delete(job, "alice"))
         admission = asyncio.run(
-            store.reserve(
-                new_record(), ceiling=100, budget=ONE_A_WINDOW, principal=None
-            )
+            store.reserve(new_record(), ceiling=100, budget=ONE_A_WINDOW)
         )
         assert admission.outcome == "over_rate"
 
@@ -1641,7 +1631,7 @@ class TestAFailedObjectDelete:
         objects.failing = {sources}
         objects.error = error
         admission = asyncio.run(
-            store.reserve(refused, ceiling=100, budget=ONE_A_WINDOW, principal=None)
+            store.reserve(refused, ceiling=100, budget=ONE_A_WINDOW)
         )
         assert admission.outcome == "over_rate"
         assert asyncio.run(objects.get(sources)) is not None
@@ -1662,10 +1652,8 @@ class TestAFailedObjectDelete:
         store, objects = held
         stranger = new_record("mallory")
         objects.failing = {object_key("mallory", stranger.id, "sources.json")}
-        with pytest.raises(ValueError, match="holds no principal"):
-            asyncio.run(
-                store.reserve(stranger, ceiling=100, budget=POLICY, principal=None)
-            )
+        with pytest.raises(ValueError, match="holds no account"):
+            asyncio.run(store.reserve(stranger, ceiling=100, budget=POLICY))
 
 
 class TestADeleteDuringARead:
@@ -2323,110 +2311,29 @@ class TestTheSchemaVersion:
         assert same_schema(held.schema_version) is readable
 
 
-class TestPrincipals:
-    """ADR 0064: a principal is an issuer and a ``sub``, and admission creates it."""
+class TestAccounts:
+    """#2428: a job, a file and a Control belong to an Account that exists
+    before them, and no store call makes one."""
 
-    def identity(self, issuer: str = "https://one.example") -> Identity:
-        return Identity(issuer=issuer, sub="alice")
+    def test_a_job_whose_owner_holds_no_account_is_a_defect(self, store):
+        if not isinstance(store, SqlJobStore):
+            pytest.skip("the in-memory store keeps no account")
+        with pytest.raises(ValueError, match="holds no account"):
+            asyncio.run(store.reserve(new_record("nobody"), ceiling=100, budget=POLICY))
 
-    def first(
-        self, store, principal: Principal, *, ceiling: int = 100, reserved: int = 0
-    ) -> Admission:
-        """Reserve a first job of ``principal``'s identity, with the principal."""
-        record = new_record(principal.owner_id, reserved=reserved)
-        return asyncio.run(
-            store.reserve(record, ceiling=ceiling, budget=POLICY, principal=principal)
-        )
+    def test_a_file_whose_owner_holds_no_account_is_a_defect(self, store):
+        if not isinstance(store, SqlJobStore):
+            pytest.skip("the in-memory store keeps no account")
+        file, text = owner_file("nobody")
+        with pytest.raises(ValueError, match="holds no account"):
+            asyncio.run(store.add_file(file, text, limit=100))
 
-    def test_an_unknown_identity_holds_no_principal(self, store):
-        assert asyncio.run(store.principal(self.identity())) is None
-
-    def test_the_first_admission_keeps_the_principal_and_nothing_more(self, store):
-        principal = Principal.new(self.identity())
-        assert self.first(store, principal).outcome == "admitted"
-        held = asyncio.run(store.principal(self.identity()))
-        assert held == principal
-        assert {name for name in vars(held)} == {
-            "owner_id",
-            "issuer",
-            "sub",
-            "created_at",
-        }
-
-    @pytest.mark.parametrize(
-        ("bounds", "outcome"),
-        [
-            ({"ceiling": 0}, "at_ceiling"),
-            ({"reserved": POLICY.max_tokens_per_window + 1}, "over_owner_budget"),
-        ],
-    )
-    def test_a_refused_admission_leaves_no_principal(self, store, bounds, outcome):
-        principal = Principal.new(self.identity())
-        assert self.first(store, principal, **bounds).outcome == outcome
-        assert asyncio.run(store.principal(self.identity())) is None
-
-    def test_two_issuers_of_one_sub_are_two_principals(self, store):
-        one = Principal.new(self.identity("https://one.example"))
-        two = Principal.new(self.identity("https://two.example"))
-        self.first(store, one)
-        self.first(store, two)
-        assert asyncio.run(store.principal(one.identity)) == one
-        assert asyncio.run(store.principal(two.identity)) == two
-        assert one.owner_id != two.owner_id
-        mine = asyncio.run(store.owned_jobs(one.owner_id))
-        assert [record.owner_id for record in mine] == [one.owner_id]
-
-    def test_a_second_new_principal_of_one_identity_is_refused(self, store):
-        held = Principal.new(self.identity())
-        self.first(store, held)
-        late = Principal.new(self.identity())
-        record = new_record(late.owner_id)
-        admission = asyncio.run(
-            store.reserve(record, ceiling=100, budget=POLICY, principal=late)
-        )
-        assert admission == Admission(outcome="principal_exists", active=0)
-        assert asyncio.run(store.get(record.id)) is None
-        assert asyncio.run(store.principal(self.identity())) == held
-
-    def test_a_later_job_of_the_owner_needs_no_principal(self, store):
-        principal = Principal.new(self.identity())
-        self.first(store, principal)
-        later = new_record(principal.owner_id)
-        admission = asyncio.run(
-            store.reserve(later, ceiling=100, budget=POLICY, principal=None)
-        )
-        assert admission.outcome == "admitted"
-        assert asyncio.run(store.principal(self.identity())) == principal
-
-    def test_a_job_whose_owner_holds_no_principal_is_a_defect(self, store):
-        with pytest.raises(ValueError, match="holds no principal"):
-            asyncio.run(
-                store.reserve(
-                    new_record("nobody"), ceiling=100, budget=POLICY, principal=None
-                )
-            )
-
-    def test_a_job_of_another_owner_than_its_principal_is_a_defect(self, store):
-        principal = Principal.new(self.identity())
-        with pytest.raises(ValueError, match="another owner"):
-            asyncio.run(
-                store.reserve(
-                    new_record("nobody"),
-                    ceiling=100,
-                    budget=POLICY,
-                    principal=principal,
-                )
-            )
-
-    def test_another_owner_is_a_defect_before_a_duplicate(self, store):
-        record = new_record()
-        reserve(store, record)
-        principal = Principal.new(self.identity())
-        with pytest.raises(ValueError, match="another owner"):
-            asyncio.run(
-                store.reserve(record, ceiling=100, budget=POLICY, principal=principal)
-            )
-        assert asyncio.run(store.principal(self.identity())) is None
+    def test_a_control_whose_owner_holds_no_account_is_a_defect(self, store):
+        if not isinstance(store, SqlJobStore):
+            pytest.skip("the in-memory store keeps no account")
+        held, texts = control("nobody")
+        with pytest.raises(ValueError, match="holds no account"):
+            asyncio.run(store.add_control(held, texts, limits=CONTROL_LIMITS))
 
 
 def owner_file(
@@ -2440,19 +2347,20 @@ def owner_file(
 def add(
     store, owner: str = "alice", *, limit: int = 100, **made
 ) -> tuple[OwnerFile, str]:
-    """Add a new Owner File of ``owner``, with a principal where it holds none."""
+    """Add a new Owner File of ``owner``, with an account where it holds none."""
     file, text = owner_file(owner, **made)
-    outcome = asyncio.run(
-        store.add_file(
-            file, text, limit=limit, principal=asyncio.run(new_principal(store, owner))
-        )
-    )
+    asyncio.run(seed_account(store, owner))
+    outcome = asyncio.run(store.add_file(file, text, limit=limit))
     assert outcome == "added"
     return file, text
 
 
 class TestOwnerFiles:
     """ADR 0118: an Owner File is a row and its text, under one owner."""
+
+    @pytest.fixture
+    def store(self, work_store):
+        return work_store
 
     @pytest.mark.parametrize(
         ("kind", "file_format"),
@@ -2482,10 +2390,7 @@ class TestOwnerFiles:
         newer = newer.model_copy(
             update={"created_at": older.created_at + timedelta(hours=1)}
         )
-        assert (
-            asyncio.run(store.add_file(newer, text, limit=100, principal=None))
-            == "added"
-        )
+        assert asyncio.run(store.add_file(newer, text, limit=100)) == "added"
         add(store, "bob")
         assert [held.name for held in asyncio.run(store.owned_files("alice"))] == [
             "Newer",
@@ -2509,9 +2414,7 @@ class TestOwnerFiles:
     def test_a_name_the_owner_uses_is_refused(self, store):
         first, _ = add(store)
         again, _ = owner_file(name=first.name, text="other text")
-        outcome = asyncio.run(
-            store.add_file(again, "other text", limit=100, principal=None)
-        )
+        outcome = asyncio.run(store.add_file(again, "other text", limit=100))
         assert outcome == "name_in_use"
         assert asyncio.run(store.owned_files("alice")) == [first]
         assert asyncio.run(store.file_text(again.id, "alice")) is None
@@ -2530,59 +2433,20 @@ class TestOwnerFiles:
         add(store, name="One", limit=2)
         add(store, name="Two", limit=2)
         file, text = owner_file(name="Three")
-        outcome = asyncio.run(store.add_file(file, text, limit=2, principal=None))
+        outcome = asyncio.run(store.add_file(file, text, limit=2))
         assert outcome == "over_limit"
         assert len(asyncio.run(store.owned_files("alice"))) == 2
 
     def test_the_count_comes_before_the_name(self, store):
         first, _ = add(store, limit=1)
         again, text = owner_file(name=first.name)
-        assert (
-            asyncio.run(store.add_file(again, text, limit=1, principal=None))
-            == "over_limit"
-        )
-
-    def test_a_first_upload_creates_the_principal(self, store):
-        principal = Principal.new(Identity(issuer="https://one.example", sub="carol"))
-        file, text = owner_file(principal.owner_id)
-        assert (
-            asyncio.run(store.add_file(file, text, limit=100, principal=principal))
-            == "added"
-        )
-        assert asyncio.run(store.principal(principal.identity)) == principal
-        late = Principal.new(principal.identity)
-        second, text = owner_file(late.owner_id, name="Second")
-        assert (
-            asyncio.run(store.add_file(second, text, limit=100, principal=late))
-            == "principal_exists"
-        )
-        assert asyncio.run(store.owned_files(late.owner_id)) == []
-
-    def test_a_refused_upload_keeps_no_new_principal(self, store):
-        principal = Principal.new(Identity(issuer="https://one.example", sub="carol"))
-        file, text = owner_file(principal.owner_id)
-        assert (
-            asyncio.run(store.add_file(file, text, limit=0, principal=principal))
-            == "over_limit"
-        )
-        assert asyncio.run(store.principal(principal.identity)) is None
-
-    def test_a_file_whose_owner_holds_no_principal_is_a_defect(self, store):
-        file, text = owner_file("nobody")
-        with pytest.raises(ValueError, match="holds no principal"):
-            asyncio.run(store.add_file(file, text, limit=100, principal=None))
-
-    def test_a_file_of_another_owner_than_its_principal_is_a_defect(self, store):
-        principal = Principal.new(Identity(issuer="https://one.example", sub="carol"))
-        file, text = owner_file("nobody")
-        with pytest.raises(ValueError, match="another owner"):
-            asyncio.run(store.add_file(file, text, limit=100, principal=principal))
+        assert asyncio.run(store.add_file(again, text, limit=1)) == "over_limit"
 
     def test_a_text_with_another_digest_is_a_defect(self, store):
         add(store, name="Seed")
         file, _ = owner_file()
         with pytest.raises(ValueError, match="another digest"):
-            asyncio.run(store.add_file(file, "changed", limit=100, principal=None))
+            asyncio.run(store.add_file(file, "changed", limit=100))
         assert asyncio.run(store.file_text(file.id, "alice")) is None
 
     def test_simultaneous_uploads_never_exceed_the_limit(self, store):
@@ -2594,7 +2458,7 @@ class TestOwnerFiles:
             async def contend(at: int):
                 await start.wait()
                 file, text = owner_file(name=f"Racer {at}")
-                return await store.add_file(file, text, limit=3, principal=None)
+                return await store.add_file(file, text, limit=3)
 
             racers = [asyncio.create_task(contend(at)) for at in range(12)]
             start.set()
@@ -2624,15 +2488,9 @@ class TestOwnerFileObjects:
         add(store)
         before = self.keys(objects)
         again, text = owner_file(text="other")
-        assert (
-            asyncio.run(store.add_file(again, text, limit=100, principal=None))
-            == "name_in_use"
-        )
+        assert asyncio.run(store.add_file(again, text, limit=100)) == "name_in_use"
         over, text = owner_file(name="Over")
-        assert (
-            asyncio.run(store.add_file(over, text, limit=1, principal=None))
-            == "over_limit"
-        )
+        assert asyncio.run(store.add_file(over, text, limit=1)) == "over_limit"
         assert self.keys(objects) == before
 
     def test_a_delete_removes_the_object(self, held):
@@ -2713,16 +2571,10 @@ def control(
 def save(
     store, owner: str = "alice", *, limits: ControlLimits = CONTROL_LIMITS, **made
 ) -> tuple[Control, dict[str, str]]:
-    """Add a new Control of ``owner``, with a principal where it holds none."""
+    """Add a new Control of ``owner``, with an account where it holds none."""
     held, texts = control(owner, **made)
-    outcome = asyncio.run(
-        store.add_control(
-            held,
-            texts,
-            limits=limits,
-            principal=asyncio.run(new_principal(store, owner)),
-        )
-    )
+    asyncio.run(seed_account(store, owner))
+    outcome = asyncio.run(store.add_control(held, texts, limits=limits))
     assert outcome == "added"
     return held, texts
 
@@ -2739,6 +2591,10 @@ def evidence_of(held: Control) -> list[str]:
 
 class TestControls:
     """ADR 0127: a Control is a row and its evidence, under one owner."""
+
+    @pytest.fixture
+    def store(self, work_store):
+        return work_store
 
     def test_an_added_control_reads_back(self, store):
         held, texts = save(store)
@@ -2757,9 +2613,7 @@ class TestControls:
             update={"updated_at": older.updated_at + timedelta(hours=1)}
         )
         assert (
-            asyncio.run(
-                store.add_control(newer, texts, limits=CONTROL_LIMITS, principal=None)
-            )
+            asyncio.run(store.add_control(newer, texts, limits=CONTROL_LIMITS))
             == "added"
         )
         save(store, "bob")
@@ -2811,9 +2665,7 @@ class TestControls:
     def test_a_name_the_owner_uses_is_refused(self, store):
         first, _ = save(store)
         again, texts = control(name=first.document.name, scope=("process", "API", []))
-        outcome = asyncio.run(
-            store.add_control(again, texts, limits=CONTROL_LIMITS, principal=None)
-        )
+        outcome = asyncio.run(store.add_control(again, texts, limits=CONTROL_LIMITS))
         assert outcome == "name_in_use"
         assert asyncio.run(store.list_controls("alice")) == [first]
 
@@ -2826,23 +2678,15 @@ class TestControls:
         save(store, name="One", limits=limits)
         save(store, name="Two", limits=limits)
         third, texts = control(name="Three")
-        outcome = asyncio.run(
-            store.add_control(third, texts, limits=limits, principal=None)
-        )
+        outcome = asyncio.run(store.add_control(third, texts, limits=limits))
         assert outcome == "over_limit"
         assert len(asyncio.run(store.list_controls("alice"))) == 2
 
     def test_the_evidence_limit_refuses_one_more_file(self, store):
         files = [(f"{at}.txt", f"line {at}\n") for at in range(4)]
         held, texts = control(files=files)
-        outcome = asyncio.run(
-            store.add_control(
-                held,
-                texts,
-                limits=CONTROL_LIMITS,
-                principal=asyncio.run(new_principal(store, "alice")),
-            )
-        )
+        asyncio.run(seed_account(store, "alice"))
+        outcome = asyncio.run(store.add_control(held, texts, limits=CONTROL_LIMITS))
         assert outcome == EvidenceRefusal(
             None,
             "A Control holds at most 3 evidence files. Remove a file before you add"
@@ -2853,14 +2697,8 @@ class TestControls:
     def test_a_credential_is_refused_by_line_and_nothing_is_kept(self, store):
         text = "region: eu-west-1\nkey: AKIAIOSFODNN7EXAMPLE\n"
         held, texts = control(files=[("aws.yaml", text)])
-        outcome = asyncio.run(
-            store.add_control(
-                held,
-                texts,
-                limits=CONTROL_LIMITS,
-                principal=asyncio.run(new_principal(store, "alice")),
-            )
-        )
+        asyncio.run(seed_account(store, "alice"))
+        outcome = asyncio.run(store.add_control(held, texts, limits=CONTROL_LIMITS))
         assert outcome == EvidenceRefusal(
             next(iter(texts)),
             "Line 2 of “aws.yaml” looks like it holds a cloud access key ID. The"
@@ -2882,9 +2720,7 @@ class TestControls:
     ):
         first, _ = save(store, scope=theirs)
         again, texts = control(name="Second", scope=mine)
-        outcome = asyncio.run(
-            store.add_control(again, texts, limits=CONTROL_LIMITS, principal=None)
-        )
+        outcome = asyncio.run(store.add_control(again, texts, limits=CONTROL_LIMITS))
         assert outcome == "alias_in_use"
         assert asyncio.run(store.list_controls("alice")) == [first]
 
@@ -3066,31 +2902,8 @@ class TestControls:
         held, texts = control()
         changed = {evidence_id: "changed" for evidence_id in texts}
         with pytest.raises(ValueError, match="another digest"):
-            asyncio.run(
-                store.add_control(held, changed, limits=CONTROL_LIMITS, principal=None)
-            )
+            asyncio.run(store.add_control(held, changed, limits=CONTROL_LIMITS))
         assert asyncio.run(store.get_control(held.document.id, "alice")) is None
-
-    def test_a_first_save_creates_the_principal(self, store):
-        principal = Principal.new(Identity(issuer="https://one.example", sub="carol"))
-        held, texts = control(principal.owner_id)
-        assert (
-            asyncio.run(
-                store.add_control(
-                    held, texts, limits=CONTROL_LIMITS, principal=principal
-                )
-            )
-            == "added"
-        )
-        assert asyncio.run(store.principal(principal.identity)) == principal
-        late = Principal.new(principal.identity)
-        second, texts = control(late.owner_id, name="Second")
-        assert (
-            asyncio.run(
-                store.add_control(second, texts, limits=CONTROL_LIMITS, principal=late)
-            )
-            == "principal_exists"
-        )
 
     @pytest.mark.parametrize("owner", ["alice", "bob"])
     def test_a_held_control_id_is_a_defect_and_changes_nothing(self, store, owner):
@@ -3098,24 +2911,13 @@ class TestControls:
         save(store, "bob", name="Other")
         again, new_texts = control(owner, "Again", control_id=held.document.id)
         with pytest.raises(ValueError, match="already holds"):
-            asyncio.run(
-                store.add_control(
-                    again, new_texts, limits=CONTROL_LIMITS, principal=None
-                )
-            )
+            asyncio.run(store.add_control(again, new_texts, limits=CONTROL_LIMITS))
         assert asyncio.run(store.get_control(held.document.id, "alice")) == held
         [(evidence_id, text)] = texts.items()
         assert (
             asyncio.run(store.read_evidence(held.document.id, evidence_id, "alice"))
             == text
         )
-
-    def test_a_control_whose_owner_holds_no_principal_is_a_defect(self, store):
-        held, texts = control("nobody")
-        with pytest.raises(ValueError, match="holds no principal"):
-            asyncio.run(
-                store.add_control(held, texts, limits=CONTROL_LIMITS, principal=None)
-            )
 
     def test_two_saves_at_one_below_the_limit_admit_one(self, store):
         limits = replace(CONTROL_LIMITS, max_controls=2)
@@ -3127,9 +2929,7 @@ class TestControls:
             async def contend(at: int):
                 await start.wait()
                 held, texts = control(name=f"Racer {at}")
-                return await store.add_control(
-                    held, texts, limits=limits, principal=None
-                )
+                return await store.add_control(held, texts, limits=limits)
 
             racers = [asyncio.create_task(contend(at)) for at in range(2)]
             start.set()
@@ -3166,7 +2966,7 @@ class TestControlEvidenceObjects:
         ]
         for again, texts in refused:
             assert asyncio.run(
-                store.add_control(again, texts, limits=CONTROL_LIMITS, principal=None)
+                store.add_control(again, texts, limits=CONTROL_LIMITS)
             ) in {"name_in_use", "alias_in_use"}
         save(store, name="Second", scope=("process", "API", []))
         over, texts = control(name="Over", scope=("process", "Admin", []))
@@ -3176,7 +2976,6 @@ class TestControlEvidenceObjects:
                     over,
                     texts,
                     limits=replace(CONTROL_LIMITS, max_controls=2),
-                    principal=None,
                 )
             )
             == "over_limit"

@@ -9,19 +9,25 @@ job in flight, and runs the retention and orphan sweeps while an app serves.
 from __future__ import annotations
 
 import asyncio
+import atexit
 import logging
 import os
+import shutil
+import tempfile
 from collections.abc import AsyncIterator, Callable, Mapping
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager, suppress
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from functools import partial
+from pathlib import Path
 from typing import Literal, get_args
 
-from katra.jobs import DeleteRefusal, InMemoryJobStore, JobStore
+from katra.jobs import DeleteRefusal, JobStore, WorkStore
 from katra.objects import (
     OBJECT_ADDRESSING_VAR,
     OBJECT_CREDENTIALS_VAR,
+    OBJECT_ROOT_VAR,
     OBJECT_STORE_VAR,
     OBJECT_STORES,
     Addressing,
@@ -62,7 +68,7 @@ class JobStoreBackend:
 
     #: Builds the store from the environment and the object store, which is
     #: ``None`` where :attr:`objects` is False.
-    build: Callable[[Mapping[str, str], ObjectStore | None], JobStore]
+    build: Callable[[Mapping[str, str], ObjectStore | None], WorkStore]
     #: Whether the store keeps sources and reports in an object store. Where
     #: True, ``KATRA_OBJECT_STORE`` is required; where False, it is refused,
     #: so a half-durable configuration cannot start.
@@ -76,21 +82,51 @@ class JobStoreBackend:
     #: Builds the store for the first-run app, from the same two inputs as
     #: :attr:`build`. It migrates a database that one person owns first
     #: (ADR 0110).
-    first_run: Callable[[Mapping[str, str], ObjectStore | None], JobStore]
+    first_run: Callable[[Mapping[str, str], ObjectStore | None], WorkStore]
 
 
-def _memory_store(env: Mapping[str, str], objects: ObjectStore | None) -> JobStore:
-    """The ``memory`` store. It holds no schema, so the first-run app builds
-    it the same way."""
-    return InMemoryJobStore()
+def _memory_store(env: Mapping[str, str], objects: ObjectStore | None) -> WorkStore:
+    """The ``memory`` store: the ``sql`` store on a SQLite database and an
+    object root in a new private directory, which the process removes when
+    it exits (#2428). So the account tables have one home, and a restart
+    ends every job, account and Session of the store.
+
+    The directory, not an in-memory SQLite database: an in-memory database
+    belongs to one connection, and one connection cannot hold the parallel
+    transactions of the store.
+    """
+    directory = Path(tempfile.mkdtemp(prefix="katra-memory-"))
+    atexit.register(shutil.rmtree, directory, ignore_errors=True)
+    root = directory / "objects"
+    root.mkdir(mode=0o700)
+    settings = {
+        DATABASE_URL_VAR: f"sqlite+aiosqlite:///{directory / 'jobs.db'}",
+        OBJECT_STORE_VAR: "filesystem",
+        OBJECT_ROOT_VAR: str(root),
+    }
+    # The migration runs event loops of its own, so a thread of its own runs
+    # it, also where the caller already runs a loop.
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        return pool.submit(
+            _sql_store,
+            settings,
+            build_object_store(settings),
+            first_run=True,
+            durable=False,
+        ).result()
 
 
 def _sql_store(
-    env: Mapping[str, str], objects: ObjectStore | None, *, first_run: bool
-) -> JobStore:
+    env: Mapping[str, str],
+    objects: ObjectStore | None,
+    *,
+    first_run: bool,
+    durable: bool = True,
+) -> WorkStore:
     """The ``sql`` store, from the ``sql`` extra (ADR 0023). ``first_run`` is
     whether the first-run app builds it, which
-    :func:`~katra.sql_store.migrator` reads."""
+    :func:`~katra.sql_store.migrator` reads. ``durable`` is False only for the
+    ``memory`` row, whose files the process removes."""
     try:
         from katra.sql_store import (
             SqlJobStore,
@@ -108,7 +144,7 @@ def _sql_store(
     by = migrator(env, first_run=first_run)
     if by == "the first-run app":
         migrate_first_run_database(env)
-    return SqlJobStore(engine_for(env), objects, migrator=by)
+    return SqlJobStore(engine_for(env), objects, migrator=by, durable=durable)
 
 
 #: Each job store a deployment can select. The table answers for every name of
@@ -153,7 +189,7 @@ def job_store_name(env: Mapping[str, str]) -> JobStoreName:
 
 def build_store(
     env: Mapping[str, str] = os.environ, *, first_run: bool = False
-) -> JobStore:
+) -> WorkStore:
     """Select and construct the configured job store; fail closed.
 
     The backend is chosen by ``KATRA_JOB_STORE`` at deploy time — never by the
@@ -185,9 +221,16 @@ def build_store(
     return build(env, objects)
 
 
-#: Why a job is deleted: its owner asked, its retention period passed, or the
-#: web app's workspace deleted it to make room for a new job.
-DeleteCause = Literal["owner", "retention", "workspace"]
+#: Why a job is deleted: its owner asked, an administrator asked, its
+#: retention period passed, or the web app's workspace deleted it to make room
+#: for a new job.
+DeleteCause = Literal["owner", "administrator", "retention", "workspace"]
+
+
+def requested_cause(owner_id: str, caller_owner_id: str) -> DeleteCause:
+    """The cause of a delete that a caller asks for: ``owner`` where the
+    caller's account owns the job, else ``administrator`` (ADR 0149)."""
+    return "owner" if owner_id == caller_owner_id else "administrator"
 
 
 async def audited_delete(

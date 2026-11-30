@@ -36,6 +36,11 @@ def severity(level: int) -> Severity:
     return next((name for floor, name in _SEVERITIES if level >= floor), "DEBUG")
 
 
+#: The attribute of a log record that holds an Audit Record's OCSF event
+#: (:func:`katra.audit.emit`).
+AUDIT_EVENT = "ocsf_event"
+
+
 class JsonLines(logging.Formatter):
     """Write a record as one JSON object.
 
@@ -44,6 +49,11 @@ class JsonLines(logging.Formatter):
     """
 
     def format(self, record: logging.LogRecord) -> str:
+        event = getattr(record, AUDIT_EVENT, None)
+        if event is not None:
+            # An Audit Record is its own OCSF event, with ``time_dt`` first
+            # (ADR 0145).
+            return json.dumps(event)
         return json.dumps(
             {
                 "time": datetime.fromtimestamp(record.created, UTC).isoformat(
