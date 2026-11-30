@@ -6,10 +6,10 @@ description: Launch and drive the katra /v1 job API locally to verify changes at
 # Verifying Katra
 
 The runtime surface is the FastAPI app from `katra.api.create_app()`.
-`/v1` serves only a Machine Account. The verifier checks a token against the
-OIDC row of `identity_sources` whose issuer the token names, and the source
-and the `sub` name a Principal of a Machine Account. The launch below writes a
-Machine Account row, a source row and a Principal row into the store.
+`/v1` serves only a Machine Account. A Machine Account presents an **API Key**
+or an OIDC token in `Authorization: Bearer`. The launch below makes a Machine
+Account for each `sub` of `tests.factories.TOKENS`, issues one API Key through
+the store's one issuer, and prints the key once.
 
 ## Launch offline
 
@@ -28,14 +28,21 @@ import sys
 os.environ |= {"KATRA_OFFLINE": "1", "KATRA_JOB_STORE": "memory"}
 sys.path.insert(0, os.getcwd())  # run from the repository root
 
+import asyncio
+
 import uvicorn
 from katra import StubPipelineRunner
+from katra.account_model import Actor
 from katra.api import create_app
 from tests import test_api
 from tests.factories import SEEDING_BUDGET, TOKENS, memory_store
 
+store = memory_store(*TOKENS.values())
+issued, _ = asyncio.run(store.accounts.issue_api_key("alice", days=90, actor=Actor()))
+print("API Key of alice:", issued.key)
+
 app = create_app(
-    store=memory_store(*TOKENS.values()),
+    store=store,
     runner=StubPipelineRunner(),
     carried_frameworks=("stride",),
     carries_catalog=False,
@@ -48,9 +55,9 @@ app = create_app(
 uvicorn.run(app, port=8470)
 ```
 
-- Send `test_api.auth("alice-token")` as the header. `bob-token`,
-  `carol-token` and `dave-token` are the other Machine Accounts in
-  `tests.factories.TOKENS`.
+- Send the printed key as `Authorization: Bearer <key>`. The OIDC path takes
+  `test_api.auth("alice-token")`; `bob-token`, `carol-token` and `dave-token`
+  are the other Machine Accounts in `tests.factories.TOKENS`.
 - Set the env vars **before** you import `katra.api`.
 - `KATRA_JOB_STORE` has no default. For the `sql` store on SQLite, build the
   store from `tests.sql_stores.sql_env(<new directory>)` and pass it through
@@ -69,7 +76,7 @@ pipeline with a `resolve_model` that returns a `BaseLlm` stand-in, as
 ## Flows worth driving
 
 - `GET /healthz` unauthenticated → 200.
-- `POST /v1/jobs` (Bearer token, `{"sources": [{"kind": "description", "label": ..., "text": ...}],
+- `POST /v1/jobs` (Bearer API Key, `{"sources": [{"kind": "description", "label": ..., "text": ...}],
   "frameworks": [{"name": "stride"}]}`) → 201 + Location; with the stub runner
   the job completes in the background almost instantly.
 - `GET /v1/jobs/{id}` → completed + per-node progress; never contains the report.
@@ -77,6 +84,9 @@ pipeline with a `resolve_model` that returns a `BaseLlm` stand-in, as
   replays and closes on terminal jobs (`curl -N`, `Last-Event-ID` resumes).
 - Ownership: a second Machine Account's token must get 404 (not 403) on all
   reads.
+- API Keys: an unknown key (`katra_api_` and 52 `a`) gets the same 401 as a
+  revoked one; an expired key gets 401 with `key-expired`;
+  `"questions": true` gets 422.
 - A valid token with no Machine Account (`IssuerVerifier` in
   `tests/test_api.py`) → 403 with "ask an administrator".
 - Errors: no/expired/tampered token → 401 problem+json with

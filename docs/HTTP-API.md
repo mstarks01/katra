@@ -23,16 +23,16 @@ each tier uses.
 
 ## Auth
 
-Every `/v1` route requires a bearer JWT (RS256, verified against the issuer,
-audience and JWKS of the OIDC source row of its issuer) — see
-[Bearer auth](#bearer-auth) below.
+Every `/v1` route requires a bearer credential: an **API Key**, or a JWT
+(RS256, verified against the issuer, audience and JWKS of the OIDC source row
+of its issuer). See [Bearer auth](#bearer-auth) below.
 Job reads are **owner-only**: a request from
 anyone but the job's owner gets `404`, not `403`, so job IDs cannot be probed
 for existence. Rejection detail is generic on purpose — the real reason is
 logged, never returned.
 
-The token's source and `sub` claim name a **Principal**, which links to one
-**Account**. The Account's owner ID owns each job (ADR 0146). The service
+An API Key, or a token's source and `sub` claim, names one **Machine
+Account**. The Account's owner ID owns each job (ADR 0146). The service
 creates no Principal and no Account. A valid token with no Account, or with a
 person's Account, gets `403`.
 
@@ -176,8 +176,8 @@ flowchart LR
   the job again". The service never runs it again on its own, because that is
   a second paid run that nobody submitted. The job keeps its full token
   charge.
-- `awaiting-answers` — only for a job submitted with `"questions": true`. The
-  run stopped after its assertion pass and waits for you, for as long as it
+- `awaiting-answers` — only for a job submitted with `"questions": true`,
+  which `/v1` refuses (see below). The run stopped after its assertion pass and waits for you, for as long as it
   takes. `GET /v1/jobs/{id}/questions` lists what it asks, and
   `POST /v1/jobs/{id}/answers` continues it as a new job (see below). A waiting
   job takes none of your in-flight slots.
@@ -256,10 +256,15 @@ option whose name matches the principal, ignoring case, punctuation and a
 plural, or `null`. It is a suggestion only: nothing is placed until you answer.
 The most rows come first.
 
-**Ask before the analysis runs.** Submit with `"questions": true` beside the
-sources. The value must be a JSON boolean: the service refuses `"yes"`, `1` or
-`"on"` with `422`. The job stops after extraction, and after the assertion
-pass where the deployment runs one. It ends in `awaiting-answers` and waits.
+**`/v1` asks no questions.** A Machine Account is a program, and no person
+answers its questions, so `/v1` refuses a submission with `"questions": true`
+with `422` (ADR 0146). The value must be a JSON boolean: the service refuses
+`"yes"`, `1` or `"on"` with `422` too. A carry with `answers_from` needs
+`questions`, so `/v1` refuses it as well. The rest of this section describes
+the questions of a job that the web app starts with `"questions": true`.
+
+**Ask before the analysis runs.** A job with `"questions": true` stops after
+extraction, and after the assertion pass where the deployment runs one. It ends in `awaiting-answers` and waits.
 Its questions come from what it has read so far. Answer them with the route
 below, or send `{"links": []}` to continue without answers; either starts the
 analysis as a new job. A job submitted without `questions`, such as an
@@ -812,7 +817,31 @@ backstop behind them both — see
 
 These rules apply to the `/v1` API only. The in-process engine uses none of
 them. `/v1` serves only a **Machine Account** (ADR 0146). Each `/v1` route
-needs a valid bearer token, except `GET /healthz`.
+needs a valid bearer credential in `Authorization: Bearer`, except
+`GET /healthz`. A credential that starts with `katra_api_` is an API Key; each
+other credential is a JWT (ADR 0151).
+
+### API Keys
+
+An administrator makes a Machine Account and its API Keys on the Accounts page
+of the web app. A key is `katra_api_` and 52 lowercase base32 characters, 256
+random bits. The page shows a new key once. The service stores only the
+SHA-256 of the key and its last 4 characters as a hint, and writes no key to a
+URL, a cookie or a log line.
+
+A Machine Account holds at most 2 keys, so a program can move to a new key
+before an administrator revokes the first key. Each key expires 30, 90 or 365
+days after its create, 90 by default. The Accounts page lists each key that
+expires in the next 14 days.
+
+| Key | Answer |
+| --- | --- |
+| An unknown key, or a revoked key | `401`, the same answer as a token that does not verify. The address counts against the rate limit. |
+| An expired key | `401` with the detail `key-expired`, and an Audit Record. The address counts against the rate limit. |
+| A key of a disabled Account | `403`, with an Audit Record. |
+| A valid key | The route runs. The first use of the key writes an Audit Record; each later use writes one log line. |
+
+### OIDC tokens
 
 The service checks a token against the OIDC **Identity Source** of the
 token's `iss` claim. The source and the `sub` claim name a **Principal**, and
@@ -823,10 +852,11 @@ never the `sub`. `/v1` never makes a Principal or an Account.
 | --- | --- |
 | A token that does not verify | `401`. The address counts against the rate limit. |
 | A valid token whose Principal has no Account | `403`, with a message to ask an administrator. The service stores nothing about it. |
-| A valid token of a person's Account, or of a disabled Account | `403`, with the same message. |
-| A valid token of a Machine Account | The route runs. The service writes one log line, not an Audit Record. |
+| A valid token of a person's Account, or of a disabled Account | `403`, with the same message, and an Audit Record. |
+| A valid token of a Machine Account | The route runs. The first use of the Principal writes an Audit Record; each later use writes one log line. |
 
-The rate limit counts refused tokens for each client address in a sliding
+Each key and each Principal stores the time of its last use. The rate limit
+counts refused credentials for each client address in a sliding
 window of 10 minutes. The 31st refused token gets `429` with `Retry-After`.
 An IPv6 address counts by its `/64`.
 
@@ -846,9 +876,10 @@ A token must carry `exp`, `iss`, `aud` and `sub`, and it must be signed with
 writes the reason to the log.
 
 A Principal of a source links to a Machine Account through a row of
-`principals`. No page makes these rows. The tests and the
-[`verify` skill](../.claude/skills/verify/SKILL.md) write a Machine Account
-row, a source row and a Principal row into the store.
+`principals`. No page makes a Principal of a Machine Account. The tests
+write a Machine Account row, a source row and a Principal row into the store,
+and the [`verify` skill](../.claude/skills/verify/SKILL.md) drives `/v1` with
+an API Key.
 
 #### Signing algorithms
 
