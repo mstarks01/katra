@@ -1169,10 +1169,21 @@ def test_workspace_reopens_grouped_questions_and_renders_names_as_text(page):
 def idle(page) -> None:
     """Wait until no run of the account runs. The web app runs one job at a
     time for each account, and a job on the SQLite store takes a few
-    database writes to end."""
+    database writes to end.
+
+    ``wait_for_function`` does not poll a predicate that returns a promise:
+    a promise is true at once. So the predicate returns a promise that
+    settles only when the list holds no running run, and the wait's timeout
+    bounds it."""
     page.wait_for_function(
-        """async () => (await (await fetch("/workspace/runs")).json())
-            .every((run) => run.status !== "running")"""
+        """async () => {
+            const running = async () => (await (await fetch("/workspace/runs"))
+                .json()).some((run) => run.status === "running");
+            while (await running()) {
+                await new Promise((next) => requestAnimationFrame(next));
+            }
+            return true;
+        }"""
     )
 
 
@@ -3872,6 +3883,8 @@ def test_a_failed_save_gives_focus_back(page):
 def test_the_controls_page_saves_each_card_and_shows_values_as_text(page):
     page.goto("/controls")
     assert page.get_attribute("#controls-nav", "aria-current") == "page"
+    # The page writes the empty text when its read of the Controls lands.
+    page.wait_for_selector("#controls-empty:not(:empty)")
     assert page.inner_text("#controls-empty") == "No Controls yet."
     assert page.inner_text("#controls-count") == "0 of 50 Controls"
     new_control(page, HOSTILE_CONTROL)
@@ -4686,6 +4699,9 @@ def test_a_deleted_control_shows_missing_and_a_reopened_analysis_lists_its_copy(
     page.click("#go")
     page.wait_for_selector("#problem:not([hidden])")
     assert "no longer in Controls" in page.inner_text("#problem")
+    # The refusal reads the Controls again; the summary changes when the
+    # read lands.
+    page.wait_for_selector('#controls-summary .hint:has-text("missing.")')
     assert "1 ticked Control is missing." in page.inner_text("#controls-summary")
     page.click("#controls-choose")
     page.wait_for_selector("#controls-rows li >> text=Missing")
