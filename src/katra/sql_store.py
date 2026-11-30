@@ -1741,11 +1741,11 @@ class SqlJobStore:
         ``continue_refusal`` in the same transaction (ADR 0125). The
         transaction reads the ``disabled_at`` of the owner's account under a
         share lock, so a job of a disabled account never lands (ADR 0143). On
-        PostgreSQL a disable waits for the admission to commit, and the
-        queued-job fail of the disable then finds the job. The disable takes
-        no admission lock, and the admission locks no ``install`` row, so the
-        two never wait on each other in a cycle. On SQLite the write
-        transaction already holds the database's write lock.
+        PostgreSQL a disable or a role change of the owner waits for the
+        admission to commit, and the queued-job fail of a disable then finds
+        the job. Neither takes the admission lock, and the admission locks no
+        ``install`` row, so they never wait on each other in a cycle. On SQLite
+        the write transaction already holds the database's write lock.
         """
         async with self._transaction() as connection:
             held = await connection.scalar(_held(record.id))

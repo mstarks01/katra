@@ -15,8 +15,9 @@ backs both the poll response and the SSE stream. It also holds two open seams:
   so they live through a restart. The ``memory`` backend puts the same store
   on a SQLite database and an object root in a new private directory, which
   the process removes when it exits. :class:`InMemoryJobStore` is a
-  dict-backed, non-durable store that only tests use. There is no default: :func:`~katra.store_backends.build_store` fails
-  closed rather than choosing one for a deployment that did not.
+  dict-backed, non-durable store that only tests use. There is no default:
+  :func:`~katra.store_backends.build_store` fails closed rather than choosing
+  one for a deployment that did not.
 * :class:`PipelineRunner`. The API runs jobs through this interface, and never
   against a graph directly.
   :class:`katra.pipeline.AdkPipelineRunner` is the implementation,
