@@ -131,7 +131,7 @@ dev = [
 # the `sql` extra and `uv run` installs it with the app. The extra stays the
 # one statement of its ranges.
 web = [
-    "uvicorn>=0.30",
+    "uvicorn>=0.47",
     "katra[sql]",
     "webauthn>=3.0.1",
 ]

@@ -1646,7 +1646,7 @@ provides-extras = ["aws", "bedrock", "gcs", "sql"]
 browser = [
     { name = "katra", extras = ["sql"] },
     { name = "playwright", specifier = ">=1.55" },
-    { name = "uvicorn", specifier = ">=0.30" },
+    { name = "uvicorn", specifier = ">=0.47" },
     { name = "webauthn", specifier = ">=3.0.1" },
 ]
 dev = [
@@ -1663,7 +1663,7 @@ dev = [
 ]
 web = [
     { name = "katra", extras = ["sql"] },
-    { name = "uvicorn", specifier = ">=0.30" },
+    { name = "uvicorn", specifier = ">=0.47" },
     { name = "webauthn", specifier = ">=3.0.1" },
 ]
 
