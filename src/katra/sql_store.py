@@ -1739,8 +1739,13 @@ class SqlJobStore:
         raises. A failed object delete there changes neither the refusal nor
         the error. The admission of a child clears its parent's
         ``continue_refusal`` in the same transaction (ADR 0125). The
-        transaction reads the ``disabled_at`` of the owner's account, so a
-        job of a disabled account never lands (ADR 0143).
+        transaction reads the ``disabled_at`` of the owner's account under a
+        share lock, so a job of a disabled account never lands (ADR 0143). On
+        PostgreSQL a disable waits for the admission to commit, and the
+        queued-job fail of the disable then finds the job. The disable takes
+        no admission lock, and the admission locks no ``install`` row, so the
+        two never wait on each other in a cycle. On SQLite the write
+        transaction already holds the database's write lock.
         """
         async with self._transaction() as connection:
             held = await connection.scalar(_held(record.id))
@@ -1810,8 +1815,10 @@ class SqlJobStore:
             if await connection.scalar(_held(record.id)) is not None:
                 return Admission(outcome="duplicate", active=0)
             await _owner_held(connection, record.owner_id)
-            disabled = select(accounts.c.disabled_at).where(
-                accounts.c.owner_id == record.owner_id
+            disabled = (
+                select(accounts.c.disabled_at)
+                .where(accounts.c.owner_id == record.owner_id)
+                .with_for_update(read=True)
             )
             if await connection.scalar(disabled) is not None:
                 return Admission(outcome="account_disabled", active=0)

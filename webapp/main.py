@@ -2140,6 +2140,7 @@ def create_app(
                         "sidebar.js", "service_answer.js", "account.js"
                     ),
                     owner=escape(owner_id),
+                    banners=admin_banners(gate.timeouts, cell_empty=cell.empty()),
                     workspace_style=WORKSPACE_STYLE,
                     sidebar=_SIDEBAR,
                     theme=_THEME,

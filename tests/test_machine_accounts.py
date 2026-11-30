@@ -503,8 +503,8 @@ def test_a_passkey_of_a_disabled_account_is_refused_with_the_session_word(
     assert refused.status_code == 400
     detail = rows(store, select(audit_records.c.detail))[-1].detail
     assert '"account-disabled"' in detail
-    passkey_causes = {"sign-count", "no-way-in"}
-    assert set(get_args(LoginRefusal)) - passkey_causes <= set(get_args(SessionEnd))
+    login_only = {"sign-count", "no-way-in"}
+    assert set(get_args(LoginRefusal)) - login_only <= set(get_args(SessionEnd))
 
 
 class TestTheV1RateLimitSummary:

@@ -9,11 +9,13 @@ backs both the poll response and the SSE stream. It also holds two open seams:
 
 * :class:`JobStore`. The API only ever talks to this interface. A deployment
   selects a backend with ``KATRA_JOB_STORE``, and :func:`~katra.store_backends.build_store`
-  constructs it from its row of :data:`~katra.store_backends.JOB_STORES`. :class:`InMemoryJobStore`
-  is the ``memory`` backend, which is non-durable and per-instance. The
-  ``sql`` backend, :class:`katra.sql_store.SqlJobStore`, keeps
-  jobs in a database and their sources and reports in an object store, so
-  they live through a restart. There is no default: :func:`~katra.store_backends.build_store` fails
+  constructs it from its row of :data:`~katra.store_backends.JOB_STORES`. Each
+  backend is a :class:`katra.sql_store.SqlJobStore`. The ``sql`` backend
+  keeps jobs in a database and their sources and reports in an object store,
+  so they live through a restart. The ``memory`` backend puts the same store
+  on a SQLite database and an object root in a new private directory, which
+  the process removes when it exits. :class:`InMemoryJobStore` is a
+  dict-backed, non-durable store that only tests use. There is no default: :func:`~katra.store_backends.build_store` fails
   closed rather than choosing one for a deployment that did not.
 * :class:`PipelineRunner`. The API runs jobs through this interface, and never
   against a graph directly.

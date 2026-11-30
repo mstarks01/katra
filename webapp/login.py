@@ -127,7 +127,8 @@ Reason = Literal["setup-required", "login-required", "session-ended", "reauth-re
 
 #: Why the web app refuses a passkey login, as its ``login_refused`` Audit
 #: Record states it. An account cause takes its word from
-#: :data:`~katra.accounts.SessionEnd`. ``no-way-in`` names a person account
+#: :data:`~katra.accounts.SessionEnd`, except ``no-way-in``, which no session
+#: end reads. ``no-way-in`` names a person account
 #: that :func:`katra.accounts.way_in` refuses: a member while the passkey
 #: source is off, or an account bound to another source.
 LoginRefusal = Literal["sign-count", "account-disabled", "no-web-login", "no-way-in"]

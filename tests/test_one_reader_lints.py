@@ -3929,7 +3929,7 @@ def test_the_host_of_a_stored_passkey_has_one_reader():
 
 
 @pytest.mark.parametrize(
-    ("expression", "refused"),
+    ("expression", "found"),
     [
         ("t.passkeys.c.rp_id == rp_id", True),
         ("passkeys.c.rp_id == rp_id", True),
@@ -3937,9 +3937,11 @@ def test_the_host_of_a_stored_passkey_has_one_reader():
         ("passkeys.c.id == passkey_id", False),
     ],
 )
-def test_the_host_lint_reads_each_spelling(expression: str, refused: bool):
-    found = any(_reads_the_host(node) for node in ast.walk(ast.parse(expression)))
-    assert found is refused
+def test_the_host_lint_reads_each_spelling(expression: str, found: bool):
+    """The host lint finds ``passkeys.c.rp_id`` with the table as a name or an
+    attribute, and finds no other column or table."""
+    nodes = ast.walk(ast.parse(expression))
+    assert any(_reads_the_host(node) for node in nodes) is found
 
 
 def test_only_the_issuer_makes_an_api_key():
