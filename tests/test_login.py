@@ -712,21 +712,38 @@ class TestAnAdministratorDelete:
 class TestThePasskeyBound:
     """ADR 0151: an account holds at most 10 passkeys."""
 
-    def add(self, client):
-        options = client.post("/account/passkeys/options", headers=SAME_ORIGIN)
+    def options(self, client):
+        return client.post("/account/passkeys/options", headers=SAME_ORIGIN)
+
+    def register(self, client, options):
         return client.post(
             "/account/passkeys",
             json={"credential": Authenticator().created(options.json())},
             headers=SAME_ORIGIN,
         )
 
-    def test_the_tenth_is_kept_and_the_eleventh_refused(self, started):
+    def test_the_tenth_is_kept_and_the_options_of_an_eleventh_refused(self, started):
         client, store = started(KATRA_SETUP_CODE=CODE)
         set_up(client)
         for _ in range(9):
-            assert self.add(client).status_code == 201
+            assert self.register(client, self.options(client)).status_code == 201
         assert len(rows(store, select(passkeys.c.id))) == 10
-        refused = self.add(client)
+        refused = self.options(client)
         assert refused.status_code == 409
         assert "at most 10 passkeys" in refused.json()["message"]
+        assert len(rows(store, select(passkeys.c.id))) == 10
+
+    def test_a_registration_that_starts_below_the_bound_is_refused_past_it(
+        self, started
+    ):
+        client, store = started(KATRA_SETUP_CODE=CODE)
+        set_up(client)
+        for _ in range(8):
+            assert self.register(client, self.options(client)).status_code == 201
+        early = self.options(client)
+        early_cookie = early.cookies[LOGIN_COOKIE]
+        assert self.register(client, self.options(client)).status_code == 201
+        client.cookies.set(LOGIN_COOKIE, early_cookie)
+        refused = self.register(client, early)
+        assert refused.status_code == 409
         assert len(rows(store, select(passkeys.c.id))) == 10

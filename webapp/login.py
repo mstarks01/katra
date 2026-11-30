@@ -756,6 +756,8 @@ def add_login_routes(app: FastAPI) -> None:
         user_handle, credential_ids = await gate.accounts.passkey_user(
             request.state.session.principal_id
         )
+        if len(credential_ids) >= MAX_PASSKEYS:
+            return _passkey_bound()
         token = await gate.accounts.add_login_record("passkey", challenge=challenge)
         answer = Response(
             _registration_options(
@@ -786,13 +788,20 @@ def add_login_routes(app: FastAPI) -> None:
         rows = await gate.accounts.add_passkey(
             request.state.session.principal_id, passkey, caller.actor
         )
+        # The bound check of the options step does not stop two registrations
+        # that start at once; the transaction of add_passkey does.
         if rows is None:
-            return JSONResponse(
-                {"message": f"An account holds at most {MAX_PASSKEYS} passkeys."},
-                status_code=409,
-            )
+            return _passkey_bound()
         emit(rows)
         return JSONResponse({"added": True}, status_code=201)
+
+
+def _passkey_bound() -> JSONResponse:
+    """The refusal of a passkey past :data:`MAX_PASSKEYS` (ADR 0151)."""
+    return JSONResponse(
+        {"message": f"An account holds at most {MAX_PASSKEYS} passkeys."},
+        status_code=409,
+    )
 
 
 class _SetupFinish(_Credential):
