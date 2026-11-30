@@ -1,0 +1,24 @@
+# The build context holds only the files that the image uses.
+# tests/test_container_image.py holds this list. The first rule excludes each
+# path, so .git, tests, evals, docs and local state stay out.
+*
+!pyproject.toml
+!uv.lock
+!LICENSE
+!LICENSE-CC-BY-SA-4.0.txt
+!NOTICE
+!config/
+!diagram_reader/
+!domains/
+!frameworks/
+!prompts/
+!src/
+!webapp/
+
+# Local state inside the paths above.
+diagram_reader/node_modules
+**/__pycache__
+**/.env
+**/.env.*
+**/*.pem
+**/*.key

@@ -1,0 +1,60 @@
+# The container image of the web app (ADR 0141).
+#
+# tests/test_container_image.py holds the stages and the layers of this file
+# to a fixed list. The final stage has six layers: the base image, the system
+# packages, the Node runtime, the Python dependencies, the Node dependencies
+# and the application code. A change to the code rebuilds only the last layer.
+# The build stages install the locked dependencies, and the final stage copies
+# only their result, so it has no build tool, no package manager and no cache.
+
+# The diagram reader's locked packages (ADR 0121). npm checks each package
+# against the hash in the lock file, and no package runs an install script.
+FROM node:22.12.0-bookworm-slim@sha256:35531c52ce27b6575d69755c73e65d4468dba93a25644eed56dc12879cae9213 AS node
+WORKDIR /reader
+COPY diagram_reader/package.json diagram_reader/package-lock.json ./
+RUN npm ci --ignore-scripts && npm cache clean --force
+
+# The locked Python dependencies of the web app: the `web` group, and each
+# extra that KATRA_EXTRAS names, separated by spaces: `bedrock` for the
+# Bedrock vendor, `aws` for the S3 object store, `gcs` for the GCS object
+# store. uv refuses a name that pyproject.toml does not define.
+# The empty directories let the build backend record the `katra`
+# distribution, whose version the execution identity reads. The code comes
+# into the final stage in the last layer.
+FROM python:3.13-slim-bookworm@sha256:f0fa218d5b06f9b9235024fa061cde2cb141f726de52134471053d2d9b5324a3 AS python-deps
+COPY --from=ghcr.io/astral-sh/uv:0.11.29@sha256:eb2843a1e56fd9e30c7276ce1a52cba86e64c7b385f5e3279a0e08e02dd058fc /uv /usr/local/bin/uv
+ARG KATRA_EXTRAS=""
+ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never
+WORKDIR /app
+COPY pyproject.toml uv.lock LICENSE LICENSE-CC-BY-SA-4.0.txt NOTICE ./
+RUN mkdir -p src/katra config diagram_reader domains frameworks prompts \
+    && for extra in $KATRA_EXTRAS; do set -- "$@" --extra "$extra"; done \
+    && uv sync --frozen --no-cache --no-default-groups --group web "$@"
+
+# The image. The base image already holds libstdc++6 and libgcc-s1, which the
+# Node runtime needs, so this layer installs no package. It makes the user of
+# the app and the two directories that keep its state: the settings directory
+# and the data directory of the job store.
+FROM python:3.13-slim-bookworm@sha256:f0fa218d5b06f9b9235024fa061cde2cb141f726de52134471053d2d9b5324a3
+RUN groupadd --system --gid 10001 katra \
+    && useradd --system --uid 10001 --gid katra --create-home --home-dir /home/katra --shell /usr/sbin/nologin katra \
+    && install -d -m 0700 -o katra -g katra /home/katra/.config/katra /home/katra/.local/share/katra
+COPY --from=node /usr/local/bin/node /usr/local/bin/node
+COPY --from=python-deps /app/.venv /app/.venv
+COPY --from=node /reader/node_modules /app/diagram_reader/node_modules
+COPY . /app
+
+# The image listens on each address of the container and keeps the default
+# Public Origin, http://localhost:8000. Publish the port on the host's
+# loopback only: docker run -p 127.0.0.1:8000:8000 (ADR 0141).
+ENV PATH=/app/.venv/bin:$PATH \
+    PYTHONPATH=/app/src \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    KATRA_BIND=0.0.0.0
+WORKDIR /app
+USER katra
+EXPOSE 8000
+# The exec form makes Python the first process, so SIGTERM reaches the server
+# and stops it.
+CMD ["python", "-m", "webapp.main"]
