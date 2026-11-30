@@ -185,8 +185,8 @@ class TestTheStopOfARunningJob:
 @pytest.mark.no_login
 class TestTheStart:
     """Only the store, the network, the secret key file, the Setup Code and
-    ``KATRA_RECOVERY`` stop the start (ADR 0152, amended by the maintainer's
-    ruling on #2437)."""
+    ``KATRA_RECOVERY`` stop the start (ADR 0152; ``KATRA_RECOVERY`` is the
+    fifth)."""
 
     def start(self, tiers, **env):  # noqa: F811
         return create_app(startup_for(tiers), env={**os.environ, **env})

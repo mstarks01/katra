@@ -41,7 +41,8 @@ and an administrator repairs it on the Settings page.
 > **Amended by the maintainer's ruling on [#2437](https://github.com/mstarks01/katra/issues/2437) (2026-11-30).**
 > `KATRA_RECOVERY` is a fifth setting that stops the start. A value that is not
 > a whole number stops it, because the recovery of a lost administrator reads
-> it and no other value is safe.
+> it and no other value is safe. So "the four" and "four settings" in this ADR
+> mean these five settings.
 
 **A bad line in `settings.env` stops the start only when it can hold one of
 the four.** The parser gives the line number and the key of each bad line

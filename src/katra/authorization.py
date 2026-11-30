@@ -26,7 +26,7 @@ import re
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Literal, Protocol, get_args
+from typing import Literal, Protocol
 
 from starlette.requests import HTTPConnection
 
@@ -449,8 +449,7 @@ Credential = Literal["none", "probe", "setup", "login", "session", "token"]
 
 
 #: The families whose routes need the Deployment (ADR 0152).
-DeploymentFamily = Literal["work", "controls", "files"]
-DEPLOYMENT_FAMILIES: tuple[DeploymentFamily, ...] = get_args(DeploymentFamily)
+DEPLOYMENT_FAMILIES: tuple[Family, ...] = ("work", "controls", "files")
 
 
 @dataclass(frozen=True)

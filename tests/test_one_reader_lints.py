@@ -1596,10 +1596,11 @@ def test_an_object_digest_is_read_through_its_column_table():
 
 def _reads_a_secret_file(node: ast.AST) -> bool:
     """Whether ``node`` opens a private file under the rule of a secret file,
-    or may: a ``secret`` that is not the constant ``False`` counts, so that a
-    name does not hide a read."""
+    or may: a ``secret`` that is not the constant ``False`` counts, and so
+    does a ``**`` argument, so that a name does not hide a read."""
     return (_calls(node, "read_private") or _calls(node, "private_fd")) and any(
-        keyword.arg == "secret"
+        keyword.arg is None
+        or keyword.arg == "secret"
         and not (
             isinstance(keyword.value, ast.Constant) and keyword.value.value is False
         )

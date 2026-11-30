@@ -1826,9 +1826,10 @@ def create_app(
         nonlocal keys
         if cell.revision is None and startup is not None:
             # An injected startup holds the revision of its first read, and
-            # the session timeouts of its rows.
-            cell.revision = revision
-            apply_timeouts((await settings.read()).values)
+            # the session timeouts of the rows of that revision.
+            stored = await settings.read()
+            cell.revision = stored.revision
+            apply_timeouts(stored.values)
         if cell.revision is not None and revision <= cell.revision:
             return
         async with cell.lock:
@@ -1874,7 +1875,7 @@ def create_app(
             )
             return response(shown(page, request), status_code=503)
         words = (
-            f"Katra is not ready: {cell.startup.error}. Repair it on the Settings page."
+            f"Katra is not ready: {cell.error()}. Repair it on the Settings page."
             if administrator
             else _NOT_READY_WORDS
         )
