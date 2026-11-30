@@ -358,8 +358,7 @@ def _read_key(env: Mapping[str, str]) -> bytes:
         if TLS_KEY_FILE_VAR in str(exc):
             raise
         raise NetworkConfigError(f"{TLS_KEY_FILE_VAR}: {exc}") from None
-    if content is None:
-        raise NetworkConfigError(f"{TLS_KEY_FILE_VAR} is not set")
+    assert content is not None, "the caller checks that the key is set"
     return content
 
 
@@ -367,16 +366,18 @@ def _read_key(env: Mapping[str, str]) -> bytes:
 def _unnamed(*contents: bytes) -> Iterator[list[str]]:
     """A path for each of ``contents``, because ``ssl`` loads a key only from
     a path. Each path opens a file with no name: a file in memory where the
-    kernel has ``memfd_create``, and an unnamed temporary file elsewhere. A
+    kernel gives ``memfd_create``, and an unnamed temporary file elsewhere. A
     system with no place for the file raises :class:`OSError`."""
     with ExitStack() as files:
         paths = []
         for content in contents:
-            if hasattr(os, "memfd_create"):
+            try:
                 fd = os.memfd_create("katra-tls", os.MFD_CLOEXEC)
-                file = files.enter_context(open(fd, "w+b"))
-            else:
+            except (AttributeError, OSError):
                 file = files.enter_context(tempfile.TemporaryFile())
+            else:
+                files.callback(os.close, fd)
+                file = files.enter_context(open(fd, "w+b", closefd=False))
             file.write(content)
             file.flush()
             file.seek(0)

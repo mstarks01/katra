@@ -127,7 +127,7 @@ PARTIAL: dict[tuple[str, str], str] = {
     ),
     ("katra.authorization", "DEPLOYMENT_FAMILIES"): (
         "the families whose routes need the Deployment, which leaves out each"
-        " family of the accounts and the settings"
+        " family whose routes read only the store"
     ),
     ("katra.authorization", "AWAITING_ROUTES"): (
         "the recent-login permissions that no route checks, which"
