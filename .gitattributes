@@ -1,0 +1,4 @@
+# The image lint reads these files as bytes and refuses a carriage return.
+Dockerfile text eol=lf
+.dockerignore text eol=lf
+.gitignore text eol=lf

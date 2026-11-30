@@ -1,0 +1,29 @@
+# The build context holds only the files that the image uses.
+# tests/test_container_image.py holds this list. The first rule excludes each
+# path, so .git, tests, evals, docs and local state stay out.
+*
+!pyproject.toml
+!uv.lock
+!LICENSE
+!LICENSE-CC-BY-SA-4.0.txt
+!NOTICE
+!config/
+!diagram_reader/
+!domains/
+!examples/orders.md
+!frameworks/
+!prompts/
+!src/
+!webapp/
+
+# Local state inside the paths above, and each credential pattern of the
+# .gitignore. These rules come after the last ! rule, so no ! rule lets the
+# paths in again.
+diagram_reader/node_modules
+**/__pycache__
+**/.env
+**/.env.*
+**/*.pem
+**/*.key
+**/*.p12
+**/*.jks

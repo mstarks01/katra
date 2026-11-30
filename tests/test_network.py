@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import datetime
+import errno
 import ipaddress
 import os
 import ssl
@@ -19,6 +20,7 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import NameOID
 from starlette.requests import Request
 
+from katra import network
 from katra.network import (
     BIND_VAR,
     HSTS,
@@ -290,6 +292,48 @@ class TestTheAppsOwnTls:
         files = tls_files(tmp_path, "katra.example.com")
         assert network_settings({**HTTPS, **files}).tls is not None
         assert len(made) == (2 if memory else 0)
+
+    def test_a_kernel_that_refuses_memfd_create_uses_an_unnamed_file(
+        self, tmp_path, monkeypatch
+    ):
+        """A kernel or a seccomp profile can refuse ``memfd_create``."""
+        made = []
+        original = tempfile.TemporaryFile
+
+        def refused(name: str, flags: int = 0) -> int:
+            raise OSError(errno.ENOSYS, "Function not implemented")
+
+        def temporary_file() -> object:
+            made.append(True)
+            return original()
+
+        monkeypatch.setattr(os, "memfd_create", refused, raising=False)
+        monkeypatch.setattr(os, "MFD_CLOEXEC", 1, raising=False)
+        monkeypatch.setattr(tempfile, "TemporaryFile", temporary_file)
+        files = tls_files(tmp_path, "katra.example.com")
+        assert network_settings({**HTTPS, **files}).tls is not None
+        assert len(made) == 2
+
+    def test_a_memory_file_that_does_not_open_closes_its_descriptor(
+        self, tmp_path, monkeypatch
+    ):
+        made = []
+
+        def memfd_create(name: str, flags: int = 0) -> int:
+            made.append(os.open(tmp_path, os.O_RDWR | os.O_TMPFILE, 0o600))
+            return made[-1]
+
+        def no_open(*args: object, **kwargs: object) -> None:
+            raise OSError(errno.EMFILE, "Too many open files")
+
+        monkeypatch.setattr(os, "memfd_create", memfd_create, raising=False)
+        monkeypatch.setattr(os, "MFD_CLOEXEC", 1, raising=False)
+        monkeypatch.setattr(network, "open", no_open, raising=False)
+        files = tls_files(tmp_path, "katra.example.com")
+        with pytest.raises(NetworkConfigError, match=TLS_KEY_FILE_VAR):
+            network_settings({**HTTPS, **files})
+        with pytest.raises(OSError, match="Bad file descriptor"):
+            os.fstat(made[0])
 
     def test_no_place_for_the_key_is_refused_by_its_setting(
         self, tmp_path, monkeypatch

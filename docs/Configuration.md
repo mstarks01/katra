@@ -1145,7 +1145,10 @@ The settings directory is `$XDG_CONFIG_HOME/katra/`. When `XDG_CONFIG_HOME`
 is unset or is not an absolute path, it is `~/.config/katra/`. Set
 `KATRA_SETTINGS_DIR` to use another directory. Put the directory on a volume,
 or set `KATRA_SECRET_KEY_FILE`: a container that loses the key loses each
-stored key.
+stored key. In the image of the [`Dockerfile`](../Dockerfile), the settings
+directory is `/home/katra/.config/katra` and the job store is in
+`/home/katra/.local/share/katra`. Put both on a volume
+([Run the app in a container](First-Run.md#run-the-app-in-a-container)).
 
 The job store records the ID of the key that encrypted its keys. A save of a
 key refuses when the loaded key is not the key of that ID. When no loaded key

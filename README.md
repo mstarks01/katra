@@ -126,6 +126,12 @@ The app uses real models. It keeps the runs of each account in its job store
 default; to serve a network, see
 [Network settings](docs/Configuration.md#network-settings).
 
+To run the app in a container, build the image from the
+[`Dockerfile`](Dockerfile) and start it with
+`docker run -p 127.0.0.1:8000:8000`. Keep the job store and the settings
+directory on volumes; see
+[Run the app in a container](docs/First-Run.md#run-the-app-in-a-container).
+
 You can also embed [`Engine`](docs/Integration-Guide.md) directly or use the
 authenticated asynchronous [`/v1` HTTP API](docs/HTTP-API.md). Both run the same
 pipeline and return the same report shape.
