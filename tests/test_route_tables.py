@@ -42,6 +42,8 @@ RECENT_LOGIN = {
     "link_codes.create",
     "api_keys.create",
     "accounts.role.change",
+    # The disable and the re-enable, by the ruling of #2438.
+    "accounts.status.change",
 }
 
 
@@ -288,6 +290,7 @@ def test_a_refusal_with_no_client_address_writes_no_row():
         ("OWNER_TABLES", "TargetKind"),
         ("LIMITS", "LimitedRoute"),
         ("PERMISSIONS", "Permission"),
+        ("_REFUSED", "AccountRefusal"),
     ],
 )
 def test_each_table_answers_for_its_closed_set(table, closed):
@@ -295,6 +298,7 @@ def test_each_table_answers_for_its_closed_set(table, closed):
     from typing import get_args
 
     from katra import account_model, accounts, authorization, rate_limit
+    from webapp import accounts_page
     from webapp import login as web_login
 
     homes = {
@@ -303,10 +307,12 @@ def test_each_table_answers_for_its_closed_set(table, closed):
         "OWNER_TABLES": accounts,
         "LIMITS": rate_limit,
         "PERMISSIONS": authorization,
+        "_REFUSED": accounts_page,
     }
     sets = {
         "TargetKind": account_model.TargetKind,
         "LimitedRoute": rate_limit.LimitedRoute,
         "Permission": authorization.Permission,
+        "AccountRefusal": accounts.AccountRefusal,
     }
     assert set(getattr(homes[table], table)) == set(get_args(sets[closed]))

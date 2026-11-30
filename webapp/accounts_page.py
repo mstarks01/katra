@@ -1,33 +1,44 @@
-"""The routes of the Accounts page: the Machine Accounts and their API Keys
-(ADRs 0146, 0151).
+"""The routes of the Accounts page and of the page of one account: the
+Machine Accounts and their API Keys (ADRs 0146, 0151), the Invitations
+(ADR 0137), the role and the disable (ADR 0143).
 
 Each route checks an administrative permission of the ``install`` scope
 (ADR 0149), so its account ID is a path parameter and not the target of a
-grant. The store refuses an account ID that names no Machine Account.
+grant. The store refuses an account ID that names no account of the kind the
+route needs. A role change and a disable run under the guard of an
+administrator who can log in, in the store's transaction.
 
-A new API Key leaves the service once, in the body of the create response.
-No other response, no log line and no Audit Record holds it.
+A new API Key and a new Invitation code each leave the service once, in the
+body of the create response. No other response, no log line and no Audit
+Record holds them.
 """
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
-from typing import get_args
+from collections.abc import Awaitable, Callable, Collection
+from datetime import UTC, datetime, timedelta
+from typing import Annotated, get_args
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response
-from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, ValidationError
 
 from katra.account_model import (
     DEFAULT_KEY_DAYS,
+    INVITATION_LIFE,
     KEY_WARNING,
     MAX_ACCOUNT_NAME_CHARS,
     MAX_API_KEYS,
+    MAX_NOTE_CHARS,
+    RECENT_LOGIN,
     AccountName,
     KeyDays,
+    Role,
 )
-from katra.audit import emit
+from katra.accounts import AccountRefusal
+from katra.audit import AuditRow, emit
 from katra.authorization import Caller
+from katra.sources import plain_name
 from webapp.login import access
 from webapp.page import json_body, json_message
 
@@ -49,6 +60,54 @@ class _NewKey(BaseModel):
     days: KeyDays
 
 
+class _NewInvitation(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    role: Role
+    note: (
+        Annotated[str, Field(max_length=MAX_NOTE_CHARS), AfterValidator(plain_name)]
+        | None
+    ) = None
+
+
+class _NewRole(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    role: Role
+
+
+class _NewStatus(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    enabled: bool
+
+
+#: The recent-login window, as each page that names it reads it (ADR 0139).
+_RECENT = {"recent_login_minutes": RECENT_LOGIN // timedelta(minutes=1)}
+
+#: The answer to each refusal of a change of an account.
+_REFUSED: dict[AccountRefusal, tuple[int, str]] = {
+    "no-account": (404, "No account has this ID."),
+    "machine-account": (409, "A Machine Account always has the member role."),
+    "no-administrator": (
+        409,
+        (
+            "Katra refused the change: after it, no administrator could log in."
+            " Give another account the administrator role first."
+        ),
+    ),
+}
+
+
+def _changed(made: list[AuditRow] | AccountRefusal) -> Response:
+    """The answer to a change of an account."""
+    if isinstance(made, list):
+        emit(made)
+        return JSONResponse({"changed": bool(made)})
+    status, message = _REFUSED[made]
+    return json_message(status, message)
+
+
 async def _read(request: Request, model: type[BaseModel]) -> BaseModel | None:
     """The body of an Accounts route, or ``None`` where it is not valid."""
     try:
@@ -57,7 +116,9 @@ async def _read(request: Request, model: type[BaseModel]) -> BaseModel | None:
         return None
 
 
-def add_account_routes(app: FastAPI) -> None:
+def add_account_routes(
+    app: FastAPI, fail_queued_of: Callable[[Collection[str]], Awaitable[None]]
+) -> None:
     """Add the JSON routes of the Accounts page to ``app``."""
 
     @app.get("/accounts/list")
@@ -81,8 +142,19 @@ def add_account_routes(app: FastAPI) -> None:
                         "web_login": account.web_login,
                         "role": account.role,
                         "disabled": account.disabled_at is not None,
+                        "made_by_recovery": account.made_by_recovery,
                     }
                     for account in await store.all_accounts()
+                ],
+                "invitations": [
+                    {
+                        "id": invitation.digest,
+                        "role": invitation.role,
+                        "note": invitation.note,
+                        "created_at": invitation.created_at.isoformat(),
+                        "expires_at": invitation.expires_at.isoformat(),
+                    }
+                    for invitation in await store.invitations()
                 ],
                 "keys": [
                     {
@@ -103,6 +175,10 @@ def add_account_routes(app: FastAPI) -> None:
                 "default_key_days": DEFAULT_KEY_DAYS,
                 "max_keys": MAX_API_KEYS,
                 "warning_days": KEY_WARNING.days,
+                "invitation_days": INVITATION_LIFE.days,
+                "max_note_chars": MAX_NOTE_CHARS,
+                "max_name_chars": MAX_ACCOUNT_NAME_CHARS,
+                **_RECENT,
             }
         )
 
@@ -171,3 +247,111 @@ def add_account_routes(app: FastAPI) -> None:
             return json_message(404, "The account has no API Key with this ID.")
         emit(rows)
         return Response(status_code=204)
+
+    @app.post("/accounts/invitations")
+    async def make_invitation(request: Request) -> Response:
+        """Make an Invitation, and show its link once (ADR 0137)."""
+        body = await _read(request, _NewInvitation)
+        if not isinstance(body, _NewInvitation):
+            return json_message(
+                400,
+                "Send a role, administrator or member, and an optional note of"
+                f" at most {MAX_NOTE_CHARS} characters on one line.",
+            )
+        caller: Caller = request.state.caller
+        gate = access(request)
+        issued, rows = await gate.accounts.invite(body.role, body.note, caller.actor)
+        emit(rows)
+        return JSONResponse(
+            {
+                "link": f"{gate.origin}/invitation#code={issued.code}",
+                "id": issued.view.digest,
+                "expires_at": issued.view.expires_at.isoformat(),
+            },
+            status_code=201,
+            headers={"Cache-Control": "no-store"},
+        )
+
+    @app.delete("/accounts/invitations/{invitation_id}")
+    async def revoke_invitation(invitation_id: str, request: Request) -> Response:
+        """Revoke an Invitation. Its link then reads as an unknown code."""
+        caller: Caller = request.state.caller
+        rows = await access(request).accounts.revoke_invitation(
+            invitation_id, caller.actor
+        )
+        if rows is None:
+            return json_message(404, "No open Invitation has this ID.")
+        emit(rows)
+        return Response(status_code=204)
+
+    @app.get("/accounts/{owner_id}/detail")
+    async def account_detail(owner_id: str, request: Request) -> Response:
+        """One account, as its page shows it: its ways in and its sessions."""
+        detail = await access(request).accounts.account_detail(owner_id)
+        if detail is None:
+            return json_message(404, "No account has this ID.")
+        account = detail.account
+        return JSONResponse(
+            {
+                "owner_id": account.owner_id,
+                "name": account.name,
+                "web_login": account.web_login,
+                "role": account.role,
+                "disabled": account.disabled_at is not None,
+                "made_by_recovery": account.made_by_recovery,
+                "created_at": detail.created_at.isoformat(),
+                "sessions": detail.sessions,
+                **_RECENT,
+                "principals": [
+                    {
+                        "source": principal.source_name,
+                        "link_method": principal.link_method,
+                        "linked_at": principal.linked_at.isoformat(),
+                        "last_login_at": _time(principal.last_login_at),
+                        "passkeys": [
+                            {
+                                "name": passkey.name,
+                                "created_at": passkey.created_at.isoformat(),
+                                "last_used_at": _time(passkey.last_used_at),
+                            }
+                            for passkey in principal.passkeys
+                        ],
+                    }
+                    for principal in detail.principals
+                ],
+            }
+        )
+
+    @app.put("/accounts/{owner_id}/role")
+    async def change_role(owner_id: str, request: Request) -> Response:
+        """Change the role of an account (ADR 0143)."""
+        body = await _read(request, _NewRole)
+        if not isinstance(body, _NewRole):
+            return json_message(400, "Send a role: administrator or member.")
+        caller: Caller = request.state.caller
+        gate = access(request)
+        return _changed(
+            await gate.accounts.change_role(
+                owner_id, body.role, actor=caller.actor, rp_id=gate.rp_id
+            )
+        )
+
+    @app.put("/accounts/{owner_id}/status")
+    async def change_status(owner_id: str, request: Request) -> Response:
+        """Disable or re-enable an account (ADR 0143). A disable fails each
+        queued job of the account."""
+        body = await _read(request, _NewStatus)
+        if not isinstance(body, _NewStatus):
+            return json_message(400, "Send enabled: true or false.")
+        caller: Caller = request.state.caller
+        gate = access(request)
+        made = await gate.accounts.set_enabled(
+            owner_id, body.enabled, actor=caller.actor, rp_id=gate.rp_id
+        )
+        if isinstance(made, list) and not body.enabled:
+            await fail_queued_of({owner_id})
+        return _changed(made)
+
+
+def _time(value: datetime | None) -> str | None:
+    return None if value is None else value.isoformat()

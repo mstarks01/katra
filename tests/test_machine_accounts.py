@@ -18,7 +18,14 @@ from sqlalchemy import select, update
 from katra.account_model import Actor
 from katra.accounts import SessionEnd
 from katra.rate_limit import LIMITS
-from katra.sql_store import accounts, api_keys, audit_records, principals, sessions
+from katra.sql_store import (
+    accounts,
+    api_keys,
+    audit_records,
+    jobs,
+    principals,
+    sessions,
+)
 from tests.factories import TEST_ISSUER, memory_store, seed_login, seed_machine
 from tests.test_api import auth, make_client, seed, submission, submit
 from tests.test_login import CODE, log_in, rows, set_up, started, write  # noqa: F401
@@ -275,6 +282,29 @@ class TestApiKeys:
 
 
 class TestV1WithAnApiKey:
+    def test_a_disable_after_the_token_check_refuses_the_submission(self, monkeypatch):
+        """A disable that lands after the token check and before the job row
+        refuses the job: the admission transaction reads ``disabled_at``, so
+        no job of a disabled account escapes the disable's fail of its
+        queued jobs (ADR 0143)."""
+        client, store = make_client()
+        key = issued(store, "alice")
+        reserve = store.reserve
+
+        async def disabled_first(record, **bounds):
+            async with store._transaction(writes=True) as connection:
+                await connection.execute(
+                    update(accounts)
+                    .where(accounts.c.owner_id == "alice")
+                    .values(disabled_at=datetime.now(UTC))
+                )
+            return await reserve(record, **bounds)
+
+        monkeypatch.setattr(store, "reserve", disabled_first)
+        response = client.post("/v1/jobs", json=submission(), headers=auth(key))
+        assert response.status_code == 403
+        assert rows(store, select(jobs.c.id)) == []
+
     def test_a_key_submits_and_reads_the_machine_account_s_job(self):
         client, store = make_client()
         key = issued(store, "alice")
@@ -473,7 +503,8 @@ def test_a_passkey_of_a_disabled_account_is_refused_with_the_session_word(
     assert refused.status_code == 400
     detail = rows(store, select(audit_records.c.detail))[-1].detail
     assert '"account-disabled"' in detail
-    assert set(get_args(LoginRefusal)) - {"sign-count"} <= set(get_args(SessionEnd))
+    login_only = {"sign-count", "no-way-in"}
+    assert set(get_args(LoginRefusal)) - login_only <= set(get_args(SessionEnd))
 
 
 class TestTheV1RateLimitSummary:

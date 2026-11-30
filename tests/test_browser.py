@@ -300,14 +300,18 @@ def test_the_theme_switch_sets_the_theme_on_every_page(page):
     assert page.evaluate(canvas) == light
 
 
-def test_settings_and_the_theme_switch_sit_at_the_foot_of_the_sidebar(page):
-    """Settings leaves the menu for the foot of the sidebar, beside the theme
-    switch, and the foot stays at the bottom of the window as the page
-    scrolls."""
+def test_settings_sits_in_the_administration_group_and_the_theme_at_the_foot(page):
+    """Settings is in the Administration group of the menu (#2426), the
+    theme switch and "Log out" are at the foot of the sidebar, and the foot
+    stays at the bottom of the window as the page scrolls."""
     page.set_viewport_size({"width": 1280, "height": 800})
-    assert page.locator("#sidebar-navigation a[href='/settings']").count() == 0
+    menu_links = page.locator("#sidebar-navigation a")
+    hrefs = [link.get_attribute("href") for link in menu_links.all()]
+    assert hrefs[-2:] == ["/accounts", "/settings"]
+    assert page.inner_text("#sidebar-navigation .nav-heading") == "Administration"
     foot = page.locator(".sidebar-foot")
-    assert foot.get_by_role("link", name="Settings").count() == 1
+    assert foot.get_by_role("link").count() == 0
+    assert foot.get_by_role("button", name="Log out").count() == 1
     assert foot.get_by_role("group", name="Theme").count() == 1
     menu = page.locator("#sidebar-navigation").bounding_box()
     box = foot.bounding_box()
@@ -5876,3 +5880,107 @@ def test_a_session_end_keeps_the_typed_form_for_the_same_account(
     assert errors == []
     assert restored == ("A web app talks to a database." if kept else "")
     assert ("kept your form" in note) is kept
+
+
+# ---- The administrator's pages (#2438) -------------------------------------
+
+#: A value that a member controls, which spells markup, a script and a
+#: ``javascript:`` link. Each administrator page shows it as text.
+HOSTILE = '<img src=x onerror="window.ran=1"><a href="javascript:window.ran=1">x</a>'
+
+
+def test_a_member_s_hostile_fields_run_no_script_on_an_administrator_s_pages(
+    browser, tiers
+):
+    """ADR 0149: an administrator opens a member's work. Each field that the
+    member controls stays text: the account name, the analysis name, an
+    Owner File name, a Control name and an answer."""
+    from sqlalchemy import update
+
+    from katra.sql_store import accounts
+    from tests.factories import in_thread, seed_login
+
+    app = web.app_for(tiers, web.PausingRunner(catalog=False), catalog=False)
+    served = serve(app)
+    url = next(served)
+    gate = app.state.access
+    admin = in_thread(seed_login(gate.accounts, "operator"))
+    app.state.test_session = in_thread(seed_login(gate.accounts, "bob", role="member"))
+
+    async def rename():
+        async with gate.accounts._transaction(writes=True) as connection:
+            await connection.execute(
+                update(accounts)
+                .where(accounts.c.owner_id == "bob")
+                .values(name=HOSTILE)
+            )
+
+    in_thread(rename())
+    context = browser.new_context(base_url=url)
+    page = context.new_page()
+    errors: list[str] = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    try:
+        page.goto("/files")
+        page.wait_for_selector("#files-empty", state="visible")
+        upload_to_files(page, f"{HOSTILE}.txt", "Ana: hi")
+        page.wait_for_selector("#upload-dialog[open]")
+        page.click("#upload-save")
+        page.wait_for_selector("#files-list tr")
+        from tests.test_webapp_controls_page import body as control_body
+
+        page.goto("/")
+        made = page.evaluate(
+            """async (body) => (await fetch("/workspace/controls", {method: "POST",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify(body)})).status""",
+            control_body(name=HOSTILE),
+        )
+        assert made == 201
+        body = page.evaluate(
+            """async () => ({
+              files: (await (await fetch("/workspace/files")).json()).map((f) => f.id),
+              controls: (await (await fetch("/workspace/controls")).json())
+                .map((c) => c.id),
+            })"""
+        )
+        from tests.test_webapp import posted
+
+        sent = posted("A web app talks to a database.") | {
+            "name": HOSTILE,
+            "questions": True,
+            "owner_files": body["files"],
+            "controls": body["controls"],
+        }
+        run = page.evaluate(
+            """async (body) => (await (await fetch("/analyze", {method: "POST",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify(body)})).json()).run""",
+            sent,
+        )
+        page.goto(f"/?run={run}")
+        page.wait_for_selector("#asked", state="visible")
+        open_groups(page)
+        field = page.locator("#list input[type=text]:visible").first
+        field.fill(HOSTILE)
+        field.press("Tab")
+        saved(page)
+
+        app.state.test_session = admin
+        for path, ready in (
+            ("/accounts", "#accounts-list tr"),
+            ("/accounts/bob", "#account:not([hidden])"),
+            ("/?view=analyses&account=bob", "#analysis-list a"),
+            (f"/?run={run}", "#asked"),
+        ):
+            page.goto(path)
+            page.wait_for_selector(ready)
+            page.wait_for_load_state("networkidle")
+            assert page.locator("img[src=x]").count() == 0, path
+            assert page.locator("a[href^='javascript:']").count() == 0, path
+            assert page.evaluate("window.ran") is None, path
+        assert HOSTILE in page.inner_text("main")
+    finally:
+        context.close()
+        next(served, None)
+    assert errors == [], f"the page raised: {errors}"

@@ -386,6 +386,8 @@ that expires in the next 14 days.
 | A key of a disabled Account | `403`, with a `credential_refused` Audit Record. |
 | A valid key | The route runs. The first use of the key writes an Audit Record; each later use writes one log line. |
 
+A submission that a disable reaches after the token check gets the same `403` and no Audit Record.
+
 ### OIDC tokens
 
 The service checks a token against the OIDC **Identity Source** of the
@@ -399,6 +401,8 @@ never the `sub`. `/v1` never makes a Principal or an Account.
 | A valid token whose Principal has no Account | `403`, with a message to ask an administrator. The service stores nothing about it. |
 | A valid token of a person's Account, or of a disabled Account | `403`, with the same message, and a `credential_refused` Audit Record. |
 | A valid token of a Machine Account | The route runs. The first use of the Principal writes an Audit Record; each later use writes one log line. |
+
+A submission that a disable reaches after the token check gets the same `403` and no Audit Record.
 
 Each key and each Principal stores the time of its last use. The rate limit
 counts refused credentials for each client address in a sliding

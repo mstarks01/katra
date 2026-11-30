@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Account · Katra</title>
+<script nonce="__CSP_NONCE__"><!--theme--></script>
+<style nonce="__CSP_NONCE__"><!--workspace_style-->
+  .account-head { display:flex; align-items:baseline; gap:12px; flex-wrap:wrap; }
+  .tags { display:flex; flex-wrap:wrap; gap:6px; margin:8px 0 16px; }
+  .tag { font-size:12px; font-weight:600; padding:2px 8px; border-radius:999px; background:var(--soft); }
+  .tag.warn { color:var(--error); }
+  .card { border:1px solid var(--line); border-radius:10px; padding:16px 18px; margin:12px 0; display:flex; flex-direction:column; gap:10px; }
+  .card h2 { margin:0; font-size:17px; }
+  .card.lifecycle { border-color:var(--error); }
+  .row { display:flex; flex-wrap:wrap; align-items:center; gap:6px 14px; padding:8px 0; border-top:1px solid var(--line); font-size:14px; overflow-wrap:anywhere; }
+  .actions { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+</style>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<div class="workspace">
+  <aside class="sidebar">
+    <!--sidebar-->
+  </aside>
+  <div class="workspace-body">
+    <main id="main" data-owner="<!--owner-->">
+      <!--banners-->
+      <a href="/accounts">← Accounts</a>
+      <div id="account-problem" class="problem" role="alert" hidden></div>
+      <div id="account" hidden>
+        <div class="account-head"><h1 id="account-name"></h1></div>
+        <div id="account-tags" class="tags"></div>
+        <section class="card" aria-labelledby="work-heading">
+          <h2 id="work-heading">Work</h2>
+          <div class="actions"><a id="work-jobs">Open this account's analyses</a></div>
+          <p class="muted">Each page of another account's work that you open writes an Audit Record.</p>
+        </section>
+        <section class="card" aria-labelledby="role-heading">
+          <h2 id="role-heading">Role</h2>
+          <p id="role-fixed" class="muted" hidden>A Machine Account always has the member role.</p>
+          <div id="role-form" class="actions" hidden>
+            <label class="field-label" for="role">Role</label>
+            <select id="role"><option value="member">member</option><option value="administrator">administrator</option></select>
+            <button type="button" id="role-save" class="primary">Save the role</button>
+          </div>
+          <p class="muted" id="role-rule">A role change applies at the account's next request.</p>
+          <div id="role-problem" class="problem" role="alert" hidden></div>
+        </section>
+        <section class="card" aria-labelledby="ways-heading">
+          <h2 id="ways-heading">Identities and passkeys</h2>
+          <div id="ways"></div>
+        </section>
+        <section class="card" aria-labelledby="sessions-heading">
+          <h2 id="sessions-heading">Sessions</h2>
+          <p id="sessions"></p>
+        </section>
+        <section class="card lifecycle" aria-labelledby="life-heading">
+          <h2 id="life-heading">Disable</h2>
+          <div class="row"><span id="status-text"></span><button type="button" id="status-button"></button></div>
+          <div id="status-problem" class="problem" role="alert" hidden></div>
+        </section>
+      </div>
+    </main>
+  </div>
+</div>
+<script nonce="__CSP_NONCE__"><!--script--></script>
+</body>
+</html>

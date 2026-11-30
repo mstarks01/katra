@@ -132,7 +132,7 @@ class TestAValueOutsideItsRange:
             client, store = started(KATRA_SETUP_CODE=CODE, **{SESSION_IDLE_VAR: "90"})
         assert SESSION_IDLE_VAR in caplog.text
         set_up(client)
-        for path in ("/settings", "/accounts"):
+        for path in ("/settings", "/accounts", "/accounts/someone"):
             page = client.get(path, headers={"Accept": "text/html"})
             assert BANNER in page.text, path
         age_session(client, store, "last_used_at", timedelta(minutes=6))

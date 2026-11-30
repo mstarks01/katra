@@ -5,7 +5,7 @@
 
   // The page a link opens is the current page; the root serves several views,
   // so its links mark none.
-  document.querySelectorAll("#sidebar-navigation a, #accounts-nav, #settings-nav").forEach((link) => {
+  document.querySelectorAll("#sidebar-navigation a").forEach((link) => {
     if (link.pathname !== "/" && link.pathname === location.pathname) {
       link.setAttribute("aria-current", "page");
     }
@@ -19,7 +19,7 @@
     toggle.title = label;
     // A collapsed link or button shows only its icon, so its title names it
     // on hover.
-    document.querySelectorAll("#sidebar-navigation > *, #accounts-nav, #settings-nav").forEach((item) => {
+    document.querySelectorAll("#sidebar-navigation > a").forEach((item) => {
       if (collapsed) item.title = item.textContent;
       else item.removeAttribute("title");
     });

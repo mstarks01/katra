@@ -24,7 +24,8 @@ import pytest
 from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
+from sqlalchemy import Engine, Select, create_engine, event
+from sqlalchemy.dialects import postgresql
 
 from katra import jobs as jobs_module
 from katra import store_backends
@@ -59,6 +60,7 @@ from katra.sql_store import (
     RecordObjectField,
     RevisionNotHeld,
     SqlJobStore,
+    accounts,
     database_url,
     engine_for,
 )
@@ -1272,6 +1274,32 @@ def test_the_migration_creates_the_tables_the_store_reads(tmp_path):
         differences = compare_metadata(MigrationContext.configure(connection), METADATA)
     engine.dispose()
     assert differences == []
+
+
+def test_an_admission_reads_the_disable_under_a_share_lock(env):
+    """ADR 0143: on PostgreSQL the admission reads ``disabled_at`` with
+    ``FOR SHARE``, so a disable that commits during the admission waits for
+    it, and the queued-job fail of the disable then finds the job."""
+    sent = []
+
+    def keep(connection, statement, *args):
+        sent.append(statement)
+
+    event.listen(Engine, "before_execute", keep)
+    try:
+        queued(build_store(env))
+    finally:
+        event.remove(Engine, "before_execute", keep)
+    reads = [
+        str(statement.compile(dialect=postgresql.dialect()))
+        for statement in sent
+        if isinstance(statement, Select)
+        and any(
+            column is accounts.c.disabled_at for column in statement.selected_columns
+        )
+    ]
+    assert reads
+    assert all(read.endswith("FOR SHARE") for read in reads), reads
 
 
 def test_the_record_object_fields_name_fields_of_a_record():

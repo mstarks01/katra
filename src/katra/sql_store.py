@@ -102,7 +102,7 @@ from sqlalchemy.types import TypeDecorator
 from typing_extensions import override
 
 from katra import migrations
-from katra.account_model import AccountKind, LoginPurpose, Role
+from katra.account_model import AccountKind, LinkMethod, LoginPurpose, Role
 from katra.accounts import AccountStore
 from katra.answer_sets import AnswerSet, SentAnswers
 from katra.audit import AuditOutcome
@@ -353,8 +353,7 @@ principals = Table(
     UniqueConstraint("source_id", "sub"),
     UniqueConstraint("owner_id", "source_id"),
     CheckConstraint(
-        "link_method IN ('setup', 'invitation', 'link_code', 'open_source')",
-        name="principal_link_method",
+        _one_of("link_method", get_args(LinkMethod)), name="principal_link_method"
     ),
 )
 
@@ -412,7 +411,7 @@ sessions = Table(
 )
 
 #: The ``invitations`` table (ADR 0137): a digest of each open Invitation.
-Table(
+invitations = Table(
     "invitations",
     METADATA,
     Column("digest", String(64), primary_key=True),
@@ -1739,7 +1738,14 @@ class SqlJobStore:
         exist, and they go again at once where admission refuses the job or
         raises. A failed object delete there changes neither the refusal nor
         the error. The admission of a child clears its parent's
-        ``continue_refusal`` in the same transaction (ADR 0125).
+        ``continue_refusal`` in the same transaction (ADR 0125). The
+        transaction reads the ``disabled_at`` of the owner's account under a
+        share lock, so a job of a disabled account never lands (ADR 0143). On
+        PostgreSQL a disable or a role change of the owner waits for the
+        admission to commit, and the queued-job fail of a disable then finds
+        the job. Neither takes the admission lock, and the admission locks no
+        ``install`` row, so they never wait on each other in a cycle. On SQLite
+        the write transaction already holds the database's write lock.
         """
         async with self._transaction() as connection:
             held = await connection.scalar(_held(record.id))
@@ -1809,6 +1815,13 @@ class SqlJobStore:
             if await connection.scalar(_held(record.id)) is not None:
                 return Admission(outcome="duplicate", active=0)
             await _owner_held(connection, record.owner_id)
+            disabled = (
+                select(accounts.c.disabled_at)
+                .where(accounts.c.owner_id == record.owner_id)
+                .with_for_update(read=True)
+            )
+            if await connection.scalar(disabled) is not None:
+                return Admission(outcome="account_disabled", active=0)
             parent = parent_of(record)
             if parent is not None:
                 await self._lock(connection, parent)

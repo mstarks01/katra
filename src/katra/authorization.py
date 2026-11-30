@@ -63,6 +63,7 @@ Family = Literal[
     "api_keys",
     "accounts",
     "accounts.role",
+    "accounts.status",
 ]
 
 #: Each permission that a Role can hold.
@@ -96,12 +97,14 @@ Permission = Literal[
     "sessions.delete_own",
     "sessions.delete_any",
     "invitations.create",
+    "invitations.delete",
     "link_codes.create",
     "api_keys.create",
     "api_keys.delete",
     "accounts.read",
     "accounts.create",
     "accounts.role.change",
+    "accounts.status.change",
 ]
 
 
@@ -151,12 +154,15 @@ PERMISSIONS: dict[Permission, PermissionRow] = {
     "sessions.delete_own": PermissionRow(recent_login=True, roles=_BOTH),
     "sessions.delete_any": PermissionRow(recent_login=True, roles=_ADMIN),
     "invitations.create": PermissionRow(recent_login=True, roles=_ADMIN),
+    "invitations.delete": PermissionRow(recent_login=False, roles=_ADMIN),
     "link_codes.create": PermissionRow(recent_login=True, roles=_ADMIN),
     "api_keys.create": PermissionRow(recent_login=True, roles=_ADMIN),
     "api_keys.delete": PermissionRow(recent_login=False, roles=_ADMIN),
     "accounts.read": PermissionRow(recent_login=False, roles=_ADMIN),
     "accounts.create": PermissionRow(recent_login=False, roles=_ADMIN),
     "accounts.role.change": PermissionRow(recent_login=True, roles=_ADMIN),
+    # The disable and the re-enable (ADR 0143).
+    "accounts.status.change": PermissionRow(recent_login=True, roles=_ADMIN),
 }
 
 #: The recent-login permissions that no route checks. The test of unused
@@ -168,9 +174,7 @@ AWAITING_ROUTES: frozenset[Permission] = frozenset(
         "principals.delete_any",
         "sessions.delete_own",
         "sessions.delete_any",
-        "invitations.create",
         "link_codes.create",
-        "accounts.role.change",
     }
 )
 
@@ -477,15 +481,26 @@ class RouteRow:
         if self.kind not in (None, "account") and self.target is None:
             raise ValueError(f"a {self.kind} target needs a path parameter")
 
-    def target_of(self, path_params: Mapping[str, str], owner_id: str) -> Target | None:
+    def target_of(
+        self,
+        path_params: Mapping[str, str],
+        owner_id: str,
+        listed: str | None = None,
+    ) -> Target | None:
         """The target of a request on this row: the object that its path
         parameter names, the caller's own account where the row names the
         ``account`` kind and no parameter, or ``None`` for a ``create`` or an
-        install permission. The guard of each app reads the target here."""
+        install permission. The guard of each app reads the target here.
+
+        A ``read`` of the ``account`` kind with no path parameter is a list.
+        ``listed``, the list's ``account`` parameter, names the account whose
+        objects it lists, the caller's own where it is ``None`` (ADR 0149).
+        """
         if self.kind is None:
             return None
         if self.target is None:
-            return Target(kind="account", id=owner_id)
+            account = listed if listed and self.verb == "read" else owner_id
+            return Target(kind="account", id=account)
         return Target(kind=self.kind, id=path_params.get(self.target, ""))
 
     @property

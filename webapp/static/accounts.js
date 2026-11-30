@@ -1,12 +1,13 @@
-// The Accounts page: each account, and the API Keys of each Machine Account
-// (ADRs 0146, 0151). Each value the server sends reaches the page as a text
-// node, never as markup. A new key shows once, in its own field, and the page
-// does not keep it after a reload.
+// The Accounts page: each account with a link to its page, the open
+// Invitations (ADR 0137), and the API Keys of each Machine Account (ADRs
+// 0146, 0151). Each value the server sends reaches the page as a text node,
+// never as markup. A new key and a new invitation link each show once, in
+// their own field, and the page does not keep them after a reload.
 (() => {
   const el = (id) => document.getElementById(id);
   const send = {"Content-Type": "application/json"};
   // The page draws only after the first load, which gives each limit.
-  let data = {accounts: [], keys: []};
+  let data = {accounts: [], keys: [], invitations: []};
 
   const show = (box, text) => {
     el(box).textContent = text;
@@ -19,6 +20,13 @@
     if (className) item.className = className;
     return item;
   };
+  // The kind filter of the list (#2426 D3), with the label of each button.
+  const kinds = {
+    all: ["All", () => true],
+    person: ["People", (account) => account.web_login],
+    machine: ["Machine Accounts", (account) => !account.web_login],
+  };
+  let kind = "all";
   const named = (ownerId) => data.accounts.find((row) => row.owner_id === ownerId)?.name ?? ownerId;
 
   const keyLine = (key) => {
@@ -64,17 +72,48 @@
   };
 
   const draw = () => {
+    el("invite-note").maxLength = data.max_note_chars;
+    el("machine-name").maxLength = data.max_name_chars;
+    el("new-invitation-rule").textContent = "Copy the link now and send it only to the person you invite. "
+      + `Katra shows it only once, and it works once, for ${data.invitation_days} days.`;
+    el("invite-rule").textContent = `The invitation needs a login in the last ${data.recent_login_minutes} minutes. `
+      + "The person gives their own name and makes a passkey.";
+    Object.entries(kinds).forEach(([name, [label, keep]]) => {
+      el(`filter-${name}`).textContent = `${label} (${data.accounts.filter(keep).length})`;
+      el(`filter-${name}`).setAttribute("aria-pressed", String(name === kind));
+    });
     const rows = el("accounts-list");
     rows.replaceChildren();
-    data.accounts.forEach((account) => {
+    data.accounts.filter(kinds[kind][1]).forEach((account) => {
       const row = node("tr");
+      const name = node("td", undefined, "name");
+      const link = node("a", account.name);
+      link.href = `/accounts/${encodeURIComponent(account.owner_id)}`;
+      name.append(link);
+      const marks = node("td");
+      if (account.disabled) marks.append(node("span", "Disabled", "tag"));
+      if (account.made_by_recovery) marks.append(node("span", "Made by a recovery", "tag"));
       row.append(
-        node("td", account.name, "name"),
+        name,
         node("td", account.web_login ? "Person" : "Machine Account"),
-        node("td", account.disabled ? `${account.role}, disabled` : account.role),
+        node("td", account.role),
+        marks,
         keyCell(account),
       );
       rows.append(row);
+    });
+    const waiting = el("invitations");
+    waiting.replaceChildren();
+    if (!data.invitations.length) waiting.append(node("li", "No open invitation.", "muted"));
+    data.invitations.forEach((invitation) => {
+      const line = node("li");
+      line.append(node("strong", invitation.note || "No note"), node("span", invitation.role),
+        node("span", `expires ${day(invitation.expires_at)}`, "muted"));
+      const revoke = node("button", "Revoke");
+      revoke.type = "button";
+      revoke.addEventListener("click", () => revokeInvitation(invitation));
+      line.append(revoke);
+      waiting.append(line);
     });
     const soon = data.keys.filter((key) => key.expiring);
     show(
@@ -132,6 +171,59 @@
     }
     await load();
   };
+
+  const revokeInvitation = async (invitation) => {
+    show("accounts-problem", "");
+    const answer = await fetch(`/accounts/invitations/${encodeURIComponent(invitation.id)}`,
+      {method: "DELETE"});
+    if (!answer.ok) {
+      show("accounts-problem", await messageOf(answer, "The invitation was not revoked."));
+    }
+    await load();
+  };
+
+  const copyButton = (button, field) => el(button).addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(el(field).value);
+      el(button).textContent = "Copied";
+    } catch {
+      el(field).select();
+    }
+  });
+  copyButton("new-invitation-copy", "new-invitation-value");
+  Object.keys(kinds).forEach((name) => el(`filter-${name}`).addEventListener("click", () => {
+    kind = name;
+    draw();
+  }));
+
+  const inviteDialog = el("invite-dialog");
+  el("invite-button").addEventListener("click", () => {
+    el("invite-note").value = "";
+    el("invite-role").value = "member";
+    show("invite-problem", "");
+    inviteDialog.showModal();
+  });
+  el("invite-cancel").addEventListener("click", () => inviteDialog.close());
+  el("invite-save").addEventListener("click", async () => {
+    const note = el("invite-note").value.trim();
+    const body = note ? {role: el("invite-role").value, note} : {role: el("invite-role").value};
+    const answer = await fetch("/accounts/invitations",
+      {method: "POST", headers: send, body: JSON.stringify(body)});
+    if (!answer.ok) {
+      show("invite-problem", await messageOf(answer, "The invitation was not made."));
+      return;
+    }
+    const made = await jsonOf(answer);
+    inviteDialog.close();
+    if (!made) {
+      show("accounts-problem", "The link was not shown. Revoke the invitation and make a new one.");
+    } else {
+      el("new-invitation-value").value = made.link;
+      el("new-invitation-copy").textContent = "Copy";
+      el("new-invitation").hidden = false;
+    }
+    await load();
+  });
 
   el("new-key-copy").addEventListener("click", async () => {
     try {

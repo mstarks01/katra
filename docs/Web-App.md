@@ -613,8 +613,21 @@ the certification gate withholds its report.
 
 ## The Accounts page
 
-**Accounts** lists each account of the install with its kind and its role.
-Only an administrator sees the link and opens the page (ADR 0149).
+**Accounts** lists each account of the install with its kind, its role and its
+marks: "Disabled", and "Made by a recovery" for an account that a
+`KATRA_RECOVERY` setup made. A kind filter above the list shows All, People
+or Machine Accounts, and each button gives the count of its kind. Each name
+opens the page of its account. Only an administrator sees the link and opens
+the page (ADR 0149).
+
+**Invite a person** makes an Invitation with a role, `member` or
+`administrator`, and an optional note that only administrators see. It needs
+a login in the last 15 minutes. The page shows the link once, with "Copy":
+send it to the person. The link works once, for 7 days, and the service keeps
+only a digest of its code. The person opens the link, gives their own name and
+makes a passkey, and the service makes the account in the same step. The
+**Invitations** list shows each open Invitation, and "Revoke" deletes one. A
+used, revoked or expired link gets the same refusal (ADR 0137).
 
 **Create a Machine Account** makes an account for a program, such as a CI
 pipeline, that submits jobs through `/v1`. A Machine Account has the `member`
@@ -631,8 +644,36 @@ A banner lists each valid key that expires in the next 14 days, and the row of
 an expired key says that it expired (ADR 0151). The
 [HTTP API guide](HTTP-API.md#api-keys) gives the answers of `/v1` to a key.
 
+### The page of one account
+
+The page of an account shows its marks, a link to its analyses, its role, its
+identities and passkeys, and its number of open sessions. The disable comes
+last.
+
+- **Work.** "Open this account's analyses" lists the analyses of that
+  account. An administrator can open, change and delete them. Each access to
+  another account's work writes an Audit Record before the read (ADR 0149).
+  An answer, an Amendment or a continue by an administrator makes a job of the
+  account that owns the analysis, and that job counts against the owner's
+  limits.
+- **Role.** "Save the role" gives the account the `administrator` or the
+  `member` role. It needs a login in the last 15 minutes, and it applies at
+  the account's next request. A Machine Account always has the `member` role.
+- **Disable.** A disable ends each session of the account and refuses its
+  logins and its `/v1` credentials at the next request. Running jobs finish,
+  each queued job fails, paused jobs stay paused, and the work stays.
+  "Re-enable" restores the logins (ADR 0143). A disable and a re-enable each
+  need a login in the last 15 minutes.
+
+The service refuses each role change and each disable after which no
+administrator can log in. An administrator can log in when the account is
+enabled and holds at least one passkey of the host of the app, or a Principal
+on an enabled OIDC source (ADR 0143).
+
 The service writes an Audit Record when an administrator makes a Machine
-Account, makes a key or revokes a key.
+Account, makes or revokes a key, makes or revokes an Invitation, changes a
+role, disables or re-enables an account, and when a person uses an
+Invitation.
 
 ## The Settings page
 
@@ -929,11 +970,14 @@ changing its answers or the engine's question order. Shared answers, row
 exceptions, earlier answers, skipped questions and follow-up rules use the
 existing answer service.
 
-**Settings** and the theme switch are at the foot of the sidebar on each page.
-The switch has two buttons, "Light theme" and "Dark theme", and the button of
-the theme the page shows is pressed. The browser keeps the choice, and each
-page sets it before it draws. With no choice, each page follows the system
-setting. The sidebar stays in view as the page scrolls.
+The sidebar holds one menu. For an administrator, an **Administration** group
+under **Files** and **Controls** holds **Accounts** and **Settings**. A member
+sees no Administration group (ADR 0149). "Log out" and the theme switch are at
+the foot of the sidebar on each page. The switch has two buttons, "Light
+theme" and "Dark theme", and the button of the theme the page shows is
+pressed. The browser keeps the choice, and each page sets it before it draws.
+With no choice, each page follows the system setting. The sidebar stays in
+view as the page scrolls.
 
 **Description**, **Questions** and **Reports** belong to the same analysis.
 Use **Analyses** to reopen a paused analysis or review its retained reports.

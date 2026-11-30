@@ -61,6 +61,7 @@ from webauthn.helpers.structs import (
 
 from katra.account_model import (
     LOGIN_RECORD_LIFE,
+    MAX_ACCOUNT_NAME_CHARS,
     MAX_PASSKEYS,
     AccountName,
     Actor,
@@ -126,8 +127,11 @@ Reason = Literal["setup-required", "login-required", "session-ended", "reauth-re
 
 #: Why the web app refuses a passkey login, as its ``login_refused`` Audit
 #: Record states it. An account cause takes its word from
-#: :data:`~katra.accounts.SessionEnd`.
-LoginRefusal = Literal["sign-count", "account-disabled", "no-web-login"]
+#: :data:`~katra.accounts.SessionEnd`, except ``no-way-in``, which no session
+#: end reads. ``no-way-in`` names a person account that
+#: :func:`katra.accounts.way_in` refuses: a member while the passkey source is
+#: off, or an account bound to another source.
+LoginRefusal = Literal["sign-count", "account-disabled", "no-web-login", "no-way-in"]
 
 _ID = "{run_id}"
 
@@ -199,6 +203,27 @@ ROUTES: dict[tuple[str, str], RouteRow] = {
     ("DELETE", "/accounts/{owner_id}/api-keys/{key_id}"): RouteRow(
         credential="session", family="api_keys", verb="delete"
     ),
+    ("GET", "/accounts/{owner_id}"): RouteRow(
+        credential="session", family="accounts", verb="read"
+    ),
+    ("GET", "/accounts/{owner_id}/detail"): RouteRow(
+        credential="session", family="accounts", verb="read"
+    ),
+    ("PUT", "/accounts/{owner_id}/role"): RouteRow(
+        credential="session", family="accounts.role", verb="change"
+    ),
+    ("PUT", "/accounts/{owner_id}/status"): RouteRow(
+        credential="session", family="accounts.status", verb="change"
+    ),
+    ("POST", "/accounts/invitations"): RouteRow(
+        credential="session", family="invitations", verb="create"
+    ),
+    ("DELETE", "/accounts/invitations/{invitation_id}"): RouteRow(
+        credential="session", family="invitations", verb="delete"
+    ),
+    ("GET", "/invitation"): RouteRow(credential="none"),
+    ("POST", "/invitation/options"): RouteRow(credential="none"),
+    ("POST", "/invitation/passkey"): RouteRow(credential="login"),
     ("GET", "/files"): RouteRow(credential="session", family="files", verb="create"),
     ("GET", "/workspace/files"): RouteRow(
         credential="session", family="files", verb="read", kind="account"
@@ -300,8 +325,8 @@ class Access:
     #: What a request runs with the settings revision that it read with its
     #: session row: the web app builds a newer revision's cell (ADR 0153).
     on_revision: Callable[[int], Awaitable[None]] | None = None
-    #: Whether an administrator can log in. It stays True once set: no route
-    #: disables, demotes or deletes an administrator.
+    #: Whether an administrator can log in. It stays True once set: the guard
+    #: of ADR 0143 refuses each change after which no administrator can log in.
     ready: bool = False
 
     @property
@@ -420,7 +445,11 @@ async def guard(request: Request) -> None:
     request.state.caller = caller
     if row.family is None or row.verb is None:
         return
-    target = row.target_of(request.path_params, caller.account.owner_id)
+    target = row.target_of(
+        request.path_params,
+        caller.account.owner_id,
+        request.query_params.get("account"),
+    )
     gate = access(request)
     try:
         grant = await authorize(gate.accounts, caller, row.family, row.verb, target)
@@ -457,12 +486,16 @@ class HostCheck:
 
 #: A link of the sidebar, with the path that it opens.
 _LINK = re.compile(r'<a [^>]*?href="(/[^"?]*)[^"]*"[^>]*>.*?</a>', re.DOTALL)
+#: The heading of a group of the menu that holds no link: the last item of
+#: the menu.
+_EMPTY_GROUP = re.compile(r'<p class="nav-heading">.*?</p>(?=</nav>)', re.DOTALL)
 
 
 def sidebar_for(sidebar: str, role: Role) -> str:
     """``sidebar`` with each link that ``role`` cannot follow left out: a link
     stays where the role holds a permission of the route table's row of the
-    page it opens (ADR 0149)."""
+    page it opens (ADR 0149). The heading of a group with no link left goes
+    too, so a member sees no Administration group."""
     allowed = held(role)
 
     def kept(link: re.Match[str]) -> str:
@@ -471,7 +504,7 @@ def sidebar_for(sidebar: str, role: Role) -> str:
             return link[0]
         return ""
 
-    return _LINK.sub(kept, sidebar)
+    return _EMPTY_GROUP.sub("", _LINK.sub(kept, sidebar))
 
 
 def _answer_to(refusal: Refusal, target: Target | None) -> Answer:
@@ -717,7 +750,9 @@ def add_login_routes(app: FastAPI) -> None:
         state = await access(request).accounts.install()
         if state.setup_code_sha256 is None:
             return RedirectResponse("/login", status_code=303)
-        return response(render(_SETUP_PAGE, _GRANTS, script=_PASSKEY_SCRIPT))
+        return response(
+            render(_SETUP_PAGE, _GRANTS, script=_PASSKEY_SCRIPT, name_chars=_NAME_CHARS)
+        )
 
     @app.post("/setup/options")
     async def setup_options(request: Request) -> Response:
@@ -769,6 +804,83 @@ def add_login_routes(app: FastAPI) -> None:
         gate.ready = True
         session, rows = made
         return _session_answer(session, rows, "/")
+
+    @app.get("/invitation", response_class=HTMLResponse)
+    async def invitation_page(request: Request) -> Response:
+        return response(
+            render(
+                _INVITATION_PAGE,
+                _GRANTS,
+                script=_PASSKEY_SCRIPT,
+                name_chars=_NAME_CHARS,
+            )
+        )
+
+    @app.post("/invitation/options")
+    async def invitation_options(request: Request) -> Response:
+        """The options of the passkey registration that an Invitation opens
+        (ADR 0137). A refused code counts on the login row of the limiter."""
+        await _limited(request)
+        start = await _body(request, _SetupStart)
+        gate = access(request)
+        invitation = await gate.accounts.open_invitation(start.code)
+        if invitation is None:
+            return await _refused_attempt(request, _NO_INVITATION)
+        challenge = os.urandom(32)
+        user_handle = os.urandom(32)
+        token = await gate.accounts.add_login_record(
+            "invitation",
+            challenge=challenge,
+            name=start.name,
+            user_handle=user_handle,
+            invitation_digest=invitation,
+        )
+        answer = Response(
+            _registration_options(gate.rp_id, user_handle, start.name, challenge, ()),
+            media_type="application/json",
+        )
+        _set_cookie(answer, LOGIN_COOKIE, token, int(LOGIN_RECORD_LIFE.total_seconds()))
+        return answer
+
+    @app.post("/invitation/passkey")
+    async def invitation_passkey(request: Request) -> Response:
+        """Make the account of an Invitation with the new passkey, and log
+        the person in."""
+        await _limited(request)
+        body = await _body(request, _Credential)
+        gate = access(request)
+        record = await gate.accounts.take_login_record(
+            request.cookies.get(LOGIN_COOKIE, ""), "invitation"
+        )
+        if (
+            record is None
+            or record.challenge is None
+            or record.name is None
+            or record.user_handle is None
+            or record.invitation_digest is None
+        ):
+            return await _refused_attempt(request, "The step expired. Start again.")
+        passkey = _registered(body.credential, record.challenge, gate, body.name)
+        if passkey is None:
+            return await _refused_attempt(request, "The passkey was not accepted.")
+        made = await gate.accounts.accept_invitation(
+            record.invitation_digest,
+            name=record.name,
+            user_handle=record.user_handle,
+            passkey=passkey,
+            actor=_actor(request),
+            label=browser_label(request.headers.get("user-agent", "")),
+        )
+        match made:
+            case "no-invitation":
+                return await _refused_attempt(request, _NO_INVITATION)
+            case "has-account":
+                return JSONResponse(
+                    {"message": "This passkey has an account. Log in with it."},
+                    status_code=409,
+                )
+        token, rows = made
+        return _session_answer(token, rows, "/")
 
     @app.get("/login", response_class=HTMLResponse)
     async def login_page(request: Request) -> Response:
@@ -889,6 +1001,11 @@ def _passkey_bound() -> JSONResponse:
     )
 
 
+#: The refusal of an Invitation code that is unknown, used, revoked or
+#: expired: each reads the same.
+_NO_INVITATION = "The invitation is not valid. Ask an administrator for a new one."
+
+
 class _SetupFinish(_Credential):
     code: str = Field(min_length=1, max_length=256)
 
@@ -932,6 +1049,8 @@ async def _log_in(
         reason = "account-disabled"
     elif not holder.account.web_login:
         reason = "no-web-login"
+    elif not holder.logs_in:
+        reason = "no-way-in"
     if reason is not None:
         emit(
             await gate.accounts.audit(
@@ -956,6 +1075,8 @@ async def _log_in(
 
 
 _GRANTS = Grants(script=True, style=True, connect=True)
+#: The ``maxlength`` of the name field of the setup and the Invitation pages.
+_NAME_CHARS = str(MAX_ACCOUNT_NAME_CHARS)
 
 _PAGE_HEAD = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
@@ -975,7 +1096,7 @@ _SETUP_PAGE = (
 <h1>Set up Katra</h1>
 <form id="setup">
 <label for="code">Setup code</label><input id="code" name="code" autocomplete="off" required>
-<label for="name">Your name</label><input id="name" name="name" maxlength="200" required>
+<label for="name">Your name</label><input id="name" name="name" maxlength="<!--name_chars-->" required>
 <button type="submit">Make a passkey</button>
 </form>
 <section id="second" hidden>
@@ -983,6 +1104,22 @@ _SETUP_PAGE = (
 <button id="add-second" type="button">Add a second passkey</button>
 <button id="skip" type="button">Skip</button>
 </section>
+<p id="error" class="error" role="alert"></p>
+</main>
+<script nonce="__CSP_NONCE__"><!--script--></script>
+</body></html>
+"""
+)
+
+_INVITATION_PAGE = (
+    _PAGE_HEAD.replace("<!--title-->", "Join Katra")
+    + """<main>
+<h1>Join Katra</h1>
+<p>An administrator invited you. Give your name, then make a passkey on this device.</p>
+<form id="invitation">
+<label for="name">Your name</label><input id="name" name="name" maxlength="<!--name_chars-->" required>
+<button type="submit">Make a passkey</button>
+</form>
 <p id="error" class="error" role="alert"></p>
 </main>
 <script nonce="__CSP_NONCE__"><!--script--></script>
@@ -1067,6 +1204,22 @@ if (setup) {
     catch (error) { shown(error.message); }
   });
   document.getElementById("skip").addEventListener("click", () => location.assign("/"));
+}
+const invitation = document.getElementById("invitation");
+if (invitation) {
+  const code = new URLSearchParams(location.hash.slice(1)).get("code") || "";
+  history.replaceState(null, "", location.pathname);
+  if (!code) shown("The link holds no invitation code. Open the link that you got.");
+  invitation.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    shown("");
+    try {
+      const options = await post("/invitation/options",
+        {code, name: document.getElementById("name").value});
+      const reply = await post("/invitation/passkey", {credential: await created(options)});
+      location.assign(reply.next);
+    } catch (error) { shown(error.message); }
+  });
 }
 const login = document.getElementById("login");
 if (login) {

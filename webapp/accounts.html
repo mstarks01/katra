@@ -17,7 +17,13 @@
   .key-actions { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:8px; }
   .new-key { display:flex; flex-wrap:wrap; gap:8px; margin-top:8px; }
   .new-key input { flex:1 1 24rem; min-width:0; font-family:ui-monospace, monospace; font-size:13px; }
-  dialog.machine input[type=text] { width:100%; }
+  dialog.machine input[type=text], dialog.invite input[type=text] { width:100%; }
+  .head-actions, .filters { display:flex; flex-wrap:wrap; gap:8px; }
+  .filters { margin-top:12px; }
+  .filters button[aria-pressed=true] { border-color:var(--accent); font-weight:600; }
+  .tag { display:inline-block; font-size:12px; font-weight:600; padding:2px 8px; border-radius:999px; background:var(--soft); margin:2px 4px 2px 0; }
+  .invitations { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:6px; }
+  .invitations li { display:flex; flex-wrap:wrap; gap:6px 14px; align-items:center; overflow-wrap:anywhere; }
 </style>
 </head>
 <body>
@@ -32,24 +38,50 @@
       <div id="expiring-keys" class="notice" role="status" hidden></div>
       <div class="accounts-head">
         <h1>Accounts</h1>
-        <button type="button" id="machine-button" class="primary">Create a Machine Account</button>
+        <div class="head-actions">
+          <button type="button" id="invite-button" class="primary">Invite a person</button>
+          <button type="button" id="machine-button">Create a Machine Account</button>
+        </div>
       </div>
       <p class="muted">A Machine Account lets a program, such as a CI pipeline, submit jobs through <code>/v1</code>. It has the member role and no web login. The program sends an API Key as <code>Authorization: Bearer</code>.</p>
       <div id="accounts-problem" class="problem" role="alert" hidden></div>
+      <div id="new-invitation" class="notice" role="alert" hidden>
+        <strong id="new-invitation-rule">Copy the link now and send it only to the person you invite. Katra shows it only once, and it works once.</strong>
+        <div class="new-key"><input type="text" id="new-invitation-value" aria-label="New invitation link" readonly><button type="button" id="new-invitation-copy">Copy</button></div>
+      </div>
       <div id="new-key" class="notice" role="alert" hidden>
         <strong>Copy the key now. Katra shows it only once and keeps only a digest.</strong>
         <div class="new-key"><input type="text" id="new-key-value" aria-label="New API Key" readonly><button type="button" id="new-key-copy">Copy</button></div>
       </div>
+      <div class="filters" role="group" aria-label="Filter the accounts">
+        <button type="button" id="filter-all" aria-pressed="true">All</button>
+        <button type="button" id="filter-person" aria-pressed="false">People</button>
+        <button type="button" id="filter-machine" aria-pressed="false">Machine Accounts</button>
+      </div>
       <div class="table-wrap">
         <table class="accounts">
-          <thead><tr><th scope="col">Name</th><th scope="col">Kind</th><th scope="col">Role</th><th scope="col">API Keys</th></tr></thead>
+          <thead><tr><th scope="col">Name</th><th scope="col">Kind</th><th scope="col">Role</th><th scope="col">Marks</th><th scope="col">API Keys</th></tr></thead>
           <tbody id="accounts-list"></tbody>
         </table>
       </div>
+      <section aria-labelledby="invitations-heading">
+        <h2 id="invitations-heading">Invitations</h2>
+        <ul id="invitations" class="invitations"></ul>
+      </section>
+      <dialog id="invite-dialog" class="invite" aria-labelledby="invite-heading">
+        <h2 id="invite-heading">Invite a person</h2>
+        <label class="field-label" for="invite-role">Role</label>
+        <select id="invite-role"><option value="member">member</option><option value="administrator">administrator</option></select>
+        <label class="field-label" for="invite-note">Note (optional, only administrators see it)</label>
+        <input type="text" id="invite-note" autocomplete="off">
+        <p class="muted" id="invite-rule">The person gives their own name and makes a passkey.</p>
+        <div id="invite-problem" class="problem" role="alert" hidden></div>
+        <div class="dialog-actions"><button type="button" id="invite-cancel">Cancel</button><button type="button" id="invite-save" class="primary">Make the invitation</button></div>
+      </dialog>
       <dialog id="machine-dialog" class="machine" aria-labelledby="machine-heading">
         <h2 id="machine-heading">Create a Machine Account</h2>
         <label class="field-label" for="machine-name">Name</label>
-        <input type="text" id="machine-name" autocomplete="off" maxlength="200">
+        <input type="text" id="machine-name" autocomplete="off">
         <div id="machine-problem" class="problem" role="alert" hidden></div>
         <div class="dialog-actions"><button type="button" id="machine-cancel">Cancel</button><button type="button" id="machine-save" class="primary">Create</button></div>
       </dialog>

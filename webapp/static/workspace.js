@@ -163,13 +163,18 @@ const workspace = (() => {
   let descending = true;
   const selected = new Set();
   let renaming = null;
+  // An administrator opens another account's analyses from the page of that
+  // account: the list then names that account (ADR 0149). The Analyses link
+  // lists the caller's own.
+  let listedAccount = new URLSearchParams(location.search).get("account");
   const library = async () => {
     const ticket = ++generation;
     show("library-panel");
     el("analysis-header").hidden = true;
-    history.replaceState(null, "", "/?view=analyses");
+    const query = listedAccount ? `account=${encodeURIComponent(listedAccount)}` : "";
+    history.replaceState(null, "", query ? `/?view=analyses&${query}` : "/?view=analyses");
     try {
-      const response = await fetch("/workspace/runs");
+      const response = await fetch(query ? `/workspace/runs?${query}` : "/workspace/runs");
       const data = response.ok ? await jsonOf(response) : null;
       if (!data) throw new Error("Could not load analyses. Try again.");
       // A later load, or another view, owns the page now.
@@ -334,6 +339,7 @@ const workspace = (() => {
   // The link opens the list in place; library() writes the same URL.
   el("library-nav").addEventListener("click", (event) => {
     event.preventDefault();
+    listedAccount = null;
     library();
   });
   el("stop-run").addEventListener("click", async () => {

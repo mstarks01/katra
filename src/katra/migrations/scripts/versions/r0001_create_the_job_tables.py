@@ -39,7 +39,8 @@ _JSON_COLUMNS = (
 #: migration never imports the code it migrates for.
 ROLES = ("administrator", "member")
 ACCOUNT_KINDS = ("person", "machine")
-LOGIN_PURPOSES = ("setup", "login", "passkey")
+LOGIN_PURPOSES = ("setup", "login", "passkey", "invitation")
+LINK_METHODS = ("setup", "invitation", "link_code", "open_source")
 AUDIT_OUTCOMES = ("allowed", "refused")
 
 
@@ -190,8 +191,7 @@ def _upgrade_accounts() -> None:
         sa.UniqueConstraint("source_id", "sub"),
         sa.UniqueConstraint("owner_id", "source_id"),
         sa.CheckConstraint(
-            "link_method IN ('setup', 'invitation', 'link_code', 'open_source')",
-            name="principal_link_method",
+            _one_of("link_method", LINK_METHODS), name="principal_link_method"
         ),
     )
     op.create_table(
