@@ -333,6 +333,86 @@ If configuration or credentials are missing, the app shows a diagnostic page
 instead of the analysis form. The page links to the
 [Settings page](#use-the-settings-page).
 
+### Run the app in a container
+
+The [`Dockerfile`](../Dockerfile) builds an image of the app, with Python, the
+web app's locked dependencies, Node and the diagram reader's locked packages.
+No registry holds the image, so build it from the clone:
+
+```sh
+docker build -t katra-web .
+docker run -p 127.0.0.1:8000:8000 \
+  -v katra-data:/home/katra/.local/share/katra \
+  -v katra-config:/home/katra/.config/katra \
+  katra-web
+```
+
+Open <http://localhost:8000>. The command publishes the port on the
+loopback address of the host only, so only your computer reaches the setup
+page. Do not publish the port on each address of the host
+(`-p 8000:8000`): a program on the network can then send `Host: localhost`
+and reach the setup page over plain `http` (ADR 0141).
+
+The image listens on `0.0.0.0` in the container and keeps the default Public
+Origin, `http://localhost:8000`. It runs as the user `katra`, with the user ID
+10001, and not as root. The setup is the setup of the local app above: the
+container log holds the link of the form
+`http://localhost:8000/setup#code=…`. Read the log with
+`docker logs <container>`, and look for the line that starts with
+`open http://localhost:8000/setup#code=`.
+
+The two volumes keep the state of the app when you replace the container:
+
+- `/home/katra/.local/share/katra` holds the SQLite job store, with the runs,
+  the accounts and the saved settings;
+- `/home/katra/.config/katra` is the settings directory, which holds the
+  generated `secret.key`.
+
+Without the second volume, a new container loses `secret.key`, and each saved
+vendor key waits for a reset on the Settings page. In place of that volume,
+you can give your own key in a file. Make a file of 32 random bytes that the
+user ID 10001 owns, with mode `0400`, and mount it:
+
+```sh
+head -c 32 /dev/urandom > katra.key
+sudo chown 10001:10001 katra.key && sudo chmod 0400 katra.key
+docker run -p 127.0.0.1:8000:8000 \
+  -v katra-data:/home/katra/.local/share/katra \
+  -v "$PWD/katra.key:/run/secrets/katra.key:ro" \
+  -e KATRA_SECRET_KEY_FILE=/run/secrets/katra.key \
+  katra-web
+```
+
+Back the key file up. [The secret key](Configuration.md#the-secret-key) gives
+its rules. Give each other start setting with `-e` or `--env-file`, for
+example a [network setting](Configuration.md#network-settings) or a job store
+on PostgreSQL.
+
+The default image holds the `web` dependency group and no extra. It works
+with the Anthropic, OpenAI, Gemini, Vertex AI and OpenRouter vendors, a job
+store in SQLite or PostgreSQL, and the `filesystem` object store. A Bedrock
+tier, the S3 object store and the GCS object store each need an extra. Give
+the extras to the build in `KATRA_EXTRAS`, separated by spaces:
+
+| Feature | Extra |
+| --- | --- |
+| The Bedrock vendor | `bedrock` |
+| The S3 object store | `aws` |
+| The GCS object store | `gcs` |
+
+```sh
+docker build --build-arg KATRA_EXTRAS="bedrock gcs" -t katra-web .
+```
+
+The build stops on a name that is not an extra. When the Settings page or the
+log says `install katra[<extra>]`, build the image again with that extra.
+Then start a new container from the new image, with the same volumes, so that
+it keeps the runs, the accounts and the settings.
+
+`docker stop` sends `SIGTERM`, and the app stops. A job that runs at that time
+does not continue: the next start fails it with a message, and keeps each
+queued job.
+
 ## 4. Run the included example
 
 1. Enter an analysis name and click **Load example**. This loads
