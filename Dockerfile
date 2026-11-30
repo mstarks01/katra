@@ -4,8 +4,8 @@
 # to a fixed list. The final stage has six layers: the base image, the system
 # packages, the Node runtime, the Python dependencies, the Node dependencies
 # and the application code. A change to the code rebuilds only the last layer.
-# The build stages install the locked dependencies, and the final stage copies
-# only their result, so it has no build tool, no package manager and no cache.
+# The build stages install the locked dependencies. The final stage installs
+# nothing and copies only the result of the build stages.
 
 # The diagram reader's locked packages (ADR 0121). npm checks each package
 # against the hash in the lock file, and no package runs an install script.
@@ -34,11 +34,13 @@ RUN mkdir -p src/katra config diagram_reader domains frameworks prompts \
 # The image. The base image already holds libstdc++6 and libgcc-s1, which the
 # Node runtime needs, so this layer installs no package. It makes the user of
 # the app and the two directories that keep its state: the settings directory
-# and the data directory of the job store.
+# and the data directory of the job store. The user owns each directory under
+# its home on the path to them.
 FROM python:3.13-slim-bookworm@sha256:f0fa218d5b06f9b9235024fa061cde2cb141f726de52134471053d2d9b5324a3
 RUN groupadd --system --gid 10001 katra \
     && useradd --system --uid 10001 --gid katra --create-home --home-dir /home/katra --shell /usr/sbin/nologin katra \
-    && install -d -m 0700 -o katra -g katra /home/katra/.config/katra /home/katra/.local/share/katra
+    && install -d -m 0700 -o katra -g katra /home/katra/.config /home/katra/.config/katra \
+        /home/katra/.local /home/katra/.local/share /home/katra/.local/share/katra
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 COPY --from=python-deps /app/.venv /app/.venv
 COPY --from=node /reader/node_modules /app/diagram_reader/node_modules

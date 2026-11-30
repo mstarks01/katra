@@ -10,15 +10,20 @@
 !config/
 !diagram_reader/
 !domains/
+!examples/orders.md
 !frameworks/
 !prompts/
 !src/
 !webapp/
 
-# Local state inside the paths above.
+# Local state inside the paths above, and each credential pattern of the
+# .gitignore. These rules come after the last ! rule, so no ! rule lets the
+# paths in again.
 diagram_reader/node_modules
 **/__pycache__
 **/.env
 **/.env.*
 **/*.pem
 **/*.key
+**/*.p12
+**/*.jks

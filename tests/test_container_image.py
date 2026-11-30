@@ -9,8 +9,8 @@ not get more layers or more size by an edit that nobody reads against them.
 The final stage holds six layers, in this order: the base image, the system
 packages, the Node runtime, the Python dependencies, the Node dependencies and
 the application code. A change to the code rebuilds only the last layer. The
-build stages install the locked dependencies, and the final stage copies only
-their result, so it holds no build tool, no package manager and no cache.
+build stages install the locked dependencies. The final stage installs
+nothing and copies only the result of the build stages.
 """
 
 import json
@@ -22,13 +22,34 @@ from tests.source_tree import REPO_ROOT
 
 pytestmark = pytest.mark.lint
 
+#: The Node version of the diagram reader. The image of the ``node`` stage
+#: has this version.
+NODE_VERSION = (
+    (REPO_ROOT / "diagram_reader" / ".node-version").read_text(encoding="utf-8").strip()
+)
+
+#: The one ``RUN`` of the final stage: the user of the app, and the
+#: directories under its home that keep the state of the app. Each directory
+#: belongs to the user. A ``RUN`` that installs a package changes this text.
+_IMAGE_USER = (
+    "RUN groupadd --system --gid 10001 katra"
+    " && useradd --system --uid 10001 --gid katra --create-home"
+    " --home-dir /home/katra --shell /usr/sbin/nologin katra"
+    " && install -d -m 0700 -o katra -g katra /home/katra/.config"
+    " /home/katra/.config/katra /home/katra/.local /home/katra/.local/share"
+    " /home/katra/.local/share/katra"
+)
+
 #: Each stage of the ``Dockerfile`` in order, with the pattern of each
 #: instruction that makes a layer in it. The last stage is the image.
 STAGES: tuple[tuple[str, tuple[str, ...]], ...] = (
     (
         "node",
         (
-            r"FROM node:22\.12\.0-bookworm-slim@sha256:[0-9a-f]{64} AS node",
+            (
+                rf"FROM node:{re.escape(NODE_VERSION)}-bookworm-slim"
+                r"@sha256:[0-9a-f]{64} AS node"
+            ),
             r"COPY diagram_reader/package\.json diagram_reader/package-lock\.json \./",
             r"RUN npm ci --ignore-scripts && npm cache clean --force",
         ),
@@ -46,7 +67,8 @@ STAGES: tuple[tuple[str, tuple[str, ...]], ...] = (
                 r" NOTICE \./"
             ),
             (
-                r"RUN mkdir -p .+"
+                r"RUN mkdir -p src/katra config diagram_reader domains frameworks"
+                r" prompts"
                 r" && for extra in \$KATRA_EXTRAS;"
                 r' do set -- "\$@" --extra "\$extra"; done'
                 r" && uv sync --frozen --no-cache --no-default-groups --group web"
@@ -59,8 +81,8 @@ STAGES: tuple[tuple[str, tuple[str, ...]], ...] = (
         (
             # The base image.
             r"FROM python:3\.13-slim-bookworm@sha256:[0-9a-f]{64}",
-            # The system packages, the user and its two directories.
-            r"RUN .+",
+            # The system packages: none. The user and its directories.
+            re.escape(_IMAGE_USER),
             # The Node runtime, without npm.
             r"COPY --from=node /usr/local/bin/node /usr/local/bin/node",
             # The Python dependencies.
@@ -91,14 +113,16 @@ _BUILD_TOOL = re.compile(
     r"\b(uv|pip|pip3|npm|npx|gcc|g\+\+|make|build-essential|git)\b"
 )
 
-#: For each package manager, the text that its ``RUN`` must hold so that the
-#: layer keeps no package list and no cache.
-_CLEANUP = {
-    "apt-get": "rm -rf /var/lib/apt/lists/*",
-    "npm ci": "npm cache clean --force",
-    "uv sync": "--no-cache",
-    "pip install": "--no-cache-dir",
-}
+#: For each package manager: its name, the pattern of its command, and the
+#: text that its ``RUN`` must hold after the last command, so that the layer
+#: keeps no package list and no cache. The ``apt`` pattern needs a space
+#: after the name, so the path ``/var/lib/apt/lists`` does not match it.
+_CLEANUP = (
+    ("apt", re.compile(r"\bapt(?:-get)?\s"), "rm -rf /var/lib/apt/lists/*"),
+    ("npm", re.compile(r"\bnpm (?:ci|install|i)\b"), "npm cache clean --force"),
+    ("uv", re.compile(r"\buv sync\b"), "--no-cache"),
+    ("pip", re.compile(r"\bpip3? install\b"), "--no-cache-dir"),
+)
 
 #: The paths that the build context may hold. Each other path, such as
 #: ``.git``, ``tests``, ``evals``, ``docs`` and local state, stays out.
@@ -112,6 +136,7 @@ CONTEXT = frozenset(
         "config",
         "diagram_reader",
         "domains",
+        "examples/orders.md",
         "frameworks",
         "prompts",
         "src",
@@ -120,15 +145,13 @@ CONTEXT = frozenset(
 )
 
 #: The local state inside the paths of :data:`CONTEXT`, which the
-#: ``.dockerignore`` must exclude again.
-EXCLUDED_AGAIN = (
-    "diagram_reader/node_modules",
-    "**/__pycache__",
-    "**/.env",
-    "**/.env.*",
-    "**/*.pem",
-    "**/*.key",
-)
+#: ``.dockerignore`` must exclude again. The credential patterns of the
+#: ``.gitignore`` come in addition, through :func:`credential_patterns`.
+EXCLUDED_AGAIN = ("diagram_reader/node_modules", "**/__pycache__")
+
+#: The comment of the ``.gitignore`` that starts its block of credential
+#: patterns. The block ends at the next blank line.
+_CREDENTIALS = "# Credentials and keys"
 
 
 def instructions(text: str) -> list[str]:
@@ -195,29 +218,35 @@ def dockerfile_faults(text: str) -> list[str]:
     )
     if BUILD_ARGUMENT not in arguments:
         faults.append(f"stage python-deps lacks {BUILD_ARGUMENT[1]}")
+    declared: set[str] = set()
     for stage in built:
         for line in stage:
-            faults.extend(_pin_faults(line))
+            faults.extend(_pin_faults(line, declared))
             faults.extend(_cleanup_faults(line))
+        words = stage[0].split()
+        if len(words) == 4 and words[2].upper() == "AS":
+            declared.add(words[3])
     if built:
         faults.extend(_final_faults(built[-1]))
     return faults
 
 
-def _pin_faults(line: str) -> list[str]:
-    """A base image or a copied image that ``line`` names without a digest."""
+def _pin_faults(line: str, declared: set[str]) -> list[str]:
+    """A base image or a copied image that ``line`` names without a digest.
+
+    A source is a stage only when an earlier ``FROM … AS`` in ``declared``
+    names it. Each other source is an image.
+    """
     words = line.split()
     sources = [
         word.removeprefix("--from=") for word in words if word.startswith("--from=")
     ]
     if words[0] == "FROM":
         sources.append(words[1])
-    # A stage name has no ":" and no "/"; each other source is an image.
-    images = [source for source in sources if ":" in source or "/" in source]
     return [
-        f"an image that is not pinned by digest: {image}"
-        for image in images
-        if not _DIGEST.search(image)
+        f"an image that is not pinned by digest: {source}"
+        for source in sources
+        if source not in declared and not _DIGEST.search(source)
     ]
 
 
@@ -225,11 +254,15 @@ def _cleanup_faults(line: str) -> list[str]:
     """A ``RUN`` that leaves a package list or a cache in its layer."""
     if not line.startswith("RUN "):
         return []
-    return [
-        f"a RUN of {tool} that does not hold {cleanup!r}: {line}"
-        for tool, cleanup in _CLEANUP.items()
-        if tool in line and cleanup not in line
-    ]
+    faults = []
+    for name, command, cleanup in _CLEANUP:
+        found = list(command.finditer(line))
+        if found and cleanup not in line[found[-1].end() :]:
+            faults.append(
+                f"a RUN of {name} that does not hold {cleanup!r} after its last"
+                f" command: {line}"
+            )
+    return faults
 
 
 def _final_faults(stage: list[str]) -> list[str]:
@@ -243,7 +276,8 @@ def _final_faults(stage: list[str]) -> list[str]:
     if not users or users[-1].split(":")[0] in {"root", "0"}:
         faults.append("the image runs as root")
     env = " ".join(line for line in stage if line.startswith("ENV "))
-    if "KATRA_BIND=0.0.0.0" not in env:
+    binds = re.findall(r"\bKATRA_BIND=(\S+)", env)
+    if not binds or binds[-1] != "0.0.0.0":
         faults.append("the image does not bind 0.0.0.0")
     if "KATRA_PUBLIC_ORIGIN" in env:
         faults.append("the image sets the Public Origin")
@@ -262,24 +296,52 @@ def _is_exec_form(arguments: str) -> bool:
     return isinstance(parsed, list) and all(isinstance(arg, str) for arg in parsed)
 
 
-def dockerignore_faults(text: str) -> list[str]:
+def credential_patterns(gitignore: str) -> list[str]:
+    """The credential patterns of ``gitignore``: each rule of the block that
+    starts with the comment :data:`_CREDENTIALS`."""
+    _, found, rest = gitignore.partition(_CREDENTIALS)
+    if not found:
+        raise ValueError(f"the .gitignore has no block {_CREDENTIALS!r}")
+    block = rest.split("\n\n", 1)[0].splitlines()[1:]
+    return instructions("\n".join(block))
+
+
+def dockerignore_faults(text: str, gitignore: str) -> list[str]:
     """Each way that ``text`` lets a path into the build context that the
-    image does not use."""
+    image does not use, or keeps out a path that it uses."""
     rules = instructions(text)
     faults = []
     if not rules or rules[0] != "*":
         faults.append("the first rule must exclude each path: *")
+    let_in = [rule for rule in rules if rule.startswith("!")]
     faults.extend(
         f"a path that the image does not use: {rule}"
-        for rule in rules
-        if rule.startswith("!") and rule.removeprefix("!").strip("/") not in CONTEXT
+        for rule in let_in
+        if rule.removeprefix("!").strip("/") not in CONTEXT
+    )
+    named = {rule.removeprefix("!").strip("/") for rule in let_in}
+    faults.extend(
+        f"the context lacks a rule that lets in {path}"
+        for path in sorted(CONTEXT - named)
+    )
+    last = max(
+        (index for index, rule in enumerate(rules) if rule.startswith("!")),
+        default=-1,
+    )
+    after = rules[last + 1 :]
+    excluded = EXCLUDED_AGAIN + tuple(
+        f"**/{pattern}" for pattern in credential_patterns(gitignore)
     )
     faults.extend(
-        f"the context must exclude {path}"
-        for path in EXCLUDED_AGAIN
-        if path not in rules
+        f"the context must exclude {path} after the last ! rule"
+        for path in excluded
+        if path not in after
     )
     return faults
+
+
+def _gitignore() -> str:
+    return (REPO_ROOT / ".gitignore").read_text(encoding="utf-8")
 
 
 def test_the_dockerfile_keeps_the_fixed_stages_and_layers():
@@ -291,7 +353,7 @@ def test_the_dockerfile_keeps_the_fixed_stages_and_layers():
 def test_the_build_context_holds_only_what_the_image_uses():
     text = (REPO_ROOT / ".dockerignore").read_text(encoding="utf-8")
 
-    assert dockerignore_faults(text) == []
+    assert dockerignore_faults(text, _gitignore()) == []
 
 
 def _dockerfile() -> str:
@@ -335,6 +397,12 @@ def _changed(old: str, new: str) -> str:
             id="a base image with no digest",
         ),
         pytest.param(
+            f"FROM node:{NODE_VERSION}-",
+            "FROM node:22.11.0-",
+            "stage node: layer 1 is not on the list",
+            id="a Node version that is not the diagram reader's",
+        ),
+        pytest.param(
             "--group web",
             "--group web --group dev",
             "stage python-deps: layer 4 is not on the list",
@@ -343,7 +411,7 @@ def _changed(old: str, new: str) -> str:
         pytest.param(
             "RUN groupadd",
             "RUN apt-get update && apt-get install -y gcc && groupadd",
-            "a RUN of apt-get that does not hold",
+            "a RUN of apt that does not hold",
             id="a package list left in a layer",
         ),
         pytest.param(
@@ -395,6 +463,57 @@ def _changed(old: str, new: str) -> str:
             "one CMD in exec form",
             id="a CMD in shell form",
         ),
+        pytest.param(
+            "RUN groupadd",
+            "RUN apt update && apt install -y curl && groupadd",
+            "a RUN of apt that does not hold",
+            id="apt in place of apt-get",
+        ),
+        pytest.param(
+            "RUN groupadd",
+            "RUN rm -rf /var/lib/apt/lists/* && apt-get update"
+            " && apt-get install -y curl && groupadd",
+            "a RUN of apt that does not hold",
+            id="the cleanup before the install",
+        ),
+        pytest.param(
+            "RUN groupadd",
+            "RUN curl -fsSL https://example.com/install.sh | sh && groupadd",
+            "stage image: layer 2 is not on the list",
+            id="a script from the network",
+        ),
+        pytest.param(
+            "RUN mkdir -p src/katra config diagram_reader domains frameworks prompts",
+            "RUN mkdir -p src/katra config diagram_reader domains frameworks prompts"
+            " && pip install --no-cache-dir requests",
+            "stage python-deps: layer 4 is not on the list",
+            id="a pip install after the mkdir",
+        ),
+        pytest.param(
+            "RUN groupadd",
+            "RUN npm install -g pnpm && groupadd",
+            "stage image: layer 2 is not on the list",
+            id="a global npm install",
+        ),
+        pytest.param(
+            "USER katra",
+            "ENV KATRA_BIND=127.0.0.1\nUSER katra",
+            "the image does not bind 0.0.0.0",
+            id="a later loopback bind",
+        ),
+        pytest.param(
+            "FROM python:3.13-slim-bookworm@sha256:"
+            "f0fa218d5b06f9b9235024fa061cde2cb141f726de52134471053d2d9b5324a3\n",
+            "FROM debian\n",
+            "an image that is not pinned by digest: debian",
+            id="an image with no ':' and no '/'",
+        ),
+        pytest.param(
+            "COPY . /app",
+            "COPY --from=busybox /bin/sh /bin/sh\nCOPY . /app",
+            "an image that is not pinned by digest: busybox",
+            id="a copied image with no ':' and no '/'",
+        ),
     ],
 )
 def test_a_dockerfile_that_breaks_a_rule_fails(old, new, fault):
@@ -419,13 +538,31 @@ def test_a_dockerfile_that_breaks_a_rule_fails(old, new, fault):
             "the context must exclude diagram_reader/node_modules",
             id="local node_modules",
         ),
+        pytest.param(
+            "!NOTICE\n",
+            "",
+            "the context lacks a rule that lets in NOTICE",
+            id="a context path with no rule",
+        ),
+        pytest.param(
+            "**/*.jks\n",
+            "**/*.jks\n!webapp/\n",
+            "the context must exclude **/__pycache__ after the last ! rule",
+            id="an exclusion before the last ! rule",
+        ),
+        pytest.param(
+            "**/*.pem\n",
+            "",
+            "the context must exclude **/*.pem after the last ! rule",
+            id="a credential pattern of the .gitignore",
+        ),
     ],
 )
 def test_a_dockerignore_that_lets_in_another_path_fails(old, new, fault):
     text = (REPO_ROOT / ".dockerignore").read_text(encoding="utf-8")
     assert old in text
 
-    faults = dockerignore_faults(text.replace(old, new, 1))
+    faults = dockerignore_faults(text.replace(old, new, 1), _gitignore())
 
     assert any(fault in found for found in faults), faults
 
@@ -453,3 +590,23 @@ def test_the_image_workflow_runs_on_each_path_that_the_image_uses(event):
     }
 
     assert workflow_paths(text, event) == expected
+
+
+def test_each_file_that_the_web_app_reads_from_the_repo_is_in_the_context():
+    """A ``REPO_ROOT / ...`` path in ``webapp/`` names a file that the image
+    must hold, so the context lets in that path or a folder above it."""
+    named = {
+        "/".join(re.findall(r'"([^"]+)"', match))
+        for path in (REPO_ROOT / "webapp").rglob("*.py")
+        for match in re.findall(
+            r'\bREPO_ROOT((?:\s*/\s*"[^"]+")+)', path.read_text(encoding="utf-8")
+        )
+    }
+    outside = {
+        path
+        for path in named
+        if not any(path == entry or path.startswith(f"{entry}/") for entry in CONTEXT)
+    }
+
+    assert named
+    assert outside == set()

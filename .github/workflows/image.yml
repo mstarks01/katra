@@ -23,6 +23,7 @@ on:
       - config/**
       - diagram_reader/**
       - domains/**
+      - examples/orders.md
       - frameworks/**
       - prompts/**
       - .github/workflows/image.yml
@@ -40,6 +41,7 @@ on:
       - config/**
       - diagram_reader/**
       - domains/**
+      - examples/orders.md
       - frameworks/**
       - prompts/**
       - .github/workflows/image.yml
@@ -118,6 +120,23 @@ jobs:
           echo "exit code: $code"
           case "$code" in 0|143) ;; *) exit 1 ;; esac
 
+      # The default image holds the web group only: no extra, and no library
+      # of the dev group. litellm requires boto3, so the default image holds
+      # boto3 too, and no module comes only with the bedrock extra.
+      - name: Check that the default image holds no extra and no test library
+        run: |
+          docker run --rm katra-web:ci python -c '
+          import importlib, sys
+          found = []
+          for name in sys.argv[1:]:
+              try:
+                  importlib.import_module(name)
+              except ImportError:
+                  continue
+              found.append(name)
+          sys.exit(f"the default image holds {found}" if found else 0)
+          ' google.cloud.storage pytest moto
+
       # The build argument KATRA_EXTRAS adds extras to the Python
       # dependencies layer. Its layer cache has a scope of its own, so it does
       # not replace the cache of the default image.
@@ -132,6 +151,9 @@ jobs:
           cache-from: type=gha,scope=extras
           cache-to: type=gha,mode=max,scope=extras
 
+      # The build fails on a name that pyproject.toml does not define, so the
+      # build shows that uv accepts `bedrock`. The import of boto3 passes on
+      # the default image too, because litellm requires boto3.
       - name: Check that the image with extras imports their libraries
         run: docker run --rm katra-web:extras python -c "import boto3, google.cloud.storage"
 
