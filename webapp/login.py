@@ -121,7 +121,8 @@ SESSION_ENDED_FRAME = 'event: session-ended\ndata: {"reason": "session-ended"}\n
 Reason = Literal["setup-required", "login-required", "session-ended", "reauth-required"]
 
 #: Why the web app refuses a passkey login, as its ``login_refused`` Audit
-#: Record states it. An account cause takes its word from :data:`~katra.accounts.SessionEnd`.
+#: Record states it. An account cause takes its word from
+#: :data:`~katra.accounts.SessionEnd`.
 LoginRefusal = Literal["sign-count", "account-disabled", "no-web-login"]
 
 _ID = "{run_id}"

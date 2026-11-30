@@ -274,8 +274,8 @@ def refuse_cross_origin(request: Request) -> None:
 
 
 def json_message(status: int, message: str) -> JSONResponse:
-    """A JSON refusal or answer of ``status`` that carries ``message`` for the
-    page to show."""
+    """A JSON refusal of ``status`` that carries ``message`` for the page to
+    show."""
     return JSONResponse({"message": message}, status_code=status)
 
 
