@@ -385,9 +385,12 @@ def _refusal_of(error: ConfigError) -> Refusal:
     return Refusal(key, str(error))
 
 
-#: What an Audit Record says of a changed secret: never its value.
 #: What an Audit Record says of a change whose value the page does not show.
 HiddenChange = Literal["set", "replaced", "removed"]
+
+#: The step of a save that an Audit Record of its changes comes from: the
+#: row before the write of ``settings.env``, and the row after a failed write.
+SaveStep = Literal["before_write", "write_failed"]
 
 
 def _hidden_change(old: str | None, new: str | None) -> HiddenChange:
@@ -433,7 +436,7 @@ async def apply_save(
     process_env: Mapping[str, str],
     build: Callable[[Mapping[str, str]], BuiltT],
     swap: Callable[[BuiltT], None],
-    record: Callable[[Mapping[str, object], bool], Awaitable[None]],
+    record: Callable[[Mapping[str, object], SaveStep], Awaitable[None]],
 ) -> SaveOutcome:
     """Check ``save`` against the ``settings.env`` at ``path``, write it, and
     give the value that the check built to ``swap`` (ADR 0092, ADR 0093).
@@ -453,11 +456,13 @@ async def apply_save(
     whole save.
 
     ``record`` writes the Audit Record of the changes
-    (:func:`settings_changes`) before the write of ``settings.env``, with
-    ``True``. Where it raises, the save writes nothing and the error goes on
-    (ADR 0145: no row, no action). Where the write then fails, ``record``
-    writes a second row with ``False``. A save that changes no line writes
-    no row and no file.
+    (:func:`settings_changes`) before the write of ``settings.env``, with the
+    step ``before_write``. Where it raises, the save writes nothing and the
+    error goes on (ADR 0145: no row, no action). Where the write then fails,
+    ``record`` writes a second row with the step ``write_failed``, and the
+    error of the write goes on; where that second row fails, its error goes
+    on with the error of the write as its cause. A save that changes no line
+    writes no row and no file.
     """
     async with lock:
         try:
@@ -481,7 +486,7 @@ async def _commit(
     save: Save,
     process_env: Mapping[str, str],
     build: Callable[[Mapping[str, str]], BuiltT],
-    record: Callable[[Mapping[str, object], bool], Awaitable[None]],
+    record: Callable[[Mapping[str, object], SaveStep], Awaitable[None]],
 ) -> tuple[BuiltT, Mapping[str, str]] | SaveConflict | SaveRefused:
     """The steps of :func:`apply_save` up to the replace of ``settings.env``:
     the value that the check built and the saved mapping, or the outcome
@@ -511,15 +516,18 @@ async def _commit(
             {var: line.value for var, line in saved.items()},
         )
         if changes:
-            await record(changes, True)
+            await record(changes, "before_write")
             try:
                 write_settings_env(
                     path, {var: line.value for var, line in saved.items()}
                 )
-            except OSError:
-                # The first record says the save goes on; this one says the
+            except (OSError, SettingsFileError) as error:
+                # The first row comes before the write; this one says the
                 # file did not change.
-                await record(changes, False)
+                try:
+                    await record(changes, "write_failed")
+                except Exception as failed:
+                    raise failed from error
                 raise
         committed = True
     finally:

@@ -30,6 +30,7 @@ from google.auth.exceptions import DefaultCredentialsError
 
 from katra import config_files
 from katra.certification import CertifyResult
+from katra.config_files import SettingsFileError
 from katra.model_gate import tool_models
 from tests.factories import TEST_CREDENTIAL_ENV, TEST_TIER_ENV
 from tests.test_runtime_certification import FP_A, CertifyingRunner
@@ -949,7 +950,7 @@ def applied(
     )
 
 
-async def record_nothing(changes, written) -> None:
+async def record_nothing(changes, step) -> None:
     """The Audit Record of a save in a test with no account store."""
 
 
@@ -1004,7 +1005,7 @@ class TestTheAuditRecordOfASave:
             "KATRA_ANTHROPIC_API_KEY_FILE": "replaced",
             "KATRA_MODEL_BASE_MODEL": {"old": BASE_MODEL, "new": OTHER_MODEL},
         }
-        assert detail["written"] is True
+        assert detail["step"] == "before_write"
         assert KEY not in json.dumps(detail)
 
     def test_a_save_whose_record_fails_writes_nothing(self, tmp_path, monkeypatch):
@@ -1019,19 +1020,58 @@ class TestTheAuditRecordOfASave:
             save(client, {"tiers.base.model": OTHER_MODEL})
         assert settings_text(tmp_path) == before
 
+    @pytest.mark.parametrize(
+        "error",
+        [
+            OSError(28, "No space left on device"),
+            # private_fd refuses a directory whose mode changed after the read.
+            SettingsFileError("the settings directory is not private"),
+        ],
+    )
     def test_a_write_that_fails_after_the_record_writes_a_second_row(
-        self, tmp_path, monkeypatch
+        self, tmp_path, monkeypatch, error
     ):
         client, _ = app_on(tmp_path, hand_written())
 
         def fails(path, values):
-            raise OSError(28, "No space left on device")
+            raise error
 
         monkeypatch.setattr(settings_save, "write_settings_env", fails)
         saved = save(client, {"tiers.base.model": OTHER_MODEL})
-        assert saved.status_code == 500
+        assert saved.status_code != 200
         rows = [row for row in audit_rows(client) if row[0] == "settings_changed"]
-        assert [detail["written"] for _, detail in rows] == [True, False]
+        assert [detail["step"] for _, detail in rows] == [
+            "before_write",
+            "write_failed",
+        ]
+
+    def test_the_row_of_a_failed_write_is_refused(self):
+        from webapp.main import _save_outcome
+
+        assert _save_outcome("before_write") == "allowed"
+        assert _save_outcome("write_failed") == "refused"
+
+    def test_a_second_row_that_fails_keeps_the_write_error_as_its_cause(
+        self, tmp_path, monkeypatch
+    ):
+        client, _ = app_on(tmp_path, hand_written())
+        accounts = client.app.state.access.accounts
+        audit = accounts.audit
+        write_error = OSError(28, "No space left on device")
+
+        async def fails_second(entry):
+            if entry.detail.get("step") == "write_failed":
+                raise RuntimeError("the audit table is down")
+            return await audit(entry)
+
+        def fails(path, values):
+            raise write_error
+
+        monkeypatch.setattr(accounts, "audit", fails_second)
+        monkeypatch.setattr(settings_save, "write_settings_env", fails)
+        with pytest.raises(RuntimeError) as raised:
+            save(client, {"tiers.base.model": OTHER_MODEL})
+        assert raised.value.__cause__ is write_error
 
     def test_a_save_that_changes_nothing_writes_no_row_and_no_file(self, tmp_path):
         client, _ = app_on(tmp_path, hand_written())

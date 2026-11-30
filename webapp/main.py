@@ -358,6 +358,7 @@ from webapp.settings_save import (
     SaveConflict,
     Saved,
     SaveRefused,
+    SaveStep,
     apply_save,
     parse_changes,
     parse_save,
@@ -1801,14 +1802,14 @@ def create_app(
 
         caller = caller_of(request)
 
-        async def record(changes: Mapping[str, object], written: bool) -> None:
+        async def record(changes: Mapping[str, object], step: SaveStep) -> None:
             emit(
                 await gate.accounts.audit(
                     AuditEntry(
                         event="settings_changed",
-                        outcome=_save_outcome(written),
+                        outcome=_save_outcome(step),
                         actor=caller.actor,
-                        detail={"changes": changes, "written": written},
+                        detail={"changes": changes, "step": step},
                     )
                 )
             )
@@ -2805,11 +2806,11 @@ async def _stream(
         yield _frame("failed", {"message": record.error or "The analysis failed."})
 
 
-def _save_outcome(written: bool) -> AuditOutcome:
-    """The outcome of the Audit Record of a settings save. A write that fails
-    after the first row takes ``refused``: the outcome set of ADR 0145 has no
-    ``failed``."""
-    if written:
+def _save_outcome(step: SaveStep) -> AuditOutcome:
+    """The outcome of the Audit Record of a settings save at ``step``. A
+    write that fails after the first row takes ``refused``: the outcome set
+    of ADR 0145 has no ``failed``."""
+    if step == "before_write":
         return "allowed"
     return "refused"
 

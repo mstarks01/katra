@@ -198,7 +198,7 @@ def test_the_store_reads_each_owner_kind():
     assert asyncio.run(store.accounts.owner_of("job", "job-" + "c" * 32)) is None
 
 
-def test_a_row_with_a_kind_and_no_parameter_targets_the_caller():
+def test_an_account_row_with_no_parameter_targets_the_caller():
     from katra.authorization import RouteRow, Target
 
     row = RouteRow(credential="token", family="work", verb="read", kind="account")

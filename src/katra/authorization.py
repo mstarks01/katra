@@ -412,9 +412,10 @@ class RouteRow:
     #: credential alone admits it.
     family: Family | None = None
     verb: Verb | None = None
-    #: The path parameter that holds the target, and the target's kind. A
-    #: kind with no parameter is the caller's own account, such as a list of
-    #: the caller's jobs; no kind is a ``create`` or an install permission.
+    #: The path parameter that holds the target, and the target's kind. The
+    #: ``account`` kind with no parameter is the caller's own account, such
+    #: as a list of the caller's jobs; no kind is a ``create`` or an install
+    #: permission.
     target: str | None = None
     kind: TargetKind | None = None
 
