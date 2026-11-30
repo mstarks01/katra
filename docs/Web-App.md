@@ -349,24 +349,28 @@ page says so instead: fix the file named in the error first.
 The diagnostic page links to the [Settings page](#the-settings-page), which
 serves also when the engine does not build.
 
-**Which settings stop the start.** Four settings stop the start, because a
+**Which settings stop the start.** Five settings stop the start, because a
 login reads each of them: the job store settings, the
-[network settings](Configuration.md#network-settings), the secret key file and
-`KATRA_SETUP_CODE`. The process exits with a log line that names the setting.
+[network settings](Configuration.md#network-settings), the secret key file,
+`KATRA_SETUP_CODE` and `KATRA_RECOVERY`. A `KATRA_RECOVERY` value that is not
+a whole number stops the start. The process exits with a log line that names the setting.
 Correct it in the environment and start the app again. Any other setting that
 does not load leaves the engine empty, and an administrator repairs it on the
 Settings page.
 
 **While the engine is empty**, login and logout work for each role:
 
-- An `administrator` gets the diagnostic page on the form, the Settings page
-  and the Accounts page. The Accounts page shows a banner that links to the
+- An `administrator` gets the diagnostic page on each work page (`/`,
+  `/files`, `/controls` and `/report/{id}`), and gets the Settings page and
+  the Accounts page. The Accounts page shows a banner that links to the
   Settings page.
 - A `member` gets a plain page on each work page. The page says that Katra is
   not ready, tells the member to ask an administrator, and has a "Log out"
   control. It names no vendor and no variable.
 - Each work route of the analyses, the files and the Controls answers `503`
-  with the reason `not-ready`.
+  with the reason `not-ready`. The stop of a running analysis is the one
+  exception: it works, because the analysis spends paid model calls until it
+  ends.
 
 **Recovery is a save on the Settings page.** When the save passes, the engine
 builds at once and the form shows, with no restart. The app does not watch its
@@ -913,9 +917,7 @@ Every response also carries `X-Content-Type-Options: nosniff` and
 `Referrer-Policy: no-referrer` — those are per response rather than per page,
 which is why they are not part of the CSP.
 
-Loopback binding is the first of these and not the whole of them: a page you visit can reach a loopback port, and DNS rebinding is how it tries. Three controls stop it, and each refuses something the others do not — the `Host` check refuses a rebound name, the `Sec-Fetch-Site` check refuses a write that did not come from this page, and `frame-ancestors 'none'` refuses a page that would frame this one to borrow its origin. `webapp/page.py` holds all three. On
-`127.0.0.1` the submitter is both attacker and victim. These are the controls
-that keep that from being the only thing standing between the two.
+The bind is the first of these and not the whole of them: a page you visit can reach the address of the app, and DNS rebinding is how it tries. Three controls stop it, and each refuses something the others do not — the `Host` check refuses a rebound name, the `Sec-Fetch-Site` check refuses a write that did not come from this page, and `frame-ancestors 'none'` refuses a page that would frame this one to borrow its origin. `webapp.login.HostCheck` holds the `Host` check, which accepts only the host of the Public Origin. `webapp/page.py` holds the other two.
 
 ## Grouped workspace
 

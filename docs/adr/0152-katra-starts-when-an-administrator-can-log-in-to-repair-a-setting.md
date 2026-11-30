@@ -10,7 +10,9 @@
   [ADR 0139](0139-a-web-app-session-is-a-server-side-record.md),
   [ADR 0141](0141-the-public-origin-decides-the-network-posture.md),
   [ADR 0150](0150-a-client-secret-is-encrypted-under-a-key-that-the-database-does-not-hold.md)
-- **Amended by**: [ADR 0153](0153-each-instance-reads-the-deployment-settings-from-the-job-store.md)
+- **Amended by**: [ADR 0153](0153-each-instance-reads-the-deployment-settings-from-the-job-store.md),
+  the maintainer's rulings on
+  [#2437](https://github.com/mstarks01/katra/issues/2437) (2026-11-30)
 
 ## Context
 
@@ -35,6 +37,11 @@ has a safe replacement value.** They are the job store settings, the network
 settings (ADR 0141), the secret key file (ADR 0150) and `KATRA_SETUP_CODE`
 (ADR 0138). A failure of any other setting leaves the cell empty (ADR 0093),
 and an administrator repairs it on the Settings page.
+
+> **Amended by the maintainer's ruling on [#2437](https://github.com/mstarks01/katra/issues/2437) (2026-11-30).**
+> `KATRA_RECOVERY` is a fifth setting that stops the start. A value that is not
+> a whole number stops it, because the recovery of a lost administrator reads
+> it and no other value is safe.
 
 **A bad line in `settings.env` stops the start only when it can hold one of
 the four.** The parser gives the line number and the key of each bad line
@@ -85,6 +92,12 @@ store.**
 - The work pages answer "not ready" for each role: runs, reports, files,
   controls and `/analyze`. A running job keeps the runner that admitted it and
   ends normally (ADR 0093).
+
+> **Amended by the maintainer's ruling on [#2437](https://github.com/mstarks01/katra/issues/2437) (2026-11-30).**
+> The stop of a running job stays open while the cell is empty, because the
+> job spends paid model calls until it ends. The stop reads only the job store
+> and the running task, under the same ownership check. Each other work route
+> answers "not ready", the delete and the event stream of a job too.
 
 A first run has no tiers and no vendor keys, so its cell is empty. The setup
 of ADR 0138 reads only the four settings, so the setup works, and the first

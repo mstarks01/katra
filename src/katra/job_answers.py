@@ -427,6 +427,24 @@ class Corrected:
     revision: int
 
 
+async def owned_job(store: WorkStore, job_id: str, owner_id: str) -> Envelope:
+    """The job of ``store`` that the owner owns, without its heavy fields, or
+    :class:`NoSuchJob`.
+
+    **The one check of a requested job ID, and every route reads a job
+    through it.** An ID of another shape than
+    :data:`~katra.jobs.JOB_ID_PATTERN` reads as missing, and the store never
+    sees it (#1528). It needs no Deployment, so the stop of a running job
+    reads through it while the Deployment does not load (ADR 0152).
+    """
+    if not JOB_ID_PATTERN.fullmatch(job_id):
+        raise NoSuchJob(job_id)
+    record = await store.owned(job_id, owner_id)
+    if record is None:
+        raise NoSuchJob(job_id)
+    return record
+
+
 @dataclass(frozen=True)
 class JobAnswers:
     """One job store's answer operations, under one deployment's bounds.
@@ -483,19 +501,9 @@ class JobAnswers:
             raise Withheld(result)
 
     async def owned(self, job_id: str, owner_id: str) -> Envelope:
-        """The job the owner owns, without its heavy fields, or :class:`NoSuchJob`.
-
-        **The one check of a requested job ID, and every route reads a job
-        through it.** An ID of another shape than
-        :data:`~katra.jobs.JOB_ID_PATTERN` reads as missing, and the
-        store never sees it (#1528).
-        """
-        if not JOB_ID_PATTERN.fullmatch(job_id):
-            raise NoSuchJob(job_id)
-        record = await self.store.owned(job_id, owner_id)
-        if record is None:
-            raise NoSuchJob(job_id)
-        return record
+        """The job the owner owns, without its heavy fields, or
+        :class:`NoSuchJob`, through :func:`owned_job`."""
+        return await owned_job(self.store, job_id, owner_id)
 
     async def envelope(self, job_id: str, owner_id: str) -> JobRecord:
         """The owned job's envelope, of any schema version, where it parses.

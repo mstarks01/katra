@@ -6,9 +6,11 @@ banner of each administration page.
 from __future__ import annotations
 
 import logging
+import os
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from fastapi.testclient import TestClient
 from sqlalchemy import update
 
 from katra.account_model import (
@@ -18,9 +20,18 @@ from katra.account_model import (
     session_timeouts,
 )
 from katra.sql_store import sessions
-from tests.test_login import CODE, SAME_ORIGIN, set_up, started, write  # noqa: F401
+from tests.factories import memory_store
+from tests.test_login import (  # noqa: F401
+    CODE,
+    SAME_ORIGIN,
+    SECURE,
+    set_up,
+    started,
+    write,
+)
 from tests.test_webapp import tiers  # noqa: F401
 from webapp.login import SESSION_COOKIE
+from webapp.main import Workspace, admin_banners, create_app
 
 pytestmark = pytest.mark.no_login
 
@@ -31,6 +42,17 @@ BANNER = "A session timeout is outside its range"
 class TestTheValues:
     def test_the_defaults_are_one_hour_idle_and_eight_hours_in_all(self):
         timeouts = session_timeouts({})
+        assert (timeouts.idle, timeouts.lifetime, timeouts.refused) == (
+            timedelta(hours=1),
+            timedelta(hours=8),
+            (),
+        )
+
+    @pytest.mark.parametrize("value", ["", " "])
+    def test_an_empty_value_takes_the_default(self, value):
+        timeouts = session_timeouts(
+            {SESSION_IDLE_VAR: value, SESSION_LIFETIME_VAR: value}
+        )
         assert (timeouts.idle, timeouts.lifetime, timeouts.refused) == (
             timedelta(hours=1),
             timedelta(hours=8),
@@ -115,6 +137,40 @@ class TestAValueOutsideItsRange:
             assert BANNER in page.text, path
         age_session(client, store, "last_used_at", timedelta(minutes=6))
         assert client.get("/workspace/runs").status_code == 401
+
+    def test_a_production_start_writes_the_error_line_once(self, caplog):
+        """The start that builds the Deployment from the store reads the
+        timeouts of the revision that it builds, once."""
+        app = create_app(
+            workspace=Workspace(store=memory_store()),
+            env={**os.environ, "KATRA_SETUP_CODE": CODE, SESSION_IDLE_VAR: "90"},
+        )
+        with caplog.at_level(logging.ERROR), TestClient(app, base_url=SECURE):
+            pass
+        lines = [
+            record
+            for record in caplog.records
+            if SESSION_IDLE_VAR in record.getMessage()
+        ]
+        assert len(lines) == 1, [record.getMessage() for record in lines]
+        assert app.state.access.timeouts.refused == (SESSION_IDLE_VAR,)
+
+    @pytest.mark.parametrize(
+        ("env", "named", "not_named"),
+        [
+            ({SESSION_IDLE_VAR: "90"}, "5 minutes idle", "in all"),
+            ({SESSION_LIFETIME_VAR: "25"}, "1 hour in all", "idle"),
+        ],
+    )
+    def test_the_banner_names_only_the_refused_value_in_force(
+        self,
+        env,
+        named,
+        not_named,
+    ):
+        banner = admin_banners(session_timeouts(env), cell_empty=False)
+        assert named in banner
+        assert not_named not in banner
 
     def test_a_value_in_range_shows_no_banner(self, started):  # noqa: F811
         client, _ = started(KATRA_SETUP_CODE=CODE)

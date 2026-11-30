@@ -132,10 +132,17 @@ LoginRefusal = Literal["sign-count", "account-disabled", "no-web-login"]
 _ID = "{run_id}"
 
 
-def _work(method: str, path: str, verb: Verb) -> tuple[tuple[str, str], RouteRow]:
+def _work(
+    method: str, path: str, verb: Verb, *, open_while_empty: bool = False
+) -> tuple[tuple[str, str], RouteRow]:
     """The row of a route of one run, whose path names it ``run_id``."""
     return (method, path), RouteRow(
-        credential="session", family="work", verb=verb, target="run_id", kind="job"
+        credential="session",
+        family="work",
+        verb=verb,
+        target="run_id",
+        kind="job",
+        open_while_empty=open_while_empty,
     )
 
 
@@ -232,7 +239,9 @@ ROUTES: dict[tuple[str, str], RouteRow] = {
         (
             _work("GET", f"/workspace/runs/{_ID}", "read"),
             _work("DELETE", f"/workspace/runs/{_ID}", "delete"),
-            _work("POST", f"/workspace/runs/{_ID}/stop", "change"),
+            _work(
+                "POST", f"/workspace/runs/{_ID}/stop", "change", open_while_empty=True
+            ),
             _work("PUT", f"/workspace/runs/{_ID}/title", "change"),
             _work("POST", f"/answer/{_ID}", "change"),
             _work("POST", f"/amend/{_ID}", "change"),
@@ -363,10 +372,16 @@ _NOT_FOUND: dict[TargetKind, str] = {
 }
 
 
+def row_of(method: str, path: str) -> RouteRow | None:
+    """The row of :data:`ROUTES` of ``method`` on the route path ``path``.
+    **The one lookup of the route table.**"""
+    return ROUTES.get((method, path))
+
+
 def route_row(request: Request) -> RouteRow | None:
     """The row of :data:`ROUTES` of the route that ``request`` matched."""
     route = request.scope.get("route")
-    return ROUTES.get((request.method, getattr(route, "path", "")))
+    return row_of(request.method, getattr(route, "path", ""))
 
 
 async def guard(request: Request) -> None:
@@ -378,7 +393,7 @@ async def guard(request: Request) -> None:
             "refused a route with no row: %s %r", request.method, request.url.path
         )
         raise Answer(JSONResponse({"message": "Not found."}, status_code=404))
-    if row.credential == "probe":
+    if row.is_probe:
         return
     if request.method in _WRITES and not is_same_origin(request):
         # repr of the path, never the path: another site can send it.
@@ -433,8 +448,8 @@ class HostCheck:
         )
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        row = ROUTES.get((scope.get("method", ""), scope.get("path", "")))
-        if row is not None and row.credential == "probe":
+        row = row_of(scope.get("method", ""), scope.get("path", ""))
+        if row is not None and row.is_probe:
             await self._app(scope, receive, send)
         else:
             await self._checked(scope, receive, send)
@@ -451,7 +466,7 @@ def sidebar_for(sidebar: str, role: Role) -> str:
     allowed = held(role)
 
     def kept(link: re.Match[str]) -> str:
-        row = ROUTES.get(("GET", link[1]))
+        row = row_of("GET", link[1])
         if row is None or not row.permissions or row.permissions & allowed:
             return link[0]
         return ""

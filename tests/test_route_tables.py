@@ -86,6 +86,16 @@ def test_each_v1_route_checks_an_own_permission():
             )
 
 
+def test_only_the_stop_of_a_job_stays_open_while_the_cell_is_empty():
+    """The one exception to the not-ready answer of ADR 0152, by the
+    maintainer's ruling on #2437: a running job spends paid model calls
+    until it ends."""
+    assert {key for key, row in login.ROUTES.items() if row.open_while_empty} == {
+        ("POST", "/workspace/runs/{run_id}/stop")
+    }
+    assert not any(row.open_while_empty for row in api.ROUTES.values())
+
+
 def test_a_route_with_no_row_is_refused(tiers):  # noqa: F811
     app = create_app(startup_for(tiers), Workspace(store=memory_store()))
 

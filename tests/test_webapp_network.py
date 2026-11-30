@@ -216,6 +216,7 @@ class TestTheServer:
             env={**os.environ, BIND_VAR: "0.0.0.0", PORT_VAR: "9123"},
         )
         config = server_config(app, app.state.access.network)
+        config.load()
         assert (config.host, config.port, config.proxy_headers) == (
             "0.0.0.0",
             9123,

@@ -4,6 +4,7 @@ role gets while the cell is empty.
 
 from __future__ import annotations
 
+import asyncio
 import os
 
 import pytest
@@ -14,14 +15,19 @@ from katra.network import BIND_VAR, PUBLIC_ORIGIN_VAR, NetworkConfigError
 from katra.secret_key import SecretKeyError
 from katra.store_settings import StoreConfigError
 from katra.vendors import VENDOR_NAMES
-from tests.factories import memory_store
+from tests.factories import in_thread, memory_store, seed_login
+from tests.test_jobs import HangingRunner
 from tests.test_login import CODE, SAME_ORIGIN, log_in, set_up
 from tests.test_webapp import LOOPBACK, startup_for, tiers  # noqa: F401
 from tests.test_webapp_cell import broken
+from tests.test_webapp_questions import app_for, start
+from webapp.login import SESSION_COOKIE
 from webapp.main import Workspace, create_app
 
 #: The words of the plain page and of each refusal of a work route.
 NOT_READY = "Katra is not ready"
+#: What a work route says to a member while the cell is empty.
+NOT_READY_WORDS = "Katra is not ready. Ask an administrator."
 
 
 @pytest.fixture
@@ -74,6 +80,24 @@ class TestAMember:
     def test_logout_works(self, empty):
         assert empty.post("/logout", headers=SAME_ORIGIN).status_code == 200
 
+    @pytest.mark.parametrize(
+        ("method", "path"), [("GET", "/workspace/runs"), ("POST", "/analyze")]
+    )
+    def test_a_cell_that_empties_after_the_check_answers_not_ready(
+        self,
+        tiers,  # noqa: F811
+        method,
+        path,
+    ):
+        """The cell empties between the ``ready`` check and the route's read
+        of the cell: the route gives the same answer as ``ready``."""
+        app = create_app(broken(tiers), Workspace(store=memory_store()))
+        app.state.cell.empty = lambda: False
+        with TestClient(app, base_url=LOOPBACK) as client:
+            answer = client.request(method, path, json={}, headers=SAME_ORIGIN)
+        assert answer.status_code == 503
+        assert answer.json() == {"message": NOT_READY_WORDS, "reason": "not-ready"}
+
 
 class TestAnAdministrator:
     @pytest.mark.parametrize("path", ["/settings", "/accounts"])
@@ -97,10 +121,72 @@ class TestAnAdministrator:
         assert answer.json()["reason"] == "not-ready"
 
 
+class TestTheStopOfARunningJob:
+    """The stop of a running job stays open while the cell is empty, because
+    the job spends paid model calls until it ends (the maintainer's ruling
+    on #2437)."""
+
+    def started(self, tiers):  # noqa: F811
+        """A client, its app and a running job, with the cell then empty."""
+        workspace = Workspace(store=memory_store())
+        app = app_for(tiers, HangingRunner(), workspace=workspace)
+        client = TestClient(app, base_url=LOOPBACK)
+        return client, app, workspace
+
+    def empty_the_cell(self, app, workspace, tiers):  # noqa: F811
+        cell = app.state.cell
+        cell.swap(broken(tiers), cell.env, workspace.store, (cell.revision or 0) + 1)
+        assert cell.empty()
+
+    def test_the_owner_stops_it(self, tiers):  # noqa: F811
+        client, app, workspace = self.started(tiers)
+        with client:
+            run = start(client, questions=False)
+            self.empty_the_cell(app, workspace, tiers)
+            stopped = client.post(f"/workspace/runs/{run}/stop", headers=SAME_ORIGIN)
+            assert stopped.status_code == 204, stopped.text
+            assert asyncio.run(workspace.store.get(run)).status == "stopped"
+
+    def test_a_member_of_another_account_gets_no_such_run(self, tiers):  # noqa: F811
+        client, app, workspace = self.started(tiers)
+        with client:
+            run = start(client, questions=False)
+            self.empty_the_cell(app, workspace, tiers)
+            own = client.cookies[SESSION_COOKIE]
+            other = in_thread(
+                seed_login(app.state.access.accounts, "someone-else", role="member")
+            )
+            client.cookies.set(SESSION_COOKIE, other)
+            refused = client.post(f"/workspace/runs/{run}/stop", headers=SAME_ORIGIN)
+            assert refused.status_code == 404
+            assert refused.json() == {
+                "message": "This analysis is no longer available."
+            }
+            client.cookies.set(SESSION_COOKIE, own)
+            assert asyncio.run(workspace.store.get(run)).status == "running"
+
+    @pytest.mark.parametrize(("method", "tail"), [("DELETE", ""), ("GET", "/events/")])
+    def test_the_delete_and_the_event_stream_stay_refused(
+        self,
+        tiers,  # noqa: F811
+        method,
+        tail,
+    ):
+        client, app, workspace = self.started(tiers)
+        with client:
+            run = start(client, questions=False)
+            self.empty_the_cell(app, workspace, tiers)
+            path = f"/events/{run}" if tail else f"/workspace/runs/{run}"
+            answer = client.request(method, path, headers=SAME_ORIGIN)
+            assert answer.status_code == 503
+            assert answer.json()["reason"] == "not-ready"
+
+
 @pytest.mark.no_login
 class TestTheStart:
-    """Only the store, the network, the secret key file and the Setup Code
-    stop the start (ADR 0152)."""
+    """Only the store, the network, the secret key file, the Setup Code and
+    ``KATRA_RECOVERY`` stop the start (ADR 0152, amended by the maintainer's
+    ruling on #2437)."""
 
     def start(self, tiers, **env):  # noqa: F811
         return create_app(startup_for(tiers), env={**os.environ, **env})
@@ -115,14 +201,15 @@ class TestTheStart:
                 NetworkConfigError,
             ),
             ({"KATRA_SETUP_CODE": "short"}, ValueError),
+            ({"KATRA_RECOVERY": "soon"}, ValueError),
         ],
     )
-    def test_each_of_the_four_stops_it(self, tiers, env, error):  # noqa: F811
+    def test_each_of_the_five_stops_it(self, tiers, env, error):  # noqa: F811
         with pytest.raises(error):
             self.start(tiers, **env)
 
     def test_a_bad_other_setting_empties_the_cell_and_an_administrator_logs_in(
-        self, tmp_path
+        self,
     ):
         app = create_app(
             workspace=Workspace(store=memory_store()),

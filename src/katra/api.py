@@ -759,7 +759,7 @@ async def _guard(
             "refused a route with no row: %s %r", request.method, request.url.path
         )
         raise HTTPException(status_code=404, detail="not found")
-    if row.credential in ("none", "probe"):
+    if row.credential == "none" or row.is_probe:
         return
     caller = await _caller(
         request, None if credentials is None else credentials.credentials

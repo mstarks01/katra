@@ -151,7 +151,12 @@ from katra import (
     Report,
     Source,
 )
-from katra.account_model import SessionTimeouts, session_timeouts
+from katra.account_model import (
+    SESSION_IDLE_VAR,
+    SESSION_LIFETIME_VAR,
+    SessionTimeouts,
+    session_timeouts,
+)
 from katra.answer_bodies import (
     BodyRefused,
     read_amendment,
@@ -225,6 +230,7 @@ from katra.job_answers import (
     Submission,
     UnreadableSchema,
     Withheld,
+    owned_job,
 )
 from katra.job_controls import (
     RULING_LISTS,
@@ -440,11 +446,6 @@ _ACCOUNTS_GRANTS = Grants(script=True, style=True, connect=True)
 #: The plain page of a ``member`` while the cell is empty runs only the
 #: sidebar script, for "Log out".
 _NOT_READY_GRANTS = Grants(script=True, style=True, connect=True)
-
-#: The families of the routes that need the Deployment: the work pages
-#: answer "not ready" while the cell is empty (ADR 0152).
-WorkFamily = Literal["work", "controls", "files"]
-_NEEDS_DEPLOYMENT: tuple[WorkFamily, ...] = get_args(WorkFamily)
 
 #: What a work route says to a ``member`` while the cell is empty.
 _NOT_READY_WORDS = "Katra is not ready. Ask an administrator."
@@ -773,14 +774,13 @@ class Workspace:
             current = above
         return current.id
 
-    async def analysis(
-        self, answers: JobAnswers, job_id: str, owner_id: str
-    ) -> list[Envelope]:
+    async def analysis(self, job_id: str, owner_id: str) -> list[Envelope]:
         """Every job of the analysis that holds ``job_id``, oldest first, or
         none where ``owner_id`` holds no job ``job_id``. The group comes from
-        the jobs of the job's owner."""
-        record = await self.owned(answers, job_id, owner_id)
-        if record is None:
+        the jobs of the job's owner. It reads only the store."""
+        try:
+            record = await owned_job(self.store, job_id, owner_id)
+        except NoSuchJob:
             return []
         group = await self.workspace_id(record)
         return [
@@ -880,11 +880,8 @@ class Current:
 
 
 class CellEmpty(Exception):
-    """The cell holds no :class:`Current`; ``response`` is the route's answer."""
-
-    def __init__(self, response: Response) -> None:
-        super().__init__()
-        self.response = response
+    """The cell holds no :class:`Current`. The app answers it as its ``ready``
+    check answers a route that needs the Deployment (ADR 0152)."""
 
 
 @dataclass
@@ -927,11 +924,11 @@ class Cell:
         """The error of the start state where the cell is empty, or ``None``."""
         return None if self.current is not None else self.startup.error
 
-    def read(self, empty: Callable[[], Response]) -> Current:
-        """The current value, or :class:`CellEmpty` with ``empty()``."""
+    def read(self) -> Current:
+        """The current value, or :class:`CellEmpty`."""
         current = self.current
         if current is None:
-            raise CellEmpty(empty())
+            raise CellEmpty
         return current
 
 
@@ -1686,10 +1683,6 @@ async def _worded(status: int, request: Request, exc: Exception) -> JSONResponse
     return json_message(status, _refusal_message(exc) or _NOT_STARTED)
 
 
-async def _cell_empty(request: Request, exc: CellEmpty) -> Response:
-    return exc.response
-
-
 def _refused_save(found: Sequence[Refusal]) -> JSONResponse:
     return JSONResponse(
         {
@@ -1832,8 +1825,10 @@ def create_app(
         not build empties the cell (ADR 0153)."""
         nonlocal keys
         if cell.revision is None and startup is not None:
-            # An injected startup holds the revision of its first read.
+            # An injected startup holds the revision of its first read, and
+            # the session timeouts of its rows.
             cell.revision = revision
+            apply_timeouts((await settings.read()).values)
         if cell.revision is not None and revision <= cell.revision:
             return
         async with cell.lock:
@@ -1847,22 +1842,21 @@ def create_app(
             )
             if result is None:
                 return
-            apply_timeouts((await settings.read()).values)
+            apply_timeouts(result.values)
             keys = result.keys
             built = (
                 result.built if result.built is not None else _not_built(result.error)
             )
             cell.swap(built, result.env, workspace.store, result.revision)
 
-    async def ready(request: Request) -> None:
-        """Refuse a work route while the cell is empty (ADR 0152). It runs
-        after :func:`~webapp.login.guard`. A page answers a ``member`` with
-        the plain page and an ``administrator`` with the diagnostic page;
-        each other route answers ``503`` with the reason ``not-ready``. A
-        page is a route whose response class is HTML. A member's answer names no vendor, no variable and no error."""
-        row = route_row(request)
-        if not cell.empty() or row is None or row.family not in _NEEDS_DEPLOYMENT:
-            return
+    async def not_ready(request: Request, _: Exception | None = None) -> Response:
+        """The answer of a route that needs the Deployment while the cell is
+        empty (ADR 0152): ``503``. A page answers a ``member`` with the plain
+        page and an ``administrator`` with the diagnostic page. Each other
+        route answers with the reason ``not-ready``. A page is a route whose
+        response class is HTML. A member's answer names no vendor, no
+        variable and no error. :func:`ready` and a route that finds the cell
+        empty at its read both answer with it."""
         administrator = caller_of(request).account.role == "administrator"
         route = request.scope.get("route")
         if getattr(route, "response_class", None) is HTMLResponse:
@@ -1878,22 +1872,27 @@ def create_app(
                     theme=_THEME,
                 )
             )
-            raise Answer(response(shown(page, request), status_code=503))
+            return response(shown(page, request), status_code=503)
         words = (
-            f"Katra is not ready: {cell.error()}. Repair it on the Settings page."
+            f"Katra is not ready: {cell.startup.error}. Repair it on the Settings page."
             if administrator
             else _NOT_READY_WORDS
         )
-        raise Answer(
-            JSONResponse({"message": words, "reason": "not-ready"}, status_code=503)
-        )
+        return JSONResponse({"message": words, "reason": "not-ready"}, status_code=503)
+
+    async def ready(request: Request) -> None:
+        """Refuse a route that needs the Deployment while the cell is empty
+        (:attr:`~katra.authorization.RouteRow.needs_deployment`). It runs
+        after :func:`~webapp.login.guard`."""
+        row = route_row(request)
+        if cell.empty() and row is not None and row.needs_deployment:
+            raise Answer(await not_ready(request))
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         async with store_lifespan(workspace.store, process_env):
             await open_setup_at_start(accounts, gate.rp_id, gate.origin, process_env)
             await _rotate_key(settings, keys)
-            apply_timeouts((await settings.read()).values)
             await load(await settings.revision())
             await workspace.start_queued(cell)
             yield
@@ -1920,12 +1919,8 @@ def create_app(
     app.add_exception_handler(AlreadyResumed, partial(_worded, 409))
     app.add_exception_handler(StaleRevision, partial(_worded, 409))
     app.add_exception_handler(SourcesOverLimit, partial(_worded, 400))
-    app.exception_handler(CellEmpty)(_cell_empty)
+    app.exception_handler(CellEmpty)(not_ready)
     app.exception_handler(BodyUnread)(body_unread)
-
-    def unavailable() -> JSONResponse:
-        """The app came up without a runner: the diagnostic page says why."""
-        return json_message(503, str(cell.startup.error))
 
     def no_such_run() -> JSONResponse:
         return json_message(404, "This analysis is no longer available.")
@@ -1938,9 +1933,7 @@ def create_app(
 
     @app.get("/", response_class=HTMLResponse)
     async def form_page(request: Request) -> Response:
-        current = cell.read(
-            lambda: response(diagnostic_page(cell.startup, cell.env), status_code=503)
-        )
+        current = cell.read()
         return response(
             shown(
                 render(
@@ -2114,9 +2107,7 @@ def create_app(
     @app.get("/files", response_class=HTMLResponse)
     async def files_page(request: Request) -> Response:
         """The Files section: the Owner Files of the caller's account (ADR 0118)."""
-        current = cell.read(
-            lambda: response(diagnostic_page(cell.startup, cell.env), status_code=503)
-        )
+        current = cell.read()
         limits: FilesLimits = {
             "max_owner_files": current.max_owner_files,
             "max_bytes": current.answers.limits.max_total_bytes,
@@ -2153,7 +2144,7 @@ def create_app(
     @app.post("/workspace/files")
     async def upload_file(request: Request) -> Response:
         """Keep an uploaded file in the caller's Files."""
-        current = cell.read(unavailable)
+        current = cell.read()
         raw = await _job_body(request, current.answers)
         try:
             body = _body_of(raw, _FileUpload)
@@ -2204,9 +2195,7 @@ def create_app(
     @app.get("/controls", response_class=HTMLResponse)
     async def controls_page(request: Request) -> Response:
         """The Controls page: the Controls of the caller's account (ADR 0127)."""
-        current = cell.read(
-            lambda: response(diagnostic_page(cell.startup, cell.env), status_code=503)
-        )
+        current = cell.read()
         limits = current.control_limits
         return response(
             shown(
@@ -2251,7 +2240,7 @@ def create_app(
     @app.post("/workspace/controls")
     async def add_control(request: Request) -> Response:
         """Keep a new Control of the caller."""
-        current = cell.read(unavailable)
+        current = cell.read()
         save = await control_body(request, current, ControlSave)
         if isinstance(save, JSONResponse):
             return save
@@ -2288,7 +2277,7 @@ def create_app(
     async def replace_control(control_id: str, request: Request) -> Response:
         """Replace the Control in place, and keep no earlier
         version. The edit names the ``updated_at`` it read (ADR 0127)."""
-        current = cell.read(unavailable)
+        current = cell.read()
         edit = await control_body(request, current, ControlEdit)
         if isinstance(edit, JSONResponse):
             return edit
@@ -2370,7 +2359,7 @@ def create_app(
         """Append a name to the scope of the Control as an alias:
         "keep this name" (ADR 0124). Only the owner's click writes an alias;
         the service never writes one of its own."""
-        current = cell.read(unavailable)
+        current = cell.read()
         raw = await _job_body(request, current.answers)
         try:
             alias = _AliasBody.model_validate(_body_of(raw, _AliasBody)).alias
@@ -2420,7 +2409,7 @@ def create_app(
 
     @app.get("/workspace/runs")
     async def workspace_runs(request: Request) -> Response:
-        current = cell.read(lambda: JSONResponse([]))
+        current = cell.read()
         return JSONResponse(
             await workspace.snapshots(current.answers, granted_owner(request))
         )
@@ -2429,7 +2418,7 @@ def create_app(
     async def workspace_run(run_id: str, request: Request) -> Response:
         """One analysis as the page reopens it: its latest job, with its
         questions where it waits, and its failure where it stopped."""
-        current = cell.read(no_such_run)
+        current = cell.read()
         answers = current.answers
         store = workspace.store
         record = await workspace.owned(answers, run_id, granted_owner(request))
@@ -2516,8 +2505,7 @@ def create_app(
         job's usage row (ADR 0066). Refused while a job of it has not ended.
         Where the store keeps a job partway, the ``409`` lists in ``deleted``
         the IDs of the jobs that the route deleted first (ADR 0107)."""
-        answers = cell.read(unavailable).answers
-        group = await workspace.analysis(answers, run_id, granted_owner(request))
+        group = await workspace.analysis(run_id, granted_owner(request))
         if not group:
             return no_such_run()
         if not all(ended(job) for job in group):
@@ -2548,21 +2536,21 @@ def create_app(
     async def stop_analysis(run_id: str, request: Request) -> Response:
         """Stop the run of the analysis that has not ended (ADR 0109). The
         route answers ``204`` once the run ended, ``202`` where it still
-        ends, and ``409`` where no run of the analysis runs."""
-        answers = cell.read(unavailable).answers
-        group = await workspace.analysis(answers, run_id, granted_owner(request))
+        ends, and ``409`` where no run of the analysis runs. It needs no
+        Deployment, so it stops a run while the cell is empty (ADR 0152)."""
+        group = await workspace.analysis(run_id, granted_owner(request))
         if not group:
             return no_such_run()
         if not await workspace.stop(job.id for job in group if not ended(job)):
             return json_message(409, _NOT_RUNNING)
-        group = await workspace.analysis(answers, run_id, granted_owner(request))
+        group = await workspace.analysis(run_id, granted_owner(request))
         return Response(status_code=204 if all(map(ended, group)) else 202)
 
     @app.put("/workspace/runs/{run_id}/title")
     async def rename_analysis(run_id: str, request: Request) -> Response:
         """Write the title on every job of the analysis (ADR 0106). A blank
         title removes it, and the list shows the system name again."""
-        answers = cell.read(unavailable).answers
+        answers = cell.read().answers
         body = await _job_body(request, answers)
         sent = body.get("title") if isinstance(body, dict) else None
         if not isinstance(sent, str):
@@ -2573,7 +2561,7 @@ def create_app(
             # The reasons of the rule name a bound or a character class, never
             # the text it refused.
             return json_message(422, f"The title {refused}.")
-        group = await workspace.analysis(answers, run_id, granted_owner(request))
+        group = await workspace.analysis(run_id, granted_owner(request))
         if not group:
             return no_such_run()
         for job in group:
@@ -2582,7 +2570,7 @@ def create_app(
 
     @app.post("/analyze")
     async def analyze(request: Request) -> Response:
-        current = cell.read(unavailable)
+        current = cell.read()
         answers = current.answers
         raw = await _job_body(request, answers)
         try:
@@ -2641,7 +2629,7 @@ def create_app(
         new revision. ``control_scopes`` states the resolution of each Control
         a paused run copied (ADR 0124).
         """
-        current = cell.read(unavailable)
+        current = cell.read()
         answers = current.answers
         raw = await _job_body(request, answers)
         try:
@@ -2688,7 +2676,7 @@ def create_app(
         The new run reads the paused run's sources with the amendment added,
         pauses again, and carries the paused run's answers.
         """
-        current = cell.read(unavailable)
+        current = cell.read()
         answers = current.answers
         try:
             amendment = read_amendment(await _job_body(request, answers))
@@ -2714,7 +2702,7 @@ def create_app(
         def no_stream() -> Response:
             return PlainTextResponse("no such run", status_code=404)
 
-        current = cell.read(no_stream)
+        current = cell.read()
         record = await workspace.envelope(
             current.answers, run_id, granted_owner(request)
         )
@@ -2738,9 +2726,7 @@ def create_app(
     async def report_of(run_id: str, owner_id: str) -> tuple[Answerable, Report] | None:
         """The run's answerable state and its report, or ``None`` where the
         app serves no report of it."""
-        current = cell.read(
-            lambda: PlainTextResponse("no such report", status_code=404)
-        )
+        current = cell.read()
         answers = current.answers
         try:
             answerable = await answers.answerable(run_id, owner_id)
@@ -2756,7 +2742,7 @@ def create_app(
         if served_report is None:
             return PlainTextResponse("no such report", status_code=404)
         answerable, report = served_report
-        answers = cell.read(unavailable).answers
+        answers = cell.read().answers
         owner_id = answerable.record.owner_id
         # The page compares with the report before it where the store holds
         # that report under this service's schema version and
@@ -2836,7 +2822,7 @@ def create_app(
     @app.post("/correct/{run_id}")
     async def correct(run_id: str, request: Request) -> Response:
         """Correct a final report's answers, and run nothing (ADR 0054)."""
-        current = cell.read(unavailable)
+        current = cell.read()
         answers = current.answers
         try:
             corrections = read_corrections(await _job_body(request, answers))
@@ -3074,11 +3060,16 @@ def admin_banners(timeouts: SessionTimeouts, *, cell_empty: bool) -> str:
     own banner, so it gives ``cell_empty=False``."""
     banners = []
     if timeouts.refused:
+        hours = _minutes(timeouts.lifetime) // 60
+        in_force = {
+            SESSION_IDLE_VAR: f"{_minutes(timeouts.idle)} minutes idle",
+            SESSION_LIFETIME_VAR: f"{hours} hour{'s' * (hours != 1)} in all",
+        }
+        values = " and ".join(in_force[var] for var in timeouts.refused)
         banners.append(
             "A session timeout is outside its range, so each session takes the"
-            f" strictest value: {_minutes(timeouts.idle)} minutes idle and"
-            f" {_minutes(timeouts.lifetime) // 60} hours in all. Correct"
-            f" {escape(' and '.join(timeouts.refused))} on the"
+            f" strictest value: {values}."
+            f" Correct {escape(' and '.join(timeouts.refused))} on the"
             ' <a href="/settings">Settings page</a>.'
         )
     if cell_empty:
@@ -3299,19 +3290,16 @@ def server_config(app: FastAPI, network: NetworkSettings) -> Config:
     """
     from uvicorn import Config
 
-    config = Config(
+    tls = network.tls
+    return Config(
         app,
         host=network.bind,
         port=network.port,
         proxy_headers=False,
         log_level="warning",
         log_config=None,
+        ssl_context_factory=None if tls is None else lambda config, default: tls,
     )
-    config.load()
-    # load() sets no context without the uvicorn file settings; the server
-    # reads this one.
-    config.ssl = network.tls
-    return config
 
 
 if __name__ == "__main__":
