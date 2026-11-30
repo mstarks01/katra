@@ -159,7 +159,7 @@ def serve(app):
     while not server.started:
         assert time.monotonic() < deadline, "the app did not start"
         time.sleep(0.05)
-    yield f"http://127.0.0.1:{port}"
+    yield f"http://localhost:{port}"
     server.should_exit = True
     thread.join(5)
 

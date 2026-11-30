@@ -42,6 +42,8 @@ import webauthn
 from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+from starlette.types import ASGIApp, Receive, Scope, Send
 from webauthn.helpers import parse_authentication_credential_json
 from webauthn.helpers.cose import COSEAlgorithmIdentifier
 from webauthn.helpers.exceptions import (
@@ -86,6 +88,7 @@ from katra.authorization import (
 )
 from katra.jobs import StreamClose
 from katra.log_lines import REQUEST_ID
+from katra.network import NetworkSettings
 from katra.rate_limit import RateLimiter, client_address
 from webapp.page import Grants, is_same_origin, json_body, render, response
 
@@ -147,6 +150,7 @@ _CONTROL_ROUTES: tuple[tuple[str, str, Verb], ...] = (
 #: The route table of the web app (ADR 0149). The table answers for each
 #: route of the app, which ``tests/test_route_tables.py`` holds.
 ROUTES: dict[tuple[str, str], RouteRow] = {
+    ("GET", "/healthz"): RouteRow(credential="probe"),
     ("GET", "/setup"): RouteRow(credential="setup"),
     ("POST", "/setup/options"): RouteRow(credential="setup"),
     ("POST", "/setup/passkey"): RouteRow(credential="setup"),
@@ -279,8 +283,7 @@ class Access:
     """What the guard reads, kept on ``app.state.access``."""
 
     accounts: AccountStore
-    origin: str
-    rp_id: str
+    network: NetworkSettings
     limiter: RateLimiter
     #: What a request runs with the settings revision that it read with its
     #: session row: the web app builds a newer revision's cell (ADR 0153).
@@ -288,6 +291,16 @@ class Access:
     #: Whether an administrator can log in. It stays True once set: no route
     #: disables, demotes or deletes an administrator.
     ready: bool = False
+
+    @property
+    def origin(self) -> str:
+        """The Public Origin, which each passkey response must name."""
+        return str(self.network.origin)
+
+    @property
+    def rp_id(self) -> str:
+        """The passkey RP ID: the host of the Public Origin (ADR 0151)."""
+        return self.network.origin.host
 
     async def is_ready(self) -> bool:
         if not self.ready:
@@ -299,8 +312,13 @@ def access(request: Request) -> Access:
     return request.app.state.access
 
 
+def _address(request: Request) -> str | None:
+    """The client address of ``request`` under the trusted proxy list."""
+    return client_address(request, access(request).network.proxies)
+
+
 def _actor(request: Request) -> Actor:
-    return Actor(client_address=client_address(request), request_id=REQUEST_ID.get())
+    return Actor(client_address=_address(request), request_id=REQUEST_ID.get())
 
 
 def _why_no_session(token: str | None) -> Reason:
@@ -326,7 +344,7 @@ async def _session_caller(request: Request) -> Caller:
     return Caller(
         account=session.account,
         login_at=session.login_at,
-        client_address=client_address(request),
+        client_address=_address(request),
         request_id=REQUEST_ID.get(),
     )
 
@@ -350,6 +368,8 @@ async def guard(request: Request) -> None:
             "refused a route with no row: %s %r", request.method, request.url.path
         )
         raise Answer(JSONResponse({"message": "Not found."}, status_code=404))
+    if row.credential == "probe":
+        return
     if request.method in _WRITES and not is_same_origin(request):
         # repr of the path, never the path: another site can send it.
         logger.warning(
@@ -384,6 +404,30 @@ async def guard(request: Request) -> None:
         raise _answer_to(refusal, target) from None
     emit(list(grant.audit))
     request.state.grant = grant
+
+
+class HostCheck:
+    """The ``Host`` check of the web app: a request must name the host of the
+    Public Origin (ADR 0141). A route whose row takes the ``probe``
+    credential passes with any host, so a platform's health check reaches
+    ``/healthz`` by an address of its own.
+
+    Pure ASGI, before the routing, so the check reads the row by the method
+    and the path of the request. No forwarded header counts.
+    """
+
+    def __init__(self, app: ASGIApp, host: str) -> None:
+        self._app = app
+        self._checked = TrustedHostMiddleware(
+            app, allowed_hosts=[host], www_redirect=False
+        )
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        row = ROUTES.get((scope.get("method", ""), scope.get("path", "")))
+        if row is not None and row.credential == "probe":
+            await self._app(scope, receive, send)
+        else:
+            await self._checked(scope, receive, send)
 
 
 #: A link of the sidebar, with the path that it opens.
@@ -612,7 +656,7 @@ def _too_many(wait: int, message: str) -> Answer:
 
 
 async def _limited(request: Request) -> None:
-    wait = access(request).limiter.retry_after("login", client_address(request))
+    wait = access(request).limiter.retry_after("login", _address(request))
     if wait is not None:
         raise _too_many(wait, "Too many refused attempts. Try again later.")
 
@@ -711,7 +755,7 @@ def add_login_routes(app: FastAPI) -> None:
         gate = access(request)
         # Each call adds a login record, so the calls of one address have a
         # bound of their own (ADR 0151).
-        address = client_address(request)
+        address = _address(request)
         wait = gate.limiter.retry_after("login_options", address)
         if wait is not None:
             raise _too_many(wait, "Too many logins started. Try again later.")
@@ -839,7 +883,7 @@ async def _log_in(
     always sends zero logs in.
     """
     gate = access(request)
-    actor = holder.account.actor(client_address(request), REQUEST_ID.get())
+    actor = holder.account.actor(_address(request), REQUEST_ID.get())
     try:
         verified = webauthn.verify_authentication_response(
             credential=credential,

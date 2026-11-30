@@ -1,7 +1,7 @@
 """The client address and the rate limits of the limited calls (ADRs 0141, 0151).
 
-:func:`client_address` gives the client address of a request. It reads the
-TCP peer only: no forwarded header names the client.
+:func:`client_address` gives the client address of a request: the TCP
+peer, or an address of ``X-Forwarded-For`` where the peer is a trusted proxy.
 
 :class:`RateLimiter` counts, for each address in a sliding window, the calls
 that each row of :data:`LIMITS` names: refused attempts for the ``login`` and
@@ -24,6 +24,8 @@ from dataclasses import dataclass
 from typing import Literal
 
 from starlette.requests import HTTPConnection
+
+from katra.network import TrustedProxies
 
 #: The routes that a row of :data:`LIMITS` guards: the refused logins,
 #: Setup Codes and passkey responses; the refused ``/v1`` credentials; the
@@ -54,10 +56,52 @@ LIMITS: dict[LimitedRoute, Limit] = {
 MAX_ADDRESSES = 100_000
 
 
-def client_address(connection: HTTPConnection) -> str | None:
-    """The client address of ``connection``: the TCP peer, as text, or
-    ``None`` for a connection with no TCP peer, such as one on a Unix socket."""
-    return None if connection.client is None else connection.client.host
+def client_address(connection: HTTPConnection, proxies: TrustedProxies) -> str | None:
+    """The client address of ``connection``, or ``None`` for a connection
+    with no TCP peer, such as one on a Unix socket.
+
+    **The one reader of the client address** (ADR 0141). Where the TCP peer
+    is not in ``proxies``, the peer is the client, and no header counts. Where
+    it is, the address is the rightmost address of ``X-Forwarded-For`` that
+    is not in ``proxies``; several headers read as one list. The walk stops
+    at an entry that is no address, such as ``unknown`` or an address with a
+    port, and gives the last trusted address before it, so that a client
+    never chooses the key that the limiter counts it under. A header of
+    trusted addresses only gives its leftmost address.
+    """
+    if connection.client is None:
+        return None
+    address = connection.client.host
+    if not _trusted(address, proxies):
+        return address
+    forwarded = ",".join(connection.headers.getlist("x-forwarded-for"))
+    if not forwarded:
+        return address
+    for entry in reversed(forwarded.split(",")):
+        if not _parsed(entry.strip()):
+            return address
+        address = entry.strip()
+        if not _trusted(address, proxies):
+            break
+    return address
+
+
+def _parsed(text: str) -> bool:
+    try:
+        ipaddress.ip_address(text)
+    except ValueError:
+        return False
+    return True
+
+
+def _trusted(address: str, proxies: TrustedProxies) -> bool:
+    try:
+        parsed = ipaddress.ip_address(address)
+    except ValueError:
+        return False
+    if isinstance(parsed, ipaddress.IPv6Address) and parsed.ipv4_mapped is not None:
+        parsed = parsed.ipv4_mapped
+    return any(parsed in network for network in proxies)
 
 
 def counted_address(address: str | None) -> str | None:

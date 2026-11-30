@@ -95,7 +95,7 @@ def test_a_route_with_no_row_is_refused(tiers):  # noqa: F811
 
     from fastapi.testclient import TestClient
 
-    response = TestClient(app, base_url="http://127.0.0.1:8000").get("/unlisted")
+    response = TestClient(app, base_url="http://localhost:8000").get("/unlisted")
     assert response.status_code == 404
 
 

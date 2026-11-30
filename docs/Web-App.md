@@ -729,10 +729,11 @@ page. So a save never writes over a change that it did not see.
 
 ## Its limits, which are the point
 
-- **Loopback only.** The app binds `127.0.0.1`, with no host flag and no
-  override, and its Public Origin is `http://localhost:8000`. Each route needs
-  a Session, which a passkey login starts. A program uses
-  [`/v1`](HTTP-API.md).
+- **Loopback by default.** The app binds `127.0.0.1:8000`, and its Public
+  Origin is `http://localhost:8000`. To serve a network, set the
+  [network settings](Configuration.md#network-settings) in the process
+  environment. Each route needs a Session, which a passkey login starts. A
+  program uses [`/v1`](HTTP-API.md).
 - **One run at a time for each account.** A second submission of an account
   while one of its runs is running is refused with a message rather than
   queued.
@@ -1503,7 +1504,8 @@ guidance. CSP supplements text-only rendering; it does not replace it.
 Run the offline workspace and browser tests to cover hostile names, same-origin
 write refusal, question revisions, reopening runs and responsive layouts.
 Treat this as a set of tested controls, not an OWASP certification. The app
-binds to loopback; do not expose it to a network.
+binds to loopback by default. To serve a network, use an `https` origin; see
+[Network settings](Configuration.md#network-settings).
 
 Each job belongs to the **Account** whose Session submitted it. A member reads
 and changes only the jobs of its own account. A request for another account's

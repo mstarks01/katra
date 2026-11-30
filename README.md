@@ -122,8 +122,9 @@ at `localhost`, not at `127.0.0.1`: a passkey belongs to the host `localhost`.
 
 Then load the included example, choose the frameworks, and run the analysis.
 The app uses real models. It keeps the runs of each account in its job store
-([Web App](docs/Web-App.md#where-the-runs-are-kept)). It binds to loopback;
-do not expose it to a network.
+([Web App](docs/Web-App.md#where-the-runs-are-kept)). It binds to loopback by
+default; to serve a network, see
+[Network settings](docs/Configuration.md#network-settings).
 
 You can also embed [`Engine`](docs/Integration-Guide.md) directly or use the
 authenticated asynchronous [`/v1` HTTP API](docs/HTTP-API.md). Both run the same

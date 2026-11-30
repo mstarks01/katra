@@ -19,18 +19,23 @@ the frontend dependency-free; the engine remains the reader of answer rules.
 
 The security posture is deliberate throughout:
 
-* Loopback only. ``127.0.0.1`` is hard-bound, with no flag and no override, and
-  the Public Origin is ``http://localhost:8000``. Each route needs a Session
-  that a passkey login starts (ADR 0139), and a program uses ``/v1``.
+* The Public Origin decides the network posture (ADR 0141).
+  :func:`~katra.network.network_settings` reads the origin, the bind, the
+  port, the TLS files and the trusted proxy list from the process
+  environment, and a value that it refuses stops the start. By default the
+  origin is ``http://localhost:8000`` and the bind is ``127.0.0.1``. The
+  ``Host`` check accepts only the host of the origin, and each response of an
+  ``https`` origin carries HSTS. Each route needs a Session that a passkey
+  login starts (ADR 0139), and a program uses ``/v1``.
 * No job input touches model identity. Tier, vendor, model and sampling come
   from the deployment's settings alone. A submission that selected a model
   would be control over what runs and what it costs (A01, LLM10). The Settings
-  page changes the settings, and its save runs under the loopback bind, the
+  page changes the settings, and its save runs under the Session, the
   ``Host`` check and the ``Sec-Fetch-Site`` check of every writing route. The
   framework picker is a different thing: it selects which framework analyses the
   text, rather than which model does the analysing. It does change what a
   submission can spend, because each selected framework runs its own nodes. The
-  one-run-at-a-time gate and the loopback bind are what bound that.
+  job limits of each account bound that.
 * The picker is an allowlist, checked server-side (A01). A submitted name must
   be one this install carries, and a submitted option must satisfy that
   package's own options model, both before an engine exists. The form's
@@ -118,7 +123,15 @@ from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from functools import partial
 from pathlib import Path
-from typing import Annotated, Any, Literal, TypedDict, TypeVar, get_args
+from typing import (
+    TYPE_CHECKING,
+    Annotated,
+    Any,
+    Literal,
+    TypedDict,
+    TypeVar,
+    get_args,
+)
 from urllib.parse import quote
 
 from fastapi import Depends, FastAPI, Request
@@ -130,7 +143,6 @@ from fastapi.responses import (
     StreamingResponse,
 )
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
-from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from katra import (
     ConfigError,
@@ -259,6 +271,7 @@ from katra.links import (
 from katra.log_lines import LOG_CONFIG, RequestIds
 from katra.mermaid import styled_mermaid
 from katra.model_tiers import ModelTierConfig
+from katra.network import HSTS, NetworkSettings, network_settings
 from katra.objects import CorruptObject
 from katra.open_facts import (
     gaps,
@@ -327,6 +340,7 @@ from webapp.controls_page import (
 from webapp.login import (
     Access,
     Answer,
+    HostCheck,
     add_login_routes,
     answered,
     check_stream,
@@ -337,7 +351,6 @@ from webapp.login import (
     sidebar_for,
 )
 from webapp.page import (
-    LOOPBACK_HOSTS,
     WORKSPACE_STYLE,
     BodyUnread,
     Grants,
@@ -377,18 +390,14 @@ from webapp.settings_view import (
     settings_view,
 )
 
+if TYPE_CHECKING:
+    from uvicorn import Config
+
 logger = logging.getLogger("webapp")
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 VIEWER = Path(__file__).resolve().parent / "report_view.html"
 SAMPLE = REPO_ROOT / "examples" / "orders.md"
-
-HOST = "127.0.0.1"
-PORT = 8000
-#: The Public Origin: ``http://localhost`` and the port (ADR
-#: 0141). The passkey RP ID is its host.
-PUBLIC_ORIGIN = f"http://localhost:{PORT}"
-RP_ID = "localhost"
 
 #: The most jobs that the app holds for each account. :class:`Workspace` says
 #: which job it deletes to stay inside the bound.
@@ -1761,6 +1770,7 @@ def create_app(
     setup_code(process_env)
     recovery_number(process_env)
     keys = load_keys(process_env)
+    network = network_settings(process_env)
     if workspace is None:
         store = build_app_store(process_env)
         logger.info("job store: %s", type(store).__name__)
@@ -1778,8 +1788,7 @@ def create_app(
     )
     gate = Access(
         accounts=accounts,
-        origin=PUBLIC_ORIGIN,
-        rp_id=RP_ID,
+        network=network,
         limiter=RateLimiter(),
         on_revision=lambda revision: load(revision),
     )
@@ -1815,7 +1824,7 @@ def create_app(
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         async with store_lifespan(workspace.store, process_env):
-            await open_setup_at_start(accounts, RP_ID, PUBLIC_ORIGIN, process_env)
+            await open_setup_at_start(accounts, gate.rp_id, gate.origin, process_env)
             await _rotate_key(settings, keys)
             await load(await settings.revision())
             await workspace.start_queued(cell)
@@ -1834,8 +1843,8 @@ def create_app(
     app.exception_handler(Answer)(answered)
     add_login_routes(app)
     add_account_routes(app)
-    app.add_middleware(TrustedHostMiddleware, allowed_hosts=LOOPBACK_HOSTS)
-    app.add_middleware(SecurityHeaders)
+    app.add_middleware(HostCheck, host=network.allowed_host)
+    app.add_middleware(SecurityHeaders, hsts=HSTS if network.hsts else None)
     app.add_middleware(RequestIds)
     for refusal, status in _REFUSAL_STATUS.items():
         app.add_exception_handler(refusal, partial(_refused, status))
@@ -1852,6 +1861,12 @@ def create_app(
 
     def no_such_run() -> JSONResponse:
         return json_message(404, "This analysis is no longer available.")
+
+    @app.get("/healthz")
+    async def healthz() -> dict[str, str]:
+        """The health check: no credential, no ``Host`` check and no check of
+        a dependency (ADR 0141)."""
+        return {"status": "ok"}
 
     @app.get("/", response_class=HTMLResponse)
     async def form_page(request: Request) -> Response:
@@ -3173,22 +3188,48 @@ in <code>docs/Configuration.md</code>, under "Models and vendors".</p>
 )
 
 
+def server_config(app: FastAPI, network: NetworkSettings) -> Config:
+    """The ``uvicorn`` configuration that serves ``app`` under ``network``.
+
+    The server listens on the bind and the port, and serves TLS where
+    ``network`` holds the context of the app's own TLS (ADR 0141). The
+    ``uvicorn`` ``proxy_headers`` are off: no forwarded header sets the
+    scheme, the host or the client address. No ``log_config``, so ``uvicorn``
+    keeps the JSON handler of the root logger.
+    """
+    from uvicorn import Config
+
+    config = Config(
+        app,
+        host=network.bind,
+        port=network.port,
+        proxy_headers=False,
+        log_level="warning",
+        log_config=None,
+    )
+    config.load()
+    # load() sets no context without the uvicorn file settings; the server
+    # reads this one.
+    config.ssl = network.tls
+    return config
+
+
 if __name__ == "__main__":
-    import uvicorn
+    from uvicorn import Server
 
     logging.config.dictConfig(LOG_CONFIG)
     logging.captureWarnings(True)
+    try:
+        web_app = create_app()
+    except (ConfigError, ValueError) as exc:
+        logger.critical("the web app did not start: %s", exc)
+        raise SystemExit(1) from None
+    network = web_app.state.access.network
     logger.info(
-        "First-run app on %s, bound to %s:%s; open it at localhost, where a"
-        " passkey works",
-        PUBLIC_ORIGIN,
-        HOST,
-        PORT,
+        "web app: bind %s, port %d, Public Origin %s",
+        network.bind,
+        network.port,
+        network.origin,
     )
     prepare_diagram_reader()
-    # Loopback is hard-bound: no flag, no env override. No log_config, so
-    # uvicorn keeps the handler above; log_level still sets uvicorn's own
-    # loggers to WARNING.
-    uvicorn.run(
-        create_app(), host=HOST, port=PORT, log_level="warning", log_config=None
-    )
+    Server(server_config(web_app, network)).run()

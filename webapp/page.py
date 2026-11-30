@@ -286,7 +286,9 @@ def invalid_request(errors: Sequence[Mapping[str, Any]]) -> JSONResponse:
 
 
 class SecurityHeaders:
-    """``nosniff``, ``no-referrer`` and ``no-store`` on every response.
+    """``nosniff``, ``no-referrer`` and ``no-store`` on every response, and
+    ``hsts``, where it is not ``None``, as ``Strict-Transport-Security``
+    (ADR 0141).
 
     Pure ASGI rather than a ``@app.middleware("http")`` function so it cannot
     come between a stream and its client: this only edits the header frame on
@@ -309,8 +311,9 @@ class SecurityHeaders:
     ``setdefault`` leaves a response that already chose its own value alone.
     """
 
-    def __init__(self, app: ASGIApp) -> None:
+    def __init__(self, app: ASGIApp, hsts: str | None) -> None:
         self._app = app
+        self._hsts = hsts
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
@@ -323,6 +326,8 @@ class SecurityHeaders:
                 headers.setdefault("X-Content-Type-Options", "nosniff")
                 headers.setdefault("Referrer-Policy", "no-referrer")
                 headers.setdefault("Cache-Control", "no-store")
+                if self._hsts is not None:
+                    headers["Strict-Transport-Security"] = self._hsts
             await send(message)
 
         await self._app(scope, receive, _send)

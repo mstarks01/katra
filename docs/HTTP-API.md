@@ -1011,5 +1011,5 @@ app applies too:
 ```
 
 ```bash
-uvicorn --factory katra:create_app --log-config /etc/katra/logging.json
+uvicorn --factory katra:create_app --log-config /etc/katra/logging.json --no-proxy-headers
 ```

@@ -21,6 +21,7 @@ from katra import (
     deployment,
     framework_config,
     model_tiers,
+    network,
     resilience,
     sampling,
     store_backends,
@@ -63,6 +64,7 @@ def deployment_variables() -> tuple[str, ...]:
                 *sampling.env_variables(),
                 *resilience.env_variables(),
                 *store_backends.env_variables(),
+                *network.env_variables(),
             )
         )
     )

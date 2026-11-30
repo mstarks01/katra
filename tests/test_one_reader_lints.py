@@ -2497,6 +2497,17 @@ def _seals_with_aes_gcm(verb: str) -> Callable[[ast.AST], bool]:
     return match
 
 
+def _reads_the_client_address(node: ast.AST) -> bool:
+    """A read of a connection's TCP peer, ``connection.client.host``, or the
+    name of the ``X-Forwarded-For`` header."""
+    match node:
+        case ast.Attribute(value=ast.Attribute(attr="client"), attr="host"):
+            return True
+        case ast.Constant(value=str(text)):
+            return text.lower() == "x-forwarded-for"
+    return False
+
+
 def test_only_the_secret_key_module_holds_the_cipher():
     """Only ``encrypt`` and ``decrypt`` name ``AESGCM``, so no other code
     writes or reads a stored secret around their form."""
@@ -2508,6 +2519,12 @@ def test_only_the_secret_key_module_holds_the_cipher():
 
 #: Each rule a docstring calls "the one reader" of, by the rule's name.
 ONE_READERS: dict[str, _OneReader] = {
+    "the client address of a request, behind a trusted proxy or not": _OneReader(
+        _reads_the_client_address,
+        ("src/katra/rate_limit.py", "client_address"),
+        {},
+        "",
+    ),
     "the form of a stored secret's ciphertext, as written": _OneReader(
         _seals_with_aes_gcm("encrypt"),
         ("src/katra/secret_key.py", "encrypt"),

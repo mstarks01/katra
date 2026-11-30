@@ -440,10 +440,12 @@ async def stream_check(
     return None
 
 
-#: Which credential a route takes. ``none`` is a public route; ``setup`` is
-#: a route of the setup, which the Setup Code guards; ``login`` is a step of
-#: a login; ``session`` is a web Session; ``token`` is a ``/v1`` bearer token.
-Credential = Literal["none", "setup", "login", "session", "token"]
+#: Which credential a route takes. ``none`` is a public route; ``probe`` is
+#: the health check, which no check of the setup or of the ``Host`` header
+#: refuses (ADR 0141); ``setup`` is a route of the setup, which the Setup
+#: Code guards; ``login`` is a step of a login; ``session`` is a web Session;
+#: ``token`` is a ``/v1`` bearer token.
+Credential = Literal["none", "probe", "setup", "login", "session", "token"]
 
 
 @dataclass(frozen=True)
