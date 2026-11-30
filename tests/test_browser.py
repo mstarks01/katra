@@ -1188,8 +1188,9 @@ def idle(page) -> None:
 
 
 def submitted(page, name: str) -> None:
-    """Start a run that completes, through the page's own fetch, so the
-    request carries the browser's ``Sec-Fetch-Site``."""
+    """Start a run through the page's own fetch, so the request carries the
+    browser's ``Sec-Fetch-Site``. A run of the hanging runner never ends, so
+    a test that needs the run to end waits with :func:`idle`."""
     from tests.test_webapp import posted
 
     body = json.dumps(posted("A web app talks to a database.") | {"name": name})
@@ -1199,12 +1200,15 @@ def submitted(page, name: str) -> None:
         body,
     )
     assert status == 200
-    idle(page)
 
 
 def test_the_analyses_list_renames_filters_and_deletes(page):
+    # The app runs one job at a time for each account, and the status filter
+    # below finds no running run.
     submitted(page, '<img src=x onerror="alert(1)">')
+    idle(page)
     submitted(page, "Beta")
+    idle(page)
     page.goto("/?view=analyses")
     page.wait_for_selector("#analysis-rows tr >> nth=1")
     page.fill("#analysis-search", "beta")
