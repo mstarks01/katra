@@ -2526,6 +2526,20 @@ def test_only_the_secret_key_module_holds_the_cipher():
 
 #: Each rule a docstring calls "the one reader" of, by the rule's name.
 ONE_READERS: dict[str, _OneReader] = {
+    "the recent-login window (ADR 0139)": _OneReader(
+        lambda node: (
+            _is_name(node, "RECENT_LOGIN")
+            and isinstance(getattr(node, "ctx", None), ast.Load)
+        ),
+        ("src/katra/authorization.py", "recent_login_left"),
+        {
+            ("webapp/login.py", "recent_login_fields"): (
+                "it sends the window in minutes for the words of a page; the"
+                " check and the prompt read recent_login_left"
+            ),
+        },
+        "",
+    ),
     "the client address of a request, behind a trusted proxy or not": _OneReader(
         _reads_the_client_address,
         ("src/katra/rate_limit.py", "client_address"),

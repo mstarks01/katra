@@ -97,7 +97,7 @@ from katra.network import NetworkSettings
 from katra.rate_limit import RateLimiter, client_address
 from webapp.page import (
     Grants,
-    client_script,
+    client_scripts,
     is_same_origin,
     json_body,
     render,
@@ -1339,7 +1339,7 @@ _LOGIN_PAGE = (
 
 _PASSKEY_SCRIPT = (
     '"use strict";\n'
-    + client_script("passkey.js")
+    + client_scripts("passkey.js")
     + r"""
 const shown = (message) => { document.getElementById("error").textContent = message || ""; };
 const setup = document.getElementById("setup");

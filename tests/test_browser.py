@@ -5984,3 +5984,159 @@ def test_a_member_s_hostile_fields_run_no_script_on_an_administrator_s_pages(
         context.close()
         next(served, None)
     assert errors == [], f"the page raised: {errors}"
+
+
+# ---- The account page, the Sessions page and Link Codes (#2439) -------------
+
+
+@pytest.fixture
+def account_pages(browser, tiers):
+    """A page of the app logged in as the administrator ``operator``, the
+    app, and the store of its accounts. Each script error fails the test."""
+    app = web.app_for(tiers, web.PausingRunner(catalog=False), catalog=False)
+    served = serve(app)
+    context = browser.new_context(base_url=next(served))
+    if timeout := os.environ.get("BROWSER_TIMEOUT_MS"):
+        context.set_default_timeout(int(timeout))
+    opened = context.new_page()
+    errors: list[str] = []
+    opened.on("pageerror", lambda error: errors.append(str(error)))
+    yield opened, app, app.state.access.accounts
+    context.close()
+    next(served, None)
+    assert errors == [], f"the page raised: {errors}"
+
+
+def _logged_in_minutes_ago(accounts, minutes: int) -> None:
+    from datetime import UTC, datetime, timedelta
+
+    from sqlalchemy import update
+
+    from katra.sql_store import sessions
+    from tests.factories import in_thread
+
+    async def run():
+        async with accounts._transaction(writes=True) as connection:
+            await connection.execute(
+                update(sessions).values(
+                    login_at=datetime.now(UTC) - timedelta(minutes=minutes)
+                )
+            )
+
+    in_thread(run())
+
+
+def test_the_own_account_page_renames_a_passkey_as_text(account_pages):
+    """#2425 D3: a person renames a passkey. A name that spells markup stays
+    text."""
+    page, _, _ = account_pages
+    page.goto("/account")
+    page.wait_for_selector("#passkeys .row")
+    assert "Seeded" in page.inner_text("#passkeys")
+    assert page.inner_text("#passkeys-heading") == "Passkeys (1 of 10)"
+    page.get_by_role("button", name="Rename").click()
+    page.fill("#passkeys input", HOSTILE)
+    page.get_by_role("button", name="Save").click()
+    page.wait_for_function(
+        "() => document.querySelector('#passkeys strong')?.textContent.includes('<img')"
+    )
+    assert page.locator("img[src=x]").count() == 0
+    assert page.evaluate("window.ran") is None
+
+
+@pytest.mark.parametrize(("minutes", "asks"), [(9, False), (12, True)])
+def test_a_page_with_a_recent_login_write_asks_for_the_login_at_open(
+    account_pages, minutes, asks
+):
+    """ADR 0139: the page asks for a login at open when less than 5 minutes
+    of the window are left. A click starts the passkey dialog; the page never
+    opens it by itself."""
+    page, _, accounts = account_pages
+    _logged_in_minutes_ago(accounts, minutes)
+    for path, ready in (
+        ("/account", "#passkeys .row"),
+        ("/sessions", "#sessions-list .row"),
+        ("/accounts", "#accounts-list tr"),
+        ("/accounts/operator", "#account:not([hidden])"),
+    ):
+        page.goto(path)
+        page.wait_for_selector(ready)
+        button = page.get_by_role("button", name="Confirm with a passkey")
+        assert button.is_visible() is asks, path
+
+
+def test_the_sessions_page_ends_another_session(account_pages):
+    page, app, _ = account_pages
+    current = app.state.test_session
+    log_in_as(app, "operator")
+    app.state.test_session = current
+    page.goto("/sessions")
+    page.wait_for_function(
+        "() => document.querySelectorAll('#sessions-list .row').length === 2"
+    )
+    assert page.locator("#sessions-list").get_by_text("This session").count() == 1
+    page.locator("#sessions-list").get_by_role("button", name="End").click()
+    page.wait_for_function(
+        "() => document.querySelectorAll('#sessions-list .row').length === 1"
+    )
+    assert page.inner_text("#sessions-done") == "Katra ended the session."
+
+
+def test_an_administrator_makes_and_revokes_a_link_code_and_ends_sessions(
+    account_pages,
+):
+    from tests.factories import in_thread, seed_login
+
+    page, _, accounts = account_pages
+    in_thread(seed_login(accounts, "bob", role="member"))
+    page.goto("/accounts/bob")
+    page.wait_for_selector("#account:not([hidden])")
+    page.get_by_role("button", name="Make a Link Code").click()
+    page.wait_for_selector("#new-link:not([hidden])")
+    assert re.fullmatch(
+        r"http://localhost:\d+/link#code=[A-Za-z0-9_-]{43}",
+        page.input_value("#new-link-value"),
+    )
+    page.wait_for_selector("#link-codes .row")
+    page.locator("#link-codes").get_by_role("button", name="Revoke").click()
+    page.wait_for_function("() => !document.querySelector('#link-codes .row')")
+    assert page.inner_text("#sessions").startswith("1 open session.")
+    page.get_by_role("button", name="End each session").click()
+    page.wait_for_function(
+        "() => document.querySelector('#sessions').textContent.startsWith('0 open')"
+    )
+    page.get_by_role("button", name="Remove").click()
+    page.wait_for_function("() => !document.querySelector('#ways .row + .row')")
+
+
+def test_the_link_code_page_lists_the_old_passkeys_checked(account_pages):
+    """#2425 D5: the Link Code page lists the account's passkeys, checked."""
+    page, _, accounts = account_pages
+    from sqlalchemy import update
+
+    from katra.sql_store import principals
+    from tests.factories import in_thread, seed_login
+
+    in_thread(seed_login(accounts, "bob", role="member"))
+
+    async def hex_handle():
+        # A registration's Principal holds its user handle as hex.
+        async with accounts._transaction(writes=True) as connection:
+            await connection.execute(
+                update(principals)
+                .where(principals.c.owner_id == "bob")
+                .values(sub="ab" * 32)
+            )
+
+    in_thread(hex_handle())
+    made = page.request.post(
+        "/accounts/bob/link-codes", headers={"Sec-Fetch-Site": "same-origin"}
+    )
+    assert made.status == 201, made.text()
+    link = made.json()["link"]
+    page.goto(link[link.index("/link") :])
+    page.wait_for_selector("#link-passkeys input")
+    assert page.is_checked("#link-passkeys input")
+    assert "the account bob" in page.inner_text("#link-account")
+    assert page.is_enabled("#link button[type=submit]")
+    assert "code=" not in page.url

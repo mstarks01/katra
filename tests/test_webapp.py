@@ -403,7 +403,7 @@ def test_every_write_route_refuses_a_request_that_is_not_same_origin(client):
         for method in sorted(getattr(route, "methods", None) or ())
         if method in {"POST", "PUT", "DELETE"}
     ]
-    assert len(writes) == 31, writes
+    assert len(writes) == 40, writes
     for method, path in writes:
         response = client.request(
             method, path, json={}, headers={"Sec-Fetch-Site": "cross-site"}
@@ -420,6 +420,7 @@ NO_BODY = {
     ("POST", "/login/options"),
     ("POST", "/logout"),
     ("POST", "/account/passkeys/options"),
+    ("POST", "/accounts/{owner_id}/link-codes"),
 }
 
 
@@ -440,6 +441,9 @@ def _body_routes(client) -> list[tuple[str, str, int]]:
         "/account/passkeys": MAX_LOGIN_BODY_BYTES,
         "/invitation/options": MAX_LOGIN_BODY_BYTES,
         "/invitation/passkey": MAX_LOGIN_BODY_BYTES,
+        "/link/options": MAX_LOGIN_BODY_BYTES,
+        "/link/passkey": MAX_LOGIN_BODY_BYTES,
+        "/account/passkeys/{passkey_id}": MAX_ACCOUNTS_BODY_BYTES,
         "/accounts/machines": MAX_ACCOUNTS_BODY_BYTES,
         "/accounts/{owner_id}/api-keys": MAX_ACCOUNTS_BODY_BYTES,
         "/accounts/invitations": MAX_ACCOUNTS_BODY_BYTES,
@@ -466,7 +470,7 @@ def _body_routes(client) -> list[tuple[str, str, int]]:
 
 
 def test_each_body_route_is_counted(client):
-    assert len(_body_routes(client)) == 19
+    assert len(_body_routes(client)) == 22
 
 
 def test_each_write_route_refuses_a_body_that_is_not_json(client):
@@ -840,6 +844,9 @@ def test_each_run_route_answers_a_malformed_id_as_a_missing_run_before_the_store
                 "owner_id",
                 "key_id",
                 "invitation_id",
+                "link_code_id",
+                "passkey_id",
+                "session_id",
             ),
         )
 
@@ -1838,6 +1845,10 @@ PAGE_SCRIPTS = {
         "controls.js",
         "accounts.js",
         "account.js",
+        "passkey.js",
+        "recent_login.js",
+        "own_account.js",
+        "sessions.js",
     ),
     "webapp/offline_sitting.py": "offline_sitting.js",
     "webapp/report_view.html": (
@@ -1877,7 +1888,12 @@ STATIC_SCRIPTS = sorted(
 #: Each script that calls ``.json()``, with the count of its calls and the
 #: count of them that have no ``.catch(`` directly on them. ``jsonOf`` of
 #: service_answer.js is the one read, and each page loads that script.
-JSON_READS: dict[str, tuple[int, int]] = {"service_answer.js": (1, 0)}
+#: passkey.js reads its own answers, since the login pages load no
+#: service_answer.js.
+JSON_READS: dict[str, tuple[int, int]] = {
+    "service_answer.js": (1, 0),
+    "passkey.js": (1, 0),
+}
 
 
 def test_each_script_reads_json_through_json_of():

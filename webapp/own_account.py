@@ -20,11 +20,9 @@ from katra.account_model import MAX_PASSKEY_NAME_CHARS, MAX_PASSKEYS, PasskeyNam
 from katra.accounts import SessionEnd
 from katra.audit import emit
 from katra.authorization import Caller, granted_owner, held
+from webapp.accounts_page import MAX_ACCOUNTS_BODY_BYTES
 from webapp.login import access, recent_login_fields
 from webapp.page import json_body, json_message
-
-#: The most bytes that a body of a route of the own account holds.
-MAX_ACCOUNT_BODY_BYTES = 4 * 1024
 
 
 class _NewName(BaseModel):
@@ -38,11 +36,9 @@ def _ended_by(request: Request, owner_id: str | None) -> SessionEnd:
     caller's own account, ``administrator-ended`` for another or for the
     install."""
     caller: Caller = request.state.caller
-    return (
-        "person-ended"
-        if owner_id == caller.account.owner_id
-        else ("administrator-ended")
-    )
+    if owner_id == caller.account.owner_id:
+        return "person-ended"
+    return "administrator-ended"
 
 
 def add_own_account_routes(app: FastAPI) -> None:
@@ -94,7 +90,7 @@ def add_own_account_routes(app: FastAPI) -> None:
         """Give one of the caller's passkeys a new name (#2425 D3)."""
         try:
             body = _NewName.model_validate(
-                await json_body(request, MAX_ACCOUNT_BODY_BYTES)
+                await json_body(request, MAX_ACCOUNTS_BODY_BYTES)
             )
         except ValidationError:
             return json_message(
