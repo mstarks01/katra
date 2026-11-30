@@ -1,5 +1,6 @@
-// The Files section: the Owner Files of the caller's account (ADR 0118). A file name and
-// each value the server sends reach the page as text nodes, never as markup.
+// The Files section: the Owner Files of the caller's account (ADR 0118). A
+// file name and each value the server sends reach the page as text nodes,
+// never as markup.
 (() => {
   const el = (id) => document.getElementById(id);
   const limits = JSON.parse(el("files_limits").textContent);

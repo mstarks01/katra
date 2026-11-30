@@ -1,14 +1,16 @@
-"""The client address and the rate limit of refused attempts (ADRs 0141, 0151).
+"""The client address and the rate limits of the limited calls (ADRs 0141, 0151).
 
 :func:`client_address` gives the client address of a request. It reads the
 TCP peer only: no forwarded header names the client.
 
-:class:`RateLimiter` counts the refused attempts of each address in a sliding
-window, by the row of :data:`LIMITS` that the route names. An IPv6 address
-counts by its ``/64``, because one host holds the whole prefix. The table
-lives in process memory and holds at most :data:`MAX_ADDRESSES` addresses; a
-full table drops the address whose last refusal is the oldest. A restart
-clears it.
+:class:`RateLimiter` counts, for each address in a sliding window, the calls
+that each row of :data:`LIMITS` names: refused attempts for the ``login`` and
+``v1`` rows, each options call for the ``login_options`` row, and each
+written ``access_refused`` row for the ``access`` row. An
+IPv6 address counts by its ``/64``, because one host holds the whole prefix.
+The table lives in process memory and holds at most :data:`MAX_ADDRESSES`
+addresses; a full table drops the address whose last call is the oldest. A
+restart clears it.
 """
 
 from __future__ import annotations
@@ -89,7 +91,7 @@ class RateLimiter:
 
     def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
         self._clock = clock
-        self._refused: dict[LimitedRoute, OrderedDict[str, deque[float]]] = {
+        self._calls: dict[LimitedRoute, OrderedDict[str, deque[float]]] = {
             route: OrderedDict() for route in LIMITS
         }
         #: The time of the last summary of each full window, by route.
@@ -99,7 +101,7 @@ class RateLimiter:
 
     def _times(self, route: LimitedRoute, key: str) -> deque[float]:
         """The attempt times of ``key`` inside the window, oldest first."""
-        times = self._refused[route].get(key, deque())
+        times = self._calls[route].get(key, deque())
         cutoff = self._clock() - LIMITS[route].window_seconds
         while times and times[0] <= cutoff:
             times.popleft()
@@ -125,7 +127,7 @@ class RateLimiter:
         key = counted_address(address)
         if key is None:
             return 0
-        table = self._refused[route]
+        table = self._calls[route]
         times = self._times(route, key)
         times.append(self._clock())
         table[key] = times

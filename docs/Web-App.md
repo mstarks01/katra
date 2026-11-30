@@ -1,7 +1,8 @@
 # The web app
 
-A local workspace for the analysis engine, which each account uses with its own login. Start with one system
-description, select the installed frameworks, answer grouped questions, and
+A local workspace for the analysis engine, which each account uses with its
+own login. Start with one system description, select the installed
+frameworks, answer grouped questions, and
 review the associated reports. See [First-Run](First-Run.md) for model setup.
 
 ```sh
@@ -764,7 +765,8 @@ mode.
 To keep nothing past the process, select the `memory` store on the Settings
 page. It is the `sql` store on a SQLite database and an object root in a new
 private temporary directory, which the process removes when it exits, so it
-needs the `sql` extra. A restart then loses every run, account and Session. A PostgreSQL database still needs
+needs the `sql` extra. A restart then loses every run, account and Session.
+A PostgreSQL database still needs
 [the migration step](HTTP-API.md#the-migration-step) before the app starts.
 
 An unusable setting stops the startup, and the app does not fall back to

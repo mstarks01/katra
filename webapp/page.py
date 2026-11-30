@@ -4,8 +4,9 @@ The three local apps â€” the first-run app, the review app and the sitting app â
 each serve HTML built from a template string, on loopback. The review app and
 the sitting app serve one operator, and the first-run app serves the person of
 each logged-in account. All three put the reader's own text into that HTML,
-and the first-run app also puts a submitter's untrusted prose there. Getting a value into a page safely is
-therefore one problem with one answer, and this module is that answer.
+and the first-run app also puts a submitter's untrusted prose there. Getting a
+value into a page safely is therefore one problem with one answer, and this
+module is that answer.
 
 A page declares what it does, and the policy follows. :class:`Grants` names the
 three things a local page may be authorised to do, and :meth:`Grants.policy`

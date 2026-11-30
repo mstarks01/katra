@@ -410,7 +410,8 @@ async def check_stream(request: Request, job_id: str) -> StreamClose | None:
 
 
 def browser_label(user_agent: str) -> str:
-    """A short label such as "Firefox on Windows" for the Sessions page."""
+    """A short label such as "Firefox on Windows", for the ``browser_label``
+    column of a Session row."""
     browsers = (("Edg/", "Edge"), ("Firefox/", "Firefox"), ("Chrome/", "Chrome"))
     systems = (
         ("Windows", "Windows"),

@@ -627,7 +627,7 @@ jobs = Table(
     Column("created_at", _UtcTime, nullable=False, index=True),
     Column("updated_at", _UtcTime, nullable=False),
     # The start of a queued job and the surface that submitted it (#2428,
-    # decision 11). No code writes or reads them yet.
+    # decision 11). No code writes or reads them.
     Column("started_at", _UtcTime),
     Column("surface", String(8)),
     Column("reserved_tokens", BigInteger, nullable=False),
