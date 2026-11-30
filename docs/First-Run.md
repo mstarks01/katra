@@ -357,9 +357,14 @@ The image listens on `0.0.0.0` in the container and keeps the default Public
 Origin, `http://localhost:8000`. It runs as the user `katra`, with the user ID
 10001, and not as root. The setup is the setup of the local app above: the
 container log holds the link of the form
-`http://localhost:8000/setup#code=…`. Read the log with
-`docker logs <container>`, and look for the line that starts with
-`open http://localhost:8000/setup#code=`.
+`http://localhost:8000/setup#code=…`. Each log line is a JSON object. Find
+the line with this command:
+
+```sh
+docker logs <container> 2>&1 | grep 'setup#code='
+```
+
+The `message` field of that line holds the link.
 
 The two volumes keep the state of the app when you replace the container:
 
@@ -390,15 +395,17 @@ on PostgreSQL.
 
 The default image holds the `web` dependency group and no extra. It works
 with the Anthropic, OpenAI, Gemini, Vertex AI and OpenRouter vendors, a job
-store in SQLite or PostgreSQL, and the `filesystem` object store. A Bedrock
-tier, the S3 object store and the GCS object store each need an extra. Give
-the extras to the build in `KATRA_EXTRAS`, separated by spaces:
+store in SQLite, a job store in PostgreSQL with a password, and the
+`filesystem` object store. A Bedrock tier, the S3 object store, the GCS
+object store and the RDS IAM token of a PostgreSQL job store each need an
+extra. Give the extras to the build in `KATRA_EXTRAS`, separated by spaces:
 
 | Feature | Extra |
 | --- | --- |
 | The Bedrock vendor | `bedrock` |
 | The S3 object store | `aws` |
 | The GCS object store | `gcs` |
+| The RDS IAM token of a PostgreSQL job store | `aws` |
 
 ```sh
 docker build --build-arg KATRA_EXTRAS="bedrock gcs" -t katra-web .
