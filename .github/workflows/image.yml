@@ -137,6 +137,11 @@ jobs:
           sys.exit(f"the default image holds {found}" if found else 0)
           ' google.cloud.storage pytest moto
 
+      # GET /example reads this file. The rule `!examples/orders.md` lets it
+      # into the build context under the first rule `*`.
+      - name: Check that the image holds the example
+        run: docker run --rm katra-web:ci test -f /app/examples/orders.md
+
       # The build argument KATRA_EXTRAS adds extras to the Python
       # dependencies layer. Its layer cache has a scope of its own, so it does
       # not replace the cache of the default image.

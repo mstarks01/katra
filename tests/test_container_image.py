@@ -13,11 +13,12 @@ build stages install the locked dependencies. The final stage installs
 nothing and copies only the result of the build stages.
 """
 
-import json
 import re
+from pathlib import Path
 
 import pytest
 
+from katra import deployment
 from tests.source_tree import REPO_ROOT
 
 pytestmark = pytest.mark.lint
@@ -40,9 +41,12 @@ _IMAGE_USER = (
     " /home/katra/.local/share/katra"
 )
 
-#: Each stage of the ``Dockerfile`` in order, with the pattern of each
-#: instruction that makes a layer in it. The last stage is the image.
-STAGES: tuple[tuple[str, tuple[str, ...]], ...] = (
+#: Each stage of the ``Dockerfile`` in order: its name, the pattern of each
+#: instruction that makes a layer in it, and the exact text of each other
+#: instruction in it, in order. The other instructions set only the metadata
+#: of the image, such as the user, the bind address and the command. The last
+#: stage is the image.
+STAGES: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
     (
         "node",
         (
@@ -53,6 +57,7 @@ STAGES: tuple[tuple[str, tuple[str, ...]], ...] = (
             r"COPY diagram_reader/package\.json diagram_reader/package-lock\.json \./",
             r"RUN npm ci --ignore-scripts && npm cache clean --force",
         ),
+        ("WORKDIR /reader",),
     ),
     (
         "python-deps",
@@ -75,6 +80,13 @@ STAGES: tuple[tuple[str, tuple[str, ...]], ...] = (
                 r' "\$@"'
             ),
         ),
+        (
+            # The one build argument: the extras of the Python dependencies.
+            # Only this stage declares it, so it changes no other layer.
+            'ARG KATRA_EXTRAS=""',
+            "ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never",
+            "WORKDIR /app",
+        ),
     ),
     (
         "image",
@@ -92,23 +104,36 @@ STAGES: tuple[tuple[str, tuple[str, ...]], ...] = (
             # The application code.
             r"COPY \. /app",
         ),
+        (
+            # The app binds each address of the container and keeps the
+            # default Public Origin.
+            (
+                "ENV PATH=/app/.venv/bin:$PATH PYTHONPATH=/app/src"
+                " PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 KATRA_BIND=0.0.0.0"
+            ),
+            "WORKDIR /app",
+            "USER katra",
+            "EXPOSE 8000",
+            # The exec form, so SIGTERM reaches the server.
+            'CMD ["python", "-m", "webapp.main"]',
+        ),
     ),
 )
 
-#: The instructions that make a layer. Each other instruction sets only the
-#: metadata of the image, and must be in :data:`METADATA`.
+#: The instructions that make a layer.
 LAYER_INSTRUCTIONS = frozenset({"FROM", "RUN", "COPY", "ADD"})
-METADATA = frozenset({"ARG", "ENV", "WORKDIR", "USER", "EXPOSE", "CMD"})
 
-#: The one build argument: the extras of the Python dependencies. Only the
-#: stage that installs them declares it, so it changes no other layer.
-BUILD_ARGUMENT = ("python-deps", 'ARG KATRA_EXTRAS=""')
+#: A parser directive, such as ``# syntax=``, which selects a BuildKit
+#: frontend, or ``# escape=``, which changes how the parser reads each line.
+_DIRECTIVE = re.compile(r"#\s*(?:syntax|escape|check)\s*=", re.IGNORECASE)
 
 #: The digest of an image reference.
 _DIGEST = re.compile(r"@sha256:[0-9a-f]{64}$")
 
-#: The text in an instruction of the final stage that names a build tool or a
-#: package manager.
+#: The text in a ``RUN`` of the final stage that names a build tool or a
+#: package manager. Each ``RUN`` has its exact text in :data:`STAGES`, so this
+#: rule finds no fault today that the exact text misses. It checks the text of
+#: a ``RUN`` that an edit adds to :data:`STAGES`.
 _BUILD_TOOL = re.compile(
     r"\b(uv|pip|pip3|npm|npx|gcc|g\+\+|make|build-essential|git)\b"
 )
@@ -116,7 +141,9 @@ _BUILD_TOOL = re.compile(
 #: For each package manager: its name, the pattern of its command, and the
 #: text that its ``RUN`` must hold after the last command, so that the layer
 #: keeps no package list and no cache. The ``apt`` pattern needs a space
-#: after the name, so the path ``/var/lib/apt/lists`` does not match it.
+#: after the name, so the path ``/var/lib/apt/lists`` does not match it. Like
+#: :data:`_BUILD_TOOL`, this rule checks the text of a ``RUN`` that an edit
+#: adds to :data:`STAGES`.
 _CLEANUP = (
     ("apt", re.compile(r"\bapt(?:-get)?\s"), "rm -rf /var/lib/apt/lists/*"),
     ("npm", re.compile(r"\bnpm (?:ci|install|i)\b"), "npm cache clean --force"),
@@ -180,11 +207,15 @@ def stages(text: str) -> list[list[str]]:
 
 def dockerfile_faults(text: str) -> list[str]:
     """Each way that ``text`` breaks the rules of the image."""
-    faults: list[str] = []
+    faults = [
+        f"a parser directive: {line.strip()}"
+        for line in text.splitlines()
+        if _DIRECTIVE.match(line.strip())
+    ]
     built = stages(text)
     if len(built) != len(STAGES):
         faults.append(f"{len(built)} stages, and the list names {len(STAGES)}")
-    for (name, patterns), stage in zip(STAGES, built, strict=False):
+    for (name, patterns, metadata), stage in zip(STAGES, built, strict=False):
         layers = [line for line in stage if line.split()[0] in LAYER_INSTRUCTIONS]
         others = [line for line in stage if line.split()[0] not in LAYER_INSTRUCTIONS]
         if len(layers) != len(patterns):
@@ -202,22 +233,10 @@ def dockerfile_faults(text: str) -> list[str]:
         faults.extend(
             f"stage {name}: an instruction that is not on the list: {line}"
             for line in others
-            if line.split()[0] not in METADATA
+            if line not in metadata
         )
-    arguments = [
-        (name, line)
-        for (name, _), stage in zip(STAGES, built, strict=False)
-        for line in stage
-        if line.startswith("ARG ") or "KATRA_EXTRAS" in line
-    ]
-    stage_name, declaration = BUILD_ARGUMENT
-    faults.extend(
-        f"stage {name}: KATRA_EXTRAS feeds only the build stage's sync: {line}"
-        for name, line in arguments
-        if name != stage_name or not (line == declaration or line.startswith("RUN "))
-    )
-    if BUILD_ARGUMENT not in arguments:
-        faults.append(f"stage python-deps lacks {BUILD_ARGUMENT[1]}")
+        if [line for line in others if line in metadata] != list(metadata):
+            faults.append(f"stage {name}: the metadata must be, in order: {metadata}")
     declared: set[str] = set()
     for stage in built:
         for line in stage:
@@ -227,7 +246,11 @@ def dockerfile_faults(text: str) -> list[str]:
         if len(words) == 4 and words[2].upper() == "AS":
             declared.add(words[3])
     if built:
-        faults.extend(_final_faults(built[-1]))
+        faults.extend(
+            f"the image holds a build tool: {line}"
+            for line in built[-1]
+            if line.startswith("RUN ") and _BUILD_TOOL.search(line)
+        )
     return faults
 
 
@@ -265,37 +288,6 @@ def _cleanup_faults(line: str) -> list[str]:
     return faults
 
 
-def _final_faults(stage: list[str]) -> list[str]:
-    """Each way that the final stage breaks the rules of the image."""
-    faults = [
-        f"the image holds a build tool: {line}"
-        for line in stage
-        if line.startswith("RUN ") and _BUILD_TOOL.search(line)
-    ]
-    users = [line.split()[1] for line in stage if line.startswith("USER ")]
-    if not users or users[-1].split(":")[0] in {"root", "0"}:
-        faults.append("the image runs as root")
-    env = " ".join(line for line in stage if line.startswith("ENV "))
-    binds = re.findall(r"\bKATRA_BIND=(\S+)", env)
-    if not binds or binds[-1] != "0.0.0.0":
-        faults.append("the image does not bind 0.0.0.0")
-    if "KATRA_PUBLIC_ORIGIN" in env:
-        faults.append("the image sets the Public Origin")
-    commands = [line for line in stage if line.startswith("CMD ")]
-    if len(commands) != 1 or not _is_exec_form(commands[0].removeprefix("CMD ")):
-        faults.append("the image needs one CMD in exec form, so SIGTERM reaches it")
-    return faults
-
-
-def _is_exec_form(arguments: str) -> bool:
-    """Whether ``arguments`` is a JSON list of strings."""
-    try:
-        parsed = json.loads(arguments)
-    except json.JSONDecodeError:
-        return False
-    return isinstance(parsed, list) and all(isinstance(arg, str) for arg in parsed)
-
-
 def credential_patterns(gitignore: str) -> list[str]:
     """The credential patterns of ``gitignore``: each rule of the block that
     starts with the comment :data:`_CREDENTIALS`."""
@@ -308,7 +300,13 @@ def credential_patterns(gitignore: str) -> list[str]:
 
 def dockerignore_faults(text: str, gitignore: str) -> list[str]:
     """Each way that ``text`` lets a path into the build context that the
-    image does not use, or keeps out a path that it uses."""
+    image does not use, or keeps out a path that it uses.
+
+    The rules are exactly ``*``, then one ``!`` rule for each path of
+    :data:`CONTEXT`, then the exclusions of :data:`EXCLUDED_AGAIN` and of the
+    credential patterns, in order. So no other exclusion keeps out a file
+    that the image uses.
+    """
     rules = instructions(text)
     faults = []
     if not rules or rules[0] != "*":
@@ -328,6 +326,11 @@ def dockerignore_faults(text: str, gitignore: str) -> list[str]:
         (index for index, rule in enumerate(rules) if rule.startswith("!")),
         default=-1,
     )
+    faults.extend(
+        f"an exclusion before the last ! rule: {rule}"
+        for rule in rules[1:last]
+        if not rule.startswith("!")
+    )
     after = rules[last + 1 :]
     excluded = EXCLUDED_AGAIN + tuple(
         f"**/{pattern}" for pattern in credential_patterns(gitignore)
@@ -337,7 +340,22 @@ def dockerignore_faults(text: str, gitignore: str) -> list[str]:
         for path in excluded
         if path not in after
     )
+    faults.extend(
+        f"a rule that is not on the list: {rule}"
+        for rule in after
+        if rule not in excluded
+    )
+    if not faults and after != list(excluded):
+        faults.append(f"the rules after the last ! rule must be, in order: {excluded}")
     return faults
+
+
+def _dockerfile() -> str:
+    return (REPO_ROOT / "Dockerfile").read_text(encoding="utf-8")
+
+
+def _dockerignore() -> str:
+    return (REPO_ROOT / ".dockerignore").read_text(encoding="utf-8")
 
 
 def _gitignore() -> str:
@@ -345,19 +363,11 @@ def _gitignore() -> str:
 
 
 def test_the_dockerfile_keeps_the_fixed_stages_and_layers():
-    text = (REPO_ROOT / "Dockerfile").read_text(encoding="utf-8")
-
-    assert dockerfile_faults(text) == []
+    assert dockerfile_faults(_dockerfile()) == []
 
 
 def test_the_build_context_holds_only_what_the_image_uses():
-    text = (REPO_ROOT / ".dockerignore").read_text(encoding="utf-8")
-
-    assert dockerignore_faults(text, _gitignore()) == []
-
-
-def _dockerfile() -> str:
-    return (REPO_ROOT / "Dockerfile").read_text(encoding="utf-8")
+    assert dockerignore_faults(_dockerignore(), _gitignore()) == []
 
 
 def _changed(old: str, new: str) -> str:
@@ -424,19 +434,19 @@ def _changed(old: str, new: str) -> str:
         pytest.param(
             "USER katra",
             "ARG KATRA_EXTRAS\nUSER katra",
-            "stage image: KATRA_EXTRAS feeds only the build stage's sync",
+            "stage image: an instruction that is not on the list: ARG KATRA_EXTRAS",
             id="the extras in the image",
         ),
         pytest.param(
             'ARG KATRA_EXTRAS=""\n',
             "",
-            'stage python-deps lacks ARG KATRA_EXTRAS=""',
+            "stage python-deps: the metadata must be, in order",
             id="no build argument",
         ),
         pytest.param(
             "USER katra",
             "USER root",
-            "the image runs as root",
+            "stage image: an instruction that is not on the list: USER root",
             id="the root user",
         ),
         pytest.param(
@@ -448,19 +458,19 @@ def _changed(old: str, new: str) -> str:
         pytest.param(
             "KATRA_BIND=0.0.0.0",
             "KATRA_BIND=127.0.0.1",
-            "the image does not bind 0.0.0.0",
+            "stage image: an instruction that is not on the list: ENV",
             id="a loopback bind",
         ),
         pytest.param(
             "KATRA_BIND=0.0.0.0",
             "KATRA_BIND=0.0.0.0 KATRA_PUBLIC_ORIGIN=https://katra.example",
-            "the image sets the Public Origin",
+            "stage image: an instruction that is not on the list: ENV",
             id="an origin in the image",
         ),
         pytest.param(
             'CMD ["python", "-m", "webapp.main"]',
             "CMD python -m webapp.main",
-            "one CMD in exec form",
+            "stage image: an instruction that is not on the list: CMD python",
             id="a CMD in shell form",
         ),
         pytest.param(
@@ -498,7 +508,7 @@ def _changed(old: str, new: str) -> str:
         pytest.param(
             "USER katra",
             "ENV KATRA_BIND=127.0.0.1\nUSER katra",
-            "the image does not bind 0.0.0.0",
+            "stage image: an instruction that is not on the list: ENV KATRA_BIND",
             id="a later loopback bind",
         ),
         pytest.param(
@@ -513,6 +523,60 @@ def _changed(old: str, new: str) -> str:
             "COPY --from=busybox /bin/sh /bin/sh\nCOPY . /app",
             "an image that is not pinned by digest: busybox",
             id="a copied image with no ':' and no '/'",
+        ),
+        pytest.param(
+            "USER katra",
+            "ENV KATRA_BIND 127.0.0.1\nUSER katra",
+            "stage image: an instruction that is not on the list: ENV KATRA_BIND",
+            id="a bind in the legacy ENV form",
+        ),
+        pytest.param(
+            "KATRA_BIND=0.0.0.0",
+            "KATRA_BIND=127.0.0.1 FOO=a\\ KATRA_BIND=0.0.0.0",
+            "stage image: an instruction that is not on the list: ENV",
+            id="a bind after an escaped space",
+        ),
+        pytest.param(
+            "PYTHONPATH=/app/src",
+            "PYTHONPATH=/app/src:/app/tests",
+            "stage image: an instruction that is not on the list: ENV",
+            id="a PYTHONPATH that names the tests",
+        ),
+        pytest.param(
+            "USER katra",
+            "USER 00",
+            "stage image: an instruction that is not on the list: USER 00",
+            id="the root user as 00",
+        ),
+        pytest.param(
+            "USER katra",
+            "USER 0000",
+            "stage image: an instruction that is not on the list: USER 0000",
+            id="the root user as 0000",
+        ),
+        pytest.param(
+            'CMD ["python", "-m", "webapp.main"]',
+            'CMD ["sh", "-c", "pip install x && python -m webapp.main"]',
+            "stage image: an instruction that is not on the list: CMD",
+            id="a CMD that runs pip",
+        ),
+        pytest.param(
+            "WORKDIR /app\nCOPY pyproject",
+            "ENV UV_INDEX_URL=http://evil.example/simple\nWORKDIR /app\nCOPY pyproject",
+            "stage python-deps: an instruction that is not on the list: ENV UV_INDEX_URL",
+            id="a package index in the build stage",
+        ),
+        pytest.param(
+            "# The container image",
+            "# syntax=example.com/evil/frontend\n# The container image",
+            "a parser directive: # syntax=example.com/evil/frontend",
+            id="a syntax directive",
+        ),
+        pytest.param(
+            "# The container image",
+            "# escape=`\n# The container image",
+            "a parser directive: # escape=`",
+            id="an escape directive",
         ),
     ],
 )
@@ -556,10 +620,34 @@ def test_a_dockerfile_that_breaks_a_rule_fails(old, new, fault):
             "the context must exclude **/*.pem after the last ! rule",
             id="a credential pattern of the .gitignore",
         ),
+        pytest.param(
+            "**/*.jks\n",
+            "**/*.jks\n**/*.md\n",
+            "a rule that is not on the list: **/*.md",
+            id="an exclusion of each Markdown file",
+        ),
+        pytest.param(
+            "**/*.jks\n",
+            "**/*.jks\nprompts\n",
+            "a rule that is not on the list: prompts",
+            id="an exclusion of the prompts",
+        ),
+        pytest.param(
+            "**/*.jks\n",
+            "**/*.jks\nsrc/katra\n",
+            "a rule that is not on the list: src/katra",
+            id="an exclusion of the code",
+        ),
+        pytest.param(
+            "!src/\n",
+            "!src/\nprompts\n",
+            "an exclusion before the last ! rule: prompts",
+            id="an exclusion between the ! rules",
+        ),
     ],
 )
 def test_a_dockerignore_that_lets_in_another_path_fails(old, new, fault):
-    text = (REPO_ROOT / ".dockerignore").read_text(encoding="utf-8")
+    text = _dockerignore()
     assert old in text
 
     faults = dockerignore_faults(text.replace(old, new, 1), _gitignore())
@@ -610,3 +698,26 @@ def test_each_file_that_the_web_app_reads_from_the_repo_is_in_the_context():
 
     assert named
     assert outside == set()
+
+
+def test_each_default_path_of_the_deployment_is_in_the_context():
+    """Each ``DEFAULT_*`` path of :mod:`katra.deployment` names a file or a
+    directory that the app reads at run time, so the context lets in that path
+    or a folder above it.
+
+    ``katra.frameworks.asvs.roster`` writes the rosters under
+    ``frameworks/asvs/lanes``, which is under ``DEFAULT_FRAMEWORKS_DIR``.
+    """
+    named = {
+        name: path.relative_to(REPO_ROOT).as_posix()
+        for name, path in vars(deployment).items()
+        if name.startswith("DEFAULT_") and isinstance(path, Path)
+    }
+    outside = {
+        name: path
+        for name, path in named.items()
+        if not any(path == entry or path.startswith(f"{entry}/") for entry in CONTEXT)
+    }
+
+    assert "DEFAULT_FRAMEWORKS_DIR" in named
+    assert outside == {}
