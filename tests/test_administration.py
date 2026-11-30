@@ -604,11 +604,13 @@ class TestTheGuardOnTwoConnections:
 
         env = {"sqlite": sql_env, "postgres": postgres_env}[database](tmp_path)
         store = build_store(env)
-        try:
-            for owner_id in ("ada", "bob"):
-                in_thread(seed_login(store, owner_id, role="administrator"))
 
-            async def both():
+        async def both():
+            # Each step runs on this one loop, because an asyncpg pool keeps
+            # its connections on the loop that opened them.
+            try:
+                for owner_id in ("ada", "bob"):
+                    await seed_login(store, owner_id, role="administrator")
                 return await asyncio.gather(
                     *(
                         store.accounts.change_role(
@@ -617,10 +619,10 @@ class TestTheGuardOnTwoConnections:
                         for owner_id in ("ada", "bob")
                     )
                 )
+            finally:
+                await store.close()
 
-            results = in_thread(both())
-        finally:
-            in_thread(store.close())
+        results = in_thread(both())
         assert sorted(isinstance(result, list) for result in results) == [False, True]
         assert "no-administrator" in results
 
