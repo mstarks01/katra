@@ -383,13 +383,12 @@ def _controls() -> dict[str, Mapping[str, object]]:
     numeric |= {
         key: {
             "numeric": "integer",
-            "min": TIMEOUT_RANGES[var].low,
+            "min": TIMEOUT_RANGES[setting.variable].low,
             "above": None,
-            "max": TIMEOUT_RANGES[var].high,
+            "max": TIMEOUT_RANGES[setting.variable].high,
         }
         for key, setting in SETTINGS.items()
-        for var in TIMEOUT_RANGES
-        if setting.variable == var
+        if setting.variable in TIMEOUT_RANGES
     }
     numeric["store.retention_days"] = {
         "numeric": "integer",

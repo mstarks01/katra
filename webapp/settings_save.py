@@ -164,7 +164,9 @@ def _refusals(
     A change must name an entry of :data:`~webapp.settings_page.SETTINGS`
     marked ``changes``, whose variable is not set in the process environment,
     and its value must pass :func:`~katra.config_files.value_refusal`, or
-    :func:`~katra.config_files.secret_refusal` for a key. A removal must name
+    :func:`~katra.config_files.secret_refusal` for a key. The value of a
+    session timeout must also be in its range (:func:`_timeout_refusal`).
+    A removal must name
     a stored row that this version does not read. A refusal names a key the
     caller made up by its position, never by the key.
     """
@@ -190,11 +192,8 @@ def _refusals(
                 f"{setting.label}: the process environment sets {var}; unset it"
                 " to change this here"
             )
-        elif (
-            value is not None
-            and (refusal := rule(value))
-            or value is not None
-            and (refusal := _timeout_refusal(var, value))
+        elif value is not None and (
+            refusal := rule(value) or _timeout_refusal(var, value)
         ):
             message = f"{setting.label} {refusal}"
         else:

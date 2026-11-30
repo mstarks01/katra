@@ -36,6 +36,7 @@ class TimeoutRange:
     default: int
 
     def of(self, count: int) -> timedelta:
+        """The span of ``count`` of the unit of the range."""
         return timedelta(**{self.unit: count})
 
 

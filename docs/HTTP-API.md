@@ -27,6 +27,11 @@ from katra import create_app
 app = create_app()  # configured store, real pipeline, token checks by source
 ```
 
+Serve it with `uvicorn --factory katra:create_app --no-proxy-headers`. The
+flag stops `uvicorn` from reading `X-Forwarded-For` and `X-Forwarded-Proto`,
+so only `KATRA_TRUSTED_PROXIES` decides the client address of the rate limit
+(see [Network settings](Configuration.md#network-settings)).
+
 See [Bearer auth](#bearer-auth) for the identity sources that `/v1` trusts,
 [Configuration](Configuration.md) for the
 [`KATRA_JOB_STORE`](#job-storage) backend

@@ -1,9 +1,9 @@
 """One page, served safely: what authorises it, and what escapes into it.
 
-The three local apps — the first-run app, the review app and the sitting app —
-each serve HTML built from a template string, on loopback. The review app and
-the sitting app serve one operator, and the first-run app serves the person of
-each logged-in account. All three put the reader's own text into that HTML,
+The three apps — the first-run app, the review app and the sitting app — each
+serve HTML built from a template string. The review app and the sitting app
+bind loopback and serve one operator. The first-run app binds the address of
+its network settings and serves the person of each logged-in account. All three put the reader's own text into that HTML,
 and the first-run app also puts a submitter's untrusted prose there. Getting a
 value into a page safely is therefore one problem with one answer, and this
 module is that answer.
@@ -63,10 +63,11 @@ from katra.errors import refusal_line
 #: unauthorised.
 NONCE_PLACEHOLDER = "__CSP_NONCE__"
 
-#: The two host spellings a person types, and nothing else. A local app binds
-#: loopback, so a request arriving under any other name is a DNS rebind: the
-#: browser resolves an attacker's name to 127.0.0.1, no CORS preflight applies,
-#: and a write endpoint becomes reachable from any page the operator visits.
+#: The two host spellings a person types, and nothing else. The review app and
+#: the sitting app bind loopback, so a request under any other name is a DNS
+#: rebind: the browser resolves an attacker's name to 127.0.0.1, no CORS
+#: preflight applies, and a write endpoint becomes reachable from any page the
+#: operator visits.
 #: The ledger these apps write is the record every published quality number
 #: rests on (OWASP A01).
 LOOPBACK_HOSTS = ["127.0.0.1", "localhost"]
