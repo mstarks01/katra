@@ -27,7 +27,7 @@ from __future__ import annotations
 
 import json
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from contextlib import AbstractAsyncContextManager
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
@@ -54,6 +54,7 @@ from katra.account_model import (
     API_KEY_SHAPE,
     INVITATION_LIFE,
     KEY_HINT_CHARS,
+    LINK_CODE_LIFE,
     LOGIN_RECORD_LIFE,
     MAX_API_KEYS,
     MAX_PASSKEYS,
@@ -67,10 +68,13 @@ from katra.account_model import (
     InvitationView,
     IssuedInvitation,
     IssuedKey,
+    IssuedLinkCode,
     KeyCheck,
     KeyDays,
     KeyView,
+    LinkCodeView,
     LinkMethod,
+    LinkStart,
     LoginPurpose,
     LoginRecord,
     NewPasskey,
@@ -230,9 +234,11 @@ class AccountStore:
         name: str | None = None,
         user_handle: bytes | None = None,
         invitation_digest: str | None = None,
+        link_code_digest: str | None = None,
     ) -> str:
         """Keep a new login record, and return its ID for the cookie. An
-        ``invitation`` record names the digest of its Invitation."""
+        ``invitation`` record names the digest of its Invitation, and a
+        ``link_code`` record the digest of its Link Code."""
         t = _tables()
         token = new_token()
         async with self._transaction(writes=True) as connection:
@@ -249,6 +255,7 @@ class AccountStore:
                     name=name,
                     user_handle=user_handle,
                     invitation_digest=invitation_digest,
+                    link_code_digest=link_code_digest,
                     expires_at=datetime.now(UTC) + LOGIN_RECORD_LIFE,
                 )
             )
@@ -277,6 +284,7 @@ class AccountStore:
             name=row.name,
             user_handle=row.user_handle,
             invitation_digest=row.invitation_digest,
+            link_code_digest=row.link_code_digest,
         )
 
     async def finish_setup(
@@ -441,32 +449,12 @@ class AccountStore:
         Audit Record (ADR 0139), or ``None`` where the Principal already
         holds :data:`MAX_PASSKEYS` (ADR 0151). The count and the insert share
         one transaction, under a lock of the Principal's row."""
-        t = _tables()
-        async with self._transaction(writes=True) as connection:
-            await connection.execute(
-                select(t.principals.c.id)
-                .where(t.principals.c.id == principal_id)
-                .with_for_update()
-            )
-            count = await connection.scalar(
-                select(func.count())
-                .select_from(t.passkeys)
-                .where(t.passkeys.c.principal_id == principal_id)
-            )
-            if (count or 0) >= MAX_PASSKEYS:
-                return None
-            passkey_id = await _insert_passkey(connection, principal_id, passkey)
-            return [
-                await append(
-                    connection,
-                    AuditEntry(
-                        event="passkey_added",
-                        outcome="allowed",
-                        actor=actor,
-                        detail={"passkey_id": passkey_id},
-                    ),
-                )
-            ]
+        try:
+            async with self._transaction(writes=True) as connection:
+                _, rows = await _add_passkey(connection, principal_id, passkey, actor)
+                return rows
+        except _Refused:
+            return None
 
     async def passkey_user(self, principal_id: str) -> tuple[bytes, list[bytes]]:
         """The WebAuthn user handle of the passkey Principal ``principal_id``,
@@ -672,22 +660,13 @@ class AccountStore:
             ).all()
             views = []
             for principal in found:
-                held = await connection.execute(
-                    select(
-                        t.passkeys.c.name,
-                        t.passkeys.c.created_at,
-                        t.passkeys.c.last_used_at,
-                    )
-                    .where(t.passkeys.c.principal_id == principal.id)
-                    .order_by(t.passkeys.c.created_at, t.passkeys.c.id)
-                )
                 views.append(
                     PrincipalView(
                         source_name=principal.source,
                         link_method=principal.link_method,
                         linked_at=principal.linked_at,
                         last_login_at=principal.last_login_at,
-                        passkeys=tuple(PasskeyView(**key._mapping) for key in held),
+                        passkeys=await _passkeys_of(connection, principal.id),
                     )
                 )
             count = await connection.scalar(
@@ -695,11 +674,19 @@ class AccountStore:
                 .select_from(t.sessions)
                 .where(t.sessions.c.owner_id == owner_id)
             )
+            code = t.link_codes.c
+            open_codes = await connection.execute(
+                select(code.digest, code.created_at, code.expires_at)
+                .where(code.owner_id == owner_id, _link_code_open(datetime.now(UTC)))
+                .order_by(code.created_at, code.digest)
+            )
+            codes = tuple(LinkCodeView(**held._mapping) for held in open_codes)
         return AccountDetail(
             account=_account(row),
             created_at=row.created_at,
             principals=tuple(views),
             sessions=count or 0,
+            link_codes=codes,
         )
 
     async def change_role(
@@ -777,6 +764,10 @@ class AccountStore:
                         t.sessions.c.owner_id == owner_id,
                         actor,
                         "account-disabled",
+                    )
+                    # A Link Code of a disabled account is deleted (ADR 0144).
+                    await connection.execute(
+                        delete(t.link_codes).where(t.link_codes.c.owner_id == owner_id)
                     )
                     await _keep_an_administrator(connection, rp_id)
                 change = await append(
@@ -889,6 +880,217 @@ class AccountStore:
                     ),
                 )
             ]
+
+    async def make_link_code(
+        self, owner_id: str, actor: Actor
+    ) -> tuple[IssuedLinkCode, list[AuditRow]] | AccountRefusal:
+        """Make a Link Code for the person account ``owner_id`` (ADR 0144).
+
+        The code is 256 random bits, and the store keeps only its digest. It
+        expires after :data:`LINK_CODE_LIFE`. A Machine Account has no passkey
+        to register, and a disabled account deletes its codes, so neither
+        gets one.
+        """
+        t = _tables()
+        now = datetime.now(UTC)
+        code = new_token()
+        view = LinkCodeView(
+            digest=digest(code), created_at=now, expires_at=now + LINK_CODE_LIFE
+        )
+        async with self._transaction(writes=True) as connection:
+            row = (
+                await connection.execute(
+                    select(t.accounts)
+                    .where(t.accounts.c.owner_id == owner_id)
+                    .with_for_update()
+                )
+            ).one_or_none()
+            if row is None:
+                return "no-account"
+            if not _account(row).web_login:
+                return "machine-account"
+            if row.disabled_at is not None:
+                return "account-disabled"
+            await connection.execute(delete(t.link_codes).where(~_link_code_open(now)))
+            await connection.execute(
+                insert(t.link_codes).values(
+                    digest=view.digest,
+                    owner_id=owner_id,
+                    expires_at=view.expires_at,
+                    created_by=actor.owner_id,
+                    created_at=now,
+                )
+            )
+            made = await append(
+                connection,
+                AuditEntry(
+                    event="link_code_created",
+                    outcome="allowed",
+                    actor=actor,
+                    target_kind="account",
+                    target_id=owner_id,
+                    detail={"expires_at": view.expires_at.isoformat()},
+                ),
+            )
+        return IssuedLinkCode(code=code, view=view), [made]
+
+    async def revoke_link_code(
+        self, owner_id: str, code_digest: str, actor: Actor
+    ) -> list[AuditRow] | None:
+        """Delete the Link Code ``code_digest`` of ``owner_id``, with its Audit
+        Record, or ``None`` where the account holds no such code. The delete
+        also removes each registration that uses it."""
+        t = _tables()
+        which = (t.link_codes.c.digest == code_digest) & (
+            t.link_codes.c.owner_id == owner_id
+        )
+        async with self._transaction(writes=True) as connection:
+            gone = await connection.execute(delete(t.link_codes).where(which))
+            if gone.rowcount != 1:
+                return None
+            return [
+                await append(
+                    connection,
+                    AuditEntry(
+                        event="link_code_revoked",
+                        outcome="allowed",
+                        actor=actor,
+                        target_kind="account",
+                        target_id=owner_id,
+                    ),
+                )
+            ]
+
+    async def open_link_code(self, code: str) -> LinkStart | None:
+        """What the page of the Link Code ``code`` shows, where the code has
+        not expired and its account has a passkey Principal, or ``None``."""
+        t = _tables()
+        async with self._transaction() as connection:
+            row = (
+                await connection.execute(
+                    select(t.link_codes.c.digest, t.accounts.c.name, t.principals)
+                    .select_from(
+                        t.link_codes.join(
+                            t.accounts,
+                            t.accounts.c.owner_id == t.link_codes.c.owner_id,
+                        ).join(
+                            t.principals,
+                            t.principals.c.owner_id == t.accounts.c.owner_id,
+                        )
+                    )
+                    .where(
+                        t.link_codes.c.digest == digest(code),
+                        _link_code_open(datetime.now(UTC)),
+                        t.principals.c.id.in_(_passkey_principals()),
+                    )
+                )
+            ).one_or_none()
+            if row is None:
+                return None
+            return LinkStart(
+                digest=row.digest,
+                account_name=row.name,
+                user_handle=bytes.fromhex(row.sub),
+                passkeys=await _passkeys_of(connection, row.id),
+            )
+
+    async def use_link_code(
+        self,
+        code_digest: str,
+        *,
+        passkey: NewPasskey,
+        remove: Collection[str],
+        actor: Actor,
+        label: str,
+        rp_id: str,
+        ends: str | None,
+    ) -> tuple[str, list[AuditRow]] | LinkCodeRefusal:
+        """Register ``passkey`` on the passkey Principal of a Link Code's
+        account, remove each passkey of ``remove`` that the Principal holds,
+        delete the code and make a Session, in one transaction (ADRs 0144,
+        0151).
+
+        The bound of :data:`MAX_PASSKEYS` counts the passkeys left after the
+        removal. ``ends`` is the digest of the caller's earlier session, which
+        this login ends.
+        """
+        t = _tables()
+        which = t.link_codes.c.digest == code_digest
+        try:
+            async with self._transaction(writes=True) as connection:
+                row = (
+                    await connection.execute(
+                        select(t.accounts, t.principals.c.id.label("principal_id"))
+                        .select_from(
+                            t.link_codes.join(
+                                t.accounts,
+                                t.accounts.c.owner_id == t.link_codes.c.owner_id,
+                            ).join(
+                                t.principals,
+                                t.principals.c.owner_id == t.accounts.c.owner_id,
+                            )
+                        )
+                        .where(
+                            which,
+                            _link_code_open(datetime.now(UTC)),
+                            t.principals.c.id.in_(_passkey_principals()),
+                        )
+                        .with_for_update()
+                    )
+                ).one_or_none()
+                if row is None:
+                    return "no-link-code"
+                held = await connection.scalar(
+                    select(
+                        exists().where(
+                            t.passkeys.c.credential_id == passkey.credential_id
+                        )
+                    )
+                )
+                if held:
+                    return "has-account"
+                account = _account(row)
+                who = account.actor(actor.client_address, actor.request_id)
+                await connection.execute(delete(t.link_codes).where(which))
+                rows = [
+                    await append(
+                        connection,
+                        AuditEntry(
+                            event="link_code_used",
+                            outcome="allowed",
+                            actor=who,
+                            target_kind="account",
+                            target_id=account.owner_id,
+                        ),
+                    )
+                ]
+                rows += await _remove_passkeys(
+                    connection,
+                    (t.passkeys.c.principal_id == row.principal_id)
+                    & t.passkeys.c.id.in_(list(remove)),
+                    who,
+                )
+                passkey_id, added = await _add_passkey(
+                    connection, row.principal_id, passkey, who
+                )
+                rows += added
+                if not await _logs_in(connection, row.principal_id, rp_id):
+                    raise _Refused("no-way-in")
+                await connection.execute(
+                    update(t.principals)
+                    .where(t.principals.c.id == row.principal_id)
+                    .values(last_login_at=datetime.now(UTC))
+                )
+                if ends is not None:
+                    rows += await _end_sessions(
+                        connection, t.sessions.c.id_sha256 == ends, who, "new-login"
+                    )
+                token, more = await _new_session(
+                    connection, account, row.principal_id, passkey_id, label, who
+                )
+        except _Refused as refused:
+            return refused.reason
+        return token, rows + more
 
     async def accept_invitation(
         self,
@@ -1160,10 +1362,24 @@ KeyRefusal = Literal["no-machine-account", "key-limit"]
 
 #: Why the store refuses a change of an account: ``no-administrator`` is the
 #: refusal of the guard of ADR 0143.
-AccountRefusal = Literal["no-account", "machine-account", "no-administrator"]
+AccountRefusal = Literal[
+    "no-account", "machine-account", "account-disabled", "no-administrator"
+]
 
 #: Why the store refuses the use of an Invitation (ADR 0137).
 InvitationRefusal = Literal["no-invitation", "has-account"]
+
+#: Why the store refuses the use of a Link Code (ADR 0144). ``no-way-in``
+#: names an account whose passkey Principal :func:`way_in` refuses.
+LinkCodeRefusal = Literal["no-link-code", "has-account", "passkey-limit", "no-way-in"]
+
+
+class _Refused(Exception):
+    """A refusal that rolls back the transaction of a change."""
+
+    def __init__(self, reason: LinkCodeRefusal) -> None:
+        super().__init__(reason)
+        self.reason: LinkCodeRefusal = reason
 
 
 def _invitation_open(now: datetime) -> ColumnElement[bool]:
@@ -1171,6 +1387,13 @@ def _invitation_open(now: datetime) -> ColumnElement[bool]:
     Each store read of an Invitation calls it, and the expiry lint of
     ``tests/test_one_reader_lints.py`` lists each compare of an expiry."""
     return _tables().invitations.c.expires_at > now
+
+
+def _link_code_open(now: datetime) -> ColumnElement[bool]:
+    """Whether a ``link_codes`` row has not expired at ``now`` (ADR 0144).
+    Each store read of a Link Code calls it, and the expiry lint of
+    ``tests/test_one_reader_lints.py`` lists each compare of an expiry."""
+    return _tables().link_codes.c.expires_at > now
 
 
 class _NoAdministrator(Exception):
@@ -1387,6 +1610,115 @@ async def _insert_person(
     )
 
 
+def _passkey_principals() -> Any:
+    """The IDs of the Principals of the passkey source, as a subquery."""
+    t = _tables()
+    return (
+        select(t.principals.c.id)
+        .join(t.identity_sources, t.identity_sources.c.id == t.principals.c.source_id)
+        .where(t.identity_sources.c.kind == "passkey")
+    )
+
+
+async def _passkeys_of(
+    connection: AsyncConnection, principal_id: str
+) -> tuple[PasskeyView, ...]:
+    """Each passkey of the Principal ``principal_id``, oldest first."""
+    t = _tables()
+    key = t.passkeys.c
+    held = await connection.execute(
+        select(key.id, key.name, key.created_at, key.last_used_at)
+        .where(key.principal_id == principal_id)
+        .order_by(key.created_at, key.id)
+    )
+    return tuple(PasskeyView(**row._mapping) for row in held)
+
+
+async def _logs_in(connection: AsyncConnection, principal_id: str, rp_id: str) -> bool:
+    """Whether the Principal ``principal_id`` logs in to its account
+    (:func:`way_in`)."""
+    t = _tables()
+    return bool(
+        await connection.scalar(
+            select(way_in(rp_id))
+            .select_from(
+                t.principals.join(
+                    t.accounts, t.accounts.c.owner_id == t.principals.c.owner_id
+                ).join(
+                    t.identity_sources,
+                    t.identity_sources.c.id == t.principals.c.source_id,
+                )
+            )
+            .where(t.principals.c.id == principal_id)
+        )
+    )
+
+
+async def _add_passkey(
+    connection: AsyncConnection, principal_id: str, passkey: NewPasskey, actor: Actor
+) -> tuple[str, list[AuditRow]]:
+    """Keep a new passkey of the Principal ``principal_id`` with its Audit
+    Record, and return its ID. It raises :class:`_Refused` where the
+    Principal already holds :data:`MAX_PASSKEYS` (ADR 0151). The count and the
+    insert share the caller's transaction, under a lock of the Principal's
+    row."""
+    t = _tables()
+    await connection.execute(
+        select(t.principals.c.id)
+        .where(t.principals.c.id == principal_id)
+        .with_for_update()
+    )
+    count = await connection.scalar(
+        select(func.count())
+        .select_from(t.passkeys)
+        .where(t.passkeys.c.principal_id == principal_id)
+    )
+    if (count or 0) >= MAX_PASSKEYS:
+        raise _Refused("passkey-limit")
+    passkey_id = await _insert_passkey(connection, principal_id, passkey)
+    row = await append(
+        connection,
+        AuditEntry(
+            event="passkey_added",
+            outcome="allowed",
+            actor=actor,
+            detail={"passkey_id": passkey_id},
+        ),
+    )
+    return passkey_id, [row]
+
+
+async def _remove_passkeys(
+    connection: AsyncConnection, which: ColumnElement[bool], actor: Actor
+) -> list[AuditRow]:
+    """Delete the passkeys that ``which`` selects. Each session that names one
+    ends first, and each removal writes its Audit Record (ADR 0151)."""
+    t = _tables()
+    removed = list(
+        (await connection.execute(select(t.passkeys.c.id).where(which))).scalars()
+    )
+    rows = []
+    for passkey_id in removed:
+        rows += await _end_sessions(
+            connection, t.sessions.c.passkey_id == passkey_id, actor, "passkey-removed"
+        )
+        await connection.execute(
+            delete(t.passkeys).where(t.passkeys.c.id == passkey_id)
+        )
+        rows.append(
+            await append(
+                connection,
+                AuditEntry(
+                    event="passkey_removed",
+                    outcome="allowed",
+                    actor=actor,
+                    detail={"passkey_id": passkey_id},
+                ),
+            )
+        )
+    return rows
+
+
 async def _insert_passkey(
     connection: AsyncConnection, principal_id: str, passkey: NewPasskey
 ) -> str:
@@ -1464,6 +1796,7 @@ SessionEnd = Literal[
     "lifetime",
     "account-disabled",
     "no-web-login",
+    "passkey-removed",
 ]
 
 

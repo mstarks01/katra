@@ -99,6 +99,7 @@ Permission = Literal[
     "invitations.create",
     "invitations.delete",
     "link_codes.create",
+    "link_codes.delete",
     "api_keys.create",
     "api_keys.delete",
     "accounts.read",
@@ -156,6 +157,7 @@ PERMISSIONS: dict[Permission, PermissionRow] = {
     "invitations.create": PermissionRow(recent_login=True, roles=_ADMIN),
     "invitations.delete": PermissionRow(recent_login=False, roles=_ADMIN),
     "link_codes.create": PermissionRow(recent_login=True, roles=_ADMIN),
+    "link_codes.delete": PermissionRow(recent_login=False, roles=_ADMIN),
     "api_keys.create": PermissionRow(recent_login=True, roles=_ADMIN),
     "api_keys.delete": PermissionRow(recent_login=False, roles=_ADMIN),
     "accounts.read": PermissionRow(recent_login=False, roles=_ADMIN),
@@ -174,7 +176,6 @@ AWAITING_ROUTES: frozenset[Permission] = frozenset(
         "principals.delete_any",
         "sessions.delete_own",
         "sessions.delete_any",
-        "link_codes.create",
     }
 )
 

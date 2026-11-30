@@ -27,6 +27,7 @@ from katra.account_model import (
     DEFAULT_KEY_DAYS,
     INVITATION_LIFE,
     KEY_WARNING,
+    LINK_CODE_LIFE,
     MAX_ACCOUNT_NAME_CHARS,
     MAX_API_KEYS,
     MAX_NOTE_CHARS,
@@ -88,7 +89,11 @@ _RECENT = {"recent_login_minutes": RECENT_LOGIN // timedelta(minutes=1)}
 #: The answer to each refusal of a change of an account.
 _REFUSED: dict[AccountRefusal, tuple[int, str]] = {
     "no-account": (404, "No account has this ID."),
-    "machine-account": (409, "A Machine Account always has the member role."),
+    "machine-account": (
+        409,
+        "A Machine Account always has the member role, and it has no passkey.",
+    ),
+    "account-disabled": (409, "The account is disabled. Re-enable it first."),
     "no-administrator": (
         409,
         (
@@ -284,6 +289,41 @@ def add_account_routes(
         emit(rows)
         return Response(status_code=204)
 
+    @app.post("/accounts/{owner_id}/link-codes")
+    async def make_link_code(owner_id: str, request: Request) -> Response:
+        """Make a Link Code, and show its link once (ADR 0144)."""
+        caller: Caller = request.state.caller
+        gate = access(request)
+        made = await gate.accounts.make_link_code(owner_id, caller.actor)
+        if not isinstance(made, tuple):
+            status, message = _REFUSED[made]
+            return json_message(status, message)
+        issued, rows = made
+        emit(rows)
+        return JSONResponse(
+            {
+                "link": f"{gate.origin}/link#code={issued.code}",
+                "id": issued.view.digest,
+                "expires_at": issued.view.expires_at.isoformat(),
+            },
+            status_code=201,
+            headers={"Cache-Control": "no-store"},
+        )
+
+    @app.delete("/accounts/{owner_id}/link-codes/{link_code_id}")
+    async def revoke_link_code(
+        owner_id: str, link_code_id: str, request: Request
+    ) -> Response:
+        """Revoke a Link Code. Its link then reads as an unknown code."""
+        caller: Caller = request.state.caller
+        rows = await access(request).accounts.revoke_link_code(
+            owner_id, link_code_id, caller.actor
+        )
+        if rows is None:
+            return json_message(404, "The account has no open Link Code with this ID.")
+        emit(rows)
+        return Response(status_code=204)
+
     @app.get("/accounts/{owner_id}/detail")
     async def account_detail(owner_id: str, request: Request) -> Response:
         """One account, as its page shows it: its ways in and its sessions."""
@@ -301,6 +341,15 @@ def add_account_routes(
                 "made_by_recovery": account.made_by_recovery,
                 "created_at": detail.created_at.isoformat(),
                 "sessions": detail.sessions,
+                "link_codes": [
+                    {
+                        "id": code.digest,
+                        "created_at": code.created_at.isoformat(),
+                        "expires_at": code.expires_at.isoformat(),
+                    }
+                    for code in detail.link_codes
+                ],
+                "link_code_days": LINK_CODE_LIFE.days,
                 **_RECENT,
                 "principals": [
                     {

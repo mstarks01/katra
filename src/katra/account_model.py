@@ -74,12 +74,14 @@ MAX_ACCOUNT_NAME_CHARS = 200
 INVITATION_LIFE = timedelta(days=7)
 #: The most characters of the note of an Invitation.
 MAX_NOTE_CHARS = 200
+#: How long a Link Code lasts (ADR 0144).
+LINK_CODE_LIFE = timedelta(days=7)
 
 #: The kinds of object whose owner
 #: :meth:`katra.accounts.AccountStore.owner_of` reads.
 TargetKind = Literal["job", "control", "file", "account"]
 #: What a login record is for.
-LoginPurpose = Literal["setup", "login", "passkey", "invitation"]
+LoginPurpose = Literal["setup", "login", "passkey", "invitation", "link_code"]
 #: The two Roles (ADR 0149).
 Role = Literal["administrator", "member"]
 #: The two kinds of Account.
@@ -205,6 +207,8 @@ class LoginRecord:
     user_handle: bytes | None
     #: The digest of the Invitation of an ``invitation`` record.
     invitation_digest: str | None = None
+    #: The digest of the Link Code of a ``link_code`` record.
+    link_code_digest: str | None = None
 
 
 @dataclass(frozen=True)
@@ -255,12 +259,44 @@ class IssuedInvitation:
 
 
 @dataclass(frozen=True)
+class LinkCodeView:
+    """One open Link Code as the account page shows it: never its code. The
+    digest of the code is its ID."""
+
+    digest: str
+    created_at: datetime
+    expires_at: datetime
+
+
+@dataclass(frozen=True)
+class IssuedLinkCode:
+    """A new Link Code. ``code`` leaves the service once, in the link of the
+    create response."""
+
+    code: str
+    view: LinkCodeView
+
+
+@dataclass(frozen=True)
 class PasskeyView:
     """One passkey as the account page shows it: never its key."""
 
+    id: str
     name: str
     created_at: datetime
     last_used_at: datetime | None
+
+
+@dataclass(frozen=True)
+class LinkStart:
+    """What the page of an open Link Code shows, and what its registration
+    needs: the account's name, the WebAuthn user handle of its passkey
+    Principal and each passkey that the person can check for removal."""
+
+    digest: str
+    account_name: str
+    user_handle: bytes
+    passkeys: tuple[PasskeyView, ...]
 
 
 @dataclass(frozen=True)
@@ -282,6 +318,7 @@ class AccountDetail:
     created_at: datetime
     principals: tuple[PrincipalView, ...]
     sessions: int
+    link_codes: tuple[LinkCodeView, ...]
 
 
 @dataclass(frozen=True)

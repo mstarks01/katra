@@ -3898,12 +3898,14 @@ def test_a_key_s_expiry_has_one_reader():
     check, the check of an open event stream and the Accounts page read one
     rule (ADR 0151). ``KeyView.expiring`` compares the expiry with the
     warning time after it asks ``key_expired``. Each login record site reads
-    the expiry of a login record, and ``_invitation_open`` the expiry of an
-    Invitation (ADR 0137): each is another rule."""
+    the expiry of a login record, ``_invitation_open`` the expiry of an
+    Invitation (ADR 0137) and ``_link_code_open`` the expiry of a Link Code
+    (ADR 0144): each is another rule."""
     assert _sites(_compares_an_expiry) == [
         ("src/katra/account_model.py", "expiring"),
         ("src/katra/account_model.py", "key_expired"),
         ("src/katra/accounts.py", "_invitation_open"),
+        ("src/katra/accounts.py", "_link_code_open"),
         ("src/katra/accounts.py", "add_login_record"),
         ("src/katra/accounts.py", "take_login_record"),
     ]

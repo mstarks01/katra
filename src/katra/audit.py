@@ -41,6 +41,8 @@ AuditEvent = Literal[
     "access_refused",
     "rate_limited",
     "passkey_added",
+    "passkey_removed",
+    "passkey_renamed",
     "settings_changed",
     "account_created",
     "api_key_created",
@@ -51,6 +53,9 @@ AuditEvent = Literal[
     "secrets_reset",
     "invitation_created",
     "invitation_revoked",
+    "link_code_created",
+    "link_code_revoked",
+    "link_code_used",
     "role_changed",
     "account_disabled",
     "account_enabled",
@@ -128,6 +133,8 @@ OCSF_CLASSES: dict[AuditEvent, tuple[int, int, int]] = {
     "rate_limited": (3002, 3, 1),
     # Account Change (3001): other.
     "passkey_added": (3001, 3, 99),
+    "passkey_removed": (3001, 3, 99),
+    "passkey_renamed": (3001, 3, 99),
     # API Activity (6003): update.
     "settings_changed": (6003, 6, 3),
     "secret_key_rotated": (6003, 6, 3),
@@ -143,6 +150,9 @@ OCSF_CLASSES: dict[AuditEvent, tuple[int, int, int]] = {
     # Account Change (3001): other, for a way in and a role; enable; disable.
     "invitation_created": (3001, 3, 99),
     "invitation_revoked": (3001, 3, 99),
+    "link_code_created": (3001, 3, 99),
+    "link_code_revoked": (3001, 3, 99),
+    "link_code_used": (3001, 3, 99),
     "role_changed": (3001, 3, 99),
     "account_enabled": (3001, 3, 2),
     "account_disabled": (3001, 3, 5),

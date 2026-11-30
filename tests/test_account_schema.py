@@ -56,6 +56,7 @@ DELETE_RULES = {
     ("link_codes", "created_by", "accounts"): "SET NULL",
     ("login_records", "source_id", "identity_sources"): "CASCADE",
     ("login_records", "invitation_digest", "invitations"): "CASCADE",
+    ("login_records", "link_code_digest", "link_codes"): "CASCADE",
     ("login_records", "link_session", "sessions"): "CASCADE",
     ("api_keys", "owner_id", "accounts"): "CASCADE",
     ("team_members", "team_id", "teams"): "CASCADE",
