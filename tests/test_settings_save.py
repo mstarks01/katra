@@ -1111,6 +1111,19 @@ def test_a_record_holds_no_value_that_the_page_withholds(before, after, recorded
     assert "hunter2" not in json.dumps(change)
 
 
+def test_the_page_reads_the_rule_that_the_record_reads(tmp_path, monkeypatch):
+    """One rule, one reader: each row's value on the page comes from
+    ``shown_value``, which the record of a save reads too."""
+    from webapp import settings_view
+
+    assert settings_save.shown_value is settings_view.shown_value
+    client, _ = app_on(tmp_path, hand_written())
+    monkeypatch.setattr(settings_view, "shown_value", lambda var, value: "ruled")
+    saved = save(client, {"tiers.base.model": OTHER_MODEL})
+    rows = {row["key"]: row for row in saved.json()["settings"]["rows"]}
+    assert rows["tiers.base.model"]["value"] == "ruled"
+
+
 def test_a_value_that_the_page_shows_is_recorded_before_and_after():
     from webapp.settings_save import settings_changes
 
