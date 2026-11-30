@@ -15,10 +15,11 @@ from katra.carried_renames import ElementRename, renamed
 from katra.fact_answers import FactAnswer, key_ref
 from katra.fact_writes import capability_statements
 from tests.test_answer_shares import MODEL, STORE
-from tests.test_api import auth, submission
+from tests.test_api import auth
 from tests.test_evals_early_answerers import _capability
 from tests.test_links import catalog_client
 from tests.test_pause import waiting
+from tests.test_reuse_answers import carry
 
 OLD_STORE = "store:orders-database"
 OLD_FLOW = "flow:process:web-app>store:orders-database>store-order"
@@ -170,11 +171,7 @@ class TestTheRoute:
                 record.model_copy(update={"answers": AnswerSet(facts=(ENCRYPTED,))})
             )
         )
-        child = client.post(
-            "/v1/jobs",
-            json=submission(questions=True, answers_from=earlier),
-            headers=auth(),
-        ).json()["job_id"]
+        child = carry(store, earlier)
         assert client.delete(f"/v1/jobs/{earlier}", headers=auth()).status_code == 204
 
         assert asyncio.run(store.get(child)).carried.facts == (ENCRYPTED,)

@@ -59,7 +59,9 @@ def log_lines():
 
 
 def only(lines: list[dict], logger: str) -> dict:
-    [line] = [line for line in lines if line["logger"] == logger]
+    """The one line of ``logger``. An Audit Record's line is an OCSF event,
+    which names no logger."""
+    [line] = [line for line in lines if line.get("logger") == logger]
     return line
 
 
@@ -131,7 +133,7 @@ def test_a_job_line_carries_the_id_of_the_request_that_started_the_job(log_lines
     lines = log_lines()
     job = only(lines, "katra.test")
     accepted = only(lines, "katra.api")
-    assert "accepted the token" in accepted["message"]
+    assert "of Machine Account alice" in accepted["message"]
     assert job["request_id"] and job["request_id"] == accepted["request_id"]
 
 

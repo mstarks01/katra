@@ -82,11 +82,12 @@ from tests.test_api import (
     TEST_MAX_ACTIVE_JOBS,
     FakeVerifier,
     auth,
-    submission,
 )
 from tests.test_controls import CONTROL_ID, copied_control
 from tests.test_job_store import DeletingReads, follow_up, new_record
+from tests.test_pause import waiting
 from tests.test_resume import LINK
+from tests.test_reuse_answers import carry
 from tests.test_webapp_questions import PausingRunner
 from webapp.settings_view import _withheld
 
@@ -404,12 +405,8 @@ class TestARestart:
     """A second app over the same database and root serves what the first one kept."""
 
     def test_a_paused_job_is_answered_after_a_restart(self, env):
+        job = waiting(build_store(env))
         with TestClient(app_over(build_store(env))) as client:
-            response = client.post(
-                "/v1/jobs", json=submission(questions=True), headers=auth()
-            )
-            assert response.status_code == 201
-            job = response.json()["job_id"]
             assert client.get(f"/v1/jobs/{job}", headers=auth()).json()["status"] == (
                 "awaiting-answers"
             )
@@ -439,10 +436,8 @@ class TestARestart:
         assert (body["status"], body["error"]) == ("failed", RESTART_FAILURE_MESSAGE)
 
     def test_a_report_its_events_and_its_answers_live_through_a_restart(self, env):
+        job = waiting(build_store(env))
         with TestClient(app_over(build_store(env))) as client:
-            job = client.post(
-                "/v1/jobs", json=submission(questions=True), headers=auth()
-            ).json()["job_id"]
             child = client.post(
                 f"/v1/jobs/{job}/answers",
                 json={"links": [LINK.model_dump()], "revision": 0},
@@ -455,15 +450,9 @@ class TestARestart:
         with TestClient(app_over(store)) as client:
             after = client.get(f"/v1/jobs/{child}/report", headers=auth()).json()
             replayed = client.get(f"/v1/jobs/{child}/events", headers=auth()).text
-            carrying = client.post(
-                "/v1/jobs",
-                json=submission(questions=True, answers_from=child),
-                headers=auth(),
-            )
         assert after == before
         assert replayed == events
-        assert carrying.status_code == 201
-        carried = asyncio.run(store.get(carrying.json()["job_id"])).carried
+        carried = asyncio.run(store.get(carry(store, child))).carried
         assert carried.links == (LINK,)
 
 
@@ -500,16 +489,14 @@ class TestADeleteBeforeTheAdmission:
             return await reserve(record, **bounds)
 
         runner.run = counting
+        job = waiting(store)
         with TestClient(app_over(store, runner)) as client:
-            job = client.post(
-                "/v1/jobs", json=submission(questions=True), headers=auth()
-            ).json()["job_id"]
             owner_id = asyncio.run(store.get(job)).owner_id
             store.reserve = deleting_first
             response = client.post(f"/v1/jobs/{job}/{route}", json=body, headers=auth())
             parent = client.get(f"/v1/jobs/{job}", headers=auth())
         assert (response.status_code, parent.status_code) == (404, 404)
-        assert started == [job]
+        assert started == []
         assert asyncio.run(store.owned_jobs(owner_id)) == []
 
 

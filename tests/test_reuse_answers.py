@@ -10,16 +10,23 @@ from __future__ import annotations
 
 import asyncio
 
+from fastapi.testclient import TestClient
+
 from katra.answer_sets import AnswerSet, SentAnswers
 from katra.claims import UnknownRef
 from katra.fact_answers import MAX_HELD_FACTS, FactAnswer
-from katra.jobs import JobRecord
+from katra.jobs import JobRecord, WorkStore
 from katra.links import LinkAnswer
 from katra.sources import Source
-from tests.factories import DESCRIPTION_TEXT, sample_selection
+from tests.factories import DESCRIPTION_TEXT, WEB_OWNER, memory_store, sample_selection
 from tests.test_api import auth, submission
+from tests.test_job_answers import OWNER, Starts, operations
+from tests.test_job_answers import submission as seam_submission
 from tests.test_links import catalog_client
 from tests.test_pause import held, waiting
+from tests.test_webapp import LOOPBACK, SAME_ORIGIN, posted
+from tests.test_webapp_questions import PausingRunner, app_for, tiers  # noqa: F401
+from webapp.main import Workspace
 
 STORE = "store:orders-db"
 GONE = FactAnswer(
@@ -32,20 +39,41 @@ def _fact(value: str, attribute: str = "encryption_at_rest") -> FactAnswer:
     return FactAnswer(key=(STORE, attribute, "", "", "", ""), value=value)
 
 
-def _holding(store, **held_answers) -> str:
-    """A waiting job of alice's that holds ``held_answers``."""
-    job = waiting(store)
+def _holding(store, owner: str = OWNER, **held_answers) -> str:
+    """A waiting job of ``owner``'s that holds ``held_answers``."""
+    job = waiting(store, owner=owner)
     record = asyncio.run(store.get(job))
     asyncio.run(store.save(record.model_copy(update=held_answers)))
     return job
 
 
-def _submit(client, answers_from, *, questions=True, token="alice-token"):
-    return client.post(
-        "/v1/jobs",
-        json=submission(questions=questions, answers_from=answers_from),
-        headers=auth(token),
+def carry(store, earlier: str) -> str:
+    """The ID of a new job of alice's that carries the answers ``earlier`` holds.
+
+    :meth:`~katra.job_answers.JobAnswers.submit` admits it, as the web app's
+    submission does, and starts no run.
+    """
+    started = asyncio.run(
+        operations(store).submit(
+            OWNER,
+            seam_submission(questions=True, answers_from=earlier),
+            start=Starts(),
+        )
     )
+    return started.job_id
+
+
+def web_client(tiers) -> tuple[TestClient, WorkStore]:  # noqa: F811
+    """The web app over a store the test seeds, on an install with a catalog."""
+    store = memory_store()
+    app = app_for(tiers, PausingRunner(), workspace=Workspace(store=store))
+    return TestClient(app, base_url=LOOPBACK), store
+
+
+def submit_carrying(client, answers_from: str):
+    """The web app's submission of a job that asks and carries ``answers_from``."""
+    body = posted("A web app.") | {"questions": True, "answers_from": answers_from}
+    return client.post("/analyze", json=body, headers=SAME_ORIGIN)
 
 
 class TestWhatAJobHolds:
@@ -77,36 +105,32 @@ class TestWhatAJobHolds:
         assert record.held_answers().links == (link,)
 
 
-class TestTheRoute:
-    """The status each refusal takes; the carried set itself is tested in
-    ``tests/test_job_answers.py``."""
+class TestTheRefusals:
+    """The status each refusal of the web app's submission takes; the carried
+    set itself is tested in ``tests/test_job_answers.py``."""
 
-    def test_another_owner_s_job_reads_as_missing(self):
-        client, store = catalog_client()
-        earlier = _holding(store, answers=AnswerSet(facts=(_fact("AES"),)))
-        foreign = _submit(client, earlier, token="bob-token")
-        missing = _submit(client, "job-missing")
+    def test_another_owner_s_job_reads_as_missing(self, tiers):  # noqa: F811
+        client, store = web_client(tiers)
+        earlier = _holding(store, "bob", answers=AnswerSet(facts=(_fact("AES"),)))
+        foreign = submit_carrying(client, earlier)
+        missing = submit_carrying(client, "job-missing")
         assert foreign.status_code == missing.status_code == 404
-        assert foreign.json()["detail"] == missing.json()["detail"].replace(
+        assert foreign.json()["message"] == missing.json()["message"].replace(
             "job-missing", earlier
         )
 
-    def test_a_job_that_does_not_pause_is_refused_what_it_would_never_read(self):
-        client, store = catalog_client()
-        earlier = _holding(store, answers=AnswerSet(facts=(_fact("AES"),)))
-        response = _submit(client, earlier, questions=False)
+    def test_a_job_that_holds_no_answer_is_refused(self, tiers):  # noqa: F811
+        client, store = web_client(tiers)
+        response = submit_carrying(client, waiting(store, owner=WEB_OWNER))
         assert response.status_code == 400
-        assert "turn the questions on" in response.json()["detail"]
+        assert "holds no answers" in response.json()["message"]
 
-    def test_a_job_that_holds_no_answer_is_refused(self):
-        client, store = catalog_client()
-        response = _submit(client, waiting(store))
-        assert response.status_code == 400
-        assert "holds no answers" in response.json()["detail"]
-
-    def test_a_set_at_the_held_limit_carries_and_one_over_it_is_refused(self):
+    def test_a_set_at_the_held_limit_carries_and_one_over_it_is_refused(
+        self,
+        tiers,  # noqa: F811
+    ):
         """Each set a job holds is bounded; their union can pass the bound."""
-        client, store = catalog_client()
+        client, store = web_client(tiers)
 
         def facts(start, count):
             return tuple(
@@ -114,17 +138,36 @@ class TestTheRoute:
                 for i in range(start, start + count)
             )
 
-        at = _holding(store, answers=AnswerSet(facts=facts(0, MAX_HELD_FACTS)))
+        at = _holding(
+            store, WEB_OWNER, answers=AnswerSet(facts=facts(0, MAX_HELD_FACTS))
+        )
         over = _holding(
             store,
+            WEB_OWNER,
             answers=AnswerSet(facts=facts(0, MAX_HELD_FACTS)),
             carried=AnswerSet(facts=facts(MAX_HELD_FACTS, 1)),
         )
 
-        assert _submit(client, at).status_code == 201
-        refused = _submit(client, over)
+        carried = submit_carrying(client, at)
+        assert carried.status_code == 200, carried.text
+        refused = submit_carrying(client, over)
         assert refused.status_code == 400
-        assert f"at most {MAX_HELD_FACTS} fact answers" in refused.json()["detail"]
+        assert f"at most {MAX_HELD_FACTS} fact answers" in refused.json()["message"]
+
+
+class TestTheRoute:
+    """What the ``/v1`` routes serve of a job that carries answers."""
+
+    def test_a_job_that_does_not_pause_is_refused_what_it_would_never_read(self):
+        client, store = catalog_client()
+        earlier = _holding(store, answers=AnswerSet(facts=(_fact("AES"),)))
+        response = client.post(
+            "/v1/jobs",
+            json=submission(answers_from=earlier),
+            headers=auth(),
+        )
+        assert response.status_code == 400
+        assert "turn the questions on" in response.json()["detail"]
 
     def test_the_new_job_s_questions_take_what_they_ask_and_list_the_rest(self):
         client, store = catalog_client()
@@ -135,7 +178,7 @@ class TestTheRoute:
         )
         taken = FactAnswer(key=tuple(key), value="none")
         earlier = _holding(store, answers=AnswerSet(facts=(taken, GONE)))
-        child_id = _submit(client, earlier).json()["job_id"]
+        child_id = carry(store, earlier)
         child = asyncio.run(store.get(child_id))
         asyncio.run(
             store.save(
@@ -165,7 +208,7 @@ class TestTheRoute:
         earlier = _holding(
             store, answers=AnswerSet(facts=(FactAnswer(key=tuple(key), value="none"),))
         )
-        child_id = _submit(client, earlier).json()["job_id"]
+        child_id = carry(store, earlier)
         child = asyncio.run(store.get(child_id)).model_copy(
             update={"status": "awaiting-answers", "checkpoint": held()}
         )
@@ -178,10 +221,8 @@ class TestTheRoute:
             headers=auth(),
         )
         assert amended.status_code == 201, amended.text
-        again = _submit(client, child_id)
-        assert again.status_code == 201, again.text
 
         by_amendment = asyncio.run(store.get(amended.json()["job_id"])).carried
-        by_submission = asyncio.run(store.get(again.json()["job_id"])).carried
+        by_submission = asyncio.run(store.get(carry(store, child_id))).carried
         assert by_amendment == by_submission == child.held_answers()
         assert GONE in by_amendment.facts

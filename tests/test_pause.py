@@ -12,8 +12,10 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
+from dataclasses import replace
 
 import pytest
+from fastapi.testclient import TestClient
 from starlette.requests import ClientDisconnect
 
 from katra import graph
@@ -42,6 +44,9 @@ from tests.factories import (
 from tests.test_api import admit, auth, submission
 from tests.test_links import catalog_client
 from tests.test_resume import LINK, PRINCIPAL, parent_catalog, recorded_entries
+from tests.test_webapp import CARRIED, LOOPBACK, stub_settings, tiers  # noqa: F401
+from tests.test_webapp_questions import start
+from webapp.main import Startup, create_app
 
 
 def asking_job(
@@ -161,14 +166,29 @@ def waiting(store, owner="alice", checkpoint=True) -> str:
     return record.id
 
 
+def web_entries(tiers, catalog: bool) -> tuple[TestClient, list[str]]:  # noqa: F811
+    """The web app, and which graph entry each job it starts is run on."""
+    entries: list[str] = []
+    settings = stub_settings(catalog=catalog)
+    runner_for = settings.runner_for
+
+    def recording(selection, entry=graph.ENTRY_EXTRACT):
+        entries.append(entry)
+        return runner_for(selection, entry)
+
+    startup = Startup(
+        settings=replace(settings, runner_for=recording),
+        carried_frameworks=CARRIED,
+        tiers=tiers,
+        error=None,
+    )
+    return TestClient(create_app(startup), base_url=LOOPBACK), entries
+
+
 class TestTheRoutes:
-    def test_a_submission_with_questions_runs_the_head_only(self):
-        client, _ = catalog_client()
-        entries = recorded_entries(client)
-        response = client.post(
-            "/v1/jobs", json=submission(questions=True), headers=auth()
-        )
-        assert response.status_code == 201
+    def test_a_submission_with_questions_runs_the_head_only(self, tiers):  # noqa: F811
+        client, entries = web_entries(tiers, catalog=True)
+        start(client, questions=True)
         assert entries == [graph.ENTRY_HEAD_ONLY]
 
     def test_an_autonomous_submission_never_pauses(self):
@@ -177,15 +197,9 @@ class TestTheRoutes:
         client.post("/v1/jobs", json=submission(), headers=auth())
         assert entries == [graph.ENTRY_EXTRACT]
 
-    def test_questions_pause_a_job_where_no_catalog_is_built(self):
-        from tests.test_api import make_client
-
-        client, _ = make_client()
-        entries = recorded_entries(client)
-        response = client.post(
-            "/v1/jobs", json=submission(questions=True), headers=auth()
-        )
-        assert response.status_code == 201
+    def test_questions_pause_a_job_where_no_catalog_is_built(self, tiers):  # noqa: F811
+        client, entries = web_entries(tiers, catalog=False)
+        start(client, questions=True)
         assert entries == [graph.ENTRY_HEAD_ONLY]
 
     def test_a_link_answer_is_still_refused_where_no_catalog_is_built(self):

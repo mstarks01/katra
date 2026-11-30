@@ -17,12 +17,20 @@ from katra.fact_answers import FactAnswer
 from katra.jobs import JobRecord
 from katra.report import SCHEMA_VERSION
 from katra.sources import Source
-from tests.factories import admit, sample_report, sample_selection, sample_threat
-from tests.test_api import auth, submission
+from tests.factories import (
+    WEB_OWNER,
+    admit,
+    sample_report,
+    sample_selection,
+    sample_threat,
+)
+from tests.test_api import auth
 from tests.test_corrections import ASKED, finished
 from tests.test_job_store import completed, final
 from tests.test_links import catalog_client
 from tests.test_pause import waiting
+from tests.test_reuse_answers import submit_carrying, web_client
+from tests.test_webapp_questions import tiers  # noqa: F401
 
 #: A schema version older than the one this service writes.
 OLDER = "2.10"
@@ -178,19 +186,17 @@ def test_a_record_of_this_version_is_served(seed, method, route, body, ok):
     assert response.status_code == ok, response.text
 
 
-def test_a_submission_refuses_to_carry_answers_from_a_record_of_another_version():
-    client, store = catalog_client()
-    earlier = waiting(store)
+def test_a_submission_refuses_to_carry_answers_from_a_record_of_another_version(
+    tiers,  # noqa: F811
+):
+    client, store = web_client(tiers)
+    earlier = waiting(store, owner=WEB_OWNER)
     aged(store, earlier, OLDER)
 
-    response = client.post(
-        "/v1/jobs",
-        json=submission(questions=True, answers_from=earlier),
-        headers=auth(),
-    )
+    response = submit_carrying(client, earlier)
 
     assert response.status_code == 409, response.text
-    assert "submit the job again" in response.json()["detail"]
+    assert "submit the job again" in response.json()["message"]
 
 
 def test_the_report_and_the_status_serve_a_record_of_another_schema_version():
