@@ -776,7 +776,10 @@ which no administrator can log in (ADR 0143).
 - **Group mapping.** A group claim and a role for each group value make the
   source open. Each login sets the role of the account from its groups, and
   binds the account to the source, so it logs in only through it. A token
-  with no mapped group is refused.
+  with no mapped group is refused. A login can take the role of the last
+  administrator: the directory decides. That login writes its `role_changed`
+  Audit Record marked for an alert and a `WARNING` line. A `KATRA_RECOVERY`
+  setup then gives a new administrator (ADR 0138).
 - **MFA rule.** The provider owns multi-factor authentication. An MFA rule
   names `amr` or `acr` and the values that count, and refuses an
   `administrator` login that does not meet it. The page saves a new rule only

@@ -2065,11 +2065,15 @@ class AccountStore:
         actor: Actor,
         label: str,
         ends: str | None,
+        rp_id: str,
     ) -> tuple[str, list[AuditRow]]:
         """Record an OIDC login of ``holder`` and make its Session, in one
         transaction. ``mapped`` is the binding source and the role that its
         group mapping gives: the login sets the role and binds the account
-        (ADR 0137). ``ends`` is the digest of the caller's earlier session."""
+        (ADR 0137). The directory decides the role, so the guard of ADR 0143
+        does not run: a change that leaves no ``administrator`` who can log
+        in is marked for an alert, with a ``WARNING`` line. ``ends`` is the
+        digest of the caller's earlier session."""
         t = _tables()
         now = datetime.now(UTC)
         account = holder.account
@@ -2084,6 +2088,14 @@ class AccountStore:
                     .values(role=role, bound_source_id=source_id)
                 )
                 if role != account.role:
+                    detail = {"from": account.role, "to": role, "by": "group-mapping"}
+                    if await _administrators(connection, rp_id) == 0:
+                        detail["alert"] = "last-administrator"
+                        logger.warning(
+                            "alert: a group mapping took the administrator role"
+                            " of account %s, and no administrator can log in",
+                            account.owner_id,
+                        )
                     rows.append(
                         await append(
                             connection,
@@ -2093,11 +2105,7 @@ class AccountStore:
                                 actor=actor,
                                 target_kind="account",
                                 target_id=account.owner_id,
-                                detail={
-                                    "from": account.role,
-                                    "to": role,
-                                    "by": "group-mapping",
-                                },
+                                detail=detail,
                             ),
                         )
                     )

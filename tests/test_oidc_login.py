@@ -1100,6 +1100,73 @@ class TestTheAdministratorGuard:
         assert (row.enabled, row.client_id) == (True, "katra-web")
         assert account_of(store, "root").role == "administrator"
 
+    def test_a_mapping_that_demotes_the_last_administrator_is_allowed(
+        self, web, provider, caplog
+    ):
+        """The directory decides the role, so the login of the last
+        administrator without the administrator group demotes the account.
+        The login writes a ``role_changed`` record marked for an alert, and
+        a ``WARNING`` line."""
+        client, store = web
+        source_id = self.only_administrator(client, store, provider)
+        root = account_of(store, "root")
+        mapped = client.put(
+            f"/identity-sources/{source_id}",
+            json=source_body(
+                issuer=None,
+                client_secret="",
+                group_claim="groups",
+                group_roles={"katra-admins": "administrator", "katra-users": "member"},
+            ),
+            headers=SAME_ORIGIN,
+        )
+        assert mapped.status_code == 200, mapped.text
+        with caplog.at_level("WARNING", logger="katra.accounts"):
+            answer = person_login(
+                client, provider, source_id, "root", groups=["katra-users"]
+            )
+        assert answer.status_code == 303, answer.text
+        assert account_of(store, "root").role == "member"
+        [changed] = rows(
+            store,
+            select(audit_records.c.detail).where(
+                audit_records.c.event == "role_changed",
+                audit_records.c.target_id == root.owner_id,
+            ),
+        )
+        assert json.loads(changed.detail) == {
+            "from": "administrator",
+            "to": "member",
+            "by": "group-mapping",
+            "alert": "last-administrator",
+        }
+        [line] = [
+            record
+            for record in caplog.records
+            if record.getMessage().startswith("alert:")
+        ]
+        assert line.levelname == "WARNING"
+        assert root.owner_id in line.getMessage()
+
+    def test_a_demotion_that_leaves_an_administrator_has_no_alert(self, web, provider):
+        client, store = web
+        source_id = TestAMappedSource().mapped(client, store, provider)
+        person_login(client, provider, source_id, "bob", groups=["katra-admins"])
+        person_login(client, provider, source_id, "bob", groups=["katra-users"])
+        bob = account_of(store, "bob")
+        assert bob.role == "member"
+        details = [
+            json.loads(row.detail)
+            for row in rows(
+                store,
+                select(audit_records.c.detail).where(
+                    audit_records.c.event == "role_changed",
+                    audit_records.c.target_id == bob.owner_id,
+                ),
+            )
+        ]
+        assert details and not any("alert" in detail for detail in details)
+
 
 class TestTheLoggedOutPage:
     def test_it_links_to_the_providers_end_session_endpoint(self, web, provider):

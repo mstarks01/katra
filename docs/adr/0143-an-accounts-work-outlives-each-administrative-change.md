@@ -95,6 +95,14 @@ outage.
 > the guard also refuses an edit that removes the client ID of a source when
 > no administrator could log in after it.
 
+> **Amended by the maintainer's ruling on [#2441](https://github.com/mstarks01/katra/issues/2441) (2026-12-01).**
+> The guard does not run at a login. The directory decides the role, so a
+> login whose group mapping takes the role of the last administrator
+> succeeds. Its `role_changed` Audit Record holds
+> `{"alert": "last-administrator"}`, and the login writes a `WARNING` line
+> that starts with `alert:`. ADR 0138's recovery path then gives a new
+> administrator.
+
 **A removal in the provider needs no new mechanism.** The next login fails, a
 back-channel logout ends the sessions, and an open session ends at its idle or
 absolute limit. The account and its work stay.

@@ -583,6 +583,7 @@ async def _person_login(
             actor=account.actor(actor.client_address, actor.request_id),
             label=label,
             ends=ends,
+            rp_id=gate.rp_id,
         )
     else:
         invitation = (
