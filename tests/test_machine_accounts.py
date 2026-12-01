@@ -474,9 +474,9 @@ class TestTheCheckOfAnOpenStream:
         now = asyncio.run(store.accounts.credential_now(credential))
         assert now is not None and now.account.disabled_at is not None
 
-    def test_a_turn_off_of_its_source_ends_a_principal(self):
-        """A Principal whose source is off is refused at each batch, as a
-        new request is refused with ``source-off`` (ADR 0154)."""
+    def test_a_turn_off_of_its_source_refuses_a_principal(self):
+        """The stream check refuses a Principal whose source is off, as
+        ``/v1`` refuses a new request with ``source-off`` (ADR 0154)."""
         store = memory_store("alice")
         credential = asyncio.run(
             store.accounts.principal_credential(TEST_ISSUER, "alice")

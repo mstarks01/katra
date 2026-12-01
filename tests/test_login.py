@@ -368,8 +368,9 @@ class TestTwoLoginsAtOnce:
         self, started, monkeypatch
     ):
         """Two logins with two challenges read the stored count before
-        either writes. The one whose count is not larger than the count that
-        the other stored is refused, with an Audit Record (ADR 0151)."""
+        either writes. The store refuses the login whose count is not larger
+        than the count that the other stored, and the web app writes an
+        Audit Record (ADR 0151)."""
         from katra.accounts import AccountStore
 
         client, store = started(KATRA_SETUP_CODE=CODE)

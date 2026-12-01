@@ -138,10 +138,10 @@ Reason = Literal["setup-required", "login-required", "session-ended", "reauth-re
 
 #: Why the web app refuses a passkey login, as its ``login_refused`` Audit
 #: Record states it. An account cause takes its word from
-#: :data:`~katra.accounts.SessionEnd`, except ``no-way-in``, which no session
-#: end reads. ``no-way-in`` names a person account that
-#: :func:`katra.accounts.way_in` refuses: a member while the passkey source is
-#: off, or an account bound to another source.
+#: :data:`~katra.accounts.SessionEnd`. ``no-way-in`` names a passkey that
+#: :func:`katra.accounts._passkey_logs_in` refuses: a passkey of a member while
+#: the passkey source is off, of an account bound to another source, or of a
+#: Principal of an OIDC source.
 LoginRefusal = Literal["sign-count", "account-disabled", "no-web-login", "no-way-in"]
 
 _ID = "{run_id}"
@@ -1315,8 +1315,7 @@ def add_login_routes(app: FastAPI) -> None:
         assertion then goes to ``POST /login``."""
         gate = access(request)
         caller: Caller = request.state.caller
-        source = await gate.accounts.identity_source(request.state.session.source_id)
-        if source is not None and source.kind == "oidc":
+        if not request.state.session.on_passkey_source:
             # An OIDC session confirms through its provider
             # (``POST /account/confirm/oidc``).
             return JSONResponse({"provider": True})
@@ -1400,8 +1399,8 @@ async def _log_in(
     The library gets a stored count of zero, so it never refuses a login for
     its count. The store's login write applies the rule of ADR 0151 against
     the count that it reads under its lock
-    (:meth:`~katra.accounts.AccountStore.log_in`), and reads again whether
-    the passkey logs in. Each refusal writes an Audit Record.
+    (:meth:`~katra.accounts.AccountStore.log_in`), and decides whether the
+    passkey logs in. Each refusal writes an Audit Record.
     """
     gate = access(request)
     actor = holder.account.actor(_address(request), REQUEST_ID.get())
@@ -1425,8 +1424,6 @@ async def _log_in(
         reason = "account-disabled"
     elif not holder.account.web_login:
         reason = "no-web-login"
-    elif not holder.logs_in:
-        reason = "no-way-in"
     if reason is not None:
         return await _refuse_passkey(request, holder, actor, reason)
     earlier = request.cookies.get(SESSION_COOKIE)

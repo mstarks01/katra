@@ -4090,6 +4090,47 @@ def test_sql_reads_the_passkey_source_rule_through_one_helper():
     ]
 
 
+def _reads_the_stored_sign_count(node: ast.AST) -> bool:
+    """A read of ``passkeys.c.sign_count``."""
+    return (
+        _is_attribute(node, "sign_count")
+        and _is_attribute(node.value, "c")
+        and _is_attribute(node.value.value, "passkeys")
+    )
+
+
+def test_the_stored_sign_count_has_one_reader():
+    """Only ``_passkey_holders`` reads the stored sign count, so the holder
+    read and the login write read one query, and the login write compares
+    the count that it reads under its lock (ADR 0151, #2464)."""
+    assert _sites(_reads_the_stored_sign_count) == [
+        ("src/katra/accounts.py", "_passkey_holders")
+    ]
+
+
+def _filters_an_enabled_source(node: ast.AST) -> bool:
+    """A SQL filter ``<...>.enabled.is_(True)``."""
+    return (
+        _calls(node, "is_")
+        and isinstance(node.func, ast.Attribute)
+        and _is_attribute(node.func.value, "enabled")
+    )
+
+
+def test_an_enabled_source_has_three_sql_readers():
+    """Three rules read in SQL whether a source is on, and each other site
+    calls one of them. ``way_in`` is the way in of a Principal (ADR 0143).
+    ``_principal_credentials`` is the ``/v1`` credential of a Principal: a
+    new request and an open event stream read it (ADR 0154, #2464).
+    ``link_machine`` finds the source that checks the token of a Link Code
+    (ADR 0146)."""
+    assert _sites(_filters_an_enabled_source) == [
+        ("src/katra/accounts.py", "_principal_credentials"),
+        ("src/katra/accounts.py", "link_machine"),
+        ("src/katra/accounts.py", "way_in"),
+    ]
+
+
 def _reads_the_host(node: ast.AST) -> bool:
     """A read of ``passkeys.c.rp_id``, of the table as a name or an attribute."""
     return (

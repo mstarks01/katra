@@ -722,11 +722,11 @@ class AccountStore:
         (:func:`_passkey_logs_in`), or ``None``."""
         t = _tables()
         query = _passkey_holders(rp_id).where(
-            t.passkeys.c.credential_id == credential_id, passkey_of_host(rp_id)
+            t.passkeys.c.credential_id == credential_id
         )
         async with self._transaction() as connection:
             row = (await connection.execute(query)).one_or_none()
-        return None if row is None else _holder(row)
+        return None if row is None else _passkey_holder_of(row)
 
     async def log_in(
         self,
@@ -760,7 +760,7 @@ class AccountStore:
             ).one_or_none()
             if row is None or not row.logs_in:
                 return "no-way-in"
-            holder = _holder(row)
+            holder = _passkey_holder_of(row)
             if _sign_count_refused(holder.sign_count, new_sign_count):
                 return "sign-count"
             await connection.execute(
@@ -807,8 +807,9 @@ class AccountStore:
         Principal that is not on the passkey source: a passkey login does
         not go through the provider, so a disable at the provider, its group
         mapping and its MFA rule would not reach it (ADRs 0151, 0154). It
-        also refuses a Principal that already holds :data:`MAX_PASSKEYS`. The count and the insert share one
-        transaction, under a lock of the Principal's row. It locks the
+        also refuses a Principal that already holds :data:`MAX_PASSKEYS`.
+        The count and the insert share one transaction, under a lock of the
+        Principal's row. It locks the
         ``install`` row before the Principal's row, as a login does
         (:func:`lock_install`)."""
         t = _tables()
@@ -2013,7 +2014,7 @@ class AccountStore:
 
     async def confirm_source(
         self, source: SourceRow, session_id: str, claims: LoginClaims, actor: Actor
-    ) -> list[AuditRow] | Literal["source-changed"]:
+    ) -> list[AuditRow] | SourceTestRefusal:
         """Record a test login through ``source``, the row that the test
         login checked: confirm the source where it waits, and keep ``claims``
         in the session ``session_id`` only, never in the source row (ADRs
@@ -2099,7 +2100,7 @@ class AccountStore:
         login: OidcLogin,
         *,
         source: SourceRow,
-        mapped: Role | None,
+        mapped_role: Role | None,
         actor: Actor,
         label: str,
         ends: str | None,
@@ -2110,7 +2111,7 @@ class AccountStore:
 
         The store refuses a login whose source row changed after the read
         (:func:`_source_changed`), and a Principal that cannot log in now
-        (:func:`way_in`). ``mapped`` is the role that the group mapping of
+        (:func:`way_in`). ``mapped_role`` is the role that the group mapping of
         ``source`` gives: the login sets the role and binds the account to
         ``source`` (ADR 0137). The directory decides the role, so the guard
         of ADR 0143 does not run: a change that leaves no ``administrator``
@@ -2126,8 +2127,8 @@ class AccountStore:
             if not await _logs_in(connection, holder.principal_id, rp_id):
                 return "no-way-in"
             rows: list[AuditRow] = []
-            if mapped is not None:
-                role = mapped
+            if mapped_role is not None:
+                role = mapped_role
                 await connection.execute(
                     update(t.accounts)
                     .where(t.accounts.c.owner_id == account.owner_id)
@@ -2767,16 +2768,20 @@ InvitationTargetRefusal = Literal["no-source", "mapped-source", "source-off"]
 #: Why the store refuses the use of an Invitation (ADR 0137).
 InvitationRefusal = Literal["no-invitation", "has-account"]
 
-#: Why the store refuses the account of a first OIDC login: ``mfa`` is an
-#: ``administrator`` login that did not meet the MFA rule (ADR 0137),
+#: Why the store refuses the login of a known OIDC identity:
 #: ``source-changed`` is a source row that changed after the login read it,
-#: and ``no-way-in`` is a source through which nobody logs in now.
-OidcAccountRefusal = Literal[
-    "no-invitation", "has-account", "mfa", "source-changed", "no-way-in"
-]
-
-#: Why the store refuses the login of a known OIDC identity.
+#: and ``no-way-in`` a Principal or a source through which nobody logs in now.
 OidcLoginWriteRefusal = Literal["source-changed", "no-way-in"]
+
+#: Why the store refuses a test login: its source row changed after the read.
+SourceTestRefusal = Literal["source-changed"]
+
+#: Why the store refuses the account of a first OIDC login: ``mfa`` is an
+#: ``administrator`` login that did not meet the MFA rule (ADR 0137), and
+#: each :data:`OidcLoginWriteRefusal` refuses it too.
+OidcAccountRefusal = (
+    Literal["no-invitation", "has-account", "mfa"] | OidcLoginWriteRefusal
+)
 
 
 class _MfaRefused(Exception):
@@ -2849,9 +2854,8 @@ async def _source_changed(connection: AsyncConnection, source: SourceRow) -> boo
     or a removal committed in between (ADRs 0139, 0154). The caller refuses
     the login, and locks the ``install`` row first."""
     t = _tables()
-    return await _source_rows(connection, t.identity_sources.c.id == source.id) != [
-        source
-    ]
+    stored = await _source_rows(connection, t.identity_sources.c.id == source.id)
+    return stored != [source]
 
 
 def _principals_of(source_id: str, condition: ColumnElement[bool] | None = None) -> Any:
@@ -3137,7 +3141,8 @@ def way_in(rp_id: str) -> ColumnElement[bool]:
 def _on_passkey_source() -> ColumnElement[bool]:
     """Whether an ``identity_sources`` row is the passkey source (ADR 0151).
     Each SQL read of the rule calls it, and a lint of
-    ``tests/test_one_reader_lints.py`` refuses another compare."""
+    ``tests/test_one_reader_lints.py`` refuses another compare of a source
+    kind with ``"passkey"``."""
     return _tables().identity_sources.c.kind == "passkey"
 
 
@@ -3152,27 +3157,35 @@ def _passkey_logs_in(rp_id: str) -> ColumnElement[bool]:
 
 
 def _passkey_holders(rp_id: str) -> Select[Any]:
-    """Each passkey with its Principal, its Account, whether it logs in
-    (:func:`_passkey_logs_in`) and whether its source is on, which
-    :func:`_holder` reads. The holder read and the login write each read
-    it."""
+    """Each passkey of the host ``rp_id`` (:func:`passkey_of_host`) with its
+    Principal, its Account, whether it logs in (:func:`_passkey_logs_in`) and
+    whether its source is on, which :func:`_passkey_holder_of` reads. The
+    holder read and the login write each read it."""
     t = _tables()
-    return select(
-        t.passkeys.c.id.label("passkey_id"),
-        t.passkeys.c.public_key,
-        t.passkeys.c.sign_count,
-        t.principals.c.id.label("principal_id"),
-        _passkey_logs_in(rp_id).label("logs_in"),
-        t.identity_sources.c.enabled.label("source_enabled"),
-        *t.accounts.c,
-    ).select_from(
-        t.passkeys.join(t.principals, t.principals.c.id == t.passkeys.c.principal_id)
-        .join(t.accounts, t.accounts.c.owner_id == t.principals.c.owner_id)
-        .join(t.identity_sources, t.identity_sources.c.id == t.principals.c.source_id)
+    return (
+        select(
+            t.passkeys.c.id.label("passkey_id"),
+            t.passkeys.c.public_key,
+            t.passkeys.c.sign_count,
+            t.principals.c.id.label("principal_id"),
+            _passkey_logs_in(rp_id).label("logs_in"),
+            t.identity_sources.c.enabled.label("source_enabled"),
+            *t.accounts.c,
+        )
+        .select_from(
+            t.passkeys.join(
+                t.principals, t.principals.c.id == t.passkeys.c.principal_id
+            )
+            .join(t.accounts, t.accounts.c.owner_id == t.principals.c.owner_id)
+            .join(
+                t.identity_sources, t.identity_sources.c.id == t.principals.c.source_id
+            )
+        )
+        .where(passkey_of_host(rp_id))
     )
 
 
-def _holder(row: Row[Any]) -> PasskeyHolder:
+def _passkey_holder_of(row: Row[Any]) -> PasskeyHolder:
     """The :class:`PasskeyHolder` of a row of :func:`_passkey_holders`."""
     return PasskeyHolder(
         passkey_id=row.passkey_id,
@@ -3180,13 +3193,12 @@ def _holder(row: Row[Any]) -> PasskeyHolder:
         sign_count=row.sign_count,
         principal_id=row.principal_id,
         account=_account(row),
-        logs_in=bool(row.logs_in),
         source_enabled=bool(row.source_enabled),
     )
 
 
 def _sign_count_refused(stored: int, new: int) -> bool:
-    """Whether a passkey login is refused for its sign count (ADR 0151): the
+    """Whether the sign count rule refuses a passkey login (ADR 0151): the
     stored or the new count is above zero and the new count is not larger. A
     passkey that always sends zero logs in. The login write calls it with the
     count that it reads under the lock of the ``install`` row, so two logins

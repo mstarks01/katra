@@ -417,9 +417,6 @@ class PasskeyHolder:
     sign_count: int
     principal_id: str
     account: Account
-    #: Whether the passkey logs in to the account
-    #: (:func:`katra.accounts._passkey_logs_in`).
-    logs_in: bool
     #: Whether the passkey source is on. A login to an ``administrator``
     #: account while it is off is marked for an alert (ADR 0151).
     source_enabled: bool = True

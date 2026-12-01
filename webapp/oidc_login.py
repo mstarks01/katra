@@ -620,7 +620,7 @@ async def _person_login(
             holder,
             login,
             source=source,
-            mapped=role,
+            mapped_role=role,
             actor=account.actor(actor.client_address, actor.request_id),
             label=label,
             ends=ends,

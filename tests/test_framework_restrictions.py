@@ -1086,7 +1086,7 @@ class TestTheInstallRowComesFirst:
             holder,
             OIDC_LOGIN,
             source=await store.identity_source(source_id),
-            mapped=None,
+            mapped_role=None,
             actor=Actor(),
             label="A client",
             ends=session_id,
