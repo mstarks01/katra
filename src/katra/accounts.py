@@ -1982,7 +1982,7 @@ class AccountStore:
         t = _tables()
         which = t.identity_sources.c.id == source_id
         async with self._transaction(writes=True) as connection:
-            await _lock_install(connection)
+            await lock_install(connection)
             confirmed = await connection.execute(
                 update(t.identity_sources)
                 .where(which, t.identity_sources.c.confirmed_at.is_(None))
@@ -2067,7 +2067,7 @@ class AccountStore:
         now = datetime.now(UTC)
         account = holder.account
         async with self._transaction(writes=True) as connection:
-            await _lock_install(connection)
+            await lock_install(connection)
             rows: list[AuditRow] = []
             if mapped is not None:
                 source_id, role = mapped
@@ -2170,7 +2170,7 @@ class AccountStore:
         now = datetime.now(UTC)
         link_method: LinkMethod = "open_source"
         async with self._transaction(writes=True) as connection:
-            await _lock_install(connection)
+            await lock_install(connection)
             if invitation_digest is not None:
                 which = t.invitations.c.digest == invitation_digest
                 invitation = (
@@ -2297,7 +2297,7 @@ class AccountStore:
         if sid is None and sub is None:
             return []
         async with self._transaction(writes=True) as connection:
-            await _lock_install(connection)
+            await lock_install(connection)
             return await _end_sessions(connection, which, actor, "provider-logout")
 
     async def passkey_owners(self) -> frozenset[str]:
@@ -2323,7 +2323,7 @@ class AccountStore:
         now = datetime.now(UTC)
         which = t.link_codes.c.digest == digest(code)
         async with self._transaction(writes=True) as connection:
-            await _lock_install(connection)
+            await lock_install(connection)
             row = (
                 await connection.execute(
                     select(t.accounts)
@@ -2429,7 +2429,7 @@ class AccountStore:
         t = _tables()
         now = datetime.now(UTC)
         async with self._transaction(writes=True) as connection:
-            await _lock_install(connection)
+            await lock_install(connection)
             if not await _key_matches(connection, client_secret):
                 return "key-mismatch"
             taken = await connection.scalar(
@@ -2492,7 +2492,7 @@ class AccountStore:
         which = t.identity_sources.c.id == source_id
         try:
             async with self._transaction(writes=True) as connection:
-                await _lock_install(connection)
+                await lock_install(connection)
                 held = await _source_rows(connection)
                 row = next((item for item in held if item.id == source_id), None)
                 if row is None or row.kind != "oidc":
@@ -2570,7 +2570,7 @@ class AccountStore:
         which = t.identity_sources.c.id == source_id
         try:
             async with self._transaction(writes=True) as connection:
-                await _lock_install(connection)
+                await lock_install(connection)
                 held = await _source_rows(connection)
                 row = next((item for item in held if item.id == source_id), None)
                 if row is None:
@@ -2622,7 +2622,7 @@ class AccountStore:
         which = t.identity_sources.c.id == source_id
         try:
             async with self._transaction(writes=True) as connection:
-                await _lock_install(connection)
+                await lock_install(connection)
                 kind = await connection.scalar(
                     select(t.identity_sources.c.kind).where(which)
                 )

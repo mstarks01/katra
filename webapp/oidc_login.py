@@ -63,6 +63,7 @@ from webapp import oidc
 from webapp.identity_sources import oidc_state, redirect_uri, source_client
 from webapp.login import (
     LOGIN_COOKIE,
+    NO_INVITATION,
     SESSION_COOKIE,
     access,
     browser_label,
@@ -211,6 +212,8 @@ async def start_login(
             return_page=return_page,
         ),
     )
+    if token is None:
+        return await refused_attempt_counted(request, NO_INVITATION)
     shown = {"next": begun.url} | ({"source": source.name} if named else {})
     answer = JSONResponse(shown)
     set_login_cookie(answer, token)
@@ -276,10 +279,7 @@ def add_oidc_login_routes(app: FastAPI) -> None:
             return json_message(400, "The request is not valid.")
         found = await access(request).accounts.invitation_source(body.code)
         if found is None:
-            return await refused_attempt_counted(
-                request,
-                "The invitation is not valid. Ask an administrator for a new one.",
-            )
+            return await refused_attempt_counted(request, NO_INVITATION)
         invitation_digest, source = found
         if source.kind == "passkey":
             return JSONResponse({"passkey": True}, status_code=409)

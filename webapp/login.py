@@ -1012,7 +1012,7 @@ def add_login_routes(app: FastAPI) -> None:
         gate = access(request)
         invitation = await gate.accounts.open_invitation(start.code)
         if invitation is None:
-            return await refused_attempt_counted(request, _NO_INVITATION)
+            return await refused_attempt_counted(request, NO_INVITATION)
         challenge = os.urandom(32)
         user_handle = os.urandom(32)
         token = await gate.accounts.add_login_record(
@@ -1023,7 +1023,7 @@ def add_login_routes(app: FastAPI) -> None:
             invitation_digest=invitation,
         )
         if token is None:
-            return await _refused_attempt(request, _NO_INVITATION)
+            return await refused_attempt_counted(request, NO_INVITATION)
         answer = Response(
             _registration_options(gate.rp_id, user_handle, start.name, challenge, ()),
             media_type="application/json",
@@ -1066,7 +1066,7 @@ def add_login_routes(app: FastAPI) -> None:
         )
         match made:
             case "no-invitation":
-                return await refused_attempt_counted(request, _NO_INVITATION)
+                return await refused_attempt_counted(request, NO_INVITATION)
             case "has-account":
                 return JSONResponse(
                     {"message": "This passkey has an account. Log in with it."},
@@ -1106,7 +1106,7 @@ def add_login_routes(app: FastAPI) -> None:
             link_code_digest=opened.digest,
         )
         if token is None:
-            return await _refused_attempt(request, _NO_LINK_CODE)
+            return await refused_attempt_counted(request, _NO_LINK_CODE)
         options = _registration_options(
             gate.rp_id,
             opened.user_handle,
@@ -1338,7 +1338,7 @@ def _passkey_bound() -> JSONResponse:
 
 #: The refusal of an Invitation code that is unknown, used, revoked or
 #: expired: each reads the same.
-_NO_INVITATION = "The invitation is not valid. Ask an administrator for a new one."
+NO_INVITATION = "The invitation is not valid. Ask an administrator for a new one."
 
 
 #: The refusal of a Link Code that is unknown, used, revoked or expired: each

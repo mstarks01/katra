@@ -56,7 +56,7 @@ from katra.account_model import (
     mfa_met,
 )
 from katra.accounts import AccountStore, OidcStart, SourceRefusal
-from katra.audit import AuditEntry, AuditRow, emit
+from katra.audit import AuditEntry, emit
 from katra.authorization import Caller
 from katra.secret_key import (
     CLIENT_SECRET_FIELD,
@@ -70,6 +70,7 @@ from katra.secret_key import (
 from katra.source_requests import SourceRequests
 from katra.sources import plain_name
 from webapp import oidc
+from webapp.accounts_page import answer_change
 from webapp.login import access, recent_login_fields, set_login_cookie
 from webapp.page import json_body, json_message
 
@@ -234,14 +235,6 @@ _NEEDS_SECRET = "A source with a client ID needs its secret."
 _UNREADABLE = "The client secret of this source cannot be read. Give the secret again."
 
 
-def _changed(made: list[AuditRow] | SourceRefusal) -> Response:
-    if isinstance(made, list):
-        emit(made)
-        return JSONResponse({"changed": bool(made)})
-    status, message = _SOURCE_REFUSED[made]
-    return json_message(status, message)
-
-
 async def _read(request: Request, model: type[BaseModel]) -> Any:
     try:
         return model.model_validate(await json_body(request, MAX_SOURCE_BODY_BYTES))
@@ -397,7 +390,7 @@ def add_identity_source_routes(app: FastAPI) -> None:
             actor=caller.actor,
         )
         if not isinstance(made, list):
-            return _changed(made)
+            return answer_change(made, _SOURCE_REFUSED)
         emit(made)
         return JSONResponse({"id": source_id}, status_code=201)
 
@@ -445,7 +438,7 @@ def add_identity_source_routes(app: FastAPI) -> None:
             else None
         )
         caller: Caller = request.state.caller
-        return _changed(
+        return answer_change(
             await gate.accounts.change_source(
                 source_id,
                 settings,
@@ -454,7 +447,8 @@ def add_identity_source_routes(app: FastAPI) -> None:
                 jwks_url=found.jwks_url,
                 actor=caller.actor,
                 rp_id=gate.rp_id,
-            )
+            ),
+            _SOURCE_REFUSED,
         )
 
     class _Status(BaseModel):
@@ -474,20 +468,22 @@ def add_identity_source_routes(app: FastAPI) -> None:
         if body.enabled and row.client_id is not None and not plain_secret(row, keys):
             return json_message(409, _UNREADABLE)
         caller: Caller = request.state.caller
-        return _changed(
+        return answer_change(
             await gate.accounts.set_source_enabled(
                 source_id, body.enabled, actor=caller.actor, rp_id=gate.rp_id
-            )
+            ),
+            _SOURCE_REFUSED,
         )
 
     @app.delete("/identity-sources/{source_id}")
     async def remove_source(source_id: str, request: Request) -> Response:
         gate = access(request)
         caller: Caller = request.state.caller
-        return _changed(
+        return answer_change(
             await gate.accounts.remove_source(
                 source_id, actor=caller.actor, rp_id=gate.rp_id
-            )
+            ),
+            _SOURCE_REFUSED,
         )
 
     @app.post("/identity-sources/{source_id}/test-login")

@@ -12,8 +12,9 @@ import time
 from datetime import UTC, datetime
 
 import pytest
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 
+from katra.accounts import AccountStore
 from katra.authorization import SAME_ORIGIN_EXEMPT
 from katra.rate_limit import LIMITS
 from katra.sql_store import (
@@ -21,6 +22,7 @@ from katra.sql_store import (
     audit_records,
     identity_sources,
     invitations,
+    login_records,
     principals,
     sessions,
 )
@@ -296,6 +298,37 @@ class TestAFirstLogin:
         assert client.get(back, follow_redirects=False).status_code == 303
         assert account_of(store, "priya").role == "administrator"
         assert rows(store, select(invitations)) == []
+
+    def test_a_revoke_before_the_login_record_is_refused(
+        self, web, provider, monkeypatch
+    ):
+        """A revoke commits after the start reads the Invitation and before
+        it keeps the login record: the start answers the refusal of an
+        Invitation that is not valid, not a server error."""
+        client, store = web
+        source_for_people(client, store, provider)
+        made = client.post(
+            "/accounts/invitations", json={"role": "member"}, headers=SAME_ORIGIN
+        )
+        code = made.json()["link"].split("#code=")[1]
+        found_by = AccountStore.invitation_source
+
+        async def revoked_after_the_read(self, code):
+            found = await found_by(self, code)
+            async with self._transaction(writes=True) as connection:
+                await connection.execute(delete(invitations))
+            return found
+
+        monkeypatch.setattr(AccountStore, "invitation_source", revoked_after_the_read)
+        client.cookies.clear()
+        refused = client.post(
+            "/invitation/oidc", json={"code": code}, headers=SAME_ORIGIN
+        )
+        assert refused.status_code == 400, refused.text
+        assert refused.json()["message"] == (
+            "The invitation is not valid. Ask an administrator for a new one."
+        )
+        assert rows(store, select(login_records)) == []
 
 
 class TestAnInvitationOfThePasskeySource:

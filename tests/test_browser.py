@@ -6650,7 +6650,7 @@ def test_the_identity_sources_page_draws_each_source_as_text(browser, tiers):
     app = web.app_for(tiers, web.PausingRunner(catalog=False), catalog=False)
     served = serve(app)
     base = next(served)
-    context = browser.new_context(base_url=base)
+    context = _new_context(browser, base)
     opened = context.new_page()
     errors: list[str] = []
     opened.on("pageerror", lambda error: errors.append(str(error)))
@@ -6707,7 +6707,7 @@ def test_the_setup_asks_which_source_logs_other_people_in(browser, tiers, second
     app.state.access.network = replace(
         network, origin=replace(network.origin, port=urlsplit(base).port)
     )
-    context = browser.new_context(base_url=base)
+    context = _new_context(browser, base)
     opened = context.new_page()
     errors: list[str] = []
     opened.on("pageerror", lambda error: errors.append(str(error)))
