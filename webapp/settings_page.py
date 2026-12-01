@@ -401,6 +401,7 @@ EXAMPLES: dict[str, str] = {
     "resilience.job_deadline_ms": "900000",
     "resilience.retry_budget_ratio": "0.1",
     "resilience.max_active_jobs": "3",
+    "resilience.install_running_jobs": "10",
     "resilience.budget_window_seconds": "3600",
     "resilience.max_jobs_per_window": "30",
     "resilience.max_tokens_per_window": "20000000",

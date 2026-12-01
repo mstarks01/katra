@@ -23,13 +23,14 @@ from pydantic import ValidationError
 from sqlalchemy.pool import NullPool
 
 from katra import jobs, sql_store, store_backends
+from katra.account_model import Actor
 from katra.answer_sets import (
     NO_ANSWERS,
     NO_SENT_ANSWERS,
     AnswerSet,
     SentAnswers,
 )
-from katra.budgets import BudgetPolicy
+from katra.budgets import BudgetPolicy, LimitOverride
 from katra.controls import (
     Control,
     ControlDocument,
@@ -59,7 +60,9 @@ from katra.jobs import (
     Resumption,
     StatusMoved,
     StubPipelineRunner,
+    Surface,
     UnreadableRecord,
+    Yielded,
     envelope_parts,
     execute_job,
     readable,
@@ -233,7 +236,7 @@ class RestartingPuts:
 
     async def put(self, key: str, data: bytes) -> None:
         assert self.store is not None
-        await self.store.fail_running()
+        await self.store.fail_running("web")
         await self._objects.put(key, data)
 
 
@@ -257,26 +260,44 @@ def racing(request, tmp_path_factory, monkeypatch):
     return objects.store, objects
 
 
-def new_record(subject: str = "alice", reserved: int = 0) -> JobRecord:
-    return JobRecord.create(
+def new_record(
+    subject: str = "alice", reserved: int = 0, surface: Surface | None = "web"
+) -> JobRecord:
+    record = JobRecord.create(
         assertion_pass=True,
         owner_id=subject,
         sources=[Source.description("a web app storing orders")],
         frameworks=sample_selection(),
         reserved_tokens=reserved,
     )
+    record.surface = surface
+    return record
 
 
 async def reserving(
-    store, rec, *, ceiling: int = 100, budget: BudgetPolicy = POLICY
+    store,
+    rec,
+    *,
+    ceiling: int = 100,
+    budget: BudgetPolicy = POLICY,
+    places: int = 100,
 ) -> Admission:
     """Reserve ``rec``, and give its owner an account where it has none."""
     await seed_account(store, rec.owner_id)
-    return await store.reserve(rec, ceiling=ceiling, budget=budget)
+    return await store.reserve(rec, ceiling=ceiling, budget=budget, places=places)
 
 
-def reserve(store, rec, *, ceiling: int = 100, budget: BudgetPolicy = POLICY):
-    return asyncio.run(reserving(store, rec, ceiling=ceiling, budget=budget))
+def reserve(
+    store,
+    rec,
+    *,
+    ceiling: int = 100,
+    budget: BudgetPolicy = POLICY,
+    places: int = 100,
+):
+    return asyncio.run(
+        reserving(store, rec, ceiling=ceiling, budget=budget, places=places)
+    )
 
 
 def enrol(store, owner: str = "alice") -> None:
@@ -606,11 +627,18 @@ class TestReserve:
         async def scenario():
             await admit(store, new_record())
             refused = new_record()
-            outcome = await store.reserve(refused, ceiling=1, budget=SEEDING_BUDGET)
+            outcome = await store.reserve(
+                refused, ceiling=1, budget=SEEDING_BUDGET, places=100
+            )
             return outcome, await store.get(refused.id)
 
         outcome, stored = asyncio.run(scenario())
-        assert outcome == Admission(outcome="at_ceiling", active=1)
+        assert outcome == Admission(
+            outcome="at_ceiling",
+            active=1,
+            ceiling=1,
+            max_owner_tokens=SEEDING_BUDGET.max_tokens_per_window,
+        )
         # A refusal that still wrote the record would be a queue with extra
         # steps: the caller's place in the provider quota would be held anyway.
         assert stored is None
@@ -620,11 +648,16 @@ class TestReserve:
             await admit(store, new_record())
             record = new_record()
             return await store.reserve(
-                record, ceiling=2, budget=SEEDING_BUDGET
+                record, ceiling=2, budget=SEEDING_BUDGET, places=100
             ), await store.get(record.id)
 
         outcome, stored = asyncio.run(scenario())
-        assert outcome == Admission(outcome="admitted", active=1)
+        assert outcome == Admission(
+            outcome="admitted",
+            active=1,
+            ceiling=2,
+            max_owner_tokens=SEEDING_BUDGET.max_tokens_per_window,
+        )
         assert stored is not None
 
     def test_a_ceiling_another_subject_fills_does_not_refuse_this_one(self, store):
@@ -648,7 +681,9 @@ class TestReserve:
         async def scenario():
             record = new_record()
             await admit(store, record)
-            return await store.reserve(record, ceiling=2, budget=SEEDING_BUDGET)
+            return await store.reserve(
+                record, ceiling=2, budget=SEEDING_BUDGET, places=100
+            )
 
         assert asyncio.run(scenario()).outcome == "duplicate"
 
@@ -659,7 +694,9 @@ class TestReserve:
         async def scenario():
             record = new_record()
             await admit(store, record)
-            return await store.reserve(record, ceiling=1, budget=SEEDING_BUDGET)
+            return await store.reserve(
+                record, ceiling=1, budget=SEEDING_BUDGET, places=100
+            )
 
         assert asyncio.run(scenario()).outcome == "duplicate"
 
@@ -675,7 +712,7 @@ class TestReserve:
             async def contend():
                 await start.wait()
                 return await store.reserve(
-                    new_record(), ceiling=2, budget=SEEDING_BUDGET
+                    new_record(), ceiling=2, budget=SEEDING_BUDGET, places=100
                 )
 
             racers = [asyncio.create_task(contend()) for _ in range(20)]
@@ -693,7 +730,9 @@ class TestReserve:
         async def scenario():
             async def contend():
                 record = new_record()
-                outcome = await store.reserve(record, ceiling=3, budget=SEEDING_BUDGET)
+                outcome = await store.reserve(
+                    record, ceiling=3, budget=SEEDING_BUDGET, places=100
+                )
                 return record.id, outcome.outcome
 
             results = await asyncio.gather(
@@ -836,7 +875,7 @@ class TestOrderingAndAtomicity:
             async def contend():
                 await start.wait()
                 return await store.reserve(
-                    new_record(reserved=400), ceiling=100, budget=POLICY
+                    new_record(reserved=400), ceiling=100, budget=POLICY, places=100
                 )
 
             racers = [asyncio.create_task(contend()) for _ in range(20)]
@@ -1285,7 +1324,9 @@ class TestADeletedJobLeavesAUsageRow:
         job = completed(store)
         asyncio.run(store.delete(job, "alice"))
         reused = new_record().model_copy(update={"id": job})
-        admission = asyncio.run(store.reserve(reused, ceiling=100, budget=POLICY))
+        admission = asyncio.run(
+            store.reserve(reused, ceiling=100, budget=POLICY, places=100)
+        )
         assert admission.outcome == "duplicate"
         assert asyncio.run(store.get(job)) is None
 
@@ -1312,7 +1353,7 @@ class TestADeletedJobLeavesAUsageRow:
             global_max_tokens_per_window=10**9,
         )
         admission = asyncio.run(
-            store.reserve(new_record(), ceiling=100, budget=one_a_window)
+            store.reserve(new_record(), ceiling=100, budget=one_a_window, places=100)
         )
         assert admission.outcome == "over_rate"
 
@@ -1625,7 +1666,7 @@ class TestAFailedObjectDelete:
         objects.failing = {object_key("alice", job, "sources.json")}
         asyncio.run(store.delete(job, "alice"))
         admission = asyncio.run(
-            store.reserve(new_record(), ceiling=100, budget=ONE_A_WINDOW)
+            store.reserve(new_record(), ceiling=100, budget=ONE_A_WINDOW, places=100)
         )
         assert admission.outcome == "over_rate"
 
@@ -1673,7 +1714,7 @@ class TestAFailedObjectDelete:
         objects.failing = {sources}
         objects.error = error
         admission = asyncio.run(
-            store.reserve(refused, ceiling=100, budget=ONE_A_WINDOW)
+            store.reserve(refused, ceiling=100, budget=ONE_A_WINDOW, places=100)
         )
         assert admission.outcome == "over_rate"
         assert asyncio.run(objects.get(sources)) is not None
@@ -1695,7 +1736,7 @@ class TestAFailedObjectDelete:
         stranger = new_record("mallory")
         objects.failing = {object_key("mallory", stranger.id, "sources.json")}
         with pytest.raises(ValueError, match="holds no account"):
-            asyncio.run(store.reserve(stranger, ceiling=100, budget=POLICY))
+            asyncio.run(store.reserve(stranger, ceiling=100, budget=POLICY, places=100))
 
 
 class TestADeleteDuringARead:
@@ -1858,7 +1899,7 @@ class TestTheOrphanSweep:
         asyncio.run(admit(store, running))
         report = object_key("alice", running.id, "report.json")
         asyncio.run(objects.put(report, b"{}"))
-        asyncio.run(store.fail_running())
+        asyncio.run(store.fail_running("web"))
         assert asyncio.run(store.sweep_orphans(later(), asyncio.Event())) == 1
         assert asyncio.run(objects.get(report)) is None
         assert asyncio.run(store.get(running.id)).status == "failed"
@@ -1917,7 +1958,7 @@ class SweepSpy(InMemoryJobStore):
 async def passes_in_lifespan(store: SweepSpy, passes: int) -> None:
     """Start the store's lifespan, and wait until the orphan sweep ran
     ``passes`` times, for five seconds at most."""
-    async with store_backends.store_lifespan(store, {}):
+    async with store_backends.store_lifespan(store, {}, "web"):
         for _ in range(500):
             if store.passes >= passes:
                 break
@@ -2031,7 +2072,7 @@ class TestTheStoreClose:
         store = CloseSpy()
 
         async def serve() -> None:
-            async with store_backends.store_lifespan(store, {}):
+            async with store_backends.store_lifespan(store, {}, "web"):
                 assert store.open_at_close is None
 
         asyncio.run(serve())
@@ -2041,7 +2082,7 @@ class TestTheStoreClose:
         store = CloseSpy()
 
         async def fail() -> None:
-            async with store_backends.store_lifespan(store, {}):
+            async with store_backends.store_lifespan(store, {}, "web"):
                 raise RuntimeError("the app failed")
 
         with pytest.raises(RuntimeError, match="the app failed"):
@@ -2052,7 +2093,7 @@ class TestTheStoreClose:
         store = SlowSweep()
 
         async def stop_in_a_pass() -> None:
-            async with store_backends.store_lifespan(store, {}):
+            async with store_backends.store_lifespan(store, {}, "web"):
                 await store.started.wait()
 
         asyncio.run(stop_in_a_pass())
@@ -2063,7 +2104,7 @@ class TestTheStoreClose:
 
         async def stop_in_a_pass() -> None:
             async with store_backends.store_lifespan(
-                store, {"KATRA_RETENTION_DAYS": "30"}
+                store, {"KATRA_RETENTION_DAYS": "30"}, "web"
             ):
                 await store.started.wait()
 
@@ -2075,7 +2116,7 @@ class TestTheStoreClose:
 
         async def cancel_the_stop() -> None:
             async def serve() -> None:
-                async with store_backends.store_lifespan(store, {}):
+                async with store_backends.store_lifespan(store, {}, "web"):
                     await store.started.wait()
 
             app = asyncio.create_task(serve())
@@ -2092,7 +2133,7 @@ class TestTheStoreClose:
         store = RefusedStartup()
 
         async def start() -> None:
-            async with store_backends.store_lifespan(store, {}):
+            async with store_backends.store_lifespan(store, {}, "web"):
                 pass
 
         with pytest.raises(StoreConfigError, match="the schema is old"):
@@ -2146,6 +2187,243 @@ class TestTheRetentionSetting:
             store_backends.retention_days({"KATRA_RETENTION_DAYS": value})
 
 
+class TestTheInstallLimit:
+    """ADR 0142: a job over the install limit on running jobs waits
+    ``queued``, an account limit and the install token bound refuse, and a
+    claim gives a free place to the oldest waiting job (ADR 0153)."""
+
+    def test_a_job_under_the_limit_takes_a_place(self, store):
+        record = new_record()
+        admission = reserve(store, record, places=1)
+        assert (admission.outcome, admission.waits) == ("admitted", False)
+        assert asyncio.run(store.get(record.id)).started_at is not None
+
+    def test_a_job_over_the_limit_waits_queued_with_no_place(self, store):
+        reserve(store, new_record("alice"), places=1)
+        waiting = new_record("bob")
+        admission = reserve(store, waiting, places=1)
+        assert (admission.outcome, admission.waits) == ("admitted", True)
+        stored = asyncio.run(store.get(waiting.id))
+        assert (stored.status, stored.started_at) == ("queued", None)
+
+    def test_a_waiting_job_holds_no_place(self, store):
+        reserve(store, new_record("alice"), places=2)
+        waiting = new_record("bob")
+        reserve(store, waiting, places=1)
+        assert asyncio.run(store.claim(2, "web", pass_over=None)) == (waiting.id, "bob")
+        assert reserve(store, new_record("carol"), places=3).waits is False
+
+    def test_a_new_job_waits_behind_an_older_waiting_job(self, store):
+        first = new_record("alice")
+        reserve(store, first, places=1)
+        waiting = new_record("bob")
+        assert reserve(store, waiting, places=1).waits
+        for status in ("running", "rejected"):
+            first.transition(status)
+            asyncio.run(store.save(first))
+        assert reserve(store, new_record("carol"), places=1).waits
+        assert asyncio.run(store.claim(1, "web", pass_over=None)) == (waiting.id, "bob")
+
+    def test_an_account_limit_refuses_before_the_queue(self, store):
+        reserve(store, new_record("alice"), places=1)
+        refused = reserve(store, new_record("alice"), ceiling=1, places=1)
+        assert (refused.outcome, refused.waits) == ("at_ceiling", False)
+
+    def test_a_waiting_job_counts_against_its_account(self, store):
+        reserve(store, new_record("alice"), places=1)
+        reserve(store, new_record("bob"), places=1)
+        refused = reserve(store, new_record("bob"), ceiling=1, places=1)
+        assert refused.outcome == "at_ceiling"
+
+    def test_the_install_token_bound_refuses_and_never_queues(self, store):
+        budget = POLICY.model_copy(update={"global_max_tokens_per_window": 1000})
+        reserve(store, new_record("alice", reserved=900), budget=budget, places=1)
+        refused = reserve(
+            store, new_record("bob", reserved=900), budget=budget, places=1
+        )
+        assert (refused.outcome, refused.waits) == ("over_global_budget", False)
+        assert [owner for _, owner in asyncio.run(store.queued())] == ["alice"]
+
+    def test_a_claim_gives_a_free_place_to_the_oldest_waiting_job(self, store):
+        first = new_record("alice")
+        reserve(store, first, places=1)
+        older, younger = new_record("bob"), new_record("carol")
+        reserve(store, older, places=1)
+        reserve(store, younger, places=1)
+        assert asyncio.run(store.claim(1, "web", pass_over=None)) is None
+        for status in ("running", "rejected"):
+            first.transition(status)
+            asyncio.run(store.save(first))
+        assert asyncio.run(store.claim(1, "web", pass_over=None)) == (older.id, "bob")
+        assert asyncio.run(store.get(older.id)).started_at is not None
+        assert asyncio.run(store.claim(1, "web", pass_over=None)) is None
+        assert asyncio.run(store.get(younger.id)).started_at is None
+
+    def test_a_waiting_job_of_one_app_counts_at_the_admission_of_the_other(self, store):
+        first = new_record("alice")
+        reserve(store, first, places=1)
+        waiting = new_record("bob")
+        assert reserve(store, waiting, places=1).waits
+        for status in ("running", "rejected"):
+            first.transition(status)
+            asyncio.run(store.save(first))
+        v1 = new_record("carol", surface="v1")
+        assert reserve(store, v1, places=1).waits
+        assert asyncio.run(store.get(v1.id)).started_at is None
+        assert asyncio.run(store.claim(1, "web", pass_over=None)) == (waiting.id, "bob")
+
+    def test_each_app_claims_only_its_own_waiting_jobs(self, store):
+        reserve(store, new_record("alice"), places=1)
+        web, v1 = new_record("bob"), new_record("carol", surface="v1")
+        reserve(store, web, places=1)
+        reserve(store, v1, places=1)
+        assert asyncio.run(store.claim(2, "web", pass_over=None)) == (web.id, "bob")
+        assert asyncio.run(store.claim(3, "web", pass_over=None)) == Yielded(v1.id)
+        assert asyncio.run(store.claim(3, "web", pass_over=v1.id)) is None
+        assert asyncio.run(store.claim(3, "v1", pass_over=None)) == (v1.id, "carol")
+
+    def test_a_claim_leaves_the_place_to_an_older_job_of_the_other_app(self, store):
+        first = new_record("alice")
+        reserve(store, first, places=1)
+        v1, web = new_record("bob", surface="v1"), new_record("carol")
+        assert reserve(store, v1, places=1).waits
+        assert reserve(store, web, places=1).waits
+        for status in ("running", "rejected"):
+            first.transition(status)
+            asyncio.run(store.save(first))
+        assert asyncio.run(store.claim(1, "web", pass_over=None)) == Yielded(v1.id)
+        assert asyncio.run(store.get(web.id)).started_at is None
+        assert asyncio.run(store.claim(1, "v1", pass_over=None)) == (v1.id, "bob")
+
+    def test_a_claim_passes_over_the_older_job_of_the_other_app_it_names(self, store):
+        first = new_record("alice")
+        reserve(store, first, places=1)
+        v1, web = new_record("bob", surface="v1"), new_record("carol")
+        reserve(store, v1, places=1)
+        reserve(store, web, places=1)
+        for status in ("running", "rejected"):
+            first.transition(status)
+            asyncio.run(store.save(first))
+        assert asyncio.run(store.claim(1, "web", pass_over="other")) == Yielded(v1.id)
+        assert asyncio.run(store.claim(1, "web", pass_over=v1.id)) == (web.id, "carol")
+        assert asyncio.run(store.get(v1.id)).started_at is None
+
+    def test_a_claim_starts_its_own_oldest_job_ahead_of_a_newer_one_of_the_other_app(
+        self, store
+    ):
+        first = new_record("alice")
+        reserve(store, first, places=1)
+        web, v1 = new_record("bob"), new_record("carol", surface="v1")
+        reserve(store, web, places=1)
+        reserve(store, v1, places=1)
+        for status in ("running", "rejected"):
+            first.transition(status)
+            asyncio.run(store.save(first))
+        assert asyncio.run(store.claim(1, "web", pass_over=None)) == (web.id, "bob")
+        assert asyncio.run(store.get(v1.id)).started_at is None
+
+    def test_a_restart_takes_back_only_the_places_of_its_own_app(self, store):
+        web, v1 = new_record("alice"), new_record("bob", surface="v1")
+        reserve(store, web, places=2)
+        reserve(store, v1, places=2)
+        asyncio.run(store.fail_running("v1"))
+        assert asyncio.run(store.get(web.id)).started_at is not None
+        assert asyncio.run(store.get(v1.id)).started_at is None
+
+    def test_a_save_keeps_the_start_and_the_surface_as_stored(self, store):
+        record = new_record()
+        reserve(store, record, places=1)
+        held = asyncio.run(store.get(record.id))
+        held.transition("running")
+        held.started_at, held.surface = None, "v1"
+        asyncio.run(store.save(held))
+        stored = asyncio.run(store.get(record.id))
+        assert (stored.status, stored.surface) == ("running", "web")
+        assert stored.started_at is not None
+
+    def test_a_claim_with_no_waiting_job_claims_nothing(self, store):
+        assert asyncio.run(store.claim(1, "web", pass_over=None)) is None
+
+    def test_a_restart_takes_back_the_place_of_a_queued_job(self, store):
+        claimed = new_record()
+        reserve(store, claimed, places=1)
+        assert asyncio.run(store.get(claimed.id)).started_at is not None
+        asyncio.run(store.fail_running("web"))
+        assert asyncio.run(store.get(claimed.id)).started_at is None
+        assert asyncio.run(store.claim(1, "web", pass_over=None)) == (
+            claimed.id,
+            "alice",
+        )
+
+
+class TestALimitOverride:
+    """ADR 0142: a Limit Override replaces the install value of one limit for
+    one account, and the bound across every owner has none. Only the ``sql``
+    store keeps accounts."""
+
+    @staticmethod
+    def override(store, owner: str, **limits) -> None:
+        asyncio.run(seed_account(store, owner))
+        made = asyncio.run(
+            store.accounts.set_limits(owner, LimitOverride(**limits), actor=Actor())
+        )
+        assert isinstance(made, list) and made, made
+
+    def test_it_replaces_the_running_job_limit_of_one_account(self, work_store):
+        self.override(work_store, "alice", max_running_jobs=2)
+        for owner in ("alice", "alice", "bob"):
+            assert reserve(work_store, new_record(owner), ceiling=1).outcome == (
+                "admitted"
+            )
+        refused = reserve(work_store, new_record("bob"), ceiling=1)
+        assert (refused.outcome, refused.ceiling) == ("at_ceiling", 1)
+        refused = reserve(work_store, new_record("alice"), ceiling=1)
+        assert (refused.outcome, refused.ceiling) == ("at_ceiling", 2)
+
+    def test_it_replaces_the_jobs_in_each_window(self, work_store):
+        self.override(work_store, "alice", max_jobs_per_window=4)
+        outcomes = [
+            reserve(work_store, terminal(owner)).outcome
+            for owner in ("alice",) * 4 + ("bob",) * 4
+        ]
+        assert outcomes == ["admitted"] * 7 + ["over_rate"]
+
+    def test_it_replaces_the_tokens_in_each_window(self, work_store):
+        self.override(work_store, "alice", max_tokens_per_window=1500)
+        assert reserve(work_store, new_record("alice", reserved=1500)).outcome == (
+            "admitted"
+        )
+        refused = reserve(work_store, new_record("bob", reserved=1500))
+        assert (refused.outcome, refused.max_owner_tokens) == (
+            "over_owner_budget",
+            1000,
+        )
+
+    def test_the_bound_across_every_owner_has_none(self, work_store):
+        self.override(work_store, "alice", max_tokens_per_window=10**6)
+        reserve(work_store, new_record("bob", reserved=1000))
+        refused = reserve(work_store, new_record("alice", reserved=1500))
+        assert refused.outcome == "over_global_budget"
+        with pytest.raises(ValidationError):
+            LimitOverride.model_validate({"global_max_tokens_per_window": 10**6})
+
+    def test_a_cleared_override_uses_the_install_value_again(self, work_store):
+        self.override(work_store, "alice", max_running_jobs=2)
+        self.override(work_store, "alice")
+        reserve(work_store, new_record("alice"), ceiling=1)
+        assert reserve(work_store, new_record("alice"), ceiling=1).outcome == (
+            "at_ceiling"
+        )
+
+
+def terminal(owner: str) -> JobRecord:
+    """A job of ``owner`` that holds no slot and no token."""
+    record = new_record(owner)
+    record.transition("running")
+    record.transition("rejected")
+    return record
+
+
 class TestTheRestartScan:
     """#1529 and ADR 0154: a running job at startup fails, nothing runs it
     again, and a queued job waits for its start."""
@@ -2156,7 +2434,7 @@ class TestTheRestartScan:
         running.transition("running")
         for record in (queued, running):
             asyncio.run(admit(store, record))
-        assert asyncio.run(store.fail_running()) == [running.id]
+        assert asyncio.run(store.fail_running("web")) == [running.id]
         record = asyncio.run(store.get(running.id))
         assert (record.status, record.error) == ("failed", RESTART_FAILURE_MESSAGE)
         assert (record.events[-1].kind, record.events[-1].status) == (
@@ -2165,11 +2443,23 @@ class TestTheRestartScan:
         )
         assert asyncio.run(store.get(queued.id)).status == "queued"
         assert asyncio.run(store.queued()) == [(queued.id, "alice")]
-        assert asyncio.run(store.fail_running()) == []
+        assert asyncio.run(store.fail_running("web")) == []
+
+    def test_it_fails_each_queued_job_that_names_no_app(self, store):
+        """A queued row with no surface waits in no app's queue, so no claim
+        starts it. The restart fails it, so it does not stay queued."""
+        orphan = new_record(surface=None)
+        web = new_record()
+        for record in (orphan, web):
+            asyncio.run(admit(store, record))
+        assert asyncio.run(store.fail_running("v1")) == [orphan.id]
+        record = asyncio.run(store.get(orphan.id))
+        assert (record.status, record.error) == ("failed", NEVER_STARTED_MESSAGE)
+        assert asyncio.run(store.get(web.id)).status == "queued"
 
     def test_it_fails_the_jobs_by_age_and_not_by_admission(self, store):
         aged = admitted_youngest_first(store, "running")
-        assert asyncio.run(store.fail_running()) == aged
+        assert asyncio.run(store.fail_running("web")) == aged
 
     def test_it_lists_the_queued_jobs_oldest_first(self, store):
         aged = admitted_youngest_first(store, "queued")
@@ -2184,7 +2474,7 @@ class TestTheRestartScan:
             asyncio.run(admit(store, record))
             jobs.append(record.id)
         before = [asyncio.run(store.get(job)) for job in jobs]
-        assert asyncio.run(store.fail_running()) == []
+        assert asyncio.run(store.fail_running("web")) == []
         assert [asyncio.run(store.get(job)) for job in jobs] == before
 
     def test_a_failed_job_keeps_its_full_charge(self, store):
@@ -2204,7 +2494,7 @@ class TestTheRestartScan:
         ]
         for record in (first, running):
             reserve(store, record, budget=budget)
-        asyncio.run(store.fail_running())
+        asyncio.run(store.fail_running("web"))
         outcome = reserve(store, new_record(reserved=300), budget=budget).outcome
         assert outcome == "over_owner_budget"
 
@@ -2214,7 +2504,7 @@ class TestTheRestartScan:
         child.transition("running")
         asyncio.run(admit(store, child))
         before = asyncio.run(store.get(child.id))
-        assert asyncio.run(store.fail_running()) == [child.id]
+        assert asyncio.run(store.fail_running("web")) == [child.id]
         after = asyncio.run(store.get(child.id))
         changed = {"status", "measured_tokens", "updated_at", "error", "events"}
         assert after.model_dump(exclude=changed) == before.model_dump(exclude=changed)
@@ -2224,7 +2514,7 @@ class TestTheRestartScan:
         running = new_record()
         running.transition("running")
         reserve(store, running, ceiling=1)
-        asyncio.run(store.fail_running())
+        asyncio.run(store.fail_running("web"))
         assert reserve(store, new_record(), ceiling=1).outcome == "admitted"
 
 
@@ -2269,7 +2559,7 @@ class TestAnEndStateWrite:
         record = new_record(reserved=400)
         record.transition("running")
         asyncio.run(admit(store, record))
-        asyncio.run(store.fail_running())
+        asyncio.run(store.fail_running("web"))
         failed = asyncio.run(store.get(record.id))
         record.transition("completed")
         with pytest.raises(StatusMoved):
@@ -2315,7 +2605,7 @@ class TestAnEndStateWrite:
 
             async def run(self, job, on_node):
                 outcome = await super().run(job, on_node)
-                await store.fail_running()
+                await store.fail_running("web")
                 if raises:
                     raise RuntimeError("the run ended after the start")
                 return outcome
@@ -2386,7 +2676,7 @@ class TestAFailThatAWriterRaces:
 
         self._moving(monkeypatch, store, complete)
 
-        assert asyncio.run(store.fail_running()) == []
+        assert asyncio.run(store.fail_running("web")) == []
 
         assert asyncio.run(store.get(record.id)).status == "completed"
 
@@ -2455,6 +2745,7 @@ class TestTheSchemaVersion:
             status=None,
             reserved_tokens=0,
             measured_tokens=None,
+            surface="web",
         )
         assert readable(record)
         assert not readable(record.model_copy(update={"schema_version": "2.10"}))
@@ -2496,7 +2787,7 @@ class TestTheSchemaVersion:
         record.transition("running")
         record.schema_version = "2.10"
         asyncio.run(admit(store, record))
-        assert asyncio.run(store.fail_running()) == [record.id]
+        assert asyncio.run(store.fail_running("web")) == [record.id]
         failed = asyncio.run(store.get(record.id))
         assert (failed.status, failed.schema_version) == ("failed", "2.10")
 
@@ -2533,7 +2824,11 @@ class TestAccounts:
         if not isinstance(store, SqlJobStore):
             pytest.skip("the in-memory store keeps no account")
         with pytest.raises(ValueError, match="holds no account"):
-            asyncio.run(store.reserve(new_record("nobody"), ceiling=100, budget=POLICY))
+            asyncio.run(
+                store.reserve(
+                    new_record("nobody"), ceiling=100, budget=POLICY, places=100
+                )
+            )
 
     def test_a_file_whose_owner_holds_no_account_is_a_defect(self, store):
         if not isinstance(store, SqlJobStore):

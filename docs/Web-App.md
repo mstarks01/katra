@@ -665,6 +665,11 @@ last.
   An answer, an Amendment or a continue by an administrator makes a job of the
   account that owns the analysis, and that job counts against the owner's
   limits.
+- **Limits.** "Save the limits" sets the account's Limit Override: the
+  running jobs, the jobs in each window, the tokens in each window and the
+  jobs that the web app keeps. An empty field uses the install value. The
+  token bound across every account has no override (ADR 0142). The change
+  writes an Audit Record, and the account's next job reads it.
 - **Role.** "Save the role" gives the account the `administrator` or the
   `member` role. It needs a login in the last 15 minutes, and it applies at
   the account's next request. A Machine Account always has the `member` role.
@@ -1085,11 +1090,20 @@ page. So a save never writes over a change that it did not see.
   [network settings](Configuration.md#network-settings) in the process
   environment. Each route needs a Session, which a passkey login starts. A
   program uses [`/v1`](HTTP-API.md).
-- **One run at a time for each account.** A second submission of an account
-  while one of its runs is running is refused with a message rather than
-  queued.
+- **A running-job limit for each account.** A submission of an account that
+  already runs or queues `max_active_jobs` runs, from the web app and `/v1`
+  together, is refused with a message rather than queued. A Limit Override
+  can change the number for one account.
+- **A running-job limit for the install.** When the running runs and the
+  waiting runs of the web app and `/v1` together fill the
+  `install_running_jobs` places, a new run waits in a queue. The page shows it
+  as "Waiting for a free place", and it starts when a place is free. The page
+  names no other account
+  ([ADR 0142](adr/0142-the-install-limit-queues-a-job-and-the-account-limit-refuses-it.md)).
 - **At most 20 runs for each account.** The app holds at most 20 jobs of each
-  account, and it deletes the oldest finished job of that account first. A
+  account that the web app started, and it deletes the oldest finished job of
+  that account first. A job that `/v1` started does not count. A Limit
+  Override can change the number for one account. A
   job the app cannot read has finished. A job that waits for your answers is
   never deleted. When every held job waits
   for answers, a new submission is refused until you answer or continue one.
@@ -1150,9 +1164,17 @@ first step, and the private directories and the SQLite migration before the
 store is built. The app builds the store and runs these steps before it builds
 the engine, so they also run when the app serves the diagnostic page. The
 restart scan fails each run that was running at the last stop, and the run
-shows a message that names the restart. Submit that run again. After the
-engine builds, the app starts each queued run. A queued run that the engine
-cannot run fails with a message that tells you to submit it again.
+shows a message that names the restart. Submit that run again. The scan
+assumes that one instance serves the store (ADR 0154), so it also fails the
+running jobs of the other app. After the engine builds, the app gives each
+free place to the oldest queued run that it submitted. Where an older `/v1`
+job waits, the app leaves the place to `/v1` for up to 15 seconds and one
+claim interval of 5 seconds, and `/v1` normally starts its job at its next
+claim. While `/v1` does not run, this wait comes back after each pass-over of
+15 seconds. To end this cost, start `/v1`, or disable the account of the
+queued `/v1` job: a disable fails the job. A queued run that the engine
+cannot run, or whose sources are missing, changed or do not read, fails with
+a message that tells you to submit it again.
 
 After a restart over a `sql` store, the list of analyses shows the runs from
 before the restart. Each report opens, and your drafts, saved answers and

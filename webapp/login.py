@@ -281,6 +281,9 @@ ROUTES: dict[tuple[str, str], RouteRow] = {
     ("PUT", "/accounts/{owner_id}/status"): RouteRow(
         credential="session", family="accounts.status", verb="change"
     ),
+    ("PUT", "/accounts/{owner_id}/limits"): RouteRow(
+        credential="session", family="accounts.limits", verb="change"
+    ),
     ("POST", "/accounts/invitations"): RouteRow(
         credential="session", family="invitations", verb="create"
     ),

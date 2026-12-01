@@ -112,6 +112,7 @@ from katra.audit import (
     stored_row,
 )
 from katra.auth import OidcSettings
+from katra.budgets import NO_OVERRIDE, LimitOverride
 from katra.errors import refusal_line
 from katra.secret_key import key_id_of
 
@@ -1230,6 +1231,56 @@ class AccountStore:
             link_codes=codes,
             takes_link_code=bool(takes_link_code),
         )
+
+    async def limits(self, owner_id: str) -> LimitOverride:
+        """The Limit Override of the account ``owner_id``. An ID that names no
+        account has none."""
+        t = _tables()
+        async with self._transaction() as connection:
+            row = (
+                await connection.execute(
+                    select(*_override_columns()).where(
+                        t.accounts.c.owner_id == owner_id
+                    )
+                )
+            ).one_or_none()
+        return NO_OVERRIDE if row is None else limit_override(row)
+
+    async def set_limits(
+        self, owner_id: str, limits: LimitOverride, *, actor: Actor
+    ) -> list[AuditRow] | AccountRefusal:
+        """Replace the Limit Override of the account ``owner_id``, and write
+        an Audit Record with the replaced values and the new values. The next
+        admission of the account's work reads it. It locks the ``install``
+        row before the account row, as a disable does (:func:`lock_install`)."""
+        t = _tables()
+        which = t.accounts.c.owner_id == owner_id
+        async with self._transaction(writes=True) as connection:
+            await lock_install(connection)
+            row = (
+                await connection.execute(select(*_override_columns()).where(which))
+            ).one_or_none()
+            if row is None:
+                return "no-account"
+            held = limit_override(row)
+            if held == limits:
+                return []
+            await connection.execute(
+                update(t.accounts).where(which).values(limits.model_dump())
+            )
+            return [
+                await append(
+                    connection,
+                    AuditEntry(
+                        event="limits_changed",
+                        outcome="allowed",
+                        actor=actor,
+                        target_kind="account",
+                        target_id=owner_id,
+                        detail={"from": held.model_dump(), "to": limits.model_dump()},
+                    ),
+                )
+            ]
 
     async def change_role(
         self, owner_id: str, role: Role, *, actor: Actor, rp_id: str
@@ -3029,17 +3080,33 @@ async def _administrators(connection: AsyncConnection, rp_id: str) -> int:
     return count or 0
 
 
+def _override_columns() -> list[Any]:
+    """The columns of ``accounts`` that hold the Limit Override."""
+    t = _tables()
+    return [t.accounts.c[name] for name in LimitOverride.model_fields]
+
+
+def limit_override(row: Row[Any]) -> LimitOverride:
+    """The Limit Override that the account row ``row`` holds. The store's
+    admission and the account page both read the override through it."""
+    return LimitOverride(
+        **{name: row._mapping[name] for name in LimitOverride.model_fields}
+    )
+
+
 async def lock_install(connection: AsyncConnection) -> None:
     """Lock the one ``install`` row, so two changes under the guard take
     turns (ADR 0143), and so do two changes of the Teams and the Framework
-    Restrictions (ADR 0149). On SQLite the write transaction already holds
-    the database's write lock.
+    Restrictions (ADR 0149). A claim of a free place reads each disable that
+    committed before it (ADR 0153). On SQLite the write transaction already
+    holds the database's write lock.
 
     **The lock order.** Each audited write locks the ``install`` row first,
     so no two writers wait on each other in a cycle on PostgreSQL. A write
     that takes a row lock before the ``install`` row can close a cycle: an
     insert takes a share lock on each row that its foreign keys name, and a
-    writer under the ``install`` row can lock or insert the same row.
+    writer under the ``install`` row can lock or insert the same row. A claim
+    locks the ``install`` row before the admission lock.
 
     A later use of a credential (``use_credential`` after the first use)
     writes no Audit Record and takes no ``install`` lock, because it runs on

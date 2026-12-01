@@ -156,7 +156,7 @@ def line_after(
         frameworks=sample_selection(selection),
         assertion_pass=assertion_pass,
     )
-    state = InFlightJobState(asks=mode == "to-questions")
+    state = InFlightJobState(asks=mode == "to-questions", waits=False)
     events = [
         JobEvent.model_construct(seq=seq, node=node)
         for seq, node in enumerate(nodes, 1)
@@ -716,7 +716,8 @@ def resumed_job(
     )
     child.transition("running")
     asyncio.run(admit(store, child))
-    return store, child
+    # As stored: the store gave the job its place.
+    return store, asyncio.run(store.get(child.id))
 
 
 def _line(

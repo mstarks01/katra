@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 from dataclasses import replace
 
 import pytest
@@ -23,12 +24,15 @@ from katra.answer_state import (
     StaleRevision,
 )
 from katra.claims import FrameworkName, UnknownRef
+from katra.deployment import FrameworkNotCarried
 from katra.errors import ConfigError
 from katra.fact_answers import FactAnswer
 from katra.fact_writes import LineageConflict, check_fact_answers
 from katra.job_answers import (
     OWNER_FILE_GONE,
+    YIELD_SECONDS,
     AnswersSaved,
+    ClaimYield,
     DraftSaved,
     JobAnswers,
     NoCatalog,
@@ -40,7 +44,12 @@ from katra.job_answers import (
     Started,
     Submission,
 )
-from katra.jobs import JobRecord, StubPipelineRunner, WorkStore
+from katra.jobs import (
+    NEVER_STARTED_MESSAGE,
+    JobRecord,
+    StubPipelineRunner,
+    WorkStore,
+)
 from katra.links import LinkAnswer
 from katra.owner_files import OwnerFile
 from katra.report import FrameworkSelection
@@ -94,6 +103,7 @@ def operations(
     ceiling: int = 100,
     catalog: bool = True,
     runner_for=None,
+    places: int = 100,
 ) -> JobAnswers:
     runner = StubPipelineRunner()
     return JobAnswers(
@@ -102,10 +112,12 @@ def operations(
         limits=ROOMY,
         ceiling=ceiling,
         budget=SEEDING_BUDGET,
+        places=places,
         carried_frameworks=CARRIED,
         audiences=OpenAccess(),
         carries_catalog=catalog,
         gate=None,
+        surface="web",
     )
 
 
@@ -597,8 +609,303 @@ class TestTheOneAdmission:
         with pytest.raises(NotAdmitted) as refused:
             asyncio.run(answers.admit(second, start=starts))
         assert refused.value.admission.outcome == "at_ceiling"
-        assert refused.value.ceiling == 1
+        assert refused.value.admission.ceiling == 1
         assert starts.started == []
+
+
+def new_job(owner_id: str = OWNER) -> JobRecord:
+    return JobRecord.create(
+        assertion_pass=True,
+        owner_id=owner_id,
+        sources=list(valid_model_sources()),
+        frameworks=sample_selection(),
+    )
+
+
+class TestTheInstallQueue:
+    """A job over the install limit waits, and a claim starts the oldest one
+    through the one admission (ADRs 0142, 0153)."""
+
+    def test_a_job_over_the_install_limit_waits_and_nothing_starts_it(self):
+        store = memory_store()
+        for owner in (OWNER, "bob"):
+            asyncio.run(seed_account(store, owner))
+        answers = operations(store, places=1)
+        starts = Starts()
+        asyncio.run(answers.admit(new_job(), start=starts))
+        waiting = new_job("bob")
+        started = asyncio.run(answers.admit(waiting, start=starts))
+        assert started.status == "queued"
+        assert [record.owner_id for record, _ in starts.started] == [OWNER]
+        stored = asyncio.run(store.get(waiting.id))
+        assert (stored.status, stored.started_at, stored.surface) == (
+            "queued",
+            None,
+            "web",
+        )
+
+    def test_a_claim_starts_the_oldest_waiting_job_when_a_place_is_free(self):
+        store = memory_store()
+        for owner in (OWNER, "bob", "carol"):
+            asyncio.run(seed_account(store, owner))
+        answers = operations(store, places=1)
+        first = new_job()
+        asyncio.run(answers.admit(first, start=Starts()))
+        older, younger = new_job("bob"), new_job("carol")
+        for record in (older, younger):
+            asyncio.run(answers.admit(record, start=Starts()))
+        starts = Starts()
+        assert asyncio.run(answers.claim(start=starts, yields=ClaimYield())) is False
+        for status in ("running", "rejected"):
+            first.transition(status)
+            asyncio.run(store.save(first))
+        assert asyncio.run(answers.claim(start=starts, yields=ClaimYield())) is True
+        assert [record.id for record, _ in starts.started] == [older.id]
+        assert asyncio.run(answers.claim(start=starts, yields=ClaimYield())) is False
+
+    @staticmethod
+    def other_app_waits_first():
+        """A web job ends while an older ``/v1`` job and a newer web job
+        wait. Gives the web app's answers, the store and the two jobs."""
+        store = memory_store()
+        for owner in (OWNER, "bob", "carol"):
+            asyncio.run(seed_account(store, owner))
+        web = operations(store, places=1)
+        v1 = replace(web, surface="v1")
+        first = new_job()
+        asyncio.run(web.admit(first, start=Starts()))
+        older, newer = new_job("bob"), new_job("carol")
+        asyncio.run(v1.admit(older, start=Starts()))
+        asyncio.run(web.admit(newer, start=Starts()))
+        for status in ("running", "rejected"):
+            first.transition(status)
+            asyncio.run(store.save(first))
+        return web, v1, store, older, newer
+
+    def test_an_app_takes_the_place_after_the_other_app_leaves_it_15_seconds(self):
+        web, _, store, older, newer = self.other_app_waits_first()
+        now = [100.0]
+        yields = ClaimYield(clock=lambda: now[0])
+        starts = Starts()
+        assert asyncio.run(web.claim(start=starts, yields=yields)) is False
+        now[0] += YIELD_SECONDS - 1
+        assert asyncio.run(web.claim(start=starts, yields=yields)) is False
+        now[0] += 1
+        assert asyncio.run(web.claim(start=starts, yields=yields)) is True
+        assert [record.id for record, _ in starts.started] == [newer.id]
+        assert asyncio.run(store.get(older.id)).started_at is None
+
+    def test_the_other_app_takes_the_place_inside_the_15_seconds(self):
+        web, v1, _, older, _ = self.other_app_waits_first()
+        now = [100.0]
+        yields = ClaimYield(clock=lambda: now[0])
+        assert asyncio.run(web.claim(start=Starts(), yields=yields)) is False
+        now[0] += YIELD_SECONDS - 1
+        starts = Starts()
+        assert asyncio.run(v1.claim(start=starts, yields=ClaimYield())) is True
+        assert [record.id for record, _ in starts.started] == [older.id]
+
+    @staticmethod
+    def backlog_behind_the_other_app(jobs: int):
+        """A web job holds the one place; an older ``/v1`` job waits, then
+        ``jobs`` web jobs. Gives the web and ``/v1`` answers, the store, the
+        ``/v1`` job and the running web job."""
+        store = memory_store()
+        for owner in (OWNER, "bob", "carol"):
+            asyncio.run(seed_account(store, owner))
+        web = operations(store, places=1)
+        v1 = replace(web, surface="v1")
+        first = new_job()
+        asyncio.run(web.admit(first, start=Starts()))
+        older = new_job("bob")
+        asyncio.run(v1.admit(older, start=Starts()))
+        for _ in range(jobs):
+            asyncio.run(web.admit(new_job("carol"), start=Starts()))
+        return web, v1, store, older, first
+
+    @staticmethod
+    def end(store, record) -> None:
+        held = asyncio.run(store.get(record.id))
+        for status in ("running", "rejected"):
+            held.transition(status)
+            asyncio.run(store.save(held))
+
+    def claim(self, answers, yields):
+        """One claim; gives the started record, or ``None``."""
+        starts = Starts()
+        asyncio.run(answers.claim(start=starts, yields=yields))
+        return starts.started[0][0] if starts.started else None
+
+    def test_a_pass_over_lasts_15_seconds_and_then_a_new_wait_starts(self):
+        web, _, store, older, running = self.backlog_behind_the_other_app(3)
+        now = [0.0]
+        yields = ClaimYield(clock=lambda: now[0])
+        self.end(store, running)
+        assert self.claim(web, yields) is None
+        now[0] = YIELD_SECONDS
+        running = self.claim(web, yields)
+        assert running is not None
+        now[0] = 2 * YIELD_SECONDS - 1
+        self.end(store, running)
+        running = self.claim(web, yields)
+        assert running is not None
+        now[0] = 2 * YIELD_SECONDS
+        self.end(store, running)
+        assert self.claim(web, yields) is None
+        now[0] = 3 * YIELD_SECONDS - 1
+        assert self.claim(web, yields) is None
+        now[0] = 3 * YIELD_SECONDS
+        assert self.claim(web, yields) is not None
+        assert asyncio.run(store.get(older.id)).started_at is None
+
+    def test_the_other_app_gets_its_job_in_the_next_wait_after_it_comes_back(self):
+        web, v1, store, older, running = self.backlog_behind_the_other_app(4)
+        now = [0.0]
+        yields = ClaimYield(clock=lambda: now[0])
+        self.end(store, running)
+        assert self.claim(web, yields) is None
+        now[0] = YIELD_SECONDS
+        running = self.claim(web, yields)
+        assert running is not None
+        now[0] = 2 * YIELD_SECONDS
+        self.end(store, running)
+        assert self.claim(web, yields) is None
+        started = self.claim(v1, ClaimYield())
+        assert started is not None and started.id == older.id
+
+    def test_a_job_that_comes_back_to_the_queue_gets_a_full_new_wait(self):
+        web, _, store, older, running = self.backlog_behind_the_other_app(2)
+        now = [0.0]
+        yields = ClaimYield(clock=lambda: now[0])
+        self.end(store, running)
+        assert self.claim(web, yields) is None
+        assert asyncio.run(store.claim(1, "v1", pass_over=None)) == (
+            older.id,
+            "bob",
+        )
+        now[0] = 5.0
+        assert self.claim(web, yields) is None
+        asyncio.run(store.give_back(older.id))
+        now[0] = YIELD_SECONDS + 1
+        assert self.claim(web, yields) is None
+        now[0] = 2 * YIELD_SECONDS
+        assert self.claim(web, yields) is None
+        now[0] = 2 * YIELD_SECONDS + 1
+        assert self.claim(web, yields) is not None
+
+    def test_a_new_oldest_job_of_the_other_app_starts_a_new_wait(self):
+        store = memory_store()
+        for owner in (OWNER, "bob", "carol"):
+            asyncio.run(seed_account(store, owner))
+        web = operations(store, places=1)
+        v1 = replace(web, surface="v1")
+        first = new_job()
+        asyncio.run(web.admit(first, start=Starts()))
+        oldest, next_oldest = new_job("bob"), new_job("bob")
+        for record in (oldest, next_oldest):
+            asyncio.run(v1.admit(record, start=Starts()))
+        asyncio.run(web.admit(new_job("carol"), start=Starts()))
+        for status in ("running", "rejected"):
+            first.transition(status)
+            asyncio.run(store.save(first))
+        now = [100.0]
+        yields = ClaimYield(clock=lambda: now[0])
+        assert asyncio.run(web.claim(start=Starts(), yields=yields)) is False
+        now[0] += YIELD_SECONDS - 1
+        assert asyncio.run(store.fail_queued(oldest.id, NEVER_STARTED_MESSAGE))
+        assert asyncio.run(web.claim(start=Starts(), yields=yields)) is False
+        now[0] += 1
+        assert asyncio.run(web.claim(start=Starts(), yields=yields)) is False
+        now[0] += YIELD_SECONDS - 1
+        assert asyncio.run(web.claim(start=Starts(), yields=yields)) is True
+
+    @pytest.mark.parametrize(
+        "refusal",
+        [
+            FrameworkNotCarried("asvs"),
+            ConfigError("KATRA_TIERS_FILE is unset"),
+        ],
+    )
+    def test_a_claimed_job_this_deployment_cannot_run_never_starts(self, refusal):
+        store = memory_store()
+        for owner in (OWNER, "bob"):
+            asyncio.run(seed_account(store, owner))
+        full = operations(store, places=1)
+        asyncio.run(full.admit(new_job("bob"), start=Starts()))
+        waiting = new_job()
+        asyncio.run(full.admit(waiting, start=Starts()))
+
+        def cannot(selection, entry):
+            raise refusal
+
+        answers = operations(store, places=2, runner_for=cannot)
+        starts = Starts()
+        assert asyncio.run(answers.claim(start=starts, yields=ClaimYield())) is True
+        assert starts.started == []
+        failed = asyncio.run(store.get(waiting.id))
+        assert (failed.status, failed.error, failed.measured_tokens) == (
+            "failed",
+            NEVER_STARTED_MESSAGE,
+            0,
+        )
+
+    def test_a_store_error_at_a_claim_gives_the_place_back(self, monkeypatch):
+        store = memory_store()
+        for owner in (OWNER, "bob"):
+            asyncio.run(seed_account(store, owner))
+        full = operations(store, places=1)
+        first = new_job("bob")
+        asyncio.run(full.admit(first, start=Starts()))
+        waiting = new_job()
+        asyncio.run(full.admit(waiting, start=Starts()))
+        for status in ("running", "rejected"):
+            first.transition(status)
+            asyncio.run(store.save(first))
+        owned = store.owned
+
+        async def broken(job_id, owner_id):
+            monkeypatch.setattr(store, "owned", owned)
+            raise OSError("the database went away")
+
+        monkeypatch.setattr(store, "owned", broken)
+        with pytest.raises(OSError):
+            asyncio.run(full.claim(start=Starts(), yields=ClaimYield()))
+        assert asyncio.run(store.get(waiting.id)).started_at is None
+        starts = Starts()
+        assert asyncio.run(full.claim(start=starts, yields=ClaimYield())) is True
+        assert [record.id for record, _ in starts.started] == [waiting.id]
+
+    def test_a_failed_give_back_is_logged_and_the_first_error_raises(
+        self, monkeypatch, caplog
+    ):
+        """Where the give-back fails too, the job keeps its place until a
+        restart. The log names the job, and the claim raises the error of
+        the start."""
+        store = memory_store()
+        asyncio.run(seed_account(store, OWNER))
+        answers = operations(store, places=1)
+        waiting = new_job()
+        asyncio.run(answers.admit(waiting, start=Starts()))
+        asyncio.run(store.give_back(waiting.id))
+
+        async def broken(*args):
+            raise OSError("the database went away")
+
+        async def no_give_back(job_id):
+            raise RuntimeError("the database is still away")
+
+        monkeypatch.setattr(store, "owned", broken)
+        monkeypatch.setattr(store, "give_back", no_give_back)
+        with (
+            caplog.at_level(logging.ERROR, logger="katra.job_answers"),
+            pytest.raises(OSError),
+        ):
+            asyncio.run(answers.claim(start=Starts(), yields=ClaimYield()))
+        logged = (
+            f"job {waiting.id} keeps its place until a restart: the give-back"
+            " failed (RuntimeError)"
+        )
+        assert [record.message for record in caplog.records] == [logged]
 
 
 def valid_model_sources():

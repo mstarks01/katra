@@ -87,7 +87,7 @@ from tests.test_api import (
     auth,
 )
 from tests.test_controls import CONTROL_ID, copied_control
-from tests.test_job_store import DeletingReads, follow_up, new_record
+from tests.test_job_store import DeletingReads, follow_up, new_record, reserve
 from tests.test_pause import waiting
 from tests.test_resume import LINK
 from tests.test_reuse_answers import carry
@@ -118,6 +118,7 @@ def app_over(store: WorkStore, runner=None):
         limits=TEST_LIMITS,
         job_deadline_seconds=TEST_DEADLINE_SECONDS,
         max_active_jobs=TEST_MAX_ACTIVE_JOBS,
+        install_running_jobs=10,
         budget=SEEDING_BUDGET,
         carried_frameworks=DEFAULT_FRAMEWORKS,
         carries_catalog=True,
@@ -589,6 +590,8 @@ def every_field(owner_id: str = "alice") -> JobRecord:
     record.unreported_nodes = [NodeRun(node="extract", model="m", duration_ms=10)]
     record.error = "a stored message"
     record.continue_refusal = "Untick one."
+    record.started_at = record.created_at
+    record.surface = "v1"
     record.report = sample_report()
     record.transition("completed")
     return record
@@ -628,6 +631,10 @@ class TestTheJsonRoundTrip:
         asyncio.run(store.save(running))
         asyncio.run(store.save(record))
         stored = asyncio.run(store.get(record.id))
+        # Only the store writes the start of a job: its admission took a
+        # place at the time of the insert.
+        assert stored.started_at is not None
+        stored.started_at = record.started_at
         for name in JobRecord.model_fields:
             assert getattr(stored, name) == getattr(record, name), name
         assert stored.model_dump_json() == record.model_dump_json()
@@ -778,7 +785,7 @@ class TestTheReport:
         record.transition("running")
         asyncio.run(admit(store, record))
         of_another_version(env, store, record)
-        assert asyncio.run(store.fail_running()) == [record.id]
+        assert asyncio.run(store.fail_running("web")) == [record.id]
         failed = asyncio.run(store.owned(record.id, "alice"))
         assert (failed.status, failed.error) == ("failed", RESTART_FAILURE_MESSAGE)
 
@@ -944,7 +951,9 @@ class TestAStoredValueThisServiceDoesNotList:
             sources=[Source.description("a web app storing orders")],
             frameworks=sample_selection(),
         )
-        admission = asyncio.run(store.reserve(record, ceiling=1, budget=SEEDING_BUDGET))
+        admission = asyncio.run(
+            store.reserve(record, ceiling=1, budget=SEEDING_BUDGET, places=100)
+        )
         assert admission.outcome == "admitted"
 
     @pytest.mark.parametrize(("case", "status"), UNREADABLE_IN_FLIGHT)
@@ -1059,7 +1068,7 @@ class TestAStoredValueThisServiceDoesNotList:
         job = in_flight(store, "running")
         store_unlisted(database_of(env), job, "an event kind")
         with caplog.at_level(logging.ERROR, "katra.sql_store"):
-            assert asyncio.run(store.fail_running()) == []
+            assert asyncio.run(store.fail_running("web")) == []
         assert job in caplog.text
         with sqlite_file(database_of(env)) as connection:
             (status,) = connection.execute(
@@ -1250,7 +1259,7 @@ class TestAStoreFailureAsARunStartsOrEnds:
         assert stored.status == "running"
         assert "until the restart scan fails it" in caplog.text
         monkeypatch.setattr(SqlJobStore, "_write", write)
-        assert asyncio.run(store.fail_running()) == [stored.id]
+        assert asyncio.run(store.fail_running("web")) == [stored.id]
 
 
 class TestTheObjectRoot:
@@ -1274,6 +1283,34 @@ def test_the_migration_creates_the_tables_the_store_reads(tmp_path):
         differences = compare_metadata(MigrationContext.configure(connection), METADATA)
     engine.dispose()
     assert differences == []
+
+
+def test_a_give_back_takes_the_admission_lock(env):
+    """An admission counts the held places and the waiting jobs in two
+    statements under the admission lock. A give-back between them would
+    count its job in neither, so a give-back takes that lock too, before
+    its ``UPDATE``."""
+    store = build_store(env)
+    assert isinstance(store, SqlJobStore)
+    record = new_record()
+    reserve(store, record, places=1)
+    order: list[str] = []
+
+    async def admission_lock(connection) -> None:
+        order.append("lock")
+
+    def keep(conn, cursor, statement, *rest) -> None:
+        order.append(statement.split(maxsplit=1)[0])
+
+    store._admission_lock = admission_lock
+    event.listen(store._engine.sync_engine, "before_cursor_execute", keep)
+    try:
+        asyncio.run(store.give_back(record.id))
+    finally:
+        event.remove(store._engine.sync_engine, "before_cursor_execute", keep)
+    assert order.count("lock") == 1
+    assert order.index("lock") < order.index("UPDATE"), order
+    assert asyncio.run(store.get(record.id)).started_at is None
 
 
 def test_an_admission_reads_the_disable_under_a_share_lock(env):

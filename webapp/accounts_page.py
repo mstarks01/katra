@@ -1,6 +1,7 @@
 """The routes of the Accounts page and of the page of one account: the
 Machine Accounts and their API Keys (ADRs 0146, 0151), the Invitations
-(ADR 0137), the role and the disable (ADR 0143).
+(ADR 0137), the role and the disable (ADR 0143), and the Limit Override
+(ADR 0142).
 
 Each route checks an administrative permission of the ``install`` scope
 (ADR 0149), so its account ID is a path parameter and not the target of a
@@ -38,6 +39,7 @@ from katra.account_model import (
 from katra.accounts import AccountRefusal, InvitationTargetRefusal, PasskeyRefusal
 from katra.audit import AuditRow, emit
 from katra.authorization import Caller, granted_owner
+from katra.budgets import LimitOverride
 from katra.sources import plain_name
 from webapp.login import access, recent_login_fields
 from webapp.page import json_body, json_message
@@ -424,6 +426,7 @@ def add_account_routes(
         if detail is None:
             return json_message(404, "No account has this ID.")
         account = detail.account
+        limits = await access(request).accounts.limits(owner_id)
         return JSONResponse(
             {
                 "owner_id": account.owner_id,
@@ -444,6 +447,7 @@ def add_account_routes(
                 ],
                 "link_code_days": LINK_CODE_LIFE.days,
                 "takes_link_code": detail.takes_link_code,
+                "limits": limits.model_dump(),
                 **recent_login_fields(request.state.caller),
                 "principals": [
                     {
@@ -496,6 +500,25 @@ def add_account_routes(
         if isinstance(made, list) and not body.enabled:
             await fail_queued_of({owner_id})
         return answer_change(made, _REFUSED)
+
+    @app.put("/accounts/{owner_id}/limits")
+    async def change_limits(owner_id: str, request: Request) -> Response:
+        """Replace the Limit Override of an account (ADR 0142). A limit that
+        the body leaves out or sends as null uses the install value."""
+        body = await read_body(request, LimitOverride)
+        if not isinstance(body, LimitOverride):
+            return json_message(
+                400,
+                "Send each limit as a whole number in its range, or null for"
+                " the install value.",
+            )
+        caller: Caller = request.state.caller
+        return answer_change(
+            await access(request).accounts.set_limits(
+                owner_id, body, actor=caller.actor
+            ),
+            _REFUSED,
+        )
 
 
 def _time(value: datetime | None) -> str | None:

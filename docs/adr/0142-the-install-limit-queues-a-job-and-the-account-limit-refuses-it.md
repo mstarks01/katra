@@ -5,7 +5,8 @@
 - **Effort**: [#2412](https://github.com/mstarks01/katra/issues/2412), on the
   multi-user accounts map [#2404](https://github.com/mstarks01/katra/issues/2404)
 - **Relates to**: [ADR 0007](0007-per-caller-concurrency-ceiling.md)
-- **Amended by**: [ADR 0153](0153-each-instance-reads-the-deployment-settings-from-the-job-store.md)
+- **Amended by**: [ADR 0153](0153-each-instance-reads-the-deployment-settings-from-the-job-store.md),
+  [ADR 0154](0154-the-first-release-builds-one-source-one-instance-and-no-live-network-change.md)
 
 ## Context
 
@@ -25,6 +26,19 @@ the memory and the event loop of one process.
 
 **A Deployment Setting limits the running jobs of the whole install, with a
 default of 10.** A job over this limit waits in a queue, in submission order.
+
+> **Amended by [ADR 0154](0154-the-first-release-builds-one-source-one-instance-and-no-live-network-change.md).**
+> The jobs of both apps start in submission order. The admission counts the
+> waiting jobs of both apps. Each app starts only the jobs that it submitted,
+> and a claim gives a free place to the oldest waiting job of both apps. Where
+> that job is of the other app, the other app starts it at its next claim.
+> Where the other app does not start it in 15 seconds, for example because
+> that app does not run, the claim passes over it and starts the oldest job of
+> its own app. The pass-over lasts 15 seconds. Then the next free place goes
+> to that job for up to 15 seconds and one claim interval of 5 seconds again,
+> so the job starts soon after its app runs again. While that app does not
+> run, the wait and the pass-over repeat until the job starts, fails or leaves
+> the queue.
 
 **A queued job counts against its account's limits.** The admission checks the
 account's running-job limit and its Consumption Budget before the job enters

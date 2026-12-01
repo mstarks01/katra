@@ -371,6 +371,7 @@ def catalog_client(runner=None):
         limits=test_api.TEST_LIMITS,
         job_deadline_seconds=test_api.TEST_DEADLINE_SECONDS,
         max_active_jobs=test_api.TEST_MAX_ACTIVE_JOBS,
+        install_running_jobs=10,
         budget=test_api.SEEDING_BUDGET,
         carried_frameworks=test_api.DEFAULT_FRAMEWORKS,
         carries_catalog=True,

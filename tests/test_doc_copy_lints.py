@@ -264,6 +264,7 @@ INPUT_LIMITS = {
     "max_control_evidence": SHIPPED_RESILIENCE.max_control_evidence,
     "job_deadline_ms": SHIPPED_RESILIENCE.job_deadline_ms,
     "max_active_jobs": SHIPPED_RESILIENCE.max_active_jobs,
+    "install_running_jobs": SHIPPED_RESILIENCE.install_running_jobs,
     "label": MAX_LABEL_CHARS,
     "MAX_SYSTEM_NAME_CHARS": MAX_SYSTEM_NAME_CHARS,
     "MAX_ELEMENTS": MAX_ELEMENTS,

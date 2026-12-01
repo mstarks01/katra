@@ -377,6 +377,7 @@ INSTALL_PERMISSIONS = {
     ("POST", "/teams"): "teams.change",
     ("POST", "/workspace/controls"): "controls.create",
     ("POST", "/workspace/files"): "files.create",
+    ("PUT", "/accounts/{owner_id}/limits"): "accounts.limits.change",
     ("PUT", "/accounts/{owner_id}/role"): "accounts.role.change",
     ("PUT", "/accounts/{owner_id}/status"): "accounts.status.change",
     ("PUT", "/framework-access/{framework}"): "framework_restrictions.change",

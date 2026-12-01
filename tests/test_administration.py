@@ -15,7 +15,11 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from sqlalchemy import delete, select, update
 
-from katra.account_model import MAX_ACCOUNT_NAME_CHARS, digest
+from katra.account_model import (
+    MAX_ACCOUNT_NAME_CHARS,
+    Actor,
+    digest,
+)
 from katra.accounts import AccountStore
 from katra.jobs import ACCOUNT_DISABLED_MESSAGE
 from katra.sql_store import (
@@ -622,7 +626,6 @@ class TestTheGuardOnTwoConnections:
         "database", ["sqlite", pytest.param("postgres", marks=pytest.mark.postgres)]
     )
     def test_two_demotions_at_once_leave_one_administrator(self, tmp_path, database):
-        from katra.account_model import Actor
         from katra.store_backends import build_store
         from tests.sql_stores import postgres_env, sql_env
 
@@ -820,6 +823,7 @@ def test_an_administrator_s_amendment_counts_against_the_owner_s_limits(
         refused = _amend(client, job)
     assert refused.status_code == 409, refused.text
     assert refused.json()["message"] == (
-        "An analysis is already running. Wait for it to finish."
+        "This account runs or queues as many analyses as its limit allows."
+        " Wait for one to finish."
     )
     assert len(asyncio.run(store.owned_jobs("bob"))) == 2

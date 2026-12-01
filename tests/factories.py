@@ -26,6 +26,7 @@ import inspect
 import json
 import shutil
 import tempfile
+import time
 from collections.abc import AsyncGenerator, Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
@@ -565,10 +566,21 @@ async def admit(store: Any, record: Any) -> Any:
     """
     await seed_account(store, record.owner_id)
     admission = await store.reserve(
-        record, ceiling=_SEEDING_CEILING, budget=SEEDING_BUDGET
+        record, ceiling=_SEEDING_CEILING, budget=SEEDING_BUDGET, places=_SEEDING_CEILING
     )
     assert admission.outcome == "admitted", admission
     return admission
+
+
+def wait_until_ended(store: Any, job_id: str, seconds: float = 10) -> Any:
+    """Wait until the job ``job_id``, which a task of an app runs, is no
+    longer ``queued`` or ``running``, and give its record. A claimed job runs
+    as a task on the app's event loop, so no request waits for it."""
+    limit = time.monotonic() + seconds
+    while (record := in_thread(store.get(job_id))).status in ("queued", "running"):
+        assert time.monotonic() < limit, f"job {job_id} is still {record.status}"
+        time.sleep(0.02)
+    return record
 
 
 #: A job ID of the minted shape that no store holds.

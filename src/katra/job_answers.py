@@ -25,13 +25,17 @@ no task releases. The driver's ``start`` then schedules
 
 from __future__ import annotations
 
+import asyncio
 import logging
-from collections.abc import Callable, Sequence
+import time
+from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
+from contextlib import asynccontextmanager, suppress
 from dataclasses import asdict, dataclass, replace
 from functools import partial
 from typing import Any, NoReturn, cast
 
 import anyio.to_thread
+from pydantic import ValidationError
 
 from katra import budgets
 from katra.answer_sets import NO_ANSWERS, AnswerSet, within_held_limits
@@ -74,15 +78,19 @@ from katra.job_controls import (
 )
 from katra.jobs import (
     JOB_ID_PATTERN,
+    NEVER_STARTED_MESSAGE,
     Admission,
     Checkpoint,
+    Claimed,
     Envelope,
     JobRecord,
     JobStatus,
     PipelineRunner,
     Resumption,
+    Surface,
     UnreadableSchema,
     WorkStore,
+    Yielded,
     readable,
 )
 from katra.links import (
@@ -90,6 +98,7 @@ from katra.links import (
     refuse_answers_source,
     refuse_owner_file_sources,
 )
+from katra.objects import CorruptObject
 from katra.pipeline import entry_of
 from katra.questions import question_fallback
 from katra.report import Report
@@ -101,8 +110,12 @@ from katra.system_model import SystemModel
 logger = logging.getLogger(__name__)
 
 __all__ = [
+    "CLAIM_SECONDS",
+    "YIELD_SECONDS",
     "Answerable",
     "AnswersSaved",
+    "ClaimYield",
+    "Claims",
     "Corrected",
     "DraftSaved",
     "JobAnswers",
@@ -121,6 +134,109 @@ __all__ = [
     "UnreadableSchema",
     "Withheld",
 ]
+
+#: How often an instance reads the queue for a free place (ADR 0153).
+CLAIM_SECONDS = 5.0
+
+#: How long an app leaves a free place to one older waiting job of the other
+#: app, and then how long it passes over that job (ADR 0153).
+YIELD_SECONDS = 3 * CLAIM_SECONDS
+
+
+class ClaimYield:
+    """The older waiting job of the other app that this app leaves free
+    places to, and when the wait for it started. It is in process memory, so
+    a restart clears it.
+
+    The rule for one job X of the other app, with Y = :data:`YIELD_SECONDS`:
+
+    - A claim that leaves the place to X starts a wait at that time, unless a
+      wait for X is already on.
+    - From the start to Y later, this app leaves each free place to X.
+    - From Y to 2Y after the start, this app passes over X and starts its
+      own oldest job.
+    - After 2Y, the record is stale, and the next claim that leaves the place
+      to X starts a new wait.
+    - Outside the pass-over, a claim that does not leave the place to X ends
+      the wait: X started, X failed, or no place is free. So X gets a full
+      new wait when it waits again.
+    - A claim that leaves the place to a different job starts a new wait for
+      that job.
+    """
+
+    def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
+        self._clock = clock
+        self._job_id: str | None = None
+        self._since = 0.0
+
+    def passed_over(self) -> str | None:
+        """The job that this app passes over now, or ``None``."""
+        if self._job_id is None:
+            return None
+        waited = self._clock() - self._since
+        return self._job_id if YIELD_SECONDS <= waited < 2 * YIELD_SECONDS else None
+
+    def saw(self, claimed: Claimed | Yielded | None, passed_over: str | None) -> None:
+        """Record what the claim that passed over ``passed_over`` gave."""
+        if isinstance(claimed, Yielded):
+            stale = self._clock() - self._since >= 2 * YIELD_SECONDS
+            if claimed.job_id != self._job_id or stale:
+                self._job_id, self._since = claimed.job_id, self._clock()
+        elif passed_over is None:
+            self._job_id = None
+
+
+class Claims:
+    """The claims of free places by one app (ADR 0153): at its start, every
+    :data:`CLAIM_SECONDS`, and at once when one of its own jobs ends.
+
+    ``claim`` gives a free place to one queued job and starts it, and says
+    whether it claimed one: :meth:`JobAnswers.claim` under the app's current
+    Deployment, with the app's one :class:`ClaimYield`. A pass claims until
+    no place is free, no job waits, or the app leaves the place to an older
+    waiting job of the other app. A pass that raises is logged, and the next
+    pass runs.
+    """
+
+    def __init__(self, claim: Callable[[ClaimYield], Awaitable[bool]]) -> None:
+        self._claim = claim
+        self._yields = ClaimYield()
+        self._wake = asyncio.Event()
+        self._stop = asyncio.Event()
+
+    def wake(self) -> None:
+        """Run a pass now: a job of this app ended."""
+        self._wake.set()
+
+    async def claim_all(self) -> None:
+        """One pass."""
+        try:
+            while not self._stop.is_set() and await self._claim(self._yields):
+                pass
+        except Exception:
+            logger.exception("the claim of a free place failed")
+
+    @asynccontextmanager
+    async def running(self) -> AsyncIterator[None]:
+        """Run one pass, then a pass at each wake and every
+        :data:`CLAIM_SECONDS`, until the body ends."""
+        await self.claim_all()
+        task = asyncio.create_task(self._passes())
+        try:
+            yield
+        finally:
+            self._stop.set()
+            self._wake.set()
+            await task
+
+    async def _passes(self) -> None:
+        while not self._stop.is_set():
+            with suppress(TimeoutError):
+                await asyncio.wait_for(self._wake.wait(), CLAIM_SECONDS)
+            self._wake.clear()
+            if not self._stop.is_set():
+                await self.claim_all()
+
 
 #: Looks a runner up for one framework selection and one graph entry.
 RunnerFor = Callable[[Sequence[FrameworkName], Entry], PipelineRunner]
@@ -231,9 +347,8 @@ class RunnerUnavailable(Exception):
 class NotAdmitted(Exception):
     """The store refused the job a slot or a share of the budget."""
 
-    def __init__(self, admission: Admission, ceiling: int) -> None:
+    def __init__(self, admission: Admission) -> None:
         self.admission = admission
-        self.ceiling = ceiling
         super().__init__(f"job not admitted: {admission.outcome}")
 
 
@@ -470,10 +585,14 @@ class JobAnswers:
     limits: SourceLimits
     ceiling: int
     budget: BudgetPolicy
+    #: The install limit on running jobs (ADR 0142).
+    places: int
     carried_frameworks: Sequence[FrameworkName]
     audiences: Restrictions
     carries_catalog: bool
     gate: CertificationGate | None
+    #: The app that submits each new job through these operations.
+    surface: Surface
 
     async def runnable(self, owner_id: str) -> tuple[FrameworkName, ...]:
         """The carried frameworks that the account ``owner_id`` can run, by
@@ -1004,6 +1123,7 @@ class JobAnswers:
         record: JobRecord,
         *,
         start: Start,
+        claimed: bool = False,
     ) -> Started:
         """Admit one new job against the ceiling and the budget, and start it.
 
@@ -1012,7 +1132,14 @@ class JobAnswers:
         token budget, and each is refused the same way when it cannot have
         one. Every refusal is logged, because only the log shows these
         bounds outside the caller they refused, and the
-        log carries the deployment-wide figure a response withholds.
+        log carries the deployment-wide figure a response withholds. A job
+        that the store admits while every place of the install limit is held
+        waits ``queued``, and nothing starts it here (ADR 0142).
+
+        A ``claimed`` job is a queued job that :meth:`claim` gave a free
+        place. Its admission checked its bounds already, so it reserves
+        nothing again, and only its runner is looked up under this
+        Deployment before it starts (ADR 0153).
 
         A selection that names a framework the Deployment no longer carries
         passes :class:`~katra.deployment.FrameworkNotCarried`
@@ -1026,8 +1153,12 @@ class JobAnswers:
         except ConfigError as exc:
             logger.error("cannot build a runner for job %s: %s", record.id, exc)
             raise RunnerUnavailable() from None
+        if claimed:
+            start(record, runner)
+            return Started(job_id=record.id, status=record.status)
+        record = record.model_copy(update={"surface": self.surface})
         admission = await self.store.reserve(
-            record, ceiling=self.ceiling, budget=self.budget
+            record, ceiling=self.ceiling, budget=self.budget, places=self.places
         )
         if admission.outcome != "admitted":
             logger.warning(
@@ -1036,15 +1167,86 @@ class JobAnswers:
                 record.owner_id,
                 admission.outcome,
                 admission.active,
-                self.ceiling,
+                admission.ceiling,
                 admission.owner_tokens,
-                self.budget.max_tokens_per_window,
+                admission.max_owner_tokens,
                 admission.global_tokens,
                 self.budget.global_max_tokens_per_window,
             )
-            raise NotAdmitted(admission, self.ceiling)
-        start(record, runner)
+            raise NotAdmitted(admission)
+        if admission.waits:
+            logger.info("job %s waits for a free place", record.id)
+        else:
+            start(record, runner)
         return Started(job_id=record.id, status=record.status)
+
+    async def claim(self, *, start: Start, yields: ClaimYield) -> bool:
+        """Give a free place to the oldest queued job and start it under this
+        Deployment, through :meth:`admit`. False where no place is free, no
+        job waits, or this app leaves the place to an older waiting job of the
+        other app (ADR 0153). ``yields`` records that job and decides when the
+        claim passes over it and starts the oldest job of this app
+        (:class:`ClaimYield`).
+
+        A claimed job that cannot run fails with
+        :data:`~katra.jobs.NEVER_STARTED_MESSAGE` and settles to zero, so it
+        gives its place back: another schema version wrote it, its record
+        does not read, its Owner can no longer run one of its frameworks
+        (:meth:`refuse_unrunnable`, ADR 0148), or this Deployment cannot
+        build its runner. The log
+        line names the reason and never a stored value. Any other error, such
+        as a store error, tries to give the place back and raises, so the job
+        waits for the next claim. Where the give-back fails too, the job keeps
+        its place until a restart, and the log names the job.
+        """
+        pass_over = yields.passed_over()
+        claimed = await self.store.claim(self.places, self.surface, pass_over=pass_over)
+        yields.saw(claimed, pass_over)
+        if claimed is None or isinstance(claimed, Yielded):
+            return False
+        job_id, owner_id = claimed
+        try:
+            await self._start_claimed(job_id, owner_id, start)
+        except Exception:
+            try:
+                await self.store.give_back(job_id)
+            except Exception as failed:  # noqa: BLE001 -- the start's error raises
+                # The class name only: the message of an error can quote a value.
+                logger.error(
+                    "job %s keeps its place until a restart: the give-back failed (%s)",
+                    job_id,
+                    type(failed).__name__,
+                )
+            raise
+        return True
+
+    async def _start_claimed(self, job_id: str, owner_id: str, start: Start) -> None:
+        """Start the claimed job ``job_id``, or fail it as never started."""
+        reason = None
+        try:
+            envelope = await self.store.owned(job_id, owner_id)
+            readable_job = envelope is not None and readable(envelope)
+            record = await self.store.get(job_id) if readable_job else None
+        except (CorruptObject, ValidationError) as unread:
+            # The class name only: a parse error quotes the stored sources.
+            reason = type(unread).__name__
+            record = None
+        if record is None:
+            reason = reason or "this service cannot read the job"
+        else:
+            try:
+                await self.refuse_unrunnable(record)
+                await self.admit(record, start=start, claimed=True)
+            except (FrameworkNotCarried, RunnerUnavailable) as exc:
+                reason = str(exc)
+        if reason is None:
+            return
+        if await self.store.fail_queued(job_id, NEVER_STARTED_MESSAGE):
+            logger.warning("queued job %s never started: %s", job_id, reason)
+        else:
+            logger.error(
+                "queued job %s cannot start and did not fail: %s", job_id, reason
+            )
 
     @staticmethod
     def _refusing(rule: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:

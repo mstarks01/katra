@@ -432,7 +432,7 @@ class AdmitsAChildOnDelete:
         if self.child is None:
             child = follow_up(job_id).model_copy(update={"owner_id": owner_id})
             admission = await self._store.reserve(
-                child, ceiling=100, budget=SEEDING_BUDGET
+                child, ceiling=100, budget=SEEDING_BUDGET, places=100
             )
             assert admission.outcome == "admitted", admission
             self.child = child.id

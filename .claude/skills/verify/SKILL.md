@@ -50,6 +50,7 @@ app = create_app(
     job_deadline_seconds=test_api.TEST_DEADLINE_SECONDS,
     max_active_jobs=test_api.TEST_MAX_ACTIVE_JOBS,
     budget=SEEDING_BUDGET,
+    install_running_jobs=10,
     verifier=test_api.FakeVerifier(),
 )
 uvicorn.run(app, port=8470)

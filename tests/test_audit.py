@@ -409,7 +409,7 @@ def swept_in_lifespan(store, env, done) -> None:
     from katra.store_backends import store_lifespan
 
     async def run():
-        async with store_lifespan(store, env):
+        async with store_lifespan(store, env, "web"):
             for _ in range(500):
                 if await done(store):
                     return

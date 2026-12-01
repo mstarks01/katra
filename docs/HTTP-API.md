@@ -152,7 +152,7 @@ line holds no content of the job.
 ```mermaid
 flowchart LR
     queued([queued]) --> running([running])
-    queued -- service restarted --> failed
+    queued -- the service cannot run it, or its account is disabled --> failed
     running -- report produced --> completed([completed])
     running -- validity gate refused the input --> rejected([rejected])
     running -- internal error or service restarted --> failed([failed])
@@ -169,12 +169,24 @@ flowchart LR
 - `completed` — the report is available at `/v1/jobs/{id}/report`.
 - `rejected` — the input failed the validity gate; the poll response carries the
   `validation_issues` (see [Report-Schema](Report-Schema.md)).
+- `queued` — the job waits for a free place in the install limit on running
+  jobs (ADR 0142). When a place is free, the service starts the oldest
+  queued job that `/v1` submitted, also after a restart. Where an older job
+  of the web app waits, the service leaves the place to the web app for up
+  to 15 seconds and one claim interval of 5 seconds. The web app normally
+  starts its job at its next claim. While the web app does not run, this
+  wait comes back after each pass-over of 15 seconds. A
+  job that the web app submitted waits for the web app. The
+  job deadline starts when the job takes its place, so the wait does not
+  count.
 - `failed` — an internal error; only a generic message is exposed. A job that
-  is `queued` or `running` when the service stops also fails, at the next
-  startup, with the message "the service restarted during the analysis; submit
-  the job again". The service never runs it again on its own, because that is
-  a second paid run that nobody submitted. The job keeps its full token
-  charge.
+  is `running` when the service stops also fails, at the next startup, with
+  the message "the service restarted during the analysis; submit the job
+  again". The service never runs it again on its own, because that is a
+  second paid run that nobody submitted. The job keeps its full token charge.
+  A `queued` job that the service cannot run, or whose account an
+  administrator disabled, fails with a message that it never started, and it
+  settles to zero tokens.
 - `stopped` — a person stopped the run in the first-run app. The job holds
   no report and no error, and it keeps its token reservation. `/v1` has no
   route that stops a job
@@ -293,9 +305,16 @@ over-sized body is refused whether or not it carries a token.
 ### How many jobs you may run at once
 
 Every rejection above is about the submission. One is about **you**: a token may
-hold only `max_active_jobs` jobs in flight — `queued` plus `running`. An
+hold only `max_active_jobs` jobs in flight — `queued` plus `running`. The count
+includes the jobs that your account starts in the web app, and a Limit
+Override on your account can replace the number. An
 [unreadable job](#a-job-from-an-older-schema-version) is not in flight.
 [Input limits](Configuration.md#input-limits) gives the shipped value.
+
+A submission that passes every bound while the whole install runs
+`install_running_jobs` jobs gets `201` with the status `queued`. The service
+starts it when a place is free. The response names no other account and no
+count ([The install limit](Configuration.md#the-install-limit)).
 
 | Status | Cause |
 | --- | --- |
@@ -898,9 +917,16 @@ The service starts in this order, and a failure at a step stops the startup:
 4. The `sql` store checks the object store: for `filesystem`, the root, and
    for `s3`, `HeadBucket` and `GetBucketVersioning` on the bucket, and for
    `gcs`, `buckets.get` on the bucket.
-5. The restart scan fails each `running` job in the store. The service then
-   builds its Deployment from the settings rows, and it fails each `queued`
-   job with a message, because it starts no queued job.
+5. The restart scan fails each `running` job in the store, of both apps, and
+   each `queued` job that names no app. Each `queued` job that `/v1`
+   submitted gives up its place. The service then builds its
+   Deployment from the settings rows, and it gives each free place to the
+   oldest `queued` job that `/v1` submitted. Where an older job of the web
+   app waits, it leaves the place to the web app for up to 15 seconds and
+   one claim interval of 5 seconds, and the web app normally starts its job
+   at its next claim.
+   While it serves, it claims a free place every 5 seconds and at once when
+   one of its jobs ends.
 6. The service takes requests. The [orphan sweep](#orphan-objects) starts at
    the same time, and so does the [audit sweep](#audit-retention). Where a
    retention period is set, the [retention sweep](#retention) also starts.
@@ -1012,7 +1038,7 @@ pair, so a new row runs every contract test. A new job store implements the
 
 | Method | What a backend must do |
 | --- | --- |
-| `reserve` | **Counts and inserts in one atomic operation.** Every bound admission enforces — the concurrency ceiling, the per-owner rate, the per-owner token budget and the deployment's global token budget — is enforced here and nowhere else. A backend that checks and then inserts has put the race back: two submissions that each read the count before either inserts both pass a ceiling of one. The record's owner is an **Account** that exists before its first job, and the operation makes no owner. |
+| `reserve` | **Counts and inserts in one atomic operation.** Every bound admission enforces — the concurrency ceiling, the per-owner rate, the per-owner token budget and the deployment's global token budget — is enforced here and nowhere else. A backend that checks and then inserts has put the race back: two submissions that each read the count before either inserts both pass a ceiling of one. The record's owner is an **Account** that exists before its first job, and the operation makes no owner. The account's Limit Override replaces the install value of each limit that it names. A job that passes every bound while each place of the install limit is held is stored as `queued` with no place (ADR 0142). A waiting job holds no place. The admission adds the `queued` jobs of both apps that wait to the count of held places, so a new job waits while a job of either app waits. |
 | `principal` | The principal of an issuer and a `sub`, or nothing. It creates nothing. |
 | `startup_check` | Raises where the store cannot serve. The `sql` store checks its schema revision, its tables and columns, and then its object store. The app calls it before the restart scan. |
 | `get` | The whole record, for the driver that runs the job. |
@@ -1021,11 +1047,13 @@ pair, so a new row runs every contract test. A new job store implements the
 | `report_json` | The owned job's report, already serialised. |
 | `events_after` | A job's status and the events past a cursor, and nothing else. |
 | `save` | The record back, for a job that already exists. A save whose status change is no edge of the job lifecycle raises `StatusMoved`, so a job that a later start failed stays failed. On `sql`, a save also raises `StatusMoved` where another writer changed the status after the save read it, and where the stored status is not a status that the service lists. |
-| `queued` | The ID and the owner ID of each `queued` job, oldest first. The web app starts each one at its start, and the `/v1` start fails each one through `fail_queued`. |
+| `queued` | The ID and the owner ID of each `queued` job, oldest first. The web app reads it to fail the queued jobs of a disabled account. |
+| `claim` | Gives a free place in the install limit to the oldest waiting `queued` job of both apps when the claiming app submitted it, and returns its ID and owner ID, or nothing. Where the oldest waiting job is of the other app, the claim gives `Yielded` with its ID, starts nothing and leaves the place free, and the other app starts that job at its next claim. The claim takes `pass_over`: where the oldest waiting job is that job, the claim starts the oldest job of the claiming app instead. Each app leaves the free places to a job of the other app for up to 15 seconds and one claim interval of 5 seconds, then passes over that job for 15 seconds, then leaves the places to it again (`ClaimYield`, in process memory). While the other app does not run, the wait and the pass-over repeat, so with short jobs a place can be empty for about half of the time. The cost continues until the job of the stopped app starts, fails or leaves the queue: start that app, or disable the account of the job. A claim that does not leave the place to the job, outside a pass-over, ends the wait, so the job gets a full wait when it waits again. The places are for the whole install, and each app claims only the jobs that it submitted. It locks the `install` row, then the admission lock, and it skips each job of a disabled account. Each app starts the claimed job through `JobAnswers.claim`. |
+| `give_back` | Takes back the place of one job that is still `queued`, under the admission lock. `JobAnswers.claim` calls it when the start of the claimed job raises, so the next claim gives the place again. Where the give-back fails too, the job keeps its place until a restart, and the log names the job. |
 | `fail_queued` | Fails one `queued` job with a given message and returns whether it failed. It fails a job of any schema version, and it leaves an unreadable job as stored and logs it. A job that another writer moves after the read stays as that writer stored it, and the call returns false. |
 | `expired` | The ID and the owner ID of each job that has ended, in a terminal status or unreadable, whose last update is before a given time. The retention sweep deletes each one through `delete`. |
 | `sweep_orphans` | Deletes each object written before a given time that no job row names, except an object of a queued or running job, and returns the number of objects it removed. The orphan sweep calls it. |
-| `fail_running` | Fails each `running` job with the restart message and returns their IDs. A `queued` job stays queued (ADR 0154). It settles each job through `JobRecord.transition`, so the job keeps its full charge and gets a status event. It leaves an unreadable job as stored and logs it. A job that another writer moves after the read stays as that writer stored it, and the call does not return its ID. |
+| `fail_running` | Fails each `running` job of both apps with the restart message, and each `queued` job that names no app with the never-started message, and returns their IDs. Each other `queued` job stays queued, and a `queued` job of the app that starts gives up its place (ADR 0154). The scan assumes that one instance serves the store (ADR 0154), so it also fails the running jobs of the other app. It settles each job through `JobRecord.transition`, so the job keeps its full charge and gets a status event. It leaves an unreadable job as stored and logs it. A job that another writer moves after the read stays as that writer stored it, and the call does not return its ID. |
 
 Each read returns a record's `schema_version` as the record stored it, and no
 method changes it. The routes read it to [refuse a job from an older schema

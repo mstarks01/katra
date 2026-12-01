@@ -26,7 +26,7 @@ from typing import TYPE_CHECKING, Literal, get_args
 
 from katra.account_model import Actor
 from katra.audit import emit
-from katra.jobs import DeleteRefusal, JobStore, WorkStore
+from katra.jobs import DeleteRefusal, JobStore, Surface, WorkStore
 from katra.objects import (
     OBJECT_ADDRESSING_VAR,
     OBJECT_CREDENTIALS_VAR,
@@ -425,23 +425,25 @@ async def _sweep(
 
 @asynccontextmanager
 async def store_lifespan(
-    store: JobStore, env: Mapping[str, str]
+    store: JobStore, env: Mapping[str, str], surface: Surface
 ) -> AsyncIterator[None]:
     """Check the store, then fail each running job, before an app takes a request.
 
     **The one startup of a job store**: the ``/v1`` service and the web app
     both run it as the lifespan of their app, after they built the store from
     the backend settings. ``env`` is the mapping that the app built the store
-    from, and the two retention settings are read from it. The order is: the
-    retention settings, the store's startup check (the schema revision, then
-    the object store), the restart scan (#1529), then requests. A failed check stops the startup. The sweeps
-    start after the restart scan and stop with the app: the orphan sweep
-    always, because an owner delete can also leave an orphan, the
-    retention sweep where a retention period is set, and the audit sweep
-    where the store keeps accounts. When the app stops, a
-    pass that runs ends at its next check of the stop. Then the app closes
-    the store. The store closes on every path: also where the startup fails,
-    and where the wait for the sweep raises or is cancelled.
+    from, and the two retention settings are read from it. ``surface`` names
+    the app, and the restart scan takes back only the places of its queued
+    jobs. The order is: the retention settings, the store's startup check (the
+    schema revision, then the object store), the restart scan (#1529), then
+    requests. A failed check stops the startup. The sweeps start after the
+    restart scan and stop with the app: the orphan sweep always, because an
+    owner delete can also leave an orphan, the retention sweep where a
+    retention period is set, and the audit sweep where the store keeps
+    accounts. When the app stops, a pass that runs ends at its next check of
+    the stop. Then the app closes the store. The store closes on every path:
+    also where the startup fails, and where the wait for the sweep raises or is
+    cancelled.
     """
     try:
         days = retention_days(env)
@@ -450,11 +452,9 @@ async def store_lifespan(
         # The scan is correct for a single instance only (ADR 0154). It fails
         # every running job in the store, so with a second live instance on
         # one store it would fail the jobs that instance still runs.
-        failed = await store.fail_running()
+        failed = await store.fail_running(surface)
         if failed:
-            logger.warning(
-                "restart scan failed %d running job(s): %s", len(failed), failed
-            )
+            logger.warning("restart scan failed %d job(s): %s", len(failed), failed)
         stop = asyncio.Event()
         sweep = asyncio.create_task(_sweep(store, days, audit_days, stop))
         try:

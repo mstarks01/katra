@@ -62,6 +62,7 @@ AuditEvent = Literal[
     "link_code_revoked",
     "link_code_used",
     "role_changed",
+    "limits_changed",
     "account_disabled",
     "account_enabled",
     "audit_read",
@@ -236,6 +237,7 @@ OCSF_CLASSES: dict[AuditEvent, tuple[int, int, int]] = {
     "link_code_revoked": (3001, 3, 99),
     "link_code_used": (3001, 3, 99),
     "role_changed": (3001, 3, 99),
+    "limits_changed": (3001, 3, 99),
     "account_enabled": (3001, 3, 2),
     "account_disabled": (3001, 3, 5),
     # API Activity (6003): read of the records, delete by the sweep, and

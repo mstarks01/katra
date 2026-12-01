@@ -2,9 +2,9 @@
 
 This is the job side of the front-end API contract. It holds the ``queued ->
 running -> completed | failed | rejected`` state machine, which refuses illegal
-transitions. A start fails each running job. The web app's start then starts
-each queued job (ADR 0154). The ``/v1`` start fails each queued job, because
-``/v1`` starts no queued job. It holds an append-only per-job event log that
+transitions. A start fails each running job and keeps each queued job. A job
+over the install limit waits ``queued`` until a claim gives it a free place,
+in either app (ADRs 0142, 0153). It holds an append-only per-job event log that
 backs both the poll response and the SSE stream. It also holds two open seams:
 
 * :class:`JobStore`. The API only ever talks to this interface. A deployment
@@ -46,8 +46,19 @@ from collections.abc import (
 )
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from functools import partial
 from itertools import chain
-from typing import Annotated, Any, Literal, Protocol, Self, TypeGuard, cast
+from typing import (
+    TYPE_CHECKING,
+    Annotated,
+    Any,
+    Literal,
+    NamedTuple,
+    Protocol,
+    Self,
+    TypeGuard,
+    cast,
+)
 from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
@@ -95,6 +106,10 @@ from katra.sources import Source
 from katra.system_model import Process, SystemModel, TrustBoundary
 from katra.validation import ValidationIssue
 
+if TYPE_CHECKING:
+    # Only a type: the account store reads the job tables of the sql store.
+    from katra.accounts import AccountStore
+
 logger = logging.getLogger(__name__)
 
 #: The shape of every job ID :meth:`JobRecord.create` mints.
@@ -117,6 +132,23 @@ JobStatus = Literal[
 # lifecycle and for admission, so a job waiting on a person takes no in-flight
 # slot and its tokens settle. Answering it starts a resumed job (#1252).
 # ``stopped`` is a run that a person stopped (ADR 0109).
+#: The app that submitted a job (#2428).
+Surface = Literal["web", "v1"]
+
+
+class Claimed(NamedTuple):
+    """A claim gave a free place to this job of its own app."""
+
+    job_id: str
+    owner_id: str
+
+
+class Yielded(NamedTuple):
+    """A claim left a free place to this older waiting job of the other app."""
+
+    job_id: str
+
+
 TERMINAL_STATUSES: frozenset[JobStatus] = frozenset(
     {"completed", "failed", "rejected", "awaiting-answers", "stopped"}
 )
@@ -216,6 +248,8 @@ RECORD_FIELDS: dict[str, EnvelopeHold] = {
     "status": "always",
     "created_at": "always",
     "updated_at": "always",
+    "started_at": "always",
+    "surface": "always",
     # The status route and the run stream serve the events, the issues and
     # the error for a record of any version. The schema version does not
     # cover their shapes.
@@ -274,12 +308,20 @@ RESTART_FAILURE_MESSAGE = (
 )
 
 
-# Stored on a queued job that a start cannot run: the Deployment cannot build
-# a runner for its selection, another schema version wrote it, or the service
-# starts no queued job (ADR 0154). The log line names the reason.
+# Stored on a claimed queued job that the service cannot run: the Deployment
+# cannot build a runner for its selection, another schema version wrote it,
+# or its record does not read (ADR 0153). The log line names the reason.
 NEVER_STARTED_MESSAGE = (
     "the job never started, because this service cannot run it; submit the job again"
 )
+
+#: The error that the restart scan stores on a job of each status that it
+#: fails (ADR 0154): a running job lost its run, and a queued job that names
+#: no app waits in no queue, so no claim starts it.
+RESTART_ERRORS: dict[JobStatus, str] = {
+    "running": RESTART_FAILURE_MESSAGE,
+    "queued": NEVER_STARTED_MESSAGE,
+}
 
 #: The error of a queued job whose account an administrator disabled
 #: (ADR 0143): the reason ``account-disabled``.
@@ -525,6 +567,14 @@ class JobRecord(BaseModel):
     status: JobStatus = "queued"
     created_at: datetime
     updated_at: datetime
+    # When the job took a place in the install limit (ADR 0142): at its
+    # admission where a place was free, else at the claim of a free place.
+    # ``None`` while the job waits in the queue. Only the store writes it,
+    # and the job deadline starts at it.
+    started_at: datetime | None = None
+    # The app that submitted the job: the web app or ``/v1``. Only the web
+    # app's jobs count for the bound on the jobs that the web app keeps.
+    surface: Surface | None = None
     events: list[JobEvent] = Field(default_factory=list)
     validation_issues: list[ValidationIssue] = Field(default_factory=list)
     error: str | None = None
@@ -701,13 +751,19 @@ class JobRecord(BaseModel):
         leaves the runs that finished before it, which is a floor on the spend
         and not the spend, so the reservation stays where it is larger and the
         floor replaces it where the floor is larger.
+
+        **A job that never ran settles to zero.** A ``queued`` job that fails
+        ran no model, so its reservation goes (ADR 0142).
         """
         if new_status not in _LEGAL_TRANSITIONS[self.status]:
             raise InvalidTransitionError(
                 f"job {self.id} cannot move from {self.status!r} to {new_status!r}"
             )
+        never_ran = self.status == "queued"
         self.status = new_status
-        if new_status in TERMINAL_STATUSES:
+        if never_ran and new_status in TERMINAL_STATUSES:
+            self.measured_tokens = 0
+        elif new_status in TERMINAL_STATUSES:
             measured = self.spent_tokens()
             if measured is not None and new_status == "failed":
                 measured = max(measured, self.reserved_tokens)
@@ -778,6 +834,8 @@ class UnreadableRecord(BaseModel):
     #: The job's charge, which the token budgets read (ADR 0095).
     reserved_tokens: int
     measured_tokens: int | None
+    #: The app that submitted the job, which the web app's count bound reads.
+    surface: Surface | None
 
 
 #: What an envelope read returns: the envelope, or the record it cannot parse.
@@ -864,6 +922,16 @@ class Admission:
     #: response — a caller learning the deployment's load learns about other
     #: callers. It goes to the operator's log.
     global_tokens: int = 0
+    #: Whether the admitted job waits in the queue for a free place in the
+    #: install limit (ADR 0142). It describes no other caller: the page and
+    #: ``/v1`` give only the job's own status, ``queued``. ``False`` on each
+    #: outcome but ``admitted``.
+    waits: bool = False
+    #: The running-job limit and the owner's token bound that the admission
+    #: applied: the account's Limit Override, else the install value. Zero on
+    #: each outcome that :func:`check_bounds` did not decide.
+    ceiling: int = 0
+    max_owner_tokens: int = 0
 
 
 # Why a :meth:`JobStore.delete` changed nothing. ``absent`` says the job is
@@ -943,7 +1011,13 @@ class JobStore(Protocol):
         *,
         ceiling: int,
         budget: BudgetPolicy,
-    ) -> Admission: ...
+        places: int,
+    ) -> Admission:
+        """Check every bound of :func:`check_bounds` and insert ``record``, as
+        one step. ``places`` is the install limit on running jobs. An admitted
+        job with a free place gets ``started_at``; one with none waits
+        ``queued`` (ADR 0142)."""
+        ...
 
     async def get(self, job_id: str) -> JobRecord | None: ...
 
@@ -1086,10 +1160,36 @@ class JobStore(Protocol):
         """
         ...
 
-    async def fail_running(self) -> list[str]:
-        """Fail each running job, oldest first, and return the IDs. A queued
-        job stays queued, and a job that another writer moves after the read
-        stays as that writer stored it (ADR 0154)."""
+    async def fail_running(self, surface: Surface) -> list[str]:
+        """Fail each running job, and each queued job that names no app,
+        oldest first, and return the IDs. Each other queued job stays
+        queued. A queued job of the app ``surface`` gives up the place that it
+        holds, because no task of that app runs it, and a queued job of the
+        other app keeps its place. A job that another writer moves
+        after the read stays as that writer stored it (ADR 0154)."""
+        ...
+
+    async def claim(
+        self, places: int, surface: Surface, *, pass_over: str | None
+    ) -> Claimed | Yielded | None:
+        """Give a free place in the install limit ``places`` to the oldest
+        waiting job of both apps where the app ``surface`` submitted it.
+        Where the oldest waiting job is of the other app, give
+        :class:`Yielded` with its ID and start nothing, so that app starts it
+        at its next claim. Where that job is ``pass_over``, give the place to
+        the oldest waiting job of the app ``surface`` instead: the caller
+        waited long enough for the other app (ADR 0153). Give ``None`` where
+        no place is free or no job of this app waits. The places are for the
+        whole install, and each app claims only its own jobs, because only
+        that app can continue them. A store with accounts locks the
+        ``install`` row first and skips each job of a disabled account (ADR
+        0143)."""
+        ...
+
+    async def give_back(self, job_id: str) -> None:
+        """Take back the place of the job ``job_id`` while it is still
+        ``queued``, so a later claim gives the place again. A claim calls it
+        where the start of the claimed job raises."""
         ...
 
     async def queued(self) -> list[tuple[str, str]]:
@@ -1108,6 +1208,10 @@ class WorkStore(JobStore, Protocol):
     Controls: the store of both apps. Only the ``sql`` store is one, because
     the owner of each file and Control is an Account (#2428).
     """
+
+    #: The account tables of the store, which hold each account's Limit
+    #: Override (ADR 0142).
+    accounts: AccountStore
 
     async def add_file(
         self,
@@ -1303,6 +1407,15 @@ def holds_a_slot(job: Envelope | UsageRow) -> bool:
     return not isinstance(job, UsageRow) and not ended(job)
 
 
+def holds_a_place(job: Envelope) -> bool:
+    """Whether ``job`` holds a place in the install limit on running jobs: it
+    has not :func:`ended`, and a place went to it at its admission or at a
+    claim (ADR 0142). A queued job that waits holds none. The ``sql`` store
+    counts the same rule in SQL, and the store contract tests hold the two
+    together."""
+    return isinstance(job, JobRecord) and not ended(job) and job.started_at is not None
+
+
 def locks_its_parent(child: Envelope | UsageRow) -> bool:
     """True where the resumed job ``child`` locks its parent: the parent takes
     no answers.
@@ -1325,8 +1438,12 @@ def check_bounds(
     *,
     ceiling: int,
     budget: BudgetPolicy,
+    places: int,
+    running: int,
+    waiting: int,
 ) -> Admission:
-    """Check ``record`` against the four admission bounds, over the jobs ``held``.
+    """Check ``record`` against the four admission bounds, over the jobs ``held``,
+    then against the install limit.
 
     **The one reader of the bounds.** Each store calls it inside its own
     atomic step, after it settles the duplicate and the
@@ -1343,18 +1460,34 @@ def check_bounds(
     is the order in which they clear: a job of theirs finishing, then the
     window rolling, then the window rolling further. Telling a caller about
     the bound that clears soonest is the one that helps them.
+
+    **The install limit queues and never refuses** (ADR 0142). ``places`` is
+    the install limit on running jobs, ``running`` is how many jobs of every
+    owner and of both apps hold a place now, and ``waiting`` is how many
+    queued jobs of both apps a claim can still give a place. A job that passes
+    the four bounds is admitted with ``waits`` while the running jobs and the
+    waiting jobs of both apps fill every place. The store keeps the job
+    ``queued`` until a claim of its app gives it a place. A claim gives a free
+    place to the oldest waiting job of both apps, so the jobs start in the
+    order of submission across both apps. Where the other app does not start
+    that job in :data:`~katra.job_answers.YIELD_SECONDS`, a claim of this app
+    passes over it for :data:`~katra.job_answers.YIELD_SECONDS`
+    (:class:`~katra.job_answers.ClaimYield`).
     """
     since = budget.window_start()
     held = list(held)
     mine = [job for job in held if job.owner_id == record.owner_id]
+    applied = partial(
+        Admission, ceiling=ceiling, max_owner_tokens=budget.max_tokens_per_window
+    )
 
     active = sum(1 for job in mine if holds_a_slot(job))
     if active >= ceiling:
-        return Admission(outcome="at_ceiling", active=active)
+        return applied(outcome="at_ceiling", active=active)
 
     started = sum(1 for job in mine if job.created_at >= since)
     if started >= budget.max_jobs_per_window:
-        return Admission(outcome="over_rate", active=active)
+        return applied(outcome="over_rate", active=active)
 
     owner_tokens = spent_tokens(
         (job.reserved_tokens, job.measured_tokens)
@@ -1362,7 +1495,7 @@ def check_bounds(
         if job.created_at >= since
     )
     if owner_tokens + record.reserved_tokens > budget.max_tokens_per_window:
-        return Admission(
+        return applied(
             outcome="over_owner_budget", active=active, owner_tokens=owner_tokens
         )
 
@@ -1374,11 +1507,26 @@ def check_bounds(
     outcome: AdmissionOutcome = "admitted"
     if global_tokens + record.reserved_tokens > budget.global_max_tokens_per_window:
         outcome = "over_global_budget"
-    return Admission(
+    return applied(
         outcome=outcome,
         active=active,
         owner_tokens=owner_tokens,
         global_tokens=global_tokens,
+        waits=outcome == "admitted" and running + waiting >= places,
+    )
+
+
+def _waits(record: JobRecord) -> bool:
+    """Whether ``record`` waits for a place: it is ``queued``, no place went
+    to it, and it names an app. Admission counts the waiting jobs of both
+    apps. A claim reads the oldest of them. It starts that job where the job
+    is of its own app, leaves the place to the other app where it is not, and
+    starts its own oldest job where it passes that job over. This store keeps
+    no account."""
+    return (
+        record.status == "queued"
+        and record.started_at is None
+        and record.surface is not None
     )
 
 
@@ -1422,6 +1570,7 @@ class InMemoryJobStore:
         *,
         ceiling: int,
         budget: BudgetPolicy,
+        places: int,
     ) -> Admission:
         """Check every admission bound and insert, as one step.
 
@@ -1460,11 +1609,23 @@ class InMemoryJobStore:
             if parent_record.revision != record.parent_revision:
                 return Admission(outcome="parent_stale", active=0)
 
-        admission = check_bounds(record, self._rows(), ceiling=ceiling, budget=budget)
+        records = self._records.values()
+        admission = check_bounds(
+            record,
+            self._rows(),
+            ceiling=ceiling,
+            budget=budget,
+            places=places,
+            running=sum(1 for held in records if holds_a_place(held)),
+            waiting=sum(1 for held in records if _waits(held)),
+        )
         if admission.outcome == "admitted":
             if parent is not None:
                 self._records[parent].continue_refusal = None
-            self._records[record.id] = record.model_copy(deep=True)
+            started_at = None if admission.waits else datetime.now(UTC)
+            self._records[record.id] = record.model_copy(
+                deep=True, update={"started_at": started_at}
+            )
         return admission
 
     def _resumed_by(self, parent_id: str) -> str | None:
@@ -1628,7 +1789,10 @@ class InMemoryJobStore:
         check_save(record, digest, held.events)
         self._records[record.id] = record.model_copy(
             deep=True,
-            update={"title": held.title, "continue_refusal": held.continue_refusal},
+            update={
+                name: getattr(held, name)
+                for name in ("title", "continue_refusal", "started_at", "surface")
+            },
         )
 
     async def save_answers(
@@ -1809,22 +1973,29 @@ class InMemoryJobStore:
         """Remove nothing: this store holds no objects."""
         return 0
 
-    async def fail_running(self) -> list[str]:
+    async def fail_running(self, surface: Surface) -> list[str]:
         """Fail each running job with :data:`RESTART_FAILURE_MESSAGE`.
 
         The restart scan (#1529, ADR 0154). A running job at startup has no
         run left to finish it. Each failed job keeps its full charge and gets
         a status event, as :meth:`JobRecord.transition` settles it. A queued
         job waits for its start, and a terminal job, which includes one in
-        ``awaiting-answers``, stays as it is. Returns the IDs of the failed
-        jobs.
+        ``awaiting-answers``, stays as it is. A queued job that names no app
+        fails with :data:`NEVER_STARTED_MESSAGE`. Returns the IDs of the
+        failed jobs.
         """
         failed = []
         for record in sorted(self._records.values(), key=_by_creation):
-            if record.status != "running":
+            if record.status == "queued" and record.surface == surface:
+                record.started_at = None
+            fails = record.status == "running" or (
+                record.status == "queued" and record.surface is None
+            )
+            if not fails:
                 continue
+            error = RESTART_ERRORS[record.status]
             record.transition("failed")
-            record.error = RESTART_FAILURE_MESSAGE
+            record.error = error
             failed.append(record.id)
         return failed
 
@@ -1834,6 +2005,30 @@ class InMemoryJobStore:
             for record in sorted(self._records.values(), key=_by_creation)
             if record.status == "queued"
         ]
+
+    async def claim(
+        self, places: int, surface: Surface, *, pass_over: str | None
+    ) -> Claimed | Yielded | None:
+        """:meth:`JobStore.claim`. This store keeps no account."""
+        records = sorted(self._records.values(), key=_by_creation)
+        if sum(1 for record in records if holds_a_place(record)) >= places:
+            return None
+        waiting = [record for record in records if _waits(record)]
+        if not waiting:
+            return None
+        if waiting[0].surface != surface and waiting[0].id != pass_over:
+            return Yielded(waiting[0].id)
+        oldest = next((job for job in waiting if job.surface == surface), None)
+        if oldest is None:
+            return None
+        oldest.started_at = datetime.now(UTC)
+        return Claimed(oldest.id, oldest.owner_id)
+
+    async def give_back(self, job_id: str) -> None:
+        """:meth:`JobStore.give_back`."""
+        record = self._records.get(job_id)
+        if record is not None and record.status == "queued":
+            record.started_at = None
 
     async def fail_queued(self, job_id: str, error: str) -> bool:
         record = self._records.get(job_id)
@@ -2142,6 +2337,10 @@ async def execute_job(
     Runner exceptions become a ``failed`` job carrying only the generic
     message — the exception itself is logged, never stored or surfaced.
 
+    The deadline starts at the job's ``started_at``, when it took its place
+    in the install limit (ADR 0142). A job that holds no place does not run:
+    it stays ``queued`` for a claim.
+
     ``deadline_seconds`` bounds the whole run rather than any one call, which is
     the only place the bound can hold: the per-request timeout is multiplied by
     the retry count, and again by the number of LLM stages on the graph's
@@ -2181,6 +2380,10 @@ async def execute_job(
     if record is None:
         logger.error("job %s vanished before execution", job_id)
         return
+    started = record.started_at
+    if started is None:
+        logger.error("job %s holds no place, so it waits for a claim", job_id)
+        return
 
     record.transition("running")
     if not await _store_outcome(store, record):
@@ -2190,9 +2393,11 @@ async def execute_job(
         record.record_node(node)
         await store.save(record)
 
-    started = datetime.now(UTC)
+    # The deadline starts when the job took its place, so a wait in the queue
+    # takes none of it (ADR 0142).
+    left = deadline_seconds - (datetime.now(UTC) - started).total_seconds()
     try:
-        async with asyncio.timeout(deadline_seconds) as scope:
+        async with asyncio.timeout(left) as scope:
             stop.bind(scope)
             try:
                 outcome = await runner.run(record, on_node)

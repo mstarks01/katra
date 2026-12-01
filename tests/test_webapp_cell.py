@@ -117,10 +117,13 @@ def queued_job(store: JobStore, ceiling: int = 1) -> str:
         sources=[Source.description("a web app storing orders")],
         frameworks=sample_selection(),
     )
+    record.surface = "web"
 
     async def seed() -> None:
         await seed_account(store, WEB_OWNER)
-        admission = await store.reserve(record, ceiling=ceiling, budget=SEEDING_BUDGET)
+        admission = await store.reserve(
+            record, ceiling=ceiling, budget=SEEDING_BUDGET, places=100
+        )
         assert admission.outcome == "admitted", admission
 
     asyncio.run(seed())
@@ -216,7 +219,7 @@ def test_the_store_startup_reads_retention_from_the_mapping_it_gets(monkeypatch)
     monkeypatch.setenv("KATRA_RETENTION_DAYS", "0")
 
     async def start(store, env: dict[str, str]) -> None:
-        async with store_lifespan(store, env):
+        async with store_lifespan(store, env, "web"):
             pass
 
     asyncio.run(start(memory_store(), {}))

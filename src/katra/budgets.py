@@ -146,6 +146,10 @@ def estimate(
     return submitted * llm_calls_for(frameworks)
 
 
+#: The most jobs that a Limit Override lets the web app keep for one account.
+MAX_KEPT_JOBS = 1000
+
+
 class BudgetPolicy(BaseModel):
     """What one deployment allows per rolling window.
 
@@ -173,6 +177,52 @@ class BudgetPolicy(BaseModel):
     def window_start(self) -> datetime:
         """The oldest instant still inside the window."""
         return datetime.now(UTC) - timedelta(seconds=self.window_seconds)
+
+
+class LimitOverride(BaseModel):
+    """The **Limit Override** of one Account: each value replaces the install
+    value of its limit for the work of that account, and ``None`` keeps the
+    install value. The token bound across every owner has no override.
+
+    Each range is the range of the Deployment Setting it replaces, and
+    ``tests/test_budgets.py`` holds the two together. ``max_running_jobs``
+    replaces ``max_active_jobs``, and ``max_kept_jobs`` replaces the number of
+    jobs that the web app keeps for each account.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
+
+    max_jobs_per_window: int | None = Field(default=None, ge=1, le=100_000)
+    max_tokens_per_window: int | None = Field(default=None, ge=1, le=10**12)
+    max_running_jobs: int | None = Field(default=None, ge=1, le=100)
+    max_kept_jobs: int | None = Field(default=None, ge=1, le=MAX_KEPT_JOBS)
+
+    def ceiling(self, install: int) -> int:
+        """The running-job limit of the account, where the install's is
+        ``install``."""
+        return install if self.max_running_jobs is None else self.max_running_jobs
+
+    def budget(self, install: BudgetPolicy) -> BudgetPolicy:
+        """The window bounds of the account, where the install's are
+        ``install``. The global bound stays the install's."""
+        replaced = {
+            "max_jobs_per_window": self.max_jobs_per_window,
+            "max_tokens_per_window": self.max_tokens_per_window,
+        }
+        return install.model_copy(
+            update={
+                name: value for name, value in replaced.items() if value is not None
+            }
+        )
+
+    def kept(self, install: int) -> int:
+        """How many jobs the web app keeps for the account, where the
+        install keeps ``install``."""
+        return install if self.max_kept_jobs is None else self.max_kept_jobs
+
+
+#: No override: each limit is the install's.
+NO_OVERRIDE = LimitOverride()
 
 
 def spent_tokens(charges: Iterable[tuple[int, int | None]]) -> int:

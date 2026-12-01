@@ -74,8 +74,9 @@ The security posture is deliberate throughout:
   It is the control the origin check rests on rather than a second opinion about
   it: a press inside somebody else's frame reaches the app as same-origin,
   because it really does come from the app's own page.
-* One run at a time (LLM10). A second submission is refused with a message,
-  rather than queued and held open.
+* Bounded runs (LLM10). An account runs at most its running-job limit, and
+  a submission over it is refused with a message. A submission over the
+  install limit on running jobs waits ``queued`` for a free place (ADR 0142).
 * A strict nonce CSP on every page. That is ``default-src 'none'`` with a
   per-response nonce for each inline block, and no ``'unsafe-inline'`` anywhere.
   That is why the viewer carries no ``style=""`` attributes and sets generated
@@ -223,6 +224,8 @@ from katra.fixes import fixes_by_framework
 from katra.frameworks import PACKAGES, package_for
 from katra.job_answers import (
     Answerable,
+    Claims,
+    ClaimYield,
     DraftSaved,
     JobAnswers,
     NoSuchJob,
@@ -258,7 +261,6 @@ from katra.job_state import (
 )
 from katra.jobs import (
     ACCOUNT_DISABLED_MESSAGE,
-    NEVER_STARTED_MESSAGE,
     DeleteRefusal,
     Envelope,
     JobEvent,
@@ -267,7 +269,6 @@ from katra.jobs import (
     RefusalOutcome,
     StopSignal,
     StreamClose,
-    UnreadableRecord,
     WorkStore,
     ended,
     event_frames,
@@ -285,7 +286,6 @@ from katra.log_lines import LOG_CONFIG, RequestIds
 from katra.mermaid import styled_mermaid
 from katra.model_tiers import ModelTierConfig
 from katra.network import HSTS, NetworkSettings, network_settings
-from katra.objects import CorruptObject
 from katra.open_facts import (
     gaps,
     reference_labels,
@@ -300,7 +300,6 @@ from katra.owner_files import (
     too_large,
     upload_refusal,
 )
-from katra.pipeline import entry_of
 from katra.questions import question_fallback
 from katra.rate_limit import RateLimiter
 from katra.report_changes import report_changes
@@ -501,6 +500,10 @@ class Settings:
     runner_for: RunnerFor
     limits: SourceLimits
     budget: BudgetPolicy
+    #: How many jobs one account runs or queues at one time (ADR 0142).
+    ceiling: int
+    #: The install limit on running jobs (ADR 0142).
+    places: int
     deadline_seconds: float
     carries_catalog: bool
     #: How many Owner Files each account keeps in Files (ADR 0118).
@@ -517,10 +520,11 @@ class Workspace:
     The jobs live in a job store, capped at ``max_jobs`` for each account.
     The oldest job of the account that waits for no answers is deleted first,
     and a job that waits for answers is never deleted: where every job of the
-    account waits, a new one is refused instead. One job of each account runs
-    at a time (LLM10): the store's admission refuses a second while one is in
-    flight, with a message rather than a queue. A restart keeps the jobs of a
-    durable store and loses those of ``memory``.
+    account waits, a new one is refused instead. The store's admission
+    refuses a job over the account's running-job limit (LLM10), and keeps a
+    job over the install limit ``queued`` until a claim gives it a free place
+    (ADR 0142). A restart keeps the jobs of a durable store and loses those
+    of ``memory``.
 
     The workspace holds nothing of the Deployment, so it outlives a swap of
     the :class:`Cell`. Each read through the job operations takes the
@@ -532,6 +536,7 @@ class Workspace:
         self.store = store
         self._max_jobs = max_jobs
         self._runs: dict[str, tuple[asyncio.Task[None], StopSignal]] = {}
+        self._claims: Claims | None = None
 
     def start(self, deadline_seconds: float, answers: JobAnswers) -> Start:
         """What runs an admitted job on this process's event loop, under
@@ -561,11 +566,19 @@ class Workspace:
         """Run the job, then continue it where it pauses for its Controls
         alone (ADR 0125). The continue runs in the job's own task, so a read
         of the job can wait for it with :meth:`settled`."""
-        await execute_job(
-            self.store, runner, record.id, deadline_seconds=deadline_seconds, stop=stop
-        )
-        if record.continues_at_pause and not stop.requested:
-            await self._continue(answers, record, deadline_seconds)
+        try:
+            await execute_job(
+                self.store,
+                runner,
+                record.id,
+                deadline_seconds=deadline_seconds,
+                stop=stop,
+            )
+            if record.continues_at_pause and not stop.requested:
+                await self._continue(answers, record, deadline_seconds)
+        finally:
+            if self._claims is not None:
+                self._claims.wake()
 
     async def _continue(
         self, answers: JobAnswers, record: JobRecord, deadline_seconds: float
@@ -596,51 +609,23 @@ class Workspace:
                         "job %s left the store before its refusal", record.id
                     )
 
-    async def start_queued(self, cell: Cell) -> None:
-        """Start each queued job, oldest first, on the Deployment of ``cell``
-        (ADR 0154). Each job took its place at its admission. A job of
-        another schema version, whose selection the Deployment cannot run, or
-        with a framework that its Owner can no longer run (ADR 0148), fails
-        with :data:`~katra.jobs.NEVER_STARTED_MESSAGE`. A job whose
-        envelope does not parse, or whose sources object is missing, fails
-        its digest or does not parse, stays queued, and the start logs it, as
-        the restart scan does for an unreadable running job. With an empty
-        cell, each job stays queued."""
+    async def claim(self, cell: Cell, yields: ClaimYield) -> bool:
+        """Give a free place to the oldest queued job, and start it on the
+        Deployment of ``cell`` (:meth:`~katra.job_answers.JobAnswers.claim`).
+        With an empty cell, each job stays queued."""
         current = cell.current
         if current is None:
-            return
-        for job_id, owner_id in await self.store.queued():
-            envelope = await self.store.owned(job_id, owner_id)
-            if isinstance(envelope, UnreadableRecord):
-                logger.error("the start cannot read queued job %s", job_id)
-                continue
-            if envelope is None:
-                continue
-            if not readable(envelope):
-                reason = f"schema version {envelope.schema_version}"
-                await self._never_started(job_id, reason)
-                continue
-            try:
-                record = await self.store.get(job_id)
-            except (CorruptObject, ValidationError) as unread:
-                # The class name only: a parse error quotes the stored sources.
-                logger.error(
-                    "the start cannot read queued job %s: %s",
-                    job_id,
-                    type(unread).__name__,
-                )
-                continue
-            if record is None:
-                continue
-            try:
-                await current.answers.refuse_unrunnable(record)
-                runner = current.answers.runner_for(
-                    record.selection(), entry_of(record)
-                )
-            except ConfigError as exc:
-                await self._never_started(job_id, str(exc))
-                continue
-            self.start(current.deadline_seconds, current.answers)(record, runner)
+            return False
+        return await current.answers.claim(
+            start=self.start(current.deadline_seconds, current.answers),
+            yields=yields,
+        )
+
+    def claims(self, cell: Cell) -> Claims:
+        """The claims of free places on the Deployment of ``cell``. The end of
+        each job of this process wakes them (ADR 0153)."""
+        self._claims = Claims(partial(self.claim, cell))
+        return self._claims
 
     async def fail_queued_of(self, owner_ids: Collection[str]) -> None:
         """Fail each queued job of the accounts ``owner_ids`` with
@@ -652,13 +637,6 @@ class Workspace:
                 job_id, ACCOUNT_DISABLED_MESSAGE
             ):
                 logger.warning("queued job %s failed: account-disabled", job_id)
-
-    async def _never_started(self, job_id: str, reason: str) -> None:
-        """Fail the queued job ``job_id`` with
-        :data:`~katra.jobs.NEVER_STARTED_MESSAGE`, and log ``reason`` where
-        the fail writes."""
-        if await self.store.fail_queued(job_id, NEVER_STARTED_MESSAGE):
-            logger.warning("queued job %s never started: %s", job_id, reason)
 
     async def settled(self, job_id: str) -> None:
         """Wait for the task of ``job_id`` to end, where this process runs
@@ -744,6 +722,10 @@ class Workspace:
         """Delete the oldest jobs that wait for nothing, once the body admits a
         new job, until that job fits.
 
+        The bound counts only the jobs that the web app submitted, and the
+        account's Limit Override can replace ``max_jobs`` (ADR 0142). A job of
+        ``/v1`` neither counts nor goes to make room.
+
         The jobs are chosen on entry and deleted on a clean exit, so a
         submission the body refuses deletes nothing. Each delete goes through
         :func:`~katra.store_backends.audited_delete` with the cause
@@ -755,9 +737,10 @@ class Workspace:
         room for its own answer. Raises :class:`WorkspaceFull` where every
         held job runs or waits.
         """
-        limit = self._max_jobs + (answering is not None)
+        kept = (await self.store.accounts.limits(owner_id)).kept(self._max_jobs)
+        limit = kept + (answering is not None)
         chosen_at = datetime.now(UTC)
-        held = await self.jobs(owner_id)
+        held = [job for job in await self.jobs(owner_id) if job.surface == "web"]
         removable = [
             job
             for job in held
@@ -1161,12 +1144,14 @@ class Startup:
                 store=store,
                 runner_for=settings.runner_for,
                 limits=settings.limits,
-                ceiling=1,
+                ceiling=settings.ceiling,
                 budget=settings.budget,
+                places=settings.places,
                 carried_frameworks=self.carried_frameworks,
                 audiences=audiences,
                 carries_catalog=settings.carries_catalog,
                 gate=settings.gate,
+                surface="web",
             ),
             deadline_seconds=settings.deadline_seconds,
             max_owner_files=settings.max_owner_files,
@@ -1211,6 +1196,8 @@ def build_startup(env: Mapping[str, str]) -> Startup:
             runner_for=deployment.runner,
             limits=deployment.resilience.source_limits(),
             budget=deployment.resilience.budget_policy(),
+            ceiling=deployment.resilience.max_active_jobs,
+            places=deployment.resilience.install_running_jobs,
             max_owner_files=deployment.resilience.max_owner_files,
             control_limits=deployment.resilience.control_limits(),
             deadline_seconds=deployment.job_deadline_seconds(),
@@ -1574,7 +1561,10 @@ _STALE_MESSAGE = (
 #: outcome missing here is this app's defect: ``duplicate`` cannot follow from
 #: a page, because ``JobRecord.create`` mints the ID.
 _ADMISSION_MESSAGES: dict[RefusalOutcome, str] = {
-    "at_ceiling": "An analysis is already running. Wait for it to finish.",
+    "at_ceiling": (
+        "This account runs or queues as many analyses as its limit allows."
+        " Wait for one to finish."
+    ),
     "over_rate": "This workspace started too many analyses in the current"
     " window. Wait for the window to roll past the earlier ones.",
     "over_owner_budget": "This workspace has reached its consumption limit"
@@ -1809,7 +1799,9 @@ def create_app(
     At its start, the app re-encrypts the stored secrets where it loads an old
     key beside the current key (ADR 0150), builds the cell of the stored
     settings revision, fails each queued job of a disabled account (ADR 0143),
-    and starts each other queued job (ADR 0154).
+    and gives each free place to the oldest queued job. While it serves, it
+    claims a free place every 5 seconds and at once when one of its jobs ends
+    (ADR 0153).
 
     The app holds what the routes run on in one :class:`Cell`, as
     ``app.state.cell``. Each request with a Session reads the settings
@@ -1934,7 +1926,7 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-        async with store_lifespan(workspace.store, process_env):
+        async with store_lifespan(workspace.store, process_env, "web"):
             await open_setup_at_start(accounts, gate.rp_id, gate.origin, process_env)
             await _rotate_key(settings, keys)
             await report_unreadable_secrets(accounts, keys)
@@ -1946,8 +1938,8 @@ def create_app(
                     if account.disabled_at is not None
                 }
             )
-            await workspace.start_queued(cell)
-            yield
+            async with workspace.claims(cell).running():
+                yield
 
     app = FastAPI(
         title="Katra",

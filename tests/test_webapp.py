@@ -144,6 +144,8 @@ def stub_settings(runner=None, catalog: bool = False) -> Settings:
         runner_for=lambda selection, entry: runner,
         limits=WEBAPP_LIMITS,
         budget=WEBAPP_BUDGET,
+        ceiling=1,
+        places=WEBAPP_PLACES,
         deadline_seconds=TEST_DEADLINE,
         carries_catalog=catalog,
         max_owner_files=WEBAPP_MAX_OWNER_FILES,
@@ -184,6 +186,8 @@ def broken_client(tiers):
 # label is the app's, not the user's: the form asks for text, not a citation key.
 WEBAPP_LIMITS = SourceLimits(max_total_bytes=100 * 1024, max_sources=10)
 WEBAPP_MAX_OWNER_FILES = 3
+#: The install limit on running jobs in the webapp tests.
+WEBAPP_PLACES = 10
 #: The bounds on the operator's Controls in the webapp tests.
 WEBAPP_CONTROL_LIMITS = ControlLimits(
     max_controls=50, max_evidence=10, max_evidence_bytes=10_000
@@ -406,7 +410,7 @@ def test_every_write_route_refuses_a_request_that_is_not_same_origin(client):
         if method in {"POST", "PUT", "DELETE"}
         and not ROUTES[(method, route.path)].same_origin_exempt
     ]
-    assert len(writes) == 57, writes
+    assert len(writes) == 58, writes
     for method, path in writes:
         response = client.request(
             method, path, json={}, headers={"Sec-Fetch-Site": "cross-site"}
@@ -467,6 +471,7 @@ def _body_routes(client) -> list[tuple[str, str, int]]:
         "/identity-sources/{source_id}/status": MAX_SOURCE_BODY_BYTES,
         "/invitation/oidc": MAX_START_BODY_BYTES,
         "/account/confirm/oidc": MAX_START_BODY_BYTES,
+        "/accounts/{owner_id}/limits": MAX_ACCOUNTS_BODY_BYTES,
     }
     routes = [
         (method, route.path)
@@ -488,7 +493,7 @@ def _body_routes(client) -> list[tuple[str, str, int]]:
 
 
 def test_each_body_route_is_counted(client):
-    assert len(_body_routes(client)) == 30
+    assert len(_body_routes(client)) == 31
 
 
 def test_each_write_route_refuses_a_body_that_is_not_json(client):
@@ -562,8 +567,9 @@ class HoldingRunner(StubPipelineRunner):
 
 
 def test_the_run_gate_admits_one_at_a_time(tiers):
-    """One job runs at a time (LLM10): a second submission is refused with a
-    message rather than queued, and admitted once the first run ends."""
+    """The account limit holds one job (LLM10): a second submission of the
+    account is refused with a message rather than queued, and admitted once
+    the first run ends."""
     runner = HoldingRunner()
     with TestClient(
         create_app(startup_for(tiers, runner)), base_url=LOOPBACK
@@ -572,7 +578,7 @@ def test_the_run_gate_admits_one_at_a_time(tiers):
         assert first.status_code == 200, first.text
         second = client.post("/analyze", json=posted("B"), headers=SAME_ORIGIN)
         assert second.status_code == 409
-        assert "already running" in second.json()["message"]
+        assert "as many analyses as its limit allows" in second.json()["message"]
         runner.release()
         events = client.get(f"/events/{first.json()['run']}").text
         assert '"status":"completed"' in events, events
@@ -2414,7 +2420,8 @@ def _driver_apps(tiers):
 
 def _raised_by(module) -> set[type[Exception]]:
     """Each exception class that ``module`` raises by name: a ``raise X(...)``,
-    and a bare ``raise`` in a handler that names the classes it passes on."""
+    and a bare ``raise`` in a handler that names the classes it passes on. A
+    handler of ``Exception`` passes on each error and names no refusal."""
     import ast
     import inspect
 
@@ -2433,7 +2440,7 @@ def _raised_by(module) -> set[type[Exception]]:
             isinstance(line, ast.Raise) and line.exc is None for line in node.body
         ):
             raised.update(names(node.type))
-    return {getattr(module, name) for name in raised}
+    return {getattr(module, name) for name in raised - {"Exception"}}
 
 
 #: The refusals that only the answer operations raise (``answer`` and
