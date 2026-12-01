@@ -2528,7 +2528,9 @@ class AccountStore:
                 elif settings.client_id is None and row.client_id is not None:
                     ended = await _end_sessions(
                         connection,
-                        t.sessions.c.principal_id.in_(_principals_of(source_id)),
+                        t.sessions.c.principal_id.in_(
+                            _principals_of(source_id, ~way_in(rp_id))
+                        ),
                         actor,
                         "no-web-client",
                     )
@@ -2965,8 +2967,10 @@ def way_in(rp_id: str) -> ColumnElement[bool]:
     (:meth:`AccountStore.passkey_holder`) read it.
 
     It holds where the account is enabled and the Principal is on an enabled
-    OIDC source, or is a passkey Principal with at least one passkey of the
-    host ``rp_id`` (:func:`passkey_of_host`). The passkeys of an
+    OIDC source with a client ID (the rule of
+    :attr:`~katra.account_model.SourceRow.for_people`), or is a passkey
+    Principal with at least one passkey of the host ``rp_id``
+    (:func:`passkey_of_host`). The passkeys of an
     ``administrator`` account count also while the passkey source is off.
     For a bound account, only the Principal on the binding source counts.
     """
@@ -2984,7 +2988,11 @@ def way_in(rp_id: str) -> ColumnElement[bool]:
             principal.source_id == account.bound_source_id,
         ),
         or_(
-            and_(source.kind == "oidc", source.enabled.is_(True)),
+            and_(
+                source.kind == "oidc",
+                source.enabled.is_(True),
+                source.client_id.is_not(None),
+            ),
             and_(
                 source.kind == "passkey",
                 or_(source.enabled.is_(True), account.role == "administrator"),

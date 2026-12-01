@@ -696,7 +696,7 @@ last.
 The service refuses each role change and each disable after which no
 administrator can log in. An administrator can log in when the account is
 enabled and holds at least one passkey of the host of the app, or a Principal
-on an enabled OIDC source (ADR 0143).
+on an enabled OIDC source with a client ID (ADR 0143).
 
 While an OIDC source logs people in, the Accounts list marks each
 `administrator` account that holds passkeys as a passkey administrator
@@ -748,7 +748,8 @@ that gives the source a new client ID turns the source off until a new test
 login, and ends each of its sessions that can then no longer log in. An edit
 that removes the client ID ends each session of the source, because no
 back-channel logout can then reach it. The source stays on and checks `/v1`
-tokens.
+tokens. The service refuses that edit when no administrator could log in
+after it.
 
 A new source that logs people in stays off and invitation only. **Test
 login** sends you through the provider from your own session. It confirms the

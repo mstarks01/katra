@@ -213,6 +213,50 @@ class TestTheTestLogin:
         assert not rows(
             store, select(sessions).where(sessions.c.owner_id == alice.owner_id)
         )
+        ended = rows(
+            store,
+            select(audit_records.c.detail).where(
+                audit_records.c.event == "session_ended",
+                audit_records.c.target_id == alice.owner_id,
+            ),
+        )
+        assert ended
+        assert all("no-web-client" in row.detail for row in ended)
+
+    def test_no_client_id_on_the_source_of_the_only_administrator_is_refused(
+        self, web, provider
+    ):
+        """An edit that removes the client ID leaves no administrator who can
+        log in on the web, so the guard refuses it (ADR 0143)."""
+        client, store = web
+        guard = TestTheAdministratorGuard()
+        source_id = guard.only_administrator(client, store, provider)
+        root = account_of(store, "root")
+        before = rows(
+            store,
+            select(sessions.c.id_sha256).where(sessions.c.owner_id == root.owner_id),
+        )
+        refused = client.put(
+            f"/identity-sources/{source_id}",
+            json=source_body(
+                issuer=None,
+                client_secret="",
+                client_id=None,
+                api_audience="katra-api",
+                group_claim="groups",
+                group_roles={"katra-admins": "administrator"},
+            ),
+            headers=SAME_ORIGIN,
+        )
+        assert refused.status_code == 409, refused.text
+        assert "no administrator" in refused.json()["message"]
+        [row] = oidc_rows(store)
+        assert (row.enabled, row.client_id) == (True, "katra-web")
+        after = rows(
+            store,
+            select(sessions.c.id_sha256).where(sessions.c.owner_id == root.owner_id),
+        )
+        assert after == before
 
 
 class TestOneSourceForPeople:
