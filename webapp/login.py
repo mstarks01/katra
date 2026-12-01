@@ -1462,7 +1462,7 @@ if (link) {
     try {
       const reply = await passkeys.post("/link/passkey",
         {credential: await passkeys.created(started.options,
-          "This device already has a passkey of this account. Log in with it, or use another device."),
+          "Log in with it, or use another device."),
         remove});
       location.assign(reply.next);
     } catch (error) { shown(error.message); }
