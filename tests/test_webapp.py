@@ -476,7 +476,7 @@ def _body_routes(client) -> list[tuple[str, str, int]]:
 
 
 def test_each_body_route_is_counted(client):
-    assert len(_body_routes(client)) == 22
+    assert len(_body_routes(client)) == 25
 
 
 def test_each_write_route_refuses_a_body_that_is_not_json(client):
