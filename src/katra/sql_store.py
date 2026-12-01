@@ -105,7 +105,7 @@ from katra import migrations
 from katra.account_model import AccountKind, LinkMethod, LoginPurpose, Role
 from katra.accounts import AccountStore
 from katra.answer_sets import AnswerSet, SentAnswers
-from katra.audit import AuditOutcome
+from katra.audit import AuditEvent, AuditOutcome
 from katra.aws_identity import platform_session
 from katra.budgets import BudgetPolicy
 from katra.carried_renames import ElementRename
@@ -577,11 +577,13 @@ audit_records = Table(
     Column("prev_hash", String(64), nullable=False),
     Column("hash", String(64), nullable=False),
     CheckConstraint(_one_of("outcome", get_args(AuditOutcome)), name="audit_outcome"),
+    CheckConstraint(_one_of("event", get_args(AuditEvent)), name="audit_event"),
 )
 
 #: The one ``install`` row (ADRs 0138, 0145, 0153): the recovery number, the
-#: Setup Code digest, the secret key ID, the settings revision and the head
-#: of the audit chain. Each audit write and the end of each setup lock it.
+#: Setup Code digest, the secret key ID, the settings revision, the head
+#: of the audit chain and the break that the last chain check found. Each
+#: audit write and the end of each setup lock it.
 install = Table(
     "install",
     METADATA,
@@ -594,6 +596,10 @@ install = Table(
     Column("settings_revision", BigInteger, nullable=False),
     Column("audit_seq", Integer, nullable=False),
     Column("audit_hash", String(64), nullable=False),
+    # The first row of the audit chain that the last chain check found
+    # changed, or none: each administration page shows a banner while it is
+    # set (ADR 0145).
+    Column("audit_break_seq", Integer),
     CheckConstraint("id = 1", name="one_install_row"),
 )
 

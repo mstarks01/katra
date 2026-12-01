@@ -8,7 +8,8 @@
   [ADR 0141](0141-the-public-origin-decides-the-network-posture.md),
   [ADR 0143](0143-an-accounts-work-outlives-each-administrative-change.md),
   [ADR 0144](0144-a-change-of-identity-provider-links-each-account-and-moves-no-work.md)
-- **Amended by**: [ADR 0154](0154-the-first-release-builds-one-source-one-instance-and-no-live-network-change.md)
+- **Amended by**: [ADR 0154](0154-the-first-release-builds-one-source-one-instance-and-no-live-network-change.md),
+  [#2445](https://github.com/mstarks01/katra/issues/2445)
 
 ## Context
 
@@ -45,6 +46,15 @@ of the row before it, calculated over the row's own fields and never over an
 encoded line. The sweep checks the full chain, and an administrator can
 start a check from the Audit page. A break writes a security log line and a
 row, and it shows a banner to each administrator. The service keeps running.
+
+> **Amended by [#2445](https://github.com/mstarks01/katra/issues/2445).**
+> The `install` row keeps the first broken row in `audit_break_seq`, and the
+> banner shows while that column holds a value. A break writes its security
+> log line and its `audit_chain_broken` row only when it differs from the
+> stored break: a new break, or a break that moved to another row. A break
+> that stays at the same row writes neither again. The check of the sweep
+> only sets the stored break. Only a check that an administrator starts
+> from the Audit page clears it, when that check finds no break.
 
 **No row, no action.** A change and its row share one transaction. For an
 event that changes nothing else, such as a login or a read, the service writes

@@ -736,6 +736,53 @@ started. The login offers only the passkeys of your account. Where the device
 still answers with a passkey of another account, the page shows a notice and
 keeps your session.
 
+## The Audit page
+
+**Audit** lists the Audit Records of the install, newest first. Only an
+administrator sees the link and opens the page, through the permission
+`audit.read` (ADRs 0145, 0149). Each request to the page, its list, its
+export and its chain check writes an `audit_read` Audit Record before it
+reads a record. A request whose record does not write gets no answer.
+
+The list opens on the records of the last 24 hours. The filters above it
+select a start time, an end time, an event, an outcome (`allowed` or
+`refused`) and an account ID. The list shows the newest 500 records of the
+filter, and a line says when the filter holds more. Each row shows the record
+number and the start of its hash, the time, the event, the outcome, the
+account as it was at the event, the client address, the target and the
+detail. A record names the person by the name and the email that the account
+had at the event.
+
+**Export as JSON Lines** downloads each record of the filter, with no limit,
+as one OCSF 1.10.0 event on each line. It is the same event that the service
+writes to the log stream. The `unmapped` part of each event holds the record
+number, `prev_hash` and `hash`, so another system can check the chain: each
+`hash` is the SHA-256 of the `prev_hash` and the fields of the record. The
+export ends at the newest record when the request came, so a record written
+during the download is not in it.
+
+**Check the chain** checks each record from the oldest one. Each record must
+follow the record before it and hold its hash, and its own fields must give
+its hash. The last record must be the head that the install held when the
+check started. One check from the Audit page runs at a time in each web app
+process: a second request while a check runs gets `409`. A break shows a
+banner on each administration page that names the first broken record. A new
+break, or a break that moved to another record, also writes an error line to
+the log and an `audit_chain_broken` Audit Record. A break that stays at the
+same record writes neither again.
+
+The audit sweep runs the same check once each hour. The check of the sweep
+only sets a break and never clears the banner. The banner stays until an
+administrator clicks **Check the chain** and that check finds no break. The
+service keeps running after a break: compare the records with the copy in
+the log system.
+
+The audit sweep finds the newest record that is older than
+`KATRA_AUDIT_RETENTION_DAYS`, 365 days by default. It deletes that record and
+each record with a lower number, and writes an `audit_swept` record that
+holds the hash of the last deleted record. The chain check starts from that
+record. See [Audit retention](HTTP-API.md#audit-retention).
+
 ## The Settings page
 
 **Settings**, beside **Analyses**, shows each Deployment Setting in one table

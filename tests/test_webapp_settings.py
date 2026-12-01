@@ -107,6 +107,8 @@ class TestTheRows:
         assert ratio == [None, 0, 1]
         retention = [rows["store.retention_days"][key] for key in bounds]
         assert retention == [MIN_RETENTION_DAYS, None, MAX_RETENTION_DAYS]
+        audit = [rows["store.audit_retention_days"][key] for key in bounds]
+        assert audit == [MIN_RETENTION_DAYS, None, MAX_RETENTION_DAYS]
         assert retention_days({RETENTION_DAYS_VAR: str(MIN_RETENTION_DAYS)}) == 1
         with pytest.raises(StoreConfigError):
             retention_days({RETENTION_DAYS_VAR: str(MIN_RETENTION_DAYS - 1)})
@@ -360,6 +362,7 @@ class TestSecrets:
 DEFAULT_SHOWN = [
     "store.job_store",
     "store.retention_days",
+    "store.audit_retention_days",
     "store.database_url",
     "store.object_store",
     "store.object_root",
@@ -419,7 +422,11 @@ class TestWhatTheSelectionShows:
             )
         )
 
-        assert data["store_shown"] == ["store.job_store", "store.retention_days"]
+        assert data["store_shown"] == [
+            "store.job_store",
+            "store.retention_days",
+            "store.audit_retention_days",
+        ]
 
     def test_the_data_carries_every_store_row(self, tmp_path):
         rows = rows_of(client_for(tmp_path, hand_written()))

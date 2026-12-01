@@ -70,6 +70,7 @@ Family = Literal[
     "accounts",
     "accounts.role",
     "accounts.status",
+    "audit",
 ]
 
 #: Each permission that a Role can hold.
@@ -112,6 +113,7 @@ Permission = Literal[
     "accounts.create",
     "accounts.role.change",
     "accounts.status.change",
+    "audit.read",
 ]
 
 
@@ -171,6 +173,8 @@ PERMISSIONS: dict[Permission, PermissionRow] = {
     "accounts.role.change": PermissionRow(recent_login=True, roles=_ADMIN),
     # The disable and the re-enable (ADR 0143).
     "accounts.status.change": PermissionRow(recent_login=True, roles=_ADMIN),
+    # The Audit page: its list, its export and its chain check (ADR 0145).
+    "audit.read": PermissionRow(recent_login=False, roles=_ADMIN),
 }
 
 #: The recent-login permissions that no route checks. The test of unused

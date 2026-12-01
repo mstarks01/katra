@@ -7,6 +7,11 @@ and adds the new row with the SHA-256 of that hash and the row's own fields. A
 database trigger refuses each ``UPDATE`` of the table, and
 ``tests/test_audit_lints.py`` fails on any other statement that changes it.
 
+The retention sweep (:meth:`katra.accounts.AccountStore.sweep_audit`) is the
+one other statement that changes the table: it deletes the oldest rows and
+adds a row that holds the hash of the last deleted row. The chain check
+(:meth:`katra.accounts.AccountStore.check_audit`) starts from that row.
+
 After the commit, :func:`emit` writes each row as one JSON line through the
 encoder that :data:`ENCODERS` names. The table has one row, ``ocsf``, which
 writes an OCSF 1.10.0 event with the Date/Time profile.
@@ -59,7 +64,17 @@ AuditEvent = Literal[
     "role_changed",
     "account_disabled",
     "account_enabled",
+    "audit_read",
+    "audit_swept",
+    "audit_chain_broken",
 ]
+
+#: What started a chain check: an administrator on the Audit page, or the
+#: retention sweep.
+CheckStart = Literal["page", "sweep"]
+
+#: The ``prev_hash`` of the first row of a chain that no sweep shortened.
+CHAIN_START = "0" * 64
 
 #: Whether the service allowed the action.
 AuditOutcome = Literal["allowed", "refused"]
@@ -75,6 +90,19 @@ class AuditEntry:
     target_kind: TargetKind | None = None
     target_id: str | None = None
     detail: Mapping[str, Any] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class AuditFilter:
+    """The rows that the Audit page lists and exports: each row from
+    ``since``, before ``until`` where it is set, and of the event, the
+    outcome and the account where each is set."""
+
+    since: datetime
+    until: datetime | None
+    event: AuditEvent | None
+    outcome: AuditOutcome | None
+    owner_id: str | None
 
 
 @dataclass(frozen=True)
@@ -107,6 +135,44 @@ def audit_fields(seq: int, time: datetime, entry: AuditEntry) -> dict[str, Any]:
         "target_id": entry.target_id,
         "detail": json.dumps(dict(entry.detail), sort_keys=True),
     }
+
+
+def stored_fields(row: Mapping[Any, Any]) -> dict[str, Any]:
+    """The row's own fields as a stored row of ``audit_records`` holds them:
+    each column but the two hashes, with the time as :func:`audit_fields`
+    writes it. The chain check hashes these, so a change to any column
+    breaks the chain."""
+    fields = {
+        name: value for name, value in row.items() if name not in ("prev_hash", "hash")
+    }
+    fields["time"] = row["time"].astimezone(UTC).isoformat()
+    return fields
+
+
+def stored_row(row: Mapping[Any, Any]) -> AuditRow:
+    """The :class:`AuditRow` of a stored row of ``audit_records``."""
+    return AuditRow(
+        seq=row["seq"],
+        time=row["time"],
+        entry=AuditEntry(
+            event=row["event"],
+            outcome=row["outcome"],
+            actor=Actor(
+                owner_id=row["owner_id"],
+                name=row["account_name"],
+                email=row["account_email"],
+                client_address=row["client_address"],
+                request_id=row["request_id"],
+                issuer=row["issuer"],
+                sub=row["sub"],
+            ),
+            target_kind=row["target_kind"],
+            target_id=row["target_id"],
+            detail=json.loads(row["detail"]),
+        ),
+        prev_hash=row["prev_hash"],
+        hash=row["hash"],
+    )
 
 
 def chain_hash(prev_hash: str, fields: Mapping[str, Any]) -> str:
@@ -156,6 +222,11 @@ OCSF_CLASSES: dict[AuditEvent, tuple[int, int, int]] = {
     "role_changed": (3001, 3, 99),
     "account_enabled": (3001, 3, 2),
     "account_disabled": (3001, 3, 5),
+    # API Activity (6003): read of the records, delete by the sweep, and
+    # other for a break of the chain.
+    "audit_read": (6003, 6, 2),
+    "audit_swept": (6003, 6, 4),
+    "audit_chain_broken": (6003, 6, 99),
 }
 
 

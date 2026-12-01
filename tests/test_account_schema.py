@@ -252,6 +252,22 @@ def test_a_source_delete_keeps_the_account_it_bound(db):
             ),
             "audit outcome",
         ),
+        (
+            lambda db: insert(
+                db,
+                "audit_records",
+                {
+                    "seq": 1,
+                    "time": NOW,
+                    "event": "drop_table",
+                    "outcome": "allowed",
+                    "detail": "{}",
+                    "prev_hash": "0",
+                    "hash": "1",
+                },
+            ),
+            "audit event",
+        ),
     ],
 )
 def test_each_constraint_refuses_its_row(db, statement, why):
@@ -291,8 +307,9 @@ def test_the_trigger_refuses_an_update_of_an_audit_record(db):
 
 def test_the_install_row_starts_the_chain(db):
     assert db.execute(
-        "SELECT recovery_number, setup_code_sha256, audit_seq, audit_hash FROM install"
-    ).fetchall() == [(0, None, 0, "0" * 64)]
+        "SELECT recovery_number, setup_code_sha256, audit_seq, audit_hash,"
+        " audit_break_seq FROM install"
+    ).fetchall() == [(0, None, 0, "0" * 64, None)]
 
 
 def test_the_migration_keeps_a_copy_of_each_closed_set():
@@ -302,7 +319,7 @@ def test_the_migration_keeps_a_copy_of_each_closed_set():
     from typing import get_args
 
     from katra.account_model import AccountKind, LinkMethod, LoginPurpose, Role
-    from katra.audit import AuditOutcome
+    from katra.audit import AuditEvent, AuditOutcome
 
     path = (
         Path(__file__).resolve().parents[1]
@@ -317,3 +334,4 @@ def test_the_migration_keeps_a_copy_of_each_closed_set():
     assert migration.LOGIN_PURPOSES == get_args(LoginPurpose)
     assert migration.LINK_METHODS == get_args(LinkMethod)
     assert migration.AUDIT_OUTCOMES == get_args(AuditOutcome)
+    assert migration.AUDIT_EVENTS == get_args(AuditEvent)

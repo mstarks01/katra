@@ -180,7 +180,7 @@ from katra.api import (
     max_control_body_bytes,
 )
 from katra.assertions import FACET_ANSWERS
-from katra.audit import emit
+from katra.audit import AuditEvent, emit
 from katra.authorization import Caller, granted_owner
 from katra.budgets import BudgetPolicy
 from katra.certification import CertificationGate
@@ -335,6 +335,7 @@ from katra.vendors import (
     vendor_for,
 )
 from webapp.accounts_page import add_account_routes
+from webapp.audit_page import add_audit_routes, record_read
 from webapp.controls_page import (
     ControlBody,
     ControlEdit,
@@ -1934,6 +1935,7 @@ def create_app(
     add_login_routes(app)
     add_account_routes(app, workspace.fail_queued_of)
     add_own_account_routes(app)
+    add_audit_routes(app)
     app.add_middleware(HostCheck, host=network.allowed_host)
     app.add_middleware(SecurityHeaders, hsts=HSTS if network.hsts else None)
     app.add_middleware(RequestIds)
@@ -2016,7 +2018,11 @@ def create_app(
                         "sidebar.js", "service_answer.js", "settings.js"
                     ),
                     settings=script_json(data),
-                    banners=admin_banners(gate.timeouts, cell_empty=False),
+                    banners=admin_banners(
+                        gate.timeouts,
+                        cell_empty=False,
+                        audit_break=await accounts.audit_break(),
+                    ),
                     workspace_style=WORKSPACE_STYLE,
                     sidebar=_SIDEBAR,
                     theme=_THEME,
@@ -2123,7 +2129,39 @@ def create_app(
                         "recent_login.js",
                         "accounts.js",
                     ),
-                    banners=admin_banners(gate.timeouts, cell_empty=cell.empty()),
+                    banners=admin_banners(
+                        gate.timeouts,
+                        cell_empty=cell.empty(),
+                        audit_break=await accounts.audit_break(),
+                    ),
+                    workspace_style=WORKSPACE_STYLE,
+                    sidebar=_SIDEBAR,
+                    theme=_THEME,
+                ),
+                request,
+            )
+        )
+
+    @app.get("/audit", response_class=HTMLResponse)
+    async def audit_page(request: Request) -> Response:
+        """The Audit page: the Audit Records of the last 24 hours, its filters,
+        the export and the chain check (ADR 0145). The page reads the rows
+        from ``/audit/records``."""
+        await record_read(request)
+        return response(
+            shown(
+                render(
+                    _AUDIT_PAGE,
+                    _ACCOUNTS_GRANTS,
+                    script=client_scripts(
+                        "sidebar.js", "service_answer.js", "audit.js"
+                    ),
+                    events=script_json(list(get_args(AuditEvent))),
+                    banners=admin_banners(
+                        gate.timeouts,
+                        cell_empty=cell.empty(),
+                        audit_break=await accounts.audit_break(),
+                    ),
                     workspace_style=WORKSPACE_STYLE,
                     sidebar=_SIDEBAR,
                     theme=_THEME,
@@ -2150,7 +2188,11 @@ def create_app(
                         "account.js",
                     ),
                     owner=escape(owner_id),
-                    banners=admin_banners(gate.timeouts, cell_empty=cell.empty()),
+                    banners=admin_banners(
+                        gate.timeouts,
+                        cell_empty=cell.empty(),
+                        audit_break=await accounts.audit_break(),
+                    ),
                     workspace_style=WORKSPACE_STYLE,
                     sidebar=_SIDEBAR,
                     theme=_THEME,
@@ -3144,11 +3186,15 @@ def caller_of(request: Request) -> Caller:
     return caller
 
 
-def admin_banners(timeouts: SessionTimeouts, *, cell_empty: bool) -> str:
+def admin_banners(
+    timeouts: SessionTimeouts, *, cell_empty: bool, audit_break: int | None
+) -> str:
     """The banners of an administration page, as markup: one where a session
-    timeout is outside its range, and one where the Deployment does not load
-    (ADR 0152). The Settings page shows the error of the Deployment in its
-    own banner, so it gives ``cell_empty=False``."""
+    timeout is outside its range, one where the Deployment does not load
+    (ADR 0152), and one where the last chain check found the Audit Record
+    ``audit_break`` changed or missing (ADR 0145). The Settings page shows
+    the error of the Deployment in its own banner, so it gives
+    ``cell_empty=False``."""
     banners = []
     if timeouts.refused:
         hours = _minutes(timeouts.lifetime) // 60
@@ -3167,6 +3213,13 @@ def admin_banners(timeouts: SessionTimeouts, *, cell_empty: bool) -> str:
         banners.append(
             "The Deployment does not load, so no analysis can run. Repair it on"
             ' the <a href="/settings">Settings page</a>.'
+        )
+    if audit_break is not None:
+        banners.append(
+            f"The audit chain breaks at record {int(audit_break)}: a record changed"
+            " or went missing outside Katra. Compare the records with the copy"
+            ' in your log system, and check the chain again on the <a href="/audit">'
+            "Audit page</a>."
         )
     return "".join(
         f'<div class="problem" role="status">{banner}</div>' for banner in banners
@@ -3329,6 +3382,7 @@ _FILES_PAGE = (Path(__file__).parent / "files.html").read_text(encoding="utf-8")
 _ACCOUNTS_PAGE = (Path(__file__).parent / "accounts.html").read_text(encoding="utf-8")
 _NOT_READY_PAGE = (Path(__file__).parent / "not_ready.html").read_text(encoding="utf-8")
 _ACCOUNT_PAGE = (Path(__file__).parent / "account.html").read_text(encoding="utf-8")
+_AUDIT_PAGE = (Path(__file__).parent / "audit.html").read_text(encoding="utf-8")
 _CONTROLS_PAGE = (Path(__file__).parent / "controls.html").read_text(encoding="utf-8")
 _OWN_ACCOUNT_PAGE = (Path(__file__).parent / "own_account.html").read_text(
     encoding="utf-8"

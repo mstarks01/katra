@@ -100,12 +100,14 @@ class TestAMember:
 
 
 class TestAnAdministrator:
-    @pytest.mark.parametrize("path", ["/settings", "/accounts"])
+    @pytest.mark.parametrize("path", ["/settings", "/accounts", "/audit"])
     def test_gets_the_pages_that_read_only_the_store(self, empty, path):
         assert html(empty, path).status_code == 200
 
-    @pytest.mark.parametrize("path", ["/accounts", "/accounts/someone"])
-    def test_an_accounts_page_has_the_banner_to_the_settings_page(self, empty, path):
+    @pytest.mark.parametrize("path", ["/accounts", "/accounts/someone", "/audit"])
+    def test_an_administration_page_has_the_banner_to_the_settings_page(
+        self, empty, path
+    ):
         page = html(empty, path).text
         assert "The Deployment does not load" in page
         assert 'href="/settings"' in page
@@ -120,6 +122,20 @@ class TestAnAdministrator:
         answer = empty.request(method, path, json={}, headers=SAME_ORIGIN)
         assert answer.status_code == 503
         assert answer.json()["reason"] == "not-ready"
+
+    @pytest.mark.parametrize(
+        ("method", "path"),
+        [
+            ("GET", "/audit/records"),
+            ("GET", "/audit/export.jsonl"),
+            ("POST", "/audit/check"),
+        ],
+    )
+    def test_the_audit_routes_read_only_the_store(self, empty, method, path):
+        """The Audit page is an administration page, so its family is not one
+        that needs the Deployment (ADR 0152)."""
+        answer = empty.request(method, path, headers=SAME_ORIGIN)
+        assert answer.status_code == 200, answer.text
 
 
 class TestTheStopOfARunningJob:

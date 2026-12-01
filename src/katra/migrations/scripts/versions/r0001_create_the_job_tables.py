@@ -42,6 +42,39 @@ ACCOUNT_KINDS = ("person", "machine")
 LOGIN_PURPOSES = ("setup", "login", "passkey", "invitation", "link_code")
 LINK_METHODS = ("setup", "invitation", "link_code", "open_source")
 AUDIT_OUTCOMES = ("allowed", "refused")
+AUDIT_EVENTS = (
+    "setup_completed",
+    "recovery_started",
+    "login",
+    "login_refused",
+    "logout",
+    "session_ended",
+    "access_any",
+    "access_refused",
+    "rate_limited",
+    "passkey_added",
+    "passkey_removed",
+    "passkey_renamed",
+    "settings_changed",
+    "account_created",
+    "api_key_created",
+    "api_key_revoked",
+    "credential_used",
+    "credential_refused",
+    "secret_key_rotated",
+    "secrets_reset",
+    "invitation_created",
+    "invitation_revoked",
+    "link_code_created",
+    "link_code_revoked",
+    "link_code_used",
+    "role_changed",
+    "account_disabled",
+    "account_enabled",
+    "audit_read",
+    "audit_swept",
+    "audit_chain_broken",
+)
 
 
 def _one_of(column: str, members: tuple[str, ...]) -> str:
@@ -386,6 +419,7 @@ def _upgrade_install() -> None:
         sa.Column("prev_hash", sa.String(64), nullable=False),
         sa.Column("hash", sa.String(64), nullable=False),
         sa.CheckConstraint(_one_of("outcome", AUDIT_OUTCOMES), name="audit_outcome"),
+        sa.CheckConstraint(_one_of("event", AUDIT_EVENTS), name="audit_event"),
     )
     for statement in _NO_AUDIT_UPDATE[cast(Dialect, op.get_bind().dialect.name)]:
         op.execute(statement)
@@ -399,6 +433,7 @@ def _upgrade_install() -> None:
         sa.Column("settings_revision", sa.BigInteger(), nullable=False),
         sa.Column("audit_seq", sa.Integer(), nullable=False),
         sa.Column("audit_hash", sa.String(64), nullable=False),
+        sa.Column("audit_break_seq", sa.Integer()),
         sa.CheckConstraint("id = 1", name="one_install_row"),
     )
     op.bulk_insert(

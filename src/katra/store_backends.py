@@ -2,7 +2,8 @@
 
 :func:`build_store` builds the job store that ``KATRA_JOB_STORE`` names,
 from a row of :data:`JOB_STORES`. :func:`store_lifespan` checks it, fails each
-running job, and runs the retention and orphan sweeps while an app serves.
+running job, and runs the retention, audit and orphan sweeps while an app
+serves.
 :func:`audited_delete` is the one delete that the routes and the sweeps call.
 """
 
@@ -21,8 +22,10 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from functools import partial
 from pathlib import Path
-from typing import Literal, get_args
+from typing import TYPE_CHECKING, Literal, get_args
 
+from katra.account_model import Actor
+from katra.audit import emit
 from katra.jobs import DeleteRefusal, JobStore, WorkStore
 from katra.objects import (
     OBJECT_ADDRESSING_VAR,
@@ -48,6 +51,9 @@ from katra.store_settings import (
 )
 from katra.vendors import CredentialMode
 
+if TYPE_CHECKING:
+    from katra.accounts import AccountStore
+
 logger = logging.getLogger(__name__)
 
 
@@ -57,6 +63,10 @@ JobStoreName = Literal["memory", "sql"]
 JOB_STORE_VAR = "KATRA_JOB_STORE"
 #: The setting of the retention period, which :func:`retention_days` reads.
 RETENTION_DAYS_VAR = "KATRA_RETENTION_DAYS"
+#: The setting of the retention period of an Audit Record, which
+#: :func:`audit_retention_days` reads, and its default (ADR 0145).
+AUDIT_RETENTION_DAYS_VAR = "KATRA_AUDIT_RETENTION_DAYS"
+DEFAULT_AUDIT_RETENTION_DAYS = 365
 
 
 @dataclass(frozen=True)
@@ -267,35 +277,54 @@ MIN_RETENTION_DAYS = 1
 MAX_RETENTION_DAYS = 36_500
 
 
-def retention_days(env: Mapping[str, str]) -> int | None:
-    """The retention period from ``KATRA_RETENTION_DAYS``, in days.
+def _days(env: Mapping[str, str], var: str, unset: str) -> int | None:
+    """The period in days that ``var`` sets, or ``None`` where it is unset.
 
-    ``None`` where the setting is unset: the service keeps every job (#1530).
     A value that is not a whole number from :data:`MIN_RETENTION_DAYS` to
-    :data:`MAX_RETENTION_DAYS` raises, so the startup stops.
+    :data:`MAX_RETENTION_DAYS` raises, so the startup stops. ``unset`` says
+    what an unset value does.
     """
-    value = env.get(RETENTION_DAYS_VAR)
+    value = env.get(var)
     if value is None:
         return None
     days = ascii_int(value, max_digits=len(str(MAX_RETENTION_DAYS)))
     if days is None or not MIN_RETENTION_DAYS <= days <= MAX_RETENTION_DAYS:
         raise StoreConfigError(
-            f"{RETENTION_DAYS_VAR} must be a whole number of days from"
-            f" {MIN_RETENTION_DAYS} to {MAX_RETENTION_DAYS}, or unset to keep"
-            " every job"
+            f"{var} must be a whole number of days from"
+            f" {MIN_RETENTION_DAYS} to {MAX_RETENTION_DAYS}, or unset {unset}"
         )
     return days
+
+
+def retention_days(env: Mapping[str, str]) -> int | None:
+    """The retention period from ``KATRA_RETENTION_DAYS``, in days.
+
+    ``None`` where the setting is unset: the service keeps every job (#1530).
+    """
+    return _days(env, RETENTION_DAYS_VAR, "to keep every job")
+
+
+def audit_retention_days(env: Mapping[str, str]) -> int:
+    """The retention period of an Audit Record from
+    ``KATRA_AUDIT_RETENTION_DAYS``, in days: 365 where it is unset
+    (ADR 0145)."""
+    days = _days(
+        env,
+        AUDIT_RETENTION_DAYS_VAR,
+        f"to keep each Audit Record {DEFAULT_AUDIT_RETENTION_DAYS} days",
+    )
+    return DEFAULT_AUDIT_RETENTION_DAYS if days is None else days
 
 
 def env_variables() -> tuple[str, ...]:
     """Every setting that the store loaders read, once each.
 
-    The job store, the retention period, the reads of each row of
+    The job store, the two retention periods, the reads of each row of
     :data:`JOB_STORES` and :data:`~katra.objects.OBJECT_STORES`,
     and the database settings. A change to any of them takes effect only
     after a restart (ADR 0093).
     """
-    names = [JOB_STORE_VAR, RETENTION_DAYS_VAR]
+    names = [JOB_STORE_VAR, RETENTION_DAYS_VAR, AUDIT_RETENTION_DAYS_VAR]
     for job_store in JOB_STORES.values():
         names += job_store.reads
     for object_store in OBJECT_STORES.values():
@@ -321,6 +350,17 @@ async def expire_jobs(store: JobStore, days: int, stop: asyncio.Event) -> None:
         await audited_delete(
             store, job_id, owner_id, "retention", updated_before=before
         )
+
+
+async def expire_audit(accounts: AccountStore, days: int) -> None:
+    """One pass of the audit sweep (ADR 0145): check the full chain of the
+    Audit Records, then delete the newest row older than ``days`` days and
+    each row below it. The check runs first, so a break in a row that the
+    pass deletes is still found. The check of the sweep only sets a break,
+    and never clears it."""
+    _, written = await accounts.check_audit(Actor(), "sweep")
+    emit(written)
+    emit(await accounts.sweep_audit(datetime.now(UTC) - timedelta(days=days)))
 
 
 #: How old an object must be before the orphan sweep can delete it.
@@ -349,9 +389,12 @@ async def remove_orphans(store: JobStore, stop: asyncio.Event) -> None:
 SWEEP_SECONDS = 3600
 
 
-async def _sweep(store: JobStore, days: int | None, stop: asyncio.Event) -> None:
+async def _sweep(
+    store: JobStore, days: int | None, audit_days: int, stop: asyncio.Event
+) -> None:
     """Run the sweeps now and then each :data:`SWEEP_SECONDS`, until ``stop``
-    is set: the retention sweep where ``days`` is set, then the orphan sweep.
+    is set: the retention sweep where ``days`` is set, the audit sweep where
+    the store keeps accounts, then the orphan sweep.
 
     A failed sweep is logged, and the next sweep runs. The loop reads ``stop``
     before each sweep, and each sweep reads it before each delete. So a pass
@@ -364,6 +407,12 @@ async def _sweep(store: JobStore, days: int | None, stop: asyncio.Event) -> None
                 await expire_jobs(store, days, stop)
             except Exception:
                 logger.exception("the retention sweep failed")
+        accounts: AccountStore | None = getattr(store, "accounts", None)
+        if accounts is not None and not stop.is_set():
+            try:
+                await expire_audit(accounts, audit_days)
+            except Exception:
+                logger.exception("the audit sweep failed")
         if stop.is_set():
             break
         try:
@@ -383,18 +432,20 @@ async def store_lifespan(
     **The one startup of a job store**: the ``/v1`` service and the web app
     both run it as the lifespan of their app, after they built the store from
     the backend settings. ``env`` is the mapping that the app built the store
-    from, and the retention setting is read from it. The order is: the
-    retention setting, the store's startup check (the schema revision, then
+    from, and the two retention settings are read from it. The order is: the
+    retention settings, the store's startup check (the schema revision, then
     the object store), the restart scan (#1529), then requests. A failed check stops the startup. The sweeps
     start after the restart scan and stop with the app: the orphan sweep
-    always, because an owner delete can also leave an orphan, and the
-    retention sweep where a retention period is set. When the app stops, a
+    always, because an owner delete can also leave an orphan, the
+    retention sweep where a retention period is set, and the audit sweep
+    where the store keeps accounts. When the app stops, a
     pass that runs ends at its next check of the stop. Then the app closes
     the store. The store closes on every path: also where the startup fails,
     and where the wait for the sweep raises or is cancelled.
     """
     try:
         days = retention_days(env)
+        audit_days = audit_retention_days(env)
         await store.startup_check()
         # The scan is correct for a single instance only (ADR 0154). It fails
         # every running job in the store, so with a second live instance on
@@ -405,7 +456,7 @@ async def store_lifespan(
                 "restart scan failed %d running job(s): %s", len(failed), failed
             )
         stop = asyncio.Event()
-        sweep = asyncio.create_task(_sweep(store, days, stop))
+        sweep = asyncio.create_task(_sweep(store, days, audit_days, stop))
         try:
             yield
         finally:
