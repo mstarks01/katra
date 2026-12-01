@@ -757,8 +757,9 @@ login** sends you through the provider from your own session. It confirms the
 source and makes no account, and the page then shows the group claim, `amr`
 and `acr` of that login. Katra keeps these values only in your session. Each
 administration page shows a banner while a new source waits for its test
-login. A source that only checks `/v1` tokens has no web login to test, so it
-is also off at its save, and **Turn on** puts it in use with no test login.
+login. Each new source is off at its save. A source that only checks `/v1`
+tokens has no web login to test, so **Turn on** puts it in use with no test
+login.
 Until then `/v1` refuses its tokens with `source-off`.
 
 **Turn on** turns on a confirmed source, or a source that only checks `/v1`

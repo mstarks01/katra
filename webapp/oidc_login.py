@@ -328,6 +328,11 @@ def add_oidc_login_routes(app: FastAPI) -> None:
             await refused_attempt_counted(request, "")
             return _refusal_page(400)
         source = await gate.accounts.identity_source(record.source_id)
+        # A source that is off gets no code exchange and no UserInfo request.
+        # A test login runs on a source that is off.
+        off = source is not None and not source.enabled
+        if off and record.purpose != "test_login":
+            return _refusal_page()
         try:
             claims, info = await _checked_claims(request, record, source)
         except oidc.LoginFailed as failed:
@@ -341,8 +346,6 @@ def add_oidc_login_routes(app: FastAPI) -> None:
                 await refused_attempt_counted(request, "")
                 return _refusal_page()
             return await _test_login(request, record, source, claims)
-        if not source.enabled:
-            return _refusal_page()
         return await _person_login(request, record, source, claims, info)
 
     @app.post("/logout/backchannel/{source_id}")

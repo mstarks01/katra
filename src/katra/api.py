@@ -1245,10 +1245,12 @@ def create_app(
             identity = await anyio.to_thread.run_sync(
                 verifier.verify, bearer, await accounts.api_sources()
             )
-        except AuthenticationError as refusal:
+        except SourceOff:
             emit(await refused_attempt(accounts, limiter, "v1", actor))
-            off = isinstance(refusal, SourceOff)
-            raise (_unauthorized("source-off") if off else _unauthorized()) from None
+            raise _unauthorized("source-off") from None
+        except AuthenticationError:
+            emit(await refused_attempt(accounts, limiter, "v1", actor))
+            raise _unauthorized() from None
         made = await accounts.link_machine(
             body.code, identity.issuer, identity.sub, actor
         )

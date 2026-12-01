@@ -232,12 +232,14 @@ class SourceRequests:
 
 def json_object(answer: httpx.Response) -> dict[str, Any]:
     """The JSON object of a ``2xx`` answer of a source, or
-    :class:`SourceRefused`. The transport bounds the size of the answer."""
+    :class:`SourceRefused`. The transport bounds the size of the answer, not
+    its depth: a deeply nested body raises ``RecursionError`` in the
+    parser, which is a refusal too."""
     if not answer.is_success:
         raise SourceRefused(f"the source answered {answer.status_code}")
     try:
         found = answer.json()
-    except ValueError as exc:
+    except (ValueError, RecursionError) as exc:
         raise SourceRefused("the answer of the source is not JSON") from exc
     if not isinstance(found, dict):
         raise SourceRefused("the answer of the source is not a JSON object")

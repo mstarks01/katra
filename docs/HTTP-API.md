@@ -46,9 +46,9 @@ Every `/v1` route requires a bearer credential: an **API Key**, or a JWT
 of its issuer). See [Bearer auth](#bearer-auth) below.
 Job reads are **owner-only**: a request from
 anyone but the job's owner gets `404`, not `403`, so job IDs cannot be probed
-for existence. Rejection detail is generic on purpose, except `key-expired` and
-`source-off` for a known credential — the real reason is
-logged, never returned.
+for existence. Rejection detail is generic on purpose. Only `key-expired` and
+`source-off` name a cause, and only for a valid credential. The log holds the
+reason of each other refusal.
 
 An API Key, or a token's source and `sub` claim, names one **Machine
 Account**. The Account's owner ID owns each job (ADR 0146). The service

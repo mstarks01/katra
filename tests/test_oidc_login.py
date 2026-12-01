@@ -506,6 +506,63 @@ class TestUserInfo:
         assert SESSION_COOKIE not in answer.cookies
         assert account_of(store, "alice") is None
 
+    def test_a_test_login_with_a_userinfo_sub_that_differs_is_refused(
+        self, web, provider
+    ):
+        """A test login confirms no source whose UserInfo names another
+        subject."""
+        client, store = web
+        source_id = add_source(client).json()["id"]
+        provider.userinfo_changes = {"sub": "mallory"}
+        answer = run_test_login(client, provider, source_id)
+        assert answer.status_code == 403
+        [row] = oidc_rows(store)
+        assert row.confirmed_at is None
+
+    @pytest.mark.parametrize(
+        "shape",
+        ["no sub", "a sub of a number", "a signed JWT", "no access token", "nested"],
+    )
+    def test_each_unusable_userinfo_answer_refuses_the_login(
+        self, web, provider, shape
+    ):
+        client, store = web
+        source_id = source_for_people(client, store, provider, admits="open")
+        if shape == "no sub":
+            provider.userinfo_changes = {"sub": None}
+        elif shape == "a sub of a number":
+            provider.userinfo_changes = {"sub": 5}
+        elif shape == "a signed JWT":
+            provider.raw["/userinfo"] = ("application/jwt", b"eyJh.eyJz.c2ln")
+        elif shape == "no access token":
+            provider.token_changes = {"access_token": None}
+        else:
+            provider.raw["/userinfo"] = ("application/json", b"[" * 200_000)
+        answer = person_login(client, provider, source_id, "alice")
+        assert answer.status_code == 403
+        assert SESSION_COOKIE not in answer.cookies
+        assert account_of(store, "alice") is None
+
+    def test_a_login_to_a_source_that_turned_off_sends_no_request(self, web, provider):
+        """The callback reads the state of the source before the code
+        exchange and the UserInfo request."""
+        client, store = web
+        source_id = source_for_people(client, store, provider, admits="open")
+        client.cookies.clear()
+        started = client.post(f"/login/sources/{source_id}", headers=SAME_ORIGIN)
+        back = provider.authorize(started.json()["next"], "alice")
+        write(
+            store,
+            update(identity_sources)
+            .where(identity_sources.c.id == source_id)
+            .values(enabled=False),
+        )
+        provider.seen.clear()
+        answer = client.get(back, follow_redirects=False)
+        assert answer.status_code == 403
+        assert provider.paths() == []
+        assert account_of(store, "alice") is None
+
     def test_a_source_with_no_userinfo_endpoint_reads_the_id_token(self, web, provider):
         client, store = web
         provider.metadata_changes = {"userinfo_endpoint": None}

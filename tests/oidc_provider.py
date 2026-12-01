@@ -69,6 +69,11 @@ class FakeProvider:
     userinfo_changes: dict[str, Any] = field(default_factory=dict)
     #: The status of each UserInfo answer.
     userinfo_status: int = 200
+    #: Changes to each token answer; a change of ``None`` leaves a field out.
+    token_changes: dict[str, Any] = field(default_factory=dict)
+    #: A raw answer, its media type and its body, for each path that serves
+    #: one in place of its usual answer.
+    raw: dict[str, tuple[str, bytes]] = field(default_factory=dict)
 
     def metadata(self) -> dict[str, Any]:
         document: dict[str, Any] = {
@@ -118,6 +123,11 @@ class FakeProvider:
     def handle(self, request: httpx.Request) -> httpx.Response:
         self.seen.append(request)
         path = request.url.path
+        if path in self.raw:
+            media_type, body = self.raw[path]
+            return httpx.Response(
+                200, content=body, headers={"Content-Type": media_type}
+            )
         if path == "/.well-known/openid-configuration":
             return httpx.Response(200, json=self.metadata())
         if path == "/jwks":
@@ -154,14 +164,15 @@ class FakeProvider:
             return httpx.Response(400, json={"error": "invalid_grant"})
         access_token = secrets.token_urlsafe(16)
         self.access[access_token] = code.claims
+        answer = {
+            "access_token": access_token,
+            "token_type": "Bearer",
+            "expires_in": 300,
+            "id_token": self.sign(code.claims),
+        } | self.token_changes
         return httpx.Response(
             200,
-            json={
-                "access_token": access_token,
-                "token_type": "Bearer",
-                "expires_in": 300,
-                "id_token": self.sign(code.claims),
-            },
+            json={name: value for name, value in answer.items() if value is not None},
         )
 
     def _userinfo(self, request: httpx.Request) -> httpx.Response:

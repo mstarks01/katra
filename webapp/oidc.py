@@ -85,12 +85,12 @@ class Endpoints(BaseModel):
 
     authorization: str
     token: str
-    end_session: str | None = None
-    par: str | None = None
+    end_session: str | None
+    par: str | None
     #: The UserInfo endpoint, which each login reads where it is stated.
-    userinfo: str | None = None
+    userinfo: str | None
     #: Whether the provider sends the RFC 9207 ``iss`` parameter.
-    iss_parameter: bool = False
+    iss_parameter: bool
 
 
 @dataclass(frozen=True)
@@ -292,7 +292,13 @@ def exchange(
                 code=code,
                 code_verifier=verifier,
             )
-        except (SourceRefused, OAuthError, httpx.HTTPError, ValueError) as exc:
+        except (
+            SourceRefused,
+            OAuthError,
+            httpx.HTTPError,
+            ValueError,
+            RecursionError,
+        ) as exc:
             raise LoginFailed(f"the code exchange failed: {exc!r}") from None
     id_token = token.get("id_token")
     if not isinstance(id_token, str):

@@ -163,6 +163,16 @@ class TestTheSave:
         assert "client secret" in made.json()["message"]
         assert oidc_rows(store) == []
 
+    @pytest.mark.parametrize("path", ["/.well-known/openid-configuration", "/jwks"])
+    def test_a_deeply_nested_answer_is_a_failed_check(self, web, provider, path):
+        """A body of nested arrays makes the JSON reader raise
+        ``RecursionError``; the save names a failed check."""
+        client, store = web
+        provider.raw[path] = ("application/json", b"[" * 200_000)
+        made = add_source(client)
+        assert made.status_code == 422, made.text
+        assert oidc_rows(store) == []
+
     def test_client_secret_post_sends_the_secret_in_the_body(self, web, provider):
         client, _ = web
         provider.par = True

@@ -11,9 +11,10 @@ module: a module that does not reach ``FINISHED`` fails the test.
 
 The expected outcome of each module comes from the module's source at
 release-v5.3.5 of the suite. A module that expects a refusal starts a timeout
-at the token request and finishes when the client sends nothing more. A
-module that expects a login finishes only at a UserInfo request, for the code
-flow, and each login makes one.
+at the token request and finishes when the client sends nothing more, except
+``userinfo-invalid-sub``, which finishes at the UserInfo request. A module
+that expects a login finishes only at a UserInfo request, for the code flow,
+and each login makes one.
 
 It runs only where ``KATRA_CONFORMANCE_SERVER`` names the suite's base URL,
 which the ``OIDC conformance`` workflow sets. The suite serves a self-signed
@@ -50,7 +51,8 @@ CLIENT_SECRET = "katra-conformance-secret-of-the-ci-run"
 #: The redirect URI of the app that the test client serves.
 REDIRECT_URI = "http://localhost:8000/login/callback"
 #: Each module whose provider answer the login must refuse. Each of these
-#: modules finishes after a timeout with no further request. The suite allows
+#: modules finishes after a timeout with no further request, except
+#: ``userinfo-invalid-sub``, which finishes at the UserInfo request. The suite allows
 #: either outcome for ``idtoken-sig-none`` and then marks the module
 #: ``SKIPPED``; the verifier refuses ``alg: none``. The suite also allows
 #: either outcome for ``kid-absent-multiple-jwks``: the verifier refuses an ID
