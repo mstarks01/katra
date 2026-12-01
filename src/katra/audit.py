@@ -67,6 +67,13 @@ AuditEvent = Literal[
     "audit_read",
     "audit_swept",
     "audit_chain_broken",
+    "restriction_changed",
+    "restriction_removed",
+    "team_created",
+    "team_renamed",
+    "team_deleted",
+    "team_member_added",
+    "team_member_removed",
 ]
 
 #: What started a chain check: an administrator on the Audit page, or the
@@ -227,6 +234,16 @@ OCSF_CLASSES: dict[AuditEvent, tuple[int, int, int]] = {
     "audit_read": (6003, 6, 2),
     "audit_swept": (6003, 6, 4),
     "audit_chain_broken": (6003, 6, 99),
+    # API Activity (6003): update, and delete for the removal of a
+    # restriction (ADR 0148).
+    "restriction_changed": (6003, 6, 3),
+    "restriction_removed": (6003, 6, 4),
+    # Group Management (3006): create, other, delete, add user, remove user.
+    "team_created": (3006, 3, 6),
+    "team_renamed": (3006, 3, 99),
+    "team_deleted": (3006, 3, 5),
+    "team_member_added": (3006, 3, 3),
+    "team_member_removed": (3006, 3, 4),
 }
 
 

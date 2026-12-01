@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Teams · Katra</title>
+<script nonce="__CSP_NONCE__"><!--theme--></script>
+<style nonce="__CSP_NONCE__"><!--workspace_style-->
+  .card { border:1px solid var(--line); border-radius:10px; padding:16px 18px; margin:12px 0; display:flex; flex-direction:column; gap:10px; }
+  .card h2 { margin:0; font-size:17px; overflow-wrap:anywhere; }
+  .row { display:flex; flex-wrap:wrap; align-items:center; gap:6px 14px; padding:8px 0; border-top:1px solid var(--line); font-size:14px; overflow-wrap:anywhere; }
+  .actions { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+  .actions input[type=text] { flex:1 1 16rem; min-width:0; }
+  .confirm { border-left:3px solid var(--error); padding:10px 14px; display:flex; flex-direction:column; gap:8px; }
+</style>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<div class="workspace">
+  <aside class="sidebar">
+    <!--sidebar-->
+  </aside>
+  <div class="workspace-body">
+    <main id="main">
+      <!--banners-->
+      <h1>Teams</h1>
+      <p class="muted">A Team is a list of accounts in Katra. It does not come from an identity source. Framework access uses Teams to choose who can run a restricted framework.</p>
+      <div id="teams-problem" class="problem" role="alert" hidden></div>
+      <div class="actions">
+        <label class="sr-only" for="team-name">Name of a new Team</label>
+        <input type="text" id="team-name" autocomplete="off" placeholder="Name of a new Team">
+        <button type="button" id="team-create" class="primary">Create a Team</button>
+      </div>
+      <div id="teams"></div>
+    </main>
+  </div>
+</div>
+<script nonce="__CSP_NONCE__"><!--script--></script>
+</body>
+</html>

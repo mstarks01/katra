@@ -105,6 +105,7 @@ from katra import migrations
 from katra.account_model import AccountKind, LinkMethod, LoginPurpose, Role
 from katra.accounts import AccountStore
 from katra.answer_sets import AnswerSet, SentAnswers
+from katra.audiences import AudienceStore
 from katra.audit import AuditEvent, AuditOutcome
 from katra.aws_identity import platform_session
 from katra.budgets import BudgetPolicy
@@ -491,14 +492,14 @@ api_keys = Table(
 )
 
 #: The ``teams`` and ``team_members`` tables (ADR 0148).
-Table(
+teams = Table(
     "teams",
     METADATA,
     Column("id", String(64), primary_key=True),
     Column("name", Text, nullable=False, unique=True),
     Column("created_at", _UtcTime, nullable=False),
 )
-Table(
+team_members = Table(
     "team_members",
     METADATA,
     Column(
@@ -516,13 +517,13 @@ Table(
 )
 
 #: The Framework Restrictions and their audiences (ADR 0148).
-Table(
+framework_restrictions = Table(
     "framework_restrictions",
     METADATA,
     Column("framework", Text, primary_key=True),
     Column("created_at", _UtcTime, nullable=False),
 )
-Table(
+restriction_teams = Table(
     "restriction_teams",
     METADATA,
     Column(
@@ -538,7 +539,7 @@ Table(
         primary_key=True,
     ),
 )
-Table(
+restriction_accounts = Table(
     "restriction_accounts",
     METADATA,
     Column(
@@ -1646,6 +1647,8 @@ class SqlJobStore:
         self._owner_lock = _database(engine.url).owner_lock
         #: The account tables of this store (#2428).
         self.accounts = AccountStore(self._transaction)
+        #: The Teams and the Framework Restrictions of this store (ADR 0148).
+        self.audiences = AudienceStore(self._transaction)
         #: The Deployment Settings of this store (ADR 0153).
         self.settings = SettingsRows(self._transaction)
 

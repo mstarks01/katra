@@ -23,7 +23,7 @@ from __future__ import annotations
 
 import logging
 import re
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Literal, Protocol
@@ -34,10 +34,12 @@ from katra.account_model import (
     RECENT_LOGIN,
     RECENT_LOGIN_PROMPT,
     Account,
+    FrameworkAccess,
     Role,
     TargetKind,
 )
 from katra.audit import Actor, AuditEntry, AuditRow
+from katra.claims import FrameworkName
 from katra.controls import CONTROL_ID_PATTERN
 from katra.jobs import JOB_ID_PATTERN, StreamClose
 from katra.owner_files import OWNER_FILE_ID_PATTERN
@@ -71,6 +73,8 @@ Family = Literal[
     "accounts.role",
     "accounts.status",
     "audit",
+    "framework_restrictions",
+    "teams",
 ]
 
 #: Each permission that a Role can hold.
@@ -114,6 +118,10 @@ Permission = Literal[
     "accounts.role.change",
     "accounts.status.change",
     "audit.read",
+    "framework_restrictions.read",
+    "framework_restrictions.change",
+    "teams.read",
+    "teams.change",
 ]
 
 
@@ -175,6 +183,12 @@ PERMISSIONS: dict[Permission, PermissionRow] = {
     "accounts.status.change": PermissionRow(recent_login=True, roles=_ADMIN),
     # The Audit page: its list, its export and its chain check (ADR 0145).
     "audit.read": PermissionRow(recent_login=False, roles=_ADMIN),
+    # A Framework Restriction and its audience, and a Team and its members
+    # (ADR 0148).
+    "framework_restrictions.read": PermissionRow(recent_login=False, roles=_ADMIN),
+    "framework_restrictions.change": PermissionRow(recent_login=False, roles=_ADMIN),
+    "teams.read": PermissionRow(recent_login=False, roles=_ADMIN),
+    "teams.change": PermissionRow(recent_login=False, roles=_ADMIN),
 }
 
 #: The recent-login permissions that no route checks. The test of unused
@@ -476,6 +490,40 @@ async def stream_check(
     return None
 
 
+class Restrictions(Protocol):
+    """What :func:`runnable_frameworks` reads in the store."""
+
+    async def framework_access(self, owner_id: str) -> FrameworkAccess | None: ...
+
+
+async def runnable_frameworks(
+    store: Restrictions, owner_id: str, carried: Sequence[FrameworkName]
+) -> tuple[FrameworkName, ...]:
+    """The frameworks that the account ``owner_id`` can run, in the order of
+    ``carried`` (ADR 0148). **The one reader of a Framework Restriction**:
+    the picker, the refusal text, the submission check, the check of a run
+    from a paused job, the start of a queued job and the Controls editor call
+    it.
+    ``tests/test_one_reader_lints.py`` holds this rule.
+
+    An administrator can run each carried framework. For another account it
+    is the carried set, less each framework whose restriction has an
+    audience that holds neither the account nor one of its Teams. An account
+    that the store does not hold can run none.
+    """
+    access = await store.framework_access(owner_id)
+    if access is None:
+        return ()
+    if access.role == "administrator":
+        return tuple(carried)
+    return tuple(
+        name
+        for name in carried
+        if (audience := access.restrictions.get(name)) is None
+        or audience.opens_to(owner_id, access.teams)
+    )
+
+
 #: Which credential a route takes. ``none`` is a public route; ``probe`` is
 #: the health check, which no check of the setup or of the ``Host`` header
 #: refuses (ADR 0141); ``setup`` is a route of the setup, which the Setup
@@ -484,8 +532,14 @@ async def stream_check(
 Credential = Literal["none", "probe", "setup", "login", "session", "token"]
 
 
-#: The families whose routes need the Deployment (ADR 0152).
-DEPLOYMENT_FAMILIES: tuple[Family, ...] = ("work", "controls", "files")
+#: The families whose routes need the Deployment (ADR 0152). The framework
+#: page needs the carried frameworks, so its family is one of them.
+DEPLOYMENT_FAMILIES: tuple[Family, ...] = (
+    "work",
+    "controls",
+    "files",
+    "framework_restrictions",
+)
 
 
 @dataclass(frozen=True)

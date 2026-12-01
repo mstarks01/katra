@@ -77,6 +77,12 @@ class NotCarried(SelectionError):
     """
 
 
+def _listed(carried: Collection[FrameworkName]) -> str:
+    """The frameworks of ``carried`` as a refusal lists them. A caller that
+    passes the frameworks that one account can run can pass none."""
+    return ", ".join(carried) or "no framework that you can run"
+
+
 def resolve_names(
     carried: Collection[FrameworkName], names: Sequence[str]
 ) -> list[FrameworkName]:
@@ -91,7 +97,7 @@ def resolve_names(
     if not names:
         raise SelectionError(
             "a job must select at least one framework;"
-            f" this install carries {', '.join(carried)}"
+            f" this install carries {_listed(carried)}"
         )
     repeated = sorted(name for name, count in Counter(names).items() if count > 1)
     if repeated:
@@ -102,7 +108,7 @@ def resolve_names(
     if unknown:
         raise NotCarried(
             f"this install does not carry {', '.join(unknown)};"
-            f" it carries {', '.join(carried)}"
+            f" it carries {_listed(carried)}"
         )
     # The membership check above is the narrowing: a name that reaches here
     # is one ``carried`` holds, and a carried name is a FrameworkName by

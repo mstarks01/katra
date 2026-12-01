@@ -45,6 +45,7 @@ from katra.answer_state import (
     SourcesOverLimit,
 )
 from katra.assertions import AssertionRecord
+from katra.authorization import Restrictions, runnable_frameworks
 from katra.budgets import BudgetPolicy
 from katra.certification import CertificationGate, CertifyResult
 from katra.claims import (
@@ -93,7 +94,7 @@ from katra.pipeline import entry_of
 from katra.questions import question_fallback
 from katra.report import Report
 from katra.report_conditions import corrected_findings
-from katra.selection import Requested, resolve_selection
+from katra.selection import NotCarried, Requested, resolve_names, resolve_selection
 from katra.sources import LimitBreach, Source, SourceLimits
 from katra.system_model import SystemModel
 
@@ -452,9 +453,10 @@ class JobAnswers:
     ``runner_for`` looks a runner up by selection and entry. ``limits`` bounds
     what a job may carry, ``ceiling`` how many jobs one owner may have in
     flight, and ``budget`` the tokens a window admits. ``carried_frameworks``
-    is what the deployment carries, in ``config/frameworks.toml`` order, which is
-    what a submission selects from and the order its report's blocks take
-    (ADR 0102). ``carries_catalog``
+    is what the deployment carries, in ``config/frameworks.toml`` order, which
+    is the order a report's blocks take (ADR 0102). ``audiences`` holds the
+    Framework Restrictions, which narrow the carried set to the frameworks
+    that an account can run (:meth:`runnable`). ``carries_catalog``
     says whether a job here builds an assertion catalog. A link answer places
     a principal in that catalog, so a deployment without one refuses it
     (:class:`NoCatalog`); the answer's line also goes into the job's answers
@@ -469,8 +471,29 @@ class JobAnswers:
     ceiling: int
     budget: BudgetPolicy
     carried_frameworks: Sequence[FrameworkName]
+    audiences: Restrictions
     carries_catalog: bool
     gate: CertificationGate | None
+
+    async def runnable(self, owner_id: str) -> tuple[FrameworkName, ...]:
+        """The carried frameworks that the account ``owner_id`` can run, by
+        :func:`~katra.authorization.runnable_frameworks`."""
+        return await runnable_frameworks(
+            self.audiences, owner_id, self.carried_frameworks
+        )
+
+    async def refuse_unrunnable(self, record: JobRecord) -> None:
+        """Refuse a run of ``record`` where its Owner cannot run one of its
+        frameworks: a run from a paused job or the start of a queued job
+        (ADR 0148). The refusal is the one of a framework that the
+        Deployment does not carry, and its message lists only the frameworks
+        that the Owner can run, so a member cannot tell the two apart."""
+        names = [selection.name for selection in record.whole_frameworks()]
+        try:
+            resolve_names(await self.runnable(record.owner_id), names)
+        except NotCarried as exc:
+            logger.warning("job %s refused: %s", record.id, exc)
+            raise FrameworkNotCarried(str(exc)) from None
 
     def withheld(self, record: JobRecord) -> CertifyResult | None:
         """The certification that withholds this job's output, or ``None``.
@@ -624,9 +647,12 @@ class JobAnswers:
         0077). ``owner_id`` is the caller's Account, which owns the new job.
         The steps run shape before size:
 
-        1. the selection, by :func:`~katra.selection.resolve_selection`,
+        1. the selection, by :func:`~katra.selection.resolve_selection`
+           over the frameworks that the Owner can run (:meth:`runnable`),
            which orders it in the deployment's carried order and raises
-           :class:`~katra.selection.SelectionError`;
+           :class:`~katra.selection.SelectionError`. A restricted framework
+           gets the refusal of one that the deployment does not carry
+           (ADR 0148);
         2. the sources: the body's, with a caller's ``owner_file_id`` refused
            (:func:`~katra.links.refuse_owner_file_sources`), then a
            copy of each Owner File it names (:meth:`owner_file_sources`), and
@@ -645,7 +671,9 @@ class JobAnswers:
         hears about the limit; both answers refuse it, and neither runs a
         model.
         """
-        selection = resolve_selection(self.carried_frameworks, submission.frameworks)
+        selection = resolve_selection(
+            await self.runnable(owner_id), submission.frameworks
+        )
         sources = list(submission.sources)
         self._refusing(refuse_owner_file_sources, sources)
         sources += await self.owner_file_sources(owner_id, submission.owner_files)
@@ -810,6 +838,7 @@ class JobAnswers:
                 )
             # A save never starts the analysis: a continue does.
             return AnswersSaved(job_id=parent.id)
+        await self.refuse_unrunnable(parent)
         record = JobRecord.create(
             owner_id=owner_id,
             sources=outcome.sources,
@@ -875,6 +904,7 @@ class JobAnswers:
         """
         answerable = await self.answerable(job_id, owner_id)
         parent = answerable.record
+        await self.refuse_unrunnable(parent)
         state = answerable.state()
         amended = await anyio.to_thread.run_sync(
             partial(

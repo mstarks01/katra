@@ -17,7 +17,7 @@ from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from katra.claims import UnknownRef
+from katra.claims import FrameworkName, UnknownRef
 from katra.controls import (
     ALIASES_FULL,
     ATTRIBUTE_STATEMENTS,
@@ -215,10 +215,16 @@ def controls_full(limits: ControlLimits) -> str:
     )
 
 
-def page_data(limits: ControlLimits) -> dict[str, object]:
-    """Everything the Controls page reads of the service."""
+def page_data(
+    limits: ControlLimits, runnable: Sequence[FrameworkName]
+) -> dict[str, object]:
+    """Everything the Controls page reads of the service. ``units`` holds
+    each package, so an old row of a framework that the owner lost keeps its
+    labels; a new row offers only the units of ``runnable``, the frameworks
+    that the owner can run (ADR 0148)."""
     return {
         "units": units(),
+        "runnable": list(runnable),
         "scope_types": scope_types(),
         "evidence_classes": [
             {"id": evidence_class, "label": label}

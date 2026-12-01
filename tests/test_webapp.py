@@ -403,7 +403,7 @@ def test_every_write_route_refuses_a_request_that_is_not_same_origin(client):
         for method in sorted(getattr(route, "methods", None) or ())
         if method in {"POST", "PUT", "DELETE"}
     ]
-    assert len(writes) == 42, writes
+    assert len(writes) == 49, writes
     for method, path in writes:
         response = client.request(
             method, path, json={}, headers={"Sec-Fetch-Site": "cross-site"}
@@ -423,6 +423,7 @@ NO_BODY = {
     ("POST", "/account/confirm/options"),
     ("POST", "/accounts/{owner_id}/link-codes"),
     ("POST", "/audit/check"),
+    ("PUT", "/teams/{team_id}/members/{owner_id}"),
 }
 
 
@@ -451,6 +452,9 @@ def _body_routes(client) -> list[tuple[str, str, int]]:
         "/accounts/invitations": MAX_ACCOUNTS_BODY_BYTES,
         "/accounts/{owner_id}/role": MAX_ACCOUNTS_BODY_BYTES,
         "/accounts/{owner_id}/status": MAX_ACCOUNTS_BODY_BYTES,
+        "/teams": MAX_ACCOUNTS_BODY_BYTES,
+        "/teams/{team_id}/name": MAX_ACCOUNTS_BODY_BYTES,
+        "/framework-access/{framework}": MAX_ACCOUNTS_BODY_BYTES,
     }
     routes = [
         (method, route.path)
@@ -660,7 +664,7 @@ def test_a_framework_named_twice_is_refused(client):
     sends a repeat, so nothing legitimate is affected.
     """
     body = posted("A web app talks to a database.", frameworks=["asvs", "asvs"])
-    assert client.post("/analyze", json=body, headers=SAME_ORIGIN).status_code == 400
+    assert client.post("/analyze", json=body, headers=SAME_ORIGIN).status_code == 422
 
 
 @pytest.mark.parametrize("kind", ["description", "answers"])
@@ -709,31 +713,33 @@ def test_a_framework_this_install_does_not_carry_is_refused(tiers):
     assert f'value="{withheld}"' not in client.get("/").text, (
         "the picker offered a framework this install cannot run"
     )
-    assert submit(withheld).status_code == 400
+    assert submit(withheld).status_code == 422
 
     # The decisive one. Dropping the check rather than refusing on it leaves
     # this a 200 that quietly runs `narrow` alone — a submission answered by a
     # selection nobody made, which is the failure the allow-list exists to stop.
-    assert submit(narrow, withheld).status_code == 400
+    assert submit(narrow, withheld).status_code == 422
 
 
 @pytest.mark.parametrize(
-    "frameworks",
+    ("frameworks", "status"),
     [
-        pytest.param([{"name": "stride"}, {"name": "nope"}], id="not-a-framework"),
-        pytest.param([], id="nothing-ticked"),
-        pytest.param("stride", id="not-a-list-of-selections"),
-        pytest.param([{"level": 2}], id="no-name"),
+        pytest.param([{"name": "stride"}, {"name": "nope"}], 422, id="not-a-framework"),
+        pytest.param([], 422, id="nothing-ticked"),
+        pytest.param("stride", 400, id="not-a-list-of-selections"),
+        pytest.param([{"level": 2}], 400, id="no-name"),
     ],
 )
-def test_a_submission_this_install_cannot_serve_is_refused(client, frameworks):
-    """Deny by default (A01): the allow-list runs before an engine exists."""
+def test_a_submission_this_install_cannot_serve_is_refused(client, frameworks, status):
+    """Deny by default (A01): the allow-list runs before an engine exists. A
+    selection refusal is a 422, as on ``/v1`` (ADR 0148); a body of another
+    shape is a 400."""
     body = posted("A web app talks to a database.")
     body["frameworks"] = frameworks
 
     refused = client.post("/analyze", json=body, headers=SAME_ORIGIN)
 
-    assert refused.status_code == 400, refused.text
+    assert refused.status_code == status, refused.text
 
 
 def test_an_empty_selection_is_refused_by_the_selection_rule(client):
@@ -742,7 +748,7 @@ def test_an_empty_selection_is_refused_by_the_selection_rule(client):
 
     refused = client.post("/analyze", json=body, headers=SAME_ORIGIN)
 
-    assert refused.status_code == 400
+    assert refused.status_code == 422
     assert "a job must select at least one framework" in refused.text
 
 
@@ -758,7 +764,7 @@ def test_a_submission_missing_a_required_option_is_refused_by_name(client):
 
     refused = client.post("/analyze", json=body, headers=SAME_ORIGIN)
 
-    assert refused.status_code == 400
+    assert refused.status_code == 422
     assert "asvs" in refused.json()["message"]
     assert "level" in refused.json()["message"]
 
@@ -770,14 +776,14 @@ def test_an_option_outside_its_declared_set_is_refused(client):
 
     refused = client.post("/analyze", json=body, headers=SAME_ORIGIN)
 
-    assert refused.status_code == 400
+    assert refused.status_code == 422
 
 
 def test_a_refused_selection_leaves_the_gate_open_for_the_next_submitter(client):
-    """The engine is built before the gate is claimed, so a 400 locks nobody out."""
+    """The engine is built before the gate is claimed, so a 422 locks nobody out."""
     body = posted("A web app talks to a database.")
     body["frameworks"] = [{"name": "asvs", "options": {}}]
-    assert client.post("/analyze", json=body, headers=SAME_ORIGIN).status_code == 400
+    assert client.post("/analyze", json=body, headers=SAME_ORIGIN).status_code == 422
 
     run_to_completion(client)
 
@@ -849,6 +855,8 @@ def test_each_run_route_answers_a_malformed_id_as_a_missing_run_before_the_store
                 "link_code_id",
                 "passkey_id",
                 "session_id",
+                "team_id",
+                "framework",
             ),
         )
 
@@ -1852,6 +1860,8 @@ PAGE_SCRIPTS = {
         "own_account.js",
         "sessions.js",
         "audit.js",
+        "teams.js",
+        "framework_access.js",
     ),
     "webapp/offline_sitting.py": "offline_sitting.js",
     "webapp/report_view.html": (

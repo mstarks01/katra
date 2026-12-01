@@ -7,6 +7,8 @@
 - **Relates to**: [ADR 0143](0143-an-accounts-work-outlives-each-administrative-change.md),
   [ADR 0145](0145-an-audit-record-is-a-chained-row-and-a-json-log-line.md),
   [ADR 0146](0146-v1-serves-only-machine-accounts.md)
+- **Amended by**: the maintainer's ruling on
+  [#2446](https://github.com/mstarks01/katra/issues/2446) (2026-12-01)
 
 ## Context
 
@@ -38,7 +40,8 @@ framework that the install carries.
 **One reader gives the frameworks that an account can run.** It is the carried
 set, narrowed by each restriction whose audience does not hold the account or
 one of its Teams. The picker, the refusal text, the submission check, the
-check of a run from a paused job and the Controls editor all call it.
+check of a run from a paused job, the start of a queued job and the Controls
+editor all call it.
 
 **The check runs when a run starts.** A running job finishes. Each stored job,
 report and Control stays, and its **Owner** can read, export and delete it. An
@@ -46,6 +49,12 @@ answer, a continue or an **Amendment** that starts a run is refused when the
 account cannot run one of the parent job's frameworks. A draft save and a
 correction run nothing, so they still work. The same check refuses a parent
 framework that the install no longer carries.
+
+> **Amended by the maintainer's ruling on [#2446](https://github.com/mstarks01/katra/issues/2446) (2026-12-01).**
+> A queued job starts when the web app starts again (ADR 0154), so that start
+> is a run start too. A queued job with a framework that its Owner can no
+> longer run fails at that start, with the message of a job that never
+> started, and runs no step.
 
 **A member cannot tell a restricted framework from one that the install does
 not carry.** The picker shows only the frameworks that the account can run,

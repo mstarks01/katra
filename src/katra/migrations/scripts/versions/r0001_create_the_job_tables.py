@@ -74,6 +74,13 @@ AUDIT_EVENTS = (
     "audit_read",
     "audit_swept",
     "audit_chain_broken",
+    "restriction_changed",
+    "restriction_removed",
+    "team_created",
+    "team_renamed",
+    "team_deleted",
+    "team_member_added",
+    "team_member_removed",
 )
 
 

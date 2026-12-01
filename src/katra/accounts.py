@@ -349,9 +349,7 @@ class AccountStore:
         t = _tables()
         records = t.audit_records
         async with self._transaction(writes=True) as connection:
-            await connection.execute(
-                select(t.install.c.id).where(t.install.c.id == 1).with_for_update()
-            )
+            await lock_install(connection)
             last = (
                 await connection.execute(
                     select(records.c.seq, records.c.hash)
@@ -683,11 +681,14 @@ class AccountStore:
 
         The stored sign count becomes the larger of the two counts, so an
         update never lowers it. ``ends`` is the digest of the caller's earlier
-        session, which this login ends: each login makes a new session ID.
+        session, which this login ends: each login makes a new session ID. It
+        locks the ``install`` row before each other row, as a disable does
+        (:func:`lock_install`).
         """
         t = _tables()
         now = datetime.now(UTC)
         async with self._transaction(writes=True) as connection:
+            await lock_install(connection)
             await connection.execute(
                 update(t.passkeys)
                 .where(t.passkeys.c.id == holder.passkey_id)
@@ -726,9 +727,11 @@ class AccountStore:
         its ID with its Audit Record (ADR 0139), or ``None`` where the
         Principal already holds :data:`MAX_PASSKEYS` (ADR 0151). The count
         and the insert share one transaction, under a lock of the Principal's
-        row."""
+        row. It locks the ``install`` row before the Principal's row, as a
+        login does (:func:`lock_install`)."""
         try:
             async with self._transaction(writes=True) as connection:
+                await lock_install(connection)
                 return await _add_passkey(connection, principal_id, passkey, actor)
         except _PasskeyLimit:
             return None
@@ -756,7 +759,7 @@ class AccountStore:
         )
         try:
             async with self._transaction(writes=True) as connection:
-                await _lock_install(connection)
+                await lock_install(connection)
                 rows = await _remove_passkeys(connection, which, actor)
                 if not rows:
                     return "no-passkey"
@@ -782,6 +785,7 @@ class AccountStore:
             select(t.principals.c.id).where(t.principals.c.owner_id == owner_id)
         )
         async with self._transaction(writes=True) as connection:
+            await lock_install(connection)
             renamed = await connection.execute(
                 update(t.passkeys).where(which).values(name=name)
             )
@@ -862,6 +866,9 @@ class AccountStore:
             account = _account(row)
             cause = _end_cause(row, account, timeouts, now)
             if cause is not None:
+                # The read took no row lock, so the ``install`` row comes
+                # before the session row, as in a disable.
+                await lock_install(connection)
                 rows = await _end_sessions(
                     connection, key, account.actor(None, None), cause
                 )
@@ -914,6 +921,9 @@ class AccountStore:
                         )
                     )
                     continue
+                # The read took no row lock, so the ``install`` row comes
+                # before the session row, as in :meth:`session`.
+                await lock_install(connection)
                 ended += await _end_sessions(
                     connection,
                     t.sessions.c.id_sha256 == row.id_sha256,
@@ -941,12 +951,16 @@ class AccountStore:
         if session_id is not None:
             which &= t.sessions.c.id_sha256 == session_id
         async with self._transaction(writes=True) as connection:
+            await lock_install(connection)
             return await _end_sessions(connection, which, actor, cause)
 
     async def end_session(self, id_sha256: str, actor: Actor) -> list[AuditRow]:
-        """End the Session of ``id_sha256`` at its logout."""
+        """End the Session of ``id_sha256`` at its logout. It locks the
+        ``install`` row before the session row, as a disable does
+        (:func:`lock_install`)."""
         t = _tables()
         async with self._transaction(writes=True) as connection:
+            await lock_install(connection)
             return await _end_sessions(
                 connection, t.sessions.c.id_sha256 == id_sha256, actor, "logout"
             )
@@ -1108,7 +1122,7 @@ class AccountStore:
         which = t.accounts.c.owner_id == owner_id
         try:
             async with self._transaction(writes=True) as connection:
-                await _lock_install(connection)
+                await lock_install(connection)
                 row = (
                     await connection.execute(select(t.accounts).where(which))
                 ).one_or_none()
@@ -1152,7 +1166,7 @@ class AccountStore:
         which = t.accounts.c.owner_id == owner_id
         try:
             async with self._transaction(writes=True) as connection:
-                await _lock_install(connection)
+                await lock_install(connection)
                 row = (
                     await connection.execute(select(t.accounts).where(which))
                 ).one_or_none()
@@ -1212,6 +1226,7 @@ class AccountStore:
             expires_at=now + INVITATION_LIFE,
         )
         async with self._transaction(writes=True) as connection:
+            await lock_install(connection)
             await connection.execute(
                 delete(t.invitations).where(~_invitation_open(now))
             )
@@ -1273,6 +1288,7 @@ class AccountStore:
         t = _tables()
         which = t.invitations.c.digest == invitation_digest
         async with self._transaction(writes=True) as connection:
+            await lock_install(connection)
             role = await connection.scalar(select(t.invitations.c.role).where(which))
             if role is None:
                 return None
@@ -1307,6 +1323,7 @@ class AccountStore:
             digest=digest(code), created_at=now, expires_at=now + LINK_CODE_LIFE
         )
         async with self._transaction(writes=True) as connection:
+            await lock_install(connection)
             row = (
                 await connection.execute(
                     select(t.accounts)
@@ -1354,6 +1371,7 @@ class AccountStore:
             t.link_codes.c.owner_id == owner_id
         )
         async with self._transaction(writes=True) as connection:
+            await lock_install(connection)
             gone = await connection.execute(delete(t.link_codes).where(which))
             if gone.rowcount != 1:
                 return None
@@ -1432,6 +1450,7 @@ class AccountStore:
         which = t.link_codes.c.digest == code_digest
         try:
             async with self._transaction(writes=True) as connection:
+                await lock_install(connection)
                 row = (
                     await connection.execute(
                         select(t.accounts, t.principals.c.id.label("principal_id"))
@@ -1529,6 +1548,7 @@ class AccountStore:
         now = datetime.now(UTC)
         which = t.invitations.c.digest == invitation_digest
         async with self._transaction(writes=True) as connection:
+            await lock_install(connection)
             invitation = (
                 await connection.execute(
                     select(t.invitations)
@@ -1596,6 +1616,7 @@ class AccountStore:
         t = _tables()
         owner_id = str(uuid4())
         async with self._transaction(writes=True) as connection:
+            await lock_install(connection)
             await connection.execute(
                 insert(t.accounts).values(
                     owner_id=owner_id,
@@ -1628,11 +1649,13 @@ class AccountStore:
         :data:`~katra.account_model.KEY_HINT_CHARS` characters. The count and
         the insert share one transaction, under a lock of the account's row,
         so two creates at once cannot pass
-        :data:`~katra.account_model.MAX_API_KEYS`.
+        :data:`~katra.account_model.MAX_API_KEYS`. It locks the ``install``
+        row before the account row, as a disable does (:func:`lock_install`).
         """
         t = _tables()
         now = datetime.now(UTC)
         async with self._transaction(writes=True) as connection:
+            await lock_install(connection)
             kind = await connection.scalar(
                 select(t.accounts.c.kind)
                 .where(t.accounts.c.owner_id == owner_id)
@@ -1686,6 +1709,7 @@ class AccountStore:
         t = _tables()
         which = (t.api_keys.c.id == key_id) & (t.api_keys.c.owner_id == owner_id)
         async with self._transaction(writes=True) as connection:
+            await lock_install(connection)
             hint = await connection.scalar(select(t.api_keys.c.hint).where(which))
             if hint is None:
                 return None
@@ -1745,7 +1769,9 @@ class AccountStore:
         an Audit Record; each later use writes nothing (ADR 0146).
 
         One ``UPDATE`` that matches only a row with no last use decides the
-        first use, so two first uses at once write one record.
+        first use, so two first uses at once write one record. A first use
+        locks the ``install`` row before that ``UPDATE``; a later use takes
+        no ``install`` lock (:func:`lock_install`).
         """
         t = _tables()
         table_name, column_name = _LAST_USE[credential.kind]
@@ -1754,6 +1780,10 @@ class AccountStore:
         last = table.c[column_name]
         now = {column_name: datetime.now(UTC)}
         async with self._transaction(writes=True) as connection:
+            if await connection.scalar(select(last).where(which)) is not None:
+                await connection.execute(update(table).where(which).values(now))
+                return []
+            await lock_install(connection)
             first = await connection.execute(
                 update(table).where(which, last.is_(None)).values(now)
             )
@@ -1903,10 +1933,21 @@ async def _administrators(connection: AsyncConnection, rp_id: str) -> int:
     return count or 0
 
 
-async def _lock_install(connection: AsyncConnection) -> None:
+async def lock_install(connection: AsyncConnection) -> None:
     """Lock the one ``install`` row, so two changes under the guard take
-    turns (ADR 0143). On SQLite the write transaction already holds the
-    database's write lock."""
+    turns (ADR 0143), and so do two changes of the Teams and the Framework
+    Restrictions (ADR 0149). On SQLite the write transaction already holds
+    the database's write lock.
+
+    **The lock order.** Each audited write locks the ``install`` row first,
+    so no two writers wait on each other in a cycle on PostgreSQL. A write
+    that takes a row lock before the ``install`` row can close a cycle: an
+    insert takes a share lock on each row that its foreign keys name, and a
+    writer under the ``install`` row can lock or insert the same row.
+
+    A later use of a credential (``use_credential`` after the first use)
+    writes no Audit Record and takes no ``install`` lock, because it runs on
+    each ``/v1`` request."""
     t = _tables()
     await connection.execute(
         select(t.install.c.id).where(t.install.c.id == 1).with_for_update()
@@ -1916,7 +1957,7 @@ async def _lock_install(connection: AsyncConnection) -> None:
 async def _keep_an_administrator(connection: AsyncConnection, rp_id: str) -> None:
     """**The guard of ADR 0143**: raise :class:`_NoAdministrator`, which rolls
     back the change, where no ``administrator`` account can log in after it.
-    The caller locks the ``install`` row (:func:`_lock_install`) before its
+    The caller locks the ``install`` row (:func:`lock_install`) before its
     first read."""
     if await _administrators(connection, rp_id) == 0:
         raise _NoAdministrator

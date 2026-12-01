@@ -99,6 +99,7 @@ on:
       - "!src/katra/answer_bodies.py"
       - "!src/katra/api.py"
       - "!src/katra/attestation.py"
+      - "!src/katra/audiences.py"
       - "!src/katra/audit.py"
       - "!src/katra/auth.py"
       - "!src/katra/authorization.py"

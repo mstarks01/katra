@@ -1,0 +1,946 @@
+"""Framework Restrictions and Teams, through the routes of the web app and of
+``/v1`` (ADR 0148).
+
+The ``web`` fixture logs the client in as the seeded administrator
+``operator``. A test that acts as a member changes the session cookie
+(:func:`~tests.test_administration.act_as`), and :func:`as_administrator`
+changes it back.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import re
+from dataclasses import replace
+from datetime import timedelta
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import delete, select
+
+from katra.account_model import (
+    Actor,
+    Audience,
+    NewPasskey,
+    SessionTimeouts,
+    digest,
+)
+from katra.authorization import PERMISSIONS, Permission
+from katra.jobs import NEVER_STARTED_MESSAGE, JobRecord
+from katra.sources import Source
+from katra.sql_store import SqlJobStore, accounts, audit_records
+from tests.factories import (
+    SEEDING_BUDGET,
+    in_thread,
+    memory_store,
+    sample_selection,
+    seed_account,
+    seed_login,
+)
+from tests.test_administration import act_as
+from tests.test_api import auth, make_client, one_framework, submission
+from tests.test_login import rows, write
+from tests.test_machine_accounts import SAME_ORIGIN, SECURE, events, make_machine
+from tests.test_webapp import (  # noqa: F401
+    CARRIED,
+    COMPLETE_OPTIONS,
+    posted,
+    startup_for,
+    tiers,
+)
+from tests.test_webapp_questions import PausingRunner, shown_list
+from webapp.login import ROUTES, SESSION_COOKIE
+from webapp.main import Workspace, create_app
+
+#: The framework that the tests restrict, and the one that stays open.
+RESTRICTED = CARRIED[-1]
+OPEN = CARRIED[0]
+#: A name that no package has.
+UNKNOWN = "no-such-framework"
+MEMBER = "priya"
+
+
+def app_over(tiers, store, carried=CARRIED):  # noqa: F811
+    startup = replace(
+        startup_for(tiers, PausingRunner(catalog=False)), carried_frameworks=carried
+    )
+    return create_app(startup, Workspace(store=store))
+
+
+@pytest.fixture
+def web(tiers):  # noqa: F811
+    """The web app over a new store, whose stub runner pauses a job that
+    asks, logged in as an administrator, and the store."""
+    store = memory_store()
+    with TestClient(app_over(tiers, store), base_url=SECURE) as client:
+        yield client, store
+
+
+def as_administrator(client) -> None:
+    client.cookies.set(SESSION_COOKIE, client.administrator)
+
+
+def as_member(client, store, owner_id: str = MEMBER) -> None:
+    """Act as the member ``owner_id`` from now on; keep the administrator's
+    cookie for :func:`as_administrator`."""
+    client.administrator = getattr(
+        client, "administrator", client.cookies[SESSION_COOKIE]
+    )
+    act_as(client, store, owner_id)
+
+
+def restrict(client, name=RESTRICTED, teams=(), accounts=()):
+    answer = client.put(
+        f"/framework-access/{name}",
+        json={"teams": list(teams), "accounts": list(accounts)},
+        headers=SAME_ORIGIN,
+    )
+    assert answer.status_code == 200, answer.text
+    return answer.json()
+
+
+def make_team(client, name: str = "Payments") -> str:
+    made = client.post("/teams", json={"name": name}, headers=SAME_ORIGIN)
+    assert made.status_code == 201, made.text
+    return made.json()["id"]
+
+
+def add_member(client, team_id: str, owner_id: str) -> None:
+    added = client.put(f"/teams/{team_id}/members/{owner_id}", headers=SAME_ORIGIN)
+    assert added.status_code == 200, added.text
+
+
+def analyze(client, frameworks, questions: bool = False):
+    return client.post(
+        "/analyze",
+        json=posted("A web app talks to a database.", frameworks)
+        | {"questions": questions},
+        headers=SAME_ORIGIN,
+    )
+
+
+def picked(client) -> list[str]:
+    """The frameworks of the picker of the form page, in order."""
+    return re.findall(r'name="framework" value="([^"]+)"', client.get("/").text)
+
+
+def details(store, event: str) -> list[dict]:
+    return [
+        json.loads(row.detail)
+        for row in rows(
+            store,
+            select(audit_records.c.detail).where(audit_records.c.event == event),
+        )
+    ]
+
+
+class TestTheFourPermissions:
+    NAMES: tuple[Permission, ...] = (
+        "framework_restrictions.read",
+        "framework_restrictions.change",
+        "teams.read",
+        "teams.change",
+    )
+
+    @pytest.mark.parametrize("permission", NAMES)
+    def test_only_an_administrator_holds_it(self, permission):
+        assert PERMISSIONS[permission].roles == frozenset({"administrator"})
+
+    def test_each_route_of_the_two_pages_has_the_install_scope(self):
+        found = {
+            permission
+            for row in ROUTES.values()
+            if row.family in ("framework_restrictions", "teams")
+            for permission in row.permissions
+            if row.kind is None
+        }
+        assert found == set(self.NAMES)
+        assert all(
+            row.kind is None
+            for row in ROUTES.values()
+            if row.family in ("framework_restrictions", "teams")
+        )
+
+    @pytest.mark.parametrize(
+        ("method", "path"),
+        [
+            ("GET", "/teams/list"),
+            ("POST", "/teams"),
+            ("GET", "/framework-access/list"),
+            ("PUT", f"/framework-access/{RESTRICTED}"),
+            ("DELETE", f"/framework-access/{RESTRICTED}"),
+        ],
+    )
+    def test_a_member_is_refused(self, web, method, path):
+        client, store = web
+        as_member(client, store)
+        refused = client.request(method, path, json={"name": "x"}, headers=SAME_ORIGIN)
+        assert refused.status_code == 403, refused.text
+
+
+class TestARestriction:
+    def test_it_writes_an_audit_record_and_shows_on_its_card(self, web):
+        client, store = web
+        assert restrict(client) == {"changed": True}
+        cards = client.get("/framework-access/list").json()["frameworks"]
+        assert [(card["name"], card["restriction"]) for card in cards] == [
+            (name, {"teams": [], "accounts": []} if name == RESTRICTED else None)
+            for name in CARRIED
+        ]
+        assert details(store, "restriction_changed") == [
+            {
+                "framework": RESTRICTED,
+                "before": None,
+                "after": {"teams": [], "accounts": []},
+            }
+        ]
+
+    def test_the_same_audience_again_changes_nothing(self, web):
+        client, store = web
+        restrict(client)
+        assert restrict(client) == {"changed": False}
+        assert events(store).count("restriction_changed") == 1
+
+    def test_an_empty_audience_leaves_it_to_administrators(self, web):
+        client, store = web
+        as_member(client, store)
+        as_administrator(client)
+        restrict(client, accounts=[MEMBER])
+        restrict(client)
+        as_member(client, store)
+        assert picked(client) == [OPEN]
+        as_administrator(client)
+        assert picked(client) == list(CARRIED)
+
+    def test_an_account_delete_leaves_it_restricted(self, web):
+        """The delete removes the account's audience entry, by the foreign
+        key, and leaves the restriction in place (ADR 0148)."""
+        client, store = web
+        as_member(client, store)
+        as_member(client, store, "dana")
+        as_administrator(client)
+        restrict(client, accounts=[MEMBER])
+        write(store, delete(accounts).where(accounts.c.owner_id == MEMBER))
+        assert asyncio.run(store.audiences.restrictions()) == {
+            RESTRICTED: Audience(teams=frozenset(), accounts=frozenset())
+        }
+        as_member(client, store, "dana")
+        assert picked(client) == [OPEN]
+
+    def test_only_remove_the_restriction_opens_it_again(self, web):
+        client, store = web
+        restrict(client)
+        removed = client.delete(f"/framework-access/{RESTRICTED}", headers=SAME_ORIGIN)
+        assert removed.status_code == 204, removed.text
+        as_member(client, store)
+        assert picked(client) == list(CARRIED)
+        assert details(store, "restriction_removed") == [
+            {"framework": RESTRICTED, "before": {"teams": [], "accounts": []}}
+        ]
+
+    def test_a_removal_of_no_restriction_is_a_404(self, web):
+        client, _ = web
+        answer = client.delete(f"/framework-access/{RESTRICTED}", headers=SAME_ORIGIN)
+        assert answer.status_code == 404
+
+    def test_a_framework_that_the_install_does_not_carry_is_a_404(self, web):
+        client, store = web
+        answer = client.put(
+            f"/framework-access/{UNKNOWN}",
+            json={"teams": [], "accounts": []},
+            headers=SAME_ORIGIN,
+        )
+        assert answer.status_code == 404
+        assert asyncio.run(store.audiences.restrictions()) == {}
+
+    @pytest.mark.parametrize(
+        ("body", "status"),
+        [
+            ({"teams": ["no-team"], "accounts": []}, 404),
+            ({"teams": [], "accounts": ["no-account"]}, 404),
+            ({"teams": []}, 400),
+            ({"teams": "x", "accounts": []}, 400),
+        ],
+    )
+    def test_an_audience_that_names_nothing_is_refused(self, web, body, status):
+        client, store = web
+        answer = client.put(
+            f"/framework-access/{RESTRICTED}", json=body, headers=SAME_ORIGIN
+        )
+        assert answer.status_code == status, answer.text
+        assert asyncio.run(store.audiences.restrictions()) == {}
+
+
+class TestTheSubmissionCheck:
+    def test_a_restricted_and_an_unknown_framework_get_one_422(self, web):
+        client, store = web
+        restrict(client)
+        as_member(client, store)
+        restricted = analyze(client, [RESTRICTED])
+        unknown = client.post(
+            "/analyze",
+            json=posted("A web app.", [OPEN])
+            | {"frameworks": [{"name": UNKNOWN, "options": {}}]},
+            headers=SAME_ORIGIN,
+        )
+        assert (restricted.status_code, unknown.status_code) == (422, 422)
+        said = restricted.json()["message"].replace(RESTRICTED, "X")
+        assert said == unknown.json()["message"].replace(UNKNOWN, "X")
+        assert said.endswith(f"it carries {OPEN}.") or f"it carries {OPEN}" in said
+
+    def test_with_none_open_the_refusal_lists_no_framework(self, web):
+        client, store = web
+        for name in CARRIED:
+            restrict(client, name)
+        as_member(client, store)
+        refused = analyze(client, [OPEN])
+        assert refused.status_code == 422, refused.text
+        assert refused.json()["message"] == (
+            f"this install does not carry {OPEN};"
+            " it carries no framework that you can run"
+        )
+
+    def test_an_administrator_runs_each_carried_framework(self, web):
+        client, _ = web
+        restrict(client)
+        assert analyze(client, CARRIED).status_code == 200
+
+    def test_an_account_in_the_audience_runs_it(self, web):
+        client, store = web
+        as_member(client, store)
+        as_administrator(client)
+        restrict(client, accounts=[MEMBER])
+        as_member(client, store)
+        assert analyze(client, [RESTRICTED]).status_code == 200
+
+    def test_a_team_in_the_audience_admits_its_members(self, web):
+        client, store = web
+        as_member(client, store)
+        as_administrator(client)
+        team = make_team(client)
+        add_member(client, team, MEMBER)
+        restrict(client, teams=[team])
+        as_member(client, store)
+        assert picked(client) == list(CARRIED)
+        assert analyze(client, [RESTRICTED]).status_code == 200
+        as_member(client, store, "dana")
+        assert picked(client) == [OPEN]
+
+
+class TestThePicker:
+    def test_a_member_sees_only_what_the_member_can_run(self, web):
+        client, store = web
+        restrict(client)
+        as_member(client, store)
+        page = client.get("/").text
+        assert picked(client) == [OPEN]
+        assert 'id="no-framework"' not in page
+        assert '<button type="submit" id="go" class="primary">' in page
+
+    def test_with_none_open_the_page_says_so_and_offers_no_submit(self, web):
+        client, store = web
+        for name in CARRIED:
+            restrict(client, name)
+        as_member(client, store)
+        page = client.get("/").text
+        assert picked(client) == []
+        assert 'id="no-framework"' in page
+        # A hidden submit still submits by Enter; a disabled one does not.
+        assert (
+            '<div class="entry-actions">'
+            '<button type="submit" id="go" class="primary" disabled>'
+            in page.split('id="no-framework"')[1]
+        )
+
+
+class TestARunFromAPausedJob:
+    def paused(self, web) -> tuple:
+        """A paused job of the member, whose framework then gets restricted."""
+        client, store = web
+        as_member(client, store)
+        started = analyze(client, CARRIED, questions=True)
+        assert started.status_code == 200, started.text
+        run = started.json()["run"]
+        client.get(f"/events/{run}")
+        as_administrator(client)
+        restrict(client)
+        as_member(client, store)
+        return client, run
+
+    def test_an_answer_that_starts_a_run_is_refused(self, web):
+        client, run = self.paused(web)
+        refused = client.post(
+            f"/answer/{run}", json={"revision": 0}, headers=SAME_ORIGIN
+        )
+        assert refused.status_code == 409, refused.text
+        message = refused.json()["message"]
+        assert f"does not carry {RESTRICTED}" in message
+        assert f"it carries {OPEN}" in message
+
+    def test_an_amendment_is_refused(self, web):
+        client, run = self.paused(web)
+        refused = client.post(
+            f"/amend/{run}", json={"text": "a CDN", "revision": 0}, headers=SAME_ORIGIN
+        )
+        assert refused.status_code == 409, refused.text
+
+    def test_a_save_still_works(self, web):
+        client, run = self.paused(web)
+        key = shown_list(client, run)["early_questions"][0]["key"]
+        saved = client.post(
+            f"/answer/{run}",
+            json={
+                "links": [],
+                "facts": [{"key": key, "value": "unknown"}],
+                "save": True,
+                "revision": 0,
+            },
+            headers=SAME_ORIGIN,
+        )
+        assert saved.status_code == 200, saved.text
+
+    def test_the_owner_still_reads_it(self, web):
+        client, run = self.paused(web)
+        assert client.get(f"/workspace/runs/{run}").status_code == 200
+
+
+class TestAQueuedJob:
+    def test_a_job_whose_framework_is_restricted_never_starts(self, tiers):  # noqa: F811
+        """The check runs when a run starts (ADR 0148), and a queued job
+        starts at the next start of the web app (ADR 0154)."""
+        store = memory_store()
+        record = JobRecord.create(
+            assertion_pass=True,
+            owner_id=MEMBER,
+            sources=[Source.description("a web app storing orders")],
+            frameworks=sample_selection([OPEN]),
+        )
+        empty = Audience(teams=frozenset(), accounts=frozenset())
+
+        async def seed() -> None:
+            await seed_account(store, MEMBER)
+            admission = await store.reserve(record, ceiling=1, budget=SEEDING_BUDGET)
+            assert admission.outcome == "admitted", admission
+            await store.audiences.set_audience(OPEN, empty, Actor())
+
+        in_thread(seed())
+        with TestClient(app_over(tiers, store), base_url=SECURE):
+            pass
+
+        stored = asyncio.run(store.get(record.id))
+        assert (stored.status, stored.error) == ("failed", NEVER_STARTED_MESSAGE)
+
+
+class TestTheControlsEditor:
+    def test_a_new_row_offers_only_what_the_owner_can_run(self, web):
+        client, store = web
+        restrict(client)
+        as_member(client, store)
+        page = client.get("/controls").text
+        data = json.loads(
+            re.search(r'id="controls_page"[^>]*>(.*?)</script>', page, re.DOTALL)[1]
+        )
+        assert data["runnable"] == [OPEN]
+        assert set(data["units"]) >= set(CARRIED)
+
+
+class TestARestrictionThatOutlivesItsFramework:
+    def test_it_loads_and_applies_again_when_the_framework_comes_back(
+        self,
+        tiers,  # noqa: F811
+    ):
+        store = memory_store()
+        app = app_over(tiers, store)
+        with TestClient(app, base_url=SECURE) as client:
+            restrict(client)
+        with TestClient(app_over(tiers, store, (OPEN,)), base_url=SECURE) as client:
+            cards = client.get("/framework-access/list").json()["frameworks"]
+            assert [card["name"] for card in cards] == [OPEN]
+            assert RESTRICTED in asyncio.run(store.audiences.restrictions())
+        with TestClient(app_over(tiers, store), base_url=SECURE) as client:
+            as_member(client, store)
+            assert picked(client) == [OPEN]
+
+    def test_a_name_that_no_package_spells_still_loads(self):
+        store = memory_store()
+        empty = Audience(teams=frozenset(), accounts=frozenset())
+        asyncio.run(store.audiences.set_audience(UNKNOWN, empty, Actor()))
+        assert asyncio.run(store.audiences.restrictions()) == {UNKNOWN: empty}
+
+
+class TestATeam:
+    def test_an_administrator_makes_renames_and_fills_it(self, web):
+        client, store = web
+        machine = make_machine(client)
+        as_member(client, store)
+        as_administrator(client)
+        team = make_team(client)
+        renamed = client.put(
+            f"/teams/{team}/name", json={"name": "Security"}, headers=SAME_ORIGIN
+        )
+        assert renamed.status_code == 200, renamed.text
+        add_member(client, team, MEMBER)
+        add_member(client, team, machine)
+        [listed] = client.get("/teams/list").json()["teams"]
+        assert (listed["name"], sorted(listed["members"])) == (
+            "Security",
+            sorted([MEMBER, machine]),
+        )
+        removed = client.delete(f"/teams/{team}/members/{MEMBER}", headers=SAME_ORIGIN)
+        assert removed.status_code == 204
+        for event in (
+            "team_created",
+            "team_renamed",
+            "team_member_added",
+            "team_member_removed",
+        ):
+            assert event in events(store), event
+
+    def test_a_name_in_use_is_a_409(self, web):
+        client, _ = web
+        make_team(client)
+        again = client.post("/teams", json={"name": "Payments"}, headers=SAME_ORIGIN)
+        assert again.status_code == 409
+
+    @pytest.mark.parametrize("name", ["", "a\nb", "x" * 201])
+    def test_a_name_that_is_not_a_plain_line_is_a_400(self, web, name):
+        client, _ = web
+        refused = client.post("/teams", json={"name": name}, headers=SAME_ORIGIN)
+        assert refused.status_code == 400
+
+    def test_an_unknown_team_or_account_is_a_404(self, web):
+        client, _ = web
+        team = make_team(client)
+        assert (
+            client.put(f"/teams/{team}/members/nobody", headers=SAME_ORIGIN).status_code
+            == 404
+        )
+        assert (
+            client.put(
+                "/teams/no-team/members/operator", headers=SAME_ORIGIN
+            ).status_code
+            == 404
+        )
+
+    def test_its_list_names_the_frameworks_whose_audience_names_it(self, web):
+        client, _ = web
+        team = make_team(client)
+        restrict(client, teams=[team])
+        [listed] = client.get("/teams/list").json()["teams"]
+        assert listed["frameworks"] == [RESTRICTED]
+
+    def test_a_delete_leaves_the_framework_restricted(self, web):
+        client, store = web
+        as_member(client, store)
+        as_administrator(client)
+        team = make_team(client)
+        add_member(client, team, MEMBER)
+        restrict(client, teams=[team])
+        deleted = client.delete(f"/teams/{team}", headers=SAME_ORIGIN)
+        assert deleted.status_code == 204, deleted.text
+        [card] = [
+            card
+            for card in client.get("/framework-access/list").json()["frameworks"]
+            if card["name"] == RESTRICTED
+        ]
+        assert card["restriction"] == {"teams": [], "accounts": []}
+        [detail] = details(store, "team_deleted")
+        assert detail["frameworks"] == [RESTRICTED]
+        as_member(client, store)
+        assert picked(client) == [OPEN]
+
+
+class TestTwoChangesAtOnce:
+    """Two administrators who change one audience or one Team at once take
+    turns on the lock of the ``install`` row (ADR 0149). Only the
+    ``postgres`` case runs the row lock: SQLite's write transaction holds
+    the database's write lock instead."""
+
+    @pytest.mark.parametrize(
+        "database", ["sqlite", pytest.param("postgres", marks=pytest.mark.postgres)]
+    )
+    def test_each_change_lands_and_none_raises(self, tmp_path, database):
+        from katra.store_backends import build_store
+        from tests.sql_stores import postgres_env, sql_env
+
+        env = {"sqlite": sql_env, "postgres": postgres_env}[database](tmp_path)
+        store = build_store(env)
+        audiences = store.audiences
+
+        async def at_once():
+            # Each step runs on this one loop, because an asyncpg pool keeps
+            # its connections on the loop that opened them.
+            try:
+                await seed_login(store, MEMBER, role="member")
+                team_id, _ = await audiences.make_team("Payments", Actor())
+                each = [
+                    Audience(teams=frozenset({team_id}), accounts=frozenset()),
+                    Audience(teams=frozenset(), accounts=frozenset({MEMBER})),
+                ]
+                set_both = await asyncio.gather(
+                    *(
+                        audiences.set_audience(RESTRICTED, audience, Actor())
+                        for audience in each
+                    )
+                )
+                add_both = await asyncio.gather(
+                    *(audiences.add_member(team_id, MEMBER, Actor()) for _ in each)
+                )
+                return set_both, add_both, await audiences.teams()
+            finally:
+                await store.close()
+
+        set_both, add_both, [team] = in_thread(at_once())
+        assert [len(written) for written in set_both] == [1, 1]
+        assert sorted(len(written) for written in add_both) == [0, 1]
+        assert team.members == (MEMBER,)
+
+    @pytest.mark.postgres
+    def test_a_key_issue_and_a_member_add_of_one_machine_account_both_land(
+        self, tmp_path
+    ):
+        """A member add locks the ``install`` row, then its insert takes a
+        share lock on the account row. A key issue locks the same account
+        row, so it must take the ``install`` row first, or the two wait on
+        each other."""
+        from katra.store_backends import build_store
+        from tests.sql_stores import postgres_env
+
+        store = build_store(postgres_env(tmp_path))
+
+        async def at_once():
+            try:
+                landed = []
+                for round_ in range(5):
+                    # A new account in each round keeps each issue under
+                    # MAX_API_KEYS.
+                    machine, _ = await store.accounts.make_machine(
+                        f"ci-{round_}", Actor()
+                    )
+                    team_id, _ = await store.audiences.make_team(
+                        f"CI {round_}", Actor()
+                    )
+                    landed.append(
+                        await asyncio.gather(
+                            store.accounts.issue_api_key(
+                                machine, days=30, actor=Actor()
+                            ),
+                            store.audiences.add_member(team_id, machine, Actor()),
+                        )
+                    )
+                return landed
+            finally:
+                await store.close()
+
+        for issued, added in in_thread(at_once()):
+            assert not isinstance(issued, str), issued
+            assert len(added) == 1, added
+
+
+class TestTheInstallRowComesFirst:
+    """Each audited write locks the ``install`` row before its first write,
+    so no two writers wait on each other in a cycle on PostgreSQL
+    (:func:`~katra.accounts.lock_install`). A later use of a credential
+    writes no Audit Record and takes no ``install`` lock, because it runs on
+    each ``/v1`` request. SQLite renders no
+    ``FOR UPDATE``, so the test reads the order of the statements: the first
+    read of the ``install`` row comes before the first write. The preparation
+    of a writer runs before the test records."""
+
+    LOCK = re.compile(r"SELECT install\.\w+(, install\.\w+)*\s+FROM install\b")
+    WRITE = re.compile(r"(INSERT|UPDATE|DELETE)\b")
+
+    def statements(self, tmp_path, prepare, act) -> list[str]:
+        from sqlalchemy import event
+
+        from katra.store_backends import build_store
+        from tests.sql_stores import sql_env
+
+        store = build_store(sql_env(tmp_path))
+        assert isinstance(store, SqlJobStore)
+        seen: list[str] = []
+
+        def record(conn, cursor, statement, *rest) -> None:
+            seen.append(statement)
+
+        async def run() -> list[str]:
+            try:
+                token = await seed_login(store, MEMBER, role="member")
+                machine, _ = await store.accounts.make_machine("ci", Actor())
+                ready = await prepare(store.accounts, machine)
+                event.listen(store._engine.sync_engine, "before_cursor_execute", record)
+                await act(store.accounts, digest(token), machine, ready)
+                return seen
+            finally:
+                await store.close()
+
+        return in_thread(run())
+
+    def first(self, pattern: re.Pattern[str], run: list[str]) -> int:
+        return next(
+            (at for at, sql in enumerate(run) if pattern.match(sql.lstrip())),
+            len(run),
+        )
+
+    @staticmethod
+    async def nothing(store, machine):
+        return None
+
+    @staticmethod
+    async def an_invitation(store, machine) -> str:
+        issued, _ = await store.invite("member", None, Actor())
+        return issued.view.digest
+
+    @staticmethod
+    async def a_key(store, machine) -> str:
+        issued, _ = await store.issue_api_key(machine, days=30, actor=Actor())
+        return issued.id
+
+    @staticmethod
+    async def a_credential(store, machine):
+        issued, _ = await store.issue_api_key(machine, days=30, actor=Actor())
+        check = await store.api_key(issued.key)
+        return check.credential
+
+    @staticmethod
+    async def a_used_credential(store, machine):
+        credential = await TestTheInstallRowComesFirst.a_credential(store, machine)
+        assert await store.use_credential(credential, Actor())
+        return credential
+
+    @staticmethod
+    async def a_link_code(store, machine) -> str:
+        issued, _ = await store.make_link_code(MEMBER, Actor())
+        return issued.view.digest
+
+    @staticmethod
+    async def a_passkey(store, machine) -> str:
+        holder = await store.passkey_holder(MEMBER.encode(), "localhost")
+        return holder.passkey_id
+
+    @staticmethod
+    async def a_second_passkey(store, machine) -> str:
+        await seed_login(store, "operator")
+        await TestTheInstallRowComesFirst.add_a_passkey(store, None, machine, None)
+        return await TestTheInstallRowComesFirst.a_passkey(store, machine)
+
+    @staticmethod
+    async def make_a_link_code(store, session_id, machine, ready):
+        assert not isinstance(await store.make_link_code(MEMBER, Actor()), str)
+
+    @staticmethod
+    async def revoke_the_link_code(store, session_id, machine, code_digest):
+        assert await store.revoke_link_code(MEMBER, code_digest, Actor())
+
+    @staticmethod
+    async def use_the_link_code(store, session_id, machine, code_digest):
+        passkey = NewPasskey(
+            credential_id=b"linked",
+            public_key=b"key",
+            sign_count=0,
+            transports=(),
+            name="Linked",
+            rp_id="localhost",
+        )
+        used = await store.use_link_code(
+            code_digest,
+            passkey=passkey,
+            remove=(),
+            actor=Actor(),
+            label="A client",
+            rp_id="localhost",
+            ends=None,
+        )
+        assert not isinstance(used, str), used
+
+    @staticmethod
+    async def rename_the_passkey(store, session_id, machine, passkey_id):
+        assert await store.rename_passkey(MEMBER, passkey_id, "Renamed", Actor())
+
+    @staticmethod
+    async def remove_the_passkey(store, session_id, machine, passkey_id):
+        removed = await store.remove_passkey(
+            MEMBER, passkey_id, keep_a_way_in=True, actor=Actor(), rp_id="localhost"
+        )
+        assert isinstance(removed, list), removed
+
+    @staticmethod
+    async def end_the_sessions_of(store, session_id, machine, ready):
+        await store.end_sessions_of(
+            MEMBER, keep="", cause="administrator-ended", actor=Actor()
+        )
+
+    @staticmethod
+    async def list_the_ended_sessions(store, session_id, machine, ready):
+        ended = SessionTimeouts(idle=timedelta(0), lifetime=timedelta(0), refused=())
+        _, rows = await store.sessions_of(MEMBER, ended)
+        assert rows
+
+    @staticmethod
+    async def use_the_credential(store, session_id, machine, credential):
+        await store.use_credential(credential, Actor())
+
+    @staticmethod
+    async def issue_a_key(store, session_id, machine, ready):
+        await store.issue_api_key(machine, days=30, actor=Actor())
+
+    @staticmethod
+    async def end_a_session_by_id(store, session_id, machine, ready):
+        await store.end_session(session_id, Actor())
+
+    @staticmethod
+    async def log_in(store, session_id, machine, ready):
+        holder = await store.passkey_holder(MEMBER.encode(), "localhost")
+        await store.log_in(holder, 1, actor=Actor(), label="A client", ends=session_id)
+
+    @staticmethod
+    async def end_a_session(store, session_id, machine, ready):
+        ended = SessionTimeouts(idle=timedelta(0), lifetime=timedelta(0), refused=())
+        await store.session(session_id, ended)
+
+    @staticmethod
+    async def add_a_passkey(store, session_id, machine, ready):
+        passkey = NewPasskey(
+            credential_id=b"second",
+            public_key=b"key",
+            sign_count=0,
+            transports=(),
+            name="Second",
+            rp_id="localhost",
+        )
+        assert await store.add_passkey(f"principal-{MEMBER}", passkey, Actor())
+
+    @staticmethod
+    async def make_a_machine(store, session_id, machine, ready):
+        await store.make_machine("deploy", Actor())
+
+    @staticmethod
+    async def invite(store, session_id, machine, ready):
+        await store.invite("member", None, Actor())
+
+    @staticmethod
+    async def accept_the_invitation(store, session_id, machine, invitation):
+        passkey = NewPasskey(
+            credential_id=b"invited",
+            public_key=b"key",
+            sign_count=0,
+            transports=(),
+            name="Invited",
+            rp_id="localhost",
+        )
+        accepted = await store.accept_invitation(
+            invitation,
+            name="Invited",
+            user_handle=b"invited",
+            passkey=passkey,
+            actor=Actor(),
+            label="A client",
+        )
+        assert not isinstance(accepted, str), accepted
+
+    @staticmethod
+    async def revoke_the_invitation(store, session_id, machine, invitation):
+        assert await store.revoke_invitation(invitation, Actor())
+
+    @staticmethod
+    async def revoke_the_key(store, session_id, machine, key_id):
+        assert await store.revoke_api_key(machine, key_id, Actor())
+
+    @pytest.mark.parametrize(
+        ("prepare", "act"),
+        [
+            (nothing, issue_a_key),
+            (nothing, end_a_session_by_id),
+            (nothing, log_in),
+            (nothing, end_a_session),
+            (nothing, add_a_passkey),
+            (nothing, invite),
+            (an_invitation, accept_the_invitation),
+            (an_invitation, revoke_the_invitation),
+            (a_key, revoke_the_key),
+            (nothing, make_a_machine),
+            (a_credential, use_the_credential),
+            (nothing, make_a_link_code),
+            (a_link_code, revoke_the_link_code),
+            (a_link_code, use_the_link_code),
+            (a_passkey, rename_the_passkey),
+            (a_second_passkey, remove_the_passkey),
+            (nothing, end_the_sessions_of),
+            (nothing, list_the_ended_sessions),
+        ],
+        ids=[
+            "issue_api_key",
+            "end_session",
+            "log_in",
+            "session",
+            "add_passkey",
+            "invite",
+            "accept_invitation",
+            "revoke_invitation",
+            "revoke_api_key",
+            "make_machine",
+            "use_credential first use",
+            "make_link_code",
+            "revoke_link_code",
+            "use_link_code",
+            "rename_passkey",
+            "remove_passkey",
+            "end_sessions_of",
+            "sessions_of",
+        ],
+    )
+    def test_the_writer_locks_the_install_row_before_its_first_write(
+        self, tmp_path, prepare, act
+    ):
+        run = self.statements(tmp_path, prepare, act)
+        assert self.first(self.WRITE, run) < len(run), run
+        assert self.first(self.LOCK, run) < self.first(self.WRITE, run), run
+
+    def test_a_later_use_of_a_credential_writes_and_takes_no_install_lock(
+        self, tmp_path
+    ):
+        run = self.statements(tmp_path, self.a_used_credential, self.use_the_credential)
+        assert self.first(self.WRITE, run) < len(run), run
+        assert self.first(self.LOCK, run) == len(run), run
+
+
+class TestV1:
+    """A Machine Account can be in a Team, so ``/v1`` uses the same check
+    as the web app (ADR 0148)."""
+
+    def client(self, store):
+        client, _ = make_client(store=store, frameworks=CARRIED)
+        return client
+
+    def test_a_machine_account_outside_the_audience_gets_the_422(self):
+        store = memory_store("alice")
+        empty = Audience(teams=frozenset(), accounts=frozenset())
+        asyncio.run(store.audiences.set_audience(RESTRICTED, empty, Actor()))
+        client = self.client(store)
+        refused = client.post(
+            "/v1/jobs",
+            json=submission(
+                frameworks=one_framework(RESTRICTED, **COMPLETE_OPTIONS[RESTRICTED])
+            ),
+            headers=auth(),
+        )
+        assert refused.status_code == 422, refused.text
+        assert f"it carries {OPEN}" in refused.json()["detail"]
+
+    def test_a_machine_account_in_a_team_of_the_audience_runs_it(self):
+        store = memory_store("alice")
+        made = asyncio.run(store.audiences.make_team("CI", Actor()))
+        team_id, _ = made
+        asyncio.run(store.audiences.add_member(team_id, "alice", Actor()))
+        audience = Audience(teams=frozenset({team_id}), accounts=frozenset())
+        asyncio.run(store.audiences.set_audience(RESTRICTED, audience, Actor()))
+        client = self.client(store)
+        started = client.post(
+            "/v1/jobs",
+            json=submission(
+                frameworks=one_framework(RESTRICTED, **COMPLETE_OPTIONS[RESTRICTED])
+            ),
+            headers=auth(),
+        )
+        assert started.status_code == 201, started.text

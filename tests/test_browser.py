@@ -39,6 +39,7 @@ from katra.system_model import (
     make_element_id,
 )
 from tests import test_webapp_questions as web
+from tests.test_webapp import CARRIED
 from webapp.progress import STEP_WORDS
 
 tiers = web.tiers
@@ -307,7 +308,13 @@ def test_settings_sits_in_the_administration_group_and_the_theme_at_the_foot(pag
     page.set_viewport_size({"width": 1280, "height": 800})
     menu_links = page.locator("#sidebar-navigation a")
     hrefs = [link.get_attribute("href") for link in menu_links.all()]
-    assert hrefs[-3:] == ["/accounts", "/audit", "/settings"]
+    assert hrefs[-5:] == [
+        "/accounts",
+        "/teams",
+        "/framework-access",
+        "/audit",
+        "/settings",
+    ]
     assert page.inner_text("#sidebar-navigation .nav-heading") == "Administration"
     foot = page.locator(".sidebar-foot")
     assert foot.get_by_role("link").count() == 0
@@ -5968,7 +5975,23 @@ def test_a_member_s_hostile_fields_run_no_script_on_an_administrator_s_pages(
         saved(page)
 
         app.state.test_session = admin
+        page.goto("/teams")
+        made = page.evaluate(
+            """async ([name, framework]) => {
+              const send = {"Content-Type": "application/json"};
+              const team = (await (await fetch("/teams", {method: "POST",
+                headers: send, body: JSON.stringify({name})})).json()).id;
+              await fetch(`/teams/${team}/members/bob`, {method: "PUT"});
+              return (await fetch(`/framework-access/${framework}`, {method: "PUT",
+                headers: send, body: JSON.stringify({teams: [team],
+                accounts: ["bob"]})})).status;
+            }""",
+            [HOSTILE, CARRIED[-1]],
+        )
+        assert made == 200
         for path, ready in (
+            ("/teams", "#teams section"),
+            ("/framework-access", "#frameworks .chip"),
             ("/accounts", "#accounts-list tr"),
             ("/accounts/bob", "#account:not([hidden])"),
             ("/?view=analyses&account=bob", "#analysis-list a"),
@@ -6435,3 +6458,128 @@ def test_an_add_of_a_passkey_already_on_the_device_gets_a_plain_message(
     assert page.inner_text("#passkeys-problem") == (
         "This device already has a passkey of this account. Use another device."
     )
+
+
+def test_an_administrator_restricts_a_framework_on_its_card(page):
+    """ADR 0148, #2426 D6: one card for each framework. An empty audience
+    leaves it restricted; only "Remove the restriction" opens it again."""
+    name = CARRIED[-1]
+    page.goto("/framework-access")
+    card = page.locator("#frameworks section", has=page.locator("h2", has_text=name))
+    card.get_by_role("button", name="Restrict…").click()
+    card.get_by_role("button", name="Add to the audience").click()
+    card.locator(".chip").wait_for()
+    assert card.locator(".tag").inner_text() == "Restricted"
+    card.locator(".chip button").click()
+    card.get_by_text("The audience is empty").wait_for()
+    assert card.locator(".tag").inner_text() == "Restricted"
+    card.get_by_role("button", name="Remove the restriction").click()
+    card.get_by_text("Open to every account").wait_for()
+
+
+def test_the_teams_page_lists_the_frameworks_that_a_delete_changes(page):
+    """ADR 0148: before a Team delete, the page lists each framework whose
+    audience the delete changes. The framework stays restricted."""
+    name = CARRIED[-1]
+    page.goto("/teams")
+    page.fill("#team-name", "Payments")
+    page.click("#team-create")
+    team = page.locator("#teams section", has=page.locator("h2", has_text="Payments"))
+    team.get_by_role("button", name="Add").click()
+    team.locator(".row").wait_for()
+    team_id = page.evaluate(
+        """async () => (await (await fetch("/teams/list")).json()).teams[0].id"""
+    )
+    status = page.evaluate(
+        """async ([framework, team]) => (await fetch(`/framework-access/${framework}`,
+        {method: "PUT", headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({teams: [team], accounts: []})})).status""",
+        [name, team_id],
+    )
+    assert status == 200
+    page.reload()
+    team.get_by_role("button", name="Delete the Team…").click()
+    assert name in team.locator(".confirm").inner_text()
+    team.get_by_role("button", name="Delete the Team", exact=True).click()
+    page.get_by_text("No Team exists yet.").wait_for()
+    page.goto("/framework-access")
+    card = page.locator("#frameworks section", has=page.locator("h2", has_text=name))
+    card.get_by_text("The audience is empty").wait_for()
+
+
+def test_a_restored_disabled_submit_comes_back_when_a_framework_is_open(
+    browser, served
+):
+    """A browser can restore the form with its submit disabled. The page reads
+    the note of no open framework, not the state of the submit, so the submit
+    comes back where a framework is open (ADR 0148)."""
+    context = browser.new_context(base_url=served)
+    if timeout := os.environ.get("BROWSER_TIMEOUT_MS"):
+        context.set_default_timeout(int(timeout))
+    submit = 'id="go" class="primary"'
+
+    def restored(route):
+        response = route.fetch()
+        body = response.text()
+        assert submit in body
+        route.fulfill(
+            response=response, body=body.replace(submit, f"{submit} disabled")
+        )
+
+    try:
+        page = context.new_page()
+        errors: list[str] = []
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.route(f"{served}/", restored)
+        page.goto("/")
+        page.wait_for_function("() => !document.getElementById('go').disabled")
+    finally:
+        context.close()
+    assert errors == [], f"the page raised: {errors}"
+
+
+def test_a_member_with_no_framework_open_gets_no_submit_and_no_new_row(browser, tiers):
+    """ADR 0148: with no framework open to the account, the form says so and
+    offers no submit, and the Controls editor offers no new row."""
+    from katra.account_model import Actor, Audience
+    from tests.factories import in_thread, seed_login
+
+    app = web.app_for(tiers, web.PausingRunner(catalog=False), catalog=False)
+    served = serve(app)
+    url = next(served)
+    gate = app.state.access
+    in_thread(seed_login(gate.accounts, "operator"))
+    app.state.test_session = in_thread(seed_login(gate.accounts, "bob", role="member"))
+    empty = Audience(teams=frozenset(), accounts=frozenset())
+    for name in CARRIED:
+        in_thread(gate.audiences.set_audience(name, empty, Actor()))
+    context = browser.new_context(base_url=url)
+    page = context.new_page()
+    errors: list[str] = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    try:
+        posts: list[str] = []
+        page.on(
+            "request",
+            lambda request: (
+                posts.append(request.url) if request.method == "POST" else None
+            ),
+        )
+        page.goto("/")
+        page.locator("#no-framework").wait_for()
+        page.wait_for_load_state("networkidle")
+        assert not page.locator("#go").is_visible()
+        assert page.locator("#go").is_disabled()
+        assert page.locator('input[name="framework"]').count() == 0
+        page.fill("#analysis-name", "A name")
+        page.press("#analysis-name", "Enter")
+        page.wait_for_load_state("networkidle")
+        assert not [url for url in posts if url.endswith("/analyze")], posts
+        page.goto("/controls")
+        page.click("#new-control")
+        page.locator("#no-framework").wait_for()
+        assert page.locator("#row-framework").count() == 0
+    finally:
+        context.close()
+        next(served, None)
+    assert errors == [], f"the page raised: {errors}"

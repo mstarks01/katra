@@ -75,6 +75,7 @@ from katra.account_model import (
     digest,
 )
 from katra.accounts import AccountStore
+from katra.audiences import AudienceStore
 from katra.audit import AuditEntry, AuditRow, emit
 from katra.authorization import (
     Caller,
@@ -166,6 +167,27 @@ _CONTROL_ROUTES: tuple[tuple[str, str, Verb], ...] = (
     ("DELETE", "", "delete"),
     ("GET", "/evidence/{evidence_id}", "read"),
     ("POST", "/aliases", "change"),
+)
+
+
+#: The method, the path and the verb of each route of the Teams page.
+_TEAM_ROUTES: tuple[tuple[str, str, Verb], ...] = (
+    ("GET", "/teams", "read"),
+    ("GET", "/teams/list", "read"),
+    ("POST", "/teams", "change"),
+    ("PUT", "/teams/{team_id}/name", "change"),
+    ("PUT", "/teams/{team_id}/members/{owner_id}", "change"),
+    ("DELETE", "/teams/{team_id}/members/{owner_id}", "change"),
+    ("DELETE", "/teams/{team_id}", "change"),
+)
+
+#: The method, the path and the verb of each route of the Framework access
+#: page.
+_RESTRICTION_ROUTES: tuple[tuple[str, str, Verb], ...] = (
+    ("GET", "/framework-access", "read"),
+    ("GET", "/framework-access/list", "read"),
+    ("PUT", "/framework-access/{framework}", "change"),
+    ("DELETE", "/framework-access/{framework}", "change"),
 )
 
 
@@ -277,6 +299,16 @@ ROUTES: dict[tuple[str, str], RouteRow] = {
             ("POST", "/audit/check"),
         )
     },
+    **{
+        (method, path): RouteRow(credential="session", family="teams", verb=verb)
+        for method, path, verb in _TEAM_ROUTES
+    },
+    **{
+        (method, path): RouteRow(
+            credential="session", family="framework_restrictions", verb=verb
+        )
+        for method, path, verb in _RESTRICTION_ROUTES
+    },
     ("GET", "/invitation"): RouteRow(credential="none"),
     ("POST", "/invitation/options"): RouteRow(credential="none"),
     ("POST", "/invitation/passkey"): RouteRow(credential="login"),
@@ -374,6 +406,8 @@ class Access:
     """What the guard reads, kept on ``app.state.access``."""
 
     accounts: AccountStore
+    #: The Teams and the Framework Restrictions (ADR 0148).
+    audiences: AudienceStore
     network: NetworkSettings
     limiter: RateLimiter
     #: The session timeouts of the settings that the app read last.

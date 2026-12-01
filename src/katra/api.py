@@ -492,6 +492,7 @@ def _answers(request: Request) -> JobAnswers:
         ceiling=state.max_active_jobs,
         budget=state.budget,
         carried_frameworks=state.carried_frameworks,
+        audiences=state.store.audiences,
         carries_catalog=state.carries_catalog,
         gate=state.certification,
     )

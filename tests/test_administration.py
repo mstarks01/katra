@@ -590,7 +590,7 @@ def test_a_start_fails_the_queued_jobs_of_a_disabled_account(tiers):  # noqa: F8
 class TestTheGuardOnTwoConnections:
     """ADR 0143: the guard locks the ``install`` row before it counts, so two
     changes at once that would each leave no administrator cannot both
-    pass. Only the ``postgres`` case runs the row lock of ``_lock_install``:
+    pass. Only the ``postgres`` case runs the row lock of ``lock_install``:
     SQLite ignores ``FOR UPDATE``, and its write transaction holds the
     database's write lock instead."""
 

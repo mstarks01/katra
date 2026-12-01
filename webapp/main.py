@@ -180,8 +180,13 @@ from katra.api import (
     max_control_body_bytes,
 )
 from katra.assertions import FACET_ANSWERS
+from katra.audiences import AudienceStore
 from katra.audit import AuditEvent, emit
-from katra.authorization import Caller, granted_owner
+from katra.authorization import (
+    Caller,
+    Restrictions,
+    granted_owner,
+)
 from katra.budgets import BudgetPolicy
 from katra.certification import CertificationGate
 from katra.claims import (
@@ -335,6 +340,7 @@ from katra.vendors import (
     vendor_for,
 )
 from webapp.accounts_page import add_account_routes
+from webapp.audiences_page import add_audience_routes
 from webapp.audit_page import add_audit_routes, record_read
 from webapp.controls_page import (
     ControlBody,
@@ -442,8 +448,8 @@ _DIAGNOSTIC_GRANTS = Grants(style=True)
 #: save to ``/settings``.
 _SETTINGS_GRANTS = Grants(script=True, style=True, connect=True)
 
-#: The Accounts page calls ``/accounts/list`` and the routes that make a
-#: Machine Account and make and revoke an API Key.
+#: An administration page calls its own JSON routes, such as
+#: ``/accounts/list`` and the routes that make a Machine Account.
 _ACCOUNTS_GRANTS = Grants(script=True, style=True, connect=True)
 
 #: The plain page of a ``member`` while the cell is empty runs only the
@@ -585,8 +591,9 @@ class Workspace:
     async def start_queued(self, cell: Cell) -> None:
         """Start each queued job, oldest first, on the Deployment of ``cell``
         (ADR 0154). Each job took its place at its admission. A job of
-        another schema version, or whose selection the Deployment cannot
-        run, fails with :data:`~katra.jobs.NEVER_STARTED_MESSAGE`. A job whose
+        another schema version, whose selection the Deployment cannot run, or
+        with a framework that its Owner can no longer run (ADR 0148), fails
+        with :data:`~katra.jobs.NEVER_STARTED_MESSAGE`. A job whose
         envelope does not parse, or whose sources object is missing, fails
         its digest or does not parse, stays queued, and the start logs it, as
         the restart scan does for an unreadable running job. With an empty
@@ -618,6 +625,7 @@ class Workspace:
             if record is None:
                 continue
             try:
+                await current.answers.refuse_unrunnable(record)
                 runner = current.answers.runner_for(
                     record.selection(), entry_of(record)
                 )
@@ -918,13 +926,18 @@ class Cell:
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
 
     def swap(
-        self, startup: Startup, env: Mapping[str, str], store: WorkStore, revision: int
+        self,
+        startup: Startup,
+        env: Mapping[str, str],
+        store: WorkStore,
+        audiences: Restrictions,
+        revision: int,
     ) -> None:
         """Hold ``startup``, built on ``env``, as the cell of ``revision``. A
         build of a revision older than the cell's changes nothing."""
         if self.revision is not None and revision < self.revision:
             return
-        self.current = startup.current(store)
+        self.current = startup.current(store, audiences)
         self.startup = startup
         self.env = env
         self.revision = revision
@@ -1128,9 +1141,10 @@ class Startup:
     tiers: ModelTierConfig | None
     error: ConfigError | None
 
-    def current(self, store: WorkStore) -> Current | None:
-        """What the routes run on, with the job operations on ``store``, or
-        ``None`` where the startup failed."""
+    def current(self, store: WorkStore, audiences: Restrictions) -> Current | None:
+        """What the routes run on, with the job operations on ``store`` under
+        the Framework Restrictions of ``audiences``, or ``None`` where the
+        startup failed."""
         settings = self.settings
         if settings is None:
             return None
@@ -1142,6 +1156,7 @@ class Startup:
                 ceiling=1,
                 budget=settings.budget,
                 carried_frameworks=self.carried_frameworks,
+                audiences=audiences,
                 carries_catalog=settings.carries_catalog,
                 gate=settings.gate,
             ),
@@ -1804,18 +1819,20 @@ def create_app(
         logger.info("job store: %s", type(store).__name__)
         workspace = Workspace(store=store)
     accounts = getattr(workspace.store, "accounts", None)
+    audiences: AudienceStore | None = getattr(workspace.store, "audiences", None)
     settings: SettingsRows | None = getattr(workspace.store, "settings", None)
-    if accounts is None or settings is None:
+    if accounts is None or audiences is None or settings is None:
         raise StoreConfigError(
             "the web app needs a job store that keeps accounts: sql or memory"
         )
     cell = Cell(
-        None if startup is None else startup.current(workspace.store),
+        None if startup is None else startup.current(workspace.store, audiences),
         _not_built(None) if startup is None else startup,
         process_env,
     )
     gate = Access(
         accounts=accounts,
+        audiences=audiences,
         network=network,
         limiter=RateLimiter(),
         timeouts=session_timeouts(process_env),
@@ -1864,7 +1881,7 @@ def create_app(
             built = (
                 result.built if result.built is not None else _not_built(result.error)
             )
-            cell.swap(built, result.env, workspace.store, result.revision)
+            cell.swap(built, result.env, workspace.store, audiences, result.revision)
 
     async def not_ready(request: Request, _: Exception | None = None) -> Response:
         """The answer of a route that needs the Deployment while the cell is
@@ -1936,6 +1953,7 @@ def create_app(
     add_account_routes(app, workspace.fail_queued_of)
     add_own_account_routes(app)
     add_audit_routes(app)
+    add_audience_routes(app, lambda: cell.read().answers.carried_frameworks)
     app.add_middleware(HostCheck, host=network.allowed_host)
     app.add_middleware(SecurityHeaders, hsts=HSTS if network.hsts else None)
     app.add_middleware(RequestIds)
@@ -1959,7 +1977,12 @@ def create_app(
 
     @app.get("/", response_class=HTMLResponse)
     async def form_page(request: Request) -> Response:
+        """The form of a new analysis. The picker offers only the frameworks
+        that the caller can run, with no note about the others (ADR 0148).
+        With none, the page says so and its submit is disabled, so the Enter
+        key submits nothing either."""
         current = cell.read()
+        runnable = await current.answers.runnable(granted_owner(request))
         return response(
             shown(
                 render(
@@ -1982,7 +2005,9 @@ def create_app(
                     workspace_style=WORKSPACE_STYLE,
                     sidebar=_SIDEBAR,
                     theme=_THEME,
-                    frameworks=_framework_fields(current.answers.carried_frameworks),
+                    frameworks=_framework_fields(runnable),
+                    no_framework="" if runnable else _NO_FRAMEWORK,
+                    go_state="" if runnable else _SUBMIT_OFF,
                     questions=_QUESTIONS_FIELD,
                     name_limit=str(MAX_SYSTEM_NAME_CHARS),
                     source_limit=str(current.answers.limits.max_total_bytes),
@@ -2052,7 +2077,7 @@ def create_app(
             )
 
         def swap(built: Startup, revision: int) -> None:
-            cell.swap(built, process_env, workspace.store, revision)
+            cell.swap(built, process_env, workspace.store, audiences, revision)
 
         try:
             outcome = await apply_save(
@@ -2113,30 +2138,32 @@ def create_app(
         """The sample description, read from the file the examples also run."""
         return PlainTextResponse(SAMPLE.read_text(encoding="utf-8"))
 
+    async def admin_page(template: str, *scripts: str, **fields: str) -> RenderedPage:
+        """An administration page with its banners (ADRs 0145, 0152), which
+        reads its data from its own JSON routes."""
+        return render(
+            template,
+            _ACCOUNTS_GRANTS,
+            script=client_scripts("sidebar.js", "service_answer.js", *scripts),
+            banners=admin_banners(
+                gate.timeouts,
+                cell_empty=cell.empty(),
+                audit_break=await accounts.audit_break(),
+            ),
+            workspace_style=WORKSPACE_STYLE,
+            sidebar=_SIDEBAR,
+            theme=_THEME,
+            **fields,
+        )
+
     @app.get("/accounts", response_class=HTMLResponse)
     async def accounts_page(request: Request) -> Response:
         """The Accounts page: each account, and the API Keys of each Machine
         Account (ADRs 0146, 0151)."""
         return response(
             shown(
-                render(
-                    _ACCOUNTS_PAGE,
-                    _ACCOUNTS_GRANTS,
-                    script=client_scripts(
-                        "sidebar.js",
-                        "service_answer.js",
-                        "passkey.js",
-                        "recent_login.js",
-                        "accounts.js",
-                    ),
-                    banners=admin_banners(
-                        gate.timeouts,
-                        cell_empty=cell.empty(),
-                        audit_break=await accounts.audit_break(),
-                    ),
-                    workspace_style=WORKSPACE_STYLE,
-                    sidebar=_SIDEBAR,
-                    theme=_THEME,
+                await admin_page(
+                    _ACCOUNTS_PAGE, "passkey.js", "recent_login.js", "accounts.js"
                 ),
                 request,
             )
@@ -2148,26 +2175,9 @@ def create_app(
         the export and the chain check (ADR 0145). The page reads the rows
         from ``/audit/records``."""
         await record_read(request)
+        events = script_json(list(get_args(AuditEvent)))
         return response(
-            shown(
-                render(
-                    _AUDIT_PAGE,
-                    _ACCOUNTS_GRANTS,
-                    script=client_scripts(
-                        "sidebar.js", "service_answer.js", "audit.js"
-                    ),
-                    events=script_json(list(get_args(AuditEvent))),
-                    banners=admin_banners(
-                        gate.timeouts,
-                        cell_empty=cell.empty(),
-                        audit_break=await accounts.audit_break(),
-                    ),
-                    workspace_style=WORKSPACE_STYLE,
-                    sidebar=_SIDEBAR,
-                    theme=_THEME,
-                ),
-                request,
-            )
+            shown(await admin_page(_AUDIT_PAGE, "audit.js", events=events), request)
         )
 
     @app.get("/accounts/{owner_id}", response_class=HTMLResponse)
@@ -2177,25 +2187,12 @@ def create_app(
         and reads the account from ``/accounts/{owner_id}/detail``."""
         return response(
             shown(
-                render(
+                await admin_page(
                     _ACCOUNT_PAGE,
-                    _ACCOUNTS_GRANTS,
-                    script=client_scripts(
-                        "sidebar.js",
-                        "service_answer.js",
-                        "passkey.js",
-                        "recent_login.js",
-                        "account.js",
-                    ),
+                    "passkey.js",
+                    "recent_login.js",
+                    "account.js",
                     owner=escape(owner_id),
-                    banners=admin_banners(
-                        gate.timeouts,
-                        cell_empty=cell.empty(),
-                        audit_break=await accounts.audit_break(),
-                    ),
-                    workspace_style=WORKSPACE_STYLE,
-                    sidebar=_SIDEBAR,
-                    theme=_THEME,
                 ),
                 request,
             )
@@ -2236,6 +2233,22 @@ def create_app(
     app.get("/sessions", response_class=HTMLResponse)(
         own_page(_SESSIONS_PAGE, "sessions.js")
     )
+
+    @app.get("/teams", response_class=HTMLResponse)
+    async def teams_page(request: Request) -> Response:
+        """The Teams page: each Team and its members (ADR 0148)."""
+        return response(shown(await admin_page(_TEAMS_PAGE, "teams.js"), request))
+
+    @app.get("/framework-access", response_class=HTMLResponse)
+    async def framework_access_page(request: Request) -> Response:
+        """The Framework access page: one card for each carried framework,
+        with its audience (ADR 0148, #2426 D6)."""
+        return response(
+            shown(
+                await admin_page(_FRAMEWORK_ACCESS_PAGE, "framework_access.js"),
+                request,
+            )
+        )
 
     @app.get("/files", response_class=HTMLResponse)
     async def files_page(request: Request) -> Response:
@@ -2327,9 +2340,12 @@ def create_app(
 
     @app.get("/controls", response_class=HTMLResponse)
     async def controls_page(request: Request) -> Response:
-        """The Controls page: the Controls of the caller's account (ADR 0127)."""
+        """The Controls page: the Controls of the caller's account (ADR 0127).
+        A new row offers only the frameworks that the caller can run
+        (ADR 0148)."""
         current = cell.read()
         limits = current.control_limits
+        runnable = await current.answers.runnable(granted_owner(request))
         return response(
             shown(
                 render(
@@ -2343,7 +2359,7 @@ def create_app(
                     theme=_THEME,
                     source_formats=_SOURCE_FORMATS,
                     file_refusals=script_json(evidence_refusals(limits)),
-                    controls_page=script_json(page_data(limits)),
+                    controls_page=script_json(page_data(limits, runnable)),
                 ),
                 request,
             )
@@ -2748,7 +2764,9 @@ def create_app(
                 )
         except SelectionError as exc:
             # The framework or option the refusal names, never a value sent.
-            return json_message(400, refusal_text(exc))
+            # A restricted framework and one that the install does not carry
+            # get this one 422 (ADR 0148).
+            return json_message(422, refusal_text(exc))
         return JSONResponse({"run": started.job_id})
 
     @app.post("/answer/{run_id}")
@@ -2975,8 +2993,20 @@ def create_app(
     return app
 
 
+#: The line of the form page where no framework is open to the caller.
+_NO_FRAMEWORK = (
+    '<p class="problem" id="no-framework" role="status">No framework is open'
+    " to your account. Ask an administrator.</p>"
+)
+
+#: The attribute of the submit of the form page with no framework open. A
+#: hidden submit still submits by the Enter key; a disabled one does not.
+_SUBMIT_OFF = " disabled"
+
+
 def _framework_fields(frameworks: Sequence[FrameworkName]) -> str:
-    """The picker: a checkbox per carried framework, and a control per option.
+    """The picker: a checkbox per framework that the caller can run, and a
+    control per option.
 
     **Nothing here names a framework or an option.** The rows come from what
     this install carries and the controls from each package's own options
@@ -2985,8 +3015,9 @@ def _framework_fields(frameworks: Sequence[FrameworkName]) -> str:
     an empty options model has no fields to walk.
 
     Every box starts unticked so the submitter chooses the analyses to run. The
-    :func:`~katra.selection.resolve_selection` allow-list is what
-    rules on the answer, in :meth:`~katra.job_answers.JobAnswers.submit`.
+    :func:`~katra.selection.resolve_selection` allow-list over the same
+    frameworks is what rules on the answer, in
+    :meth:`~katra.job_answers.JobAnswers.submit`.
     """
     rows = []
     for name in frameworks:
@@ -3383,6 +3414,10 @@ _ACCOUNTS_PAGE = (Path(__file__).parent / "accounts.html").read_text(encoding="u
 _NOT_READY_PAGE = (Path(__file__).parent / "not_ready.html").read_text(encoding="utf-8")
 _ACCOUNT_PAGE = (Path(__file__).parent / "account.html").read_text(encoding="utf-8")
 _AUDIT_PAGE = (Path(__file__).parent / "audit.html").read_text(encoding="utf-8")
+_TEAMS_PAGE = (Path(__file__).parent / "teams.html").read_text(encoding="utf-8")
+_FRAMEWORK_ACCESS_PAGE = (Path(__file__).parent / "framework_access.html").read_text(
+    encoding="utf-8"
+)
 _CONTROLS_PAGE = (Path(__file__).parent / "controls.html").read_text(encoding="utf-8")
 _OWN_ACCOUNT_PAGE = (Path(__file__).parent / "own_account.html").read_text(
     encoding="utf-8"

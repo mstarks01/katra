@@ -3542,6 +3542,12 @@ ONE_READERS: dict[str, _OneReader] = {
         {},
         "src/katra/",
     ),
+    "the frameworks that an account can run": _OneReader(
+        lambda node: _calls(node, "framework_access") or _calls(node, "opens_to"),
+        ("src/katra/authorization.py", "runnable_frameworks"),
+        {},
+        "",
+    ),
     "the count of a refused attempt, and the summary it writes": _OneReader(
         _counts_a_refused_attempt,
         ("src/katra/authorization.py", "refused_attempt"),
@@ -3566,6 +3572,14 @@ ONE_READERS: dict[str, _OneReader] = {
             ("webapp/login.py", "<module>"): (
                 "it sets the maxlength of the name field of the setup and"
                 " Invitation pages; the model still checks the name"
+            ),
+            ("webapp/audiences_page.py", "<module>"): (
+                "it words the one message for each Team body that the model"
+                " refuses, with the bound of a name; a Team name takes the rule"
+            ),
+            ("webapp/audiences_page.py", "team_list"): (
+                "it sends the bound to the Teams page, which sets the"
+                " maxlength of the name fields; the model still checks the name"
             ),
         },
         "",
