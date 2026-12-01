@@ -623,18 +623,26 @@ def _cache_inputs() -> set[str]:
 
 def _dependency_copies() -> set[str]:
     """Each source of a ``COPY`` of the build context before ``COPY . /app``:
-    the files that the image's dependency layers read."""
+    the files that the image's dependency layers read. An instruction that
+    this scan does not read, such as ``ADD``, a ``COPY`` in JSON form or a
+    bind mount, fails the scan."""
+    text = (REPO_ROOT / "Dockerfile").read_text(encoding="utf-8")
     sources = set()
-    for line in (REPO_ROOT / "Dockerfile").read_text(encoding="utf-8").splitlines():
+    for line in text.replace("\\\n", " ").splitlines():
+        instruction = line.split(maxsplit=1)[0].upper() if line.strip() else ""
         if line.startswith("COPY . "):
             break
-        if line.startswith("COPY ") and "--from=" not in line:
-            *copied, _destination = line.split()[1:]
-            sources.update(copied)
+        assert instruction != "ADD", f"the scan does not read ADD: {line}"
+        assert "--mount=" not in line, f"the scan does not read a mount: {line}"
+        if instruction != "COPY" or "--from=" in line:
+            continue
+        assert "[" not in line, f"the scan does not read the JSON form: {line}"
+        words = [word for word in line.split()[1:] if not word.startswith("--")]
+        sources.update(words[:-1])
     return sources
 
 
-def test_a_skipped_main_run_never_leaves_a_dependency_cache_stale():
+def test_the_gate_lists_each_dependency_copy_of_the_dockerfile():
     """A push to main that skips its workflow saves no cache, and each pull
     request reads the caches of main. So the gate runs the workflow for a
     change to any file that a dependency layer of the image or the uv cache
