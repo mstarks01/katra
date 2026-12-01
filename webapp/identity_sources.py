@@ -61,6 +61,7 @@ from katra.authorization import Caller
 from katra.secret_key import (
     CLIENT_SECRET_FIELD,
     LoadedKeys,
+    SecretKeyError,
     SecretUnreadable,
     decrypt,
     encrypt,
@@ -280,6 +281,8 @@ async def _sealed(request: Request, source_id: str, secret: str) -> bytes:
     except OSError as exc:
         logger.error("the secret key could not be made: %s", exc)
         raise _Refused(500, "The secret key could not be made.") from None
+    except SecretKeyError as exc:
+        raise _Refused(409, str(exc)) from None
     if key is None:
         status, message = _SOURCE_REFUSED["key-mismatch"]
         raise _Refused(status, message)

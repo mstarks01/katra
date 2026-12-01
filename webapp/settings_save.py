@@ -383,7 +383,10 @@ async def apply_save(
         new_keys = plan.new_secrets & kept
         key = None
         if new_keys:
-            key = encrypting_key(stored.key_id, keys)
+            try:
+                key = encrypting_key(stored.key_id, keys)
+            except SecretKeyError as exc:
+                return SaveRefused((Refusal(None, str(exc)),))
             if key is None:
                 return SaveRefused((Refusal(None, _KEY_REFUSAL),))
             if keys.current is None:

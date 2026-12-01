@@ -16,7 +16,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select, update
 
 from katra.config_files import SETTINGS_DIR_VAR
-from katra.secret_key import CLIENT_SECRET_FIELD, decrypt, load_keys
+from katra.secret_key import CLIENT_SECRET_FIELD, decrypt, generate_key, load_keys
 from katra.sql_store import accounts, identity_sources, sessions
 from tests.factories import memory_store
 from tests.oidc_provider import CLIENT_ID, CLIENT_SECRET, ISSUER, FakeProvider
@@ -103,6 +103,31 @@ class TestTheSave:
         assert keys.current is not None
         plain = decrypt(keys.current, row.id, CLIENT_SECRET_FIELD, row.client_secret)
         assert plain == CLIENT_SECRET
+
+    def test_a_key_file_that_no_save_published_encrypts_the_secret(
+        self, web, settings_dir
+    ):
+        """A failed first save of a vendor key leaves ``secret.key`` and no
+        loaded key. The save of a client secret then encrypts under that
+        file (#2464, F7)."""
+        client, store = web
+        made = generate_key(settings_dir / "secret.key")
+        assert add_source(client).status_code == 201
+        [row] = oidc_rows(store)
+        plain = decrypt(made, row.id, CLIENT_SECRET_FIELD, row.client_secret)
+        assert plain == CLIENT_SECRET
+        assert (settings_dir / "secret.key").read_bytes() == made.material
+
+    def test_a_key_file_that_fails_its_rules_refuses_the_source(
+        self, web, settings_dir
+    ):
+        client, store = web
+        (settings_dir / "secret.key").write_bytes(b"short")
+        (settings_dir / "secret.key").chmod(0o600)
+        refused = add_source(client)
+        assert refused.status_code == 409, refused.text
+        assert "32 bytes" in refused.json()["message"]
+        assert oidc_rows(store) == []
 
     def test_the_page_never_shows_the_secret(self, web):
         client, _ = web

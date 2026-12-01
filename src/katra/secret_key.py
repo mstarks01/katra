@@ -191,13 +191,18 @@ def load_keys(env: Mapping[str, str]) -> LoadedKeys:
     path = settings_dir(env) / GENERATED_KEY_NAME
     if not path.exists():
         return LoadedKeys(None, old, path)
+    return LoadedKeys(_read_generated(path), old, path)
+
+
+def _read_generated(path: Path) -> SecretKey:
+    """The key in ``secret.key`` at ``path``, under the rules of the file that
+    ``KATRA_SECRET_KEY_FILE`` names, or :class:`SecretKeyError`."""
     with private_fd(path.parent, SecretKeyError):
         pass
-    # The generated key passes the rules of the file that the setting names.
     data = read_secret_file(
         {SECRET_KEY_FILE_VAR: str(path)}, SECRET_KEY_FILE_VAR, SecretKeyError
     )
-    return LoadedKeys(_key(data or b"", str(path)), old, path)
+    return _key(data or b"", str(path))
 
 
 def generate_key(path: Path) -> SecretKey:
@@ -219,12 +224,18 @@ def encrypting_key(stored_key_id: str | None, keys: LoadedKeys) -> SecretKey | N
     """The key that encrypts a new secret, or ``None`` where no loaded key
     matches ``stored_key_id``, the key ID that the store holds. With no
     stored key ID and no loaded key, it makes ``secret.key``
-    (:func:`generate_key`). The save of a vendor key and the save of a
-    client secret both read it."""
+    (:func:`generate_key`). Where ``secret.key`` exists, from a save whose
+    transaction failed or from another instance, it reads that file as
+    :func:`load_keys` does, and never replaces it. A file that fails those
+    rules raises :class:`SecretKeyError`. The save of a vendor key and the
+    save of a client secret both read it."""
     if keys.current is None:
         if stored_key_id is not None or keys.generated is None:
             return None
-        return generate_key(keys.generated)
+        try:
+            return generate_key(keys.generated)
+        except FileExistsError:
+            return _read_generated(keys.generated)
     if stored_key_id not in (None, keys.current.key_id):
         return None
     return keys.current
