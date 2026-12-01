@@ -351,9 +351,10 @@ class TestRefreshCooldown:
 
 
 class TestATokenWithNoKid:
-    """OIDC Core 1.0 section 10.1 needs a ``kid`` where the provider
-    publishes more than one signing key, so the key client picks no key for
-    a token with no ``kid`` then (maintainer ruling R5 of #2441)."""
+    """OpenID Connect Core 1.0 section 10.1 tells a provider to send a ``kid``
+    where its JWKS holds several keys. The key client picks no key for a token
+    with no ``kid`` where several signing keys have an accepted algorithm
+    (maintainer ruling R5 of #2441)."""
 
     @staticmethod
     def _token() -> str:

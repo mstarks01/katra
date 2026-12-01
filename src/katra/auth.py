@@ -187,12 +187,12 @@ class _CooldownSigningKeyClient:
         with it uses the key against its stated purpose -- so the filter is the
         issuer's declaration being honoured rather than a guess about it.
 
-        A token with no ``kid`` takes the one key whose algorithm is in
-        :data:`ACCEPTED_ALGORITHMS`, and no key where several keys have such
-        an algorithm. OpenID Connect Core 1.0 section 10.1 needs a ``kid``
-        only where several keys can verify the token. PyJWT gives an RSA key
-        with no ``alg`` the algorithm ``RS256``, and a key of another family
-        another algorithm.
+        A token with no ``kid`` takes a key only where one signing key has an
+        algorithm in :data:`ACCEPTED_ALGORITHMS`, because then no other key
+        can verify the token (maintainer ruling R5 of #2441). OpenID Connect
+        Core 1.0 section 10.1 tells a provider to send a ``kid`` where its
+        JWKS holds several keys. PyJWT gives an RSA key with no ``alg`` the
+        algorithm ``RS256``, and a key of another family another algorithm.
         """
         keys = [
             key

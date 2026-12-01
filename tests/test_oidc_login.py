@@ -610,8 +610,11 @@ class TestAnIdTokenWithNoKid:
     release-v5.3.5 of the conformance suite: one RSA signing key, three
     signing keys of other families, all with ``use: sig`` and no ``kid`` or
     ``alg``, and two encryption keys with a ``kid``. The token is RS256 with no
-    ``kid``. OpenID Connect Core 1.0 section 10.1 needs a ``kid`` only where
-    several keys can verify the token (maintainer ruling R5 of #2441)."""
+    ``kid``. OpenID Connect Core 1.0 section 10.1 tells a provider to send a
+    ``kid`` where its JWKS holds several keys. The key client takes the key for
+    a token with no ``kid`` only where one signing key has an accepted
+    algorithm, because then no other key can verify the token (maintainer
+    ruling R5 of #2441)."""
 
     @staticmethod
     def _suite_keys() -> list[dict]:

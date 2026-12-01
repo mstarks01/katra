@@ -56,9 +56,11 @@ REDIRECT_URI = "http://localhost:8000/login/callback"
 #: either outcome for ``idtoken-sig-none`` and then marks the module
 #: ``SKIPPED``; the verifier refuses ``alg: none``. The suite also allows
 #: either outcome for ``kid-absent-multiple-jwks``: the verifier refuses an ID
-#: Token with no ``kid`` while the JWKS holds several signing keys, because
-#: OpenID Connect Core 1.0 section 10.1 needs a ``kid`` then (``katra.auth``,
-#: maintainer ruling R5 of #2441). The login refuses ``userinfo-invalid-sub``
+#: Token with no ``kid`` while the JWKS holds several signing keys with an
+#: accepted algorithm, and this module serves three RSA signing keys
+#: (``katra.auth``, maintainer ruling R5 of #2441). OpenID Connect Core 1.0
+#: section 10.1 tells a provider to send a ``kid`` where its JWKS holds several
+#: keys. The login refuses ``userinfo-invalid-sub``
 #: after its UserInfo request, because the UserInfo ``sub`` is not the ID
 #: Token's (ruling R4 of #2441).
 REFUSED = frozenset(
