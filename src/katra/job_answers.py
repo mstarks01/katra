@@ -603,8 +603,8 @@ class JobAnswers:
 
     async def refuse_unrunnable(self, record: JobRecord) -> None:
         """Refuse a run of ``record`` where its Owner cannot run one of its
-        frameworks: a run from a paused job or the start of a queued job
-        (ADR 0148). The refusal is the one of a framework that the
+        frameworks: a run from a paused job, before its slow steps, and the
+        start of each job in :meth:`admit` (ADR 0148). The refusal is the one of a framework that the
         Deployment does not carry, and its message lists only the frameworks
         that the Owner can run, so a member cannot tell the two apart."""
         names = [selection.name for selection in record.whole_frameworks()]
@@ -1138,15 +1138,18 @@ class JobAnswers:
 
         A ``claimed`` job is a queued job that :meth:`claim` gave a free
         place. Its admission checked its bounds already, so it reserves
-        nothing again, and only its runner is looked up under this
+        nothing again, and only its runner and the check below run under this
         Deployment before it starts (ADR 0153).
 
         The check of the frameworks that the Owner can run
-        (:meth:`refuse_unrunnable`) runs again after the store admits a job
-        that starts now, because the run starts here (ADR 0148). It reads
-        each restriction that committed before the admission. A job that it
+        (:meth:`refuse_unrunnable`) runs just before each start, because the
+        run starts here (ADR 0148): after the store admits a job that starts
+        now, and after a claim. It reads each restriction that committed
+        before the admission or the claim. A job that starts now and that it
         refuses fails with :data:`~katra.jobs.NEVER_STARTED_MESSAGE` and
-        settles to zero, so it holds no place and does not lock its parent.
+        settles to zero, so it holds no place and does not lock its parent. A
+        store error or a cancellation in the check fails the job too. The
+        claim fails a claimed job that the check refuses.
 
         A selection that names a framework the Deployment no longer carries
         passes :class:`~katra.deployment.FrameworkNotCarried`
@@ -1160,34 +1163,37 @@ class JobAnswers:
         except ConfigError as exc:
             logger.error("cannot build a runner for job %s: %s", record.id, exc)
             raise RunnerUnavailable() from None
-        if claimed:
-            start(record, runner)
-            return Started(job_id=record.id, status=record.status)
-        record = record.model_copy(update={"surface": self.surface})
-        admission = await self.store.reserve(
-            record, ceiling=self.ceiling, budget=self.budget, places=self.places
-        )
-        if admission.outcome != "admitted":
-            logger.warning(
-                "owner %s refused (%s): %d in flight of %d, %d tokens of %d"
-                " in this owner's window, %d of %d across the deployment",
-                record.owner_id,
-                admission.outcome,
-                admission.active,
-                admission.ceiling,
-                admission.owner_tokens,
-                admission.max_owner_tokens,
-                admission.global_tokens,
-                self.budget.global_max_tokens_per_window,
+        if not claimed:
+            record = record.model_copy(update={"surface": self.surface})
+            admission = await self.store.reserve(
+                record, ceiling=self.ceiling, budget=self.budget, places=self.places
             )
-            raise NotAdmitted(admission)
-        if admission.waits:
-            logger.info("job %s waits for a free place", record.id)
-            return Started(job_id=record.id, status=record.status)
+            if admission.outcome != "admitted":
+                logger.warning(
+                    "owner %s refused (%s): %d in flight of %d, %d tokens of %d"
+                    " in this owner's window, %d of %d across the deployment",
+                    record.owner_id,
+                    admission.outcome,
+                    admission.active,
+                    admission.ceiling,
+                    admission.owner_tokens,
+                    admission.max_owner_tokens,
+                    admission.global_tokens,
+                    self.budget.global_max_tokens_per_window,
+                )
+                raise NotAdmitted(admission)
+            if admission.waits:
+                logger.info("job %s waits for a free place", record.id)
+                return Started(job_id=record.id, status=record.status)
         try:
             await self.refuse_unrunnable(record)
-        except FrameworkNotCarried:
-            if not await self.store.fail_queued(record.id, NEVER_STARTED_MESSAGE):
+        except BaseException:
+            # A refusal, a store error or a cancellation: the job never runs,
+            # so it must not keep its place either. The claim fails a claimed
+            # job itself.
+            if not claimed and not await self.store.fail_queued(
+                record.id, NEVER_STARTED_MESSAGE
+            ):
                 logger.error("job %s cannot start and did not fail", record.id)
             raise
         start(record, runner)
@@ -1248,7 +1254,6 @@ class JobAnswers:
             reason = reason or "this service cannot read the job"
         else:
             try:
-                await self.refuse_unrunnable(record)
                 await self.admit(record, start=start, claimed=True)
             except (FrameworkNotCarried, RunnerUnavailable) as exc:
                 reason = str(exc)

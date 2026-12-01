@@ -13,6 +13,7 @@ import threading
 from collections import defaultdict
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+from typing import Literal
 
 import pytest
 from fastapi.testclient import TestClient
@@ -340,7 +341,7 @@ class TestTheCountBound:
         contended = asyncio.Event()
 
         class ObservedLock(asyncio.Lock):
-            async def acquire(self) -> bool:
+            async def acquire(self) -> Literal[True]:
                 if self.locked():
                     contended.set()
                 return await super().acquire()
@@ -364,7 +365,10 @@ class TestTheCountBound:
 
         async def both() -> None:
             one, two = asyncio.Event(), asyncio.Event()
-            await asyncio.gather(submit(one, two), submit(two, one))
+            # A hang fails the test: neither event can come.
+            await asyncio.wait_for(
+                asyncio.gather(submit(one, two), submit(two, one)), timeout=5
+            )
 
         asyncio.run(both())
         assert len(held_ids(store)) == 2

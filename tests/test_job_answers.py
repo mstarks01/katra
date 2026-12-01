@@ -55,6 +55,7 @@ from katra.owner_files import OwnerFile
 from katra.report import FrameworkSelection
 from katra.selection import SelectionError
 from katra.sources import ANSWERS_LABEL, Source, SourceLimits
+from katra.sql_store import SqlJobStore
 from tests.factories import (
     SEEDING_BUDGET,
     admit,
@@ -913,7 +914,7 @@ class RestrictedAfterTheFirstRead:
     carried framework to administrators commits just after the first read
     (ADR 0148)."""
 
-    def __init__(self, store: WorkStore) -> None:
+    def __init__(self, store: SqlJobStore) -> None:
         self.store = store
         self.reads = 0
 
@@ -933,11 +934,11 @@ class TestARestrictionBeforeTheRunStarts:
     admitted job fails as never started and settles to zero."""
 
     @staticmethod
-    def restricted_late(store: WorkStore) -> JobAnswers:
+    def restricted_late(store: SqlJobStore) -> JobAnswers:
         return replace(operations(store), audiences=RestrictedAfterTheFirstRead(store))
 
     @staticmethod
-    def assert_never_started(store: WorkStore) -> JobRecord:
+    def assert_never_started(store: SqlJobStore) -> JobRecord:
         """The one job of ``OWNER`` that the store admitted after the
         restriction, which failed and holds nothing."""
         [admitted] = [
@@ -946,6 +947,7 @@ class TestARestrictionBeforeTheRunStarts:
             if job.status != "awaiting-answers"
         ]
         record = asyncio.run(store.get(admitted.id))
+        assert record is not None
         assert (record.status, record.error, record.measured_tokens) == (
             "failed",
             NEVER_STARTED_MESSAGE,
@@ -991,6 +993,26 @@ class TestARestrictionBeforeTheRunStarts:
         assert starts.started == []
         assert self.assert_never_started(store).amends == job
         assert asyncio.run(store.resumed_by(job, OWNER)) is None
+
+    def test_a_store_error_in_the_check_fails_the_job_too(self):
+        store = memory_store()
+        asyncio.run(seed_account(store, OWNER))
+
+        class FailsAfterTheFirstRead:
+            reads = 0
+
+            async def framework_access(self, owner_id: str) -> FrameworkAccess:
+                self.reads += 1
+                if self.reads > 1:
+                    raise OSError("the store is gone")
+                return await OpenAccess().framework_access(owner_id)
+
+        answers = replace(operations(store), audiences=FailsAfterTheFirstRead())
+        starts = Starts()
+        with pytest.raises(OSError):
+            asyncio.run(answers.submit(OWNER, submission(), start=starts))
+        assert starts.started == []
+        self.assert_never_started(store)
 
 
 def valid_model_sources():
