@@ -1439,14 +1439,6 @@ async def _log_in(
     )
     if isinstance(logged_in, str):
         return await _refuse_passkey(request, holder, actor, logged_in)
-    if not holder.source_enabled:
-        # A passkey administrator account while an OIDC source logs people
-        # in: each login is marked for an alert (ADR 0151).
-        logger.warning(
-            "alert: the passkey administrator account %s logged in while the"
-            " passkey source is off",
-            holder.account.owner_id,
-        )
     token, rows = logged_in
     return _session_answer(token, rows, "/")
 

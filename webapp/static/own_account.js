@@ -83,7 +83,7 @@
   const draw = () => {
     el("who").textContent = `${account.name} · ${account.role}`;
     // The provider of an OIDC session decides its role, so it holds no passkey.
-    el("passkeys-card").hidden = !account.holds_passkeys;
+    el("passkeys-card").hidden = !account.on_passkey_source;
     el("passkeys-heading").textContent = `Passkeys (${account.passkeys.length} of ${account.max_passkeys})`;
     el("passkeys-rule").textContent = "Each passkey logs you in from one device. An add or a removal"
       + ` needs a login in the last ${account.recent_login_minutes} minutes.`;

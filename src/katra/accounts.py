@@ -742,12 +742,12 @@ class AccountStore:
         in one transaction.
 
         It locks the ``install`` row before each other row, as a disable does
-        (:func:`lock_install`), and then reads the passkey again: a passkey
-        that no longer logs in (:func:`_passkey_logs_in`) is refused with
-        ``no-way-in``, and a count that :func:`_sign_count_refused` refuses
-        against the stored count with ``sign-count``. A refusal writes
-        nothing. ``ends`` is the digest of the caller's earlier session,
-        which this login ends: each login makes a new session ID.
+        (:func:`lock_install`), and then reads the passkey again. The store
+        refuses with ``no-way-in`` a passkey that cannot log in now
+        (:func:`_passkey_logs_in`). It refuses with ``sign-count`` a new count
+        that :func:`_sign_count_refused` refuses against the stored count. A
+        refusal writes nothing. ``ends`` is the digest of the caller's earlier
+        session, which this login ends: each login makes a new session ID.
         """
         t = _tables()
         now = datetime.now(UTC)
@@ -779,6 +779,14 @@ class AccountStore:
                     connection, t.sessions.c.id_sha256 == ends, actor, "new-login"
                 )
             alert = not holder.source_enabled
+            if alert:
+                # A passkey administrator account while an OIDC source logs
+                # people in: each login is marked for an alert (ADR 0151).
+                logger.warning(
+                    "alert: the passkey administrator account %s logged in"
+                    " while the passkey source is off",
+                    holder.account.owner_id,
+                )
             token, more = await _new_session(
                 connection,
                 holder.account,
@@ -948,7 +956,7 @@ class AccountStore:
             rp_id,
             revision,
             t.principals.c.source_id,
-            t.identity_sources.c.kind.label("source_kind"),
+            _on_passkey_source().label("on_passkey_source"),
             t.identity_sources.c.mfa_rule,
         ).where(key)
         async with self._transaction(writes=True) as connection:
@@ -976,13 +984,13 @@ class AccountStore:
             passkey_id=row.passkey_id,
             login_at=row.login_at,
             recent_login_at=recent_login_at(
-                row.login_at, row.auth_time, oidc=row.source_kind == "oidc"
+                row.login_at, row.auth_time, oidc=not row.on_passkey_source
             ),
             last_used_at=now if touch else row.last_used_at,
             settings_revision=row.settings_revision,
-            holds_passkeys=row.source_kind == "passkey",
+            on_passkey_source=bool(row.on_passkey_source),
             source_id=row.source_id,
-            mfa_met=row.source_kind == "passkey"
+            mfa_met=bool(row.on_passkey_source)
             or mfa_met(
                 None if row.mfa_rule is None else MfaRule.from_json(row.mfa_rule),
                 json.loads(row.amr) if row.amr else (),
@@ -2008,14 +2016,14 @@ class AccountStore:
         login checked: confirm the source where it waits, and keep ``claims``
         in the session ``session_id`` only, never in the source row (ADRs
         0137, 0154). It makes no account. The store refuses a test login of
-        a row that a change moved after the read (:func:`_source_moved`), so
+        a source row that changed after the read (:func:`_source_changed`), so
         it confirms only the client that the test login used."""
         t = _tables()
         source_id = source.id
         which = t.identity_sources.c.id == source_id
         async with self._transaction(writes=True) as connection:
             await lock_install(connection)
-            if await _source_moved(connection, source):
+            if await _source_changed(connection, source):
                 return "source-changed"
             confirmed = await connection.execute(
                 update(t.identity_sources)
@@ -2098,8 +2106,8 @@ class AccountStore:
         """Record an OIDC login of ``holder`` through ``source``, the row
         that the login checked, and make its Session, in one transaction.
 
-        The store refuses a login whose source row a change moved after the
-        read (:func:`_source_moved`), and a Principal that no longer logs in
+        The store refuses a login whose source row changed after the read
+        (:func:`_source_changed`), and a Principal that cannot log in now
         (:func:`way_in`). ``mapped`` is the role that the group mapping of
         ``source`` gives: the login sets the role and binds the account to
         ``source`` (ADR 0137). The directory decides the role, so the guard
@@ -2111,7 +2119,7 @@ class AccountStore:
         account = holder.account
         async with self._transaction(writes=True) as connection:
             await lock_install(connection)
-            if await _source_moved(connection, source):
+            if await _source_changed(connection, source):
                 return "source-changed"
             if not await _logs_in(connection, holder.principal_id, rp_id):
                 return "no-way-in"
@@ -2181,8 +2189,8 @@ class AccountStore:
     ) -> tuple[str, list[AuditRow]] | OidcAccountRefusal:
         """Make the account of a first OIDC login, its Principal on
         ``source`` and a Session, in one transaction (ADR 0137). ``source``
-        is the row that the login checked: the store refuses a row that a
-        change moved after the read (:func:`_source_moved`), and a source
+        is the row that the login checked: the store refuses a source row
+        that changed after the read (:func:`_source_changed`), and a source
         through which nobody logs in
         (:attr:`~katra.account_model.SourceRow.logs_people_in`).
 
@@ -2227,7 +2235,7 @@ class AccountStore:
         source_id = source.id
         async with self._transaction(writes=True) as connection:
             await lock_install(connection)
-            if await _source_moved(connection, source):
+            if await _source_changed(connection, source):
                 return "source-changed"
             if not source.logs_people_in:
                 return "no-way-in"
@@ -2831,12 +2839,11 @@ def _principal_credentials() -> Select[Any]:
     )
 
 
-async def _source_moved(connection: AsyncConnection, source: SourceRow) -> bool:
-    """Whether the stored row of ``source`` is no longer ``source``, the row
-    that a login or a test login read before its requests to the provider.
-    A turn-off, a change or a removal that committed in between moves it,
-    and the login is refused (ADRs 0139, 0154). The caller locks the
-    ``install`` row first."""
+async def _source_changed(connection: AsyncConnection, source: SourceRow) -> bool:
+    """Whether the stored row of ``source`` changed after a login or a test
+    login read it, before its requests to the provider: a turn-off, an edit
+    or a removal committed in between (ADRs 0139, 0154). The caller refuses
+    the login, and locks the ``install`` row first."""
     t = _tables()
     return await _source_rows(connection, t.identity_sources.c.id == source.id) != [
         source
@@ -3083,7 +3090,8 @@ def way_in(rp_id: str) -> ColumnElement[bool]:
     """Whether a Principal logs in to its account (ADR 0143), as a condition
     on a ``principals`` row with its ``identity_sources`` row and the
     ``accounts`` row of its owner. :func:`can_log_in`, the passkey login
-    (:func:`_passkey_logs_in`), each login write and the session reader
+    (:func:`_passkey_logs_in`), the OIDC login write
+    (:meth:`AccountStore.log_in_oidc`) and the session reader
     (:func:`_sessions`) read it.
 
     It holds where the account is enabled and the Principal is on an enabled
@@ -3114,12 +3122,19 @@ def way_in(rp_id: str) -> ColumnElement[bool]:
                 source.client_id.is_not(None),
             ),
             and_(
-                source.kind == "passkey",
+                _on_passkey_source(),
                 or_(source.enabled.is_(True), account.role == "administrator"),
                 held,
             ),
         ),
     )
+
+
+def _on_passkey_source() -> ColumnElement[bool]:
+    """Whether an ``identity_sources`` row is the passkey source (ADR 0151).
+    Each SQL read of the rule calls it, and a lint of
+    ``tests/test_one_reader_lints.py`` refuses another compare."""
+    return _tables().identity_sources.c.kind == "passkey"
 
 
 def _passkey_logs_in(rp_id: str) -> ColumnElement[bool]:
@@ -3128,7 +3143,7 @@ def _passkey_logs_in(rp_id: str) -> ColumnElement[bool]:
     row of its owner: its Principal is on the passkey source and is a way in
     (:func:`way_in`). A passkey of a Principal on an OIDC source does not log
     in, because that source decides the role (ADR 0137)."""
-    return and_(_tables().identity_sources.c.kind == "passkey", way_in(rp_id))
+    return and_(_on_passkey_source(), way_in(rp_id))
 
 
 def _passkey_holders(rp_id: str) -> Select[Any]:
@@ -3321,7 +3336,7 @@ async def _passkey_source(connection: AsyncConnection) -> str:
     """The ID of the one ``passkey`` source row, made at its first use."""
     t = _tables()
     held = await connection.scalar(
-        select(t.identity_sources.c.id).where(t.identity_sources.c.kind == "passkey")
+        select(t.identity_sources.c.id).where(_on_passkey_source())
     )
     if held is not None:
         return str(held)
@@ -3400,7 +3415,7 @@ def _passkey_principals() -> Any:
     return (
         select(t.principals.c.id)
         .join(t.identity_sources, t.identity_sources.c.id == t.principals.c.source_id)
-        .where(t.identity_sources.c.kind == "passkey")
+        .where(_on_passkey_source())
     )
 
 
@@ -3667,7 +3682,7 @@ def _end_cause(
     ``None`` for a live one. **The one reader of "the session is live"**
     (ADR 0139): a session past the idle timeout or the lifetime of
     ``timeouts``, of a disabled account, of an account with no web login, or
-    whose Principal logs in no more (:func:`way_in`), ends. So a session
+    whose Principal cannot log in now (:func:`way_in`), ends. So a session
     that a login wrote after a turn-off of its source ends at its next
     read."""
     if now - row.last_used_at > timeouts.idle:

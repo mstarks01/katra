@@ -553,10 +553,12 @@ class TestAnOpenV1Stream:
     """An open ``/v1`` event stream reads its credential before each batch
     (ADR 0149)."""
 
-    @pytest.mark.parametrize("end", ["revoke", "expiry"])
-    def test_a_revoke_or_an_expiry_closes_the_stream_of_a_running_job(
+    @pytest.mark.parametrize("end", ["revoke", "expiry", "turn-off"])
+    def test_a_revoke_an_expiry_or_a_turn_off_closes_the_stream_of_a_running_job(
         self, monkeypatch, end
     ):
+        """A revoke or an expiry of an API Key, or a turn-off of the source of
+        a Principal's token (ADR 0154), closes the stream."""
         client, store = make_client()
         key = issued(store, "alice")
         record = seed(store, "alice", "running")
@@ -565,53 +567,28 @@ class TestAnOpenV1Stream:
         reads = []
 
         async def events_after(job_id, seen):
-            """The store's read, which ends the key after the first batch, as
-            an administrator does while the stream is open. A third read
-            means the stream stayed open, and the job then ends."""
+            """The store's read, which ends the credential after the first
+            batch, as an administrator does while the stream is open. A third
+            read means the stream stayed open, and the job then ends."""
             reads.append(seen)
             if len(reads) == 1:
                 if end == "revoke":
                     await store.accounts.revoke_api_key("alice", key_row.id, Actor())
                 else:
+                    ends = {
+                        "expiry": update(api_keys).values(expires_at=datetime.now(UTC)),
+                        "turn-off": update(identity_sources).values(enabled=False),
+                    }
                     async with store._transaction(writes=True) as connection:
-                        await connection.execute(
-                            update(api_keys).values(expires_at=datetime.now(UTC))
-                        )
+                        await connection.execute(ends[end])
             if len(reads) > 2:
                 return "failed", []
             return await read(job_id, seen)
 
         monkeypatch.setattr(store, "events_after", events_after)
         monkeypatch.setattr("katra.jobs.POLL_SECONDS", 0)
-        response = client.get(f"/v1/jobs/{record.id}/events", headers=auth(key))
-        assert response.status_code == 200
-        assert '"running"' in response.text
-        assert len(reads) == 1
-
-    def test_a_turn_off_of_the_source_closes_the_stream_of_a_principal(
-        self, monkeypatch
-    ):
-        client, store = make_client()
-        record = seed(store, "alice", "running")
-        read = store.events_after
-        reads = []
-
-        async def events_after(job_id, seen):
-            """The store's read, which turns the token's source off after the
-            first batch. A third read means the stream stayed open."""
-            reads.append(seen)
-            if len(reads) == 1:
-                async with store._transaction(writes=True) as connection:
-                    await connection.execute(
-                        update(identity_sources).values(enabled=False)
-                    )
-            if len(reads) > 2:
-                return "failed", []
-            return await read(job_id, seen)
-
-        monkeypatch.setattr(store, "events_after", events_after)
-        monkeypatch.setattr("katra.jobs.POLL_SECONDS", 0)
-        response = client.get(f"/v1/jobs/{record.id}/events", headers=auth())
+        credential = auth() if end == "turn-off" else auth(key)
+        response = client.get(f"/v1/jobs/{record.id}/events", headers=credential)
         assert response.status_code == 200
         assert '"running"' in response.text
         assert len(reads) == 1

@@ -1403,7 +1403,7 @@ class TestTheLoggedOutPage:
         assert f"{ISSUER}/logout?client_id=katra-web" in page.text
 
 
-def turn_off_after(monkeypatch, target, name: str, store, source_id) -> list[str]:
+def turn_off_after(monkeypatch, target, name: str, store, source_id: str) -> list[str]:
     """Patch ``name`` of ``target`` so that, after its read, an administrator
     turns the source ``source_id`` off: the turn-off commits between the read
     of a login and its write (#2464 F1). Return the list that records it."""
@@ -1416,10 +1416,10 @@ def turn_off_after(monkeypatch, target, name: str, store, source_id) -> list[str
         found = await read(*args, **kwargs)
         if not turned:
             ended = await store.accounts.set_source_enabled(
-                source_id(), False, actor=Actor(), rp_id="localhost"
+                source_id, False, actor=Actor(), rp_id="localhost"
             )
             assert isinstance(ended, list), ended
-            turned.append(source_id())
+            turned.append(source_id)
         return found
 
     monkeypatch.setattr(target, name, then_turn_off)
@@ -1437,7 +1437,7 @@ class TestATurnOffDuringALogin:
         client, store = web
         source_id = source_for_people(client, store, provider, admits="open")
         turned = turn_off_after(
-            monkeypatch, webapp.oidc_login, "_checked_claims", store, lambda: source_id
+            monkeypatch, webapp.oidc_login, "_checked_claims", store, source_id
         )
         answer = person_login(client, provider, source_id, "bob")
         assert turned
@@ -1453,7 +1453,7 @@ class TestATurnOffDuringALogin:
         assert person_login(client, provider, source_id, "alice").status_code == 303
         alice = account_of(store, "alice")
         turned = turn_off_after(
-            monkeypatch, AccountStore, "oidc_holder", store, lambda: source_id
+            monkeypatch, AccountStore, "oidc_holder", store, source_id
         )
         answer = person_login(client, provider, source_id, "alice")
         assert turned
@@ -1476,9 +1476,8 @@ class TestATurnOffDuringALogin:
             .where(passkeys.c.id == "passkey-priya")
             .values(credential_id=device.credential_id, public_key=device.public_key()),
         )
-        passkey_source = passkey_source_id(store)
         turned = turn_off_after(
-            monkeypatch, AccountStore, "passkey_holder", store, lambda: passkey_source
+            monkeypatch, AccountStore, "passkey_holder", store, passkey_source_id(store)
         )
         client.cookies.clear()
         assert log_in(client, device).status_code == 400
@@ -1492,7 +1491,7 @@ class TestATurnOffDuringALogin:
         )
         assert ["no-way-in" in row.detail for row in refused] == [True]
 
-    def test_a_session_whose_principal_logs_in_no_more_ends_at_its_next_read(
+    def test_a_session_whose_principal_cannot_log_in_now_ends_at_its_next_read(
         self, web, provider
     ):
         """A session that a turn-off did not end, such as one that a write
@@ -1570,7 +1569,7 @@ class TestAPasskeyOfAnOidcPrincipal:
         assert person_login(client, provider, source_id, sub).status_code == 303
         refused = client.post("/account/passkeys/options", headers=SAME_ORIGIN)
         assert refused.status_code == 409
-        assert client.get("/account/detail").json()["holds_passkeys"] is False
+        assert client.get("/account/detail").json()["on_passkey_source"] is False
 
     @pytest.mark.parametrize("sub", ["deadbeef", "alice"])
     def test_the_store_keeps_no_passkey_of_it(self, web, provider, sub):
@@ -1597,9 +1596,9 @@ class TestAPasskeyOfAnOidcPrincipal:
             store, select(passkeys).where(passkeys.c.principal_id == principal.id)
         )
 
-    def test_a_passkey_session_holds_passkeys(self, web):
+    def test_a_passkey_session_is_on_the_passkey_source(self, web):
         client, _ = web
-        assert client.get("/account/detail").json()["holds_passkeys"] is True
+        assert client.get("/account/detail").json()["on_passkey_source"] is True
 
     def test_a_held_passkey_does_not_log_in(self, web, provider):
         from tests.passkeys import Authenticator

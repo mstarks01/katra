@@ -4061,6 +4061,36 @@ def test_the_sign_count_rule_has_one_reader():
     assert _sites(_applies_the_sign_count_rule) == [("src/katra/accounts.py", "log_in")]
 
 
+def _compares_a_source_kind_with_passkey(node: ast.AST) -> bool:
+    """A compare of a ``kind`` or a ``source_kind`` with ``"passkey"``."""
+    return (
+        isinstance(node, ast.Compare)
+        and (
+            _is_attribute(node.left, "kind") or _is_attribute(node.left, "source_kind")
+        )
+        and any(
+            isinstance(part, ast.Constant) and part.value == "passkey"
+            for part in node.comparators
+        )
+    )
+
+
+def test_the_passkey_source_rule_has_one_reader():
+    """Only ``_on_passkey_source`` decides in SQL whether a source row is the
+    passkey source, so the passkey registration, the passkey login, the way
+    in and the session reader read one rule (ADR 0151, #2464). Each other
+    site reads the ``kind`` of a loaded ``SourceRow``, or orders the rows."""
+    assert _sites(_compares_a_source_kind_with_passkey) == [
+        ("src/katra/account_model.py", "for_people"),
+        ("src/katra/accounts.py", "_invitation_target"),
+        ("src/katra/accounts.py", "_on_passkey_source"),
+        ("src/katra/accounts.py", "_passkey_accepts"),
+        ("src/katra/accounts.py", "_source_rows"),
+        ("webapp/accounts_page.py", "account_list"),
+        ("webapp/oidc_login.py", "invitation_start"),
+    ]
+
+
 def _reads_the_host(node: ast.AST) -> bool:
     """A read of ``passkeys.c.rp_id``, of the table as a name or an attribute."""
     return (
