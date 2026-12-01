@@ -961,8 +961,8 @@ class TestARestrictionBeforeTheRunStarts:
 
     @staticmethod
     def assert_never_started(store: SqlJobStore) -> JobRecord:
-        """The one job of ``OWNER`` that the store admitted after the
-        restriction, which failed and holds nothing."""
+        """The one job of ``OWNER`` that is not paused. It failed as never
+        started and holds nothing."""
         [admitted] = [
             job
             for job in asyncio.run(store.owned_jobs(OWNER))
@@ -1029,7 +1029,7 @@ class TestARestrictionBeforeTheRunStarts:
         assert starts.started == []
         self.assert_never_started(store)
 
-    def test_an_error_of_the_fail_is_logged_and_the_check_error_raises(self, caplog):
+    def test_an_error_of_fail_queued_is_logged_and_the_check_error_raises(self, caplog):
         store = memory_store()
         asyncio.run(seed_account(store, OWNER))
         answers = replace(

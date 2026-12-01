@@ -366,7 +366,7 @@ class TestTheCountBound:
 
         async def both() -> None:
             one, two = asyncio.Event(), asyncio.Event()
-            # A hang fails the test: neither event can come.
+            # The timeout fails the test when a submission waits for the lock forever.
             await asyncio.wait_for(
                 asyncio.gather(submit(one, two), submit(two, one)), timeout=5
             )
