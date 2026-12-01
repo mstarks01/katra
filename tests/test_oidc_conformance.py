@@ -7,14 +7,13 @@ a new web app, adds the module's issuer as an OIDC source through the save
 route (so the discovery check runs against the suite), logs a person in
 through it, and checks that the login refuses each bad response and accepts
 each good one. It then reads the suite's own status and result of the
-module: a module that does not reach ``FINISHED`` fails the test, except a
-module of :data:`UNFINISHED`, which states why.
+module: a module that does not reach ``FINISHED`` fails the test.
 
 The expected outcome of each module comes from the module's source at
 release-v5.3.5 of the suite. A module that expects a refusal starts a timeout
 at the token request and finishes when the client sends nothing more. A
 module that expects a login finishes only at a UserInfo request, for the code
-flow.
+flow, and each login makes one.
 
 It runs only where ``KATRA_CONFORMANCE_SERVER`` names the suite's base URL,
 which the ``OIDC conformance`` workflow sets. The suite serves a self-signed
@@ -55,8 +54,11 @@ REDIRECT_URI = "http://localhost:8000/login/callback"
 #: either outcome for ``idtoken-sig-none`` and then marks the module
 #: ``SKIPPED``; the verifier refuses ``alg: none``. The suite also allows
 #: either outcome for ``kid-absent-multiple-jwks``: the verifier refuses an ID
-#: Token with no ``kid`` while the JWKS holds several signing keys
-#: (``katra.auth``). Ruling R5 of #2441 can change it.
+#: Token with no ``kid`` while the JWKS holds several signing keys, because
+#: OpenID Connect Core 1.0 section 10.1 needs a ``kid`` then (``katra.auth``,
+#: maintainer ruling R5 of #2441). The login refuses ``userinfo-invalid-sub``
+#: after its UserInfo request, because the UserInfo ``sub`` is not the ID
+#: Token's (ruling R4 of #2441).
 REFUSED = frozenset(
     {
         "oidcc-client-test-invalid-iss",
@@ -67,6 +69,7 @@ REFUSED = frozenset(
         "oidcc-client-test-invalid-sig-rs256",
         "oidcc-client-test-nonce-invalid",
         "oidcc-client-test-kid-absent-multiple-jwks",
+        "oidcc-client-test-userinfo-invalid-sub",
     }
 )
 #: Each module whose provider answer the login must accept.
@@ -75,24 +78,10 @@ ACCEPTED = frozenset(
         "oidcc-client-test",
         "oidcc-client-test-kid-absent-single-jwks",
         "oidcc-client-test-idtoken-sig-rs256",
-        "oidcc-client-test-userinfo-invalid-sub",
         "oidcc-client-test-scope-userinfo-claims",
         "oidcc-client-test-client-secret-basic",
     }
 )
-_NO_USERINFO = (
-    "the module finishes only at a UserInfo request, and the login makes none;"
-    " a UserInfo request at login waits for a ruling"
-)
-#: Each module that does not reach ``FINISHED``, and why.
-UNFINISHED: dict[str, str] = {
-    "oidcc-client-test": _NO_USERINFO,
-    "oidcc-client-test-kid-absent-single-jwks": _NO_USERINFO,
-    "oidcc-client-test-idtoken-sig-rs256": _NO_USERINFO,
-    "oidcc-client-test-userinfo-invalid-sub": _NO_USERINFO,
-    "oidcc-client-test-scope-userinfo-claims": _NO_USERINFO,
-    "oidcc-client-test-client-secret-basic": _NO_USERINFO,
-}
 #: The results of the suite that fail the job.
 FAILED_RESULTS = frozenset({"FAILED", "INTERRUPTED"})
 
@@ -226,14 +215,11 @@ def test_the_login_passes_the_basic_rp_plan(tiers, tmp_path, monkeypatch):  # no
             )
             if refused == logged_in or (refused and made_account):
                 failures.append(f"{module}: the callback answered {status}")
-            if module in UNFINISHED:
-                info = _status(suite, module_id)
-            else:
-                info = _wait(suite, module_id, {"FINISHED"})
-                if info.get("status") != "FINISHED":
-                    failures.append(
-                        f"{module}: the module did not finish: {info.get('status')}"
-                    )
+            info = _wait(suite, module_id, {"FINISHED"})
+            if info.get("status") != "FINISHED":
+                failures.append(
+                    f"{module}: the module did not finish: {info.get('status')}"
+                )
             if info.get("result") in FAILED_RESULTS:
                 failures.append(f"{module}: the suite's result is {info.get('result')}")
     assert failures == []
