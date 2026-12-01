@@ -571,6 +571,10 @@ class AccountStore:
                     )
                 )
         except IntegrityError:
+            # Only the foreign key of a named Invitation or Link Code can
+            # fail here, when a revoke deletes it after the read.
+            if invitation_digest is None and link_code_digest is None:
+                raise
             return None
         return token
 
