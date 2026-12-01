@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import threading
+from collections import defaultdict
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
@@ -330,6 +331,44 @@ class TestTheCountBound:
             assert made
             fourth = finished(client, store)
             assert held_ids(store) == {v1_job, second, third, fourth}
+
+    def test_two_submissions_at_once_keep_the_bound(self):
+        """Each submission of one account waits for the room of the one
+        before it, so two cannot both count the same free place."""
+        store = memory_store()
+        workspace = Workspace(store=store, max_jobs=2)
+        contended = asyncio.Event()
+
+        class ObservedLock(asyncio.Lock):
+            async def acquire(self) -> bool:
+                if self.locked():
+                    contended.set()
+                return await super().acquire()
+
+        workspace._rooms = defaultdict(ObservedLock)
+        first = new_record("operator")
+        for status in ("running", "rejected"):
+            first.transition(status)
+        in_thread(admit(store, first))
+
+        async def submit(inside: asyncio.Event, other: asyncio.Event) -> None:
+            async with workspace.make_room(None, "operator"):
+                inside.set()
+                waits = [
+                    asyncio.create_task(event.wait()) for event in (other, contended)
+                ]
+                await asyncio.wait(waits, return_when=asyncio.FIRST_COMPLETED)
+                for wait in waits:
+                    wait.cancel()
+                await admit(store, new_record("operator"))
+
+        async def both() -> None:
+            one, two = asyncio.Event(), asyncio.Event()
+            await asyncio.gather(submit(one, two), submit(two, one))
+
+        asyncio.run(both())
+        assert len(held_ids(store)) == 2
+        assert in_thread(store.get(first.id)) is None
 
 
 def finished(client, store) -> str:

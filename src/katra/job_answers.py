@@ -1141,6 +1141,13 @@ class JobAnswers:
         nothing again, and only its runner is looked up under this
         Deployment before it starts (ADR 0153).
 
+        The check of the frameworks that the Owner can run
+        (:meth:`refuse_unrunnable`) runs again after the store admits a job
+        that starts now, because the run starts here (ADR 0148). It reads
+        each restriction that committed before the admission. A job that it
+        refuses fails with :data:`~katra.jobs.NEVER_STARTED_MESSAGE` and
+        settles to zero, so it holds no place and does not lock its parent.
+
         A selection that names a framework the Deployment no longer carries
         passes :class:`~katra.deployment.FrameworkNotCarried`
         through, because its message names the framework and no setting.
@@ -1176,8 +1183,14 @@ class JobAnswers:
             raise NotAdmitted(admission)
         if admission.waits:
             logger.info("job %s waits for a free place", record.id)
-        else:
-            start(record, runner)
+            return Started(job_id=record.id, status=record.status)
+        try:
+            await self.refuse_unrunnable(record)
+        except FrameworkNotCarried:
+            if not await self.store.fail_queued(record.id, NEVER_STARTED_MESSAGE):
+                logger.error("job %s cannot start and did not fail", record.id)
+            raise
+        start(record, runner)
         return Started(job_id=record.id, status=record.status)
 
     async def claim(self, *, start: Start, yields: ClaimYield) -> bool:
