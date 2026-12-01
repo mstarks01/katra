@@ -26,7 +26,7 @@ import re
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Literal, Protocol
+from typing import Literal, Protocol, get_args
 
 from starlette.requests import HTTPConnection
 
@@ -569,10 +569,19 @@ Credential = Literal[
     "link_token",
 ]
 
-#: The credentials whose writes need no ``Sec-Fetch-Site: same-origin``: a
-#: provider, not a browser page, sends a back-channel logout (ADR 0141).
+#: The credentials whose writes need no ``Sec-Fetch-Site: same-origin``
+#: (ADR 0141). A provider, not a browser page, sends a back-channel logout. A
+#: ``/v1`` bearer token is not ambient: a browser does not attach it to a
+#: request of another site, and a machine client sends no ``Sec-Fetch-Site``.
 #: :attr:`RouteRow.same_origin_exempt` reads it.
-SAME_ORIGIN_EXEMPT: frozenset[Credential] = frozenset({"logout_token"})
+SAME_ORIGIN_EXEMPT: frozenset[Credential] = frozenset(
+    {"logout_token", "token", "link_token"}
+)
+
+#: The methods of a write, which each need ``Sec-Fetch-Site: same-origin``
+#: unless the credential of the route is in :data:`SAME_ORIGIN_EXEMPT`.
+WriteMethod = Literal["POST", "PUT", "PATCH", "DELETE"]
+WRITE_METHODS: tuple[WriteMethod, ...] = get_args(WriteMethod)
 
 
 #: The families whose routes need the Deployment (ADR 0152). The framework
@@ -637,6 +646,12 @@ class RouteRow:
         """Whether a write of this route needs no ``Sec-Fetch-Site:
         same-origin`` (:data:`SAME_ORIGIN_EXEMPT`)."""
         return self.credential in SAME_ORIGIN_EXEMPT
+
+    def needs_same_origin(self, method: str) -> bool:
+        """Whether a request of ``method`` on this route needs
+        ``Sec-Fetch-Site: same-origin``: a write of a route that is not
+        :attr:`same_origin_exempt`. The guard of each app reads it."""
+        return method in WRITE_METHODS and not self.same_origin_exempt
 
     @property
     def is_probe(self) -> bool:

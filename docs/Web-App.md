@@ -849,8 +849,8 @@ Give the provider the back-channel logout URI that the page shows for each
 source, `<Public Origin>/logout/backchannel/<source ID>`. A logout token ends
 only the sessions of that source with its `sid`, or with its `sub` where it
 names no `sid`. A token with both ends the sessions that match both. The
-route is the one write that needs no `Sec-Fetch-Site: same-origin`, because
-the provider, not a page, sends it.
+route is the one write of the web app that needs no `Sec-Fetch-Site:
+same-origin`, because the provider, not a page, sends it.
 
 ## Your account
 

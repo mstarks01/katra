@@ -37,7 +37,7 @@ import secrets
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import timedelta
-from typing import Annotated, Any, Literal, get_args
+from typing import Annotated, Any, Literal
 
 import webauthn
 from fastapi import FastAPI, Request
@@ -399,10 +399,6 @@ ROUTES: dict[tuple[str, str], RouteRow] = {
     ),
 }
 
-#: The methods of a write, which each need ``Sec-Fetch-Site: same-origin``.
-WriteMethod = Literal["POST", "PUT", "PATCH", "DELETE"]
-_WRITES: tuple[WriteMethod, ...] = get_args(WriteMethod)
-
 _WORDS: dict[Reason, str] = {
     "setup-required": "Finish the setup first.",
     "login-required": "Log in to use Katra.",
@@ -546,11 +542,7 @@ async def guard(request: Request) -> None:
         raise Answer(JSONResponse({"message": "Not found."}, status_code=404))
     if row.is_probe:
         return
-    if (
-        request.method in _WRITES
-        and not row.same_origin_exempt
-        and not is_same_origin(request)
-    ):
+    if row.needs_same_origin(request.method) and not is_same_origin(request):
         # repr of the path, never the path: another site can send it.
         logger.warning(
             "refused a %s %r that was not same-origin",

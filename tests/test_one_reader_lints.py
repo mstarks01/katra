@@ -2582,6 +2582,15 @@ def test_only_the_secret_key_module_holds_the_cipher():
     ]
 
 
+def test_only_the_page_response_builds_an_html_response():
+    """``webapp.page.response`` adds the Content-Security-Policy with
+    ``frame-ancestors 'none'`` (ADR 0141), so no other site builds an
+    ``HTMLResponse`` and serves a page without it."""
+    assert _sites(lambda node: _calls(node, "HTMLResponse")) == [
+        ("webapp/page.py", "response"),
+    ]
+
+
 #: Each rule a docstring calls "the one reader" of, by the rule's name.
 ONE_READERS: dict[str, _OneReader] = {
     "the recent-login window (ADR 0139)": _OneReader(

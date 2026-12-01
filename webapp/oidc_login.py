@@ -74,7 +74,7 @@ from webapp.login import (
     set_login_cookie,
     set_session_cookie,
 )
-from webapp.page import form_body, json_body, json_message
+from webapp.page import Grants, form_body, json_body, json_message, render, response
 
 logger = logging.getLogger(__name__)
 
@@ -93,6 +93,10 @@ MAX_SID_CHARS = 1024
 MAX_LOGOUT_BYTES = 16 * 1024
 #: The most bytes of the body of a login start: one code or one page path.
 MAX_START_BODY_BYTES = 16 * 1024
+
+#: What the refusal page and the logged-out page do: no script, no style and
+#: no fetch, so each gets ``default-src 'none'`` and ``frame-ancestors 'none'``.
+_PLAIN_PAGE = Grants()
 
 _REFUSAL_PAGE = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
@@ -118,7 +122,7 @@ _LOGGED_OUT_PAGE = """<!doctype html>
 
 def _refusal_page(status: int = 403) -> HTMLResponse:
     """The plain refusal page (ADR 0137). It names no reason and no person."""
-    answer = HTMLResponse(_REFUSAL_PAGE, status_code=status)
+    answer = response(render(_REFUSAL_PAGE, _PLAIN_PAGE), status)
     answer.delete_cookie(LOGIN_COOKIE, path="/", secure=True, httponly=True)
     return answer
 
@@ -413,7 +417,7 @@ def add_oidc_login_routes(app: FastAPI) -> None:
                     f'<p><a href="{escape(href, quote=True)}">Log out of'
                     f" {escape(source.name)} too</a></p>"
                 )
-        return HTMLResponse(_LOGGED_OUT_PAGE.replace("<!--provider-->", link))
+        return response(render(_LOGGED_OUT_PAGE, _PLAIN_PAGE, provider=link))
 
 
 def _no_store(status: int, body: dict[str, str]) -> JSONResponse:

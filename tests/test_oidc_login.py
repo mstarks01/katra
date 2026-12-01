@@ -1171,14 +1171,9 @@ class TestTheBackChannelLogout:
             store, select(sessions).where(sessions.c.owner_id == alice.owner_id)
         )
 
-    def test_it_is_the_one_row_of_the_same_origin_exemption(self):
-        from katra import api
-
+    def test_it_is_the_one_web_row_of_the_same_origin_exemption(self):
         exempt = {
-            key
-            for table in (ROUTES, api.ROUTES)
-            for key, row in table.items()
-            if row.credential in SAME_ORIGIN_EXEMPT
+            key for key, row in ROUTES.items() if row.credential in SAME_ORIGIN_EXEMPT
         }
         assert exempt == {("POST", "/logout/backchannel/{source_id}")}
 

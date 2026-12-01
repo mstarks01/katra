@@ -820,6 +820,12 @@ async def _guard(
             "refused a route with no row: %s %r", request.method, request.url.path
         )
         raise HTTPException(status_code=404, detail="not found")
+    if row.needs_same_origin(request.method):
+        # ``/v1`` serves no page, so no browser marks a write of it
+        # same-origin: a row that needs the header is a fault of the table.
+        raise RuntimeError(
+            f"the /v1 row of {request.method} {request.url.path!r} needs Sec-Fetch-Site"
+        )
     if row.credential in ("none", "link_token") or row.is_probe:
         # A ``link_token`` route checks its token itself.
         return
