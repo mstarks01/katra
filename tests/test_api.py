@@ -27,7 +27,6 @@ from katra.engine import DEFAULT_CALLER
 from katra.errors import MAX_RENDERED_ERRORS, ConfigError
 from katra.jobs import (
     JOB_ID_PATTERN,
-    NEVER_STARTED_MESSAGE,
     RESTART_FAILURE_MESSAGE,
     AdmissionOutcome,
     InMemoryJobStore,
@@ -59,6 +58,7 @@ from tests.factories import (
     memory_store,
     sample_selection,
     seed_machine,
+    wait_until_ended,
 )
 from tests.test_deployment import VERTEX_ENV
 from tests.test_parsing import ISDIGIT_TRAPS
@@ -112,6 +112,7 @@ def make_client(
     store=None,
     limits: SourceLimits = TEST_LIMITS,
     max_active_jobs: int = TEST_MAX_ACTIVE_JOBS,
+    install_running_jobs: int = 10,
     budget: BudgetPolicy = SEEDING_BUDGET,
     frameworks: Sequence[FrameworkName] = DEFAULT_FRAMEWORKS,
     raise_server_exceptions: bool = True,
@@ -125,6 +126,7 @@ def make_client(
         limits=limits,
         job_deadline_seconds=TEST_DEADLINE_SECONDS,
         max_active_jobs=max_active_jobs,
+        install_running_jobs=install_running_jobs,
         budget=budget,
         carried_frameworks=frameworks,
         carries_catalog=False,
@@ -200,6 +202,7 @@ class TestInjectedBoundsMustBeStated:
                 verifier=FakeVerifier(),
                 job_deadline_seconds=TEST_DEADLINE_SECONDS,
                 max_active_jobs=TEST_MAX_ACTIVE_JOBS,
+                install_running_jobs=10,
                 carried_frameworks=DEFAULT_FRAMEWORKS,
                 carries_catalog=False,
             )
@@ -833,6 +836,7 @@ def seed(store: InMemoryJobStore, subject: str, status: JobStatus) -> JobRecord:
         sources=[Source.description("an app")],
         frameworks=sample_selection(),
     )
+    record.surface = "v1"
     if status != "queued":
         record.transition("running")
     if status not in ("queued", "running"):
@@ -843,8 +847,7 @@ def seed(store: InMemoryJobStore, subject: str, status: JobStatus) -> JobRecord:
 
 class TestTheRestartScan:
     """#1529 and ADR 0154: the app fails each running job before it takes a
-    request. ``/v1`` starts no queued job, so its start fails each queued job,
-    which then holds no place."""
+    request, and keeps each queued job that ``/v1`` submitted for a claim."""
 
     def test_a_running_job_at_startup_reads_as_failed(self):
         store = memory_store(*TOKENS.values())
@@ -857,15 +860,16 @@ class TestTheRestartScan:
             RESTART_FAILURE_MESSAGE,
         )
 
-    def test_a_queued_job_at_startup_never_starts_and_frees_its_place(self):
+    def test_a_queued_job_at_startup_starts_when_a_place_is_free(self):
+        """ADR 0154 as amended by #2440: the start keeps each queued job and
+        starts it under its own Deployment."""
         store = memory_store(*TOKENS.values())
         queued = seed(store, "alice", "queued").id
         client, _ = make_client(store=store, max_active_jobs=1)
         with client:
+            wait_until_ended(store, queued)
             ended = client.get(f"/v1/jobs/{queued}", headers=auth()).json()
-            admitted = client.post("/v1/jobs", json=submission(), headers=auth())
-        assert (ended["status"], ended["error"]) == ("failed", NEVER_STARTED_MESSAGE)
-        assert admitted.status_code == 201, admitted.text
+        assert ended["status"] == "completed"
 
 
 def completed_days_ago(store: InMemoryJobStore, days: int) -> str:
@@ -1014,7 +1018,7 @@ class TestDelete:
         owner_id = asyncio.run(store.get(job_id)).owner_id
         child = follow_up(job_id).model_copy(update={"owner_id": owner_id})
         admission = asyncio.run(
-            store.reserve(child, ceiling=100, budget=SEEDING_BUDGET)
+            store.reserve(child, ceiling=100, budget=SEEDING_BUDGET, places=100)
         )
         assert admission.outcome == "admitted", admission
         response = client.delete(f"/v1/jobs/{job_id}", headers=auth())
@@ -1078,8 +1082,8 @@ class TestAdmissionOutcomes:
         client, store = make_client(raise_server_exceptions=False)
         real = store.reserve
 
-        async def forged(record, *, ceiling, budget):
-            admission = await real(record, ceiling=ceiling, budget=budget)
+        async def forged(record, **bounds):
+            admission = await real(record, **bounds)
             return replace(admission, outcome="unforeseen")
 
         store.reserve = forged

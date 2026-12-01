@@ -54,6 +54,7 @@ VALID = (
     "job_deadline_ms = 900000\n"
     "retry_budget_ratio = 0.1\n"
     "max_active_jobs = 3\n"
+    "install_running_jobs = 10\n"
     "budget_window_seconds = 3600\n"
     "max_jobs_per_window = 30\n"
     "max_tokens_per_window = 20000000\n"
@@ -83,6 +84,7 @@ def config(**kwargs: Any) -> ResilienceConfig:
         "job_deadline_ms": 900000,
         "retry_budget_ratio": 0.1,
         "max_active_jobs": 3,
+        "install_running_jobs": 10,
         "budget_window_seconds": 3600,
         "max_jobs_per_window": 30,
         "max_tokens_per_window": 20000000,
@@ -518,7 +520,7 @@ def test_the_environment_overrides_the_owner_file_count(tmp_path):
 
 @pytest.mark.parametrize("bound", ["max_controls", "max_control_evidence"])
 def test_each_control_bound_is_required_rather_than_defaulted(tmp_path, bound):
-    """A version 10 file with no Control bound is refused, never read as no
+    """A version 11 file with no Control bound is refused, never read as no
     bound."""
     body = "".join(
         line for line in VALID.splitlines(True) if not line.startswith(bound)

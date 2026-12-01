@@ -817,8 +817,8 @@ def test_the_cell_has_one_reader():
     secrets, which serve while the cell is empty: it reads the cell only to
     choose whether to show the startup error. ``Cell.empty`` tells the
     not-ready answer and the banner of an administration page that the cell
-    holds nothing (ADR 0152). The start of the queued jobs
-    runs no route, and it leaves each job queued while the cell is empty.
+    holds nothing (ADR 0152). The claim of a free place runs no route, and
+    it leaves each job queued while the cell is empty.
     """
 
     def reads_the_cell(node: ast.AST) -> bool:
@@ -828,10 +828,10 @@ def test_the_cell_has_one_reader():
 
     sites = _sites(reads_the_cell)
     assert [site for site in sites if site[0].startswith("webapp/")] == [
+        ("webapp/main.py", "claim"),
         ("webapp/main.py", "empty"),
         ("webapp/main.py", "error"),
         ("webapp/main.py", "read"),
-        ("webapp/main.py", "start_queued"),
     ]
 
 
@@ -1352,7 +1352,8 @@ def test_a_new_job_is_created_and_admitted_in_job_answers():
 
     A submission, a Resumed Job and an amended job are new jobs, and the three
     operations that make them are the one admission's (ADR 0077). The engine
-    builds a record for an in-process run, which no store admits.
+    builds a record for an in-process run, which no store admits. A claim
+    starts a queued job through the same admission (ADR 0153).
     """
     assert _sites(_mints_a_job) == [
         ("src/katra/engine.py", "_build_job"),
@@ -1361,6 +1362,7 @@ def test_a_new_job_is_created_and_admitted_in_job_answers():
         ("src/katra/job_answers.py", "submit"),
     ]
     assert _sites(_starts_a_job) == [
+        ("src/katra/job_answers.py", "_start_claimed"),
         ("src/katra/job_answers.py", "amend"),
         ("src/katra/job_answers.py", "answer"),
         ("src/katra/job_answers.py", "submit"),

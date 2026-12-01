@@ -30,12 +30,19 @@ from katra.jobs import (
     Resumption,
     UnreadableSchema,
     ended,
+    holds_a_place,
     readable,
 )
 
 #: A job's status as the pages read it.
 PageStatus = Literal[
-    "running", "awaiting-answers", "completed", "failed", "stopped", "unreadable"
+    "waiting",
+    "running",
+    "awaiting-answers",
+    "completed",
+    "failed",
+    "stopped",
+    "unreadable",
 ]
 
 #: What a run does first: it reads a description, or it is a **Resumed Job**
@@ -61,11 +68,19 @@ NotContinuedReason = StoredRefusal | Literal["not-continued"]
 class InFlightJobState:
     """A job in flight."""
 
-    page_status: ClassVar[PageStatus] = "running"
     continuing: ClassVar[bool] = False
 
     #: Whether the run stops to ask a person. A Resumed Job never does.
     asks: bool
+    #: Whether the job waits in the queue for a free place in the install
+    #: limit (ADR 0142).
+    waits: bool
+
+    @property
+    def page_status(self) -> PageStatus:
+        """``waiting`` for a job that waits for a free place, else
+        ``running``. Neither names another account."""
+        return "waiting" if self.waits else "running"
 
 
 @dataclass(frozen=True)
@@ -118,7 +133,7 @@ async def job_state(store: JobStore, record: Envelope, *, runs_here: bool) -> Jo
             resumption = await store.resumption(record.id, record.owner_id)
             whole = record.model_copy(update={"resumption": resumption})
             asks = whole.pauses_to_ask()
-        return InFlightJobState(asks=asks)
+        return InFlightJobState(asks=asks, waits=not holds_a_place(record))
     continuing = continues(record, runs_here=runs_here)
     return EndedJobState(
         page_status="running" if continuing else _page_status(record),

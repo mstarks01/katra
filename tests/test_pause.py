@@ -257,6 +257,7 @@ class TestTheRoutes:
                 record,
                 ceiling=min(store_ceiling, 1),
                 budget=SEEDING_BUDGET,
+                places=100,
             )
         )
         assert admission.outcome == "admitted"

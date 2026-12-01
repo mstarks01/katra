@@ -180,6 +180,7 @@ REPORT_WORDS: Mapping[ReportTable, Mapping[Any, object]] = MappingProxyType(
 #: The label of each page status, in the order the status filter lists them.
 PAGE_STATUS_LABELS: Mapping[PageStatus, str] = MappingProxyType(
     {
+        "waiting": "Waiting for a free place",
         "running": "In progress",
         "awaiting-answers": "Questions ready",
         "completed": "Report ready",

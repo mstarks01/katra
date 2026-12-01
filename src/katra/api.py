@@ -32,7 +32,7 @@ import asyncio
 import logging
 import os
 from collections import Counter
-from collections.abc import AsyncIterator, Callable, Mapping, Sequence
+from collections.abc import AsyncIterator, Callable, Coroutine, Mapping, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field, replace
 from datetime import datetime
@@ -93,6 +93,8 @@ from katra.fact_answers import FACT_VALUE_MAX_CHARS
 from katra.frameworks import PACKAGES
 from katra.graph import ENTRY_EXTRACT
 from katra.job_answers import (
+    Claims,
+    ClaimYield,
     JobAnswers,
     JobDataMissing,
     NoCatalog,
@@ -109,7 +111,6 @@ from katra.job_answers import (
     Withheld,
 )
 from katra.jobs import (
-    NEVER_STARTED_MESSAGE,
     Admission,
     DeleteRefusal,
     Envelope,
@@ -484,31 +485,76 @@ def _answers(request: Request) -> JobAnswers:
     setting the state holds is read where it is, and a test that replaces
     one replaces what the routes read.
     """
-    state = request.app.state
+    return _answers_of(request.app)
+
+
+def _answers_of(app: FastAPI) -> JobAnswers:
+    """The job answer operations of ``app``, from its state now."""
+    state = app.state
     return JobAnswers(
         store=state.store,
         runner_for=state.runner_for,
         limits=state.limits,
         ceiling=state.max_active_jobs,
         budget=state.budget,
+        places=state.install_running_jobs,
         carried_frameworks=state.carried_frameworks,
         audiences=state.store.audiences,
         carries_catalog=state.carries_catalog,
         gate=state.certification,
+        surface="v1",
     )
 
 
 def _starter(request: Request, background_tasks: BackgroundTasks) -> Start:
     """Schedules an admitted job's run as this request's background task."""
-    store: JobStore = request.app.state.store
-    deadline: float = request.app.state.job_deadline_seconds
+    run = _run_of(request.app)
 
     def start(record: JobRecord, runner: PipelineRunner) -> None:
-        background_tasks.add_task(
-            execute_job, store, runner, record.id, deadline_seconds=deadline
-        )
+        background_tasks.add_task(run, record, runner)
 
     return start
+
+
+def _run_of(
+    app: FastAPI,
+) -> Callable[[JobRecord, PipelineRunner], Coroutine[Any, Any, None]]:
+    """What runs one job of ``app`` under its deadline. The end of the run
+    wakes the claims of free places (ADR 0153)."""
+    store: JobStore = app.state.store
+    deadline: float = app.state.job_deadline_seconds
+
+    async def run(record: JobRecord, runner: PipelineRunner) -> None:
+        try:
+            await execute_job(store, runner, record.id, deadline_seconds=deadline)
+        finally:
+            app.state.claims.wake()
+
+    return run
+
+
+def _claim_starter(app: FastAPI) -> Start:
+    """Runs a claimed job as a task on the event loop. The app holds the
+    task until it ends, so it is not collected mid-flight."""
+    run = _run_of(app)
+    tasks: set[asyncio.Task[None]] = app.state.runs
+
+    def start(record: JobRecord, runner: PipelineRunner) -> None:
+        task = asyncio.create_task(run(record, runner))
+        tasks.add(task)
+        task.add_done_callback(tasks.discard)
+
+    return start
+
+
+async def _claim(app: FastAPI, yields: ClaimYield) -> bool:
+    """Give a free place to the oldest queued job, and start it under the
+    Deployment of the newest settings revision. A revision that does not
+    build starts nothing, and each job stays queued."""
+    await _refresh(app)
+    if app.state.runner_for is _no_runner:
+        return False
+    return await _answers_of(app).claim(start=_claim_starter(app), yields=yields)
 
 
 def _started(started: Started) -> JSONResponse:
@@ -845,24 +891,24 @@ def _status_view(record: Envelope) -> JobStatusView:
 # resumed job is a 409, a parent that a delete removed reads as a missing
 # job, with its 404, and an account that a disable reached after the token
 # check gets the 403 of the token check.
-_REFUSALS: dict[RefusalOutcome, tuple[int, Callable[[Admission, int], str]]] = {
+_REFUSALS: dict[RefusalOutcome, tuple[int, Callable[[Admission], str]]] = {
     "at_ceiling": (
         429,
-        lambda admission, ceiling: (
+        lambda admission: (
             f"this token already has {admission.active} jobs in flight; the"
-            f" limit is {ceiling}. Wait for one to reach a terminal state."
+            f" limit is {admission.ceiling}. Wait for one to reach a terminal state."
         ),
     ),
     "over_rate": (
         429,
-        lambda admission, ceiling: (
+        lambda admission: (
             "this token has started too many jobs in the current window."
             " Wait for the window to roll past your earlier jobs."
         ),
     ),
     "over_owner_budget": (
         429,
-        lambda admission, ceiling: (
+        lambda admission: (
             "this token has committed too many tokens in the current window."
             " Wait for the window to roll past your earlier jobs, or submit"
             " less text."
@@ -870,27 +916,27 @@ _REFUSALS: dict[RefusalOutcome, tuple[int, Callable[[Admission, int], str]]] = {
     ),
     "over_global_budget": (
         429,
-        lambda admission, ceiling: (
+        lambda admission: (
             "this deployment is at its consumption limit for the current"
             " window. Retry later; nothing you can do clears this one."
         ),
     ),
     "resumed_already": (
         409,
-        lambda admission, ceiling: (
+        lambda admission: (
             "this job's answers already started a job, whose ID the first"
             " answer returned; answer again only if that job fails"
         ),
     ),
     "parent_stale": (
         409,
-        lambda admission, ceiling: (
+        lambda admission: (
             "the saved answers changed while this request read them; read the"
             " questions again"
         ),
     ),
-    "parent_missing": (404, lambda admission, ceiling: "job not found"),
-    "account_disabled": (403, lambda admission, ceiling: _NO_ACCOUNT),
+    "parent_missing": (404, lambda admission: "job not found"),
+    "account_disabled": (403, lambda admission: _NO_ACCOUNT),
 }
 
 
@@ -957,6 +1003,7 @@ def _hold(
     limits: SourceLimits | None = None,
     job_deadline_seconds: float | None = None,
     max_active_jobs: int | None = None,
+    install_running_jobs: int | None = None,
     budget: BudgetPolicy | None = None,
     carried_frameworks: Sequence[FrameworkName] | None = None,
     carries_catalog: bool | None = None,
@@ -988,6 +1035,12 @@ def _hold(
         deployment,
         "max_active_jobs",
         lambda d: d.resilience.max_active_jobs,
+    )
+    state.install_running_jobs = _setting(
+        install_running_jobs,
+        deployment,
+        "install_running_jobs",
+        lambda d: d.resilience.install_running_jobs,
     )
     state.budget = _setting(
         budget, deployment, "budget", lambda d: d.resilience.budget_policy()
@@ -1042,18 +1095,6 @@ async def _refresh(app: FastAPI) -> None:
         cell.revision = result.revision
 
 
-async def _fail_queued(store: JobStore) -> None:
-    """Fail each queued job with :data:`~katra.jobs.NEVER_STARTED_MESSAGE`.
-    ``/v1`` starts no queued job, so a queued job would hold its place and
-    never end (ADR 0154)."""
-    for job_id, _ in await store.queued():
-        if await store.fail_queued(job_id, NEVER_STARTED_MESSAGE):
-            logger.warning(
-                "queued job %s never started: this service starts no queued job",
-                job_id,
-            )
-
-
 def _no_runner(selection: object, entry: object = ENTRY_EXTRACT) -> PipelineRunner:
     """The runner of a settings revision that does not build: none."""
     raise ConfigError("the settings revision of this service does not build")
@@ -1068,6 +1109,7 @@ def create_app(
     limits: SourceLimits | None = None,
     job_deadline_seconds: float | None = None,
     max_active_jobs: int | None = None,
+    install_running_jobs: int | None = None,
     budget: BudgetPolicy | None = None,
     carried_frameworks: Sequence[FrameworkName] | None = None,
     carries_catalog: bool | None = None,
@@ -1103,18 +1145,19 @@ def create_app(
     :func:`~katra.store_backends.store_lifespan` over its store: it reads the
     retention setting, the store runs its startup check, and then the restart
     scan fails each running job in the store. The app then builds its
-    Deployment from the settings rows and fails each queued job, because it
-    starts none (ADR 0154).
+    Deployment from the settings rows and gives each free place to the
+    oldest queued job. While it serves, it claims a free place every 5
+    seconds and at once when one of its jobs ends (ADR 0153).
     """
 
     # No schema routes: the schema states the bounds and the source kinds a
     # caller may not send, and the three webapps close them too.
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-        async with store_lifespan(app.state.store, os.environ):
+        async with store_lifespan(app.state.store, os.environ, "v1"):
             await _refresh(app)
-            await _fail_queued(app.state.store)
-            yield
+            async with app.state.claims.running():
+                yield
 
     app = FastAPI(
         title="Katra",
@@ -1136,6 +1179,10 @@ def create_app(
     # A trusted proxy list that the check refuses stops the start (ADR 0141).
     app.state.proxies = trusted_proxies(os.environ)
     app.state.event_streams = Counter()
+    # The claims of free places, and the tasks of the jobs they start (ADR
+    # 0153).
+    app.state.claims = Claims(partial(_claim, app))
+    app.state.runs = set()
     # With no deployment and no runner, the Deployment is the one that the
     # settings rows of the store build, at the start and at each newer
     # revision (ADR 0153).
@@ -1156,6 +1203,7 @@ def create_app(
             limits=limits,
             job_deadline_seconds=job_deadline_seconds,
             max_active_jobs=max_active_jobs,
+            install_running_jobs=install_running_jobs,
             budget=budget,
             carried_frameworks=carried_frameworks,
             carries_catalog=carries_catalog,
@@ -1194,7 +1242,7 @@ def create_app(
     async def _not_admitted(request: Request, exc: NotAdmitted):
         if exc.admission.outcome in _REFUSALS:
             status, message = _REFUSALS[exc.admission.outcome]
-            return _problem_response(status, message(exc.admission, exc.ceiling))
+            return _problem_response(status, message(exc.admission))
         # A duplicate id, or an outcome the table does not answer, is this
         # service's defect and not something the caller can act on or
         # provoke: the API mints the id, and the store's outcomes are held

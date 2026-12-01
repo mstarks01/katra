@@ -3,6 +3,7 @@
 import asyncio
 import json
 import logging
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -415,6 +416,81 @@ class TestJobDeadline:
         record = TestExecuteJob.run_with(StubPipelineRunner(), deadline_seconds=30)
         assert record.status == "completed"
         assert record.report is not None
+
+    @staticmethod
+    def started_before(seconds: float, deadline_seconds: float) -> JobRecord:
+        """Run a job whose place came ``seconds`` before its run starts."""
+
+        class EarlierPlace(InMemoryJobStore):
+            async def get(self, job_id):
+                record = await super().get(job_id)
+                if record is not None and record.status == "queued":
+                    record.started_at = datetime.now(UTC) - timedelta(seconds=seconds)
+                return record
+
+        class SlowRunner(StubPipelineRunner):
+            async def run(self, job, on_node):
+                await asyncio.sleep(0.5)
+                return await super().run(job, on_node)
+
+        async def scenario():
+            store = EarlierPlace()
+            record = make_record()
+            await admit(store, record)
+            await execute_job(
+                store,
+                SlowRunner(),
+                record.id,
+                deadline_seconds=deadline_seconds,
+            )
+            return await store.get(record.id)
+
+        return asyncio.run(scenario())
+
+    def test_the_deadline_starts_when_the_job_takes_its_place(self):
+        """ADR 0142: the deadline runs from ``started_at``, so a run whose
+        place came earlier has less time left."""
+        record = self.started_before(10, deadline_seconds=10.2)
+        assert (record.status, record.error) == ("failed", DEADLINE_FAILURE_MESSAGE)
+
+    def test_a_wait_in_the_queue_takes_no_time_from_the_deadline(self):
+        """A job admitted long ago that took its place now has its whole
+        deadline: ``created_at`` is not the start."""
+
+        async def scenario():
+            store = InMemoryJobStore()
+            record = make_record()
+            record.created_at = datetime.now(UTC) - timedelta(hours=1)
+            await admit(store, record)
+            await execute_job(
+                store, StubPipelineRunner(), record.id, deadline_seconds=60
+            )
+            return await store.get(record.id)
+
+        assert asyncio.run(scenario()).status == "completed"
+
+    def test_a_job_with_no_place_does_not_run(self, caplog):
+        """A job that holds no place waits for a claim, so no run can pass
+        the install limit."""
+
+        class NoPlace(InMemoryJobStore):
+            async def get(self, job_id):
+                record = await super().get(job_id)
+                if record is not None:
+                    record.started_at = None
+                return record
+
+        async def scenario():
+            store = NoPlace()
+            record = make_record()
+            await admit(store, record)
+            await execute_job(store, HangingRunner(), record.id, deadline_seconds=0.05)
+            return await store.get(record.id)
+
+        with caplog.at_level(logging.ERROR, logger="katra.jobs"):
+            record = asyncio.run(scenario())
+        assert record.status == "queued"
+        assert "holds no place" in caplog.text
 
 
 def _stopped(runner, *, early: bool = False, reserved: int = 0) -> JobRecord:

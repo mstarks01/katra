@@ -36,6 +36,8 @@ const workspace = (() => {
   const FORM_WORDS = JSON.parse(document.getElementById("form_words").textContent);
   const labels = FORM_WORDS.page_status;
   const message = (text) => { el("workspace-message").textContent = text; };
+  // What a queued analysis shows while it waits for a free place (ADR 0142).
+  const WAITING = "This analysis waits for a free place. It starts when a running analysis ends.";
   const metadata = (data) => {
     el("description").readOnly = true;
     el("analysis-name").readOnly = true;
@@ -319,7 +321,13 @@ const workspace = (() => {
       // The snapshot lists only the reports the app serves.
       const served = data.reports.some((report) => report.run === data.run);
       if (data.questions) showQuestions(data.questions);
-      else if (data.status === "running" || data.continuing) {
+      else if (data.status === "waiting") {
+        // The page names no other account: only that a place is not free.
+        show("description-panel");
+        message(WAITING);
+        setTimeout(() => { if (ticket === generation) open(data.run); }, 1500);
+      } else if (data.status === "running" || data.continuing) {
+        if (el("workspace-message").textContent === WAITING) message("");
         show("progress-panel");
         el("status").hidden = false;
         processing(data.progress, data.run);

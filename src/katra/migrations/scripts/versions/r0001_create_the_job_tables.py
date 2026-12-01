@@ -79,6 +79,7 @@ AUDIT_EVENTS = (
     "link_code_revoked",
     "link_code_used",
     "role_changed",
+    "limits_changed",
     "account_disabled",
     "account_enabled",
     "audit_read",

@@ -132,7 +132,7 @@ from katra.vendors import UPSTREAM_SLUG
 # guide asks for a timeout above ten minutes, so the shipped row states thirty
 # minutes for both bounds. The table is required, and a deployment that wants
 # no per-upstream bound writes an empty one and means it.
-SUPPORTED_VERSION = 10
+SUPPORTED_VERSION = 11
 
 _ENV_PREFIX = "KATRA_"
 
@@ -146,6 +146,7 @@ MAX_CONTROL_EVIDENCE_VAR = f"{_ENV_PREFIX}MAX_CONTROL_EVIDENCE"
 JOB_DEADLINE_MS_VAR = f"{_ENV_PREFIX}JOB_DEADLINE_MS"
 RETRY_BUDGET_RATIO_VAR = f"{_ENV_PREFIX}RETRY_BUDGET_RATIO"
 MAX_ACTIVE_JOBS_VAR = f"{_ENV_PREFIX}MAX_ACTIVE_JOBS"
+INSTALL_RUNNING_JOBS_VAR = f"{_ENV_PREFIX}INSTALL_RUNNING_JOBS"
 BUDGET_WINDOW_SECONDS_VAR = f"{_ENV_PREFIX}BUDGET_WINDOW_SECONDS"
 MAX_JOBS_PER_WINDOW_VAR = f"{_ENV_PREFIX}MAX_JOBS_PER_WINDOW"
 MAX_TOKENS_PER_WINDOW_VAR = f"{_ENV_PREFIX}MAX_TOKENS_PER_WINDOW"
@@ -165,6 +166,7 @@ ENV_OVERRIDES: dict[str, tuple[str, Callable[[str], float]]] = {
     "job_deadline_ms": (JOB_DEADLINE_MS_VAR, int),
     "retry_budget_ratio": (RETRY_BUDGET_RATIO_VAR, float),
     "max_active_jobs": (MAX_ACTIVE_JOBS_VAR, int),
+    "install_running_jobs": (INSTALL_RUNNING_JOBS_VAR, int),
     "budget_window_seconds": (BUDGET_WINDOW_SECONDS_VAR, int),
     "max_jobs_per_window": (MAX_JOBS_PER_WINDOW_VAR, int),
     "max_tokens_per_window": (MAX_TOKENS_PER_WINDOW_VAR, int),
@@ -243,6 +245,9 @@ class ResilienceConfig(BaseModel):
     job_deadline_ms: int = Field(gt=0, le=JOB_DEADLINE_MS_CEILING)
     retry_budget_ratio: float = Field(gt=0, le=1)
     max_active_jobs: int = Field(ge=1, le=100)
+    #: How many jobs of every owner run at one time: the install limit. A job
+    #: over it waits in the queue (ADR 0142).
+    install_running_jobs: int = Field(ge=1, le=1000)
     budget_window_seconds: int = Field(gt=0, le=2_592_000)
     max_jobs_per_window: int = Field(ge=1, le=100_000)
     max_tokens_per_window: int = Field(ge=1, le=10**12)
@@ -433,6 +438,7 @@ def load_resilience(
             f" expected {SUPPORTED_VERSION}, which carries 'attempts',"
             " 'timeout_ms', 'max_source_bytes', 'max_sources',"
             " 'job_deadline_ms', 'retry_budget_ratio', 'max_active_jobs',"
+            " 'install_running_jobs',"
             " 'budget_window_seconds', 'max_jobs_per_window',"
             " 'max_tokens_per_window', 'global_max_tokens_per_window' and the"
             " 'bounds_by_upstream' table"

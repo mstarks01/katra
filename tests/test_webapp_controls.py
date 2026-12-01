@@ -1193,7 +1193,8 @@ class TestTheAutomaticContinue:
         monkeypatch.setattr(owner.store, "reserve", second_at_ceiling)
         run_id, frames = self.continued(owner, owner.keep("Encrypted", ORDERS_DB))
         assert frames["questions"]["refusal"] == (
-            "An analysis is already running. Wait for it to finish."
+            "This account runs or queues as many analyses as its limit allows."
+            " Wait for one to finish."
         )
         child = owner.resumed(run_id)
         assert owner.answers_source(child) == [DB_LINE]

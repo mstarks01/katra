@@ -396,6 +396,15 @@ class TestTheFirstRunMigration:
         assert str(first_run) not in str(caplog.messages)
 
 
+def status_of(durable, job_id: str) -> str:
+    """The stored status of ``job_id``, read from the row."""
+    with sqlite_file(database_of(durable)) as connection:
+        (status,) = connection.execute(
+            "SELECT status FROM jobs WHERE id = ?", (job_id,)
+        ).fetchone()
+    return status
+
+
 class TestARestart:
     """A second app over the same database and root serves what the first kept."""
 
@@ -492,33 +501,40 @@ class TestARestart:
         stored = asyncio.run(build_store(durable).owned(queued, WEB_OWNER))
         assert (stored.status, stored.error) == ("failed", NEVER_STARTED_MESSAGE)
 
-    @pytest.mark.parametrize(
-        "case", [*(case for case in UNLISTED if case != "a status"), *UNREAD_SOURCES]
-    )
+    @pytest.mark.parametrize("case", [case for case in UNLISTED if case != "a status"])
     def test_an_unreadable_queued_run_stops_no_start(
         self, tiers, durable, case, caplog
     ):
-        """A queued job that the start cannot read stays queued, and the
-        start logs it, as the restart scan does for a running job. A row
-        value, or a sources object that is missing, changed or does not
-        parse, makes the job unreadable."""
+        """A claimed job whose row does not parse cannot fail either, so it
+        stays queued, and the claim logs it, as the restart scan does for a
+        running job."""
         with app(tiers) as client:
             completed(client)
         queued = queued_run(build_store(durable))
-        if case in UNREAD_SOURCES:
-            UNREAD_SOURCES[case](durable, queued)
-        else:
-            store_unlisted(database_of(durable), queued, case)
+        store_unlisted(database_of(durable), queued, case)
 
-        with caplog.at_level(logging.WARNING, logger="webapp"), app(tiers) as client:
+        with caplog.at_level(logging.WARNING), app(tiers) as client:
             assert client.get("/").status_code == 200
 
-        with sqlite_file(database_of(durable)) as connection:
-            (status,) = connection.execute(
-                "SELECT status FROM jobs WHERE id = ?", (queued,)
-            ).fetchone()
-        assert status == "queued"
-        assert f"the start cannot read queued job {queued}" in caplog.text
+        assert status_of(durable, queued) == "queued"
+        assert f"queued job {queued} cannot start and did not fail" in caplog.text
+
+    @pytest.mark.parametrize("case", list(UNREAD_SOURCES))
+    def test_a_queued_run_whose_sources_do_not_read_never_starts(
+        self, tiers, durable, case, caplog
+    ):
+        """A claimed job whose sources object is missing, changed or does not
+        parse can never run, so it fails and gives its place back."""
+        with app(tiers) as client:
+            completed(client)
+        queued = queued_run(build_store(durable))
+        UNREAD_SOURCES[case](durable, queued)
+
+        with caplog.at_level(logging.WARNING), app(tiers) as client:
+            assert client.get("/").status_code == 200
+
+        assert status_of(durable, queued) == "failed"
+        assert f"queued job {queued} never started" in caplog.text
 
     def test_a_queued_run_that_another_writer_moved_logs_no_line(self, tiers, caplog):
         """The start logs a job that never started only where its fail
@@ -729,7 +745,10 @@ def queued_run(store) -> str:
             sources=[Source.description("a web app storing orders")],
             frameworks=sample_selection(),
         )
-        admission = await store.reserve(record, ceiling=1, budget=SEEDING_BUDGET)
+        record.surface = "web"
+        admission = await store.reserve(
+            record, ceiling=1, budget=SEEDING_BUDGET, places=100
+        )
         assert admission.outcome == "admitted", admission
         return record.id
 

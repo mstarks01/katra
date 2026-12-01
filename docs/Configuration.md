@@ -888,11 +888,12 @@ implies a provider was tried.
 `max_sources = 10`, `max_owner_files = 100`, `max_controls = 50`,
 `max_control_evidence = 10`, `job_deadline_ms = 900000`,
 `retry_budget_ratio = 0.1`,
-`max_active_jobs = 3`, `budget_window_seconds = 3600`,
+`max_active_jobs = 3`, `install_running_jobs = 10`,
+`budget_window_seconds = 3600`,
 `max_jobs_per_window = 30`, `max_tokens_per_window = 20000000`,
 `global_max_tokens_per_window = 100000000`, and a `[bounds_by_upstream]` table
 whose one row gives `openai/flex` a `timeout_ms` and a `job_deadline_ms` of
-`1800000` each (`version = 10`). On library
+`1800000` each (`version = 11`). On library
 defaults the LLM nodes never retry and never time out, so a single 429 kills a
 paid-for job; two more bound what one job may carry, the deadline bounds how
 long one may run, and the ceiling bounds how many one caller may run at once.
@@ -916,7 +917,39 @@ the ceiling is refused with `429`, never queued: a queued job holds the caller's
 place in the quota anyway, so only a refusal sheds load. It counts jobs **in
 flight** (`queued` plus `running`), not submissions per interval, so it is
 self-clearing — finishing a job is what buys the next one, and it needs no
-window, no timer and no state the job store does not already hold.
+window, no timer and no state the job store does not already hold. The
+ceiling counts the jobs of one account from the web app and from `/v1`
+together. A **Limit Override** on an account replaces it for that account.
+
+#### The install limit
+
+`install_running_jobs` limits how many jobs of every account run at one time,
+10 by default (ADR 0142). The admission checks the account's limits first and
+refuses a job over them. A job that passes them while every place is held is
+stored as `queued` and waits. The places are for the whole install, and
+the jobs start in the order of submission across the web app and `/v1`. A
+new job waits while the running jobs and the waiting jobs of both apps fill
+every place. A free place goes to the oldest waiting job of both apps. Only
+the app that submitted a job continues it at a pause or stops it, so each app
+starts only its own jobs. Each app claims a free place at its start, every 5
+seconds, and at once when one of its own jobs ends. Where the oldest waiting
+job is of the other app, the claim starts nothing, and the other app starts
+the job at its next claim. Where the other app does not start the job in 15
+seconds, for example because that app does not run, the claim passes over
+the job and starts the oldest job of its own app. The pass-over lasts 15
+seconds. Then the next free place goes to that job for up to 15 seconds
+again, so the job starts soon after its app runs again. So a free place can
+stay empty for up to 15 seconds, and up to one claim interval of 5 seconds
+more, at a time. While the other app does not run, this wait comes back after
+each pass-over. With short jobs, a place can be empty for about half of the
+time. The cost continues while the job of the stopped app is queued. To end
+it, the job must start, fail or leave the queue: start the other app, or
+disable the account of the job, because a disable fails each queued job of
+the account. The two periods of 15 seconds are in the memory of each app, and
+a restart starts them again. The job deadline starts when the job takes its
+place, so the wait does not count. A queued job survives a restart. The
+global token bound below refuses a job and never queues it. The page shows a
+queued job as waiting for a free place, and it names no other account.
 
 The ceiling is exactly **as shared as the job store is**, which is why it is
 enforced through `JobStore.reserve` rather than out of process memory. Behind
@@ -1174,10 +1207,12 @@ transaction and writes one Audit Record. Then remove
 ### One instance on Cloud Run
 
 Katra runs as one **Instance** on one job store (ADR 0154). Each start fails
-each `running` job with a message. The first-run app keeps each `queued` job
-and starts it on its own Deployment. The `/v1` service starts no queued job, so
-its start fails each `queued` job with a message. A job that ends after a later
-start failed it stays failed, and nothing settles it two times.
+each `running` job with a message. The first-run app and the `/v1` service
+each keep each `queued` job and start it on their own Deployment when a
+place is free and no older job waits, or when an older job of the other app
+waited 15 seconds ([The install limit](#the-install-limit)). A job that
+ends after a later start failed it stays failed, and nothing settles it two
+times.
 
 On Cloud Run, set the service so that one instance runs at all times:
 
@@ -1349,6 +1384,7 @@ it with a measurement — see [Tuning the models](../evals/TUNING.md).
 | `KATRA_MAX_TOKENS_PER_WINDOW` | Tokens one owner may commit per window. | 1 to 10<sup>12</sup> |
 | `KATRA_GLOBAL_MAX_TOKENS_PER_WINDOW` | Tokens every owner may commit per window, together. Turn it down to protect a provider quota mid-incident. | 1 to 10<sup>12</sup> |
 | `KATRA_MAX_ACTIVE_JOBS` | Jobs one owner may have in flight. Turn it down to shed load; raising it multiplies by the lane count of the frameworks a job names. | 1 to 100 |
+| `KATRA_INSTALL_RUNNING_JOBS` | Jobs of every account that run at one time. A job over it waits in the queue. | 1 to 1000 |
 
 The loader refuses a value outside its range, and so does a save on the
 Settings page. The page shows each range and checks it before it saves.
@@ -1601,6 +1637,7 @@ Bounds enforced before or during analysis:
 | `max_control_evidence` | 10 evidence files per Control, each at most `max_source_bytes` | Rejected at the save of a Control; deployment config. |
 | `job_deadline_ms` | 900 s per job, wall clock | `failed` at the deadline; deployment config. |
 | `max_active_jobs` | 3 jobs in flight per owner | `429` at submission; deployment config. |
+| `install_running_jobs` | 10 running jobs across every account | `queued` at submission, and started when a place is free; deployment config. |
 | Source `label` | 200 characters, single-line, unique per job | Rejected as a malformed source. |
 | `MAX_SYSTEM_NAME_CHARS` | 200 | Rejected by the engine / API. |
 | `MAX_ELEMENTS` | 150 | A larger model is a `too-many-elements` [rejection](Report-Schema.md). |

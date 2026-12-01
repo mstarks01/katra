@@ -30,20 +30,23 @@ from katra.account_model import (
     digest,
 )
 from katra.authorization import PERMISSIONS, Permission
-from katra.jobs import NEVER_STARTED_MESSAGE, JobRecord
+from katra.jobs import NEVER_STARTED_MESSAGE, JobRecord, Surface
 from katra.sources import Source
 from katra.sql_store import SqlJobStore, accounts, audit_records
 from tests.factories import (
     SEEDING_BUDGET,
+    admit,
     in_thread,
     memory_store,
     sample_selection,
     seed_account,
     seed_login,
+    wait_until_ended,
 )
 from tests.oidc_provider import ENDPOINTS, ISSUER
 from tests.test_administration import act_as
 from tests.test_api import auth, make_client, one_framework, submission
+from tests.test_job_store import new_record
 from tests.test_login import rows, write
 from tests.test_machine_accounts import SAME_ORIGIN, SECURE, events, make_machine
 from tests.test_webapp import (  # noqa: F401
@@ -419,31 +422,74 @@ class TestARunFromAPausedJob:
         assert client.get(f"/workspace/runs/{run}").status_code == 200
 
 
-class TestAQueuedJob:
-    def test_a_job_whose_framework_is_restricted_never_starts(self, tiers):  # noqa: F811
-        """The check runs when a run starts (ADR 0148), and a queued job
-        starts at the next start of the web app (ADR 0154)."""
-        store = memory_store()
-        record = JobRecord.create(
-            assertion_pass=True,
-            owner_id=MEMBER,
-            sources=[Source.description("a web app storing orders")],
-            frameworks=sample_selection([OPEN]),
+def waiting(store, owner_id: str, surface: Surface) -> JobRecord:
+    """A job of ``owner_id`` that waits in the queue of the app ``surface``
+    for a place, with the framework ``OPEN``."""
+    record = JobRecord.create(
+        assertion_pass=True,
+        owner_id=owner_id,
+        sources=[Source.description("a web app storing orders")],
+        frameworks=sample_selection([OPEN]),
+    )
+    record.surface = surface
+
+    async def seed() -> None:
+        await seed_account(store, owner_id)
+        admission = await store.reserve(
+            record, ceiling=10, budget=SEEDING_BUDGET, places=0
         )
-        empty = Audience(teams=frozenset(), accounts=frozenset())
+        assert admission.waits, admission
 
-        async def seed() -> None:
-            await seed_account(store, MEMBER)
-            admission = await store.reserve(record, ceiling=1, budget=SEEDING_BUDGET)
-            assert admission.outcome == "admitted", admission
-            await store.audiences.set_audience(OPEN, empty, Actor())
+    in_thread(seed())
+    return record
 
-        in_thread(seed())
-        with TestClient(app_over(tiers, store), base_url=SECURE):
-            pass
 
-        stored = asyncio.run(store.get(record.id))
-        assert (stored.status, stored.error) == ("failed", NEVER_STARTED_MESSAGE)
+def restrict_to(store, owner_id: str) -> None:
+    """Restrict ``OPEN`` to the account ``owner_id``."""
+    audience = Audience(teams=frozenset(), accounts=frozenset({owner_id}))
+    asyncio.run(store.audiences.set_audience(OPEN, audience, Actor()))
+
+
+class TestAQueuedJob:
+    """The check runs when a run starts (ADR 0148): a claim of a free place
+    starts a queued job (ADR 0153). A job whose Owner can no longer run its
+    framework never starts, and it gives its place to the next job."""
+
+    def test_a_job_whose_framework_is_restricted_never_starts(self, tiers):  # noqa: F811
+        store = memory_store()
+        refused = waiting(store, MEMBER, "web")
+        allowed = waiting(store, "bob", "web")
+        restrict_to(store, "bob")
+        startup = startup_for(tiers)
+        assert startup.settings is not None
+        startup = replace(
+            startup,
+            carried_frameworks=CARRIED,
+            settings=replace(startup.settings, places=1),
+        )
+        with TestClient(create_app(startup, Workspace(store=store)), base_url=SECURE):
+            assert wait_until_ended(store, allowed.id).status == "completed"
+        stored = asyncio.run(store.get(refused.id))
+        assert (stored.status, stored.error, stored.measured_tokens) == (
+            "failed",
+            NEVER_STARTED_MESSAGE,
+            0,
+        )
+
+    def test_a_v1_job_whose_framework_is_restricted_never_starts(self):
+        store = memory_store("alice", "bob")
+        refused = waiting(store, "alice", "v1")
+        allowed = waiting(store, "bob", "v1")
+        restrict_to(store, "bob")
+        client, _ = make_client(store=store, frameworks=CARRIED, install_running_jobs=1)
+        with client:
+            assert wait_until_ended(store, allowed.id).status == "completed"
+        stored = asyncio.run(store.get(refused.id))
+        assert (stored.status, stored.error, stored.measured_tokens) == (
+            "failed",
+            NEVER_STARTED_MESSAGE,
+            0,
+        )
 
 
 class TestTheControlsEditor:
@@ -655,9 +701,10 @@ class TestTwoChangesAtOnce:
 class TestTheInstallRowComesFirst:
     """Each audited write locks the ``install`` row before its first write,
     so no two writers wait on each other in a cycle on PostgreSQL
-    (:func:`~katra.accounts.lock_install`). A later use of a credential
-    writes no Audit Record and takes no ``install`` lock, because it runs on
-    each ``/v1`` request.
+    (:func:`~katra.accounts.lock_install`). A claim locks it before the
+    admission lock (ADR 0153). A later use of a credential writes no Audit
+    Record and takes no ``install`` lock, because it runs on each ``/v1``
+    request.
 
     SQLite renders no ``FOR UPDATE``, so the test reads the order of the
     statements: the first read of the ``install`` row comes before the first
@@ -800,6 +847,15 @@ class TestTheInstallRowComesFirst:
     @staticmethod
     async def issue_a_key(store, session_id, machine, ready):
         await store.issue_api_key(machine, days=30, actor=Actor())
+
+    @staticmethod
+    async def set_the_limits(store, session_id, machine, ready):
+        from katra.budgets import LimitOverride
+
+        changed = await store.set_limits(
+            MEMBER, LimitOverride(max_running_jobs=2), actor=Actor()
+        )
+        assert changed, changed
 
     @staticmethod
     async def end_a_session_by_id(store, session_id, machine, ready):
@@ -1068,6 +1124,7 @@ class TestTheInstallRowComesFirst:
             (an_administrator, change_the_role),
             (an_administrator, disable_the_account),
             (nothing, sweep_the_audit),
+            (nothing, set_the_limits),
         ],
         ids=[
             "issue_api_key",
@@ -1100,6 +1157,7 @@ class TestTheInstallRowComesFirst:
             "change_role",
             "set_enabled",
             "sweep_audit",
+            "set_limits",
         ],
     )
     def test_the_writer_locks_the_install_row_before_its_first_write(
@@ -1133,6 +1191,70 @@ class TestTheInstallRowComesFirst:
         assert expired < added < len(run), run
         assert any(sql.startswith("BEGIN") for sql in run[expired + 1 : added]), run
         assert self.first(self.LOCK, run) == len(run), run
+
+    def test_a_claim_locks_the_install_row_before_it_counts_the_places(self, tmp_path):
+        """SQLite takes no admission lock, so the first read of a claim after
+        the ``install`` row is the count of the places that jobs hold."""
+        from sqlalchemy import event
+
+        from katra.store_backends import build_store
+        from tests.sql_stores import sql_env
+
+        store = build_store(sql_env(tmp_path))
+        assert isinstance(store, SqlJobStore)
+        seen: list[str] = []
+
+        def record(conn, cursor, statement, *rest) -> None:
+            seen.append(statement)
+
+        async def run() -> object:
+            try:
+                waiting = new_record("bob")
+                await admit(store, waiting)
+                await store.give_back(waiting.id)
+                event.listen(store._engine.sync_engine, "before_cursor_execute", record)
+                return await store.claim(1, "web", pass_over=None)
+            finally:
+                await store.close()
+
+        assert in_thread(run()) is not None
+        counted = self.first(re.compile(r"SELECT count\("), seen)
+        written = self.first(self.WRITE, seen)
+        assert written < len(seen), seen
+        assert self.first(self.LOCK, seen) < counted < written, seen
+
+    def test_a_claim_reads_the_oldest_waiting_job_of_both_apps_under_its_locks(
+        self, tmp_path
+    ):
+        """The read of the oldest waiting job names no app, and it comes
+        after the ``install`` row and before the start."""
+        from sqlalchemy import event
+
+        from katra.store_backends import build_store
+        from tests.sql_stores import sql_env
+
+        store = build_store(sql_env(tmp_path))
+        assert isinstance(store, SqlJobStore)
+        seen: list[str] = []
+
+        def record(conn, cursor, statement, *rest) -> None:
+            seen.append(statement)
+
+        async def run() -> object:
+            try:
+                waiting = new_record("bob")
+                await admit(store, waiting)
+                await store.give_back(waiting.id)
+                event.listen(store._engine.sync_engine, "before_cursor_execute", record)
+                return await store.claim(1, "web", pass_over=None)
+            finally:
+                await store.close()
+
+        assert in_thread(run()) is not None
+        oldest = self.first(re.compile(r"SELECT jobs\.id, jobs\.owner_id"), seen)
+        assert oldest < len(seen), seen
+        assert "jobs.surface =" not in seen[oldest], seen[oldest]
+        assert self.first(self.LOCK, seen) < oldest < self.first(self.WRITE, seen)
 
 
 class TestV1:

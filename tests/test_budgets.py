@@ -145,6 +145,13 @@ class TestReconciliation:
         assert rec.measured_tokens is None
         assert spent_tokens([(rec.reserved_tokens, rec.measured_tokens)]) == 900
 
+    def test_a_job_that_never_ran_settles_to_zero(self):
+        # A queued job that fails before it starts ran no model, so its
+        # reservation goes (ADR 0142).
+        rec = new_record(reserved=900)
+        rec.transition("failed")
+        assert rec.measured_tokens == 0
+
     def test_a_rejected_job_still_pays_for_the_nodes_that_ran(self):
         # Extraction and repair ran before the validity gate refused their
         # output. A rejection is the submitter's fault and still costs tokens.
@@ -160,9 +167,19 @@ def test_the_admission_result_carries_no_other_subjects_activity():
 
     `global_tokens` is the exception, is the only one, and is what the API
     withholds from the response and puts in the operator's log instead.
+    `waits` says only that every place of the install limit is held, which
+    names no caller and no count (ADR 0142).
     """
     fields = set(Admission.__dataclass_fields__)
-    assert fields == {"outcome", "active", "owner_tokens", "global_tokens"}
+    assert fields == {
+        "outcome",
+        "active",
+        "owner_tokens",
+        "global_tokens",
+        "waits",
+        "ceiling",
+        "max_owner_tokens",
+    }
 
 
 def test_a_report_settles_to_what_its_nodes_measured():
@@ -186,3 +203,21 @@ def test_a_retried_node_is_charged_the_prompt_it_sent_each_failed_attempt():
     retried = NodeRun(node="n", duration_ms=1, usage=usage, attempts=3)
     assert measured_tokens([retried]) == 35
     assert measured_tokens([NodeRun(node="n", duration_ms=1, attempts=3)]) == 0
+
+
+def test_each_override_takes_the_range_of_the_setting_it_replaces():
+    """A Limit Override admits the values that its Deployment Setting admits
+    (ADR 0142), so no override holds a value the install could not."""
+    from katra.budgets import LimitOverride
+    from katra.resilience import numeric_bounds
+
+    replaced = {
+        "max_jobs_per_window": "max_jobs_per_window",
+        "max_tokens_per_window": "max_tokens_per_window",
+        "max_running_jobs": "max_active_jobs",
+    }
+    schema = LimitOverride.model_json_schema()["properties"]
+    for field, setting in replaced.items():
+        [held] = [shape for shape in schema[field]["anyOf"] if shape["type"] != "null"]
+        least, _, most = numeric_bounds(setting)
+        assert (held["minimum"], held["maximum"]) == (least, most), field

@@ -88,6 +88,7 @@ def _unreadable(status: JobStatus | None, job_id: str = "job-1") -> UnreadableRe
         status=status,
         reserved_tokens=0,
         measured_tokens=None,
+        surface="web",
     )
 
 
@@ -158,7 +159,7 @@ def test_a_fresh_run_asks_where_the_job_asks(asks):
     job.transition("running")
     asyncio.run(admit(store, job))
 
-    assert _state(store, job.id) == InFlightJobState(asks=asks)
+    assert _state(store, job.id) == InFlightJobState(asks=asks, waits=False)
 
 
 def test_a_resumed_job_never_asks():
@@ -175,7 +176,7 @@ def test_a_resumed_job_never_asks():
     assert isinstance(envelope, JobRecord) and envelope.pauses_to_ask()
     store.replace = True
 
-    assert _state(store, child.id) == InFlightJobState(asks=False)
+    assert _state(store, child.id) == InFlightJobState(asks=False, waits=False)
 
 
 # --- The run origin ---------------------------------------------------------

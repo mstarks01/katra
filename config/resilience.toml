@@ -42,7 +42,7 @@
 # down still works and is still the blunt instrument; the budget is what makes
 # reaching for it rare.
 
-version = 10
+version = 11
 attempts = 3
 timeout_ms = 300000
 
@@ -165,6 +165,14 @@ max_control_evidence = 10
 # serial per caller, matching the first-run web app's gate; 0 is not, because a deployment
 # that accepts no jobs should not be running.
 max_active_jobs = 3
+
+# --------------------------------------------------------------------------
+# THE INSTALL LIMIT on running jobs, across every caller (ADR 0142). A job over
+# it waits in a queue, oldest first, and starts when a place is free. It never
+# refuses a job: the per-caller bounds above and below refuse first. Each
+# running job makes many model calls in parallel, so this keeps the install
+# under the provider's rate limit and inside the memory of one process.
+install_running_jobs = 10
 
 # --------------------------------------------------------------------------
 # THE PER-WINDOW BUDGETS, and they are the half `max_active_jobs` cannot reach.

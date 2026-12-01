@@ -143,8 +143,17 @@ reads the queue every 5 seconds, and at once when one of its own jobs ends. A
 queued job survives a restart and the stop of any instance.
 
 > **Amended by [ADR 0154](0154-the-first-release-builds-one-source-one-instance-and-no-live-network-change.md).**
-> With one instance, the instance starts the oldest queued job when a place is
-> free, and a queued job survives a restart.
+> With one instance, a free place goes to the oldest waiting job of the web
+> app and `/v1` together, and a queued job survives a restart. Each app starts
+> only the jobs that it submitted. Where the oldest waiting job is of the
+> other app, the claim starts nothing, and the other app starts it at its next
+> claim. Where the other app does not start it in 15 seconds, for example
+> because that app does not run, the claim passes over it and starts the
+> oldest job of its own app. The pass-over lasts 15 seconds. Then the next
+> free place goes to that job for up to 15 seconds and one claim interval of 5
+> seconds again, so the job starts soon after its app runs again. While that
+> app does not run, the wait and the pass-over repeat until the job starts,
+> fails or leaves the queue.
 
 **Each instance keeps its own rate-limit table** (ADR 0151). With N instances,
 the limit for the origin is N times the limit of one instance. The build spec

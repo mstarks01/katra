@@ -14,7 +14,9 @@
   [ADR 0153](0153-each-instance-reads-the-deployment-settings-from-the-job-store.md)
 - **Amended by**: the maintainer's two rulings on
   [#2436](https://github.com/mstarks01/katra/issues/2436) (2026-11-30),
-  [#2441](https://github.com/mstarks01/katra/issues/2441)
+  [#2441](https://github.com/mstarks01/katra/issues/2441), and
+  the maintainer's ruling on
+  [#2440](https://github.com/mstarks01/katra/issues/2440) (2026-12-01)
 
 ## Context
 
@@ -79,6 +81,24 @@ minimum and the maximum number of instances to 1.
 > claim of a free place. Until then, a `/v1` start fails each `queued` job with
 > the message that the job never started, so that no queued job holds a place
 > that nothing starts.
+
+> **Amended by the maintainer's ruling on [#2440](https://github.com/mstarks01/katra/issues/2440) (2026-12-01).**
+> Ticket 7 builds the claim of a free place in both apps. The web app and
+> `/v1` each keep each `queued` job at their start, so no start fails a queued
+> job. The places are for the whole install. An admission counts the waiting
+> jobs of both apps, so a new job waits while the running jobs and the waiting
+> jobs of both apps fill every place. A free place goes to the oldest waiting
+> job of both apps. Each app starts only the jobs that it submitted, so where
+> the oldest waiting job is of the other app, the claim starts nothing, and
+> the other app starts it at its next claim. Where the other app does not
+> start it in 15 seconds, for example because that app does not run, the claim
+> passes over it and starts the oldest job of its own app. The pass-over lasts
+> 15 seconds. Then the next free place goes to that job for up to 15 seconds
+> and one claim interval of 5 seconds again, so the job starts soon after its
+> app runs again. While that app does not run, the wait and the pass-over
+> repeat until the job starts, fails or leaves the queue. A start takes back
+> only the places of the queued jobs of its own app, and only the app that
+> submitted a job continues it at a pause or stops it.
 
 **The test login of a new OIDC source confirms the source and makes no
 account.** On a source with a group mapping, the mapping gives the role at the

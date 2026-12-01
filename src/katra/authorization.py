@@ -75,6 +75,7 @@ Family = Literal[
     "audit",
     "framework_restrictions",
     "teams",
+    "accounts.limits",
 ]
 
 #: Each permission that a Role can hold.
@@ -123,6 +124,7 @@ Permission = Literal[
     "framework_restrictions.change",
     "teams.read",
     "teams.change",
+    "accounts.limits.change",
 ]
 
 
@@ -191,6 +193,8 @@ PERMISSIONS: dict[Permission, PermissionRow] = {
     "framework_restrictions.change": PermissionRow(recent_login=False, roles=_ADMIN),
     "teams.read": PermissionRow(recent_login=False, roles=_ADMIN),
     "teams.change": PermissionRow(recent_login=False, roles=_ADMIN),
+    # The Limit Override of an account (ADR 0142).
+    "accounts.limits.change": PermissionRow(recent_login=False, roles=_ADMIN),
 }
 
 #: The recent-login permissions that no route checks. The test of unused

@@ -83,6 +83,7 @@ from sqlalchemy import (
     Table,
     Text,
     UniqueConstraint,
+    and_,
     delete,
     event,
     func,
@@ -109,7 +110,7 @@ from katra.account_model import (
     Role,
     TokenAuthMethod,
 )
-from katra.accounts import AccountStore
+from katra.accounts import AccountStore, limit_override, lock_install
 from katra.answer_sets import AnswerSet, SentAnswers
 from katra.audiences import AudienceStore
 from katra.audit import AuditEvent, AuditOutcome
@@ -137,10 +138,11 @@ from katra.job_controls import (
     CopiedControl,
 )
 from katra.jobs import (
-    RESTART_FAILURE_MESSAGE,
+    RESTART_ERRORS,
     TERMINAL_STATUSES,
     Admission,
     Checkpoint,
+    Claimed,
     DeleteRefusal,
     Envelope,
     JobEvent,
@@ -148,9 +150,11 @@ from katra.jobs import (
     JobStatus,
     Resumption,
     StatusMoved,
+    Surface,
     UnreadableRecord,
     UnreadableSchema,
     UsageRow,
+    Yielded,
     check_bounds,
     check_save,
     check_status_save,
@@ -658,8 +662,9 @@ jobs = Table(
     Column("status", String(32), nullable=False),
     Column("created_at", _UtcTime, nullable=False, index=True),
     Column("updated_at", _UtcTime, nullable=False),
-    # The start of a queued job and the surface that submitted it (#2428,
-    # decision 11). No code writes or reads them.
+    # When the job took a place in the install limit, and the app that
+    # submitted it (ADR 0142). Admission and the claim write them, and the
+    # claim, the restart scan and the web app's count bound read them.
     Column("started_at", _UtcTime),
     Column("surface", String(8)),
     Column("reserved_tokens", BigInteger, nullable=False),
@@ -932,6 +937,7 @@ def _envelope(row: Row[Any], events: Sequence[str]) -> Envelope:
         status=status,
         reserved_tokens=row.reserved_tokens,
         measured_tokens=row.measured_tokens,
+        surface=row.surface,
     )
 
 
@@ -1637,6 +1643,41 @@ def _counted(since: datetime) -> CompoundSelect:
     )
 
 
+async def _running(connection: AsyncConnection) -> int:
+    """How many jobs of every owner hold a place in the install limit: the
+    rule of :func:`~katra.jobs.holds_a_place` in SQL. A row in flight that
+    does not parse holds its place here until a start fails it."""
+    count = await connection.scalar(
+        select(func.count())
+        .select_from(jobs)
+        .where(
+            jobs.c.started_at.is_not(None),
+            jobs.c.status.not_in(sorted(TERMINAL_STATUSES)),
+        )
+    )
+    return count or 0
+
+
+def _waiting(*columns: Any) -> Select[Any]:
+    """Select ``columns`` of each job that waits for a place: ``queued``, no
+    place went to it, it names an app, and its account is enabled. Admission
+    counts the waiting jobs of both apps. A claim reads the oldest of them. It
+    starts that job where the job is of its own app, leaves the place to the
+    other app where it is not, and starts its own oldest job where it passes
+    that job over. A claim skips a job of a disabled account (ADR 0143), so that job is
+    not ahead of a new one."""
+    return (
+        select(*columns)
+        .select_from(jobs.join(accounts, accounts.c.owner_id == jobs.c.owner_id))
+        .where(
+            jobs.c.status == "queued",
+            jobs.c.started_at.is_(None),
+            jobs.c.surface.is_not(None),
+            accounts.c.disabled_at.is_(None),
+        )
+    )
+
+
 async def _owner_held(connection: AsyncConnection, owner_id: str) -> None:
     """Raise where no account holds ``owner_id``: a write for an owner with no
     account is the caller's defect, because no store call creates an
@@ -1766,6 +1807,7 @@ class SqlJobStore:
         *,
         ceiling: int,
         budget: BudgetPolicy,
+        places: int,
     ) -> Admission:
         """Check every admission bound and insert, in one write transaction.
 
@@ -1774,13 +1816,19 @@ class SqlJobStore:
         raises. A failed object delete there changes neither the refusal nor
         the error. The admission of a child clears its parent's
         ``continue_refusal`` in the same transaction (ADR 0125). The
-        transaction reads the ``disabled_at`` of the owner's account under a
-        share lock, so a job of a disabled account never lands (ADR 0143). On
+        transaction reads the owner's account row under a share lock: its
+        ``disabled_at``, so a job of a disabled account never lands (ADR 0143),
+        and its Limit Override, which replaces the install value of each limit
+        that it names (ADR 0142). On
         PostgreSQL a disable or a role change of the owner waits for the
         admission to commit, and the queued-job fail of a disable then finds
-        the job. Neither takes the admission lock, and the admission locks no
-        ``install`` row, so they never wait on each other in a cycle. On SQLite
-        the write transaction already holds the database's write lock.
+        the job. The lock order is the admission lock, then the account row.
+        Each account write that locks an account row takes the ``install``
+        row first and never the admission lock, and a claim takes the
+        ``install`` row, then the admission lock
+        (:func:`~katra.accounts.lock_install`). So no two of them wait on each
+        other in a cycle. On SQLite the write transaction already holds the
+        database's write lock.
         """
         async with self._transaction() as connection:
             held = await connection.scalar(_held(record.id))
@@ -1803,6 +1851,7 @@ class SqlJobStore:
                 record,
                 ceiling=ceiling,
                 budget=budget,
+                places=places,
                 digests={name: object_digest(data) for name, data in objects.items()},
             )
         except BaseException:
@@ -1843,6 +1892,7 @@ class SqlJobStore:
         *,
         ceiling: int,
         budget: BudgetPolicy,
+        places: int,
         digests: Mapping[ObjectName, str],
     ) -> Admission:
         async with self._transaction(writes=True) as connection:
@@ -1850,13 +1900,15 @@ class SqlJobStore:
             if await connection.scalar(_held(record.id)) is not None:
                 return Admission(outcome="duplicate", active=0)
             await _owner_held(connection, record.owner_id)
-            disabled = (
-                select(accounts.c.disabled_at)
+            found = await connection.execute(
+                select(accounts)
                 .where(accounts.c.owner_id == record.owner_id)
                 .with_for_update(read=True)
             )
-            if await connection.scalar(disabled) is not None:
+            account = found.one()
+            if account.disabled_at is not None:
                 return Admission(outcome="account_disabled", active=0)
+            override = limit_override(account)
             parent = parent_of(record)
             if parent is not None:
                 await self._lock(connection, parent)
@@ -1878,7 +1930,15 @@ class SqlJobStore:
                     held.append(await self._admission_record(connection, row))
                 else:
                     held.append(UsageRow(**row._mapping))
-            admission = check_bounds(record, held, ceiling=ceiling, budget=budget)
+            admission = check_bounds(
+                record,
+                held,
+                ceiling=override.ceiling(ceiling),
+                budget=override.budget(budget),
+                places=places,
+                running=await _running(connection),
+                waiting=await connection.scalar(_waiting(func.count())) or 0,
+            )
             if admission.outcome != "admitted":
                 return admission
             if parent is not None:
@@ -1891,6 +1951,7 @@ class SqlJobStore:
                 insert(jobs).values(
                     {
                         **_job_row(record),
+                        "started_at": None if admission.waits else datetime.now(UTC),
                         "sources_sha256": digests["sources.json"],
                         "report_sha256": digests.get("report.json"),
                         "controls_sha256": digests.get("controls.json"),
@@ -2135,6 +2196,9 @@ class SqlJobStore:
         # checks.
         del values["title"]
         del values["continue_refusal"]
+        # Only admission and the claim write the start and the surface.
+        del values["started_at"]
+        del values["surface"]
         if record.report is not None and not _names(row, "report.json"):
             data = stored_report(record.report)
             key = object_key(row.owner_id, row.id, "report.json")
@@ -2477,9 +2541,14 @@ class SqlJobStore:
                 if await _ended(connection, row)
             ]
 
-    async def fail_running(self) -> list[str]:
-        """Fail each running job with :data:`RESTART_FAILURE_MESSAGE`, and keep
-        each queued job (ADR 0154).
+    async def fail_running(self, surface: Surface) -> list[str]:
+        """Fail each running job with
+        :data:`~katra.jobs.RESTART_FAILURE_MESSAGE`, and keep
+        each queued job of an app (ADR 0154). A queued job of the app
+        ``surface`` gives up the place that a claim gave it, because no task
+        of that app runs it after the restart. A queued job of the other app
+        keeps its place. A queued job that names no app waits in no queue, so
+        it fails with :data:`~katra.jobs.NEVER_STARTED_MESSAGE`.
 
         The restart scan (#1529), through :meth:`JobRecord.transition` as on
         every store, so each failed job keeps its full charge and gets a
@@ -2489,17 +2558,27 @@ class SqlJobStore:
         :class:`UnreadableRecord` as stored and logs it: no transition reads
         its events, and no migration rewrites it (ADR 0095).
         """
-        async with self._transaction() as connection:
+        async with self._transaction(writes=True) as connection:
+            await connection.execute(
+                update(jobs)
+                .where(jobs.c.status == "queued", jobs.c.surface == surface)
+                .values(started_at=None)
+            )
             found = await connection.execute(
-                select(jobs.c.id, jobs.c.owner_id)
-                .where(jobs.c.status == "running")
+                select(jobs.c.id, jobs.c.owner_id, jobs.c.status)
+                .where(
+                    or_(
+                        jobs.c.status == "running",
+                        and_(jobs.c.status == "queued", jobs.c.surface.is_(None)),
+                    )
+                )
                 .order_by(jobs.c.created_at, jobs.c.id)
             )
             in_flight = found.all()
         return [
             job_id
-            for job_id, owner_id in in_flight
-            if await self._fail(job_id, owner_id, "running", RESTART_FAILURE_MESSAGE)
+            for job_id, owner_id, status in in_flight
+            if await self._fail(job_id, owner_id, status, RESTART_ERRORS[status])
         ]
 
     async def _fail(
@@ -2538,6 +2617,54 @@ class SqlJobStore:
                 .order_by(jobs.c.created_at, jobs.c.id)
             )
             return [(row.id, row.owner_id) for row in found]
+
+    async def claim(
+        self, places: int, surface: Surface, *, pass_over: str | None
+    ) -> Claimed | Yielded | None:
+        """:meth:`~katra.jobs.JobStore.claim`. The lock order is the
+        ``install`` row, then the admission lock. A disable takes the
+        ``install`` row first too, so a claim reads each disable that
+        committed before it, and a job of a disabled account waits for the
+        fail of ADR 0143. An admission takes the admission lock, then the
+        account row, and takes no ``install`` row. Each account write that
+        locks an account row takes the ``install`` row first and no admission
+        lock (:func:`~katra.accounts.lock_install`). So no two of them wait on
+        each other in a cycle."""
+        async with self._transaction(writes=True) as connection:
+            await lock_install(connection)
+            await self._admission_lock(connection)
+            if await _running(connection) >= places:
+                return None
+            oldest = _waiting(jobs.c.id, jobs.c.owner_id, jobs.c.surface).order_by(
+                jobs.c.created_at, jobs.c.id
+            )
+            row = (await connection.execute(oldest.limit(1))).one_or_none()
+            if row is not None and row.surface != surface:
+                if row.id != pass_over:
+                    return Yielded(row.id)
+                own = oldest.where(jobs.c.surface == surface).limit(1)
+                row = (await connection.execute(own)).one_or_none()
+            if row is None:
+                return None
+            await connection.execute(
+                update(jobs)
+                .where(jobs.c.id == row.id)
+                .values(started_at=datetime.now(UTC))
+            )
+            return Claimed(row.id, row.owner_id)
+
+    async def give_back(self, job_id: str) -> None:
+        """:meth:`~katra.jobs.JobStore.give_back`. It takes the admission
+        lock, because an admission counts the held places and the waiting
+        jobs in two statements, and a give-back between them would count the
+        job in neither."""
+        async with self._transaction(writes=True) as connection:
+            await self._admission_lock(connection)
+            await connection.execute(
+                update(jobs)
+                .where(jobs.c.id == job_id, jobs.c.status == "queued")
+                .values(started_at=None)
+            )
 
     async def fail_queued(self, job_id: str, error: str) -> bool:
         async with self._transaction() as connection:
