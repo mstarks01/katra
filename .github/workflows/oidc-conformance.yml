@@ -119,6 +119,16 @@ jobs:
           done
           exit 1
 
+      - name: Show the suite containers
+        if: failure()
+        run: |
+          docker ps -a
+          for name in mongodb server nginx; do
+            echo "== $name"
+            docker logs --tail 100 "$name" 2>&1 || true
+          done
+          curl -sk -o /dev/null -w '%{http_code}\n' "${SUITE_URL}api/runner/available" || true
+
       - name: Run the Basic RP plan against the login
         env:
           KATRA_OFFLINE: "1"
