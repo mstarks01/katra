@@ -16,6 +16,7 @@ from cryptography.hazmat.primitives.asymmetric import ec, ed25519, rsa
 from jwt.algorithms import ECAlgorithm, OKPAlgorithm, RSAAlgorithm
 from sqlalchemy import delete, select, update
 
+from katra.account_model import Actor, NewPasskey, SourceSettings
 from katra.accounts import AccountStore
 from katra.authorization import SAME_ORIGIN_EXEMPT
 from katra.rate_limit import LIMITS
@@ -30,10 +31,12 @@ from katra.sql_store import (
     sessions,
 )
 from tests import test_identity_sources
+from tests.factories import in_thread, seed_login
 from tests.oidc_provider import ISSUER, FakeProvider
+from tests.passkeys import Authenticator
 from tests.test_administration import options, register
 from tests.test_identity_sources import add_source, listed, oidc_rows, source_body
-from tests.test_login import rows, write
+from tests.test_login import log_in, rows, write
 from tests.test_machine_accounts import SAME_ORIGIN
 from tests.test_webapp import tiers  # noqa: F401
 from webapp.login import ROUTES, SESSION_COOKIE
@@ -1183,8 +1186,6 @@ class TestThePasskeyAdministrator:
     def test_it_logs_in_while_the_passkey_source_is_off_with_an_alert(
         self, web, provider, caplog
     ):
-        from tests.passkeys import Authenticator
-        from tests.test_login import log_in
 
         client, store = web
         # The seeded Principal's ``sub`` becomes a WebAuthn user handle.
@@ -1407,7 +1408,6 @@ def turn_off_after(monkeypatch, target, name: str, store, source_id: str) -> lis
     """Patch ``name`` of ``target`` so that, after its read, an administrator
     turns the source ``source_id`` off: the turn-off commits between the read
     of a login and its write (#2464 F1). Return the list that records it."""
-    from katra.account_model import Actor
 
     read = getattr(target, name)
     turned: list[str] = []
@@ -1499,9 +1499,6 @@ class TestATurnOffDuringALogin:
         assert ["no-way-in" in row.detail for row in refused] == [True]
 
     def test_a_passkey_member_gets_no_session(self, web, monkeypatch):
-        from tests.factories import in_thread, seed_login
-        from tests.passkeys import Authenticator
-        from tests.test_login import log_in
 
         client, store = web
         device = Authenticator()
@@ -1558,7 +1555,6 @@ class TestATestLoginOfAChangedSource:
         """A test login that checked client C1 does not confirm the source
         after an administrator saves client C2 (ADR 0154)."""
         import webapp.oidc_login
-        from katra.account_model import Actor, SourceSettings
 
         client, store = web
         source_id = add_source(client).json()["id"]
@@ -1611,8 +1607,6 @@ class TestAPasskeyOfAnOidcPrincipal:
 
     @pytest.mark.parametrize("sub", ["deadbeef", "alice"])
     def test_the_store_keeps_no_passkey_of_it(self, web, provider, sub):
-        from katra.account_model import Actor, NewPasskey
-        from tests.factories import in_thread
 
         client, store = web
         source_id = source_for_people(client, store, provider, admits="open")
@@ -1639,8 +1633,6 @@ class TestAPasskeyOfAnOidcPrincipal:
         assert client.get("/account/detail").json()["on_passkey_source"] is True
 
     def test_a_held_passkey_does_not_log_in(self, web, provider):
-        from tests.passkeys import Authenticator
-        from tests.test_login import log_in
 
         client, store = web
         source_id = source_for_people(client, store, provider, admits="open")

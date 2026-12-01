@@ -743,9 +743,9 @@ class AccountStore:
         It locks the ``install`` row before each other row, as a disable does
         (:func:`lock_install`), and then reads the passkey again. The store
         refuses with ``no-way-in`` a passkey that cannot log in now
-        (:func:`_passkey_logs_in`) or that is gone at the write. It refuses with ``sign-count`` a new count
-        that :func:`_sign_count_refused` refuses against the stored count. A
-        refusal writes nothing. ``ends`` is the digest of the caller's earlier
+        (:func:`_passkey_logs_in`) or that is gone at the write. It refuses
+        with ``sign-count`` a new count that :func:`_sign_count_refused`
+        refuses against the stored count. A refusal writes nothing. ``ends`` is the digest of the caller's earlier
         session, which this login ends: each login makes a new session ID.
         """
         t = _tables()
@@ -757,7 +757,7 @@ class AccountStore:
                     _passkey_holders(rp_id).where(t.passkeys.c.id == passkey_id)
                 )
             ).one_or_none()
-            if row is None or not row.logs_in:
+            if row is None or not row.passkey_logs_in:
                 return "no-way-in"
             holder = _passkey_holder_of(row)
             if _sign_count_refused(holder.sign_count, new_sign_count):
@@ -3158,7 +3158,7 @@ def _passkey_holders(rp_id: str) -> Select[Any]:
     """Each passkey of the host ``rp_id`` (:func:`passkey_of_host`) with its
     Principal, its Account, whether its source is on and whether it logs in
     (:func:`_passkey_logs_in`). :func:`_passkey_holder_of` reads each column
-    but ``logs_in``, which the login write reads. The holder read and the
+    but ``passkey_logs_in``, which the login write reads. The holder read and the
     login write each read this query."""
     t = _tables()
     return (
@@ -3167,7 +3167,7 @@ def _passkey_holders(rp_id: str) -> Select[Any]:
             t.passkeys.c.public_key,
             t.passkeys.c.sign_count,
             t.principals.c.id.label("principal_id"),
-            _passkey_logs_in(rp_id).label("logs_in"),
+            _passkey_logs_in(rp_id).label("passkey_logs_in"),
             t.identity_sources.c.enabled.label("source_enabled"),
             *t.accounts.c,
         )
@@ -3700,8 +3700,8 @@ def _end_cause(
     (ADR 0139): a session past the idle timeout or the lifetime of
     ``timeouts``, of a disabled account, of an account with no web login, or
     whose Principal cannot log in now (:func:`way_in`), ends. So a session
-    ends at its next read after any change that takes its Principal's way
-    in, for example a passkey of another host."""
+    ends at its next read after any change that removes the way in of its
+    Principal, for example a move of its passkey to another host."""
     if now - row.last_used_at > timeouts.idle:
         return "idle-timeout"
     if now - row.login_at > timeouts.lifetime:
