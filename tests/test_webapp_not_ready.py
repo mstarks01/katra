@@ -209,7 +209,10 @@ class TestTheStopOfARunningJob:
                 "message": "This analysis is no longer available."
             }
             client.cookies.set(SESSION_COOKIE, own)
-            assert asyncio.run(workspace.store.get(run)).status == "running"
+            # The runner task sets "running" on its own schedule, so the
+            # refused stop leaves the job either "queued" or "running".
+            status = asyncio.run(workspace.store.get(run)).status
+            assert status in ("queued", "running")
 
     @pytest.mark.parametrize(("method", "tail"), [("DELETE", ""), ("GET", "/events/")])
     def test_the_delete_and_the_event_stream_stay_refused(
