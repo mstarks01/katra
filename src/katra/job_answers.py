@@ -1190,8 +1190,8 @@ class JobAnswers:
             await self.refuse_unrunnable(record)
         except BaseException:
             # A refusal, a store error or a cancellation: the job never runs,
-            # so it must not keep its place either. The claim fails a claimed
-            # job itself.
+            # so it must not keep its place either. For a claimed job, the
+            # claim fails a refusal and gives the place back on another error.
             if not claimed:
                 await self._fail_unstarted(record.id)
             raise
@@ -1202,7 +1202,8 @@ class JobAnswers:
         """Fail the admitted job ``job_id`` that did not start. Log an error
         where the fail raises or moves no job. The error of the fail does not
         raise, so the caller gets the error of the check. Where the fail
-        raises, the job keeps its place until a restart."""
+        raises, or a second cancellation stops it, the job keeps its place
+        until a restart."""
         try:
             failed = await self.store.fail_queued(job_id, NEVER_STARTED_MESSAGE)
         except Exception as error:  # noqa: BLE001 -- the check's error raises

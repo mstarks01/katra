@@ -538,8 +538,8 @@ class Workspace:
         self._max_jobs = max_jobs
         self._runs: dict[str, tuple[asyncio.Task[None], StopSignal]] = {}
         self._claims: Claims | None = None
-        #: The lock of the room of each account, by owner ID: one submission
-        #: of an account at a time counts, admits and deletes (:meth:`make_room`).
+        #: The lock of the room of each account, by owner ID: one submission of
+        #: an account at a time counts, admits and deletes (:meth:`make_room`).
         self._room_locks: defaultdict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
 
     def start(self, deadline_seconds: float, answers: JobAnswers) -> Start:
