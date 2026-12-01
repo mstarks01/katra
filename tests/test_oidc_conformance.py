@@ -84,8 +84,9 @@ ACCEPTED = frozenset(
         "oidcc-client-test-client-secret-basic",
     }
 )
-#: The results of the suite that fail the job.
-FAILED_RESULTS = frozenset({"FAILED", "INTERRUPTED"})
+#: The results of the suite that fail the job. An interrupted module has
+#: the status ``INTERRUPTED``, not a result, and the status check catches it.
+FAILED_RESULTS = frozenset({"FAILED"})
 
 pytestmark = pytest.mark.skipif(
     not SERVER, reason="KATRA_CONFORMANCE_SERVER names no conformance suite"
@@ -98,10 +99,9 @@ def _suite() -> httpx.Client:
 
 
 def _plan(suite: httpx.Client) -> dict[str, Any]:
+    # The plan sets client_auth_type, response_type and response_mode for each
+    # module, and the suite refuses a plan whose variant sets one of them too.
     variant = {
-        "client_auth_type": "client_secret_basic",
-        "response_type": "code",
-        "response_mode": "default",
         "client_registration": "static_client",
         "request_type": "plain_http_request",
     }
@@ -119,7 +119,7 @@ def _plan(suite: httpx.Client) -> dict[str, Any]:
         params={"planName": PLAN, "variant": json.dumps(variant)},
         json=config,
     )
-    made.raise_for_status()
+    assert made.status_code == 201, made.text
     return made.json()
 
 
@@ -198,7 +198,7 @@ def test_the_login_passes_the_basic_rp_plan(tiers, tmp_path, monkeypatch):  # no
                     "variant": json.dumps(entry.get("variant") or {}),
                 },
             )
-            created.raise_for_status()
+            assert created.status_code == 201, created.text
             module_id = created.json()["id"]
             _wait(suite, module_id, {"WAITING"})
             store = memory_store()
