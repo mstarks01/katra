@@ -643,10 +643,12 @@ class TestTheInstallRowComesFirst:
     so no two writers wait on each other in a cycle on PostgreSQL
     (:func:`~katra.accounts.lock_install`). A later use of a credential
     writes no Audit Record and takes no ``install`` lock, because it runs on
-    each ``/v1`` request. SQLite renders no
-    ``FOR UPDATE``, so the test reads the order of the statements: the first
-    read of the ``install`` row comes before the first write. The preparation
-    of a writer runs before the test records."""
+    each ``/v1`` request.
+
+    SQLite renders no ``FOR UPDATE``, so the test reads the order of the
+    statements: the first read of the ``install`` row comes before the first
+    write. The test records the statements after the ``prepare`` step of
+    each writer."""
 
     LOCK = re.compile(r"SELECT install\.\w+(, install\.\w+)*\s+FROM install\b")
     WRITE = re.compile(r"(INSERT|UPDATE|DELETE)\b")
@@ -897,9 +899,7 @@ class TestTheInstallRowComesFirst:
         assert self.first(self.WRITE, run) < len(run), run
         assert self.first(self.LOCK, run) < self.first(self.WRITE, run), run
 
-    def test_a_later_use_of_a_credential_writes_and_takes_no_install_lock(
-        self, tmp_path
-    ):
+    def test_a_later_use_stores_its_time_and_takes_no_install_lock(self, tmp_path):
         run = self.statements(tmp_path, self.a_used_credential, self.use_the_credential)
         assert self.first(self.WRITE, run) < len(run), run
         assert self.first(self.LOCK, run) == len(run), run
