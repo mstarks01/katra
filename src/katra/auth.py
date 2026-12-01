@@ -35,7 +35,7 @@ from __future__ import annotations
 import logging
 import time
 from collections.abc import Sequence
-from typing import Any, Protocol
+from typing import Any, Literal, Protocol, get_args
 
 import jwt
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -52,7 +52,8 @@ logger = logging.getLogger(__name__)
 # leaves out ``none``, the unsigned JWT, and each ``HS*`` algorithm: the keys
 # come from a public JWKS endpoint, so a verifier that accepts HMAC lets an
 # attacker sign a token with the public key as the HMAC secret.
-ACCEPTED_ALGORITHMS: tuple[str, ...] = ("RS256",)
+Algorithm = Literal["RS256"]
+ACCEPTED_ALGORITHMS: tuple[Algorithm, ...] = get_args(Algorithm)
 
 # How long a JWKS fetch may hold a request before verification gives up.
 # PyJWKClient's own default is 30s, which is a request-path stall an unreachable
@@ -185,6 +186,13 @@ class _CooldownSigningKeyClient:
         the same set is saying what that key is for, and verifying a signature
         with it uses the key against its stated purpose -- so the filter is the
         issuer's declaration being honoured rather than a guess about it.
+
+        A token with no ``kid`` takes the one key whose algorithm is in
+        :data:`ACCEPTED_ALGORITHMS`, and no key where several keys have such
+        an algorithm. OpenID Connect Core 1.0 section 10.1 needs a ``kid``
+        only where several keys can verify the token. PyJWT gives an RSA key
+        with no ``alg`` the algorithm ``RS256``, and a key of another family
+        another algorithm.
         """
         keys = [
             key
@@ -192,7 +200,8 @@ class _CooldownSigningKeyClient:
             if key.public_key_use in ("sig", None)
         ]
         if kid is None:
-            return keys[0] if len(keys) == 1 else None
+            usable = [key for key in keys if key.algorithm_name in ACCEPTED_ALGORITHMS]
+            return usable[0] if len(usable) == 1 else None
         return next((key for key in keys if key.key_id == kid), None)
 
 

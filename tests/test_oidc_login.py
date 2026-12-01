@@ -12,6 +12,8 @@ import time
 from datetime import UTC, datetime
 
 import pytest
+from cryptography.hazmat.primitives.asymmetric import ec, ed25519, rsa
+from jwt.algorithms import ECAlgorithm, OKPAlgorithm, RSAAlgorithm
 from sqlalchemy import delete, select, update
 
 from katra.accounts import AccountStore
@@ -595,6 +597,69 @@ class TestUserInfo:
         assert answer.status_code == 303, answer.text
         assert "/userinfo" not in provider.paths()
         assert account_of(store, "alice").email == "alice@example.test"
+
+
+def _jwk(algorithm, private_key, **fields) -> dict:
+    """The public JWK of ``private_key`` that ``algorithm`` writes, with
+    ``fields``."""
+    return {**algorithm.to_jwk(private_key.public_key(), as_dict=True), **fields}
+
+
+class TestAnIdTokenWithNoKid:
+    """The JWKS of ``oidcc-client-test-kid-absent-single-jwks`` at
+    release-v5.3.5 of the conformance suite: one RSA signing key, three
+    signing keys of other families, all with ``use: sig`` and no ``kid`` or
+    ``alg``, and two encryption keys with a ``kid``. The token is RS256 with no
+    ``kid``. OpenID Connect Core 1.0 section 10.1 needs a ``kid`` only where
+    several keys can verify the token (maintainer ruling R5 of #2441)."""
+
+    @staticmethod
+    def _suite_keys() -> list[dict]:
+        return [
+            _jwk(ECAlgorithm, ec.generate_private_key(ec.SECP256R1()), use="sig"),
+            _jwk(ECAlgorithm, ec.generate_private_key(ec.SECP256K1()), use="sig"),
+            _jwk(OKPAlgorithm, ed25519.Ed25519PrivateKey.generate(), use="sig"),
+            _jwk(
+                RSAAlgorithm,
+                rsa.generate_private_key(public_exponent=65537, key_size=2048),
+                use="enc",
+                alg="RSA-OAEP",
+                kid="enc-rsa",
+            ),
+            _jwk(
+                ECAlgorithm,
+                ec.generate_private_key(ec.SECP256R1()),
+                use="enc",
+                alg="ECDH-ES",
+                kid="enc-ec",
+            ),
+        ]
+
+    def test_it_logs_in_with_the_one_rsa_signing_key(self, web, provider):
+        client, store = web
+        source_id = add_source(client).json()["id"]
+        provider.kid = None
+        provider.key_changes = {"alg": None}
+        provider.extra_keys = self._suite_keys()
+        answer = run_test_login(client, provider, source_id)
+        assert answer.status_code == 303, answer.text
+        [row] = oidc_rows(store)
+        assert row.confirmed_at is not None
+
+    def test_a_second_rsa_signing_key_refuses_it(self, web, provider):
+        client, store = web
+        source_id = add_source(client).json()["id"]
+        other = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+        provider.kid = None
+        provider.key_changes = {"alg": None}
+        provider.extra_keys = [
+            *self._suite_keys(),
+            _jwk(RSAAlgorithm, other, use="sig"),
+        ]
+        answer = run_test_login(client, provider, source_id)
+        assert answer.status_code == 403
+        [row] = oidc_rows(store)
+        assert row.confirmed_at is None
 
 
 class TestAMappedSource:

@@ -294,12 +294,13 @@ class TestJwksTransport:
 
 
 class _FakeKey:
-    """A PyJWK stand-in, carrying the two fields the matcher reads."""
+    """A PyJWK stand-in, carrying the fields the matcher reads."""
 
     def __init__(self, kid: str, use: str | None = None):
         self.key_id = kid
         self.key = _PUBLIC_KEY
         self.public_key_use = use
+        self.algorithm_name = "RS256"
 
 
 class _FakeJwkSet:

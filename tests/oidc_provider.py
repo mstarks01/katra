@@ -67,8 +67,14 @@ class FakeProvider:
     )
     #: Changes to the discovery document, such as another ``issuer``.
     metadata_changes: dict[str, Any] = field(default_factory=dict)
-    #: Changes to the one key of the JWKS, such as another ``alg``.
+    #: Changes to the one key of the JWKS, such as another ``alg``; a change
+    #: of ``None`` leaves a field out.
     key_changes: dict[str, Any] = field(default_factory=dict)
+    #: The ``kid`` of the signing key and of each token header; ``None``
+    #: leaves it out of both.
+    kid: str | None = "k1"
+    #: More public keys of the JWKS, after the signing key.
+    extra_keys: list[dict[str, Any]] = field(default_factory=list)
     #: Each request that reached the provider, by its path.
     seen: list[httpx.Request] = field(default_factory=list)
     #: The query of the last authorization request.
@@ -107,8 +113,10 @@ class FakeProvider:
 
     def jwks(self) -> dict[str, Any]:
         jwk = jwt.algorithms.RSAAlgorithm.to_jwk(self.key.public_key(), as_dict=True)
-        key = {**jwk, "kid": "k1", "use": "sig", "alg": "RS256", **self.key_changes}
-        return {"keys": [key]}
+        key = {**jwk, "kid": self.kid, "use": "sig", "alg": "RS256"}
+        key.update(self.key_changes)
+        key = {name: value for name, value in key.items() if value is not None}
+        return {"keys": [key, *self.extra_keys]}
 
     def requests(self) -> SourceRequests:
         """The request function of the sources over this provider, which
@@ -206,7 +214,7 @@ class FakeProvider:
             claims,
             self.key,
             algorithm="RS256",
-            headers={"kid": "k1", **(headers or {})},
+            headers={**({"kid": self.kid} if self.kid else {}), **(headers or {})},
         )
 
     def authorize(
