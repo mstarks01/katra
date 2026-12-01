@@ -165,14 +165,20 @@ def serve(app):
     thread.join(5)
 
 
+def _new_context(browser, served: str):
+    """A browser context on the app at ``served``. BROWSER_TIMEOUT_MS shortens
+    each wait, for a run that expects tests to fail, such as the run of new
+    tests against the code before a change."""
+    context = browser.new_context(base_url=served)
+    if timeout := os.environ.get("BROWSER_TIMEOUT_MS"):
+        context.set_default_timeout(int(timeout))
+    return context
+
+
 @pytest.fixture
 def page(browser, served):
     """A fresh page on the app's form; every script error fails the test."""
-    context = browser.new_context(base_url=served)
-    # BROWSER_TIMEOUT_MS shortens each wait, for a run that expects tests to
-    # fail, such as the run of new tests against the code before a change.
-    if timeout := os.environ.get("BROWSER_TIMEOUT_MS"):
-        context.set_default_timeout(int(timeout))
+    context = _new_context(browser, served)
     opened = context.new_page()
     errors: list[str] = []
     opened.on("pageerror", lambda error: errors.append(str(error)))
@@ -572,7 +578,7 @@ def test_an_owner_maps_a_carried_answer_to_the_renamed_part(browser, tiers):
     says which part it is now (ADR 0116)."""
     errors: list[str] = []
     for base in serve(web.app_for(tiers, RenamingRunner(), catalog=False)):
-        context = browser.new_context(base_url=base)
+        context = _new_context(browser, base)
         page = context.new_page()
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.goto("/")
@@ -635,7 +641,7 @@ def test_a_running_analysis_keeps_a_tab_that_leads_back_to_its_progress(browser,
     stays enabled, so a submitter who opens Description can come back."""
     runner = HeldRunner()
     for base in serve(web.app_for(tiers, runner, catalog=False)):
-        context = browser.new_context(base_url=base)
+        context = _new_context(browser, base)
         opened = context.new_page()
         opened.goto("/")
         opened.fill("#analysis-name", "Test analysis")
@@ -722,7 +728,7 @@ def test_a_run_to_the_report_shows_the_stage_and_the_words_the_service_sends(
     line from the status answer."""
     runner = HeldToReport()
     for base in serve(web.app_for(tiers, runner, catalog=False)):
-        context = browser.new_context(base_url=base)
+        context = _new_context(browser, base)
         opened = context.new_page()
         opened.goto("/")
         opened.fill("#analysis-name", "Test analysis")
@@ -791,7 +797,7 @@ def test_the_bar_of_a_resumed_job_never_shows_a_stage_below_its_lowest_stage(
     count, and no value it shows is below 2."""
     runner = HeldResumedJob()
     for base in serve(web.app_for(tiers, runner, catalog=False)):
-        context = browser.new_context(base_url=base)
+        context = _new_context(browser, base)
         opened = context.new_page()
         opened.goto("/")
         pause(opened, opened=False)
@@ -936,7 +942,7 @@ def test_a_double_click_on_start_starts_one_run(page):
 def test_two_tabs_do_not_write_over_each_other_in_silence(browser, served):
     """The second tab's stale save is refused; it reads the answers again and
     shows the answer the first tab saved, for the submitter to settle (#1632)."""
-    context = browser.new_context(base_url=served)
+    context = _new_context(browser, served)
     first = context.new_page()
     errors: list[str] = []
     first.on("pageerror", lambda error: errors.append(str(error)))
@@ -1274,7 +1280,7 @@ def hanging(tiers):
 def test_the_stop_buttons_stop_a_running_analysis(browser, hanging):
     """The row's Stop and the progress panel's Stop analysis each end a run
     that would otherwise never end (ADR 0109)."""
-    context = browser.new_context(base_url=hanging)
+    context = _new_context(browser, hanging)
     page = context.new_page()
     errors: list[str] = []
     page.on("pageerror", lambda error: errors.append(str(error)))
@@ -1298,7 +1304,7 @@ def test_the_stop_buttons_stop_a_running_analysis(browser, hanging):
 
 
 def test_a_redraw_during_a_stop_keeps_its_button_off(browser, hanging):
-    context = browser.new_context(base_url=hanging)
+    context = _new_context(browser, hanging)
     page = context.new_page()
     page.goto("/")
     submitted(page, "Hangs")
@@ -2293,7 +2299,7 @@ def test_a_report_names_each_open_fact_by_its_label(browser, waiting_asvs):
     from katra.claims import UnknownRef
     from katra.open_facts import label_of
 
-    context = browser.new_context(base_url=waiting_asvs)
+    context = _new_context(browser, waiting_asvs)
     page = context.new_page()
     errors: list[str] = []
     page.on("pageerror", lambda error: errors.append(str(error)))
@@ -2351,7 +2357,7 @@ def matched(tiers, monkeypatch):
 def test_each_arrow_answers_and_closes_its_own_row(browser, matched):
     """A click on a row's arrow chooses its element, and the row closes to its
     answer, the last row too, with no click on another row."""
-    context = browser.new_context(base_url=matched)
+    context = _new_context(browser, matched)
     page = context.new_page()
     page.goto("/")
     pause(page)
@@ -4075,7 +4081,7 @@ def zoned_page(browser, tiers):
 
     app = web.app_for(tiers, ZonedRunner())
     with contextmanager(serve)(app) as base:
-        context = browser.new_context(base_url=base)
+        context = _new_context(browser, base)
         opened = context.new_page()
         errors: list[str] = []
         opened.on("pageerror", lambda error: errors.append(str(error)))
@@ -4897,7 +4903,7 @@ def test_the_report_shows_the_controls_section_and_its_downloads(browser, tiers)
 
     runner = RulingRunner()
     with contextmanager(serve)(web.app_for(tiers, runner)) as base:
-        context = browser.new_context(base_url=base)
+        context = _new_context(browser, base)
         page = context.new_page()
         errors: list[str] = []
         page.on("pageerror", lambda error: errors.append(str(error)))
@@ -4954,7 +4960,7 @@ def test_a_row_applied_to_some_findings_shows_partly_applied(browser, tiers):
     runner = RulingRunner()
     runner.mixed = True
     with contextmanager(serve)(web.app_for(tiers, runner)) as base:
-        context = browser.new_context(base_url=base)
+        context = _new_context(browser, base)
         page = context.new_page()
         page.goto("/controls")
         rows = [
@@ -5022,7 +5028,7 @@ def sitting_page(browser, tmp_path, request, monkeypatch):
         drafts=tree.parent / "state" / "reviews",
     )
     with contextmanager(serve)(sitting.create_app(session)) as base:
-        context = browser.new_context(base_url=base)
+        context = _new_context(browser, base)
         opened = context.new_page()
         errors: list[str] = []
         opened.on("pageerror", lambda error: errors.append(str(error)))
@@ -5226,7 +5232,7 @@ def test_a_contribution_that_fails_to_send_gives_submit_back(sitting_page):
 
 
 def test_a_stop_that_fails_to_send_says_so(browser, hanging):
-    context = browser.new_context(base_url=hanging)
+    context = _new_context(browser, hanging)
     page = context.new_page()
     page.goto("/")
     submitted(page, "Hangs")
@@ -5239,7 +5245,7 @@ def test_a_stop_that_fails_to_send_says_so(browser, hanging):
 
 
 def test_a_stop_from_the_analysis_that_fails_to_send_says_so(browser, hanging):
-    context = browser.new_context(base_url=hanging)
+    context = _new_context(browser, hanging)
     page = context.new_page()
     page.goto("/")
     submitted(page, "Hangs")
@@ -5294,7 +5300,7 @@ def test_a_good_answer_that_is_not_json_says_so(sitting_page, path, button, stat
 
 
 def test_the_list_keeps_stop_off_while_the_header_stops_the_run(browser, hanging):
-    context = browser.new_context(base_url=hanging)
+    context = _new_context(browser, hanging)
     page = context.new_page()
     page.goto("/")
     submitted(page, "Hangs")
@@ -5614,9 +5620,7 @@ def test_an_analysis_answer_that_is_not_json_says_so_in_plain_words(page):
 
 def _hanging_list(browser, hanging):
     """A page on the list of a run that hangs."""
-    context = browser.new_context(base_url=hanging)
-    if timeout := os.environ.get("BROWSER_TIMEOUT_MS"):
-        context.set_default_timeout(int(timeout))
+    context = _new_context(browser, hanging)
     page = context.new_page()
     page.goto("/")
     submitted(page, "Hangs")
@@ -5862,7 +5866,7 @@ def test_a_session_end_keeps_the_typed_form_for_the_same_account(
     typed form in the tab. A new login of the same account gets it back; a
     login of another account does not."""
     app, url = served_app
-    context = browser.new_context(base_url=url)
+    context = _new_context(browser, url)
     page = context.new_page()
     errors: list[str] = []
     page.on("pageerror", lambda error: errors.append(str(error)))
@@ -5924,7 +5928,7 @@ def test_a_member_s_hostile_fields_run_no_script_on_an_administrator_s_pages(
             )
 
     in_thread(rename())
-    context = browser.new_context(base_url=url)
+    context = _new_context(browser, url)
     page = context.new_page()
     errors: list[str] = []
     page.on("pageerror", lambda error: errors.append(str(error)))
@@ -6098,9 +6102,7 @@ def account_pages(browser, tiers):
     app.state.access.network = replace(
         network, origin=replace(network.origin, port=urlsplit(base_url).port)
     )
-    context = browser.new_context(base_url=base_url)
-    if timeout := os.environ.get("BROWSER_TIMEOUT_MS"):
-        context.set_default_timeout(int(timeout))
+    context = _new_context(browser, base_url)
     opened = context.new_page()
     errors: list[str] = []
     opened.on("pageerror", lambda error: errors.append(str(error)))
@@ -6513,9 +6515,7 @@ def test_a_restored_disabled_submit_comes_back_when_a_framework_is_open(
     """A browser can restore the form with its submit disabled. The page reads
     the note of no open framework, not the state of the submit, so the submit
     comes back where a framework is open (ADR 0148)."""
-    context = browser.new_context(base_url=served)
-    if timeout := os.environ.get("BROWSER_TIMEOUT_MS"):
-        context.set_default_timeout(int(timeout))
+    context = _new_context(browser, served)
     submit = 'id="go" class="primary"'
 
     def restored(route):
@@ -6553,7 +6553,7 @@ def test_a_member_with_no_framework_open_gets_no_submit_and_no_new_row(browser, 
     empty = Audience(teams=frozenset(), accounts=frozenset())
     for name in CARRIED:
         in_thread(gate.audiences.set_audience(name, empty, Actor()))
-    context = browser.new_context(base_url=url)
+    context = _new_context(browser, url)
     page = context.new_page()
     errors: list[str] = []
     page.on("pageerror", lambda error: errors.append(str(error)))
