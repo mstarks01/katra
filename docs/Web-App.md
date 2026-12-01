@@ -679,7 +679,8 @@ last.
   the person, and check first that the request comes from the person. For a
   Machine Account the page shows the bare code, which the program sends with
   its OIDC token to `POST /v1/account/link`
-  ([HTTP API guide](HTTP-API.md#link-an-oidc-identity)). The code works once,
+  ([HTTP API guide](HTTP-API.md#link-an-oidc-identity)). Only the answer for a
+  Machine Account holds the bare code. The code works once,
   for 7 days, and the service keeps only a digest of it. "Revoke" deletes an
   open code, and a disable of the account deletes each of its codes (ADR
   0144). A person's Link Code adds a passkey, so a person who logs in through

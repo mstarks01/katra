@@ -1494,7 +1494,8 @@ class AccountStore:
                     detail={"expires_at": view.expires_at.isoformat()},
                 ),
             )
-        return IssuedLinkCode(code=code, view=view), [made]
+        machine = not _account(row).web_login
+        return IssuedLinkCode(code=code, view=view, machine=machine), [made]
 
     async def revoke_link_code(
         self, owner_id: str, code_digest: str, actor: Actor

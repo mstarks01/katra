@@ -99,6 +99,8 @@ class TestALinkCode:
             "operator",
         )
         assert row.expires_at - row.created_at == timedelta(days=7)
+        # A person's code leaves only in its link (maintainer ruling R3).
+        assert set(made.json()) == {"link", "id", "expires_at"}
         detail = client.get(f"/accounts/{owner_id}/detail")
         assert [item["id"] for item in detail.json()["link_codes"]] == [row.digest]
         assert code not in detail.text
@@ -128,6 +130,7 @@ class TestALinkCode:
         owner_id = make_machine(client)
         made = make_link_code(client, owner_id)
         assert made.status_code == 201, made.text
+        assert set(made.json()) == {"link", "code", "id", "expires_at"}
         assert made.json()["link"].endswith(made.json()["code"])
         assert client.get(f"/accounts/{owner_id}/detail").json()["takes_link_code"]
         assert [row.owner_id for row in rows(store, select(link_codes))] == [owner_id]

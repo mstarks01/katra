@@ -349,15 +349,17 @@ def add_account_routes(
             return json_message(status, message)
         issued, rows = made
         emit(rows)
+        body = {
+            "link": f"{gate.origin}/link#code={issued.code}",
+            "id": issued.view.digest,
+            "expires_at": issued.view.expires_at.isoformat(),
+        }
+        if issued.machine:
+            # The program of a Machine Account sends the bare code to
+            # ``POST /v1/account/link`` (ADR 0146).
+            body["code"] = issued.code
         return JSONResponse(
-            {
-                "link": f"{gate.origin}/link#code={issued.code}",
-                # A Machine Account's program sends the bare code to
-                # ``POST /v1/account/link`` (ADR 0146).
-                "code": issued.code,
-                "id": issued.view.digest,
-                "expires_at": issued.view.expires_at.isoformat(),
-            },
+            body,
             status_code=201,
             headers={"Cache-Control": "no-store"},
         )

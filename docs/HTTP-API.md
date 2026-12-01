@@ -441,7 +441,8 @@ Key.
 
 `POST /v1/account/link` binds the identity of an OIDC token to a Machine
 Account. An administrator makes a Link Code on the page of the Machine
-Account, and the program sends it once with its token:
+Account, which shows the bare code, and the program sends it once with its
+token. Only the answer for a Machine Account holds the bare code:
 
 ```http
 POST /v1/account/link

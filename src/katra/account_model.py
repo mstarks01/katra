@@ -481,11 +481,14 @@ class LinkCodeView:
 
 @dataclass(frozen=True)
 class IssuedLinkCode:
-    """A new Link Code. ``code`` leaves the service once, in the link of the
-    create response."""
+    """A new Link Code. ``code`` leaves the service once, in the create
+    response: in its link, and as a bare code only for a Machine Account,
+    whose program sends it to ``POST /v1/account/link`` (ADR 0146)."""
 
     code: str
     view: LinkCodeView
+    #: Whether the account is a Machine Account.
+    machine: bool
 
 
 @dataclass(frozen=True)
