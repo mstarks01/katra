@@ -112,7 +112,12 @@ jobs:
             "$NGINX_IMAGE"
 
       - name: Wait for the suite
-        run: timeout 360 bash -c 'until curl -skf -o /dev/null "${SUITE_URL}api/runner/available"; do sleep 5; done'
+        run: |
+          for _ in $(seq 72); do
+            curl -skf -o /dev/null "${SUITE_URL}api/runner/available" && exit 0
+            sleep 5
+          done
+          exit 1
 
       - name: Run the Basic RP plan against the login
         env:
