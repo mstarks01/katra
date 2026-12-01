@@ -96,16 +96,27 @@ jobs:
       # The three containers of the suite's own compose file, on one network.
       # The nginx front answers on the suite's public host name, also inside
       # the network, as the compose file sets it.
+      #
+      # The server command is the one in docker-compose-dev.yml at
+      # release-v5.3.5. Dev mode signs each request in as a dummy admin, so
+      # the suite needs no Google or GitLab login. The image's own entrypoint
+      # sets an empty GitLab client ID, and the server then stops at start.
+      # The command leaves out two compose arguments: the debug agent, and
+      # --fintechlabs.startredir, because the release image has no redir.
+      # The Spring default database URI names the host mongodb.
       - name: Start the conformance suite
         run: |
           docker network create oidf
           docker run -d --name mongodb --network oidf "$MONGO_IMAGE"
           docker run -d --name server --network oidf \
-            -e BASE_URL="${SUITE_URL%/}" \
-            -e BASE_MTLS_URL=https://localhost.emobix.co.uk:8444 \
-            -e MONGODB_HOST=mongodb \
-            -e SPRING_PROFILES_ACTIVE=dev \
-            "$SUITE_IMAGE"
+            --entrypoint java \
+            "$SUITE_IMAGE" \
+            -jar /server/fapi-test-suite.jar \
+            -Djdk.tls.maxHandshakeMessageSize=65536 \
+            --fintechlabs.base_url="${SUITE_URL%/}" \
+            --fintechlabs.base_mtls_url=https://localhost.emobix.co.uk:8444 \
+            --fintechlabs.base_http_url=http://localhost.emobix.co.uk:8080 \
+            --fintechlabs.devmode=true
           docker run -d --name nginx --network oidf \
             --network-alias localhost.emobix.co.uk \
             -p 127.0.0.1:8443:8443 -p 127.0.0.1:8444:8444 \
