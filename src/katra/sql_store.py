@@ -110,10 +110,19 @@ from katra.account_model import (
     Role,
     TokenAuthMethod,
 )
-from katra.accounts import AccountStore, limit_override, lock_install
+from katra.accounts import (
+    AccountDeletion,
+    AccountRefusal,
+    AccountStore,
+    NoAdministrator,
+    job_count,
+    limit_override,
+    lock_install,
+    remove_account,
+)
 from katra.answer_sets import AnswerSet, SentAnswers
 from katra.audiences import AudienceStore
-from katra.audit import AuditEvent, AuditOutcome
+from katra.audit import Actor, AuditEvent, AuditOutcome
 from katra.aws_identity import platform_session
 from katra.budgets import BudgetPolicy
 from katra.carried_renames import ElementRename
@@ -1627,6 +1636,13 @@ def _admission_view(where: Callable[[Table], ColumnElement[bool]]) -> CompoundSe
     return union_all(view(jobs, jobs.c.id), view(usage_rows, usage_rows.c.job_id))
 
 
+def _usage_row(row: Row[Any]) -> dict[str, Any]:
+    """The usage row of the job row ``row`` (ADR 0066): its ID and its
+    admission view, with the stored status as it is. A job delete and an
+    account delete both write it."""
+    return {"job_id": row.id, **{name: row._mapping[name] for name in _VIEW_COLUMNS}}
+
+
 def _children(parent_id: str) -> CompoundSelect:
     """The admission view of each job that names ``parent_id`` as its parent."""
     return _admission_view(lambda table: table.c.parent_id == parent_id)
@@ -1678,12 +1694,17 @@ def _waiting(*columns: Any) -> Select[Any]:
     )
 
 
+async def _holds_account(connection: AsyncConnection, owner_id: str) -> bool:
+    """Whether an account holds ``owner_id``."""
+    held = select(accounts.c.owner_id).where(accounts.c.owner_id == owner_id)
+    return await connection.scalar(held) is not None
+
+
 async def _owner_held(connection: AsyncConnection, owner_id: str) -> None:
     """Raise where no account holds ``owner_id``: a write for an owner with no
     account is the caller's defect, because no store call creates an
     account."""
-    held = select(accounts.c.owner_id).where(accounts.c.owner_id == owner_id)
-    if await connection.scalar(held) is None:
+    if not await _holds_account(connection, owner_id):
         raise ValueError(f"owner {owner_id} holds no account")
 
 
@@ -2422,22 +2443,71 @@ class SqlJobStore:
             for child in children.all():
                 if holds_a_slot(await self._admission_record(connection, child)):
                     return DeleteRefusal("child", child.job_id)
-            await connection.execute(
-                insert(usage_rows).values(
-                    job_id=row.id,
-                    owner_id=row.owner_id,
-                    created_at=row.created_at,
-                    reserved_tokens=row.reserved_tokens,
-                    measured_tokens=row.measured_tokens,
-                    status=row.status,
-                    parent_id=row.parent_id,
-                )
-            )
+            await connection.execute(insert(usage_rows).values(_usage_row(row)))
             await connection.execute(
                 delete(job_events).where(job_events.c.job_id == job_id)
             )
             await connection.execute(delete(jobs).where(jobs.c.id == job_id))
         return await self._remove(_object_keys(row))
+
+    async def delete_account(
+        self, owner_id: str, *, typed_jobs: int, actor: Actor, rp_id: str
+    ) -> AccountDeletion | AccountRefusal:
+        """:meth:`~katra.jobs.WorkStore.delete_account`, in one write
+        transaction, then the delete of the objects.
+
+        The lock order is the ``install`` row, the admission lock, then the
+        owner's lock, as a claim takes the first two. So no admission and no
+        claim starts a job of the account between the check and the delete,
+        and no Owner File upload or Control save of the account runs beside
+        it. Each job turns into its usage row, and the delete of the account
+        row removes the job rows, their events, the Owner Files and the
+        Controls by their foreign keys (:func:`~katra.accounts.remove_account`).
+        The objects go after the commit, and an object that the store does
+        not delete stays for the orphan sweep."""
+        try:
+            async with self._transaction(writes=True) as connection:
+                await lock_install(connection)
+                await self._admission_lock(connection)
+                await self._owner_lock(connection, owner_id)
+                if not await _holds_account(connection, owner_id):
+                    return "no-account"
+                found = await connection.execute(
+                    select(jobs).where(jobs.c.owner_id == owner_id).with_for_update()
+                )
+                job_rows = found.all()
+                for row in job_rows:
+                    if not await _ended(connection, row):
+                        return "jobs-in-flight"
+                held = await job_count(connection, owner_id)
+                if typed_jobs != held:
+                    return "job-count"
+                if job_rows:
+                    await connection.execute(
+                        insert(usage_rows), [_usage_row(row) for row in job_rows]
+                    )
+                files = await connection.scalars(
+                    select(owner_files.c.id).where(owner_files.c.owner_id == owner_id)
+                )
+                gone = [file_key(owner_id, file_id) for file_id in files]
+                held_controls = await connection.execute(
+                    select(controls.c.id, controls.c.document).where(
+                        controls.c.owner_id == owner_id
+                    )
+                )
+                gone += [
+                    evidence_key(owner_id, row.id, file.id)
+                    for row in held_controls
+                    for file in _document(row.document).evidence
+                ]
+                audit = await remove_account(
+                    connection, owner_id, actor=actor, rp_id=rp_id, jobs=held
+                )
+        except NoAdministrator:
+            return "no-administrator"
+        removed = {row.id: await self._remove(_object_keys(row)) for row in job_rows}
+        await self._remove(gone)
+        return AccountDeletion(audit=audit, removed=removed)
 
     async def _kept_keys(self, job_ids: Sequence[str]) -> set[str]:
         """The key of each object that the orphan sweep keeps for the job rows

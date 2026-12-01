@@ -539,6 +539,9 @@ class AccountDetail:
     #: Whether a Link Code can serve the account: a person with a passkey
     #: Principal, or a Machine Account.
     takes_link_code: bool
+    #: How many jobs the account holds: the count that an account delete
+    #: needs as its typed confirmation (ADR 0143).
+    jobs: int
 
 
 @dataclass(frozen=True)

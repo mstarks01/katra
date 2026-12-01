@@ -863,7 +863,7 @@ class AccountStore:
                 return rows
         except _NoWayIn:
             return "last-way-in"
-        except _NoAdministrator:
+        except NoAdministrator:
             return "no-administrator"
 
     async def rename_passkey(
@@ -1223,6 +1223,7 @@ class AccountStore:
             takes_link_code = await connection.scalar(
                 select(_link_code_serves(owner_id))
             )
+            jobs = await job_count(connection, owner_id)
         return AccountDetail(
             account=_account(row),
             created_at=row.created_at,
@@ -1230,6 +1231,7 @@ class AccountStore:
             sessions=count or 0,
             link_codes=codes,
             takes_link_code=bool(takes_link_code),
+            jobs=jobs,
         )
 
     async def limits(self, owner_id: str) -> LimitOverride:
@@ -1320,7 +1322,7 @@ class AccountStore:
                         ),
                     )
                 ]
-        except _NoAdministrator:
+        except NoAdministrator:
             return "no-administrator"
 
     async def set_enabled(
@@ -1375,7 +1377,7 @@ class AccountStore:
                     ),
                 )
                 return [*ended, change]
-        except _NoAdministrator:
+        except NoAdministrator:
             return "no-administrator"
 
     async def invite(
@@ -2620,7 +2622,7 @@ class AccountStore:
                         ),
                     ),
                 ]
-        except _NoAdministrator:
+        except NoAdministrator:
             return "no-administrator"
 
     async def set_source_enabled(
@@ -2676,7 +2678,7 @@ class AccountStore:
                     ),
                 )
                 return [*ended, change]
-        except _NoAdministrator:
+        except NoAdministrator:
             return "no-administrator"
 
     async def remove_source(
@@ -2717,23 +2719,38 @@ class AccountStore:
                     ),
                 )
                 return [*ended, gone]
-        except _NoAdministrator:
+        except NoAdministrator:
             return "no-administrator"
 
 
 #: Why the store refuses to issue an API Key.
 KeyRefusal = Literal["no-machine-account", "key-limit"]
 
+
+@dataclass(frozen=True)
+class AccountDeletion:
+    """What an account delete did: its Audit Records, and the number of
+    objects that the store removed for each deleted job."""
+
+    audit: list[AuditRow]
+    removed: dict[str, int]
+
+
 #: Why the store refuses a change of an account: ``no-administrator`` is the
 #: refusal of the guard of ADR 0143.
 #: ``no-passkey-account`` names a person account with no passkey Principal,
 #: which a Link Code cannot serve (:func:`_link_code_serves`).
+#: ``jobs-in-flight`` and ``job-count`` refuse an account delete: a job of
+#: the account runs or is queued, or the typed job count is not the
+#: account's job count.
 AccountRefusal = Literal[
     "no-account",
     "machine-account",
     "no-passkey-account",
     "account-disabled",
     "no-administrator",
+    "jobs-in-flight",
+    "job-count",
 ]
 
 #: Why the store refuses the link of a Machine Account's OIDC identity
@@ -2996,7 +3013,7 @@ def _link_code_open(now: datetime) -> ColumnElement[bool]:
     return _tables().link_codes.c.expires_at > now
 
 
-class _NoAdministrator(Exception):
+class NoAdministrator(Exception):
     """The guard refused a change: after it, no administrator could log in.
     It rolls back the transaction of the change."""
 
@@ -3117,13 +3134,59 @@ async def lock_install(connection: AsyncConnection) -> None:
     )
 
 
+async def job_count(connection: AsyncConnection, owner_id: str) -> int:
+    """How many jobs the account ``owner_id`` holds, of both apps: the typed
+    job count of an account delete (ADR 0143). The account page shows it, and
+    the delete compares the typed count with it."""
+    t = _tables()
+    count = await connection.scalar(
+        select(func.count()).select_from(t.jobs).where(t.jobs.c.owner_id == owner_id)
+    )
+    return count or 0
+
+
+async def remove_account(
+    connection: AsyncConnection, owner_id: str, *, actor: Actor, rp_id: str, jobs: int
+) -> list[AuditRow]:
+    """Delete the row of the account ``owner_id``, and return the Audit
+    Records: one for each session that ends, and the ``account_deleted``
+    record with the count of deleted jobs.
+
+    The delete is hard. Each row that names the account by a ``CASCADE``
+    foreign key goes with it, and ``usage_rows`` and ``audit_records`` keep
+    the owner ID, because they have no foreign key. The caller runs it in the
+    transaction of the account delete, after it locks the ``install`` row
+    (:func:`lock_install`), and the guard of ADR 0143 then raises
+    :class:`NoAdministrator` where no administrator can log in after it."""
+    t = _tables()
+    ended = await _end_sessions(
+        connection, t.sessions.c.owner_id == owner_id, actor, "account-deleted"
+    )
+    await connection.execute(
+        delete(t.accounts).where(t.accounts.c.owner_id == owner_id)
+    )
+    await _keep_an_administrator(connection, rp_id)
+    change = await append(
+        connection,
+        AuditEntry(
+            event="account_deleted",
+            outcome="allowed",
+            actor=actor,
+            target_kind="account",
+            target_id=owner_id,
+            detail={"jobs": jobs, "sessions_ended": len(ended)},
+        ),
+    )
+    return [*ended, change]
+
+
 async def _keep_an_administrator(connection: AsyncConnection, rp_id: str) -> None:
-    """**The guard of ADR 0143**: raise :class:`_NoAdministrator`, which rolls
+    """**The guard of ADR 0143**: raise :class:`NoAdministrator`, which rolls
     back the change, where no ``administrator`` account can log in after it.
     The caller locks the ``install`` row (:func:`lock_install`) before its
     first read."""
     if await _administrators(connection, rp_id) == 0:
-        raise _NoAdministrator
+        raise NoAdministrator
 
 
 #: The table and the last-use column of each kind of ``/v1`` credential. The
@@ -3529,6 +3592,7 @@ SessionEnd = Literal[
     "source-removed",
     "provider-logout",
     "no-web-client",
+    "account-deleted",
 ]
 
 

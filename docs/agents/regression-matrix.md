@@ -196,6 +196,14 @@ Provenance column: it tells a reader where the evidence came from.
 | A source with no key that signs with RS256 passes the save | Review of #2441 | The save refuses a JWKS with no RSA key for signatures with RS256 | `webapp.oidc.discover` | A `422` that names the signing keys, and no source row | `test_identity_sources.py::TestTheSave::test_a_jwks_with_no_rs256_signing_key_changes_nothing` |
 | The API audience of a source is its client ID | Review of #2441 | The save refuses an API audience equal to the client ID (ADR 0146) | `webapp.identity_sources._SourceBody` | A `400`, and no source row | `test_identity_sources.py::TestTheSave::test_an_api_audience_equal_to_the_client_id_is_refused` |
 | The setup never asks which source logs other people in | Review of #2441 | After "Skip" and after a second passkey, the setup asks; the OIDC choice turns the passkey source off | `webapp.login` | The question shows, and the passkey source is off after the OIDC choice | `test_browser.py::test_the_setup_asks_which_source_logs_other_people_in` |
+| An account delete removes work by accident | Spec #2432, ticket 11 (ADRs 0143, 0154) | The delete needs the typed job count and deletes nothing on any other count | `katra.sql_store.SqlJobStore.delete_account`, `webapp.accounts_page.add_account_routes` | `409`, and the account and its jobs stay | `test_account_delete.py::TestAnAccountDelete::test_a_wrong_job_count_deletes_nothing` |
+| An account delete removes a job that runs or is queued | Spec #2432, ticket 11 (ADR 0143) | The delete refuses while a job of the account has not ended, a queued job of either app among them, under the `install` row and the admission lock | `katra.sql_store.SqlJobStore.delete_account` | `409`, and the job keeps its status | `test_account_delete.py::TestAnAccountDelete::test_it_refuses_while_a_job_of_the_account_runs_or_is_queued` |
+| An account delete loses the usage or the Audit Records of the account | Spec #2432, ticket 11 (ADRs 0066, 0145) | Each job turns into its usage row, and no audit row changes | `katra.sql_store.SqlJobStore.delete_account`, `katra.accounts.remove_account` | Each usage row and each audit row keeps the owner ID | `test_account_delete.py::TestAnAccountDelete::test_it_deletes_the_work_and_keeps_each_usage_row`; `test_account_delete.py::TestAnAccountDelete::test_each_audit_record_keeps_the_owner_id` |
+| An account delete leaves no administrator who can log in | Spec #2432, ticket 11 (ADR 0143) | The guard runs in the transaction of the delete | `katra.accounts.remove_account` | `409`, and the account stays | `test_account_delete.py::TestAnAccountDelete::test_the_last_administrator_is_not_deleted` |
+| An account delete waits on another writer in a cycle | Spec #2432, ticket 11 | The delete locks the `install` row before its first write | `katra.sql_store.SqlJobStore.delete_account` | The first read of the `install` row comes before the first write | `test_framework_restrictions.py::TestTheInstallRowComesFirst::test_an_account_delete_locks_the_install_row_before_its_first_write` |
+| An account delete leaves an OIDC Principal, a session of an OIDC login or a Link Code of the account, or counts only passkey administrators | Rebase of #2444 onto #2441 | Each table that names the account has a `CASCADE` foreign key to `accounts`, and the guard counts administrators through `can_log_in` | `katra.accounts.remove_account` | No `principals`, `sessions` or `link_codes` row of the account stays; the delete of the passkey administrator passes while an OIDC administrator can log in | `test_account_delete.py::TestAnOidcAccountDelete::test_it_removes_the_principal_and_the_sessions_of_an_oidc_person`; `test_account_delete.py::TestAnOidcAccountDelete::test_it_removes_the_oidc_binding_of_a_machine_account`; `test_account_delete.py::TestAnOidcAccountDelete::test_an_oidc_administrator_keeps_a_way_in_for_the_guard` |
+| A stolen session deletes an account | A ruling of the maintainer on #2444 (ADR 0139) | `accounts.delete` needs a recent login | `katra.authorization.PERMISSIONS` | `401` with `reauth-required` after 20 minutes, and the account stays | `test_account_delete.py::TestAnAccountDelete::test_it_needs_a_recent_login` |
+| A `DELETE` route that reads a body takes a body of any size or media type | Review of #2444 | The body reader of `DELETE /accounts/{owner_id}` refuses a body that is not JSON and a body over the cap of the administration pages | `webapp.page.json_body`, `webapp.accounts_page.add_account_routes` | `415` for another media type, `413` one byte over the cap, and `400` for a body too deep to parse | `test_webapp.py::test_each_write_route_refuses_a_body_that_is_not_json`; `test_webapp.py::test_each_write_route_reads_a_body_at_its_limit_and_refuses_one_over`; `test_webapp.py::test_each_write_route_refuses_a_body_too_deep_to_parse` |
 
 ## Questions with no oracle
 
@@ -212,6 +220,16 @@ each one stays unverified. A passing test here does not answer them.
   the critic's ruling.
 - **Unverified: whether a kept claim on a unit a Control row kept should have been
   returned.** The report holds only the units that assembly sent back.
+- **Unverified: a request of an account that a delete removes while the request
+  is in flight.** A submission, an Owner File upload or a Control insert that
+  passed its session check before the delete commits finds no account row. The
+  store raises `ValueError` ("holds no account"), so the request gets a `500`,
+  and nothing changes in the store. The `500` stays by a ruling of the
+  maintainer on #2444: a write for an owner with no account is a defect of the
+  caller, and
+  `test_job_store.py::TestAccounts::test_a_job_whose_owner_holds_no_account_is_a_defect` and
+  `test_job_store.py::TestAccounts::test_a_file_whose_owner_holds_no_account_is_a_defect`
+  hold that rule. No test makes the race happen.
 
 ## How to run it
 

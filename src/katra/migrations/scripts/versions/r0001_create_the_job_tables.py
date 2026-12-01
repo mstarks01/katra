@@ -82,6 +82,7 @@ AUDIT_EVENTS = (
     "limits_changed",
     "account_disabled",
     "account_enabled",
+    "account_deleted",
     "audit_read",
     "audit_swept",
     "audit_chain_broken",

@@ -67,7 +67,7 @@ name, one entry for each move. The Limit Override stays with its account.
 **An account delete makes the administrator choose what happens to the work.**
 The form selects a move to a named account by default. A delete of the work
 needs the job count typed as confirmation, and each deleted job keeps its usage
-row (ADR 0066). The delete waits until no job of the account runs or is
+row (ADR 0066). The delete refuses while a job of the account runs or is
 queued.
 
 > **Amended by [ADR 0154](0154-the-first-release-builds-one-source-one-instance-and-no-live-network-change.md).**

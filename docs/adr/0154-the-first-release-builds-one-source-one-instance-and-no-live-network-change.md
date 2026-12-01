@@ -56,7 +56,8 @@ check of a new source and the Link Code for a lost passkey.
 
 **The first release has no move of work and no Legal Hold.** A disable keeps
 the work of an account. An account delete deletes the work after the typed
-job count, and the form states that a disable keeps it. Retention, each delete
+job count, and the form states that a disable keeps it. The delete refuses
+while a job of the account runs or is queued. Retention, each delete
 and the audit sweep apply as if no account has a hold.
 
 **The first release supports one instance on one job store.** The settings

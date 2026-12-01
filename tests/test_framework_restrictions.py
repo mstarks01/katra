@@ -714,7 +714,9 @@ class TestTheInstallRowComesFirst:
     LOCK = re.compile(r"SELECT install\.\w+(, install\.\w+)*\s+FROM install\b")
     WRITE = re.compile(r"(INSERT|UPDATE|DELETE)\b")
 
-    def statements(self, tmp_path, prepare, act) -> list[str]:
+    def statements(self, tmp_path, prepare, act, *, whole=False) -> list[str]:
+        """The statements of ``act``, which takes the store's account tables,
+        or with ``whole`` the whole store."""
         from sqlalchemy import event
 
         from katra.store_backends import build_store
@@ -730,10 +732,11 @@ class TestTheInstallRowComesFirst:
         async def run() -> list[str]:
             try:
                 token = await seed_login(store, MEMBER, role="member")
+                acting = store if whole else store.accounts
                 machine, _ = await store.accounts.make_machine("ci", Actor())
-                ready = await prepare(store.accounts, machine)
+                ready = await prepare(acting, machine)
                 event.listen(store._engine.sync_engine, "before_cursor_execute", record)
-                await act(store.accounts, digest(token), machine, ready)
+                await act(acting, digest(token), machine, ready)
                 return seen
             finally:
                 await store.close()
@@ -1191,6 +1194,24 @@ class TestTheInstallRowComesFirst:
         assert expired < added < len(run), run
         assert any(sql.startswith("BEGIN") for sql in run[expired + 1 : added]), run
         assert self.first(self.LOCK, run) == len(run), run
+
+    @staticmethod
+    async def delete_the_account(store, session_id, machine, ready):
+        deleted = await store.delete_account(
+            MEMBER, typed_jobs=0, actor=Actor(), rp_id="localhost"
+        )
+        assert not isinstance(deleted, str), deleted
+
+    def test_an_account_delete_locks_the_install_row_before_its_first_write(
+        self, tmp_path
+    ):
+        """The account delete runs on the whole store, because it deletes the
+        account's jobs and objects too."""
+        run = self.statements(
+            tmp_path, self.an_administrator, self.delete_the_account, whole=True
+        )
+        assert self.first(self.WRITE, run) < len(run), run
+        assert self.first(self.LOCK, run) < self.first(self.WRITE, run), run
 
     def test_a_claim_locks_the_install_row_before_it_counts_the_places(self, tmp_path):
         """SQLite takes no admission lock, so the first read of a claim after

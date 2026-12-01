@@ -1965,7 +1965,7 @@ def create_app(
     )
     app.exception_handler(Answer)(answered)
     add_login_routes(app)
-    add_account_routes(app, workspace.fail_queued_of)
+    add_account_routes(app, workspace.fail_queued_of, workspace.store)
     add_own_account_routes(app)
     add_audit_routes(app)
     add_audience_routes(app, lambda: cell.read().answers.carried_frameworks)

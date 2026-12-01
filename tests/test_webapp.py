@@ -410,7 +410,7 @@ def test_every_write_route_refuses_a_request_that_is_not_same_origin(client):
         if method in {"POST", "PUT", "DELETE"}
         and not ROUTES[(method, route.path)].same_origin_exempt
     ]
-    assert len(writes) == 58, writes
+    assert len(writes) == 59, writes
     for method, path in writes:
         response = client.request(
             method, path, json={}, headers={"Sec-Fetch-Site": "cross-site"}
@@ -435,11 +435,25 @@ NO_BODY = {
     ("POST", "/identity-sources/{source_id}/test-login"),
     ("POST", "/login/sources/{source_id}"),
     ("POST", "/logout/backchannel/{source_id}"),
+    ("DELETE", "/accounts/invitations/{invitation_id}"),
+    ("DELETE", "/accounts/{owner_id}/api-keys/{key_id}"),
+    ("DELETE", "/accounts/{owner_id}/link-codes/{link_code_id}"),
+    ("DELETE", "/accounts/{owner_id}/passkeys/{passkey_id}"),
+    ("DELETE", "/accounts/{owner_id}/sessions"),
+    ("DELETE", "/framework-access/{framework}"),
+    ("DELETE", "/identity-sources/{source_id}"),
+    ("DELETE", "/sessions"),
+    ("DELETE", "/sessions/{session_id}"),
+    ("DELETE", "/settings/secrets"),
+    ("DELETE", "/teams/{team_id}"),
+    ("DELETE", "/teams/{team_id}/members/{owner_id}"),
+    ("DELETE", "/workspace/files/{file_id}"),
+    ("DELETE", "/workspace/runs/{run_id}"),
 }
 
 
 def _body_routes(client) -> list[tuple[str, str, int]]:
-    """Each POST and PUT route that reads a body, as a request path, with the
+    """Each POST, PUT and DELETE route that reads a body, as a request path, with the
     most bytes it reads.
 
     A route of a run names a run of the client's own account, because the
@@ -472,12 +486,13 @@ def _body_routes(client) -> list[tuple[str, str, int]]:
         "/invitation/oidc": MAX_START_BODY_BYTES,
         "/account/confirm/oidc": MAX_START_BODY_BYTES,
         "/accounts/{owner_id}/limits": MAX_ACCOUNTS_BODY_BYTES,
+        "/accounts/{owner_id}": MAX_ACCOUNTS_BODY_BYTES,
     }
     routes = [
         (method, route.path)
         for route in client.app.routes
         for method in sorted(getattr(route, "methods", None) or ())
-        if method in {"POST", "PUT"}
+        if method in {"POST", "PUT", "DELETE"}
         and (method, route.path) not in NO_BODY
         and "{control_id}" not in route.path
     ]
@@ -493,7 +508,7 @@ def _body_routes(client) -> list[tuple[str, str, int]]:
 
 
 def test_each_body_route_is_counted(client):
-    assert len(_body_routes(client)) == 31
+    assert len(_body_routes(client)) == 32
 
 
 def test_each_write_route_refuses_a_body_that_is_not_json(client):
