@@ -139,9 +139,47 @@ def _wait(suite: httpx.Client, module_id: str, states: set[str]) -> dict[str, An
     return info
 
 
+class _StatesS256(httpx.BaseTransport):
+    """The network below the transport of the sources. It adds
+    ``code_challenge_methods_supported: ["S256"]`` to the discovery answer of
+    the suite's issuer, and changes no other answer.
+
+    The OIDCC client provider of the suite never states the field: at
+    release-v5.3.5, ``OIDCCGenerateServerConfiguration`` does not add it, and
+    no variant or configuration field adds it. The provider accepts an S256
+    challenge. It never checks the ``code_verifier``, because it stores the
+    challenge with ``putString`` and its token step tests ``containsObject``.
+    So this run is no evidence for the verifier. ``tests/oidc_provider.py``
+    checks the verifier, and ``test_identity_sources.py`` holds the S256 rule
+    of the save (maintainer ruling C1 of #2441). The save still checks the
+    issuer and the signing keys of the suite."""
+
+    def __init__(self, inner: httpx.BaseTransport) -> None:
+        self._inner = inner
+
+    def handle_request(self, request: httpx.Request) -> httpx.Response:
+        answer = self._inner.handle_request(request)
+        # The transport of the sources sends the request to the address, and
+        # keeps the host name in the Host header.
+        discovery = (
+            request.headers.get("host") == urlsplit(SERVER).netloc
+            and request.url.path == f"/test/a/{ALIAS}/.well-known/openid-configuration"
+            and answer.status_code == 200
+        )
+        if not discovery:
+            return answer
+        document = json.loads(answer.read())
+        answer.close()
+        document["code_challenge_methods_supported"] = ["S256"]
+        return httpx.Response(200, json=document)
+
+    def close(self) -> None:
+        self._inner.close()
+
+
 def _source_requests() -> SourceRequests:
     return SourceRequests(
-        lambda limits: httpx.HTTPTransport(verify=False, limits=limits)
+        lambda limits: _StatesS256(httpx.HTTPTransport(verify=False, limits=limits))
     )
 
 
