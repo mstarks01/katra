@@ -1,0 +1,263 @@
+"""The Audit page, its export and its chain check, through the routes of the
+web app (ADR 0145).
+
+The ``web`` fixture logs the client in as the seeded administrator
+``operator``.
+"""
+
+from __future__ import annotations
+
+import json
+from datetime import UTC, datetime, timedelta
+
+import pytest
+from sqlalchemy import select
+
+from katra.audit import ENCODERS, Actor, AuditEntry, stored_row
+from katra.sql_store import audit_records
+from tests import test_machine_accounts
+from tests.test_administration import act_as
+from tests.test_audit import ENTRY, tampered, written, written_at
+from tests.test_login import rows
+from tests.test_machine_accounts import SAME_ORIGIN
+from tests.test_webapp import tiers  # noqa: F401
+
+#: The web app over a new store, logged in as the administrator ``operator``.
+web = test_machine_accounts.web
+
+#: Each route of the Audit page, with its method.
+AUDIT_ROUTES = [
+    ("GET", "/audit"),
+    ("GET", "/audit/records"),
+    ("GET", "/audit/export.jsonl"),
+    ("POST", "/audit/check"),
+]
+
+
+def reads(store) -> list[dict]:
+    """The detail of each ``audit_read`` row."""
+    found = rows(
+        store,
+        select(audit_records.c.detail).where(audit_records.c.event == "audit_read"),
+    )
+    return [json.loads(row.detail) for row in found]
+
+
+def records(client, **query) -> dict:
+    answer = client.get("/audit/records", params=query)
+    assert answer.status_code == 200, answer.text
+    return answer.json()
+
+
+class TestTheGuard:
+    @pytest.mark.parametrize(("method", "path"), AUDIT_ROUTES)
+    def test_a_member_is_refused_and_writes_no_read(self, web, method, path):
+        client, store = web
+        act_as(client, store, "member-1")
+        answer = client.request(method, path, headers=SAME_ORIGIN)
+        assert answer.status_code == 403
+        assert reads(store) == []
+
+    @pytest.mark.parametrize(("method", "path"), AUDIT_ROUTES)
+    def test_each_request_of_an_administrator_writes_a_row(self, web, method, path):
+        client, store = web
+        answer = client.request(method, path, headers=SAME_ORIGIN)
+        assert answer.status_code == 200, answer.text
+        [detail] = reads(store)
+        assert detail["route"] == path
+
+    def test_the_check_needs_a_same_origin_request(self, web):
+        client, store = web
+        assert client.post("/audit/check").status_code == 403
+        assert reads(store) == []
+
+    def test_the_page_holds_the_list_the_filters_and_the_check(self, web):
+        client, _ = web
+        page = client.get("/audit", headers={"Accept": "text/html"})
+        assert 'id="audit-list"' in page.text
+        assert 'id="audit-check"' in page.text
+        assert 'id="audit-export"' in page.text
+
+    def test_the_sidebar_links_the_audit_page_for_an_administrator_only(self, web):
+        client, store = web
+        assert 'href="/audit"' in client.get("/accounts").text
+        act_as(client, store, "member-1")
+        assert 'href="/audit"' not in client.get("/files").text
+
+
+class TestTheList:
+    def test_the_list_opens_on_the_last_24_hours(self, web, monkeypatch):
+        client, store = web
+        now = datetime.now(UTC)
+        written_at(store, monkeypatch, now - timedelta(hours=25), ENTRY)
+        [recent] = written(store, ENTRY)
+        listed = records(client, event="login")
+        assert [row["seq"] for row in listed["records"]] == [recent.seq]
+        since = datetime.fromisoformat(listed["since"])
+        assert (
+            timedelta(hours=23, minutes=59)
+            < now - since
+            < timedelta(hours=24, minutes=1)
+        )
+
+    def test_the_filters_select_the_rows(self, web, monkeypatch):
+        client, store = web
+        now = datetime.now(UTC)
+        [old] = written_at(store, monkeypatch, now - timedelta(days=3), ENTRY)
+        written(
+            store,
+            AuditEntry(event="logout", outcome="allowed", actor=Actor(owner_id="b2")),
+        )
+        since = (now - timedelta(days=4)).isoformat()
+        until = (now - timedelta(days=2)).isoformat()
+        assert [
+            row["seq"] for row in records(client, since=since, until=until)["records"]
+        ] == [old.seq]
+        assert {
+            row["event"]
+            for row in records(client, since=since, event="logout")["records"]
+        } == {"logout"}
+        assert {
+            row["owner_id"]
+            for row in records(client, since=since, account="a1")["records"]
+        } == {"a1"}
+        assert records(client, since=since, outcome="refused")["records"] == []
+
+    def test_a_row_shows_its_fields_and_hashes(self, web):
+        client, store = web
+        [row] = written(store, ENTRY)
+        [shown] = [
+            listed for listed in records(client)["records"] if listed["seq"] == row.seq
+        ]
+        assert (shown["name"], shown["client_address"]) == ("Ada", "127.0.0.1")
+        assert (shown["prev_hash"], shown["hash"]) == (row.prev_hash, row.hash)
+
+    @pytest.mark.parametrize(
+        "query",
+        [
+            {"since": "yesterday"},
+            {"since": "2026-11-01T00:00:00"},
+            {"event": "drop_table"},
+            {"outcome": "maybe"},
+            {"account": "a b"},
+            {"extra": "1"},
+            {"event": ["login", "logout"]},
+        ],
+    )
+    def test_a_filter_that_is_not_valid_is_refused(self, web, query):
+        client, store = web
+        answer = client.get("/audit/records", params=query)
+        assert answer.status_code == 400
+        assert "message" in answer.json()
+        assert reads(store) == [{"route": "/audit/records", "reason": "bad-filter"}]
+
+
+class TestTheExport:
+    def test_the_export_gives_the_filtered_rows_through_the_ocsf_encoder(self, web):
+        client, store = web
+        written(store, ENTRY, ENTRY)
+        answer = client.get("/audit/export.jsonl", params={"event": "login"})
+        assert answer.status_code == 200
+        assert answer.headers["content-type"].startswith("application/jsonl")
+        assert "attachment" in answer.headers["content-disposition"]
+        lines = [json.loads(line) for line in answer.text.splitlines()]
+        held = rows(
+            store,
+            select(audit_records)
+            .where(audit_records.c.event == "login")
+            .order_by(audit_records.c.seq),
+        )
+        assert lines == [
+            json.loads(json.dumps(ENCODERS["ocsf"](stored_row(row._mapping))))
+            for row in held
+        ]
+        assert lines[1]["unmapped"]["prev_hash"] == lines[0]["unmapped"]["hash"]
+
+    def test_the_export_reads_the_rows_in_batches(self, web, monkeypatch):
+        import webapp.audit_page
+
+        client, store = web
+        written(store, ENTRY, ENTRY, ENTRY, ENTRY, ENTRY)
+        whole = client.get("/audit/export.jsonl", params={"event": "login"}).text
+        batches = []
+        read = store.accounts.audit_batch
+
+        async def counted(*args, **kwargs):
+            found = await read(*args, **kwargs)
+            batches.append(len(found))
+            return found
+
+        monkeypatch.setattr(webapp.audit_page, "EXPORT_BATCH", 2)
+        monkeypatch.setattr(store.accounts, "audit_batch", counted)
+        answer = client.get("/audit/export.jsonl", params={"event": "login"})
+        assert answer.text == whole
+        assert len(whole.splitlines()) == 5
+        assert batches == [2, 2, 1, 0]
+
+    def test_the_export_ends_at_the_head_it_read_first(self, web, monkeypatch):
+        """A row written while the export streams is past its head."""
+        import webapp.audit_page
+
+        client, store = web
+        written(store, ENTRY, ENTRY, ENTRY)
+        read = store.accounts.audit_batch
+        later = []
+
+        async def write_then_read(*args, **kwargs):
+            if not later:
+                later.extend(row.seq for row in await store.accounts.audit(ENTRY))
+            return await read(*args, **kwargs)
+
+        monkeypatch.setattr(webapp.audit_page, "EXPORT_BATCH", 2)
+        monkeypatch.setattr(store.accounts, "audit_batch", write_then_read)
+        answer = client.get("/audit/export.jsonl", params={"event": "login"})
+        assert len(answer.text.splitlines()) == 3
+
+
+class TestTheChainCheck:
+    def test_a_check_of_an_unchanged_chain_finds_no_break(self, web):
+        client, store = web
+        written(store, ENTRY)
+        answer = client.post("/audit/check", headers=SAME_ORIGIN)
+        assert answer.json() == {"broken_at": None}
+
+    def test_a_changed_row_shows_a_banner_to_each_administrator(self, web, caplog):
+        client, store = web
+        [row] = written(store, ENTRY)
+        tampered(store, row.seq, account_name="Mallory")
+        with caplog.at_level("ERROR"):
+            answer = client.post("/audit/check", headers=SAME_ORIGIN)
+        assert answer.json() == {"broken_at": row.seq}
+        assert any("audit chain breaks" in line.getMessage() for line in caplog.records)
+        assert "audit_chain_broken" in [
+            found.event for found in rows(store, select(audit_records.c.event))
+        ]
+        for path in ("/audit", "/accounts", "/settings"):
+            page = client.get(path, headers={"Accept": "text/html"}).text
+            assert f"record {row.seq}" in page, path
+        act_as(client, store, "admin-2", role="administrator")
+        assert f"record {row.seq}" in client.get("/accounts").text
+
+    def test_a_second_check_while_one_runs_is_refused(self, web, monkeypatch):
+        import asyncio
+
+        client, store = web
+        second = []
+
+        async def slow(actor, by):
+            if not second:
+                second.append(None)
+                second[0] = await asyncio.to_thread(
+                    client.post, "/audit/check", headers=SAME_ORIGIN
+                )
+            return None, []
+
+        monkeypatch.setattr(store.accounts, "check_audit", slow)
+        assert client.post("/audit/check", headers=SAME_ORIGIN).status_code == 200
+        [refused] = second
+        assert refused.status_code == 409
+        assert "message" in refused.json()
+        assert reads(store) == [
+            {"route": "/audit/check"},
+            {"route": "/audit/check", "reason": "check-running"},
+        ]

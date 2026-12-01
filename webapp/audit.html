@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Audit · Katra</title>
+<script nonce="__CSP_NONCE__"><!--theme--></script>
+<style nonce="__CSP_NONCE__"><!--workspace_style-->
+  .audit-head { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; }
+  .head-actions { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+  .filters { display:flex; flex-wrap:wrap; gap:12px; align-items:flex-end; margin-top:12px; }
+  .filters label { display:flex; flex-direction:column; gap:4px; font-size:13px; }
+  .filters input, .filters select { min-width:0; }
+  .notice { border-left:3px solid var(--accent); background:var(--soft); padding:10px 14px; margin:12px 0; border-radius:4px; }
+  .table-wrap { overflow-x:auto; margin-top:16px; }
+  table.audit { display:table; width:100%; border-collapse:collapse; font-size:14px; }
+  table.audit th, table.audit td { text-align:left; padding:8px; border-bottom:1px solid var(--line); vertical-align:top; }
+  table.audit td { overflow-wrap:anywhere; }
+  table.audit .refused { color:var(--error); font-weight:600; }
+  table.audit code { font-size:12px; }
+</style>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<div class="workspace">
+  <aside class="sidebar">
+    <!--sidebar-->
+  </aside>
+  <div class="workspace-body">
+    <main id="main">
+      <!--banners-->
+      <div class="audit-head">
+        <h1>Audit</h1>
+        <div class="head-actions">
+          <a id="audit-export" class="button" href="/audit/export.jsonl" download>Export as JSON Lines</a>
+          <button type="button" id="audit-check">Check the chain</button>
+        </div>
+      </div>
+      <p class="muted">Each Audit Record holds the hash of the record before it. The export gives the filtered records as OCSF events, one on each line, with the hashes, so you can check the chain in another system.</p>
+      <div id="audit-result" class="notice" role="status" hidden></div>
+      <div id="audit-problem" class="problem" role="alert" hidden></div>
+      <form id="audit-filters" class="filters" aria-label="Filter the records">
+        <label>From <input type="datetime-local" id="filter-since" step="1"></label>
+        <label>Until <input type="datetime-local" id="filter-until" step="1"></label>
+        <label>Event <select id="filter-event"><option value="">Each event</option></select></label>
+        <label>Outcome <select id="filter-outcome"><option value="">Each outcome</option><option value="allowed">allowed</option><option value="refused">refused</option></select></label>
+        <label>Account ID <input type="text" id="filter-account" autocomplete="off"></label>
+        <button type="submit" class="primary">Show the records</button>
+      </form>
+      <p id="audit-more" class="muted" hidden></p>
+      <div class="table-wrap">
+        <table class="audit">
+          <thead><tr><th scope="col">Record</th><th scope="col">Time</th><th scope="col">Event</th><th scope="col">Outcome</th><th scope="col">Account</th><th scope="col">Address</th><th scope="col">Target</th><th scope="col">Detail</th></tr></thead>
+          <tbody id="audit-list"></tbody>
+        </table>
+      </div>
+    </main>
+  </div>
+</div>
+<script type="application/json" id="audit-events" nonce="__CSP_NONCE__"><!--events--></script>
+<script nonce="__CSP_NONCE__"><!--script--></script>
+</body>
+</html>

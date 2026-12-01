@@ -268,6 +268,15 @@ ROUTES: dict[tuple[str, str], RouteRow] = {
     ("GET", "/link"): RouteRow(credential="none"),
     ("POST", "/link/options"): RouteRow(credential="none"),
     ("POST", "/link/passkey"): RouteRow(credential="login"),
+    **{
+        (method, path): RouteRow(credential="session", family="audit", verb="read")
+        for method, path in (
+            ("GET", "/audit"),
+            ("GET", "/audit/records"),
+            ("GET", "/audit/export.jsonl"),
+            ("POST", "/audit/check"),
+        )
+    },
     ("GET", "/invitation"): RouteRow(credential="none"),
     ("POST", "/invitation/options"): RouteRow(credential="none"),
     ("POST", "/invitation/passkey"): RouteRow(credential="login"),

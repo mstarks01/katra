@@ -307,7 +307,7 @@ def test_settings_sits_in_the_administration_group_and_the_theme_at_the_foot(pag
     page.set_viewport_size({"width": 1280, "height": 800})
     menu_links = page.locator("#sidebar-navigation a")
     hrefs = [link.get_attribute("href") for link in menu_links.all()]
-    assert hrefs[-2:] == ["/accounts", "/settings"]
+    assert hrefs[-3:] == ["/accounts", "/audit", "/settings"]
     assert page.inner_text("#sidebar-navigation .nav-heading") == "Administration"
     foot = page.locator(".sidebar-foot")
     assert foot.get_by_role("link").count() == 0
@@ -1533,6 +1533,7 @@ def test_the_store_rows_show_only(browser, tmp_path):
     assert set(on_default) == {
         "store.job_store",
         "store.retention_days",
+        "store.audit_retention_days",
         "store.database_url",
         "store.object_store",
         "store.object_root",
@@ -5984,6 +5985,68 @@ def test_a_member_s_hostile_fields_run_no_script_on_an_administrator_s_pages(
         context.close()
         next(served, None)
     assert errors == [], f"the page raised: {errors}"
+
+
+def test_the_audit_page_lists_filters_and_checks_the_chain(browser, tiers):
+    """ADR 0145: the Audit page lists the records of the last 24 hours as
+    text, filters them, sets the export to the same filter, and checks the
+    chain. A changed record gives the banner on the next page."""
+    from katra.audit import Actor, AuditEntry
+    from tests.factories import in_thread
+    from tests.test_audit import tampered
+
+    app = web.app_for(tiers, web.PausingRunner(catalog=False), catalog=False)
+    served = serve(app)
+    url = next(served)
+    accounts = app.state.access.accounts
+    [hostile] = in_thread(
+        accounts.audit(
+            AuditEntry(
+                event="login_refused",
+                outcome="refused",
+                actor=Actor(name=HOSTILE, client_address="192.0.2.7"),
+                detail={"reason": HOSTILE},
+            )
+        )
+    )
+    page, errors = opened(browser, url + "/audit")
+    try:
+        page.wait_for_selector("#audit-list tr td")
+        page.wait_for_load_state("networkidle")
+        assert HOSTILE in page.inner_text("#audit-list")
+        assert page.locator("main img[src=x]").count() == 0
+        assert page.evaluate("window.ran") is None
+        assert page.input_value("#filter-since"), "the list opens on a start time"
+
+        page.select_option("#filter-event", "login_refused")
+        with page.expect_response(lambda answer: "/audit/records?" in answer.url):
+            page.click("#audit-filters button[type=submit]")
+        events = page.eval_on_selector_all(
+            "#audit-list tr td:nth-child(3)", "cells => cells.map(c => c.textContent)"
+        )
+        assert events == ["login_refused"]
+        assert "event=login_refused" in page.get_attribute("#audit-export", "href")
+
+        page.click("#audit-check")
+        page.wait_for_selector("#audit-result:not([hidden])")
+        assert "whole" in page.inner_text("#audit-result")
+
+        # The helper runs its own loop, so it runs in a thread of its own.
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            pool.submit(
+                tampered, accounts, hostile.seq, client_address="203.0.113.9"
+            ).result()
+        page.click("#audit-check")
+        page.wait_for_function(
+            "() => document.querySelector('#audit-result').textContent.includes('breaks')"
+        )
+        assert f"record {hostile.seq}" in page.inner_text("#audit-result")
+        page.goto(url + "/accounts")
+        assert f"record {hostile.seq}" in page.inner_text("main")
+    finally:
+        page.close()
+        next(served, None)
+    assert errors == [], f"the audit page raised: {errors}"
 
 
 # ---- The account page, the Sessions page and Link Codes (#2439) -------------

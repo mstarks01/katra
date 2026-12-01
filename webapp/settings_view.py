@@ -82,6 +82,7 @@ from katra.settings_variables import (
     secret_vars,
 )
 from katra.store_backends import (
+    AUDIT_RETENTION_DAYS_VAR,
     CLOSED_SETTINGS,
     JOB_STORE_VAR,
     JOB_STORES,
@@ -390,11 +391,14 @@ def _controls() -> dict[str, Mapping[str, object]]:
         for key, setting in SETTINGS.items()
         if setting.variable in TIMEOUT_RANGES
     }
-    numeric["store.retention_days"] = {
-        "numeric": "integer",
-        "min": MIN_RETENTION_DAYS,
-        "above": None,
-        "max": MAX_RETENTION_DAYS,
+    numeric |= {
+        key: {
+            "numeric": "integer",
+            "min": MIN_RETENTION_DAYS,
+            "above": None,
+            "max": MAX_RETENTION_DAYS,
+        }
+        for key in ("store.retention_days", "store.audit_retention_days")
     }
     return {
         **numeric,
@@ -692,7 +696,7 @@ def _store_rows(merged: Mapping[str, str]) -> set[str]:
     """The store variables that the selected job store, object store and
     database read."""
     env = with_store_defaults(merged)
-    shown = {JOB_STORE_VAR, RETENTION_DAYS_VAR}
+    shown = {JOB_STORE_VAR, RETENTION_DAYS_VAR, AUDIT_RETENTION_DAYS_VAR}
     try:
         job_store = JOB_STORES[job_store_name(env)]
     except StoreConfigError:

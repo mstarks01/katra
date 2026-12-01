@@ -1514,6 +1514,7 @@ default for each one that is unset; see
 | `KATRA_OBJECT_ACCESS_KEY_ID_FILE`, `KATRA_OBJECT_SECRET_ACCESS_KEY_FILE` | a path to a file | Required by `api_key` on `s3`. Refused by `iam` and by `gcs`. |
 | `KATRA_OBJECT_SERVICE_ACCOUNT_KEY_FILE` | a path to a service account key file | Required by `api_key` on `gcs`. Refused by `iam` and by `s3`. |
 | `KATRA_RETENTION_DAYS` | a whole number of days from 1 to 36500 | Optional. Unset keeps every job. See [Retention](HTTP-API.md#retention). |
+| `KATRA_AUDIT_RETENTION_DAYS` | a whole number of days from 1 to 36500 | Optional. The default is `365`. See [Audit retention](HTTP-API.md#audit-retention). |
 
 ### Network settings
 

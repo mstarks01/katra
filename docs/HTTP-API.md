@@ -470,6 +470,7 @@ does not read also stops the startup.
 | `KATRA_OBJECT_ACCESS_KEY_ID_FILE`, `KATRA_OBJECT_SECRET_ACCESS_KEY_FILE` | a path to a file | Required by `api_key` on `s3`. Refused by `iam` and by `gcs`. |
 | `KATRA_OBJECT_SERVICE_ACCOUNT_KEY_FILE` | a path to a service account key file | Required by `api_key` on `gcs`. Refused by `iam` and by `s3`. |
 | `KATRA_RETENTION_DAYS` | a whole number of days from 1 to 36500 | Optional. Unset keeps every job. See [Retention](#retention). |
+| `KATRA_AUDIT_RETENTION_DAYS` | a whole number of days from 1 to 36500 | Optional. The default is `365`. See [Audit retention](#audit-retention). |
 
 ### The `memory` store
 
@@ -857,7 +858,7 @@ The service starts in this order, and a failure at a step stops the startup:
 
 1. It reads the backend settings and builds the store. For SQLite, it checks
    the database file and its directory.
-2. It reads `KATRA_RETENTION_DAYS`.
+2. It reads `KATRA_RETENTION_DAYS` and `KATRA_AUDIT_RETENTION_DAYS`.
 3. The `sql` store checks that the schema is at the latest revision and
    that it holds each table and column that the service needs, and no other
    column.
@@ -868,8 +869,8 @@ The service starts in this order, and a failure at a step stops the startup:
    builds its Deployment from the settings rows, and it fails each `queued`
    job with a message, because it starts no queued job.
 6. The service takes requests. The [orphan sweep](#orphan-objects) starts at
-   the same time. Where a retention period is set, the
-   [retention sweep](#retention) also starts.
+   the same time, and so does the [audit sweep](#audit-retention). Where a
+   retention period is set, the [retention sweep](#retention) also starts.
 
 The restart scan leaves a job in `awaiting-answers` and a job in a terminal
 status as they are. The ASGI server runs steps 2 to 5 as the app's lifespan
@@ -906,6 +907,33 @@ uses no bucket lifecycle rule (ADR 0066).
 The sweep works on the `memory` store and on the `sql` store. Each instance
 of the service runs its own sweep. Two sweeps on one shared store do not
 delete a job twice, because the second delete finds no job.
+
+### Audit retention
+
+`KATRA_AUDIT_RETENTION_DAYS` sets how long an Audit Record stays, in days.
+The default is 365. The value must be a whole number from 1 to 36500, and any
+other value stops the startup. No other setting, no job retention and no
+account delete removes an Audit Record (ADR 0145).
+
+The audit sweep runs after the retention sweep, at the same times. Each pass
+first checks the full chain of the Audit Records. The check reads the
+records in short reads that hold no lock, so a write does not wait for it.
+Where the reads find a break, the check reads the chain again under the
+lock of the chain head, so a sweep that ran during the reads causes no false
+break.
+
+A new break, or a break that moved to another record, writes an error line
+to the service log and an `audit_chain_broken` Audit Record. A break that
+stays at the same record writes neither again. Each administration page of
+the web app shows a banner while a break is set. The check of the sweep only
+sets a break. Only a check that an administrator starts on the Audit page
+clears it, when that check finds no break. The service keeps running.
+
+Then the pass finds the newest Audit Record that is older than the period.
+It deletes that record and each record with a lower number, and writes an
+`audit_swept` Audit Record that holds the number of deleted records and the
+hash of the last deleted record. The next chain check starts from that
+record. A failed pass writes the error to the log, and the next pass runs.
 
 ### Orphan objects
 

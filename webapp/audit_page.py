@@ -1,0 +1,210 @@
+"""The routes of the Audit page: the list of the Audit Records, their export
+and the chain check (ADR 0145).
+
+The permission ``audit.read`` guards each route. Each request writes an
+``audit_read`` Audit Record before it reads a row (:func:`record_read`), and
+a request whose row does not write gets no answer. The list and the export
+read one filter. With no ``since``, it starts 24 hours ago. The export gives
+each row as one JSON line through the ``ocsf`` encoder, with the chain
+hashes.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+from collections.abc import AsyncIterator
+from datetime import UTC, datetime, timedelta
+from typing import Annotated, Any
+
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse, Response, StreamingResponse
+from pydantic import (
+    AfterValidator,
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    ValidationError,
+)
+
+from katra.audit import (
+    ENCODERS,
+    AuditEntry,
+    AuditEvent,
+    AuditFilter,
+    AuditOutcome,
+    AuditRow,
+    emit,
+)
+from katra.authorization import ID_PATTERNS, Caller
+from webapp.login import access
+from webapp.page import json_message
+
+#: How far back the list and the export start where the filter sets no
+#: ``since``.
+DEFAULT_SPAN = timedelta(hours=24)
+#: The most rows that one list holds: the newest ones of the filter.
+MAX_LISTED = 500
+#: The most rows that one read of the export reads.
+EXPORT_BATCH = 500
+
+
+def _account_id(value: str) -> str:
+    if not ID_PATTERNS["account"].fullmatch(value):
+        raise ValueError("not an account ID")
+    return value
+
+
+class _Query(BaseModel):
+    """The filter of the list and of the export, as the query states it."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    since: AwareDatetime | None = None
+    until: AwareDatetime | None = None
+    event: AuditEvent | None = None
+    outcome: AuditOutcome | None = None
+    account: Annotated[str, AfterValidator(_account_id)] | None = None
+
+
+async def record_read(
+    request: Request,
+    detail: dict[str, Any] | None = None,
+    *,
+    outcome: AuditOutcome = "allowed",
+) -> None:
+    """Write the ``audit_read`` Audit Record of a request to the Audit page,
+    with the route path and ``detail``. A write that fails raises, so the
+    request gets no answer (ADR 0145: no row, no action)."""
+    caller: Caller = request.state.caller
+    route = getattr(request.scope.get("route"), "path", request.url.path)
+    entry = AuditEntry(
+        event="audit_read",
+        outcome=outcome,
+        actor=caller.actor,
+        detail={"route": route, **(detail or {})},
+    )
+    emit(await access(request).accounts.audit(entry))
+
+
+async def _filter(request: Request) -> AuditFilter | None:
+    """The filter of ``request``, after its Audit Record, or ``None`` where
+    the query is not valid."""
+    query = request.query_params
+    try:
+        if len(query.keys()) != len(query.multi_items()):
+            raise ValueError("a filter twice")
+        given = _Query.model_validate(dict(query))
+    except (ValidationError, ValueError):
+        await record_read(request, {"reason": "bad-filter"}, outcome="refused")
+        return None
+    where = AuditFilter(
+        since=given.since or datetime.now(UTC) - DEFAULT_SPAN,
+        until=given.until,
+        event=given.event,
+        outcome=given.outcome,
+        owner_id=given.account,
+    )
+    await record_read(
+        request, {"filter": given.model_dump(mode="json", exclude_none=True)}
+    )
+    return where
+
+
+def _bad_filter() -> Response:
+    return json_message(
+        400,
+        "Give each filter once: since and until as a time with its zone, an"
+        " event and an outcome from their lists, and an account ID.",
+    )
+
+
+def _listed(row: AuditRow) -> dict[str, Any]:
+    """One row as the list shows it."""
+    actor = row.entry.actor
+    return {
+        "seq": row.seq,
+        "time": row.time.astimezone(UTC).isoformat(),
+        "event": row.entry.event,
+        "outcome": row.entry.outcome,
+        "owner_id": actor.owner_id,
+        "name": actor.name,
+        "email": actor.email,
+        "client_address": actor.client_address,
+        "request_id": actor.request_id,
+        "issuer": actor.issuer,
+        "sub": actor.sub,
+        "target_kind": row.entry.target_kind,
+        "target_id": row.entry.target_id,
+        "detail": dict(row.entry.detail),
+        "prev_hash": row.prev_hash,
+        "hash": row.hash,
+    }
+
+
+def add_audit_routes(app: FastAPI) -> None:
+    """Add the JSON routes of the Audit page to ``app``."""
+
+    @app.get("/audit/records")
+    async def audit_list(request: Request) -> Response:
+        """The newest :data:`MAX_LISTED` rows of the filter, in the order of
+        the chain, and whether the filter holds more."""
+        where = await _filter(request)
+        if where is None:
+            return _bad_filter()
+        found = await access(request).accounts.audit_rows(where, MAX_LISTED + 1)
+        return JSONResponse(
+            {
+                "since": where.since.isoformat(),
+                "records": [_listed(row) for row in found[-MAX_LISTED:]],
+                "more": len(found) > MAX_LISTED,
+            }
+        )
+
+    @app.get("/audit/export.jsonl")
+    async def audit_export(request: Request) -> Response:
+        """Each row of the filter as one line of JSON Lines, through the
+        ``ocsf`` encoder, with the chain hashes. The answer reads the rows in
+        batches of :data:`EXPORT_BATCH`, each in its own short read, and
+        writes each line as it goes. It ends at the head of the chain when
+        the request came, so a row written while it streams is not in it."""
+        where = await _filter(request)
+        if where is None:
+            return _bad_filter()
+        accounts = access(request).accounts
+        head = await accounts.audit_head()
+
+        async def lines() -> AsyncIterator[str]:
+            after = 0
+            while batch := await accounts.audit_batch(where, after, head, EXPORT_BATCH):
+                for row in batch:
+                    yield json.dumps(ENCODERS["ocsf"](row)) + "\n"
+                after = batch[-1].seq
+
+        return StreamingResponse(
+            lines(),
+            media_type="application/jsonl",
+            headers={
+                "Content-Disposition": 'attachment; filename="audit-records.jsonl"'
+            },
+        )
+
+    checking = asyncio.Lock()
+
+    @app.post("/audit/check")
+    async def audit_check(request: Request) -> Response:
+        """Check the full chain, and give the first row that breaks it, or
+        ``null``. A new break writes its own Audit Record and a security log
+        line (:meth:`~katra.accounts.AccountStore.check_audit`). One check
+        runs at a time in the process: a request while one runs gets 409."""
+        if checking.locked():
+            await record_read(request, {"reason": "check-running"}, outcome="refused")
+            return json_message(409, "A chain check runs now. Try again later.")
+        async with checking:
+            await record_read(request)
+            caller: Caller = request.state.caller
+            broken, written = await access(request).accounts.check_audit(
+                caller.actor, "page"
+            )
+        emit(written)
+        return JSONResponse({"broken_at": broken})

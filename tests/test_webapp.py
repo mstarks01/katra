@@ -403,7 +403,7 @@ def test_every_write_route_refuses_a_request_that_is_not_same_origin(client):
         for method in sorted(getattr(route, "methods", None) or ())
         if method in {"POST", "PUT", "DELETE"}
     ]
-    assert len(writes) == 41, writes
+    assert len(writes) == 42, writes
     for method, path in writes:
         response = client.request(
             method, path, json={}, headers={"Sec-Fetch-Site": "cross-site"}
@@ -422,6 +422,7 @@ NO_BODY = {
     ("POST", "/account/passkeys/options"),
     ("POST", "/account/confirm/options"),
     ("POST", "/accounts/{owner_id}/link-codes"),
+    ("POST", "/audit/check"),
 }
 
 
@@ -1850,6 +1851,7 @@ PAGE_SCRIPTS = {
         "recent_login.js",
         "own_account.js",
         "sessions.js",
+        "audit.js",
     ),
     "webapp/offline_sitting.py": "offline_sitting.js",
     "webapp/report_view.html": (
