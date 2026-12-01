@@ -20,6 +20,12 @@ on:
 
 permissions: {}
 
+# An edit of the body and a push can start two runs on one head at once; the
+# newer run reads the newer body, so it cancels the older one.
+concurrency:
+  group: five-class-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 jobs:
   five-class:
     name: Five-class read
