@@ -74,7 +74,7 @@ from katra.account_model import (
     TargetKind,
     digest,
 )
-from katra.accounts import AccountStore, PasskeyLoginRefusal
+from katra.accounts import AccountStore, PasskeyAddRefusal, PasskeyLoginRefusal
 from katra.audiences import AudienceStore
 from katra.audit import AuditEntry, AuditRow, emit
 from katra.authorization import (
@@ -1262,7 +1262,7 @@ def add_login_routes(app: FastAPI) -> None:
         # does not register twice.
         user = await gate.accounts.passkey_user(request.state.session.principal_id)
         if user is None:
-            return _no_passkeys()
+            return _not_passkey_principal()
         user_handle, credential_ids = user
         if len(credential_ids) >= MAX_PASSKEYS:
             return _passkey_bound()
@@ -1298,10 +1298,8 @@ def add_login_routes(app: FastAPI) -> None:
         )
         # The bound check of the options step does not stop two registrations
         # that start at once; the transaction of add_passkey does.
-        if added == "passkey-limit":
-            return _passkey_bound()
-        if added == "not-passkey-principal":
-            return _no_passkeys()
+        if isinstance(added, str):
+            return _PASSKEY_ADD_REFUSED[added]()
         passkey_id, rows = added
         emit(rows)
         # The page opens the rename of the new passkey (#2425 D3).
@@ -1343,7 +1341,7 @@ def add_login_routes(app: FastAPI) -> None:
         return answer
 
 
-def _no_passkeys() -> JSONResponse:
+def _not_passkey_principal() -> JSONResponse:
     """The refusal of a passkey for a Principal of an OIDC source. A passkey
     login does not go through the provider, so a disable at the provider
     would not reach it (ADRs 0151, 0154)."""
@@ -1359,6 +1357,13 @@ def _passkey_bound() -> JSONResponse:
         {"message": f"An account holds at most {MAX_PASSKEYS} passkeys."},
         status_code=409,
     )
+
+
+#: The answer of each refusal of a new passkey by the store.
+_PASSKEY_ADD_REFUSED: dict[PasskeyAddRefusal, Callable[[], JSONResponse]] = {
+    "not-passkey-principal": _not_passkey_principal,
+    "passkey-limit": _passkey_bound,
+}
 
 
 #: The refusal of an Invitation code that is unknown, used, revoked or

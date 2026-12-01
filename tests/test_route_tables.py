@@ -304,6 +304,7 @@ def test_a_refusal_with_no_client_address_writes_no_row():
         ("PERMISSIONS", "Permission"),
         ("_REFUSED", "AccountRefusal"),
         ("_PASSKEY_REFUSED", "PasskeyRefusal"),
+        ("_PASSKEY_ADD_REFUSED", "PasskeyAddRefusal"),
         ("_SOURCE_REFUSED", "SourceRefusal"),
     ],
 )
@@ -323,6 +324,7 @@ def test_each_table_answers_for_its_closed_set(table, closed):
         "PERMISSIONS": authorization,
         "_REFUSED": accounts_page,
         "_PASSKEY_REFUSED": accounts_page,
+        "_PASSKEY_ADD_REFUSED": web_login,
         "_SOURCE_REFUSED": identity_sources,
     }
     sets = {
@@ -331,6 +333,7 @@ def test_each_table_answers_for_its_closed_set(table, closed):
         "Permission": authorization.Permission,
         "AccountRefusal": accounts.AccountRefusal,
         "PasskeyRefusal": accounts.PasskeyRefusal,
+        "PasskeyAddRefusal": accounts.PasskeyAddRefusal,
         "SourceRefusal": accounts.SourceRefusal,
     }
     assert set(getattr(homes[table], table)) == set(get_args(sets[closed]))

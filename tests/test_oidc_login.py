@@ -1530,9 +1530,10 @@ class TestATurnOffDuringALogin:
     def test_a_session_whose_principal_cannot_log_in_now_ends_at_its_next_read(
         self, web, provider
     ):
-        """A session that a turn-off did not end, such as one that a write
-        made after it, ends at its next request: the session reader reads
-        :func:`~katra.accounts.way_in` (ADR 0139)."""
+        """A session whose Principal cannot log in now ends at its next
+        request, whatever change took the way in: the session reader reads
+        :func:`~katra.accounts.way_in` (ADR 0139). The test turns the source
+        off with no end of its sessions."""
         client, store = web
         source_id = source_for_people(client, store, provider, admits="open")
         assert person_login(client, provider, source_id, "alice").status_code == 303

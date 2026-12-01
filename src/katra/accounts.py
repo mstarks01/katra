@@ -743,7 +743,7 @@ class AccountStore:
         It locks the ``install`` row before each other row, as a disable does
         (:func:`lock_install`), and then reads the passkey again. The store
         refuses with ``no-way-in`` a passkey that cannot log in now
-        (:func:`_passkey_logs_in`). It refuses with ``sign-count`` a new count
+        (:func:`_passkey_logs_in`) or that is gone at the write. It refuses with ``sign-count`` a new count
         that :func:`_sign_count_refused` refuses against the stored count. A
         refusal writes nothing. ``ends`` is the digest of the caller's earlier
         session, which this login ends: each login makes a new session ID.
@@ -2779,7 +2779,7 @@ SourceTestRefusal = Literal["source-changed"]
 
 #: Why the store refuses the account of a first OIDC login: ``mfa`` is an
 #: ``administrator`` login that did not meet the MFA rule (ADR 0137), and
-#: each :data:`OidcLoginWriteRefusal` refuses it too.
+#: the store also gives each value of :data:`OidcLoginWriteRefusal`.
 OidcAccountRefusal = Literal[
     "no-invitation", "has-account", "mfa", OidcLoginWriteRefusal
 ]
@@ -3098,10 +3098,7 @@ def can_log_in(rp_id: str) -> ColumnElement[bool]:
 def way_in(rp_id: str) -> ColumnElement[bool]:
     """Whether a Principal logs in to its account (ADR 0143), as a condition
     on a ``principals`` row with its ``identity_sources`` row and the
-    ``accounts`` row of its owner. :func:`can_log_in`, the passkey login
-    (:func:`_passkey_logs_in`), the OIDC login write
-    (:meth:`AccountStore.log_in_oidc`) and the session reader
-    (:func:`_sessions`) read it.
+    ``accounts`` row of its owner.
 
     It holds where the account is enabled and the Principal is on an enabled
     OIDC source with a client ID (the rule of
@@ -3141,9 +3138,9 @@ def way_in(rp_id: str) -> ColumnElement[bool]:
 
 def _on_passkey_source() -> ColumnElement[bool]:
     """Whether an ``identity_sources`` row is the passkey source (ADR 0151).
-    Each SQL read of the rule calls it, and a lint of
-    ``tests/test_one_reader_lints.py`` refuses another compare of a source
-    kind with ``"passkey"``."""
+    Each SQL read of the rule calls it, and
+    ``test_sql_reads_the_passkey_source_rule_through_one_helper`` refuses
+    another compare of a source kind with ``"passkey"``."""
     return _tables().identity_sources.c.kind == "passkey"
 
 
@@ -3204,7 +3201,8 @@ def _sign_count_refused(stored: int, new: int) -> bool:
     stored or the new count is above zero and the new count is not larger. A
     passkey that always sends zero logs in. The login write calls it with the
     count that it reads under the lock of the ``install`` row, so two logins
-    at once read the count that the first stored."""
+    at once read the count that the first stored.
+    ``test_the_sign_count_rule_has_one_reader`` refuses another compare."""
     return (stored > 0 or new > 0) and new <= stored
 
 
@@ -3702,8 +3700,8 @@ def _end_cause(
     (ADR 0139): a session past the idle timeout or the lifetime of
     ``timeouts``, of a disabled account, of an account with no web login, or
     whose Principal cannot log in now (:func:`way_in`), ends. So a session
-    that a login wrote after a turn-off of its source ends at its next
-    read."""
+    ends at its next read after any change that takes its Principal's way
+    in, for example a passkey of another host."""
     if now - row.last_used_at > timeouts.idle:
         return "idle-timeout"
     if now - row.login_at > timeouts.lifetime:
