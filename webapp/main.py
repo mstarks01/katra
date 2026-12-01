@@ -731,9 +731,10 @@ class Workspace:
         ``/v1`` neither counts nor goes to make room.
 
         One submission of an account at a time holds the lock of the account,
-        from the count to the last delete. So a second submission counts the job of the
-        first, and two submissions cannot both take one free place. The lock
-        is of this process, and the web app runs as one instance (ADR 0154).
+        from the count to the last delete. So a second submission counts the
+        job of the first, and two submissions cannot both take one free place.
+        The lock is of this process, and the web app runs as one instance
+        (ADR 0154).
 
         The jobs are chosen on entry and deleted on a clean exit, so a
         submission the body refuses deletes nothing. A body that refuses its
