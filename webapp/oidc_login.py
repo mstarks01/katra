@@ -332,6 +332,8 @@ def add_oidc_login_routes(app: FastAPI) -> None:
         # A test login runs on a source that is off.
         off = source is not None and not source.enabled
         if off and record.purpose != "test_login":
+            logger.info("refused an OIDC callback: the source is off")
+            await refused_attempt_counted(request, "")
             return _refusal_page()
         try:
             claims, info = await _checked_claims(request, record, source)

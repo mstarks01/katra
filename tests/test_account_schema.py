@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 from sqlalchemy import create_engine, inspect
 
+from tests.oidc_provider import ENDPOINTS
 from tests.sql_stores import migrate
 
 #: Each table of the first release.
@@ -218,7 +219,7 @@ def test_a_source_delete_keeps_the_account_it_bound(db):
                 jwks_url="https://x/k",
                 client_id="c",
                 token_endpoint_auth_method="client_secret_basic",
-                endpoints="{}",
+                endpoints=ENDPOINTS,
                 group_claim="groups",
             ),
             "a mapped source is open",
@@ -231,7 +232,7 @@ def test_a_source_delete_keeps_the_account_it_bound(db):
                 jwks_url="https://x/k",
                 client_id="c",
                 token_endpoint_auth_method="private_key_jwt",
-                endpoints="{}",
+                endpoints=ENDPOINTS,
             ),
             "a token auth method of the set",
         ),

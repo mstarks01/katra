@@ -521,7 +521,14 @@ class TestUserInfo:
 
     @pytest.mark.parametrize(
         "shape",
-        ["no sub", "a sub of a number", "a signed JWT", "no access token", "nested"],
+        [
+            "no sub",
+            "a sub of a number",
+            "a signed JWT",
+            "no access token",
+            "nested",
+            "a nested token answer",
+        ],
     )
     def test_each_unusable_userinfo_answer_refuses_the_login(
         self, web, provider, shape
@@ -536,6 +543,9 @@ class TestUserInfo:
             provider.raw["/userinfo"] = ("application/jwt", b"eyJh.eyJz.c2ln")
         elif shape == "no access token":
             provider.token_changes = {"access_token": None}
+        elif shape == "a nested token answer":
+            # Authlib parses the token answer with its own JSON call.
+            provider.raw["/token"] = ("application/json", b"[" * 200_000)
         else:
             provider.raw["/userinfo"] = ("application/json", b"[" * 200_000)
         answer = person_login(client, provider, source_id, "alice")
@@ -543,9 +553,19 @@ class TestUserInfo:
         assert SESSION_COOKIE not in answer.cookies
         assert account_of(store, "alice") is None
 
-    def test_a_login_to_a_source_that_turned_off_sends_no_request(self, web, provider):
+    def test_a_login_to_a_source_that_turned_off_sends_no_request(
+        self, web, provider, caplog, monkeypatch
+    ):
         """The callback reads the state of the source before the code
-        exchange and the UserInfo request."""
+        exchange and the UserInfo request. The refusal writes its log line
+        and counts on the login row, as each other refusal of the callback
+        does."""
+        counted = []
+
+        async def count(request, message):
+            counted.append(message)
+
+        monkeypatch.setattr("webapp.oidc_login.refused_attempt_counted", count)
         client, store = web
         source_id = source_for_people(client, store, provider, admits="open")
         client.cookies.clear()
@@ -558,9 +578,12 @@ class TestUserInfo:
             .values(enabled=False),
         )
         provider.seen.clear()
-        answer = client.get(back, follow_redirects=False)
+        with caplog.at_level("INFO", logger="webapp.oidc_login"):
+            answer = client.get(back, follow_redirects=False)
         assert answer.status_code == 403
         assert provider.paths() == []
+        assert counted == [""]
+        assert "refused an OIDC callback: the source is off" in caplog.text
         assert account_of(store, "alice") is None
 
     def test_a_source_with_no_userinfo_endpoint_reads_the_id_token(self, web, provider):

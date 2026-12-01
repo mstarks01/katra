@@ -15,6 +15,7 @@ from katra.secret_key import SecretKey, decrypt, encrypt, key_id_of
 from katra.settings_rows import KeyMismatch, SettingsConflict
 from katra.sql_store import audit_records, identity_sources, install
 from tests.factories import memory_store
+from tests.oidc_provider import ENDPOINTS
 from tests.test_login import rows
 
 KEY = SecretKey(bytes(range(32)))
@@ -137,7 +138,7 @@ def add_source(store, secret: bytes | None) -> None:
                     client_id="katra",
                     client_secret=secret,
                     token_endpoint_auth_method="client_secret_basic",
-                    endpoints="{}",
+                    endpoints=ENDPOINTS,
                     jwks_url="https://id.example.com/jwks",
                     created_at=datetime.now(UTC),
                 )
