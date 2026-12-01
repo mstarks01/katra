@@ -22,11 +22,16 @@ const passkeys = (() => {
   }
   // `created` and `asserted` leave `options` as the server sent them, so a
   // page can call them again after a cancel.
-  async function created(options) {
+  // A device that holds a passkey of the account refuses a registration with
+  // an `InvalidStateError`; `created` throws `held` in its place.
+  async function created(options,
+    held = "This device already has a passkey of this account. Use another device.") {
     const publicKey = {...options, challenge: bytes(options.challenge),
       user: {...options.user, id: bytes(options.user.id)},
       excludeCredentials: (options.excludeCredentials || []).map((c) => ({...c, id: bytes(c.id)}))};
-    const made = await navigator.credentials.create({publicKey});
+    let made;
+    try { made = await navigator.credentials.create({publicKey}); }
+    catch (error) { throw error.name === "InvalidStateError" ? new Error(held) : error; }
     return {id: made.id, rawId: text64(made.rawId), type: made.type,
       response: {clientDataJSON: text64(made.response.clientDataJSON),
         attestationObject: text64(made.response.attestationObject),

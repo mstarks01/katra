@@ -1461,13 +1461,11 @@ if (link) {
     const remove = [...link.querySelectorAll("input:checked")].map((box) => box.value);
     try {
       const reply = await passkeys.post("/link/passkey",
-        {credential: await passkeys.created(started.options), remove});
+        {credential: await passkeys.created(started.options,
+          "This device already has a passkey of this account. Log in with it, or use another device."),
+        remove});
       location.assign(reply.next);
-    } catch (error) {
-      shown(error.name === "InvalidStateError"
-        ? "This device already has a passkey of this account. Log in with it, or use another device."
-        : error.message);
-    }
+    } catch (error) { shown(error.message); }
   });
 }
 const login = document.getElementById("login");

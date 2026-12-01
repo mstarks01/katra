@@ -6340,3 +6340,28 @@ def test_a_passkey_already_on_the_device_gets_a_plain_message(account_pages):
         "This device already has a passkey of this account. Log in with it,"
         " or use another device."
     )
+
+
+def test_an_add_of_a_passkey_already_on_the_device_gets_a_plain_message(
+    account_pages,
+):
+    """The account page reads the rule of the Link Code page: an
+    ``InvalidStateError`` names the cause, in a text for a person who is
+    logged in."""
+    page, _, accounts = account_pages
+    _hex_handle(accounts, "operator")
+    page.goto("/account")
+    page.wait_for_selector("#passkeys .row")
+    page.evaluate(
+        """() => {
+          navigator.credentials.create = () => Promise.reject(
+            new DOMException("The browser's own text.", "InvalidStateError"));
+        }"""
+    )
+    page.get_by_role("button", name="Add a passkey").click()
+    page.wait_for_function(
+        "() => document.getElementById('passkeys-problem').textContent"
+    )
+    assert page.inner_text("#passkeys-problem") == (
+        "This device already has a passkey of this account. Use another device."
+    )
