@@ -892,7 +892,8 @@ class TestTheInstallRowComesFirst:
             name="Second",
             rp_id="localhost",
         )
-        assert await store.add_passkey(f"principal-{MEMBER}", passkey, Actor())
+        added = await store.add_passkey(f"principal-{MEMBER}", passkey, Actor())
+        assert isinstance(added, tuple), added
 
     @staticmethod
     async def make_a_machine(store, session_id, machine, ready):
@@ -1320,12 +1321,10 @@ class TestAFirstLoginWrite:
 
         async def run():
             try:
-                accounts_now = store.accounts
-                source_id = await TestTheInstallRowComesFirst.a_source(
-                    accounts_now, None
-                )
-                opened = await accounts_now.open_oidc_account(
-                    await accounts_now.identity_source(source_id),
+                accounts = store.accounts
+                source_id = await TestTheInstallRowComesFirst.a_source(accounts, None)
+                opened = await accounts.open_oidc_account(
+                    await accounts.identity_source(source_id),
                     OIDC_LOGIN,
                     role="member",
                     bind=False,
@@ -1335,7 +1334,7 @@ class TestAFirstLoginWrite:
                     label="A client",
                     ends=None,
                 )
-                held = await accounts_now.all_accounts()
+                held = await accounts.all_accounts()
                 return opened, held
             finally:
                 await store.close()

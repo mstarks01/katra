@@ -718,8 +718,7 @@ class AccountStore:
         self, credential_id: bytes, rp_id: str
     ) -> PasskeyHolder | None:
         """The passkey of ``credential_id`` on the host ``rp_id``, with its
-        Principal and Account and whether it logs in
-        (:func:`_passkey_logs_in`), or ``None``."""
+        Principal and Account, or ``None``."""
         t = _tables()
         query = _passkey_holders(rp_id).where(
             t.passkeys.c.credential_id == credential_id
@@ -809,9 +808,8 @@ class AccountStore:
         mapping and its MFA rule would not reach it (ADRs 0151, 0154). It
         also refuses a Principal that already holds :data:`MAX_PASSKEYS`.
         The count and the insert share one transaction, under a lock of the
-        Principal's row. It locks the
-        ``install`` row before the Principal's row, as a login does
-        (:func:`lock_install`)."""
+        Principal's row. It locks the ``install`` row before the Principal's
+        row, as a login does (:func:`lock_install`)."""
         t = _tables()
         try:
             async with self._transaction(writes=True) as connection:
@@ -2128,14 +2126,17 @@ class AccountStore:
                 return "no-way-in"
             rows: list[AuditRow] = []
             if mapped_role is not None:
-                role = mapped_role
                 await connection.execute(
                     update(t.accounts)
                     .where(t.accounts.c.owner_id == account.owner_id)
-                    .values(role=role, bound_source_id=source.id)
+                    .values(role=mapped_role, bound_source_id=source.id)
                 )
-                if role != account.role:
-                    detail = {"from": account.role, "to": role, "by": "group-mapping"}
+                if mapped_role != account.role:
+                    detail = {
+                        "from": account.role,
+                        "to": mapped_role,
+                        "by": "group-mapping",
+                    }
                     if await _administrators(connection, rp_id) == 0:
                         detail["alert"] = "last-administrator"
                         logger.warning(
@@ -2156,7 +2157,7 @@ class AccountStore:
                             ),
                         )
                     )
-                account = replace(account, role=role)
+                account = replace(account, role=mapped_role)
             await connection.execute(
                 update(t.principals)
                 .where(t.principals.c.id == holder.principal_id)
@@ -2779,9 +2780,9 @@ SourceTestRefusal = Literal["source-changed"]
 #: Why the store refuses the account of a first OIDC login: ``mfa`` is an
 #: ``administrator`` login that did not meet the MFA rule (ADR 0137), and
 #: each :data:`OidcLoginWriteRefusal` refuses it too.
-OidcAccountRefusal = (
-    Literal["no-invitation", "has-account", "mfa"] | OidcLoginWriteRefusal
-)
+OidcAccountRefusal = Literal[
+    "no-invitation", "has-account", "mfa", OidcLoginWriteRefusal
+]
 
 
 class _MfaRefused(Exception):
@@ -3158,9 +3159,10 @@ def _passkey_logs_in(rp_id: str) -> ColumnElement[bool]:
 
 def _passkey_holders(rp_id: str) -> Select[Any]:
     """Each passkey of the host ``rp_id`` (:func:`passkey_of_host`) with its
-    Principal, its Account, whether it logs in (:func:`_passkey_logs_in`) and
-    whether its source is on, which :func:`_passkey_holder_of` reads. The
-    holder read and the login write each read it."""
+    Principal, its Account, whether its source is on and whether it logs in
+    (:func:`_passkey_logs_in`). :func:`_passkey_holder_of` reads each column
+    but ``logs_in``, which the login write reads. The holder read and the
+    login write each read this query."""
     t = _tables()
     return (
         select(

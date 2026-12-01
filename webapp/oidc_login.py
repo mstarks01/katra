@@ -512,7 +512,7 @@ async def _test_login(
         source, session.id_sha256, _login_claims(source, claims), caller.actor
     )
     if isinstance(confirmed, str):
-        logger.info("refused a test login: the source changed after its read")
+        logger.info("refused a test login: %s", confirmed)
         return _refusal_page()
     emit(confirmed)
     answer = RedirectResponse(f"/identity-sources#{source.id}", status_code=303)

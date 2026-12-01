@@ -74,7 +74,7 @@ from katra.account_model import (
     TargetKind,
     digest,
 )
-from katra.accounts import AccountStore
+from katra.accounts import AccountStore, PasskeyLoginRefusal
 from katra.audiences import AudienceStore
 from katra.audit import AuditEntry, AuditRow, emit
 from katra.authorization import (
@@ -138,11 +138,11 @@ Reason = Literal["setup-required", "login-required", "session-ended", "reauth-re
 
 #: Why the web app refuses a passkey login, as its ``login_refused`` Audit
 #: Record states it. An account cause takes its word from
-#: :data:`~katra.accounts.SessionEnd`. ``no-way-in`` names a passkey that
-#: :func:`katra.accounts._passkey_logs_in` refuses: a passkey of a member while
-#: the passkey source is off, of an account bound to another source, or of a
-#: Principal of an OIDC source.
-LoginRefusal = Literal["sign-count", "account-disabled", "no-web-login", "no-way-in"]
+#: :data:`~katra.accounts.SessionEnd`. The store's login write gives each
+#: :data:`~katra.accounts.PasskeyLoginRefusal`: ``no-way-in`` names a passkey
+#: that :func:`katra.accounts._passkey_logs_in` refuses at that write, or that
+#: is gone at that write.
+LoginRefusal = Literal["account-disabled", "no-web-login", PasskeyLoginRefusal]
 
 _ID = "{run_id}"
 

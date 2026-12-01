@@ -4102,7 +4102,10 @@ def _reads_the_stored_sign_count(node: ast.AST) -> bool:
 def test_the_stored_sign_count_has_one_reader():
     """Only ``_passkey_holders`` reads the stored sign count, so the holder
     read and the login write read one query, and the login write compares
-    the count that it reads under its lock (ADR 0151, #2464)."""
+    the count that it reads under its lock (ADR 0151, #2464). The lint finds
+    ``<table>.passkeys.c.sign_count``; a read through a name that holds
+    ``passkeys.c`` passes it, and the compare lint of the sign count rule
+    then finds each compare."""
     assert _sites(_reads_the_stored_sign_count) == [
         ("src/katra/accounts.py", "_passkey_holders")
     ]
