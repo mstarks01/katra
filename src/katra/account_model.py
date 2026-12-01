@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import json
 import re
 import secrets
 from collections.abc import Mapping, Sequence
@@ -86,13 +87,35 @@ LINK_CODE_LIFE = timedelta(days=7)
 #: :meth:`katra.accounts.AccountStore.owner_of` reads.
 TargetKind = Literal["job", "control", "file", "account"]
 #: What a login record is for.
-LoginPurpose = Literal["setup", "login", "passkey", "invitation", "link_code"]
+#: ``oidc`` is a login through an OIDC source, ``test_login`` the test login
+#: of a source by an administrator, and ``reauth`` the recent login of an
+#: OIDC session (ADRs 0139, 0140).
+LoginPurpose = Literal[
+    "setup",
+    "login",
+    "passkey",
+    "invitation",
+    "link_code",
+    "oidc",
+    "test_login",
+    "reauth",
+]
 #: The two Roles (ADR 0149).
 Role = Literal["administrator", "member"]
 #: The two kinds of Account.
 AccountKind = Literal["person", "machine"]
 #: How a Principal joined its account: the CHECK ``principal_link_method``.
 LinkMethod = Literal["setup", "invitation", "link_code", "open_source"]
+#: How a source authenticates Katra at its token endpoint (ADR 0150).
+TokenAuthMethod = Literal["client_secret_basic", "client_secret_post"]
+#: Whom a source admits (ADR 0137).
+Admits = Literal["invitation", "open"]
+#: The claim that an MFA rule reads (ADR 0137).
+MfaClaim = Literal["amr", "acr"]
+#: The most group values that the mapping of one source holds.
+MAX_GROUP_ROLES = 100
+#: The most values that the MFA rule of one source holds.
+MAX_MFA_VALUES = 20
 
 
 def digest(secret: str | bytes) -> str:
@@ -161,6 +184,113 @@ def is_api_key(bearer: str) -> bool:
 
 
 @dataclass(frozen=True)
+class MfaRule:
+    """The MFA rule of an OIDC source: the claim that it reads and the values
+    that count (ADR 0137)."""
+
+    claim: MfaClaim
+    values: tuple[str, ...]
+
+    def to_json(self) -> str:
+        return json.dumps({"claim": self.claim, "values": list(self.values)})
+
+    @classmethod
+    def from_json(cls, text: str) -> MfaRule:
+        held = json.loads(text)
+        return cls(claim=held["claim"], values=tuple(held["values"]))
+
+
+def mfa_met(rule: MfaRule | None, amr: Sequence[str], acr: str | None) -> bool:
+    """Whether a login with ``amr`` and ``acr`` meets ``rule``: a value of
+    ``amr`` is one of the rule's values, or ``acr`` is one. No rule always
+    holds (ADR 0139). The login, the check of a session and the save of a
+    new rule call it."""
+    if rule is None:
+        return True
+    if rule.claim == "amr":
+        return any(value in rule.values for value in amr)
+    return acr is not None and acr in rule.values
+
+
+@dataclass(frozen=True)
+class LoginClaims:
+    """The claims of an OIDC login that a mapping and an MFA rule read, which
+    a test login shows (ADR 0137)."""
+
+    groups: tuple[str, ...]
+    amr: tuple[str, ...]
+    acr: str | None
+
+
+@dataclass(frozen=True)
+class SourceSettings:
+    """What an administrator sets on an OIDC source, beside its issuer and
+    its client secret."""
+
+    name: str
+    client_id: str | None
+    token_endpoint_auth_method: TokenAuthMethod | None
+    api_audience: str | None
+    admits: Admits
+    group_claim: str | None
+    group_roles: Mapping[str, Role]
+    mfa_rule: MfaRule | None
+
+
+@dataclass(frozen=True)
+class SourceRow:
+    """One ``identity_sources`` row, with its group mapping. It holds the
+    ciphertext of the client secret, never its plain text."""
+
+    id: str
+    kind: Literal["passkey", "oidc"]
+    name: str
+    enabled: bool
+    admits: Admits
+    issuer: str | None
+    client_id: str | None
+    client_secret: bytes | None
+    secret_changed_at: datetime | None
+    token_endpoint_auth_method: TokenAuthMethod | None
+    #: The endpoints of the discovery document, as JSON.
+    endpoints: str | None
+    api_audience: str | None
+    jwks_url: str | None
+    group_claim: str | None
+    group_roles: Mapping[str, Role]
+    mfa_rule: MfaRule | None
+    confirmed_at: datetime | None
+    created_at: datetime
+
+    @property
+    def for_people(self) -> bool:
+        """Whether people log in to the web app through the source: the
+        passkey source, or an OIDC source with a client ID. At most one such
+        source is on (ADR 0154). Each check of that limit reads it."""
+        return self.kind == "passkey" or self.client_id is not None
+
+    @property
+    def waits_for_test_login(self) -> bool:
+        """Whether the source is an OIDC source for people that no test login
+        has confirmed (ADR 0144). **The one reader of the wait**: the
+        turn-on, the banner of the administration pages and the Identity
+        sources page read it."""
+        return self.kind == "oidc" and self.for_people and self.confirmed_at is None
+
+    @property
+    def logs_people_in(self) -> bool:
+        """Whether a person can start a login through this OIDC source now:
+        it is on, confirmed by a test login, and has a web client."""
+        return (
+            self.kind == "oidc"
+            and self.enabled
+            and self.for_people
+            and not self.waits_for_test_login
+            and self.endpoints is not None
+        )
+
+
+@dataclass(frozen=True)
 class Actor:
     """Who acted, as the person was at the event, and from where."""
 
@@ -214,9 +344,18 @@ class SessionView:
     principal_id: str
     passkey_id: str | None
     login_at: datetime
+    #: When the person last gave a credential, for the recent-login window
+    #: (ADR 0139), or ``None`` where no time is known: see
+    #: :func:`katra.accounts.recent_login_at`.
+    recent_login_at: datetime | None
     last_used_at: datetime
     #: The settings revision that the store held at the read (ADR 0153).
     settings_revision: int
+    #: The source of the session's Principal.
+    source_id: str = ""
+    #: Whether the login met the current MFA rule of its source
+    #: (:func:`mfa_met`); a passkey login always does (ADR 0139).
+    mfa_met: bool = True
 
 
 @dataclass(frozen=True)
@@ -241,6 +380,17 @@ class LoginRecord:
     invitation_digest: str | None = None
     #: The digest of the Link Code of a ``link_code`` record.
     link_code_digest: str | None = None
+    #: The protocol values of an OIDC login (ADR 0140).
+    state: str | None = None
+    nonce: str | None = None
+    pkce_verifier: str | None = None
+    source_id: str | None = None
+    #: The session that started a test login.
+    link_session: str | None = None
+    #: The page that the login returns to.
+    return_page: str | None = None
+    #: When the login started: a recent login reads it (ADR 0140).
+    started_at: datetime | None = None
 
 
 @dataclass(frozen=True)
@@ -267,6 +417,35 @@ class PasskeyHolder:
     #: Whether the passkey's Principal logs in to the account
     #: (:func:`katra.accounts.way_in`).
     logs_in: bool
+    #: Whether the passkey source is on. A login to an ``administrator``
+    #: account while it is off is marked for an alert (ADR 0151).
+    source_enabled: bool = True
+
+
+@dataclass(frozen=True)
+class OidcHolder:
+    """The Principal of an OIDC identity, with its Account and whether it
+    logs in (:func:`katra.accounts.way_in`)."""
+
+    principal_id: str
+    account: Account
+    logs_in: bool
+
+
+@dataclass(frozen=True)
+class OidcLogin:
+    """What the Session of an OIDC login keeps (ADR 0139), and what the
+    Principal records of the identity."""
+
+    sub: str
+    sid: str | None
+    amr: tuple[str, ...]
+    acr: str | None
+    name: str | None
+    email: str | None
+    #: The ID Token's ``auth_time``: when the person last gave a credential
+    #: to the provider, or ``None`` where the token holds none.
+    auth_time: datetime | None
 
 
 @dataclass(frozen=True)
@@ -302,11 +481,14 @@ class LinkCodeView:
 
 @dataclass(frozen=True)
 class IssuedLinkCode:
-    """A new Link Code. ``code`` leaves the service once, in the link of the
-    create response."""
+    """A new Link Code. ``code`` leaves the service once, in the create
+    response: in its link, and as a bare code only for a Machine Account,
+    whose program sends it to ``POST /v1/account/link`` (ADR 0146)."""
 
     code: str
     view: LinkCodeView
+    #: Whether the account is a Machine Account.
+    machine: bool
 
 
 @dataclass(frozen=True)
@@ -354,9 +536,9 @@ class AccountDetail:
     principals: tuple[PrincipalView, ...]
     sessions: int
     link_codes: tuple[LinkCodeView, ...]
-    #: Whether the account holds a passkey Principal, which a Link Code
-    #: needs.
-    passkey_principal: bool
+    #: Whether a Link Code can serve the account: a person with a passkey
+    #: Principal, or a Machine Account.
+    takes_link_code: bool
 
 
 @dataclass(frozen=True)
@@ -468,11 +650,13 @@ class KeyView:
 
 @dataclass(frozen=True)
 class ApiSource:
-    """An OIDC source whose tokens ``/v1`` accepts."""
+    """An OIDC source whose tokens ``/v1`` checks. ``/v1`` accepts a token of
+    the source only while ``enabled`` holds."""
 
     issuer: str
     audience: str
     jwks_url: str
+    enabled: bool
 
 
 def timeout_refusal(var: str, value: str) -> str | None:

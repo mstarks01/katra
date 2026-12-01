@@ -13,7 +13,7 @@ import asyncio
 import json
 import re
 from dataclasses import replace
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -22,8 +22,11 @@ from sqlalchemy import delete, select
 from katra.account_model import (
     Actor,
     Audience,
+    LoginClaims,
     NewPasskey,
+    OidcLogin,
     SessionTimeouts,
+    SourceSettings,
     digest,
 )
 from katra.authorization import PERMISSIONS, Permission
@@ -38,6 +41,7 @@ from tests.factories import (
     seed_account,
     seed_login,
 )
+from tests.oidc_provider import ENDPOINTS, ISSUER
 from tests.test_administration import act_as
 from tests.test_api import auth, make_client, one_framework, submission
 from tests.test_login import rows, write
@@ -59,6 +63,16 @@ OPEN = CARRIED[0]
 #: A name that no package has.
 UNKNOWN = "no-such-framework"
 MEMBER = "priya"
+#: The first login of a person through an OIDC source.
+OIDC_LOGIN = OidcLogin(
+    sub="oidc-person",
+    sid="provider-sid",
+    amr=(),
+    acr=None,
+    name="Oidc Person",
+    email=None,
+    auth_time=None,
+)
 
 
 def app_over(tiers, store, carried=CARRIED):  # noqa: F811
@@ -691,7 +705,7 @@ class TestTheInstallRowComesFirst:
 
     @staticmethod
     async def an_invitation(store, machine) -> str:
-        issued, _ = await store.invite("member", None, Actor())
+        issued, _ = await store.invite("member", None, Actor(), None)
         return issued.view.digest
 
     @staticmethod
@@ -819,7 +833,7 @@ class TestTheInstallRowComesFirst:
 
     @staticmethod
     async def invite(store, session_id, machine, ready):
-        await store.invite("member", None, Actor())
+        await store.invite("member", None, Actor(), None)
 
     @staticmethod
     async def accept_the_invitation(store, session_id, machine, invitation):
@@ -849,6 +863,178 @@ class TestTheInstallRowComesFirst:
     async def revoke_the_key(store, session_id, machine, key_id):
         assert await store.revoke_api_key(machine, key_id, Actor())
 
+    @staticmethod
+    async def an_administrator(store, machine):
+        await seed_login(store, "operator")
+
+    @staticmethod
+    async def add_a_source(store, source_id, *, client_id, issuer):
+        settings = SourceSettings(
+            name=source_id,
+            client_id=client_id,
+            token_endpoint_auth_method=None
+            if client_id is None
+            else "client_secret_post",
+            api_audience="katra-api",
+            admits="open",
+            group_claim=None,
+            group_roles={},
+            mfa_rule=None,
+        )
+        added = await store.add_source(
+            source_id,
+            issuer=issuer,
+            settings=settings,
+            client_secret=None,
+            endpoints=None if client_id is None else ENDPOINTS,
+            jwks_url=f"{issuer}/jwks",
+            actor=Actor(),
+        )
+        assert isinstance(added, list), added
+
+    @staticmethod
+    async def a_source(store, machine) -> str:
+        """An OIDC source for people, which waits for its test login."""
+        await TestTheInstallRowComesFirst.an_administrator(store, machine)
+        await TestTheInstallRowComesFirst.add_a_source(
+            store, "people", client_id="katra", issuer=ISSUER
+        )
+        return "people"
+
+    @staticmethod
+    async def an_api_source(store, machine) -> str:
+        """An OIDC source that only checks ``/v1`` tokens, turned on after its
+        save, which keeps it off."""
+        await TestTheInstallRowComesFirst.an_administrator(store, machine)
+        await TestTheInstallRowComesFirst.add_a_source(
+            store, "tokens", client_id=None, issuer=ISSUER
+        )
+        turned = await store.set_source_enabled(
+            "tokens", True, actor=Actor(), rp_id="localhost"
+        )
+        assert turned, turned
+        return "tokens"
+
+    @staticmethod
+    async def a_principal(store, machine) -> str:
+        """A source for people, with a Principal and a Session on it."""
+        source_id = await TestTheInstallRowComesFirst.a_source(store, machine)
+        await TestTheInstallRowComesFirst.open_an_oidc_account(
+            store, None, machine, source_id
+        )
+        return source_id
+
+    @staticmethod
+    async def a_machine_link_code(store, machine) -> str:
+        await TestTheInstallRowComesFirst.an_api_source(store, machine)
+        made = await store.make_link_code(machine, Actor())
+        assert isinstance(made, tuple), made
+        return made[0].code
+
+    @staticmethod
+    async def add_the_source(store, session_id, machine, ready):
+        await TestTheInstallRowComesFirst.add_a_source(
+            store, "added", client_id="katra", issuer="https://other.test"
+        )
+
+    @staticmethod
+    async def change_the_source(store, session_id, machine, source_id):
+        settings = SourceSettings(
+            name="Renamed",
+            client_id="katra",
+            token_endpoint_auth_method="client_secret_post",
+            api_audience="katra-api",
+            admits="open",
+            group_claim=None,
+            group_roles={},
+            mfa_rule=None,
+        )
+        changed = await store.change_source(
+            source_id,
+            settings,
+            client_secret=None,
+            endpoints=ENDPOINTS,
+            jwks_url=f"{ISSUER}/jwks",
+            actor=Actor(),
+            rp_id="localhost",
+        )
+        assert isinstance(changed, list), changed
+
+    @staticmethod
+    async def turn_off_the_source(store, session_id, machine, source_id):
+        turned = await store.set_source_enabled(
+            source_id, False, actor=Actor(), rp_id="localhost"
+        )
+        assert turned, turned
+
+    @staticmethod
+    async def remove_the_source(store, session_id, machine, source_id):
+        removed = await store.remove_source(source_id, actor=Actor(), rp_id="localhost")
+        assert isinstance(removed, list), removed
+
+    @staticmethod
+    async def confirm_the_source(store, session_id, machine, source_id):
+        claims = LoginClaims(groups=(), amr=(), acr=None)
+        await store.confirm_source(source_id, session_id, claims, Actor())
+
+    @staticmethod
+    async def open_an_oidc_account(store, session_id, machine, source_id):
+        opened = await store.open_oidc_account(
+            source_id,
+            OIDC_LOGIN,
+            role="member",
+            bind=False,
+            invitation_digest=None,
+            mfa_ok=True,
+            actor=Actor(),
+            label="A client",
+            ends=None,
+        )
+        assert isinstance(opened, tuple), opened
+
+    @staticmethod
+    async def log_in_through_the_source(store, session_id, machine, source_id):
+        holder = await store.oidc_holder(source_id, OIDC_LOGIN.sub, "localhost")
+        await store.log_in_oidc(
+            holder,
+            OIDC_LOGIN,
+            mapped=None,
+            actor=Actor(),
+            label="A client",
+            ends=session_id,
+            rp_id="localhost",
+        )
+
+    @staticmethod
+    async def end_the_provider_sessions(store, session_id, machine, source_id):
+        ended = await store.end_provider_sessions(
+            source_id, sid=OIDC_LOGIN.sid, sub=None, actor=Actor()
+        )
+        assert ended
+
+    @staticmethod
+    async def link_the_machine(store, session_id, machine, code):
+        linked = await store.link_machine(code, ISSUER, "ci-client", Actor())
+        assert isinstance(linked, list), linked
+
+    @staticmethod
+    async def change_the_role(store, session_id, machine, ready):
+        changed = await store.change_role(
+            MEMBER, "administrator", actor=Actor(), rp_id="localhost"
+        )
+        assert changed, changed
+
+    @staticmethod
+    async def disable_the_account(store, session_id, machine, ready):
+        disabled = await store.set_enabled(
+            MEMBER, False, actor=Actor(), rp_id="localhost"
+        )
+        assert disabled, disabled
+
+    @staticmethod
+    async def sweep_the_audit(store, session_id, machine, ready):
+        assert await store.sweep_audit(datetime.now(UTC) + timedelta(days=1))
+
     @pytest.mark.parametrize(
         ("prepare", "act"),
         [
@@ -870,6 +1056,18 @@ class TestTheInstallRowComesFirst:
             (a_second_passkey, remove_the_passkey),
             (nothing, end_the_sessions_of),
             (nothing, list_the_ended_sessions),
+            (nothing, add_the_source),
+            (a_source, change_the_source),
+            (an_api_source, turn_off_the_source),
+            (a_source, remove_the_source),
+            (a_source, confirm_the_source),
+            (a_principal, log_in_through_the_source),
+            (a_source, open_an_oidc_account),
+            (a_principal, end_the_provider_sessions),
+            (a_machine_link_code, link_the_machine),
+            (an_administrator, change_the_role),
+            (an_administrator, disable_the_account),
+            (nothing, sweep_the_audit),
         ],
         ids=[
             "issue_api_key",
@@ -890,6 +1088,18 @@ class TestTheInstallRowComesFirst:
             "remove_passkey",
             "end_sessions_of",
             "sessions_of",
+            "add_source",
+            "change_source",
+            "set_source_enabled",
+            "remove_source",
+            "confirm_source",
+            "log_in_oidc",
+            "open_oidc_account",
+            "end_provider_sessions",
+            "link_machine",
+            "change_role",
+            "set_enabled",
+            "sweep_audit",
         ],
     )
     def test_the_writer_locks_the_install_row_before_its_first_write(

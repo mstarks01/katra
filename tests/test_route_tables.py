@@ -133,7 +133,7 @@ class Checks:
         return []
 
 
-def caller(role="member", login_at=None) -> Caller:
+def caller(role="member", recent_login_at=None) -> Caller:
     return Caller(
         account=Account(
             owner_id="alice",
@@ -144,7 +144,9 @@ def caller(role="member", login_at=None) -> Caller:
             disabled_at=None,
             made_by_recovery=False,
         ),
-        login_at=datetime.now(UTC) if login_at is None else login_at,
+        recent_login_at=datetime.now(UTC)
+        if recent_login_at is None
+        else recent_login_at,
         client_address="127.0.0.1",
         request_id=None,
     )
@@ -200,7 +202,7 @@ def test_a_malformed_id_reads_as_not_found_before_the_store():
 
 
 def test_a_recent_login_permission_refuses_an_old_login():
-    old = caller(login_at=datetime.now(UTC) - timedelta(minutes=16))
+    old = caller(recent_login_at=datetime.now(UTC) - timedelta(minutes=16))
     own = Target("account", "alice")
 
     class Own(Checks):
@@ -278,7 +280,7 @@ def test_a_refusal_with_no_client_address_writes_no_row():
     anonymous = caller()
     anonymous = Caller(
         account=anonymous.account,
-        login_at=anonymous.login_at,
+        recent_login_at=anonymous.recent_login_at,
         client_address=None,
         request_id=None,
     )
@@ -300,6 +302,7 @@ def test_a_refusal_with_no_client_address_writes_no_row():
         ("PERMISSIONS", "Permission"),
         ("_REFUSED", "AccountRefusal"),
         ("_PASSKEY_REFUSED", "PasskeyRefusal"),
+        ("_SOURCE_REFUSED", "SourceRefusal"),
     ],
 )
 def test_each_table_answers_for_its_closed_set(table, closed):
@@ -307,7 +310,7 @@ def test_each_table_answers_for_its_closed_set(table, closed):
     from typing import get_args
 
     from katra import account_model, accounts, authorization, rate_limit
-    from webapp import accounts_page
+    from webapp import accounts_page, identity_sources
     from webapp import login as web_login
 
     homes = {
@@ -318,6 +321,7 @@ def test_each_table_answers_for_its_closed_set(table, closed):
         "PERMISSIONS": authorization,
         "_REFUSED": accounts_page,
         "_PASSKEY_REFUSED": accounts_page,
+        "_SOURCE_REFUSED": identity_sources,
     }
     sets = {
         "TargetKind": account_model.TargetKind,
@@ -325,6 +329,7 @@ def test_each_table_answers_for_its_closed_set(table, closed):
         "Permission": authorization.Permission,
         "AccountRefusal": accounts.AccountRefusal,
         "PasskeyRefusal": accounts.PasskeyRefusal,
+        "SourceRefusal": accounts.SourceRefusal,
     }
     assert set(getattr(homes[table], table)) == set(get_args(sets[closed]))
 
@@ -337,6 +342,7 @@ INSTALL_PERMISSIONS = {
     ("DELETE", "/accounts/{owner_id}/api-keys/{key_id}"): "api_keys.delete",
     ("DELETE", "/accounts/{owner_id}/link-codes/{link_code_id}"): "link_codes.delete",
     ("DELETE", "/framework-access/{framework}"): "framework_restrictions.change",
+    ("DELETE", "/identity-sources/{source_id}"): "identity_sources.change",
     ("DELETE", "/sessions"): "sessions.delete_any",
     ("DELETE", "/settings/secrets"): "settings.delete",
     ("DELETE", "/teams/{team_id}"): "teams.change",
@@ -354,6 +360,8 @@ INSTALL_PERMISSIONS = {
     ("GET", "/files"): "files.create",
     ("GET", "/framework-access"): "framework_restrictions.read",
     ("GET", "/framework-access/list"): "framework_restrictions.read",
+    ("GET", "/identity-sources"): "identity_sources.read",
+    ("GET", "/identity-sources/list"): "identity_sources.read",
     ("GET", "/settings"): "settings.read",
     ("GET", "/teams"): "teams.read",
     ("GET", "/teams/list"): "teams.read",
@@ -363,6 +371,8 @@ INSTALL_PERMISSIONS = {
     ("POST", "/accounts/{owner_id}/link-codes"): "link_codes.create",
     ("POST", "/analyze"): "work.create",
     ("POST", "/audit/check"): "audit.read",
+    ("POST", "/identity-sources"): "identity_sources.change",
+    ("POST", "/identity-sources/{source_id}/test-login"): "identity_sources.change",
     ("POST", "/settings"): "settings.change",
     ("POST", "/teams"): "teams.change",
     ("POST", "/workspace/controls"): "controls.create",
@@ -370,6 +380,8 @@ INSTALL_PERMISSIONS = {
     ("PUT", "/accounts/{owner_id}/role"): "accounts.role.change",
     ("PUT", "/accounts/{owner_id}/status"): "accounts.status.change",
     ("PUT", "/framework-access/{framework}"): "framework_restrictions.change",
+    ("PUT", "/identity-sources/{source_id}"): "identity_sources.change",
+    ("PUT", "/identity-sources/{source_id}/status"): "identity_sources.change",
     ("PUT", "/teams/{team_id}/members/{owner_id}"): "teams.change",
     ("PUT", "/teams/{team_id}/name"): "teams.change",
     ("POST", "/v1/jobs"): "work.create",

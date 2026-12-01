@@ -62,7 +62,7 @@ from katra.answer_state import (
     SourcesOverLimit,
 )
 from katra.audit import AuditEntry, emit
-from katra.auth import AuthenticationError, SourceVerifier, TokenVerifier
+from katra.auth import AuthenticationError, SourceOff, SourceVerifier, TokenVerifier
 from katra.authorization import (
     Caller,
     NotFound,
@@ -606,6 +606,8 @@ _JOB_ROUTES: tuple[tuple[str, str, Verb], ...] = (
 #: ``_any`` permission (ADR 0146).
 ROUTES: dict[tuple[str, str], RouteRow] = {
     ("GET", "/healthz"): RouteRow(credential="probe"),
+    # The one route that a valid token with no Account reaches (ADR 0146).
+    ("POST", "/v1/account/link"): RouteRow(credential="link_token"),
     ("POST", _SUBMIT_PATH): RouteRow(credential="token", family="work", verb="create"),
     **{
         (method, f"{_SUBMIT_PATH}/{_JOB}{tail}"): RouteRow(
@@ -618,6 +620,15 @@ ROUTES: dict[tuple[str, str], RouteRow] = {
         for method, tail, verb in _JOB_ROUTES
     },
 }
+
+
+class LinkBody(BaseModel):
+    """The body of ``POST /v1/account/link``: the Link Code."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    code: str = Field(min_length=1, max_length=256)
+
 
 _NO_ACCOUNT = (
     "this token belongs to no Machine Account; ask an administrator for a"
@@ -642,8 +653,9 @@ async def _caller(request: Request, token: str | None) -> Caller:
     ``token`` is an API Key where it has the key's prefix, and an OIDC JWT
     otherwise (ADR 0151). A token that does not verify, an unknown key and a
     revoked key get one ``401``, and each counts against the rate limit of
-    its address. An expired key is a ``401`` with ``key-expired``, and it
-    counts too. The refusal that fills a window writes the summary Audit
+    its address. An expired key is a ``401`` with ``key-expired``, and a
+    valid token of a source that is off is a ``401`` with ``source-off``;
+    each counts too. The refusal that fills a window writes the summary Audit
     Record (ADR 0145). A valid token whose Principal has no Account is a
     ``403``, and the service stores nothing about it. A known caller whose
     Account ``/v1`` does not serve, a person's or a disabled one, is a
@@ -681,6 +693,8 @@ async def _caller(request: Request, token: str | None) -> Caller:
     else:
         try:
             found = await _principal(request, token)
+        except SourceOff:
+            raise await refused("source-off") from None
         except AuthenticationError:
             raise await refused() from None
         if found is None:
@@ -692,7 +706,7 @@ async def _caller(request: Request, token: str | None) -> Caller:
         raise HTTPException(status_code=403, detail=_NO_ACCOUNT)
     caller = Caller(
         account=credential.account,
-        login_at=None,
+        recent_login_at=None,
         client_address=actor.client_address,
         request_id=actor.request_id,
     )
@@ -760,7 +774,8 @@ async def _guard(
             "refused a route with no row: %s %r", request.method, request.url.path
         )
         raise HTTPException(status_code=404, detail="not found")
-    if row.credential == "none" or row.is_probe:
+    if row.credential in ("none", "link_token") or row.is_probe:
+        # A ``link_token`` route checks its token itself.
         return
     caller = await _caller(
         request, None if credentials is None else credentials.credentials
@@ -1199,6 +1214,59 @@ def create_app(
     @app.get("/healthz")
     async def healthz() -> dict[str, str]:
         return {"status": "ok"}
+
+    @app.post("/v1/account/link", status_code=201)
+    async def link_account(
+        body: LinkBody,
+        request: Request,
+        credentials: Annotated[
+            HTTPAuthorizationCredentials | None, Depends(_bearer_scheme)
+        ],
+    ) -> JSONResponse:
+        """Bind the OIDC identity of the bearer token to the Machine Account
+        of a Link Code (ADR 0146). The token needs no Account. A token that
+        does not verify and a refused code each count against the rate limit
+        of the address."""
+        limiter: RateLimiter = request.app.state.limiter
+        accounts = _accounts(request)
+        actor = Actor(client_address=_client(request), request_id=REQUEST_ID.get())
+        wait = limiter.retry_after("v1", actor.client_address)
+        if wait is not None:
+            raise HTTPException(
+                status_code=429,
+                detail="too many refused credentials; try again later",
+                headers={"Retry-After": str(wait)},
+            )
+        bearer = None if credentials is None else credentials.credentials
+        try:
+            if not bearer or is_api_key(bearer):
+                raise AuthenticationError("an OIDC token is required")
+            verifier: TokenVerifier = request.app.state.verifier
+            identity = await anyio.to_thread.run_sync(
+                verifier.verify, bearer, await accounts.api_sources()
+            )
+        except SourceOff:
+            emit(await refused_attempt(accounts, limiter, "v1", actor))
+            raise _unauthorized("source-off") from None
+        except AuthenticationError:
+            emit(await refused_attempt(accounts, limiter, "v1", actor))
+            raise _unauthorized() from None
+        made = await accounts.link_machine(
+            body.code, identity.issuer, identity.sub, actor
+        )
+        if made == "no-link-code":
+            emit(await refused_attempt(accounts, limiter, "v1", actor))
+            raise HTTPException(
+                status_code=400,
+                detail="the Link Code is not valid; ask an administrator for a new one",
+            )
+        if isinstance(made, str):
+            raise HTTPException(
+                status_code=409,
+                detail="this token or this Machine Account already has a link",
+            )
+        emit(made)
+        return JSONResponse({"linked": True}, status_code=201)
 
     @app.post(_SUBMIT_PATH, status_code=201)
     async def submit_job(

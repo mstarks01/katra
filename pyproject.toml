@@ -38,7 +38,7 @@ dependencies = [
     "pydantic>=2.7",
     "pyjwt[crypto]>=2.9",
     # The same rule as `cryptography` above, applied to the rest of what the
-    # package imports. All three arrive transitively today and all three are
+    # package imports. All four arrive transitively today and all four are
     # imported by name, so a transitive bump can remove one from under code
     # that calls it. `google-genai` also carries a build identity: ADK permits
     # any 2.x, so it moves while a fingerprint that does not name it stays
@@ -47,6 +47,7 @@ dependencies = [
     "anyio>=4",
     "starlette>=0.40",
     "google-genai>=2.9",
+    "httpx>=0.27",
 ]
 
 [project.optional-dependencies]
@@ -130,10 +131,13 @@ dev = [
 # The app's default store is `sql` on SQLite (ADR 0111), so the group carries
 # the `sql` extra and `uv run` installs it with the app. The extra stays the
 # one statement of its ranges.
+# The browser login through an OIDC source uses Authlib's low-level client.
+# 1.9.10 holds the fixes of the nine advisories against 1.9.1 (#2420).
 web = [
     "uvicorn>=0.47",
     "katra[sql]",
     "webauthn>=3.0.1",
+    "authlib>=1.9.10,<1.10",
 ]
 # Browser tests of the first-run app's pages (#1289): the web group's server,
 # and headless Chromium driven through Playwright. A group of its own, so a
@@ -239,6 +243,11 @@ warn_unused_ignores = true
 # fail on their import; CI installs the group, so there it checks the calls.
 [[tool.mypy.overrides]]
 module = ["playwright", "playwright.*"]
+ignore_missing_imports = true
+
+# Authlib ships no type information. The web app's OIDC client keeps it as `Any`.
+[[tool.mypy.overrides]]
+module = ["authlib", "authlib.*"]
 ignore_missing_imports = true
 
 # `boto3` and `botocore` ship no type information, and the project installs

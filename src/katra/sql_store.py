@@ -102,7 +102,13 @@ from sqlalchemy.types import TypeDecorator
 from typing_extensions import override
 
 from katra import migrations
-from katra.account_model import AccountKind, LinkMethod, LoginPurpose, Role
+from katra.account_model import (
+    AccountKind,
+    LinkMethod,
+    LoginPurpose,
+    Role,
+    TokenAuthMethod,
+)
 from katra.accounts import AccountStore
 from katra.answer_sets import AnswerSet, SentAnswers
 from katra.audiences import AudienceStore
@@ -257,6 +263,9 @@ identity_sources = Table(
     Column("issuer", Text, unique=True),
     Column("client_id", Text),
     Column("client_secret", LargeBinary),
+    Column("secret_changed_at", _UtcTime),
+    Column("token_endpoint_auth_method", String(32)),
+    Column("endpoints", Text),
     Column("api_audience", Text),
     Column("jwks_url", Text),
     Column("group_claim", Text),
@@ -266,8 +275,14 @@ identity_sources = Table(
     CheckConstraint("kind IN ('passkey', 'oidc')", name="source_kind"),
     CheckConstraint("admits IN ('invitation', 'open')", name="source_admits"),
     CheckConstraint(
+        "token_endpoint_auth_method IS NULL OR "
+        + _one_of("token_endpoint_auth_method", get_args(TokenAuthMethod)),
+        name="source_token_auth_method",
+    ),
+    CheckConstraint(
         "kind <> 'passkey' OR (admits = 'invitation' AND issuer IS NULL"
         " AND client_id IS NULL AND client_secret IS NULL"
+        " AND token_endpoint_auth_method IS NULL AND endpoints IS NULL"
         " AND api_audience IS NULL AND jwks_url IS NULL"
         " AND group_claim IS NULL AND mfa_rule IS NULL)",
         name="passkey_source_columns",
@@ -276,6 +291,11 @@ identity_sources = Table(
         "kind <> 'oidc' OR (issuer IS NOT NULL AND jwks_url IS NOT NULL"
         " AND (client_id IS NOT NULL OR api_audience IS NOT NULL))",
         name="oidc_source_columns",
+    ),
+    CheckConstraint(
+        "client_id IS NULL OR (token_endpoint_auth_method IS NOT NULL"
+        " AND endpoints IS NOT NULL)",
+        name="oidc_client_columns",
     ),
     CheckConstraint(
         "group_claim IS NULL OR admits = 'open'", name="mapped_source_is_open"
@@ -318,7 +338,7 @@ accounts = Table(
 )
 
 #: The ``group_roles`` table (#2428): the role of each group value of a source.
-Table(
+group_roles = Table(
     "group_roles",
     METADATA,
     Column(
@@ -404,6 +424,7 @@ sessions = Table(
     Column("acr", Text),
     Column("login_at", _UtcTime, nullable=False),
     Column("last_used_at", _UtcTime, nullable=False),
+    Column("auth_time", _UtcTime),
     Column("provider_sid", Text),
     Column("provider_sub", Text),
     Column("browser_label", Text, nullable=False),

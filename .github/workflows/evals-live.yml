@@ -124,6 +124,7 @@ on:
       - "!src/katra/settings_rows.py"
       - "!src/katra/settings_variables.py"
       - "!src/katra/smoke.py"
+      - "!src/katra/source_requests.py"
       - "!src/katra/sql_store.py"
       - "!src/katra/store_backends.py"
       - "!src/katra/store_settings.py"

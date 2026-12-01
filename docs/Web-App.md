@@ -14,9 +14,12 @@ Then <http://localhost:8000>.
 A start with no administrator serves only the setup page. The app writes a
 link of the form `http://localhost:8000/setup#code=…` to its log, or uses the
 code that `KATRA_SETUP_CODE` holds. Open the link, give your name and make a
-passkey. Then add a second passkey on another device, or skip it. After that
-you log in with a passkey, and each page has a "Log out" control. Open the app
-at `localhost`, not at `127.0.0.1`: a passkey belongs to the host `localhost`.
+passkey. Then add a second passkey on another device, or skip it. The setup
+then asks which source logs other people in: passkeys, with an Invitation for
+each person, or an OIDC provider, which the
+[Identity sources page](#the-identity-sources-page) adds. After that you log
+in with a passkey, and each page has a "Log out" control. Open the app at
+`localhost`, not at `127.0.0.1`: a passkey belongs to the host `localhost`.
 
 It **embeds the service in process**: its jobs live in a service job store, and
 the module that admits, stores and starts a job for the [`/v1` API](HTTP-API.md)
@@ -629,7 +632,11 @@ send it to the person. The link works once, for 7 days, and the service keeps
 only a digest of its code. The person opens the link, gives their own name and
 makes a passkey, and the service makes the account in the same step. The
 **Invitations** list shows each open Invitation, and "Revoke" deletes one. A
-used, revoked or expired link gets the same refusal (ADR 0137).
+used, revoked or expired link gets the same refusal (ADR 0137). An Invitation
+goes to the source for people that is on. A source with a group mapping takes
+no Invitation, because the mapping gives the role. While the passkey source is
+off, it takes only an `administrator` Invitation, because then only a passkey
+administrator logs in through it.
 
 **Create a Machine Account** makes an account for a program, such as a CI
 pipeline, that submits jobs through `/v1`. A Machine Account has the `member`
@@ -667,14 +674,18 @@ last.
   the last passkey of an account (ADR 0151). Where the removal ends your own
   session, the page goes to the login.
 - **Link Codes.** "Make a Link Code" makes a code for a person who lost each
-  device. It needs a login in the last 15 minutes. The page shows the link
-  once, with "Copy": send it only to the person, and check first that the
-  request comes from the person. The link works once, for 7 days, and the
-  service keeps only a digest of its code. "Revoke" deletes an open code, and
-  a disable of the account deletes each of its codes (ADR 0144). A Link Code
-  adds a passkey, so an account with no passkey login, such as a Machine
-  Account or a person who logs in through an OIDC source, gets none, and the
-  page does not show the card. A disabled account gets no Link Code.
+  device, or for the program of a Machine Account. It needs a login in the
+  last 15 minutes. The page shows the link once, with "Copy": send it only to
+  the person, and check first that the request comes from the person. For a
+  Machine Account the page shows the bare code, which the program sends with
+  its OIDC token to `POST /v1/account/link`
+  ([HTTP API guide](HTTP-API.md#link-an-oidc-identity)). Only the answer for a
+  Machine Account holds the bare code. The code works once,
+  for 7 days, and the service keeps only a digest of it. "Revoke" deletes an
+  open code, and a disable of the account deletes each of its codes (ADR
+  0144). A person's Link Code adds a passkey, so a person who logs in through
+  an OIDC source gets none, and the page does not show the card. A disabled
+  account gets no Link Code.
 - **Sessions.** "End each session" ends each session of the account. It
   needs a login in the last 15 minutes. An end of a session stops no job.
 - **Disable.** A disable ends each session of the account and refuses its
@@ -686,7 +697,15 @@ last.
 The service refuses each role change and each disable after which no
 administrator can log in. An administrator can log in when the account is
 enabled and holds at least one passkey of the host of the app, or a Principal
-on an enabled OIDC source (ADR 0143).
+on an enabled OIDC source with a client ID (ADR 0143).
+
+While an OIDC source logs people in, the Accounts list marks each
+`administrator` account that holds passkeys as a passkey administrator
+account. Its passkeys log in also while the passkey source is off, so it
+stays the way in during an outage of the provider. Each login to it writes an
+Audit Record of high severity and a `WARNING` log line that starts with
+`alert:`; send that line to your alerting. Name the account in the
+offboarding of its holder, because the provider does not end it (ADR 0151).
 
 The service writes an Audit Record when an administrator makes a Machine
 Account, makes or revokes a key, makes or revokes an Invitation, changes a
@@ -705,6 +724,116 @@ deletes the code and logs the person in. The account page then opens the
 rename of the new passkey, and offers to end the other sessions. A used,
 revoked or expired code gets the same refusal, and each refused code counts in
 the login row of the rate limit (ADR 0151).
+
+## The Identity sources page
+
+**Identity sources** in the Administration group lists the sources that log
+people in and the sources that check `/v1` tokens. An install has one source
+that logs people in: the passkey source or one OIDC source (ADR 0154). A
+source that only checks `/v1` tokens has no such limit. Each change on the
+page needs a login in the last 15 minutes.
+
+**Add an OIDC source** asks for a name, the issuer URL, the client ID, the
+client secret, the client authentication (`client_secret_basic` or
+`client_secret_post`) and an optional API audience for `/v1` tokens. Register
+the redirect URI that the page shows, `<Public Origin>/login/callback`, at the
+provider. The save loads the discovery document and checks that it names the
+issuer exactly, offers PKCE with `S256`, and publishes an `RS256` signing key.
+Where the document names a pushed authorization request endpoint, the save
+sends one such request, which checks the client ID, the secret and the
+redirect URI together. A failed check names the check and changes nothing
+(ADR 0144). The issuer never changes after the save: a provider with a new
+issuer URL is a new source. The API audience must not be the client ID, so an
+ID Token of the web login never passes as a `/v1` token (ADR 0146). An edit
+that gives the source a new client ID turns the source off until a new test
+login, and ends each of its sessions that can then no longer log in. An edit
+that removes the client ID ends each session of the source, because no
+back-channel logout can then reach it. The source stays on and checks `/v1`
+tokens. The service refuses that edit when no administrator could log in
+after it.
+
+A new source that logs people in stays off and invitation only. **Test
+login** sends you through the provider from your own session. It confirms the
+source and makes no account, and the page then shows the group claim, `amr`
+and `acr` of that login. Katra keeps these values only in your session. Each
+administration page shows a banner while a new source waits for its test
+login. Each new source is off at its save. A source that only checks `/v1`
+tokens has no web login to test, so **Turn on** puts it in use with no test
+login.
+Until then `/v1` refuses its tokens with `source-off`.
+
+**Turn on** turns on a confirmed source, or a source that only checks `/v1`
+tokens. A source that logs people in turns
+on only while no other one is on, so turn the passkey source off first. A
+turn-off ends each session that came through the source and can no longer
+log in; the sessions of a passkey administrator account stay. **Remove**
+removes an OIDC source with its Principals and its Invitations, and an account
+that it bound keeps its last role. The service refuses each change after
+which no administrator can log in (ADR 0143).
+
+- **Who can log in.** An open source gives a `member` account to each person
+  at the first login. An invitation-only source admits a person only through
+  an Invitation of that source, and refuses each other person with a plain
+  page; the service stores nothing about that person (ADR 0137).
+- **Group mapping.** A group claim and a role for each group value make the
+  source open. Each login sets the role of the account from its groups, and
+  binds the account to the source, so it logs in only through it. A token
+  with no mapped group is refused. A login can take the role of the last
+  administrator: the directory decides. That login writes its `role_changed`
+  Audit Record marked for an alert and a `WARNING` line. A `KATRA_RECOVERY`
+  setup then gives a new administrator (ADR 0138).
+- **MFA rule.** The provider owns multi-factor authentication. An MFA rule
+  names `amr` or `acr` and the values that count, and refuses an
+  `administrator` login that does not meet it. The page saves a new rule only
+  after a test login in your session that passes it. A session whose login
+  does not meet the current rule of its source acts with the `member`
+  permissions, also after a promotion or a stricter rule, and an
+  administration page sends it to a new login (ADR 0139).
+- **Client secret.** The store keeps the secret encrypted with AES-256-GCM
+  under the secret key (ADR 0150). The page shows only that it is set and when
+  it changed; an empty field on an edit keeps it. A secret that does not
+  decrypt takes only its source out of use: the login page shows the source
+  as not available, and the start writes an error line and an Audit Record.
+
+Each request to a source, also the JWKS fetch of `/v1`, refuses a host that
+resolves to a link-local or cloud metadata address, also inside a 6to4 or a
+NAT64 IPv6 address, and each address of the local-use NAT64 prefix
+`64:ff9b:1::/48`. A provider that resolves only to an address in
+`64:ff9b:1::/48` does not work. Give it an IPv4 address or an address in
+`64:ff9b::/96`. The request follows no redirect and uses only `https`. A
+private address works (ADR 0140).
+
+The service reads at most 1 MiB of an answer, and stops the read of the body
+10 seconds after the start of the request. The time of the headers counts,
+but the 10 seconds do not stop the read of the headers: each read of the
+headers has only the timeout of one read, 5 seconds. One more read of the
+body, of up to 5 seconds, can also pass the 10 seconds. The service asks for
+an answer with no compression
+(`Accept-Encoding: identity`) and refuses a compressed answer, so a provider
+that sends gzip all the same does not work.
+
+The login page shows each source that logs people in above the passkey
+button. A login keeps its `state`, `nonce` and PKCE verifier in a login
+record that works once for 10 minutes. Where the discovery document names a
+UserInfo endpoint, each login reads it with the access token. A UserInfo
+`sub` that is not the ID Token's `sub` refuses the login, and so does a
+UserInfo request that fails. The account takes the name and the email of the
+UserInfo answer, or of the ID Token where UserInfo gives none. A change that needs a recent login
+sends an OIDC session through its provider with `prompt=login` and
+`max_age=0`, and the service refuses an ID Token whose `auth_time` is absent
+or more than 60 seconds older than the start of that login. A provider can log
+a person in with no prompt while its own session lasts, so an OIDC login
+counts as recent from the `auth_time` of its ID Token, and an ID Token with no
+`auth_time` gives no recent login. "Log out" ends the Katra session only, and
+the logged-out page links to the provider's logout where the provider has
+one.
+
+Give the provider the back-channel logout URI that the page shows for each
+source, `<Public Origin>/logout/backchannel/<source ID>`. A logout token ends
+only the sessions of that source with its `sid`, or with its `sub` where it
+names no `sid`. A token with both ends the sessions that match both. The
+route is the one write that needs no `Sec-Fetch-Site: same-origin`, because
+the provider, not a page, sends it.
 
 ## Your account
 
@@ -730,13 +859,14 @@ install", which ends each session but the administrator's own. Each end needs
 a login in the last 15 minutes, and an end stops no job (ADR 0139).
 
 A page with a change that needs a recent login asks for it when it opens and
-less than 5 minutes of the 15 remain: a banner shows "Confirm with a passkey".
+less than 5 minutes of the 15 remain: a banner shows "Confirm your login".
 The banner shows also after a change that the service refused for an old
 login. A click starts the passkey login; the page never opens the passkey
 dialog by itself, because a browser can refuse a dialog that no click
 started. The login offers only the passkeys of your account. Where the device
 still answers with a passkey of another account, the page shows a notice and
-keeps your session.
+keeps your session. A session of an OIDC source confirms through its
+provider, which then opens the page again.
 
 ## The Audit page
 
@@ -1130,7 +1260,8 @@ existing answer service.
 
 The sidebar holds one menu. For an administrator, an **Administration** group
 under **Files**, **Controls** and **Your account** holds **Accounts**,
-**Teams**, **Framework access**, **Audit** and **Settings**. A member sees no
+**Identity sources**, **Teams**, **Framework access**, **Audit** and
+**Settings**. A member sees no
 Administration group (ADR 0149). "Log out" and the theme switch are at
 the foot of the sidebar on each page. The switch has two buttons, "Light
 theme" and "Dark theme", and the button of the theme the page shows is

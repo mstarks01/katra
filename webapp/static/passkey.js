@@ -59,9 +59,16 @@ const passkeys = (() => {
   }
   // A confirm of a recent login (ADR 0139): a passkey login that the server
   // allows only for the passkeys of this session's account. A passkey of
-  // another account throws before the login, so this session stays.
+  // another account throws before the login, so this session stays. A
+  // session of an OIDC source goes through its provider, which then opens
+  // this page again.
   async function confirm() {
     const options = await post("/account/confirm/options");
+    if (options.provider) {
+      const started = await post("/account/confirm/oidc", {page: location.pathname});
+      location.assign(started.next);
+      return new Promise(() => {});
+    }
     const allowed = options.allowCredentials.map((c) => c.id);
     const credential = await asserted(options);
     if (!allowed.includes(credential.id)) {

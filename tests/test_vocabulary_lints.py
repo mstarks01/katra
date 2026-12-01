@@ -122,6 +122,14 @@ UNIONS = (UnionType, Union)
 #: suppression: the constant still has to stay a subset, which
 #: :func:`test_no_declaration_outlives_its_subset` checks.
 PARTIAL: dict[tuple[str, str], str] = {
+    ("katra.authorization", "SAME_ORIGIN_EXEMPT"): (
+        "the credentials whose writes a provider sends and not a page, which"
+        " leaves out each credential that a browser page presents"
+    ),
+    ("webapp.oidc_login", "OIDC_PURPOSES"): (
+        "the login purposes that end at the OIDC callback, which leaves out"
+        " each purpose that a passkey response or the setup ends"
+    ),
     ("katra.authorization", "_ADMIN"): (
         "the roles that hold an administrative permission, which leaves out member"
     ),
@@ -613,6 +621,10 @@ _CATALOG_ROW_IDS = (
 #: its members as a type. :func:`test_no_open_declaration_outlives_its_table`
 #: refuses an entry that names no such table.
 OPEN: dict[tuple[str, str], str] = {
+    ("katra.source_requests", "METADATA_ADDRESSES"): (
+        "IP addresses of the cloud metadata services, which a resolver gives"
+        " as free text, so no value in the code carries them as a type"
+    ),
     ("evals.verify_corpus", "PENDING_REFERENCE_SETS"): (
         "corpus case names, which are directory names under the corpus and not a"
         " type, so a new case that has no reference set adds a member"

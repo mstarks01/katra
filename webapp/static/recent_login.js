@@ -2,8 +2,10 @@
 // last few minutes (ADR 0139). The page shows it at open when the server says
 // that the window ends soon, and after a write that the server refused with
 // `reauth-required`. Its button logs in with a passkey of the session's
-// account and opens the page again. A browser can refuse a passkey dialog
-// that no click started, so the page never opens the dialog by itself.
+// account and opens the page again, or sends a session of an OIDC source
+// through its provider, which opens the page again. A browser can refuse a
+// passkey dialog that no click started, so the page never opens the dialog
+// by itself.
 const recentLogin = (() => {
   const banner = document.createElement("div");
   banner.className = "problem";
@@ -13,7 +15,7 @@ const recentLogin = (() => {
   const button = document.createElement("button");
   button.type = "button";
   button.className = "primary";
-  button.textContent = "Confirm with a passkey";
+  button.textContent = "Confirm your login";
   const problem = document.createElement("p");
   banner.append(text, button, problem);
   document.getElementById("main").prepend(banner);
@@ -31,7 +33,7 @@ const recentLogin = (() => {
     banner.hidden = false;
   };
   const needed = () => offer(
-    "This change needs a recent login. Confirm with your passkey, then try again.");
+    "This change needs a recent login. Confirm your login, then try again.");
   return {
     // Offer the login after a write that the server refused for an old login.
     needed,
@@ -39,7 +41,7 @@ const recentLogin = (() => {
     atOpen: (data) => {
       if (!data.confirm_login) return;
       offer(`A change on this page needs a login in the last ${data.recent_login_minutes}`
-        + " minutes, and yours ends soon. Confirm with your passkey now, so that a change"
+        + " minutes, and yours ends soon. Confirm your login now, so that a change"
         + " does not stop halfway.");
     },
     // Whether the server refused `answer` for an old login; it then offers

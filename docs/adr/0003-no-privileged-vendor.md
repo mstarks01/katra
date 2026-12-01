@@ -4,6 +4,8 @@
 - **Date**: 2026-08-08
 - **Effort**: [#116 — remove remaining Vertex/Gemini/Ping bias and establish
   vendor-neutral conformance](https://github.com/mstarks01/katra/issues/116)
+- **Amended by**: [ADR 0140](0140-authlib-runs-the-protocol-steps-and-katra-checks-the-tokens.md), which fixes the algorithm
+  allowlist.
 
 ## Context
 
@@ -151,6 +153,13 @@ inverts the trust relationship the check exists to establish.
 
 RS256 stays the default, so a deployment that sets nothing verifies exactly what
 it verified before.
+
+> **Amended by [ADR 0140](0140-authlib-runs-the-protocol-steps-and-katra-checks-the-tokens.md).** No variable sets the
+> algorithm allowlist, and no code reads `KATRA_OIDC_ALGORITHMS`. The allowlist
+> is the constant `ACCEPTED_ALGORITHMS` in `src/katra/auth.py`, and it holds
+> `RS256` only. The `/v1` verifier and the web login read that constant. The
+> table row for `src/katra/auth.py` above and this section name the variable;
+> the constant replaces it.
 
 ### "Gemini support" means Vertex-hosted Gemini. The Developer API is out of scope
 

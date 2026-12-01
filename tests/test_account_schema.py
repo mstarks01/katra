@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 from sqlalchemy import create_engine, inspect
 
+from tests.oidc_provider import ENDPOINTS
 from tests.sql_stores import migrate
 
 #: Each table of the first release.
@@ -217,9 +218,33 @@ def test_a_source_delete_keeps_the_account_it_bound(db):
                 issuer="https://x",
                 jwks_url="https://x/k",
                 client_id="c",
+                token_endpoint_auth_method="client_secret_basic",
+                endpoints=ENDPOINTS,
                 group_claim="groups",
             ),
             "a mapped source is open",
+        ),
+        (
+            lambda db: source(
+                db,
+                kind="oidc",
+                issuer="https://x",
+                jwks_url="https://x/k",
+                client_id="c",
+                token_endpoint_auth_method="private_key_jwt",
+                endpoints=ENDPOINTS,
+            ),
+            "a token auth method of the set",
+        ),
+        (
+            lambda db: source(
+                db,
+                kind="oidc",
+                issuer="https://x",
+                jwks_url="https://x/k",
+                client_id="c",
+            ),
+            "a web client names its auth method and its endpoints",
         ),
         (
             lambda db: db.execute(
@@ -318,7 +343,13 @@ def test_the_migration_keeps_a_copy_of_each_closed_set():
     import importlib.util
     from typing import get_args
 
-    from katra.account_model import AccountKind, LinkMethod, LoginPurpose, Role
+    from katra.account_model import (
+        AccountKind,
+        LinkMethod,
+        LoginPurpose,
+        Role,
+        TokenAuthMethod,
+    )
     from katra.audit import AuditEvent, AuditOutcome
 
     path = (
@@ -333,5 +364,6 @@ def test_the_migration_keeps_a_copy_of_each_closed_set():
     assert migration.ACCOUNT_KINDS == get_args(AccountKind)
     assert migration.LOGIN_PURPOSES == get_args(LoginPurpose)
     assert migration.LINK_METHODS == get_args(LinkMethod)
+    assert migration.TOKEN_AUTH_METHODS == get_args(TokenAuthMethod)
     assert migration.AUDIT_OUTCOMES == get_args(AuditOutcome)
     assert migration.AUDIT_EVENTS == get_args(AuditEvent)

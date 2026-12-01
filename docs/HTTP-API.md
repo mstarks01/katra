@@ -46,8 +46,9 @@ Every `/v1` route requires a bearer credential: an **API Key**, or a JWT
 of its issuer). See [Bearer auth](#bearer-auth) below.
 Job reads are **owner-only**: a request from
 anyone but the job's owner gets `404`, not `403`, so job IDs cannot be probed
-for existence. Rejection detail is generic on purpose — the real reason is
-logged, never returned.
+for existence. Rejection detail is generic on purpose. Only `key-expired` and
+`source-off` name a cause, and only for a valid credential. The log holds the
+reason of each other refusal.
 
 An API Key, or a token's source and `sub` claim, names one **Machine
 Account**. The Account's owner ID owns each job (ADR 0146). The service
@@ -64,6 +65,7 @@ Account gets `403` and a `credential_refused` Audit Record.
 | `DELETE` | `/v1/jobs/{id}` | Delete a job that has ended; `204`. `409` where the job is queued or running. See [Deleting a job](#deleting-a-job). |
 | `GET` | `/v1/jobs/{id}/events` | The same progression as Server-Sent Events; resumable via `Last-Event-ID`. |
 | `GET` | `/v1/jobs/{id}/report` | The full [report](Report-Schema.md) once completed; `409` before, and `409` if the report is withheld (below). |
+| `POST` | `/v1/account/link` | Bind the identity of an OIDC token to a Machine Account with a Link Code; `201`. See [Link an OIDC identity](#link-an-oidc-identity). |
 | `GET` | `/healthz` | Unauthenticated liveness probe. |
 
 Errors are RFC 9457 `application/problem+json`.
@@ -399,6 +401,7 @@ never the `sub`. `/v1` never makes a Principal or an Account.
 | Token | Answer |
 | --- | --- |
 | A token that does not verify | `401`. The address counts against the rate limit. |
+| A valid token of a source that is off | `401` with the detail `source-off`. The address counts against the rate limit. A token that does not verify gets the plain `401`, so only a valid token learns the cause. |
 | A valid token whose Principal has no Account | `403`, with a message to ask an administrator. The service stores nothing about it. |
 | A valid token of a person's Account, or of a disabled Account | `403`, with the same message, and a `credential_refused` Audit Record. |
 | A valid token of a Machine Account | The route runs. The first use of the Principal writes an Audit Record; each later use writes one log line. |
@@ -414,24 +417,53 @@ An IPv6 address counts by its `/64`.
 
 ### The sources that `/v1` trusts
 
-The verifier reads each enabled `oidc` row of the `identity_sources` table
-that has an API audience. These columns of the row set the check:
+The verifier reads each `oidc` row of the `identity_sources` table that has an
+API audience. A new source is off at its save, and an administrator turns it
+on. These columns of the row set the check:
 
 | Column | Purpose |
 | --- | --- |
 | `issuer` | The expected `iss` claim: the issuer URL of the identity provider. |
 | `api_audience` | The expected `aud` claim: the identifier of the API at the provider. It is not the client ID of the web login, so a web ID token does not work on `/v1`. |
 | `jwks_url` | The `https` URL at which the provider publishes its signing keys. |
+| `enabled` | Whether `/v1` accepts the tokens of the source. A valid token of a source that is off gets `401` with `source-off`. |
 
 A token must carry `exp`, `iss`, `aud` and `sub`, and it must be signed with
 `RS256`. The service refuses any other token with one generic error, and
 writes the reason to the log.
 
-A Principal of a source links to a Machine Account through a row of
-`principals`. No page makes a Principal of a Machine Account. The tests
-write a Machine Account row, a source row and a Principal row into the store,
-and the [`verify` skill](../.claude/skills/verify/SKILL.md) drives `/v1` with
-an API Key.
+A Principal of a source links to a Machine Account through a Link Code
+([Link an OIDC identity](#link-an-oidc-identity)). The
+[`verify` skill](../.claude/skills/verify/SKILL.md) drives `/v1` with an API
+Key.
+
+### Link an OIDC identity
+
+`POST /v1/account/link` binds the identity of an OIDC token to a Machine
+Account. An administrator makes a Link Code on the page of the Machine
+Account, which shows the bare code, and the program sends it once with its
+token. Only the answer for a Machine Account holds the bare code:
+
+```http
+POST /v1/account/link
+Authorization: Bearer <OIDC token of the program>
+Content-Type: application/json
+
+{"code": "<Link Code>"}
+```
+
+It is the one `/v1` route that a valid token with no Account reaches. The
+token's source must be an enabled source with an API audience. A Machine
+Account holds one OIDC Principal. A group mapping of the source does not
+apply to the token (ADR 0146).
+
+| Request | Answer |
+| --- | --- |
+| A token and a code that work | `201` with `{"linked": true}`. The code is deleted, and the next request with the token runs as the Machine Account. |
+| A token that does not verify, or an API Key | `401`. The address counts against the rate limit. |
+| A valid token of a source that is off | `401` with the detail `source-off`. The address counts against the rate limit. |
+| A code that is unknown, used, revoked or expired, or a code of a person's account | `400`. The address counts against the rate limit. |
+| A token whose identity has an account, or a Machine Account that holds its OIDC Principal | `409`. |
 
 #### Signing algorithms
 

@@ -1755,9 +1755,10 @@ def _reads_a_request_body(node: ast.AST) -> bool:
 
 
 def test_a_request_body_has_one_reader():
-    """Only ``json_body`` reads a write route's body, so each route has the
-    size cap and the media-type check."""
-    assert _sites(_reads_a_request_body) == [("webapp/page.py", "json_body")]
+    """Only ``read_body`` reads a write route's body, so each route has the
+    size cap and the media-type check. ``json_body`` and ``form_body`` call
+    it."""
+    assert _sites(_reads_a_request_body) == [("webapp/page.py", "read_body")]
 
 
 def test_a_dropped_claim_is_built_only_by_its_constructor():
@@ -2515,6 +2516,61 @@ def _reads_the_client_address(node: ast.AST) -> bool:
     return False
 
 
+def _makes_an_http_client(node: ast.AST) -> bool:
+    """A construction of an ``httpx`` client or of Authlib's ``httpx``
+    OAuth 2 client."""
+    match node:
+        case ast.Call(
+            func=ast.Attribute(
+                value=ast.Name(id="httpx"), attr="Client" | "AsyncClient"
+            )
+        ):
+            return True
+        case ast.Call(func=ast.Name(id="OAuth2Client" | "AsyncOAuth2Client")):
+            return True
+    return False
+
+
+def _decodes_a_checked_token(node: ast.AST) -> bool:
+    """A ``jwt.decode`` or ``jwt.decode_complete`` that checks the signature:
+    each call that does not pass ``"verify_signature": False``."""
+    match node:
+        case ast.Call(
+            func=ast.Attribute(
+                value=ast.Name(id="jwt"), attr="decode" | "decode_complete"
+            )
+        ):
+            return not any(
+                isinstance(part, ast.Dict)
+                and any(
+                    _is_constant(key, "verify_signature") and _is_constant(value, False)
+                    for key, value in zip(part.keys, part.values, strict=True)
+                    if key is not None
+                )
+                for part in ast.walk(node)
+            )
+    return False
+
+
+@pytest.mark.parametrize(
+    ("expression", "found"),
+    [
+        ("httpx.Client(transport=t)", True),
+        ("httpx.AsyncClient()", True),
+        ("OAuth2Client(client_id=c)", True),
+        ("oidc.Client(client_id, secret)", False),
+        ("jwt.decode(token, key, algorithms=['RS256'])", True),
+        ("jwt.decode_complete(token, key)", True),
+        ("jwt.decode(token, options={'verify_signature': False})", False),
+        ("base64.decode(text)", False),
+    ],
+)
+def test_the_client_and_token_lints_read_each_spelling(expression, found):
+    tree = ast.parse(expression)
+    matches = (_makes_an_http_client, _decodes_a_checked_token)
+    assert any(match(node) for node in ast.walk(tree) for match in matches) is found
+
+
 def test_only_the_secret_key_module_holds_the_cipher():
     """Only ``encrypt`` and ``decrypt`` name ``AESGCM``, so no other code
     writes or reads a stored secret around their form."""
@@ -2538,6 +2594,42 @@ ONE_READERS: dict[str, _OneReader] = {
                 " check and the prompt read recent_login_left"
             ),
         },
+        "",
+    ),
+    "the client of a request to an identity source (ADR 0140)": _OneReader(
+        _makes_an_http_client,
+        ("src/katra/source_requests.py", "client"),
+        {
+            ("webapp/oidc.py", "_oauth"): (
+                "it builds Authlib's client with SourceRequests.client_options,"
+                " so each request goes through the one source transport"
+            ),
+        },
+        "",
+    ),
+    "whether a source waits for a test login (ADR 0144)": _OneReader(
+        lambda node: (
+            isinstance(node, ast.Attribute)
+            and node.attr == "confirmed_at"
+            and isinstance(node.ctx, ast.Load)
+        ),
+        ("src/katra/account_model.py", "waits_for_test_login"),
+        {
+            ("src/katra/accounts.py", "confirm_source"): (
+                "it writes the time of the first test login in SQL and keeps"
+                " that time at a later test login; it decides no wait"
+            ),
+            ("src/katra/accounts.py", "_source_rows"): (
+                "it copies the column into the SourceRow whose property is the"
+                " one reader"
+            ),
+        },
+        "",
+    ),
+    "the signature check of a token (ADR 0140)": _OneReader(
+        _decodes_a_checked_token,
+        ("src/katra/auth.py", "verified_claims"),
+        {},
         "",
     ),
     "the client address of a request, behind a trusted proxy or not": _OneReader(
@@ -3592,6 +3684,15 @@ ONE_READERS: dict[str, _OneReader] = {
                 "it reads the kind column under the row lock of the issuer's"
                 " transaction, where no Account exists yet, to refuse a key"
                 " to a person"
+            ),
+            ("src/katra/accounts.py", "_link_code_serves"): (
+                "it is a SQL condition on the accounts row, where no Account"
+                " exists, that lets a Link Code serve a Machine Account"
+            ),
+            ("src/katra/accounts.py", "link_machine"): (
+                "it reads the kind column in the query that locks the Link"
+                " Code's row, where no Account exists yet, to bind only a"
+                " Machine Account"
             ),
         },
         "",

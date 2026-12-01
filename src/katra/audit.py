@@ -74,6 +74,15 @@ AuditEvent = Literal[
     "team_deleted",
     "team_member_added",
     "team_member_removed",
+    "identity_source_created",
+    "identity_source_changed",
+    "identity_source_enabled",
+    "identity_source_disabled",
+    "identity_source_removed",
+    "identity_source_tested",
+    "client_secret_unreadable",
+    "client_secret_changed_outside",
+    "principal_linked",
 ]
 
 #: What started a chain check: an administrator on the Audit page, or the
@@ -244,7 +253,30 @@ OCSF_CLASSES: dict[AuditEvent, tuple[int, int, int]] = {
     "team_deleted": (3006, 3, 5),
     "team_member_added": (3006, 3, 3),
     "team_member_removed": (3006, 3, 4),
+    # API Activity (6003): create, update and delete of an Identity Source;
+    # read for its test login.
+    "identity_source_created": (6003, 6, 1),
+    "identity_source_changed": (6003, 6, 3),
+    "identity_source_enabled": (6003, 6, 3),
+    "identity_source_disabled": (6003, 6, 3),
+    "identity_source_removed": (6003, 6, 4),
+    "identity_source_tested": (6003, 6, 2),
+    # API Activity (6003): read, for a client secret that does not decrypt.
+    "client_secret_unreadable": (6003, 6, 2),
+    "client_secret_changed_outside": (6003, 6, 2),
+    # Account Change (3001): other, for a way in.
+    "principal_linked": (3001, 3, 99),
 }
+
+
+def _severity(entry: AuditEntry) -> int:
+    """The OCSF severity of ``entry``: High (4) for an event that its detail
+    marks for an alert, such as a login to a passkey administrator account
+    while an OIDC source logs people in (ADR 0151); Low (3) for a refusal;
+    Informational (1) otherwise."""
+    if entry.detail.get("alert"):
+        return 4
+    return 1 if entry.outcome == "allowed" else 3
 
 
 def ocsf(row: AuditRow) -> dict[str, Any]:
@@ -268,7 +300,7 @@ def ocsf(row: AuditRow) -> dict[str, Any]:
         "category_uid": category_uid,
         "activity_id": activity_id,
         "type_uid": class_uid * 100 + activity_id,
-        "severity_id": 1 if allowed else 3,
+        "severity_id": _severity(row.entry),
         "status_id": 1 if allowed else 2,
         "status": "Success" if allowed else "Failure",
         "message": row.entry.event,

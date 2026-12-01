@@ -101,6 +101,7 @@ Permission = Literal[
     "settings.read",
     "settings.change",
     "settings.delete",
+    "identity_sources.read",
     "identity_sources.change",
     "principals.change_own",
     "principals.delete_own",
@@ -164,6 +165,7 @@ PERMISSIONS: dict[Permission, PermissionRow] = {
     "settings.change": PermissionRow(recent_login=False, roles=_ADMIN),
     # The reset of the lost secrets (ADR 0153).
     "settings.delete": PermissionRow(recent_login=True, roles=_ADMIN),
+    "identity_sources.read": PermissionRow(recent_login=False, roles=_ADMIN),
     "identity_sources.change": PermissionRow(recent_login=True, roles=_ADMIN),
     "principals.change_own": PermissionRow(recent_login=True, roles=_BOTH),
     "principals.delete_own": PermissionRow(recent_login=True, roles=_BOTH),
@@ -193,11 +195,7 @@ PERMISSIONS: dict[Permission, PermissionRow] = {
 
 #: The recent-login permissions that no route checks. The test of unused
 #: permissions reads this set; a route that checks one removes it here.
-AWAITING_ROUTES: frozenset[Permission] = frozenset(
-    {
-        "identity_sources.change",
-    }
-)
+AWAITING_ROUTES: frozenset[Permission] = frozenset()
 
 #: The verbs of a family.
 Verb = Literal["create", "read", "change", "delete"]
@@ -221,15 +219,36 @@ class Caller:
     """Who makes a request: the account, and the login that it rests on."""
 
     account: Account
-    #: The time of the login of the web session, or ``None`` for a ``/v1``
-    #: token, which has no login.
-    login_at: datetime | None
+    #: When the person of the web session last gave a credential
+    #: (:attr:`~katra.account_model.SessionView.recent_login_at`), or
+    #: ``None`` where no time is known and for a ``/v1`` token, which has no
+    #: login.
+    recent_login_at: datetime | None
     client_address: str | None
     request_id: str | None
+    #: Whether the login of the session met the current MFA rule of its
+    #: source (ADR 0139). A ``/v1`` token has no such rule.
+    mfa_met: bool = True
 
     @property
     def actor(self) -> Actor:
         return self.account.actor(self.client_address, self.request_id)
+
+    @property
+    def role(self) -> Role:
+        """The role whose permissions the caller holds: the account's role,
+        except that a session of an ``administrator`` account whose login did
+        not meet the current MFA rule of its source acts as a ``member``
+        (ADR 0139). The check and the pages read it."""
+        if self.account.role == "administrator" and not self.mfa_met:
+            return "member"
+        return self.account.role
+
+    @property
+    def needs_mfa_login(self) -> bool:
+        """Whether an administrator page asks the caller for a new login that
+        meets the MFA rule of its source (ADR 0139)."""
+        return self.role != self.account.role
 
 
 @dataclass(frozen=True)
@@ -312,9 +331,9 @@ def recent_login_left(caller: Caller) -> timedelta:
     and for a ``/v1`` token, which has no login (ADR 0139). It is the one
     reader of the window: the check of a write and the prompt of a page
     read it."""
-    if caller.login_at is None:
+    if caller.recent_login_at is None:
         return -RECENT_LOGIN
-    return caller.login_at + RECENT_LOGIN - datetime.now(UTC)
+    return caller.recent_login_at + RECENT_LOGIN - datetime.now(UTC)
 
 
 def confirm_login(caller: Caller) -> bool:
@@ -338,7 +357,7 @@ async def _decide(
 ) -> tuple[Permission, str]:
     """The permission that allows the access and the owner ID of the target,
     or the refusal. It writes nothing."""
-    held_now = held(caller.account.role)
+    held_now = held(caller.role)
     owner = caller.account.owner_id
     if target is None:
         permission = _install_permission(family, verb)
@@ -528,8 +547,25 @@ async def runnable_frameworks(
 #: the health check, which no check of the setup or of the ``Host`` header
 #: refuses (ADR 0141); ``setup`` is a route of the setup, which the Setup
 #: Code guards; ``login`` is a step of a login; ``session`` is a web Session;
-#: ``token`` is a ``/v1`` bearer token.
-Credential = Literal["none", "probe", "setup", "login", "session", "token"]
+#: ``token`` is a ``/v1`` bearer token; ``logout_token`` is the signed logout
+#: token of a provider's back-channel logout (ADR 0139); ``link_token`` is a
+#: valid ``/v1`` token that needs no Account, for the link of a Machine
+#: Account (ADR 0146).
+Credential = Literal[
+    "none",
+    "probe",
+    "setup",
+    "login",
+    "session",
+    "token",
+    "logout_token",
+    "link_token",
+]
+
+#: The credentials whose writes need no ``Sec-Fetch-Site: same-origin``: a
+#: provider, not a browser page, sends a back-channel logout (ADR 0141).
+#: :attr:`RouteRow.same_origin_exempt` reads it.
+SAME_ORIGIN_EXEMPT: frozenset[Credential] = frozenset({"logout_token"})
 
 
 #: The families whose routes need the Deployment (ADR 0152). The framework
@@ -588,6 +624,12 @@ class RouteRow:
             account = listed if listed and self.verb == "read" else owner_id
             return Target(kind="account", id=account)
         return Target(kind=self.kind, id=path_params.get(self.target, ""))
+
+    @property
+    def same_origin_exempt(self) -> bool:
+        """Whether a write of this route needs no ``Sec-Fetch-Site:
+        same-origin`` (:data:`SAME_ORIGIN_EXEMPT`)."""
+        return self.credential in SAME_ORIGIN_EXEMPT
 
     @property
     def is_probe(self) -> bool:

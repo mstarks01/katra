@@ -4,6 +4,7 @@
 - **Date**: 2026-11-27
 - **Effort**: [#2410](https://github.com/mstarks01/katra/issues/2410), on the
   multi-user accounts map [#2404](https://github.com/mstarks01/katra/issues/2404)
+- **Amended by**: [#2441](https://github.com/mstarks01/katra/issues/2441)
 
 ## Context
 
@@ -55,6 +56,29 @@ save does not pass. An administrator can point a source at a URL, so without
 the check a source could reach the platform's metadata service and its
 credentials. A private address stays allowed, because a company provider
 often has one.
+
+> **Amended by [#2441](https://github.com/mstarks01/katra/issues/2441).** The
+> check also refuses a link-local or metadata IPv4 address inside a 6to4 or a
+> NAT64 IPv6 address, and each address of the local-use NAT64 prefix
+> `64:ff9b:1::/48` (RFC 8215), where the IPv4 address can sit at several
+> places. A provider that resolves only to an address in `64:ff9b:1::/48`
+> does not work. Give it an IPv4 address or an address in `64:ff9b::/96`. The
+> function keeps no connection after a request, so a connection to an address
+> never serves another host name with no check of its certificate. It reads
+> at most 1 MiB of an answer, and refuses a compressed answer. It stops the
+> read of the body at twice the request timeout after the start of the
+> request. The time of the headers counts, but that deadline does not stop
+> the read of the headers, which has only the timeout of each read. One more
+> read of the body can also pass the deadline.
+
+> **Amended by the maintainer's ruling on [#2441](https://github.com/mstarks01/katra/issues/2441) (2026-12-01).**
+> Each login reads the UserInfo endpoint of the discovery document, through
+> the same function, with the access token of the code exchange. A UserInfo
+> `sub` that is not the ID Token's `sub` refuses the login with the reason
+> `userinfo-sub`, as OpenID Connect Core 1.0 section 5.3.2 requires. A failed
+> UserInfo request refuses the login. The name and the email come from
+> UserInfo, and from the ID Token where UserInfo gives none. A source whose
+> discovery document names no UserInfo endpoint reads the ID Token only.
 
 **The OpenID Foundation relying-party conformance suite must pass before the
 login ships.** It runs in Docker as a provider that sends bad responses on

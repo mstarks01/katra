@@ -5,6 +5,7 @@ import json
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
+import httpx
 import jwt
 import pytest
 from cryptography.hazmat.primitives import serialization
@@ -22,6 +23,7 @@ from katra.auth import (
     _CooldownSigningKeyClient,
 )
 from katra.principals import Identity
+from katra.source_requests import SourceRequests
 from katra.sources import plain_name
 
 ISSUER = "https://idp.example.com"
@@ -65,7 +67,7 @@ def settings() -> OidcSettings:
 
 
 def verifier() -> OidcJwtVerifier:
-    return OidcJwtVerifier(settings(), jwks_client=StaticJwksClient())
+    return OidcJwtVerifier(settings(), SourceRequests(), jwks_client=StaticJwksClient())
 
 
 def make_token(**overrides) -> str:
@@ -215,18 +217,22 @@ class TestSigningAlgorithms:
             algorithm="ES256",
         )
         with pytest.raises(AuthenticationError):
-            OidcJwtVerifier(settings(), jwks_client=EcClient()).verify(token)
+            OidcJwtVerifier(
+                settings(), SourceRequests(), jwks_client=EcClient()
+            ).verify(token)
 
 
-class _StaticPyJWKClient:
-    """Stands in for :class:`jwt.PyJWKClient`: the test key set, no fetch."""
-
-    def __init__(self, url: str, timeout: float) -> None:
-        self.url = url
-
-    def get_jwk_set(self, refresh: bool = False) -> jwt.PyJWKSet:
-        jwk = jwt.algorithms.RSAAlgorithm.to_jwk(_PUBLIC_KEY, as_dict=True)
-        return jwt.PyJWKSet([{**jwk, "alg": "RS256", "use": "sig"}])
+def _static_jwks() -> SourceRequests:
+    """The requests of the sources over a network that serves the test key set
+    at each URL, on a private address."""
+    jwk = jwt.algorithms.RSAAlgorithm.to_jwk(_PUBLIC_KEY, as_dict=True)
+    served = {"keys": [{**jwk, "alg": "RS256", "use": "sig"}]}
+    return SourceRequests(
+        lambda limits: httpx.MockTransport(
+            lambda request: httpx.Response(200, json=served)
+        ),
+        lambda host, port: ["10.0.0.7"],
+    )
 
 
 class TestSourceVerifier:
@@ -234,34 +240,35 @@ class TestSourceVerifier:
 
     SOURCES = (
         ApiSource(
-            issuer=ISSUER, audience=AUDIENCE, jwks_url="https://idp.example.com/jwks"
+            issuer=ISSUER,
+            audience=AUDIENCE,
+            jwks_url="https://idp.example.com/jwks",
+            enabled=True,
         ),
     )
 
-    @pytest.fixture(autouse=True)
-    def _no_fetch(self, monkeypatch):
-        monkeypatch.setattr("katra.auth.jwt.PyJWKClient", _StaticPyJWKClient)
-
     def test_a_token_of_a_source_yields_its_identity(self):
-        identity = SourceVerifier().verify(make_token(), self.SOURCES)
+        identity = SourceVerifier(_static_jwks()).verify(make_token(), self.SOURCES)
         assert identity == Identity(issuer=ISSUER, sub="alice")
 
     def test_a_token_of_an_issuer_with_no_source_is_refused(self):
         token = make_token(iss="https://other.example")
         with pytest.raises(AuthenticationError):
-            SourceVerifier().verify(token, self.SOURCES)
+            SourceVerifier(_static_jwks()).verify(token, self.SOURCES)
 
     def test_a_token_for_another_audience_is_refused(self):
         with pytest.raises(AuthenticationError):
-            SourceVerifier().verify(make_token(aud="web-client"), self.SOURCES)
+            SourceVerifier(_static_jwks()).verify(
+                make_token(aud="web-client"), self.SOURCES
+            )
 
     def test_no_source_refuses_every_token(self):
         with pytest.raises(AuthenticationError):
-            SourceVerifier().verify(make_token(), ())
+            SourceVerifier(_static_jwks()).verify(make_token(), ())
 
     def test_a_token_that_is_not_a_jwt_is_refused(self):
         with pytest.raises(AuthenticationError):
-            SourceVerifier().verify("not-a-token", self.SOURCES)
+            SourceVerifier(_static_jwks()).verify("not-a-token", self.SOURCES)
 
 
 class TestJwksTransport:
@@ -281,18 +288,19 @@ class TestJwksTransport:
         # is a request-path stall an unreachable provider can impose. The client
         # is wrapped by the refresh-cooldown guard, so the timeout sits on the
         # PyJWKClient it holds.
-        verifier = OidcJwtVerifier(settings())
+        verifier = OidcJwtVerifier(settings(), SourceRequests())
 
         assert verifier._jwks_client._client.timeout == JWKS_TIMEOUT_SECONDS
 
 
 class _FakeKey:
-    """A PyJWK stand-in, carrying the two fields the matcher reads."""
+    """A PyJWK stand-in, carrying the fields the matcher reads."""
 
     def __init__(self, kid: str, use: str | None = None):
         self.key_id = kid
         self.key = _PUBLIC_KEY
         self.public_key_use = use
+        self.algorithm_name = "RS256"
 
 
 class _FakeJwkSet:
@@ -342,6 +350,30 @@ class TestRefreshCooldown:
         assert counting.refreshes == 0
 
 
+class TestATokenWithNoKid:
+    """OpenID Connect Core 1.0 section 10.1 tells a provider to send a ``kid``
+    where its JWKS holds several keys. The key client picks no key for a token
+    with no ``kid`` where several signing keys have an accepted algorithm
+    (maintainer ruling R5 of #2441)."""
+
+    @staticmethod
+    def _token() -> str:
+        return jwt.encode({"sub": "alice"}, _PRIVATE_PEM, algorithm="RS256")
+
+    def test_it_is_refused_where_the_jwks_holds_several_keys(self):
+        client = _CooldownSigningKeyClient(
+            _CountingJwkClient(["k1", "k2"]), cooldown_seconds=3600.0
+        )
+        with pytest.raises(jwt.PyJWKClientError):
+            client.get_signing_key_from_jwt(self._token())
+
+    def test_it_takes_the_one_key_of_a_jwks_with_one_key(self):
+        client = _CooldownSigningKeyClient(
+            _CountingJwkClient(["k1"]), cooldown_seconds=3600.0
+        )
+        assert client.get_signing_key_from_jwt(self._token()).key_id == "k1"
+
+
 class TestAKeyOfTheWrongFamily:
     """A JWKS can carry two key families during a provider's key rotation.
 
@@ -362,7 +394,9 @@ class TestAKeyOfTheWrongFamily:
             def get_signing_key_from_jwt(self, token: str) -> jwt.PyJWK:
                 return _jwk(ec_key.public_key(), "ES256")
 
-        return OidcJwtVerifier(settings(), jwks_client=MixedJwksClient())
+        return OidcJwtVerifier(
+            settings(), SourceRequests(), jwks_client=MixedJwksClient()
+        )
 
     def test_it_is_a_rejected_token_and_not_an_internal_error(self):
         with pytest.raises(AuthenticationError):

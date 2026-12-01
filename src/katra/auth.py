@@ -14,12 +14,20 @@ Failure detail is asymmetric on purpose. The service logs the reason a token was
 rejected, and callers see one generic :class:`AuthenticationError`, because
 token errors must not become an oracle for probing the verifier.
 
-The service holds each JWKS endpoint to two bounds the library does not impose.
-It must be ``https``; see :meth:`OidcSettings._https_jwks`. Its fetch may not
-stall a request past :data:`JWKS_TIMEOUT_SECONDS`. A fetch that fails or times
-out raises ``PyJWKClientConnectionError``, which is a ``PyJWTError``, so it
-lands on the same fail-closed path as a bad token: the service refuses the
-request rather than serving it on an unverified identity.
+The service holds each JWKS endpoint to three bounds the library does not
+impose. It must be ``https``; see :meth:`OidcSettings._https_jwks`. Its fetch
+goes through the one request function of the sources
+(:class:`~katra.source_requests.SourceTransport`), which refuses a link-local
+or metadata address and follows no redirect, in place of ``PyJWKClient``'s
+own ``urllib`` fetch (ADR 0140). Its fetch may not stall a request past
+:data:`JWKS_TIMEOUT_SECONDS`. A fetch that fails or times out raises
+``PyJWKClientConnectionError``, which is a ``PyJWTError``, so it lands on the
+same fail-closed path as a bad token: the service refuses the request rather
+than serving it on an unverified identity.
+
+:func:`verified_claims` applies the algorithm allowlist and the key rules
+(ADR 0140). The ``/v1`` verifier calls it, and the web app calls it for an ID
+Token and a logout token, and adds its own checks after it.
 """
 
 from __future__ import annotations
@@ -27,13 +35,14 @@ from __future__ import annotations
 import logging
 import time
 from collections.abc import Sequence
-from typing import Protocol
+from typing import Any, Literal, Protocol, get_args
 
 import jwt
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from katra.account_model import ApiSource
 from katra.principals import Identity
+from katra.source_requests import SourceRefused, SourceRequests
 from katra.sources import plain_name
 
 logger = logging.getLogger(__name__)
@@ -43,7 +52,8 @@ logger = logging.getLogger(__name__)
 # leaves out ``none``, the unsigned JWT, and each ``HS*`` algorithm: the keys
 # come from a public JWKS endpoint, so a verifier that accepts HMAC lets an
 # attacker sign a token with the public key as the HMAC secret.
-ACCEPTED_ALGORITHMS: tuple[str, ...] = ("RS256",)
+Algorithm = Literal["RS256"]
+ACCEPTED_ALGORITHMS: tuple[Algorithm, ...] = get_args(Algorithm)
 
 # How long a JWKS fetch may hold a request before verification gives up.
 # PyJWKClient's own default is 30s, which is a request-path stall an unreachable
@@ -61,9 +71,17 @@ JWKS_TIMEOUT_SECONDS = 5.0
 # the cached set fails fast while the cooldown holds.
 JWKS_REFRESH_COOLDOWN_SECONDS = 60.0
 
+# How long a fetched JWKS serves before the next request fetches it again:
+# the default lifespan of PyJWKClient's own cache.
+JWKS_CACHE_SECONDS = 300.0
+
 
 class AuthenticationError(Exception):
     """Bearer credentials are missing, malformed, or failed verification."""
+
+
+class SourceOff(AuthenticationError):
+    """The token verifies against an OIDC source that is off."""
 
 
 class TokenVerifier(Protocol):
@@ -100,7 +118,7 @@ class OidcSettings(BaseModel):
         return value
 
 
-def _clean_sub(sub: str) -> str:
+def clean_sub(sub: str) -> str:
     """Return the ``sub`` claim, or reject one that cannot key a principal safely.
 
     ``require: ["sub"]`` only proves the claim is present, so PyJWT accepts an
@@ -139,7 +157,7 @@ class _CooldownSigningKeyClient:
     longer reaches the network.
     """
 
-    def __init__(self, client: jwt.PyJWKClient, *, cooldown_seconds: float) -> None:
+    def __init__(self, client: JwkSetSource, *, cooldown_seconds: float) -> None:
         self._client = client
         self._cooldown_seconds = cooldown_seconds
         self._last_refresh = float("-inf")
@@ -168,6 +186,13 @@ class _CooldownSigningKeyClient:
         the same set is saying what that key is for, and verifying a signature
         with it uses the key against its stated purpose -- so the filter is the
         issuer's declaration being honoured rather than a guess about it.
+
+        A token with no ``kid`` takes a key only where one signing key has an
+        algorithm in :data:`ACCEPTED_ALGORITHMS`, because then no other key
+        can verify the token (maintainer ruling R5 of #2441). OpenID Connect
+        Core 1.0 section 10.1 tells a provider to send a ``kid`` where its
+        JWKS holds several keys. PyJWT gives an RSA key with no ``alg`` the
+        algorithm ``RS256``, and a key of another family another algorithm.
         """
         keys = [
             key
@@ -175,21 +200,107 @@ class _CooldownSigningKeyClient:
             if key.public_key_use in ("sig", None)
         ]
         if kid is None:
-            return keys[0] if len(keys) == 1 else None
+            usable = [key for key in keys if key.algorithm_name in ACCEPTED_ALGORITHMS]
+            return usable[0] if len(usable) == 1 else None
         return next((key for key in keys if key.key_id == kid), None)
+
+
+class JwkSetSource(Protocol):
+    """The slice of a JWKS client that :class:`_CooldownSigningKeyClient`
+    reads."""
+
+    def get_jwk_set(self, refresh: bool) -> jwt.PyJWKSet: ...
+
+
+class _SourceJwkSet:
+    """The JWKS of one URL, fetched through the request function of the
+    sources (ADR 0140) and kept for :data:`JWKS_CACHE_SECONDS`, in place of
+    ``PyJWKClient``'s own ``urllib`` fetch."""
+
+    def __init__(self, uri: str, requests: SourceRequests) -> None:
+        self.uri = uri
+        self.timeout = JWKS_TIMEOUT_SECONDS
+        self._requests = requests
+        self._held: jwt.PyJWKSet | None = None
+        self._fetched_at = float("-inf")
+
+    def get_jwk_set(self, refresh: bool) -> jwt.PyJWKSet:
+        fresh = time.monotonic() - self._fetched_at < JWKS_CACHE_SECONDS
+        if self._held is not None and fresh and not refresh:
+            return self._held
+        try:
+            found = self._requests.get_json(self.uri, timeout=self.timeout)
+        except SourceRefused as exc:
+            raise jwt.PyJWKClientConnectionError(
+                f"the JWKS fetch failed: {exc}"
+            ) from exc
+        self._held = jwt.PyJWKSet.from_dict(found)
+        self._fetched_at = time.monotonic()
+        return self._held
+
+
+def signing_keys(jwks_url: str, requests: SourceRequests) -> SigningKeyClient:
+    """The key client of one JWKS: its fetch goes through ``requests``, and an
+    unknown ``kid`` forces at most one fetch for each cooldown."""
+    return _CooldownSigningKeyClient(
+        _SourceJwkSet(jwks_url, requests),
+        cooldown_seconds=JWKS_REFRESH_COOLDOWN_SECONDS,
+    )
+
+
+def verified_claims(
+    keys: SigningKeyClient,
+    token: str,
+    *,
+    issuer: str,
+    audience: str,
+    require: Sequence[str],
+) -> dict[str, Any]:
+    """The claims of ``token``, signed by a key of ``keys`` with an algorithm
+    of :data:`ACCEPTED_ALGORITHMS`, from exactly ``issuer`` and for
+    ``audience``, or :class:`AuthenticationError` (ADR 0140)."""
+    try:
+        signing_key = keys.get_signing_key_from_jwt(token)
+        return jwt.decode(
+            token,
+            # The PyJWK itself, not its bare key. PyJWT then binds the
+            # algorithm to the key it came with, and a token naming an
+            # algorithm of another family -- RS256 against the EC key whose
+            # `kid` it quotes -- is an InvalidAlgorithmError, which is a
+            # PyJWTError. Handed the bare key instead, the same token
+            # reaches a `prepare_key` that raises TypeError, which is not.
+            signing_key,
+            algorithms=list(ACCEPTED_ALGORITHMS),
+            issuer=issuer,
+            audience=audience,
+            options={"require": list(require)},
+        )
+    # PyJWTError is the library's own contract and TypeError/ValueError are
+    # what it raises out of a key it could not use. Both are the same answer
+    # here: the caller sent a token this verifier will not accept. Catching
+    # only the first let the second reach the 500 handler, which turned a
+    # rejected token into an oracle for the JWKS -- one kid answering
+    # differently from another is what the generic message exists to
+    # prevent -- and wrote a traceback per request to the operator's log.
+    except (jwt.PyJWTError, TypeError, ValueError) as exc:
+        # repr of the message, never the message: pyjwt writes fields of the
+        # unverified header into it (``crit`` verbatim), so a newline there
+        # would forge a log record from an unauthenticated request.
+        logger.info("rejected a token: %r", str(exc))
+        raise AuthenticationError("invalid or expired credentials") from exc
 
 
 class OidcJwtVerifier:
     """Validates an OIDC JWT (signature via JWKS, issuer, audience, expiry)."""
 
     def __init__(
-        self, settings: OidcSettings, jwks_client: SigningKeyClient | None = None
+        self,
+        settings: OidcSettings,
+        requests: SourceRequests,
+        jwks_client: SigningKeyClient | None = None,
     ) -> None:
         self._settings = settings
-        self._jwks_client = jwks_client or _CooldownSigningKeyClient(
-            jwt.PyJWKClient(settings.jwks_url, timeout=JWKS_TIMEOUT_SECONDS),
-            cooldown_seconds=JWKS_REFRESH_COOLDOWN_SECONDS,
-        )
+        self._jwks_client = jwks_client or signing_keys(settings.jwks_url, requests)
 
     def verify(self, token: str) -> Identity:
         """Return the token's issuer and ``sub``, or raise :class:`AuthenticationError`.
@@ -197,36 +308,14 @@ class OidcJwtVerifier:
         The issuer is the ``iss`` claim, which ``jwt.decode`` already held
         equal to the configured issuer.
         """
-        try:
-            signing_key = self._jwks_client.get_signing_key_from_jwt(token)
-            claims = jwt.decode(
-                token,
-                # The PyJWK itself, not its bare key. PyJWT then binds the
-                # algorithm to the key it came with, and a token naming an
-                # algorithm of another family -- RS256 against the EC key whose
-                # `kid` it quotes -- is an InvalidAlgorithmError, which is a
-                # PyJWTError. Handed the bare key instead, the same token
-                # reaches a `prepare_key` that raises TypeError, which is not.
-                signing_key,
-                algorithms=list(ACCEPTED_ALGORITHMS),
-                issuer=self._settings.issuer,
-                audience=self._settings.audience,
-                options={"require": ["exp", "iss", "aud", "sub"]},
-            )
-        # PyJWTError is the library's own contract and TypeError/ValueError are
-        # what it raises out of a key it could not use. Both are the same answer
-        # here: the caller sent a token this verifier will not accept. Catching
-        # only the first let the second reach the 500 handler, which turned a
-        # rejected token into an oracle for the JWKS -- one kid answering
-        # differently from another is what the generic message exists to
-        # prevent -- and wrote a traceback per request to the operator's log.
-        except (jwt.PyJWTError, TypeError, ValueError) as exc:
-            # repr of the message, never the message: pyjwt writes fields of the
-            # unverified header into it (``crit`` verbatim), so a newline there
-            # would forge a log record from an unauthenticated request.
-            logger.info("rejected bearer token: %r", str(exc))
-            raise AuthenticationError("invalid or expired credentials") from exc
-        return Identity(issuer=claims["iss"], sub=_clean_sub(claims["sub"]))
+        claims = verified_claims(
+            self._jwks_client,
+            token,
+            issuer=self._settings.issuer,
+            audience=self._settings.audience,
+            require=("exp", "iss", "aud", "sub"),
+        )
+        return Identity(issuer=claims["iss"], sub=clean_sub(claims["sub"]))
 
 
 class SourceVerifier:
@@ -237,12 +326,15 @@ class SourceVerifier:
     lives across requests.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, requests: SourceRequests | None = None) -> None:
         self._verifiers: dict[OidcSettings, OidcJwtVerifier] = {}
+        self._requests = requests or SourceRequests()
 
     def verify(self, token: str, sources: Sequence[ApiSource]) -> Identity:
         """The issuer and ``sub`` of ``token``, checked against the one source
-        of ``sources`` that its unverified ``iss`` names."""
+        of ``sources`` that its unverified ``iss`` names. A token that
+        verifies against a source that is off raises :class:`SourceOff`, so
+        only a valid token learns the cause."""
         try:
             issuer = jwt.decode(token, options={"verify_signature": False}).get("iss")
         except (jwt.PyJWTError, TypeError, ValueError) as exc:
@@ -256,5 +348,9 @@ class SourceVerifier:
             issuer=source.issuer, audience=source.audience, jwks_url=source.jwks_url
         )
         if settings not in self._verifiers:
-            self._verifiers[settings] = OidcJwtVerifier(settings)
-        return self._verifiers[settings].verify(token)
+            self._verifiers[settings] = OidcJwtVerifier(settings, self._requests)
+        identity = self._verifiers[settings].verify(token)
+        if not source.enabled:
+            logger.info("rejected bearer token: its source is off")
+            raise SourceOff("source-off")
+        return identity

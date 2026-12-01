@@ -201,8 +201,14 @@ ROUTES: dict[tuple[str, str], RouteRow] = {
     ("GET", "/login"): RouteRow(credential="none"),
     ("POST", "/login/options"): RouteRow(credential="none"),
     ("POST", "/login"): RouteRow(credential="login"),
+    ("GET", "/login/sources"): RouteRow(credential="none"),
+    ("POST", "/login/sources/{source_id}"): RouteRow(credential="none"),
+    ("GET", "/login/callback"): RouteRow(credential="login"),
+    ("POST", "/logout/backchannel/{source_id}"): RouteRow(credential="logout_token"),
+    ("GET", "/logged-out"): RouteRow(credential="none"),
     ("POST", "/logout"): RouteRow(credential="session"),
     ("POST", "/account/confirm/options"): RouteRow(credential="session"),
+    ("POST", "/account/confirm/oidc"): RouteRow(credential="session"),
     ("POST", "/account/passkeys/options"): RouteRow(
         credential="session", family="principals", verb="change", kind="account"
     ),
@@ -287,6 +293,24 @@ ROUTES: dict[tuple[str, str], RouteRow] = {
     ("DELETE", "/accounts/{owner_id}/link-codes/{link_code_id}"): RouteRow(
         credential="session", family="link_codes", verb="delete"
     ),
+    ("GET", "/identity-sources"): RouteRow(
+        credential="session", family="identity_sources", verb="read"
+    ),
+    ("GET", "/identity-sources/list"): RouteRow(
+        credential="session", family="identity_sources", verb="read"
+    ),
+    **{
+        (method, path): RouteRow(
+            credential="session", family="identity_sources", verb="change"
+        )
+        for method, path in (
+            ("POST", "/identity-sources"),
+            ("PUT", "/identity-sources/{source_id}"),
+            ("PUT", "/identity-sources/{source_id}/status"),
+            ("DELETE", "/identity-sources/{source_id}"),
+            ("POST", "/identity-sources/{source_id}/test-login"),
+        )
+    },
     ("GET", "/link"): RouteRow(credential="none"),
     ("POST", "/link/options"): RouteRow(credential="none"),
     ("POST", "/link/passkey"): RouteRow(credential="login"),
@@ -312,6 +336,7 @@ ROUTES: dict[tuple[str, str], RouteRow] = {
     ("GET", "/invitation"): RouteRow(credential="none"),
     ("POST", "/invitation/options"): RouteRow(credential="none"),
     ("POST", "/invitation/passkey"): RouteRow(credential="login"),
+    ("POST", "/invitation/oidc"): RouteRow(credential="none"),
     ("GET", "/files"): RouteRow(credential="session", family="files", verb="create"),
     ("GET", "/workspace/files"): RouteRow(
         credential="session", family="files", verb="read", kind="account"
@@ -444,7 +469,9 @@ def _address(request: Request) -> str | None:
     return client_address(request, access(request).network.proxies)
 
 
-def _actor(request: Request) -> Actor:
+def client_actor(request: Request) -> Actor:
+    """The address and the request ID of ``request``, as an actor with no
+    account."""
     return Actor(client_address=_address(request), request_id=REQUEST_ID.get())
 
 
@@ -471,9 +498,10 @@ async def _session_caller(request: Request) -> Caller:
         await on_revision(session.settings_revision)
     return Caller(
         account=session.account,
-        login_at=session.login_at,
+        recent_login_at=session.recent_login_at,
         client_address=_address(request),
         request_id=REQUEST_ID.get(),
+        mfa_met=session.mfa_met,
     )
 
 
@@ -510,7 +538,11 @@ async def guard(request: Request) -> None:
         raise Answer(JSONResponse({"message": "Not found."}, status_code=404))
     if row.is_probe:
         return
-    if request.method in _WRITES and not is_same_origin(request):
+    if (
+        request.method in _WRITES
+        and not row.same_origin_exempt
+        and not is_same_origin(request)
+    ):
         # repr of the path, never the path: another site can send it.
         logger.warning(
             "refused a %s %r that was not same-origin",
@@ -545,6 +577,12 @@ async def guard(request: Request) -> None:
         grant = await authorize(gate.accounts, caller, row.family, row.verb, target)
     except Refusal as refusal:
         emit(await record_refusal(gate.accounts, gate.limiter, caller, target, refusal))
+        if caller.needs_mfa_login and refusal.reason != "not-found":
+            # An administrator page asks a session whose login did not meet
+            # the MFA rule of its source for a new login (ADR 0139).
+            if _wants_page(request):
+                raise Answer(RedirectResponse("/login", status_code=303)) from None
+            raise _refusal(401, "reauth-required") from None
         raise _answer_to(refusal, target) from None
     emit(list(grant.audit))
     request.state.grant = grant
@@ -668,10 +706,22 @@ def _set_cookie(answer: Response, name: str, value: str, max_age: int | None) ->
     )
 
 
+def set_login_cookie(answer: Response, token: str) -> None:
+    """Set ``__Host-katra-login`` to the login record ``token`` for the life
+    of the record."""
+    _set_cookie(answer, LOGIN_COOKIE, token, int(LOGIN_RECORD_LIFE.total_seconds()))
+
+
+def set_session_cookie(answer: Response, token: str) -> None:
+    """Set ``__Host-katra-session`` to the session ``token``, with no
+    ``Max-Age`` (ADR 0139)."""
+    _set_cookie(answer, SESSION_COOKIE, token, None)
+
+
 def _session_answer(token: str, rows: list[AuditRow], target: str) -> Response:
     emit(rows)
     answer = JSONResponse({"next": target})
-    _set_cookie(answer, SESSION_COOKIE, token, None)
+    set_session_cookie(answer, token)
     answer.delete_cookie(LOGIN_COOKIE, path="/", secure=True, httponly=True)
     return answer
 
@@ -826,17 +876,35 @@ def _too_many(wait: int, message: str) -> Answer:
     )
 
 
-async def _limited(request: Request) -> None:
+async def limited(request: Request) -> None:
+    """Refuse a step of a login while the address has used its refused
+    attempts of the ``login`` row (ADR 0151)."""
     wait = access(request).limiter.retry_after("login", _address(request))
     if wait is not None:
         raise _too_many(wait, "Too many refused attempts. Try again later.")
 
 
-async def _refused_attempt(request: Request, message: str) -> Response:
+def count_login_start(request: Request) -> None:
+    """Count the start of a login on the ``login_options`` row, or refuse it
+    past the row's bound. Each start adds a login record, so the starts of
+    one address have a bound of their own (ADR 0151)."""
+    gate = access(request)
+    address = _address(request)
+    wait = gate.limiter.retry_after("login_options", address)
+    if wait is not None:
+        raise _too_many(wait, "Too many logins started. Try again later.")
+    gate.limiter.hit("login_options", address)
+
+
+async def refused_attempt_counted(request: Request, message: str) -> Response:
     """Count one refused attempt of the login row, and answer it. The refusal
     that fills a window writes the summary Audit Record (ADR 0145)."""
     gate = access(request)
-    emit(await refused_attempt(gate.accounts, gate.limiter, "login", _actor(request)))
+    emit(
+        await refused_attempt(
+            gate.accounts, gate.limiter, "login", client_actor(request)
+        )
+    )
     return JSONResponse({"message": message}, status_code=400)
 
 
@@ -869,7 +937,7 @@ def add_login_routes(app: FastAPI) -> None:
 
     @app.post("/setup/options")
     async def setup_options(request: Request) -> Response:
-        await _limited(request)
+        await limited(request)
         start = await _body(request, _SetupStart)
         gate = access(request)
         state = await gate.accounts.install()
@@ -877,7 +945,9 @@ def add_login_routes(app: FastAPI) -> None:
         if held_digest is None or not secrets.compare_digest(
             held_digest, digest(start.code)
         ):
-            return await _refused_attempt(request, "The setup code is not valid.")
+            return await refused_attempt_counted(
+                request, "The setup code is not valid."
+            )
         challenge = os.urandom(32)
         user_handle = os.urandom(32)
         token = await gate.accounts.add_login_record(
@@ -892,28 +962,32 @@ def add_login_routes(app: FastAPI) -> None:
 
     @app.post("/setup/passkey")
     async def setup_passkey(request: Request) -> Response:
-        await _limited(request)
+        await limited(request)
         body = await _body(request, _SetupFinish)
         gate = access(request)
         token = request.cookies.get(LOGIN_COOKIE, "")
         record = await gate.accounts.take_login_record(token, "setup")
         if record is None or record.challenge is None or record.user_handle is None:
-            return await _refused_attempt(
+            return await refused_attempt_counted(
                 request, "The setup step expired. Start again."
             )
         passkey = _registered(body.credential, record.challenge, request)
         if passkey is None:
-            return await _refused_attempt(request, "The passkey was not accepted.")
+            return await refused_attempt_counted(
+                request, "The passkey was not accepted."
+            )
         made = await gate.accounts.finish_setup(
             digest(body.code),
             name=record.name or "Administrator",
             user_handle=record.user_handle,
             passkey=passkey,
-            actor=_actor(request),
+            actor=client_actor(request),
             label=browser_label(request.headers.get("user-agent", "")),
         )
         if made is None:
-            return await _refused_attempt(request, "The setup code is not valid.")
+            return await refused_attempt_counted(
+                request, "The setup code is not valid."
+            )
         gate.ready = True
         session, rows = made
         return _session_answer(session, rows, "/")
@@ -933,12 +1007,12 @@ def add_login_routes(app: FastAPI) -> None:
     async def invitation_options(request: Request) -> Response:
         """The options of the passkey registration that an Invitation opens
         (ADR 0137). A refused code counts on the login row of the limiter."""
-        await _limited(request)
+        await limited(request)
         start = await _body(request, _SetupStart)
         gate = access(request)
         invitation = await gate.accounts.open_invitation(start.code)
         if invitation is None:
-            return await _refused_attempt(request, _NO_INVITATION)
+            return await refused_attempt_counted(request, NO_INVITATION)
         challenge = os.urandom(32)
         user_handle = os.urandom(32)
         token = await gate.accounts.add_login_record(
@@ -949,7 +1023,7 @@ def add_login_routes(app: FastAPI) -> None:
             invitation_digest=invitation,
         )
         if token is None:
-            return await _refused_attempt(request, _NO_INVITATION)
+            return await refused_attempt_counted(request, NO_INVITATION)
         answer = Response(
             _registration_options(gate.rp_id, user_handle, start.name, challenge, ()),
             media_type="application/json",
@@ -961,7 +1035,7 @@ def add_login_routes(app: FastAPI) -> None:
     async def invitation_passkey(request: Request) -> Response:
         """Make the account of an Invitation with the new passkey, and log
         the person in."""
-        await _limited(request)
+        await limited(request)
         body = await _body(request, _Credential)
         gate = access(request)
         record = await gate.accounts.take_login_record(
@@ -974,21 +1048,25 @@ def add_login_routes(app: FastAPI) -> None:
             or record.user_handle is None
             or record.invitation_digest is None
         ):
-            return await _refused_attempt(request, "The step expired. Start again.")
+            return await refused_attempt_counted(
+                request, "The step expired. Start again."
+            )
         passkey = _registered(body.credential, record.challenge, request)
         if passkey is None:
-            return await _refused_attempt(request, "The passkey was not accepted.")
+            return await refused_attempt_counted(
+                request, "The passkey was not accepted."
+            )
         made = await gate.accounts.accept_invitation(
             record.invitation_digest,
             name=record.name,
             user_handle=record.user_handle,
             passkey=passkey,
-            actor=_actor(request),
+            actor=client_actor(request),
             label=browser_label(request.headers.get("user-agent", "")),
         )
         match made:
             case "no-invitation":
-                return await _refused_attempt(request, _NO_INVITATION)
+                return await refused_attempt_counted(request, NO_INVITATION)
             case "has-account":
                 return JSONResponse(
                     {"message": "This passkey has an account. Log in with it."},
@@ -1014,12 +1092,12 @@ def add_login_routes(app: FastAPI) -> None:
         place, so that a passkey the person kept stops working while its row
         stays.
         """
-        await _limited(request)
+        await limited(request)
         start = await _body(request, _LinkStart)
         gate = access(request)
         opened = await gate.accounts.open_link_code(start.code)
         if opened is None:
-            return await _refused_attempt(request, _NO_LINK_CODE)
+            return await refused_attempt_counted(request, _NO_LINK_CODE)
         challenge = os.urandom(32)
         token = await gate.accounts.add_login_record(
             "link_code",
@@ -1028,7 +1106,7 @@ def add_login_routes(app: FastAPI) -> None:
             link_code_digest=opened.digest,
         )
         if token is None:
-            return await _refused_attempt(request, _NO_LINK_CODE)
+            return await refused_attempt_counted(request, _NO_LINK_CODE)
         options = _registration_options(
             gate.rp_id,
             opened.user_handle,
@@ -1059,7 +1137,7 @@ def add_login_routes(app: FastAPI) -> None:
     async def link_passkey(request: Request) -> Response:
         """Register the passkey of a Link Code, remove each checked passkey,
         and log the person in."""
-        await _limited(request)
+        await limited(request)
         body = await _body(request, _LinkFinish)
         gate = access(request)
         record = await gate.accounts.take_login_record(
@@ -1070,23 +1148,27 @@ def add_login_routes(app: FastAPI) -> None:
             or record.challenge is None
             or record.link_code_digest is None
         ):
-            return await _refused_attempt(request, "The step expired. Start again.")
+            return await refused_attempt_counted(
+                request, "The step expired. Start again."
+            )
         passkey = _registered(body.credential, record.challenge, request)
         if passkey is None:
-            return await _refused_attempt(request, "The passkey was not accepted.")
+            return await refused_attempt_counted(
+                request, "The passkey was not accepted."
+            )
         earlier = request.cookies.get(SESSION_COOKIE)
         made = await gate.accounts.use_link_code(
             record.link_code_digest,
             passkey=passkey,
             remove=body.remove,
-            actor=_actor(request),
+            actor=client_actor(request),
             label=browser_label(request.headers.get("user-agent", "")),
             rp_id=gate.rp_id,
             ends=digest(earlier) if earlier else None,
         )
         match made:
             case "no-link-code" | "no-way-in":
-                return await _refused_attempt(request, _NO_LINK_CODE)
+                return await refused_attempt_counted(request, _NO_LINK_CODE)
             case "has-account":
                 return JSONResponse(
                     {"message": "This passkey has an account. Log in with it."},
@@ -1103,15 +1185,9 @@ def add_login_routes(app: FastAPI) -> None:
 
     @app.post("/login/options")
     async def login_options(request: Request) -> Response:
-        await _limited(request)
+        await limited(request)
         gate = access(request)
-        # Each call adds a login record, so the calls of one address have a
-        # bound of their own (ADR 0151).
-        address = _address(request)
-        wait = gate.limiter.retry_after("login_options", address)
-        if wait is not None:
-            raise _too_many(wait, "Too many logins started. Try again later.")
-        gate.limiter.hit("login_options", address)
+        count_login_start(request)
         challenge = os.urandom(32)
         token = await gate.accounts.add_login_record("login", challenge=challenge)
         options = webauthn.generate_authentication_options(
@@ -1127,23 +1203,29 @@ def add_login_routes(app: FastAPI) -> None:
 
     @app.post("/login")
     async def login(request: Request) -> Response:
-        await _limited(request)
+        await limited(request)
         body = await _body(request, _Credential)
         gate = access(request)
         record = await gate.accounts.take_login_record(
             request.cookies.get(LOGIN_COOKIE, ""), "login"
         )
         if record is None or record.challenge is None:
-            return await _refused_attempt(request, "The login expired. Try again.")
+            return await refused_attempt_counted(
+                request, "The login expired. Try again."
+            )
         try:
             parsed = parse_authentication_credential_json(json.dumps(body.credential))
         except (InvalidJSONStructure, ValueError):
-            return await _refused_attempt(request, "The passkey was not accepted.")
+            return await refused_attempt_counted(
+                request, "The passkey was not accepted."
+            )
         holder = await gate.accounts.passkey_holder(parsed.raw_id, gate.rp_id)
         if holder is None:
             # Nothing names the caller yet, so only the log records it.
             logger.info("refused a passkey that no account holds")
-            return await _refused_attempt(request, "The passkey was not accepted.")
+            return await refused_attempt_counted(
+                request, "The passkey was not accepted."
+            )
         return await _log_in(request, holder, body.credential, record.challenge)
 
     @app.post("/logout")
@@ -1153,7 +1235,7 @@ def add_login_routes(app: FastAPI) -> None:
         emit(
             await access(request).accounts.end_session(session.id_sha256, caller.actor)
         )
-        answer = JSONResponse({"next": "/login"})
+        answer = JSONResponse({"next": f"/logged-out?source={session.source_id}"})
         answer.delete_cookie(SESSION_COOKIE, path="/", secure=True, httponly=True)
         return answer
 
@@ -1217,18 +1299,17 @@ def add_login_routes(app: FastAPI) -> None:
         assertion then goes to ``POST /login``."""
         gate = access(request)
         caller: Caller = request.state.caller
+        source = await gate.accounts.identity_source(request.state.session.source_id)
+        if source is not None and source.kind == "oidc":
+            # An OIDC session confirms through its provider
+            # (``POST /account/confirm/oidc``).
+            return JSONResponse({"provider": True})
         allowed = await gate.accounts.passkey_credentials(caller.account.owner_id)
         if not allowed:
             return JSONResponse(
                 {"message": "Your account has no passkey."}, status_code=409
             )
-        # Each call adds a login record, so it counts on the bound of the
-        # login options (ADR 0151).
-        address = _address(request)
-        wait = gate.limiter.retry_after("login_options", address)
-        if wait is not None:
-            raise _too_many(wait, "Too many logins started. Try again later.")
-        gate.limiter.hit("login_options", address)
+        count_login_start(request)
         challenge = os.urandom(32)
         token = await gate.accounts.add_login_record("login", challenge=challenge)
         options = webauthn.generate_authentication_options(
@@ -1257,7 +1338,7 @@ def _passkey_bound() -> JSONResponse:
 
 #: The refusal of an Invitation code that is unknown, used, revoked or
 #: expired: each reads the same.
-_NO_INVITATION = "The invitation is not valid. Ask an administrator for a new one."
+NO_INVITATION = "The invitation is not valid. Ask an administrator for a new one."
 
 
 #: The refusal of a Link Code that is unknown, used, revoked or expired: each
@@ -1312,7 +1393,7 @@ async def _log_in(
         logger.info(
             "refused a passkey assertion of account %s", holder.account.owner_id
         )
-        return await _refused_attempt(request, "The passkey was not accepted.")
+        return await refused_attempt_counted(request, "The passkey was not accepted.")
     new_count = verified.new_sign_count
     reason: LoginRefusal | None = None
     if (holder.sign_count > 0 or new_count > 0) and new_count <= holder.sign_count:
@@ -1334,7 +1415,15 @@ async def _log_in(
                 )
             )
         )
-        return await _refused_attempt(request, "The passkey was not accepted.")
+        return await refused_attempt_counted(request, "The passkey was not accepted.")
+    if not holder.source_enabled:
+        # A passkey administrator account while an OIDC source logs people
+        # in: each login is marked for an alert (ADR 0151).
+        logger.warning(
+            "alert: the passkey administrator account %s logged in while the"
+            " passkey source is off",
+            holder.account.owner_id,
+        )
     earlier = request.cookies.get(SESSION_COOKIE)
     token, rows = await gate.accounts.log_in(
         holder,
@@ -1376,6 +1465,12 @@ _SETUP_PAGE = (
 <button id="add-second" type="button">Add a second passkey</button>
 <button id="skip" type="button">Skip</button>
 </section>
+<section id="people-source" hidden>
+<p>Which source logs other people in?</p>
+<button id="people-passkey" type="button">Passkeys, with an Invitation for each person</button>
+<button id="people-oidc" type="button">An OIDC provider</button>
+<p>Your passkeys keep working also when an OIDC provider logs other people in.</p>
+</section>
 <p id="error" class="error" role="alert"></p>
 </main>
 <script nonce="__CSP_NONCE__"><!--script--></script>
@@ -1387,8 +1482,12 @@ _INVITATION_PAGE = (
     _PAGE_HEAD.replace("<!--title-->", "Join Katra")
     + """<main>
 <h1>Join Katra</h1>
+<section id="invitation-provider" hidden>
+<p id="invitation-provider-rule"></p>
+<button id="invitation-provider-go" type="button"></button>
+</section>
+<form id="invitation" hidden>
 <p>An administrator invited you. Give your name, then make a passkey on this device.</p>
-<form id="invitation">
 <label for="name">Your name</label><input id="name" name="name" maxlength="<!--name_chars-->" required>
 <button type="submit">Make a passkey</button>
 </form>
@@ -1423,6 +1522,7 @@ _LOGIN_PAGE = (
     _PAGE_HEAD.replace("<!--title-->", "Log in to Katra")
     + """<main>
 <h1>Log in to Katra</h1>
+<div id="providers"></div>
 <button id="login" type="button">Log in with a passkey</button>
 <p id="error" class="error" role="alert"></p>
 </main>
@@ -1455,17 +1555,52 @@ if (setup) {
       document.getElementById("second").hidden = false;
     } catch (error) { shown(error.message); }
   });
+  // After the passkeys, the setup asks which source logs other people in.
+  const askPeople = () => {
+    document.getElementById("second").hidden = true;
+    document.getElementById("people-source").hidden = false;
+  };
   document.getElementById("add-second").addEventListener("click", async () => {
-    try { await passkeys.add(); location.assign("/"); }
+    try { await passkeys.add(); askPeople(); }
     catch (error) { shown(error.message); }
   });
-  document.getElementById("skip").addEventListener("click", () => location.assign("/"));
+  document.getElementById("skip").addEventListener("click", askPeople);
+  document.getElementById("people-passkey").addEventListener("click", () => location.assign("/"));
+  // An OIDC provider: the passkey source goes off, and the Identity sources
+  // page adds the provider. An administrator's passkeys still log in.
+  document.getElementById("people-oidc").addEventListener("click", async () => {
+    try {
+      const listed = await (await fetch("/identity-sources/list")).json();
+      const passkeySource = listed.sources.find((source) => source.kind === "passkey");
+      const answer = await fetch(`/identity-sources/${encodeURIComponent(passkeySource.id)}/status`,
+        {method: "PUT", headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({enabled: false})});
+      if (!answer.ok) throw new Error((await answer.json()).message);
+      location.assign("/identity-sources");
+    } catch (error) { shown(error.message || "The change failed."); }
+  });
 }
 const invitation = document.getElementById("invitation");
 if (invitation) {
   const code = new URLSearchParams(location.hash.slice(1)).get("code") || "";
   history.replaceState(null, "", location.pathname);
   if (!code) shown("The link holds no invitation code. Open the link that you got.");
+  // An Invitation of an OIDC source logs in through it; one of the passkey
+  // source asks for a name and a passkey.
+  (async () => {
+    if (!code) return;
+    const answer = await fetch("/invitation/oidc", {method: "POST",
+      headers: {"Content-Type": "application/json"}, body: JSON.stringify({code})});
+    const data = await answer.json().catch(() => ({}));
+    if (answer.status === 409 && data.passkey) { invitation.hidden = false; return; }
+    if (!answer.ok) { shown(data.message || "The invitation is not valid."); return; }
+    document.getElementById("invitation-provider-rule").textContent =
+      `An administrator invited you. Log in through ${data.source} to make your account.`;
+    const go = document.getElementById("invitation-provider-go");
+    go.textContent = `Log in through ${data.source}`;
+    go.addEventListener("click", () => location.assign(data.next));
+    document.getElementById("invitation-provider").hidden = false;
+  })();
   invitation.addEventListener("submit", async (event) => {
     event.preventDefault();
     shown("");
@@ -1514,6 +1649,27 @@ if (link) {
       location.assign(reply.next);
     } catch (error) { shown(error.message); }
   });
+}
+const providers = document.getElementById("providers");
+if (providers) {
+  // The identity providers first, and the passkey button below (user story 8).
+  (async () => {
+    const answer = await fetch("/login/sources");
+    if (!answer.ok) return;
+    (await answer.json()).sources.forEach((source) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = source.available
+        ? `Log in with ${source.name}` : `${source.name} is not available`;
+      button.disabled = !source.available;
+      button.addEventListener("click", async () => {
+        shown("");
+        try { location.assign((await passkeys.post(`/login/sources/${encodeURIComponent(source.id)}`)).next); }
+        catch (error) { shown(error.message); }
+      });
+      providers.append(button, document.createElement("br"));
+    });
+  })();
 }
 const login = document.getElementById("login");
 if (login) {

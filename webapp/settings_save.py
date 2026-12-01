@@ -39,10 +39,9 @@ from katra.secret_key import (
     CIPHERTEXT_FIELD,
     SECRET_KEY_FILE_VAR,
     LoadedKeys,
-    SecretKey,
     SecretKeyError,
     encrypt,
-    generate_key,
+    encrypting_key,
     stored_secrets,
 )
 from katra.settings_rows import (
@@ -334,19 +333,6 @@ def _audit_form(values: Mapping[str, str], sealed: set[str]) -> dict[str, str]:
     return {**values, **dict.fromkeys(sealed, "kept")}
 
 
-def _key_for(stored: StoredSettings, keys: LoadedKeys) -> SecretKey | None:
-    """The key that encrypts a new key of this save, or ``None`` where no
-    loaded key matches the stored key ID. With no stored key ID and no
-    loaded key, it makes ``secret.key``."""
-    if keys.current is None:
-        if stored.key_id is not None or keys.generated is None:
-            return None
-        return generate_key(keys.generated)
-    if stored.key_id not in (None, keys.current.key_id):
-        return None
-    return keys.current
-
-
 async def apply_save(
     lock: asyncio.Lock,
     settings: SettingsRows,
@@ -397,7 +383,7 @@ async def apply_save(
         new_keys = plan.new_secrets & kept
         key = None
         if new_keys:
-            key = _key_for(stored, keys)
+            key = encrypting_key(stored.key_id, keys)
             if key is None:
                 return SaveRefused((Refusal(None, _KEY_REFUSAL),))
             if keys.current is None:

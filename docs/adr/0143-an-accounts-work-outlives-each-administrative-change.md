@@ -10,6 +10,7 @@
   [ADR 0138](0138-the-first-administrator-presents-a-setup-code.md),
   [ADR 0139](0139-a-web-app-session-is-a-server-side-record.md),
   [ADR 0142](0142-the-install-limit-queues-a-job-and-the-account-limit-refuses-it.md)
+- **Amended by**: [#2441](https://github.com/mstarks01/katra/issues/2441)
 - **Amended by**: [ADR 0154](0154-the-first-release-builds-one-source-one-instance-and-no-live-network-change.md)
 
 ## Context
@@ -87,6 +88,20 @@ passkey removal, source disable, source removal or mapping change that would
 bring the count to zero. The predicate knows only the state in the job store,
 so ADR 0138's recovery path covers a removal in the directory and a provider
 outage.
+
+> **Amended by [#2441](https://github.com/mstarks01/katra/issues/2441).** A
+> Principal on an OIDC source logs in only while the source is on and has a
+> client ID, because a source with no client ID only checks `/v1` tokens. So
+> the guard also refuses an edit that removes the client ID of a source when
+> no administrator could log in after it.
+
+> **Amended by the maintainer's ruling on [#2441](https://github.com/mstarks01/katra/issues/2441) (2026-12-01).**
+> The guard does not run at a login. The directory decides the role, so a
+> login whose group mapping takes the role of the last administrator
+> succeeds. Its `role_changed` Audit Record holds
+> `{"alert": "last-administrator"}`, and the login writes a `WARNING` line
+> that starts with `alert:`. ADR 0138's recovery path then gives a new
+> administrator.
 
 **A removal in the provider needs no new mechanism.** The next login fails, a
 back-channel logout ends the sessions, and an open session ends at its idle or

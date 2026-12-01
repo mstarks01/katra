@@ -13,7 +13,8 @@
   [ADR 0151](0151-a-person-logs-in-with-a-passkey-and-a-program-with-an-api-key.md),
   [ADR 0153](0153-each-instance-reads-the-deployment-settings-from-the-job-store.md)
 - **Amended by**: the maintainer's two rulings on
-  [#2436](https://github.com/mstarks01/katra/issues/2436) (2026-11-30)
+  [#2436](https://github.com/mstarks01/katra/issues/2436) (2026-11-30),
+  [#2441](https://github.com/mstarks01/katra/issues/2441)
 
 ## Context
 
@@ -83,6 +84,20 @@ minimum and the maximum number of instances to 1.
 account.** On a source with a group mapping, the mapping gives the role at the
 first login. On an invitation-only source, the administrator sends an
 **Invitation** with the `administrator` role to their own identity.
+
+> **Amended by [#2441](https://github.com/mstarks01/katra/issues/2441).** The
+> setup asks which source logs other people in. The OIDC choice turns the
+> passkey source off, and the administrator then adds the OIDC source. A
+> turn-off of a source ends only the sessions whose Principal then logs in no
+> more, so the sessions of a passkey `administrator` account stay. An edit
+> that gives a source a new client ID turns the source off until a new test
+> login.
+
+> **Amended by the maintainer's ruling on [#2441](https://github.com/mstarks01/katra/issues/2441) (2026-12-01).**
+> Each new OIDC source is off at its save. A source that only checks `/v1`
+> tokens has no web login to test, so the administrator turns it on with one
+> click and no test login. `/v1` refuses a valid token of a source that is off
+> with `401` and the detail `source-off`.
 
 ## Considered options
 

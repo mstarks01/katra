@@ -729,7 +729,7 @@ class TestTheAdministratorsReads:
                         disabled_at=None,
                         made_by_recovery=False,
                     ),
-                    login_at=datetime.now(UTC),
+                    recent_login_at=datetime.now(UTC),
                     client_address="127.0.0.1",
                     request_id=None,
                 ),

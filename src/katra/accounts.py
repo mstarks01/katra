@@ -27,9 +27,9 @@ from __future__ import annotations
 
 import json
 import logging
-from collections.abc import Callable, Collection
+from collections.abc import Callable, Collection, Mapping
 from contextlib import AbstractAsyncContextManager, nullcontext
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal, NamedTuple, overload
 from uuid import uuid4
@@ -76,9 +76,13 @@ from katra.account_model import (
     LinkCodeView,
     LinkMethod,
     LinkStart,
+    LoginClaims,
     LoginPurpose,
     LoginRecord,
+    MfaRule,
     NewPasskey,
+    OidcHolder,
+    OidcLogin,
     PasskeyHolder,
     PasskeyView,
     PrincipalView,
@@ -86,9 +90,12 @@ from katra.account_model import (
     SessionRow,
     SessionTimeouts,
     SessionView,
+    SourceRow,
+    SourceSettings,
     TargetKind,
     digest,
     key_expired,
+    mfa_met,
     new_api_key,
     new_token,
 )
@@ -106,6 +113,7 @@ from katra.audit import (
 )
 from katra.auth import OidcSettings
 from katra.errors import refusal_line
+from katra.secret_key import key_id_of
 
 logger = logging.getLogger(__name__)
 
@@ -280,6 +288,29 @@ def _filtered(records: Any, where: AuditFilter) -> list[ColumnElement[bool]]:
     if where.owner_id is not None:
         terms.append(records.c.owner_id == where.owner_id)
     return terms
+
+
+@dataclass(frozen=True)
+class OidcStart:
+    """The values that the login record of an OIDC login keeps (ADR 0140)."""
+
+    state: str
+    nonce: str
+    pkce_verifier: str
+    source_id: str
+    return_page: str | None = None
+    #: The session that starts a test login.
+    link_session: str | None = None
+
+    def values(self) -> dict[str, str | None]:
+        return {
+            "state": self.state,
+            "nonce": self.nonce,
+            "pkce_verifier": self.pkce_verifier,
+            "source_id": self.source_id,
+            "return_page": self.return_page,
+            "link_session": self.link_session,
+        }
 
 
 class AccountStore:
@@ -507,11 +538,12 @@ class AccountStore:
         self,
         purpose: LoginPurpose,
         *,
-        challenge: bytes,
+        challenge: bytes | None = None,
         name: str | None = None,
         user_handle: bytes | None = None,
         invitation_digest: None = None,
         link_code_digest: None = None,
+        oidc: OidcStart | None = None,
     ) -> str: ...
 
     @overload
@@ -519,28 +551,31 @@ class AccountStore:
         self,
         purpose: LoginPurpose,
         *,
-        challenge: bytes,
+        challenge: bytes | None = None,
         name: str | None = None,
         user_handle: bytes | None = None,
         invitation_digest: str | None = None,
         link_code_digest: str | None = None,
+        oidc: OidcStart | None = None,
     ) -> str | None: ...
 
     async def add_login_record(
         self,
         purpose: LoginPurpose,
         *,
-        challenge: bytes,
+        challenge: bytes | None = None,
         name: str | None = None,
         user_handle: bytes | None = None,
         invitation_digest: str | None = None,
         link_code_digest: str | None = None,
+        oidc: OidcStart | None = None,
     ) -> str | None:
         """Keep a new login record, and return its ID for the cookie. An
         ``invitation`` record names the digest of its Invitation, and a
-        ``link_code`` record the digest of its Link Code. ``None`` when that
-        Invitation or Link Code is gone: a revoke, an accept or an expiry
-        sweep can commit after the caller reads it and before the insert.
+        ``link_code`` record the digest of its Link Code. An OIDC login keeps
+        its protocol values (ADR 0140). ``None`` when the named Invitation or
+        Link Code is gone: a revoke, an accept or an expiry sweep can commit
+        after the caller reads it and before the insert.
 
         The delete of the expired records commits before the insert. The
         insert takes a share lock on the Invitation that it names, and a
@@ -568,6 +603,7 @@ class AccountStore:
                         invitation_digest=invitation_digest,
                         link_code_digest=link_code_digest,
                         expires_at=datetime.now(UTC) + LOGIN_RECORD_LIFE,
+                        **({} if oidc is None else oidc.values()),
                     )
                 )
         except IntegrityError:
@@ -579,11 +615,12 @@ class AccountStore:
         return token
 
     async def take_login_record(
-        self, token: str, purpose: LoginPurpose
+        self, token: str, purpose: LoginPurpose | Collection[LoginPurpose]
     ) -> LoginRecord | None:
-        """The login record of ``token`` for ``purpose``, deleted in the same
-        transaction, so its challenge is accepted once. ``None`` for an
-        unknown, expired or other record."""
+        """The login record of ``token`` for ``purpose``, or for one of the
+        purposes of a collection, deleted in the same transaction, so its
+        challenge is accepted once. ``None`` for an unknown, expired or other
+        record."""
         t = _tables()
         key = t.login_records.c.id_sha256 == digest(token)
         async with self._transaction(writes=True) as connection:
@@ -593,7 +630,8 @@ class AccountStore:
             if row is None:
                 return None
             await connection.execute(delete(t.login_records).where(key))
-        if row.purpose != purpose or row.expires_at <= datetime.now(UTC):
+        purposes = {purpose} if isinstance(purpose, str) else set(purpose)
+        if row.purpose not in purposes or row.expires_at <= datetime.now(UTC):
             return None
         return LoginRecord(
             purpose=row.purpose,
@@ -602,6 +640,13 @@ class AccountStore:
             user_handle=row.user_handle,
             invitation_digest=row.invitation_digest,
             link_code_digest=row.link_code_digest,
+            state=row.state,
+            nonce=row.nonce,
+            pkce_verifier=row.pkce_verifier,
+            source_id=row.source_id,
+            link_session=row.link_session,
+            return_page=row.return_page,
+            started_at=row.expires_at - LOGIN_RECORD_LIFE,
         )
 
     async def finish_setup(
@@ -680,6 +725,7 @@ class AccountStore:
                 t.passkeys.c.sign_count,
                 t.principals.c.id.label("principal_id"),
                 way_in(rp_id).label("logs_in"),
+                t.identity_sources.c.enabled.label("source_enabled"),
                 *t.accounts.c,
             )
             .select_from(
@@ -708,6 +754,7 @@ class AccountStore:
             principal_id=row.principal_id,
             account=_account(row),
             logs_in=bool(row.logs_in),
+            source_enabled=bool(row.source_enabled),
         )
 
     async def log_in(
@@ -752,6 +799,7 @@ class AccountStore:
                 rows += await _end_sessions(
                     connection, t.sessions.c.id_sha256 == ends, actor, "new-login"
                 )
+            alert = not holder.source_enabled
             token, more = await _new_session(
                 connection,
                 holder.account,
@@ -759,6 +807,7 @@ class AccountStore:
                 holder.passkey_id,
                 label,
                 actor,
+                detail={"alert": "passkey-administrator"} if alert else None,
             )
             return token, rows + more
 
@@ -893,10 +942,22 @@ class AccountStore:
             .label("settings_revision")
         )
         query = (
-            select(t.sessions, *t.accounts.c, revision)
+            select(
+                t.sessions,
+                *t.accounts.c,
+                revision,
+                t.principals.c.source_id,
+                t.identity_sources.c.kind.label("source_kind"),
+                t.identity_sources.c.mfa_rule,
+            )
             .select_from(
                 t.sessions.join(
                     t.accounts, t.accounts.c.owner_id == t.sessions.c.owner_id
+                )
+                .join(t.principals, t.principals.c.id == t.sessions.c.principal_id)
+                .join(
+                    t.identity_sources,
+                    t.identity_sources.c.id == t.principals.c.source_id,
                 )
             )
             .where(key)
@@ -925,8 +986,18 @@ class AccountStore:
             principal_id=row.principal_id,
             passkey_id=row.passkey_id,
             login_at=row.login_at,
+            recent_login_at=recent_login_at(
+                row.login_at, row.auth_time, oidc=row.source_kind == "oidc"
+            ),
             last_used_at=now if touch else row.last_used_at,
             settings_revision=row.settings_revision,
+            source_id=row.source_id,
+            mfa_met=row.source_kind == "passkey"
+            or mfa_met(
+                None if row.mfa_rule is None else MfaRule.from_json(row.mfa_rule),
+                json.loads(row.amr) if row.amr else (),
+                row.acr,
+            ),
         )
         return view, []
 
@@ -1048,15 +1119,21 @@ class AccountStore:
         return Credential(kind="principal", id=row.credential_id, account=_account(row))
 
     async def api_sources(self) -> list[ApiSource]:
-        """Each enabled OIDC source that has an API audience (ADR 0146)."""
+        """Each OIDC source that has an API audience (ADR 0146), on or off, so
+        that the refusal of a valid token of a source that is off names the
+        cause."""
         t = _tables()
         source = t.identity_sources.c
         async with self._transaction() as connection:
             rows = (
                 await connection.execute(
-                    select(source.issuer, source.api_audience, source.jwks_url).where(
+                    select(
+                        source.issuer,
+                        source.api_audience,
+                        source.jwks_url,
+                        source.enabled,
+                    ).where(
                         source.kind == "oidc",
-                        source.enabled.is_(True),
                         source.api_audience.is_not(None),
                     )
                 )
@@ -1081,6 +1158,7 @@ class AccountStore:
                     issuer=settings.issuer,
                     audience=settings.audience,
                     jwks_url=settings.jwks_url,
+                    enabled=bool(row.enabled),
                 )
             )
         return usable
@@ -1141,8 +1219,8 @@ class AccountStore:
                 .order_by(code.created_at, code.digest)
             )
             codes = tuple(LinkCodeView(**held._mapping) for held in open_codes)
-            holds_passkey_principal = await connection.scalar(
-                select(_has_passkey_principal(owner_id))
+            takes_link_code = await connection.scalar(
+                select(_link_code_serves(owner_id))
             )
         return AccountDetail(
             account=_account(row),
@@ -1150,7 +1228,7 @@ class AccountStore:
             principals=tuple(views),
             sessions=count or 0,
             link_codes=codes,
-            passkey_principal=bool(holds_passkey_principal),
+            takes_link_code=bool(takes_link_code),
         )
 
     async def change_role(
@@ -1250,9 +1328,17 @@ class AccountStore:
             return "no-administrator"
 
     async def invite(
-        self, role: Role, note: str | None, actor: Actor
-    ) -> tuple[IssuedInvitation, list[AuditRow]]:
-        """Make an Invitation of ``role`` on the passkey source (ADR 0137).
+        self,
+        role: Role,
+        note: str | None,
+        actor: Actor,
+        source_id: str | None,
+    ) -> tuple[IssuedInvitation, list[AuditRow]] | InvitationTargetRefusal:
+        """Make an Invitation of ``role`` on the source ``source_id`` (ADR
+        0137): the passkey source, or an OIDC source for people with no group
+        mapping. With no ``source_id``, the source is the OIDC source for
+        people that is on where one is, and the passkey source otherwise
+        (:func:`_invitation_target`).
 
         The code is 256 random bits, and the store keeps only its digest. The
         Invitation expires after :data:`INVITATION_LIFE`.
@@ -1269,6 +1355,9 @@ class AccountStore:
         )
         async with self._transaction(writes=True) as connection:
             await lock_install(connection)
+            target = await _invitation_target(connection, source_id, role)
+            if not isinstance(target, SourceRow):
+                return target
             await connection.execute(
                 delete(t.invitations).where(~_invitation_open(now))
             )
@@ -1277,7 +1366,7 @@ class AccountStore:
                     digest=view.digest,
                     role=role,
                     note=note,
-                    source_id=await _passkey_source(connection),
+                    source_id=target.id,
                     expires_at=view.expires_at,
                     created_by=actor.owner_id,
                     created_at=now,
@@ -1309,17 +1398,21 @@ class AccountStore:
             return [InvitationView(**row._mapping) for row in found]
 
     async def open_invitation(self, code: str) -> str | None:
-        """The digest of the Invitation of ``code``, where it has not expired,
-        or ``None``."""
+        """The digest of the Invitation of ``code``, where it has not expired
+        and a passkey may accept it (:func:`_passkey_accepts`), or ``None``."""
         t = _tables()
         async with self._transaction() as connection:
-            held = await connection.scalar(
-                select(t.invitations.c.digest).where(
-                    t.invitations.c.digest == digest(code),
-                    _invitation_open(datetime.now(UTC)),
+            held = (
+                await connection.execute(
+                    select(t.invitations).where(
+                        t.invitations.c.digest == digest(code),
+                        _invitation_open(datetime.now(UTC)),
+                    )
                 )
-            )
-        return None if held is None else str(held)
+            ).one_or_none()
+            if held is None or not await _passkey_accepts_row(connection, held):
+                return None
+        return str(held.digest)
 
     async def revoke_invitation(
         self, invitation_digest: str, actor: Actor
@@ -1354,9 +1447,10 @@ class AccountStore:
 
         The code is 256 random bits, and the store keeps only its digest. It
         expires after :data:`LINK_CODE_LIFE`. A code registers a passkey on
-        the account's passkey Principal, so an account with none, such as a
-        Machine Account or a person of another source, gets no code. A
-        disabled account deletes its codes, so it gets none either.
+        the account's passkey Principal, or binds the OIDC identity of a
+        Machine Account (:func:`_link_code_serves`), so a person of another
+        source gets no code. A disabled account deletes its codes, so it gets
+        none either.
         """
         t = _tables()
         now = datetime.now(UTC)
@@ -1375,7 +1469,7 @@ class AccountStore:
             ).one_or_none()
             if row is None:
                 return "no-account"
-            if not await connection.scalar(select(_has_passkey_principal(owner_id))):
+            if not await connection.scalar(select(_link_code_serves(owner_id))):
                 return "no-passkey-account"
             if row.disabled_at is not None:
                 return "account-disabled"
@@ -1400,7 +1494,8 @@ class AccountStore:
                     detail={"expires_at": view.expires_at.isoformat()},
                 ),
             )
-        return IssuedLinkCode(code=code, view=view), [made]
+        machine = not _account(row).web_login
+        return IssuedLinkCode(code=code, view=view, machine=machine), [made]
 
     async def revoke_link_code(
         self, owner_id: str, code_digest: str, actor: Actor
@@ -1583,8 +1678,9 @@ class AccountStore:
         passkey and a Session, and delete the Invitation, in one transaction
         (ADR 0137).
 
-        The store refuses an Invitation that is gone or expired, and a
-        passkey whose Principal already has an account.
+        The store refuses an Invitation that is gone or expired, or that a
+        passkey may not accept (:func:`_passkey_accepts`), and a passkey
+        whose Principal already has an account.
         """
         t = _tables()
         now = datetime.now(UTC)
@@ -1598,7 +1694,9 @@ class AccountStore:
                     .with_for_update()
                 )
             ).one_or_none()
-            if invitation is None:
+            if invitation is None or not await _passkey_accepts_row(
+                connection, invitation
+            ):
                 return "no-invitation"
             held = await connection.scalar(
                 select(
@@ -1844,14 +1942,741 @@ class AccountStore:
                 )
             ]
 
+    async def secret_key_id(self) -> str | None:
+        """The ID of the secret key that the store holds (ADR 0153)."""
+        t = _tables()
+        async with self._transaction() as connection:
+            held = await connection.scalar(select(t.install.c.secret_key_id))
+        return None if held is None else str(held)
+
+    async def identity_sources(self) -> list[SourceRow]:
+        """Each Identity Source of the install: the passkey source first,
+        then each OIDC source by name."""
+        async with self._transaction() as connection:
+            return await _source_rows(connection)
+
+    async def identity_source(self, source_id: str) -> SourceRow | None:
+        """The Identity Source ``source_id``, or ``None``."""
+        t = _tables()
+        async with self._transaction() as connection:
+            found = await _source_rows(connection, t.identity_sources.c.id == source_id)
+        return found[0] if found else None
+
+    async def test_claims(self, session_id: str) -> tuple[str, LoginClaims] | None:
+        """The source and the claims of the last test login of the session
+        ``session_id``, or ``None`` (ADR 0137)."""
+        t = _tables()
+        async with self._transaction() as connection:
+            held = await connection.scalar(
+                select(t.sessions.c.test_login_claims).where(
+                    t.sessions.c.id_sha256 == session_id
+                )
+            )
+        if held is None:
+            return None
+        found = json.loads(held)
+        return found["source_id"], LoginClaims(
+            groups=tuple(found["groups"]),
+            amr=tuple(found["amr"]),
+            acr=found["acr"],
+        )
+
+    async def confirm_source(
+        self, source_id: str, session_id: str, claims: LoginClaims, actor: Actor
+    ) -> list[AuditRow]:
+        """Record a test login through ``source_id``: confirm the source where
+        it waits, and keep ``claims`` in the session ``session_id`` only,
+        never in the source row (ADRs 0137, 0154). It makes no account."""
+        t = _tables()
+        which = t.identity_sources.c.id == source_id
+        async with self._transaction(writes=True) as connection:
+            await lock_install(connection)
+            confirmed = await connection.execute(
+                update(t.identity_sources)
+                .where(which, t.identity_sources.c.confirmed_at.is_(None))
+                .values(confirmed_at=datetime.now(UTC))
+            )
+            await connection.execute(
+                update(t.sessions)
+                .where(t.sessions.c.id_sha256 == session_id)
+                .values(
+                    test_login_claims=json.dumps(
+                        {
+                            "source_id": source_id,
+                            "groups": list(claims.groups),
+                            "amr": list(claims.amr),
+                            "acr": claims.acr,
+                        }
+                    )
+                )
+            )
+            return [
+                await append(
+                    connection,
+                    AuditEntry(
+                        event="identity_source_tested",
+                        outcome="allowed",
+                        actor=actor,
+                        detail={
+                            "source_id": source_id,
+                            "confirmed": confirmed.rowcount == 1,
+                        },
+                    ),
+                )
+            ]
+
+    async def oidc_holder(
+        self, source_id: str, sub: str, rp_id: str
+    ) -> OidcHolder | None:
+        """The Principal of ``sub`` on the OIDC source ``source_id``, with its
+        Account and whether it logs in (:func:`way_in`), or ``None``."""
+        t = _tables()
+        query = (
+            select(
+                t.principals.c.id.label("principal_id"),
+                way_in(rp_id).label("logs_in"),
+                *t.accounts.c,
+            )
+            .select_from(
+                t.principals.join(
+                    t.accounts, t.accounts.c.owner_id == t.principals.c.owner_id
+                ).join(
+                    t.identity_sources,
+                    t.identity_sources.c.id == t.principals.c.source_id,
+                )
+            )
+            .where(t.principals.c.source_id == source_id, t.principals.c.sub == sub)
+        )
+        async with self._transaction() as connection:
+            row = (await connection.execute(query)).one_or_none()
+        if row is None:
+            return None
+        return OidcHolder(
+            principal_id=row.principal_id,
+            account=_account(row),
+            logs_in=bool(row.logs_in),
+        )
+
+    async def log_in_oidc(
+        self,
+        holder: OidcHolder,
+        login: OidcLogin,
+        *,
+        mapped: tuple[str, Role] | None,
+        actor: Actor,
+        label: str,
+        ends: str | None,
+        rp_id: str,
+    ) -> tuple[str, list[AuditRow]]:
+        """Record an OIDC login of ``holder`` and make its Session, in one
+        transaction. ``mapped`` is the binding source and the role that its
+        group mapping gives: the login sets the role and binds the account
+        (ADR 0137). The directory decides the role, so the guard of ADR 0143
+        does not run: a change that leaves no ``administrator`` who can log
+        in is marked for an alert, with a ``WARNING`` line. ``ends`` is the
+        digest of the caller's earlier session."""
+        t = _tables()
+        now = datetime.now(UTC)
+        account = holder.account
+        async with self._transaction(writes=True) as connection:
+            await lock_install(connection)
+            rows: list[AuditRow] = []
+            if mapped is not None:
+                source_id, role = mapped
+                await connection.execute(
+                    update(t.accounts)
+                    .where(t.accounts.c.owner_id == account.owner_id)
+                    .values(role=role, bound_source_id=source_id)
+                )
+                if role != account.role:
+                    detail = {"from": account.role, "to": role, "by": "group-mapping"}
+                    if await _administrators(connection, rp_id) == 0:
+                        detail["alert"] = "last-administrator"
+                        logger.warning(
+                            "alert: a group mapping took the administrator role"
+                            " of account %s, and no administrator can log in",
+                            account.owner_id,
+                        )
+                    rows.append(
+                        await append(
+                            connection,
+                            AuditEntry(
+                                event="role_changed",
+                                outcome="allowed",
+                                actor=actor,
+                                target_kind="account",
+                                target_id=account.owner_id,
+                                detail=detail,
+                            ),
+                        )
+                    )
+                account = replace(account, role=role)
+            await connection.execute(
+                update(t.principals)
+                .where(t.principals.c.id == holder.principal_id)
+                .values(last_login_at=now, last_email=login.email, last_name=login.name)
+            )
+            if ends is not None:
+                rows += await _end_sessions(
+                    connection, t.sessions.c.id_sha256 == ends, actor, "new-login"
+                )
+            token, more = await _new_session(
+                connection,
+                account,
+                holder.principal_id,
+                None,
+                label,
+                actor,
+                login=login,
+            )
+        return token, rows + more
+
+    async def open_oidc_account(
+        self,
+        source_id: str,
+        login: OidcLogin,
+        *,
+        role: Role,
+        bind: bool,
+        invitation_digest: str | None,
+        mfa_ok: bool,
+        actor: Actor,
+        label: str,
+        ends: str | None,
+    ) -> tuple[str, list[AuditRow]] | OidcAccountRefusal:
+        """Make the account of a first OIDC login, its Principal on
+        ``source_id`` and a Session, in one transaction (ADR 0137).
+
+        An Invitation (``invitation_digest``) gives the role and is deleted;
+        an open source gives ``role``, and a mapped source (``bind``) gives
+        ``role`` and binds the account. The store refuses a gone Invitation,
+        an Invitation of another source, an Invitation on a mapped source,
+        an identity that has an account, and an ``administrator`` account
+        whose login did not meet the MFA rule of the source (``mfa_ok``).
+        """
+        try:
+            return await self._open_oidc_account(
+                source_id,
+                login,
+                role=role,
+                bind=bind,
+                invitation_digest=invitation_digest,
+                mfa_ok=mfa_ok,
+                actor=actor,
+                label=label,
+                ends=ends,
+            )
+        except _MfaRefused:
+            return "mfa"
+
+    async def _open_oidc_account(
+        self,
+        source_id: str,
+        login: OidcLogin,
+        *,
+        role: Role,
+        bind: bool,
+        invitation_digest: str | None,
+        mfa_ok: bool,
+        actor: Actor,
+        label: str,
+        ends: str | None,
+    ) -> tuple[str, list[AuditRow]] | OidcAccountRefusal:
+        t = _tables()
+        now = datetime.now(UTC)
+        link_method: LinkMethod = "open_source"
+        async with self._transaction(writes=True) as connection:
+            await lock_install(connection)
+            if invitation_digest is not None:
+                which = t.invitations.c.digest == invitation_digest
+                invitation = (
+                    await connection.execute(
+                        select(t.invitations)
+                        .where(which, _invitation_open(now))
+                        .with_for_update()
+                    )
+                ).one_or_none()
+                if bind or invitation is None or invitation.source_id != source_id:
+                    return "no-invitation"
+                await connection.execute(delete(t.invitations).where(which))
+                role, link_method = invitation.role, "invitation"
+            if role == "administrator" and not mfa_ok:
+                # The delete of the Invitation rolls back with the refusal.
+                raise _MfaRefused
+            held = await connection.scalar(
+                select(
+                    exists().where(
+                        t.principals.c.source_id == source_id,
+                        t.principals.c.sub == login.sub,
+                    )
+                )
+            )
+            if held:
+                return "has-account"
+            account = Account(
+                owner_id=str(uuid4()),
+                kind="person",
+                role=role,
+                name=login.name or login.email or "OIDC account",
+                email=login.email,
+                disabled_at=None,
+                made_by_recovery=False,
+            )
+            principal_id = str(uuid4())
+            await connection.execute(
+                insert(t.accounts).values(
+                    owner_id=account.owner_id,
+                    kind=account.kind,
+                    role=role,
+                    name=account.name,
+                    email=account.email,
+                    bound_source_id=source_id if bind else None,
+                    made_by_recovery=False,
+                    created_at=now,
+                )
+            )
+            await connection.execute(
+                insert(t.principals).values(
+                    id=principal_id,
+                    owner_id=account.owner_id,
+                    source_id=source_id,
+                    sub=login.sub,
+                    last_email=login.email,
+                    last_name=login.name,
+                    linked_at=now,
+                    link_method=link_method,
+                    last_login_at=now,
+                )
+            )
+            who = account.actor(actor.client_address, actor.request_id)
+            rows = [
+                await append(
+                    connection,
+                    AuditEntry(
+                        event="account_created",
+                        outcome="allowed",
+                        actor=who,
+                        target_kind="account",
+                        target_id=account.owner_id,
+                        detail={
+                            "kind": "person",
+                            "role": role,
+                            "invitation": invitation_digest is not None,
+                            "source_id": source_id,
+                        },
+                    ),
+                )
+            ]
+            if ends is not None:
+                rows += await _end_sessions(
+                    connection, t.sessions.c.id_sha256 == ends, who, "new-login"
+                )
+            token, more = await _new_session(
+                connection, account, principal_id, None, label, who, login=login
+            )
+        return token, rows + more
+
+    async def invitation_source(self, code: str) -> tuple[str, SourceRow] | None:
+        """The digest and the source of the open Invitation of ``code``, or
+        ``None``."""
+        t = _tables()
+        async with self._transaction() as connection:
+            row = (
+                await connection.execute(
+                    select(t.invitations.c.digest, t.invitations.c.source_id).where(
+                        t.invitations.c.digest == digest(code),
+                        _invitation_open(datetime.now(UTC)),
+                    )
+                )
+            ).one_or_none()
+            if row is None:
+                return None
+            [source] = await _source_rows(
+                connection, t.identity_sources.c.id == row.source_id
+            )
+        return row.digest, source
+
+    async def end_provider_sessions(
+        self, source_id: str, *, sid: str | None, sub: str | None, actor: Actor
+    ) -> list[AuditRow]:
+        """End the sessions of the source ``source_id`` that a back-channel
+        logout names: each session with the ``sid``, and where the token holds
+        a ``sub`` too, only the sessions of that ``sub``; with no ``sid``,
+        each session of the ``sub`` (ADR 0139). A ``sid`` of another source
+        never ends a session."""
+        t = _tables()
+        which = t.sessions.c.principal_id.in_(_principals_of(source_id))
+        if sid is not None:
+            which &= t.sessions.c.provider_sid == sid
+        if sub is not None:
+            which &= t.sessions.c.provider_sub == sub
+        if sid is None and sub is None:
+            return []
+        async with self._transaction(writes=True) as connection:
+            await lock_install(connection)
+            return await _end_sessions(connection, which, actor, "provider-logout")
+
+    async def passkey_owners(self) -> frozenset[str]:
+        """The owner ID of each account that holds a passkey Principal."""
+        t = _tables()
+        async with self._transaction() as connection:
+            found = await connection.scalars(
+                select(t.principals.c.owner_id).where(
+                    t.principals.c.id.in_(_passkey_principals())
+                )
+            )
+            return frozenset(found)
+
+    async def link_machine(
+        self, code: str, issuer: str, sub: str, actor: Actor
+    ) -> list[AuditRow] | MachineLinkRefusal:
+        """Bind the OIDC identity of ``issuer`` and ``sub`` to the Machine
+        Account of the Link Code ``code``, and delete the code, in one
+        transaction (ADR 0146). The identity's source is the enabled source of
+        ``issuer`` that checks ``/v1`` tokens. A Machine Account holds one
+        OIDC Principal, and an identity belongs to one account."""
+        t = _tables()
+        now = datetime.now(UTC)
+        which = t.link_codes.c.digest == digest(code)
+        async with self._transaction(writes=True) as connection:
+            await lock_install(connection)
+            row = (
+                await connection.execute(
+                    select(t.accounts)
+                    .select_from(
+                        t.link_codes.join(
+                            t.accounts,
+                            t.accounts.c.owner_id == t.link_codes.c.owner_id,
+                        )
+                    )
+                    .where(
+                        which,
+                        _link_code_open(now),
+                        t.accounts.c.kind == "machine",
+                        t.accounts.c.disabled_at.is_(None),
+                    )
+                    .with_for_update()
+                )
+            ).one_or_none()
+            if row is None:
+                return "no-link-code"
+            source = t.identity_sources.c
+            source_id = await connection.scalar(
+                select(source.id).where(
+                    source.kind == "oidc",
+                    source.enabled.is_(True),
+                    source.issuer == issuer,
+                    source.api_audience.is_not(None),
+                )
+            )
+            if source_id is None:
+                return "no-link-code"
+            taken = await connection.scalar(
+                select(
+                    exists().where(
+                        t.principals.c.source_id == source_id,
+                        t.principals.c.sub == sub,
+                    )
+                )
+            )
+            if taken:
+                return "has-account"
+            if await connection.scalar(
+                select(exists().where(t.principals.c.owner_id == row.owner_id))
+            ):
+                return "has-principal"
+            await connection.execute(delete(t.link_codes).where(which))
+            principal_id = str(uuid4())
+            await connection.execute(
+                insert(t.principals).values(
+                    id=principal_id,
+                    owner_id=row.owner_id,
+                    source_id=source_id,
+                    sub=sub,
+                    linked_at=now,
+                    link_method="link_code",
+                )
+            )
+            account = _account(row)
+            who = account.actor(actor.client_address, actor.request_id)
+            return [
+                await append(
+                    connection,
+                    AuditEntry(
+                        event="link_code_used",
+                        outcome="allowed",
+                        actor=who,
+                        target_kind="account",
+                        target_id=row.owner_id,
+                    ),
+                ),
+                await append(
+                    connection,
+                    AuditEntry(
+                        event="principal_linked",
+                        outcome="allowed",
+                        actor=replace(who, issuer=issuer, sub=sub),
+                        target_kind="account",
+                        target_id=row.owner_id,
+                        detail={"principal_id": principal_id, "source_id": source_id},
+                    ),
+                ),
+            ]
+
+    async def add_source(
+        self,
+        source_id: str,
+        *,
+        issuer: str,
+        settings: SourceSettings,
+        client_secret: bytes | None,
+        endpoints: str | None,
+        jwks_url: str,
+        actor: Actor,
+    ) -> list[AuditRow] | SourceRefusal:
+        """Keep a new OIDC source whose discovery passed its checks (ADR 0144).
+
+        Each new source is off. A source for people
+        (:attr:`~katra.account_model.SourceRow.for_people`) stays unconfirmed
+        until a test login. A source that only checks ``/v1`` tokens has no
+        web login to test, so a turn-on alone puts it in use. The ciphertext of ``client_secret`` must carry the key ID that
+        the store holds, and the first ciphertext writes it.
+        """
+        t = _tables()
+        now = datetime.now(UTC)
+        async with self._transaction(writes=True) as connection:
+            await lock_install(connection)
+            if not await _key_matches(connection, client_secret):
+                return "key-mismatch"
+            taken = await connection.scalar(
+                select(exists().where(t.identity_sources.c.issuer == issuer))
+            )
+            if taken:
+                return "issuer-taken"
+            await connection.execute(
+                insert(t.identity_sources).values(
+                    id=source_id,
+                    kind="oidc",
+                    issuer=issuer,
+                    enabled=False,
+                    client_secret=client_secret,
+                    secret_changed_at=None if client_secret is None else now,
+                    endpoints=endpoints,
+                    jwks_url=jwks_url,
+                    created_at=now,
+                    **_settings_values(settings),
+                )
+            )
+            await _write_group_roles(connection, source_id, settings.group_roles)
+            return [
+                await append(
+                    connection,
+                    AuditEntry(
+                        event="identity_source_created",
+                        outcome="allowed",
+                        actor=actor,
+                        detail={
+                            "source_id": source_id,
+                            "issuer": issuer,
+                            "client_secret": "set" if client_secret else "none",
+                        },
+                    ),
+                )
+            ]
+
+    async def change_source(
+        self,
+        source_id: str,
+        settings: SourceSettings,
+        *,
+        client_secret: bytes | None,
+        endpoints: str | None,
+        jwks_url: str,
+        actor: Actor,
+        rp_id: str,
+    ) -> list[AuditRow] | SourceRefusal:
+        """Change the OIDC source ``source_id``. A ``client_secret`` of
+        ``None`` keeps the stored one (ADR 0150). The issuer never changes
+        (ADR 0144). A new or another client ID makes a web client that no
+        test login has confirmed: the source turns off and waits for a test
+        login (ADR 0154), and its sessions whose Principal then logs in no
+        more end, as at a turn-off. With no client ID, each session of the
+        source ends, because no back-channel logout reaches it; the source
+        stays on and checks /v1 tokens. The guard of ADR 0143 runs after the
+        change."""
+        t = _tables()
+        which = t.identity_sources.c.id == source_id
+        try:
+            async with self._transaction(writes=True) as connection:
+                await lock_install(connection)
+                held = await _source_rows(connection)
+                row = next((item for item in held if item.id == source_id), None)
+                if row is None or row.kind != "oidc":
+                    return "no-source"
+                if not await _key_matches(connection, client_secret):
+                    return "key-mismatch"
+                new_client = settings.client_id not in (None, row.client_id)
+                values = _settings_values(settings) | {
+                    "endpoints": endpoints,
+                    "jwks_url": jwks_url,
+                }
+                if new_client:
+                    values |= {"enabled": False, "confirmed_at": None}
+                if client_secret is not None:
+                    values |= {
+                        "client_secret": client_secret,
+                        "secret_changed_at": datetime.now(UTC),
+                    }
+                await connection.execute(
+                    update(t.identity_sources).where(which).values(values)
+                )
+                await _write_group_roles(connection, source_id, settings.group_roles)
+                ended: list[AuditRow] = []
+                if new_client and row.enabled:
+                    ended = await _end_sessions(
+                        connection,
+                        t.sessions.c.principal_id.in_(
+                            _principals_of(source_id, ~way_in(rp_id))
+                        ),
+                        actor,
+                        "no-way-in",
+                    )
+                elif settings.client_id is None and row.client_id is not None:
+                    ended = await _end_sessions(
+                        connection,
+                        t.sessions.c.principal_id.in_(
+                            _principals_of(source_id, ~way_in(rp_id))
+                        ),
+                        actor,
+                        "no-web-client",
+                    )
+                await _keep_an_administrator(connection, rp_id)
+                return [
+                    *ended,
+                    await append(
+                        connection,
+                        AuditEntry(
+                            event="identity_source_changed",
+                            outcome="allowed",
+                            actor=actor,
+                            detail={
+                                "source_id": source_id,
+                                "changes": _source_changes(row, settings),
+                                "client_secret": "replaced"
+                                if client_secret is not None
+                                else "kept",
+                            },
+                        ),
+                    ),
+                ]
+        except _NoAdministrator:
+            return "no-administrator"
+
+    async def set_source_enabled(
+        self, source_id: str, enabled: bool, *, actor: Actor, rp_id: str
+    ) -> list[AuditRow] | SourceRefusal:
+        """Turn the source ``source_id`` on or off (ADRs 0139, 0144, 0154).
+
+        An OIDC source for people turns on only after its test login, and a
+        source for people turns on only while no other one is on. A turn-off
+        ends each session that came through the source and whose Principal
+        then logs in no more (:func:`way_in`), under the guard of ADR 0143:
+        the sessions of a passkey ``administrator`` account stay, because its
+        passkeys log in also while the passkey source is off (ADR 0151).
+        """
+        t = _tables()
+        which = t.identity_sources.c.id == source_id
+        try:
+            async with self._transaction(writes=True) as connection:
+                await lock_install(connection)
+                held = await _source_rows(connection)
+                row = next((item for item in held if item.id == source_id), None)
+                if row is None:
+                    return "no-source"
+                if row.enabled == enabled:
+                    return []
+                if enabled and row.waits_for_test_login:
+                    return "unconfirmed"
+                if enabled and _another_for_people(held, row):
+                    return "another-source-on"
+                await connection.execute(
+                    update(t.identity_sources).where(which).values(enabled=enabled)
+                )
+                ended: list[AuditRow] = []
+                if not enabled:
+                    ended = await _end_sessions(
+                        connection,
+                        t.sessions.c.principal_id.in_(
+                            _principals_of(source_id, ~way_in(rp_id))
+                        ),
+                        actor,
+                        "no-way-in",
+                    )
+                    await _keep_an_administrator(connection, rp_id)
+                change = await append(
+                    connection,
+                    AuditEntry(
+                        event="identity_source_enabled"
+                        if enabled
+                        else "identity_source_disabled",
+                        outcome="allowed",
+                        actor=actor,
+                        detail={"source_id": source_id, "sessions_ended": len(ended)},
+                    ),
+                )
+                return [*ended, change]
+        except _NoAdministrator:
+            return "no-administrator"
+
+    async def remove_source(
+        self, source_id: str, *, actor: Actor, rp_id: str
+    ) -> list[AuditRow] | SourceRefusal:
+        """Remove the OIDC source ``source_id`` with its Principals, its
+        Invitations and its group mapping. Each session that came through it
+        ends first, under the guard of ADR 0143. An account that it bound
+        becomes unbound and keeps its role (ADR 0144). The passkey source
+        stays."""
+        t = _tables()
+        which = t.identity_sources.c.id == source_id
+        try:
+            async with self._transaction(writes=True) as connection:
+                await lock_install(connection)
+                kind = await connection.scalar(
+                    select(t.identity_sources.c.kind).where(which)
+                )
+                if kind is None:
+                    return "no-source"
+                if kind != "oidc":
+                    return "passkey-source"
+                ended = await _end_sessions(
+                    connection,
+                    t.sessions.c.principal_id.in_(_principals_of(source_id)),
+                    actor,
+                    "source-removed",
+                )
+                await connection.execute(delete(t.identity_sources).where(which))
+                await _keep_an_administrator(connection, rp_id)
+                gone = await append(
+                    connection,
+                    AuditEntry(
+                        event="identity_source_removed",
+                        outcome="allowed",
+                        actor=actor,
+                        detail={"source_id": source_id, "sessions_ended": len(ended)},
+                    ),
+                )
+                return [*ended, gone]
+        except _NoAdministrator:
+            return "no-administrator"
+
 
 #: Why the store refuses to issue an API Key.
 KeyRefusal = Literal["no-machine-account", "key-limit"]
 
 #: Why the store refuses a change of an account: ``no-administrator`` is the
 #: refusal of the guard of ADR 0143.
-#: ``no-passkey-account`` names an account with no passkey Principal, which a
-#: Link Code cannot serve.
+#: ``no-passkey-account`` names a person account with no passkey Principal,
+#: which a Link Code cannot serve (:func:`_link_code_serves`).
 AccountRefusal = Literal[
     "no-account",
     "machine-account",
@@ -1860,8 +2685,28 @@ AccountRefusal = Literal[
     "no-administrator",
 ]
 
+#: Why the store refuses the link of a Machine Account's OIDC identity
+#: (ADR 0146): ``has-principal`` names a Machine Account that holds its one
+#: OIDC Principal.
+MachineLinkRefusal = Literal["no-link-code", "has-account", "has-principal"]
+
+#: Why the store refuses to make an Invitation on a source (ADR 0137):
+#: ``mapped-source`` is a source with a group mapping, and ``source-off`` a
+#: ``member`` Invitation of the passkey source while it is off.
+InvitationTargetRefusal = Literal["no-source", "mapped-source", "source-off"]
+
 #: Why the store refuses the use of an Invitation (ADR 0137).
 InvitationRefusal = Literal["no-invitation", "has-account"]
+
+#: Why the store refuses the account of a first OIDC login: ``mfa`` is an
+#: ``administrator`` login that did not meet the MFA rule (ADR 0137).
+OidcAccountRefusal = Literal["no-invitation", "has-account", "mfa"]
+
+
+class _MfaRefused(Exception):
+    """The login of a new ``administrator`` account did not meet the MFA
+    rule. It rolls back the transaction of the account."""
+
 
 #: Why the store refuses the use of a Link Code (ADR 0144). ``no-way-in``
 #: names an account whose passkey Principal :func:`way_in` refuses.
@@ -1871,6 +2716,209 @@ LinkCodeRefusal = Literal["no-link-code", "has-account", "passkey-limit", "no-wa
 #: is a person's removal after which the account cannot log in, and
 #: ``no-administrator`` the refusal of the guard of ADR 0143.
 PasskeyRefusal = Literal["no-passkey", "last-way-in", "no-administrator"]
+
+
+#: Why the store refuses a change of an Identity Source.
+#: ``another-source-on`` is the limit of one source for people (ADR 0154);
+#: ``unconfirmed`` is an OIDC source for people with no test login (ADR 0144).
+SourceRefusal = Literal[
+    "no-source",
+    "passkey-source",
+    "issuer-taken",
+    "key-mismatch",
+    "unconfirmed",
+    "another-source-on",
+    "no-administrator",
+]
+
+
+def _another_for_people(rows: Collection[SourceRow], source: SourceRow) -> bool:
+    """Whether ``source`` is a source for people and another source for
+    people of ``rows`` is on (ADR 0154)."""
+    return source.for_people and any(
+        row.enabled and row.for_people and row.id != source.id for row in rows
+    )
+
+
+def _principals_of(source_id: str, condition: ColumnElement[bool] | None = None) -> Any:
+    """The IDs of the Principals of ``source_id`` for which ``condition``
+    holds, as a subquery over each Principal with its source and account."""
+    t = _tables()
+    query = (
+        select(t.principals.c.id)
+        .select_from(
+            t.principals.join(
+                t.accounts, t.accounts.c.owner_id == t.principals.c.owner_id
+            ).join(
+                t.identity_sources,
+                t.identity_sources.c.id == t.principals.c.source_id,
+            )
+        )
+        .where(t.principals.c.source_id == source_id)
+    )
+    return query if condition is None else query.where(condition)
+
+
+async def _key_matches(connection: AsyncConnection, ciphertext: bytes | None) -> bool:
+    """Whether ``ciphertext`` carries the key ID that the store holds; the
+    first ciphertext writes its key ID (ADR 0153). The caller locks the
+    ``install`` row first."""
+    if ciphertext is None:
+        return True
+    t = _tables()
+    held = await connection.scalar(select(t.install.c.secret_key_id))
+    key_id = key_id_of(ciphertext)
+    if held is None:
+        await connection.execute(
+            update(t.install).where(t.install.c.id == 1).values(secret_key_id=key_id)
+        )
+        return True
+    return bool(held == key_id)
+
+
+def _settings_values(settings: SourceSettings) -> dict[str, Any]:
+    """The columns of an ``identity_sources`` row that ``settings`` sets."""
+    return {
+        "name": settings.name,
+        "client_id": settings.client_id,
+        "token_endpoint_auth_method": settings.token_endpoint_auth_method,
+        "api_audience": settings.api_audience,
+        "admits": settings.admits,
+        "group_claim": settings.group_claim,
+        "mfa_rule": None if settings.mfa_rule is None else settings.mfa_rule.to_json(),
+    }
+
+
+def _source_changes(row: SourceRow, settings: SourceSettings) -> list[str]:
+    """The name of each setting that ``settings`` changes on ``row``: an Audit
+    Record names them and holds no group value."""
+    before = {
+        "name": row.name,
+        "client_id": row.client_id,
+        "token_endpoint_auth_method": row.token_endpoint_auth_method,
+        "api_audience": row.api_audience,
+        "admits": row.admits,
+        "group_claim": row.group_claim,
+        "group_roles": dict(row.group_roles),
+        "mfa_rule": row.mfa_rule,
+    }
+    after = {
+        "name": settings.name,
+        "client_id": settings.client_id,
+        "token_endpoint_auth_method": settings.token_endpoint_auth_method,
+        "api_audience": settings.api_audience,
+        "admits": settings.admits,
+        "group_claim": settings.group_claim,
+        "group_roles": dict(settings.group_roles),
+        "mfa_rule": settings.mfa_rule,
+    }
+    return sorted(name for name in before if before[name] != after[name])
+
+
+async def _write_group_roles(
+    connection: AsyncConnection, source_id: str, group_roles: Mapping[str, Role]
+) -> None:
+    """Replace the group mapping of ``source_id`` with ``group_roles``."""
+    t = _tables()
+    await connection.execute(
+        delete(t.group_roles).where(t.group_roles.c.source_id == source_id)
+    )
+    if group_roles:
+        await connection.execute(
+            insert(t.group_roles),
+            [
+                {"source_id": source_id, "group_value": value, "role": role}
+                for value, role in group_roles.items()
+            ],
+        )
+
+
+async def _source_rows(
+    connection: AsyncConnection, which: ColumnElement[bool] | None = None
+) -> list[SourceRow]:
+    """Each ``identity_sources`` row that ``which`` selects, with its group
+    mapping: the passkey source first, then by name."""
+    t = _tables()
+    source = t.identity_sources.c
+    query = select(t.identity_sources).order_by(
+        (source.kind != "passkey"), source.name, source.id
+    )
+    if which is not None:
+        query = query.where(which)
+    rows = (await connection.execute(query)).all()
+    mapped: dict[str, dict[str, Role]] = {}
+    for held in await connection.execute(select(t.group_roles)):
+        mapped.setdefault(held.source_id, {})[held.group_value] = held.role
+    return [
+        SourceRow(
+            id=row.id,
+            kind=row.kind,
+            name=row.name,
+            enabled=row.enabled,
+            admits=row.admits,
+            issuer=row.issuer,
+            client_id=row.client_id,
+            client_secret=row.client_secret,
+            secret_changed_at=row.secret_changed_at,
+            token_endpoint_auth_method=row.token_endpoint_auth_method,
+            endpoints=row.endpoints,
+            api_audience=row.api_audience,
+            jwks_url=row.jwks_url,
+            group_claim=row.group_claim,
+            group_roles=mapped.get(row.id, {}),
+            mfa_rule=None if row.mfa_rule is None else MfaRule.from_json(row.mfa_rule),
+            confirmed_at=row.confirmed_at,
+            created_at=row.created_at,
+        )
+        for row in rows
+    ]
+
+
+async def _invitation_target(
+    connection: AsyncConnection, source_id: str | None, role: Role
+) -> SourceRow | InvitationTargetRefusal:
+    """The source of a new Invitation of ``role``: ``source_id``, or with no
+    ``source_id``, the OIDC source for people that is on, or else the passkey
+    source. A source that is not for people is refused, and so is a source
+    with a group mapping (ADR 0137: the mapping gives the role, and an
+    Invitation would override it). A ``member`` Invitation of the passkey
+    source while it is off is refused: then only a passkey ``administrator``
+    logs in through it (ADR 0151)."""
+    held = await _source_rows(connection)
+    if source_id is None:
+        on = [
+            row for row in held if row.kind == "oidc" and row.for_people and row.enabled
+        ]
+        row = on[0] if on else next(item for item in held if item.kind == "passkey")
+    else:
+        found = next((item for item in held if item.id == source_id), None)
+        if found is None or not found.for_people:
+            return "no-source"
+        row = found
+    if row.group_claim is not None:
+        return "mapped-source"
+    if row.kind == "passkey" and not _passkey_accepts(row, role):
+        return "source-off"
+    return row
+
+
+def _passkey_accepts(source: SourceRow, role: Role) -> bool:
+    """Whether a passkey may accept an Invitation of ``role`` on ``source``:
+    the source is the passkey source, and for a ``member`` Invitation it is
+    on. An Invitation of an OIDC source admits only through its provider
+    (ADR 0137), and while the passkey source is off only a passkey
+    ``administrator`` logs in through it (ADR 0151)."""
+    return source.kind == "passkey" and (source.enabled or role != "member")
+
+
+async def _passkey_accepts_row(
+    connection: AsyncConnection, invitation: Row[Any]
+) -> bool:
+    """:func:`_passkey_accepts` for a stored ``invitations`` row."""
+    [source] = await _source_rows(
+        connection, _tables().identity_sources.c.id == invitation.source_id
+    )
+    return _passkey_accepts(source, invitation.role)
 
 
 class _PasskeyLimit(Exception):
@@ -1935,8 +2983,10 @@ def way_in(rp_id: str) -> ColumnElement[bool]:
     (:meth:`AccountStore.passkey_holder`) read it.
 
     It holds where the account is enabled and the Principal is on an enabled
-    OIDC source, or is a passkey Principal with at least one passkey of the
-    host ``rp_id`` (:func:`passkey_of_host`). The passkeys of an
+    OIDC source with a client ID (the rule of
+    :attr:`~katra.account_model.SourceRow.for_people`), or is a passkey
+    Principal with at least one passkey of the host ``rp_id``
+    (:func:`passkey_of_host`). The passkeys of an
     ``administrator`` account count also while the passkey source is off.
     For a bound account, only the Principal on the binding source counts.
     """
@@ -1954,7 +3004,11 @@ def way_in(rp_id: str) -> ColumnElement[bool]:
             principal.source_id == account.bound_source_id,
         ),
         or_(
-            and_(source.kind == "oidc", source.enabled.is_(True)),
+            and_(
+                source.kind == "oidc",
+                source.enabled.is_(True),
+                source.client_id.is_not(None),
+            ),
             and_(
                 source.kind == "passkey",
                 or_(source.enabled.is_(True), account.role == "administrator"),
@@ -2132,14 +3186,21 @@ def _passkey_principals() -> Any:
     )
 
 
-def _has_passkey_principal(owner_id: str) -> ColumnElement[bool]:
-    """Whether the account ``owner_id`` holds a Principal of the passkey
-    source: the one rule of whether a Link Code can serve it (ADR 0144)."""
+def _link_code_serves(owner_id: str) -> ColumnElement[bool]:
+    """Whether a Link Code can serve the account ``owner_id``: a person
+    account that holds a Principal of the passkey source, whose code opens a
+    passkey registration (ADR 0151), or a Machine Account, whose code binds an
+    OIDC identity through ``POST /v1/account/link`` (ADR 0146). It is the one
+    rule of which account a Link Code serves."""
     t = _tables()
-    return exists().where(
+    passkey_principal = exists().where(
         t.principals.c.owner_id == owner_id,
         t.principals.c.id.in_(_passkey_principals()),
     )
+    machine = exists().where(
+        t.accounts.c.owner_id == owner_id, t.accounts.c.kind == "machine"
+    )
+    return or_(passkey_principal, machine)
 
 
 def _user_handle(sub: str) -> bytes:
@@ -2295,9 +3356,14 @@ async def _new_session(
     passkey_id: str | None,
     label: str,
     actor: Actor,
+    *,
+    login: OidcLogin | None = None,
+    detail: Mapping[str, Any] | None = None,
 ) -> tuple[str, list[AuditRow]]:
     """Make a Session of ``account`` with the Audit Record of the login, and
-    end the oldest sessions past :data:`MAX_SESSIONS`."""
+    end the oldest sessions past :data:`MAX_SESSIONS`. The session of an
+    OIDC ``login`` keeps its ``amr``, ``acr``, ``sid`` and ``sub``
+    (ADR 0139). ``detail`` goes to the Audit Record of the login."""
     t = _tables()
     now = datetime.now(UTC)
     token = new_token()
@@ -2310,6 +3376,17 @@ async def _new_session(
             login_at=now,
             last_used_at=now,
             browser_label=label,
+            **(
+                {}
+                if login is None
+                else {
+                    "amr": json.dumps(list(login.amr)),
+                    "acr": login.acr,
+                    "provider_sid": login.sid,
+                    "provider_sub": login.sub,
+                    "auth_time": login.auth_time,
+                }
+            ),
         )
     )
     held = (
@@ -2322,7 +3399,9 @@ async def _new_session(
     rows = [
         await append(
             connection,
-            AuditEntry(event="login", outcome="allowed", actor=actor),
+            AuditEntry(
+                event="login", outcome="allowed", actor=actor, detail=detail or {}
+            ),
         )
     ]
     for old in held[MAX_SESSIONS:]:
@@ -2333,6 +3412,20 @@ async def _new_session(
             "session-limit",
         )
     return token, rows
+
+
+def recent_login_at(
+    login_at: datetime, auth_time: datetime | None, *, oidc: bool
+) -> datetime | None:
+    """When the person of a session last gave a credential (ADRs 0139,
+    0140). A passkey login gives one at ``login_at``. An OIDC login can pass
+    with no prompt on a live provider session, so it counts from the ID
+    Token's ``auth_time`` (never later than ``login_at``), and a token with
+    no ``auth_time`` gives no time. The idle and lifetime timeouts read
+    ``login_at``."""
+    if not oidc:
+        return login_at
+    return None if auth_time is None else min(login_at, auth_time)
 
 
 def _end_cause(
@@ -2365,6 +3458,10 @@ SessionEnd = Literal[
     "passkey-removed",
     "person-ended",
     "administrator-ended",
+    "no-way-in",
+    "source-removed",
+    "provider-logout",
+    "no-web-client",
 ]
 
 
