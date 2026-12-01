@@ -14,6 +14,13 @@ on:
 
 permissions: {}
 
+# An edit of the body and a push can start two runs on one head at once; the
+# newer run reads the newer body, so it cancels the older one. A push to main
+# runs to the end.
+concurrency:
+  group: attribution-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   attribution:
     name: No AI attribution

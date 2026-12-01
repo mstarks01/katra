@@ -68,8 +68,37 @@ env:
   SUITE_URL: https://localhost.emobix.co.uk:8443/
 
 jobs:
+  # A push to main whose tree a pull request head already passed skips the
+  # jobs below: the same checks on the same tree repeat the result
+  # (.github/scripts/tree-tested.sh). A pull request always runs them.
+  tested:
+    name: Tree already tested
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      checks: read
+      pull-requests: read
+    outputs:
+      skip: ${{ steps.tree.outputs.skip }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+
+      - name: Compare the tree with the merged pull request head
+        id: tree
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: echo "skip=$(.github/scripts/tree-tested.sh "$GITHUB_SHA" 'Basic RP plan')" >> "$GITHUB_OUTPUT"
+
   conformance:
     name: Basic RP plan
+    needs: tested
+    if: ${{ !cancelled() && needs.tested.outputs.skip != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
