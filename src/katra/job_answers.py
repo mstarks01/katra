@@ -604,9 +604,10 @@ class JobAnswers:
     async def refuse_unrunnable(self, record: JobRecord) -> None:
         """Refuse a run of ``record`` where its Owner cannot run one of its
         frameworks: a run from a paused job, before its slow steps, and the
-        start of each job in :meth:`admit` (ADR 0148). The refusal is the one of a framework that the
-        Deployment does not carry, and its message lists only the frameworks
-        that the Owner can run, so a member cannot tell the two apart."""
+        start of each job in :meth:`admit` (ADR 0148). The refusal is the one
+        of a framework that the Deployment does not carry, and its message
+        lists only the frameworks that the Owner can run, so a member cannot
+        tell the two apart."""
         names = [selection.name for selection in record.whole_frameworks()]
         try:
             resolve_names(await self.runnable(record.owner_id), names)

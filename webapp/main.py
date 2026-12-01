@@ -737,8 +737,8 @@ class Workspace:
 
         The jobs are chosen on entry and deleted on a clean exit, so a
         submission the body refuses deletes nothing. A body that refuses its
-        job after the admission leaves a failed job, and the workspace then
-        holds one job over its bound until the next submission. Each delete
+        job after the admission leaves a failed job, and the workspace can then
+        hold one job over its bound until the next submission. Each delete
         goes through :func:`~katra.store_backends.audited_delete` with the cause
         ``workspace`` and the time of the choice, so a chosen job that changes
         before the delete stays, and the workspace then holds one job over its

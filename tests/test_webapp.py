@@ -2436,7 +2436,8 @@ def _driver_apps(tiers):
 def _raised_by(module) -> set[type[Exception]]:
     """Each exception class that ``module`` raises by name: a ``raise X(...)``,
     and a bare ``raise`` in a handler that names the classes it passes on. A
-    handler of ``Exception`` passes on each error and names no refusal."""
+    handler of ``Exception`` or ``BaseException`` passes on each error and
+    names no refusal."""
     import ast
     import inspect
 
@@ -2455,7 +2456,7 @@ def _raised_by(module) -> set[type[Exception]]:
             isinstance(line, ast.Raise) and line.exc is None for line in node.body
         ):
             raised.update(names(node.type))
-    return {getattr(module, name) for name in raised - {"Exception"}}
+    return {getattr(module, name) for name in raised - {"Exception", "BaseException"}}
 
 
 #: The refusals that only the answer operations raise (``answer`` and

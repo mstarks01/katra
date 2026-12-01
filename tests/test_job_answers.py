@@ -45,6 +45,7 @@ from katra.job_answers import (
     Submission,
 )
 from katra.jobs import (
+    ACCOUNT_DISABLED_MESSAGE,
     NEVER_STARTED_MESSAGE,
     JobRecord,
     StubPipelineRunner,
@@ -994,25 +995,57 @@ class TestARestrictionBeforeTheRunStarts:
         assert self.assert_never_started(store).amends == job
         assert asyncio.run(store.resumed_by(job, OWNER)) is None
 
-    def test_a_store_error_in_the_check_fails_the_job_too(self):
+    @pytest.mark.parametrize(
+        "error", [OSError("the store is gone"), asyncio.CancelledError()]
+    )
+    def test_a_store_error_or_a_cancellation_in_the_check_fails_the_job(self, error):
         store = memory_store()
         asyncio.run(seed_account(store, OWNER))
-
-        class FailsAfterTheFirstRead:
-            reads = 0
-
-            async def framework_access(self, owner_id: str) -> FrameworkAccess:
-                self.reads += 1
-                if self.reads > 1:
-                    raise OSError("the store is gone")
-                return await OpenAccess().framework_access(owner_id)
-
-        answers = replace(operations(store), audiences=FailsAfterTheFirstRead())
+        answers = replace(operations(store), audiences=FailsAfterTheFirstRead(error))
         starts = Starts()
-        with pytest.raises(OSError):
+        with pytest.raises(type(error)):
             asyncio.run(answers.submit(OWNER, submission(), start=starts))
         assert starts.started == []
         self.assert_never_started(store)
+
+    def test_a_job_that_another_writer_moved_stays_as_it_was_moved(self, caplog):
+        store = memory_store()
+        asyncio.run(seed_account(store, OWNER))
+        audiences = FailsAfterTheFirstRead(OSError("the store is gone"), store=store)
+        answers = replace(operations(store), audiences=audiences)
+        with (
+            caplog.at_level(logging.ERROR, logger="katra.job_answers"),
+            pytest.raises(OSError),
+        ):
+            asyncio.run(answers.submit(OWNER, submission(), start=Starts()))
+        [job] = asyncio.run(store.owned_jobs(OWNER))
+        record = asyncio.run(store.get(job.id))
+        assert record is not None
+        assert (record.status, record.error) == ("failed", ACCOUNT_DISABLED_MESSAGE)
+        assert [entry.message for entry in caplog.records] == [
+            f"job {job.id} cannot start and did not fail"
+        ]
+
+
+class FailsAfterTheFirstRead:
+    """Framework Restrictions that hold none, whose reads after the first
+    raise ``error``. With ``store``, the second read first fails each queued
+    job as an account disable does, so the job moves before the admission
+    fails it."""
+
+    def __init__(self, error: BaseException, store: SqlJobStore | None = None):
+        self.error = error
+        self.store = store
+        self.reads = 0
+
+    async def framework_access(self, owner_id: str) -> FrameworkAccess:
+        self.reads += 1
+        if self.reads == 1:
+            return await OpenAccess().framework_access(owner_id)
+        if self.store is not None:
+            for job_id, _ in await self.store.queued():
+                await self.store.fail_queued(job_id, ACCOUNT_DISABLED_MESSAGE)
+        raise self.error
 
 
 def valid_model_sources():
