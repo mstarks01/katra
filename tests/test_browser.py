@@ -6598,6 +6598,7 @@ def _source_row(app, name: str) -> None:
     from sqlalchemy import insert
 
     from katra.sql_store import identity_sources
+    from tests.oidc_provider import ENDPOINTS
 
     async def run():
         accounts = app.state.access.accounts
@@ -6612,8 +6613,7 @@ def _source_row(app, name: str) -> None:
                     issuer="https://idp.test",
                     client_id=name,
                     token_endpoint_auth_method="client_secret_basic",
-                    endpoints='{"authorization": "https://idp.test/a",'
-                    ' "token": "https://idp.test/t"}',
+                    endpoints=ENDPOINTS,
                     jwks_url="https://idp.test/jwks",
                     created_at=datetime.now(UTC),
                 )

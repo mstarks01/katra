@@ -25,12 +25,23 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 
 from katra.source_requests import SourceRequests
 from tests.passkeys import text64
+from webapp.oidc import Endpoints
 
 ISSUER = "https://idp.test"
 CLIENT_ID = "katra-web"
 CLIENT_SECRET = "a-client-secret-of-the-test"
 #: The private address that the provider's host resolves to.
 PROVIDER_ADDRESS = "10.20.30.40"
+#: The endpoints that a source row of :data:`ISSUER` keeps, for a test that
+#: writes the row itself.
+ENDPOINTS = Endpoints(
+    authorization=f"{ISSUER}/authorize",
+    token=f"{ISSUER}/token",
+    end_session=None,
+    par=None,
+    userinfo=None,
+    iss_parameter=False,
+).model_dump_json()
 
 
 @dataclass

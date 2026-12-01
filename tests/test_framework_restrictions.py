@@ -41,7 +41,7 @@ from tests.factories import (
     seed_account,
     seed_login,
 )
-from tests.oidc_provider import ISSUER
+from tests.oidc_provider import ENDPOINTS, ISSUER
 from tests.test_administration import act_as
 from tests.test_api import auth, make_client, one_framework, submission
 from tests.test_login import rows, write
@@ -56,7 +56,6 @@ from tests.test_webapp import (  # noqa: F401
 from tests.test_webapp_questions import PausingRunner, shown_list
 from webapp.login import ROUTES, SESSION_COOKIE
 from webapp.main import Workspace, create_app
-from webapp.oidc import Endpoints
 
 #: The framework that the tests restrict, and the one that stays open.
 RESTRICTED = CARRIED[-1]
@@ -64,15 +63,6 @@ OPEN = CARRIED[0]
 #: A name that no package has.
 UNKNOWN = "no-such-framework"
 MEMBER = "priya"
-#: The endpoints of the discovery document of an OIDC source with a client.
-ENDPOINTS = Endpoints(
-    authorization=f"{ISSUER}/authorize",
-    token=f"{ISSUER}/token",
-    end_session=None,
-    par=None,
-    userinfo=None,
-    iss_parameter=False,
-).model_dump_json()
 #: The first login of a person through an OIDC source.
 OIDC_LOGIN = OidcLogin(
     sub="oidc-person",
