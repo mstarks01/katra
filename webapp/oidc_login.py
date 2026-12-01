@@ -54,7 +54,7 @@ from katra.account_model import (
     digest,
     mfa_met,
 )
-from katra.accounts import OidcAccountRefusal, OidcStart
+from katra.accounts import OidcAccountRefusal, OidcLoginWriteRefusal, OidcStart
 from katra.audit import AuditEntry, emit
 from katra.authorization import Caller, Refusal, authorize
 from katra.log_lines import REQUEST_ID
@@ -530,6 +530,7 @@ OidcLoginRefusal = (
         "userinfo-sub",
     ]
     | OidcAccountRefusal
+    | OidcLoginWriteRefusal
 )
 
 

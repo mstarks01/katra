@@ -1424,13 +1424,8 @@ async def _log_in(
             "refused a passkey assertion of account %s", holder.account.owner_id
         )
         return await refused_attempt_counted(request, "The passkey was not accepted.")
-    reason: LoginRefusal | None = None
-    if holder.account.disabled_at is not None:
-        reason = "account-disabled"
-    elif not holder.account.web_login:
-        reason = "no-web-login"
-    if reason is not None:
-        return await _refuse_passkey(request, holder, actor, reason)
+    if not holder.account.web_login:
+        return await _refuse_passkey(request, holder, actor, "no-web-login")
     earlier = request.cookies.get(SESSION_COOKIE)
     logged_in = await gate.accounts.log_in(
         holder.passkey_id,

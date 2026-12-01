@@ -16,7 +16,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select, update
 
 from katra.account_model import Actor
-from katra.accounts import SessionEnd
+from katra.accounts import OidcLoginWriteRefusal, SessionEnd
 from katra.rate_limit import LIMITS
 from katra.sql_store import (
     accounts,
@@ -515,8 +515,9 @@ def test_a_passkey_of_a_disabled_account_is_refused_with_the_session_word(
     assert refused.status_code == 400
     detail = rows(store, select(audit_records.c.detail))[-1].detail
     assert '"account-disabled"' in detail
-    login_only = {"sign-count"}
-    assert set(get_args(LoginRefusal)) - login_only <= set(get_args(SessionEnd))
+    login_only = {"sign-count", "source-changed"}
+    for refusal in (LoginRefusal, OidcLoginWriteRefusal):
+        assert set(get_args(refusal)) - login_only <= set(get_args(SessionEnd))
 
 
 class TestTheV1RateLimitSummary:

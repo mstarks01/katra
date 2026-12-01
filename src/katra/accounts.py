@@ -2781,22 +2781,23 @@ InvitationTargetRefusal = Literal["no-source", "mapped-source", "source-off"]
 #: Why the store refuses the use of an Invitation (ADR 0137).
 InvitationRefusal = Literal["no-invitation", "has-account"]
 
-#: Why the store refuses the login of a known OIDC identity:
+#: Why an OIDC login write refuses after it reads the source row again:
 #: ``source-changed`` is a source row that changed after the login read it,
-#: ``account-disabled`` a disabled account, with the word of
-#: :data:`SessionEnd`, and ``no-way-in`` a Principal or a source through which
-#: nobody logs in now.
-OidcLoginWriteRefusal = Literal["source-changed", "account-disabled", "no-way-in"]
+#: and ``no-way-in`` a Principal or a source through which nobody logs in now.
+OidcRereadRefusal = Literal["source-changed", "no-way-in"]
+
+#: Why the store refuses the login of a known OIDC identity: each
+#: :data:`OidcRereadRefusal`, and ``account-disabled`` for a disabled account,
+#: with the word of :data:`SessionEnd`.
+OidcLoginWriteRefusal = Literal["account-disabled", OidcRereadRefusal]
 
 #: Why the store refuses a test login: its source row changed after the read.
 SourceTestRefusal = Literal["source-changed"]
 
 #: Why the store refuses the account of a first OIDC login: ``mfa`` is an
 #: ``administrator`` login that did not meet the MFA rule (ADR 0137), and
-#: the store also gives each value of :data:`OidcLoginWriteRefusal`.
-OidcAccountRefusal = Literal[
-    "no-invitation", "has-account", "mfa", OidcLoginWriteRefusal
-]
+#: the store also gives each :data:`OidcRereadRefusal`.
+OidcAccountRefusal = Literal["no-invitation", "has-account", "mfa", OidcRereadRefusal]
 
 
 class _MfaRefused(Exception):
@@ -2866,9 +2867,10 @@ def _principal_credentials() -> Select[Any]:
 
 async def _source_changed(connection: AsyncConnection, source: SourceRow) -> bool:
     """Whether the stored row of ``source`` changed after a login or a test
-    login read it, before its requests to the provider: a turn-off, an edit
-    or a removal committed in between (ADRs 0139, 0154). The caller refuses
-    the login, and locks the ``install`` row first."""
+    login read it. The login reads the row before it sends requests to the
+    provider. A turn-off, an edit or a removal can commit between the read
+    and the write (ADRs 0139, 0154). The caller locks the ``install`` row
+    first, and refuses the login."""
     t = _tables()
     stored = await _source_rows(connection, t.identity_sources.c.id == source.id)
     return stored != [source]
@@ -3173,7 +3175,7 @@ def _passkey_holders(rp_id: str) -> Select[Any]:
     """Each passkey of the host ``rp_id`` (:func:`passkey_of_host`) with its
     Principal, its Account, whether its source is on and whether it logs in
     (:func:`_passkey_logs_in`). :func:`_passkey_holder_of` reads each column
-    but ``passkey_logs_in``, which the login write reads. The holder read and the
+    except ``passkey_logs_in``, which the login write reads. The holder read and the
     login write each read this query."""
     t = _tables()
     return (

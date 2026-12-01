@@ -16,6 +16,7 @@ from cryptography.hazmat.primitives.asymmetric import ec, ed25519, rsa
 from jwt.algorithms import ECAlgorithm, OKPAlgorithm, RSAAlgorithm
 from sqlalchemy import delete, select, update
 
+import webapp.oidc_login
 from katra.account_model import Actor, NewPasskey, SourceSettings
 from katra.accounts import AccountStore
 from katra.authorization import SAME_ORIGIN_EXEMPT
@@ -1431,8 +1432,6 @@ class TestATurnOffDuringALogin:
     reads the source and the Principal again (ADRs 0139, 0154)."""
 
     def test_a_first_login_makes_no_account(self, web, provider, monkeypatch):
-        import webapp.oidc_login
-
         client, store = web
         source_id = source_for_people(client, store, provider, admits="open")
         turned = turn_off_after(
@@ -1590,8 +1589,6 @@ class TestATestLoginOfAChangedSource:
     def test_it_does_not_confirm_another_client(self, web, provider, monkeypatch):
         """A test login that checked client C1 does not confirm the source
         after an administrator saves client C2 (ADR 0154)."""
-        import webapp.oidc_login
-
         client, store = web
         source_id = add_source(client).json()["id"]
         read = webapp.oidc_login._checked_claims
