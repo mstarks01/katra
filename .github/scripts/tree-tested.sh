@@ -13,8 +13,21 @@ set -uo pipefail
 sha=$1
 workflow=$2
 repo=$GITHUB_REPOSITORY
-# The files that the uv cache and the image layer cache take their keys from.
-cache_inputs='["uv.lock", "pyproject.toml", "Dockerfile", ".dockerignore"]'
+# The files that the uv cache and the image layer cache take their keys from:
+# each COPY source of the Dockerfile before its last layer, the Dockerfile and
+# .dockerignore, and each workflow file, which sets the Python version.
+# tests/test_workflow_lints.py holds the list to the Dockerfile.
+cache_inputs='[
+  "Dockerfile",
+  ".dockerignore",
+  "pyproject.toml",
+  "uv.lock",
+  "LICENSE",
+  "LICENSE-CC-BY-SA-4.0.txt",
+  "NOTICE",
+  "diagram_reader/package.json",
+  "diagram_reader/package-lock.json"
+]'
 
 tested() {
   local head
@@ -26,8 +39,10 @@ tested() {
   held=$(gh api "repos/$repo/git/commits/$head" --jq .tree.sha) || return 1
   [ -n "$pushed" ] && [ "$pushed" = "$held" ] || return 1
   local touched
-  touched=$(gh api "repos/$repo/commits/$sha" \
-    --jq "[.files[].filename | select(IN(${cache_inputs}[]))] | length") || return 1
+  # Each page of files prints its own count, so only one "0" line passes.
+  touched=$(gh api --paginate "repos/$repo/commits/$sha" \
+    --jq "[.files[].filename | select(IN(${cache_inputs}[]) or startswith(\".github/workflows/\"))] | length") \
+    || return 1
   [ "$touched" = 0 ] || return 1
   local newest
   newest=$(gh api -X GET "repos/$repo/actions/workflows/$workflow/runs" \

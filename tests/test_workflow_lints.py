@@ -609,3 +609,37 @@ def test_a_read_that_fails_the_step_is_accepted(step):
 )
 def test_a_fallback_to_the_pull_request_s_script_is_refused(step):
     assert not _fails_closed_in_step(step)
+
+
+TREE_TESTED = REPO_ROOT / ".github" / "scripts" / "tree-tested.sh"
+
+
+def _cache_inputs() -> set[str]:
+    """The quoted names of the ``cache_inputs`` list of the tested-tree gate."""
+    text = TREE_TESTED.read_text(encoding="utf-8")
+    block = text.split("cache_inputs='[", 1)[1].split("]'", 1)[0]
+    return set(re.findall(r'"([^"]+)"', block))
+
+
+def _dependency_copies() -> set[str]:
+    """Each source of a ``COPY`` of the build context before ``COPY . /app``:
+    the files that the image's dependency layers read."""
+    sources = set()
+    for line in (REPO_ROOT / "Dockerfile").read_text(encoding="utf-8").splitlines():
+        if line.startswith("COPY . "):
+            break
+        if line.startswith("COPY ") and "--from=" not in line:
+            *copied, _destination = line.split()[1:]
+            sources.update(copied)
+    return sources
+
+
+def test_a_skipped_main_run_never_leaves_a_dependency_cache_stale():
+    """A push to main that skips its workflow saves no cache, and each pull
+    request reads the caches of main. So the gate runs the workflow for a
+    change to any file that a dependency layer of the image or the uv cache
+    reads."""
+    sources = _dependency_copies()
+    assert sources, "the scan found no COPY of the build context"
+    wanted = sources | {"Dockerfile", ".dockerignore", "pyproject.toml", "uv.lock"}
+    assert wanted <= _cache_inputs(), wanted - _cache_inputs()
