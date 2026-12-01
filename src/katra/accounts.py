@@ -1119,15 +1119,21 @@ class AccountStore:
         return Credential(kind="principal", id=row.credential_id, account=_account(row))
 
     async def api_sources(self) -> list[ApiSource]:
-        """Each enabled OIDC source that has an API audience (ADR 0146)."""
+        """Each OIDC source that has an API audience (ADR 0146), on or off, so
+        that the refusal of a valid token of a source that is off names the
+        cause."""
         t = _tables()
         source = t.identity_sources.c
         async with self._transaction() as connection:
             rows = (
                 await connection.execute(
-                    select(source.issuer, source.api_audience, source.jwks_url).where(
+                    select(
+                        source.issuer,
+                        source.api_audience,
+                        source.jwks_url,
+                        source.enabled,
+                    ).where(
                         source.kind == "oidc",
-                        source.enabled.is_(True),
                         source.api_audience.is_not(None),
                     )
                 )
@@ -1152,6 +1158,7 @@ class AccountStore:
                     issuer=settings.issuer,
                     audience=settings.audience,
                     jwks_url=settings.jwks_url,
+                    enabled=bool(row.enabled),
                 )
             )
         return usable
@@ -2420,10 +2427,10 @@ class AccountStore:
     ) -> list[AuditRow] | SourceRefusal:
         """Keep a new OIDC source whose discovery passed its checks (ADR 0144).
 
-        A source for people (:attr:`~katra.account_model.SourceRow.for_people`)
-        stays off and unconfirmed until a test login. A source that only
-        checks ``/v1`` tokens has no web login to test, so it is on at the
-        save. The ciphertext of ``client_secret`` must carry the key ID that
+        Each new source is off. A source for people
+        (:attr:`~katra.account_model.SourceRow.for_people`) stays unconfirmed
+        until a test login. A source that only checks ``/v1`` tokens has no
+        web login to test, so a turn-on alone puts it in use. The ciphertext of ``client_secret`` must carry the key ID that
         the store holds, and the first ciphertext writes it.
         """
         t = _tables()
@@ -2442,7 +2449,7 @@ class AccountStore:
                     id=source_id,
                     kind="oidc",
                     issuer=issuer,
-                    enabled=settings.client_id is None,
+                    enabled=False,
                     client_secret=client_secret,
                     secret_changed_at=None if client_secret is None else now,
                     endpoints=endpoints,

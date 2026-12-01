@@ -172,7 +172,8 @@ class TestTheSave:
         assert "authorization" not in par.headers
         assert b"client_secret=" in par.content
 
-    def test_a_source_that_only_checks_v1_tokens_is_on_at_the_save(self, web):
+    def test_a_source_that_only_checks_v1_tokens_is_off_at_the_save(self, web):
+        """The administrator turns it on with one click and no test login."""
         client, store = web
         made = add_source(
             client,
@@ -184,10 +185,17 @@ class TestTheSave:
         assert made.status_code == 201, made.text
         [row] = oidc_rows(store)
         assert (row.enabled, row.client_id, row.api_audience) == (
-            True,
+            False,
             None,
             "katra-api",
         )
+        turned = client.put(
+            f"/identity-sources/{row.id}/status",
+            json={"enabled": True},
+            headers=SAME_ORIGIN,
+        )
+        assert turned.status_code == 200, turned.text
+        assert oidc_rows(store)[0].enabled is True
 
     def test_an_api_audience_equal_to_the_client_id_is_refused(self, web):
         """An ID Token for the web client would then pass as a ``/v1`` token

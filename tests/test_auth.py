@@ -240,7 +240,10 @@ class TestSourceVerifier:
 
     SOURCES = (
         ApiSource(
-            issuer=ISSUER, audience=AUDIENCE, jwks_url="https://idp.example.com/jwks"
+            issuer=ISSUER,
+            audience=AUDIENCE,
+            jwks_url="https://idp.example.com/jwks",
+            enabled=True,
         ),
     )
 

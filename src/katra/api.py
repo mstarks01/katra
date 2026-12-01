@@ -62,7 +62,7 @@ from katra.answer_state import (
     SourcesOverLimit,
 )
 from katra.audit import AuditEntry, emit
-from katra.auth import AuthenticationError, SourceVerifier, TokenVerifier
+from katra.auth import AuthenticationError, SourceOff, SourceVerifier, TokenVerifier
 from katra.authorization import (
     Caller,
     NotFound,
@@ -653,8 +653,9 @@ async def _caller(request: Request, token: str | None) -> Caller:
     ``token`` is an API Key where it has the key's prefix, and an OIDC JWT
     otherwise (ADR 0151). A token that does not verify, an unknown key and a
     revoked key get one ``401``, and each counts against the rate limit of
-    its address. An expired key is a ``401`` with ``key-expired``, and it
-    counts too. The refusal that fills a window writes the summary Audit
+    its address. An expired key is a ``401`` with ``key-expired``, and a
+    valid token of a source that is off is a ``401`` with ``source-off``;
+    each counts too. The refusal that fills a window writes the summary Audit
     Record (ADR 0145). A valid token whose Principal has no Account is a
     ``403``, and the service stores nothing about it. A known caller whose
     Account ``/v1`` does not serve, a person's or a disabled one, is a
@@ -692,6 +693,8 @@ async def _caller(request: Request, token: str | None) -> Caller:
     else:
         try:
             found = await _principal(request, token)
+        except SourceOff:
+            raise await refused("source-off") from None
         except AuthenticationError:
             raise await refused() from None
         if found is None:
@@ -1242,9 +1245,10 @@ def create_app(
             identity = await anyio.to_thread.run_sync(
                 verifier.verify, bearer, await accounts.api_sources()
             )
-        except AuthenticationError:
+        except AuthenticationError as refusal:
             emit(await refused_attempt(accounts, limiter, "v1", actor))
-            raise _unauthorized() from None
+            off = isinstance(refusal, SourceOff)
+            raise (_unauthorized("source-off") if off else _unauthorized()) from None
         made = await accounts.link_machine(
             body.code, identity.issuer, identity.sub, actor
         )

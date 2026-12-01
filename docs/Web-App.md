@@ -757,9 +757,11 @@ source and makes no account, and the page then shows the group claim, `amr`
 and `acr` of that login. Katra keeps these values only in your session. Each
 administration page shows a banner while a new source waits for its test
 login. A source that only checks `/v1` tokens has no web login to test, so it
-is on at its save.
+is also off at its save, and **Turn on** puts it in use with no test login.
+Until then `/v1` refuses its tokens with `source-off`.
 
-**Turn on** turns on a confirmed source. A source that logs people in turns
+**Turn on** turns on a confirmed source, or a source that only checks `/v1`
+tokens. A source that logs people in turns
 on only while no other one is on, so turn the passkey source off first. A
 turn-off ends each session that came through the source and can no longer
 log in; the sessions of a passkey administrator account stay. **Remove**

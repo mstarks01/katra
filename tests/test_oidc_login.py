@@ -285,6 +285,7 @@ class TestOneSourceForPeople:
             api_audience="katra-api",
         )
         assert made.status_code == 201, made.text
+        assert set_enabled(client, made.json()["id"], True).status_code == 200
         on = [row for row in rows(store, select(identity_sources)) if row.enabled]
         assert {row.kind for row in on} == {"passkey", "oidc"}
 

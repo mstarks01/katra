@@ -410,6 +410,7 @@ def test_the_source_table_names_the_columns_the_verifier_reads():
         "issuer": "issuer",
         "api_audience": "audience",
         "jwks_url": "jwks_url",
+        "enabled": "enabled",
     }
     assert columns == set(read)
     assert set(read.values()) == set(ApiSource.__dataclass_fields__)

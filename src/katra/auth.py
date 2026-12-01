@@ -79,6 +79,10 @@ class AuthenticationError(Exception):
     """Bearer credentials are missing, malformed, or failed verification."""
 
 
+class SourceOff(AuthenticationError):
+    """The token verifies against an OIDC source that is off."""
+
+
 class TokenVerifier(Protocol):
     """What the API layer requires of an auth backend."""
 
@@ -319,7 +323,9 @@ class SourceVerifier:
 
     def verify(self, token: str, sources: Sequence[ApiSource]) -> Identity:
         """The issuer and ``sub`` of ``token``, checked against the one source
-        of ``sources`` that its unverified ``iss`` names."""
+        of ``sources`` that its unverified ``iss`` names. A token that
+        verifies against a source that is off raises :class:`SourceOff`, so
+        only a valid token learns the cause."""
         try:
             issuer = jwt.decode(token, options={"verify_signature": False}).get("iss")
         except (jwt.PyJWTError, TypeError, ValueError) as exc:
@@ -334,4 +340,8 @@ class SourceVerifier:
         )
         if settings not in self._verifiers:
             self._verifiers[settings] = OidcJwtVerifier(settings, self._requests)
-        return self._verifiers[settings].verify(token)
+        identity = self._verifiers[settings].verify(token)
+        if not source.enabled:
+            logger.info("rejected bearer token: its source is off")
+            raise SourceOff("source-off")
+        return identity

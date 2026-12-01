@@ -647,11 +647,13 @@ class KeyView:
 
 @dataclass(frozen=True)
 class ApiSource:
-    """An OIDC source whose tokens ``/v1`` accepts."""
+    """An OIDC source whose tokens ``/v1`` checks. ``/v1`` accepts a token of
+    the source only while ``enabled`` holds."""
 
     issuer: str
     audience: str
     jwks_url: str
+    enabled: bool
 
 
 def timeout_refusal(var: str, value: str) -> str | None:

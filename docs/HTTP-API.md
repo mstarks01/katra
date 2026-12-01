@@ -46,7 +46,8 @@ Every `/v1` route requires a bearer credential: an **API Key**, or a JWT
 of its issuer). See [Bearer auth](#bearer-auth) below.
 Job reads are **owner-only**: a request from
 anyone but the job's owner gets `404`, not `403`, so job IDs cannot be probed
-for existence. Rejection detail is generic on purpose — the real reason is
+for existence. Rejection detail is generic on purpose, except `key-expired` and
+`source-off` for a known credential — the real reason is
 logged, never returned.
 
 An API Key, or a token's source and `sub` claim, names one **Machine
@@ -400,6 +401,7 @@ never the `sub`. `/v1` never makes a Principal or an Account.
 | Token | Answer |
 | --- | --- |
 | A token that does not verify | `401`. The address counts against the rate limit. |
+| A valid token of a source that is off | `401` with the detail `source-off`. The address counts against the rate limit. A token that does not verify gets the plain `401`, so only a valid token learns the cause. |
 | A valid token whose Principal has no Account | `403`, with a message to ask an administrator. The service stores nothing about it. |
 | A valid token of a person's Account, or of a disabled Account | `403`, with the same message, and a `credential_refused` Audit Record. |
 | A valid token of a Machine Account | The route runs. The first use of the Principal writes an Audit Record; each later use writes one log line. |
@@ -415,14 +417,16 @@ An IPv6 address counts by its `/64`.
 
 ### The sources that `/v1` trusts
 
-The verifier reads each enabled `oidc` row of the `identity_sources` table
-that has an API audience. These columns of the row set the check:
+The verifier reads each `oidc` row of the `identity_sources` table that has an
+API audience. A new source is off at its save, and an administrator turns it
+on. These columns of the row set the check:
 
 | Column | Purpose |
 | --- | --- |
 | `issuer` | The expected `iss` claim: the issuer URL of the identity provider. |
 | `api_audience` | The expected `aud` claim: the identifier of the API at the provider. It is not the client ID of the web login, so a web ID token does not work on `/v1`. |
 | `jwks_url` | The `https` URL at which the provider publishes its signing keys. |
+| `enabled` | Whether `/v1` accepts the tokens of the source. A valid token of a source that is off gets `401` with `source-off`. |
 
 A token must carry `exp`, `iss`, `aud` and `sub`, and it must be signed with
 `RS256`. The service refuses any other token with one generic error, and
@@ -456,6 +460,7 @@ apply to the token (ADR 0146).
 | --- | --- |
 | A token and a code that work | `201` with `{"linked": true}`. The code is deleted, and the next request with the token runs as the Machine Account. |
 | A token that does not verify, or an API Key | `401`. The address counts against the rate limit. |
+| A valid token of a source that is off | `401` with the detail `source-off`. The address counts against the rate limit. |
 | A code that is unknown, used, revoked or expired, or a code of a person's account | `400`. The address counts against the rate limit. |
 | A token whose identity has an account, or a Machine Account that holds its OIDC Principal | `409`. |
 

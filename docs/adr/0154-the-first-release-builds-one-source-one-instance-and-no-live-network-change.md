@@ -93,6 +93,12 @@ first login. On an invitation-only source, the administrator sends an
 > that gives a source a new client ID turns the source off until a new test
 > login.
 
+> **Amended by the maintainer's ruling on [#2441](https://github.com/mstarks01/katra/issues/2441) (2026-12-01).**
+> Each new OIDC source is off at its save. A source that only checks `/v1`
+> tokens has no web login to test, so the administrator turns it on with one
+> click and no test login. `/v1` refuses a valid token of a source that is off
+> with `401` and the detail `source-off`.
+
 ## Considered options
 
 - **The full design in the first release.** Rejected: each deferred feature

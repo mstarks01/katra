@@ -8,7 +8,7 @@ import time
 from datetime import UTC, datetime
 
 import pytest
-from sqlalchemy import insert, select
+from sqlalchemy import insert, select, update
 
 from katra import api
 from katra.account_model import Actor
@@ -17,7 +17,7 @@ from katra.sql_store import identity_sources, link_codes, principals
 from tests.factories import memory_store, seed_account
 from tests.oidc_provider import ISSUER, FakeProvider
 from tests.test_api import auth, make_client
-from tests.test_login import rows
+from tests.test_login import rows, write
 
 AUDIENCE = "katra-api"
 
@@ -129,3 +129,44 @@ def test_a_token_that_does_not_verify_is_refused(linked):
 def test_it_is_the_one_v1_route_that_a_token_with_no_account_reaches():
     reached = {key for key, row in api.ROUTES.items() if row.credential == "link_token"}
     assert reached == {("POST", "/v1/account/link")}
+
+
+def _turn(store, enabled: bool) -> None:
+    """Turn the source off with a write of its row, since the store has no
+    administrator for the guard of a turn-off; turn it on through the
+    store, as the page does."""
+    if not enabled:
+        write(store, update(identity_sources).values(enabled=False))
+        return
+    turned = asyncio.run(
+        store.accounts.set_source_enabled(
+            "api-source", True, actor=Actor(), rp_id="localhost"
+        )
+    )
+    assert isinstance(turned, list), turned
+
+
+def test_a_token_of_a_source_that_is_off_is_refused_with_the_cause(linked):
+    """A source that only checks ``/v1`` tokens is off at its save. A token
+    that verifies against it gets a ``401`` that names the cause, and the
+    turn-on lets the token in."""
+    client, store, provider = linked
+    assert link(client, token(provider), code_for(store)).status_code == 201
+    _turn(store, False)
+    refused = client.get("/v1/jobs/job-0001", headers=auth(token(provider)))
+    assert (refused.status_code, refused.json()["detail"]) == (401, "source-off")
+    refused = link(client, token(provider, "other"), code_for(store))
+    assert (refused.status_code, refused.json()["detail"]) == (401, "source-off")
+    _turn(store, True)
+    assert (
+        client.get("/v1/jobs/job-0001", headers=auth(token(provider))).status_code
+        == 404
+    )
+
+
+def test_a_token_that_does_not_verify_on_a_source_that_is_off_learns_nothing(linked):
+    client, store, _ = linked
+    _turn(store, False)
+    refused = link(client, token(FakeProvider()), code_for(store))
+    assert refused.status_code == 401
+    assert refused.json()["detail"] != "source-off"
