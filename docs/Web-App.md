@@ -363,8 +363,9 @@ Settings page.
 - An `administrator` gets the diagnostic page on each work page (`/`,
   `/files`, `/controls` and `/report/{id}`) and on the Framework access page,
   which needs the carried frameworks. The administrator gets the Settings
-  page, the Accounts page and the Teams page. The Accounts page and the Teams
-  page show a banner that links to the Settings page.
+  page, the Accounts page, the page of one account, the Audit page and the
+  Teams page. The Accounts page, the page of one account, the Audit page and
+  the Teams page show a banner that links to the Settings page.
 - A `member` gets a plain page on each work page. The page says that Katra is
   not ready, tells the member to ask an administrator, and has a "Log out"
   control. It names no vendor and no variable.

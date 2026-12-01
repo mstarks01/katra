@@ -31,7 +31,7 @@ from collections.abc import Callable, Collection
 from contextlib import AbstractAsyncContextManager, nullcontext
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
-from typing import Any, Literal, NamedTuple
+from typing import Any, Literal, NamedTuple, overload
 from uuid import uuid4
 
 from pydantic import ValidationError
@@ -48,6 +48,7 @@ from sqlalchemy import (
     select,
     update,
 )
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from katra.account_model import (
@@ -501,6 +502,19 @@ class AccountStore:
                 )
             ]
 
+    @overload
+    async def add_login_record(
+        self,
+        purpose: LoginPurpose,
+        *,
+        challenge: bytes,
+        name: str | None = None,
+        user_handle: bytes | None = None,
+        invitation_digest: None = None,
+        link_code_digest: None = None,
+    ) -> str: ...
+
+    @overload
     async def add_login_record(
         self,
         purpose: LoginPurpose,
@@ -510,10 +524,23 @@ class AccountStore:
         user_handle: bytes | None = None,
         invitation_digest: str | None = None,
         link_code_digest: str | None = None,
-    ) -> str:
+    ) -> str | None: ...
+
+    async def add_login_record(
+        self,
+        purpose: LoginPurpose,
+        *,
+        challenge: bytes,
+        name: str | None = None,
+        user_handle: bytes | None = None,
+        invitation_digest: str | None = None,
+        link_code_digest: str | None = None,
+    ) -> str | None:
         """Keep a new login record, and return its ID for the cookie. An
         ``invitation`` record names the digest of its Invitation, and a
-        ``link_code`` record the digest of its Link Code.
+        ``link_code`` record the digest of its Link Code. ``None`` when that
+        Invitation or Link Code is gone: a revoke, an accept or an expiry
+        sweep can commit after the caller reads it and before the insert.
 
         The delete of the expired records commits before the insert. The
         insert takes a share lock on the Invitation that it names, and a
@@ -529,19 +556,22 @@ class AccountStore:
                     t.login_records.c.expires_at < datetime.now(UTC)
                 )
             )
-        async with self._transaction(writes=True) as connection:
-            await connection.execute(
-                insert(t.login_records).values(
-                    id_sha256=digest(token),
-                    purpose=purpose,
-                    challenge=challenge,
-                    name=name,
-                    user_handle=user_handle,
-                    invitation_digest=invitation_digest,
-                    link_code_digest=link_code_digest,
-                    expires_at=datetime.now(UTC) + LOGIN_RECORD_LIFE,
+        try:
+            async with self._transaction(writes=True) as connection:
+                await connection.execute(
+                    insert(t.login_records).values(
+                        id_sha256=digest(token),
+                        purpose=purpose,
+                        challenge=challenge,
+                        name=name,
+                        user_handle=user_handle,
+                        invitation_digest=invitation_digest,
+                        link_code_digest=link_code_digest,
+                        expires_at=datetime.now(UTC) + LOGIN_RECORD_LIFE,
+                    )
                 )
-            )
+        except IntegrityError:
+            return None
         return token
 
     async def take_login_record(

@@ -16,10 +16,12 @@ import pytest
 from sqlalchemy import delete, select, update
 
 from katra.account_model import digest
+from katra.accounts import AccountStore
 from katra.sql_store import (
     accounts,
     audit_records,
     link_codes,
+    login_records,
     passkeys,
     principals,
     sessions,
@@ -212,6 +214,29 @@ def passkey_ids(store, owner_id: str) -> list[str]:
 
 
 class TestTheUseOfALinkCode:
+    def test_a_revoke_before_the_login_record_is_refused(self, web, monkeypatch):
+        """A revoke commits after the start reads the Link Code and before
+        it keeps the login record: the start answers the refusal of a Link
+        Code that is not valid, not a server error."""
+        client, store = web
+        owner_id, _ = person(client, store)
+        code = link_code(client, owner_id)
+        opened = AccountStore.open_link_code
+
+        async def revoked_after_the_read(self, code):
+            found = await opened(self, code)
+            async with self._transaction(writes=True) as connection:
+                await connection.execute(delete(link_codes))
+            return found
+
+        monkeypatch.setattr(AccountStore, "open_link_code", revoked_after_the_read)
+        refused = open_link(client, code)
+        assert refused.status_code == 400, refused.text
+        assert refused.json()["message"] == (
+            "The Link Code is not valid. Ask an administrator for a new one."
+        )
+        assert rows(store, select(login_records)) == []
+
     def test_it_registers_a_passkey_and_removes_the_checked_ones(self, web):
         client, store = web
         owner_id, old = person(client, store)

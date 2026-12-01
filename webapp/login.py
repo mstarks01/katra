@@ -948,6 +948,8 @@ def add_login_routes(app: FastAPI) -> None:
             user_handle=user_handle,
             invitation_digest=invitation,
         )
+        if token is None:
+            return await _refused_attempt(request, _NO_INVITATION)
         answer = Response(
             _registration_options(gate.rp_id, user_handle, start.name, challenge, ()),
             media_type="application/json",
@@ -1025,6 +1027,8 @@ def add_login_routes(app: FastAPI) -> None:
             user_handle=opened.user_handle,
             link_code_digest=opened.digest,
         )
+        if token is None:
+            return await _refused_attempt(request, _NO_LINK_CODE)
         options = _registration_options(
             gate.rp_id,
             opened.user_handle,

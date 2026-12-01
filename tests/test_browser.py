@@ -165,11 +165,12 @@ def serve(app):
     thread.join(5)
 
 
-def _new_context(browser, served: str):
-    """A browser context on the app at ``served``. BROWSER_TIMEOUT_MS shortens
-    each wait, for a run that expects tests to fail, such as the run of new
-    tests against the code before a change."""
-    context = browser.new_context(base_url=served)
+def _new_context(browser, served: str, **options):
+    """A browser context on the app at ``served``, with each Playwright
+    context option in ``options``. BROWSER_TIMEOUT_MS shortens each wait, for
+    a run that expects tests to fail, such as the run of new tests against the
+    code before a change."""
+    context = browser.new_context(base_url=served, **options)
     if timeout := os.environ.get("BROWSER_TIMEOUT_MS"):
         context.set_default_timeout(int(timeout))
     return context
@@ -427,9 +428,7 @@ def test_a_report_moves_between_its_three_sections(page):
 
 def test_a_phone_sized_submitter_answers_skips_corrects_and_starts(browser, served):
     """The #1289 review asked for a small-screen walk through every step."""
-    context = browser.new_context(
-        base_url=served, viewport={"width": 375, "height": 667}
-    )
+    context = _new_context(browser, served, viewport={"width": 375, "height": 667})
     page = context.new_page()
     errors: list[str] = []
     page.on("pageerror", lambda error: errors.append(str(error)))
@@ -2179,9 +2178,7 @@ def test_reopening_an_analysis_whose_report_is_withheld_stays_on_it(page, monkey
 def test_a_320px_submitter_answers_and_skips_without_sideways_scroll(browser, served):
     """The narrowest layout the issue names: every control reachable, no
     horizontal scroll, an answer saved and a question skipped (#1632)."""
-    context = browser.new_context(
-        base_url=served, viewport={"width": 320, "height": 568}
-    )
+    context = _new_context(browser, served, viewport={"width": 320, "height": 568})
     page = context.new_page()
     errors: list[str] = []
     page.on("pageerror", lambda error: errors.append(str(error)))
