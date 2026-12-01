@@ -108,7 +108,8 @@ from katra.validation import ValidationIssue
 
 if TYPE_CHECKING:
     # Only a type: the account store reads the job tables of the sql store.
-    from katra.accounts import AccountStore
+    from katra.accounts import AccountDeletion, AccountRefusal, AccountStore
+    from katra.audit import Actor
 
 logger = logging.getLogger(__name__)
 
@@ -1321,6 +1322,19 @@ class WorkStore(JobStore, Protocol):
         """The text of one evidence file of the owned Control, or ``None``
         where the owner holds no such Control or the Control lists no such
         file. A text whose digest does not match the document raises.
+        """
+        ...
+
+    async def delete_account(
+        self, owner_id: str, *, typed_jobs: int, actor: Actor, rp_id: str
+    ) -> AccountDeletion | AccountRefusal:
+        """Delete the account ``owner_id`` and its work (ADRs 0143, 0154).
+
+        ``typed_jobs`` is the typed job count: the delete refuses ``job-count``
+        where it is not the account's job count, and ``jobs-in-flight`` while
+        a job of the account runs or is queued. Each deleted job keeps its
+        usage row (ADR 0066). The guard of ADR 0143 refuses
+        ``no-administrator``. Nothing changes on a refusal.
         """
         ...
 

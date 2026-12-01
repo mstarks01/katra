@@ -345,6 +345,7 @@ class TestAMember:
             ("delete", "/accounts/invitations/" + "a" * 64),
             ("put", "/accounts/operator/role"),
             ("put", "/accounts/operator/status"),
+            ("delete", "/accounts/operator"),
             ("get", "/settings"),
         ):
             answer = client.request(method, path, json={}, headers=SAME_ORIGIN)

@@ -114,6 +114,10 @@ than 5 minutes remain. No other Deployment Setting needs a recent login.
 > ID Token's `auth_time`, and an ID Token with no `auth_time` gives no recent
 > login. The idle timeout and the lifetime still start at the login.
 
+> **Amended by [#2444](https://github.com/mstarks01/katra/issues/2444).** By a
+> ruling of the maintainer, an account delete also needs a login in the last
+> 15 minutes: the permission `accounts.delete` holds it.
+
 ## Documented deviations
 
 - **No new session ID at a role change.** The OWASP Session Management Cheat

@@ -84,6 +84,17 @@
           <div class="row"><span id="status-text"></span><button type="button" id="status-button"></button></div>
           <div id="status-problem" class="problem" role="alert" hidden></div>
         </section>
+        <section class="card lifecycle" aria-labelledby="delete-heading">
+          <h2 id="delete-heading">Delete</h2>
+          <p>A disable keeps the work. A delete removes the account with its jobs, its Controls and its Owner Files, and Katra cannot restore them. Each deleted job keeps its usage row.</p>
+          <p id="delete-rule" class="muted"></p>
+          <div class="actions">
+            <label class="field-label" for="delete-jobs">Job count</label>
+            <input id="delete-jobs" type="number" min="0" step="1" inputmode="numeric" autocomplete="off">
+            <button type="button" id="delete-button" class="danger">Delete the account and its work</button>
+          </div>
+          <div id="delete-problem" class="problem" role="alert" hidden></div>
+        </section>
       </div>
     </main>
   </div>

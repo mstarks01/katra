@@ -119,6 +119,7 @@ Permission = Literal[
     "accounts.create",
     "accounts.role.change",
     "accounts.status.change",
+    "accounts.delete",
     "audit.read",
     "framework_restrictions.read",
     "framework_restrictions.change",
@@ -185,6 +186,8 @@ PERMISSIONS: dict[Permission, PermissionRow] = {
     "accounts.role.change": PermissionRow(recent_login=True, roles=_ADMIN),
     # The disable and the re-enable (ADR 0143).
     "accounts.status.change": PermissionRow(recent_login=True, roles=_ADMIN),
+    # The account delete, which deletes the work (ADRs 0143, 0154).
+    "accounts.delete": PermissionRow(recent_login=True, roles=_ADMIN),
     # The Audit page: its list, its export and its chain check (ADR 0145).
     "audit.read": PermissionRow(recent_login=False, roles=_ADMIN),
     # A Framework Restriction and its audience, and a Team and its members

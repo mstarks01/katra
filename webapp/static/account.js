@@ -1,6 +1,6 @@
 // The page of one account (ADRs 0137, 0142, 0143, 0151): its marks, its
 // work, its role, its limits, its ways in with the removal of a passkey, its
-// Link Codes, its sessions and the disable, which comes last. Each value
+// Link Codes, its sessions, the disable and the delete, which come last. Each value
 // the server sends reaches the page as a text node, never as markup.
 (() => {
   const el = (id) => document.getElementById(id);
@@ -106,6 +106,9 @@
       + ` A disable and a re-enable need ${recent}.`;
     el("status-button").textContent = account.disabled ? "Re-enable" : "Disable";
     el("status-button").onclick = () => change("status", {enabled: account.disabled}, "status-problem");
+    el("delete-rule").textContent = `The account holds ${account.jobs} ${account.jobs === 1 ? "job" : "jobs"}.`
+      + ` Type ${account.jobs} to delete them. A delete needs ${recent}, and Katra refuses it`
+      + " while a job of the account runs or waits in the queue.";
   };
 
   const load = async () => {
@@ -124,7 +127,7 @@
     return account;
   };
 
-  const boxes = ["role-problem", "status-problem", "ways-problem", "limits-problem", "link-problem", "sessions-problem"];
+  const boxes = ["delete-problem", "role-problem", "status-problem", "ways-problem", "limits-problem", "link-problem", "sessions-problem"];
   // A write of `method` on the account's path `what`. An old login offers
   // the passkey confirm; any other refusal shows its message in `box`. A
   // write that ended the caller's own session goes to the login.
@@ -160,6 +163,24 @@
     } catch {
       el("new-link-value").select();
     }
+  });
+  // A delete goes to the Accounts list, or to the login where it deleted
+  // the caller's own account.
+  el("delete-button").addEventListener("click", async () => {
+    boxes.forEach((name) => show(name, ""));
+    const typed = el("delete-jobs").value.trim();
+    if (!/^[0-9]+$/.test(typed)) {
+      show("delete-problem", "Type the job count of the account.");
+      return;
+    }
+    const answer = await fetch(path, {method: "DELETE", headers: send, body: JSON.stringify({jobs: Number(typed)})});
+    if (await recentLogin.refused(answer)) return;
+    if (!answer.ok) {
+      show("delete-problem", await messageOf(answer, "Katra did not delete the account."));
+      return;
+    }
+    const deleted = await jsonOf(answer);
+    location.assign(deleted?.session_ended ? "/login" : "/accounts");
   });
   el("sessions-end").addEventListener("click", () => write("DELETE", "sessions", undefined, "sessions-problem"));
 

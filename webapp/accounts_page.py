@@ -1,12 +1,12 @@
 """The routes of the Accounts page and of the page of one account: the
 Machine Accounts and their API Keys (ADRs 0146, 0151), the Invitations
-(ADR 0137), the role and the disable (ADR 0143), and the Limit Override
-(ADR 0142).
+(ADR 0137), the role, the disable and the delete (ADR 0143), and the Limit
+Override (ADR 0142).
 
 Each route checks an administrative permission of the ``install`` scope
 (ADR 0149), so its account ID is a path parameter and not the target of a
 grant. The store refuses an account ID that names no account of the kind the
-route needs. A role change and a disable run under the guard of an
+route needs. A role change, a disable and a delete run under the guard of an
 administrator who can log in, in the store's transaction.
 
 A new API Key and a new Invitation code each leave the service once, in the
@@ -40,7 +40,9 @@ from katra.accounts import AccountRefusal, InvitationTargetRefusal, PasskeyRefus
 from katra.audit import AuditRow, emit
 from katra.authorization import Caller, granted_owner
 from katra.budgets import LimitOverride
+from katra.jobs import WorkStore
 from katra.sources import plain_name
+from katra.store_backends import audited_account_delete
 from webapp.login import access, recent_login_fields
 from webapp.page import json_body, json_message
 
@@ -86,6 +88,13 @@ class _NewStatus(BaseModel):
     enabled: bool
 
 
+class _Delete(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    #: The typed job count (ADR 0143).
+    jobs: Annotated[int, Field(ge=0)]
+
+
 #: The answer to each refusal of a change of an account.
 _REFUSED: dict[AccountRefusal, tuple[int, str]] = {
     "no-account": (404, "No account has this ID."),
@@ -95,6 +104,22 @@ _REFUSED: dict[AccountRefusal, tuple[int, str]] = {
         "The account has no passkey login, so a Link Code cannot add a passkey.",
     ),
     "account-disabled": (409, "The account is disabled. Re-enable it first."),
+    "jobs-in-flight": (
+        409,
+        (
+            "A job of the account runs or waits in the queue, so Katra deleted"
+            " nothing. Disable the account to fail its queued jobs, and delete"
+            " it after its running jobs end."
+        ),
+    ),
+    "job-count": (
+        409,
+        (
+            "The typed job count is not the account's job count, so Katra"
+            " deleted nothing. Load the page again and type the count that it"
+            " shows."
+        ),
+    ),
     "no-administrator": (
         409,
         (
@@ -158,7 +183,9 @@ async def read_body(request: Request, model: type[BaseModel]) -> BaseModel | Non
 
 
 def add_account_routes(
-    app: FastAPI, fail_queued_of: Callable[[Collection[str]], Awaitable[None]]
+    app: FastAPI,
+    fail_queued_of: Callable[[Collection[str]], Awaitable[None]],
+    store: WorkStore,
 ) -> None:
     """Add the JSON routes of the Accounts page to ``app``."""
 
@@ -447,6 +474,7 @@ def add_account_routes(
                 ],
                 "link_code_days": LINK_CODE_LIFE.days,
                 "takes_link_code": detail.takes_link_code,
+                "jobs": detail.jobs,
                 "limits": limits.model_dump(),
                 **recent_login_fields(request.state.caller),
                 "principals": [
@@ -500,6 +528,30 @@ def add_account_routes(
         if isinstance(made, list) and not body.enabled:
             await fail_queued_of({owner_id})
         return answer_change(made, _REFUSED)
+
+    @app.delete("/accounts/{owner_id}")
+    async def delete_account(owner_id: str, request: Request) -> Response:
+        """Delete an account and its work (ADRs 0143, 0154). The body holds
+        the typed job count, and the delete refuses a count that is not the
+        account's job count. Each deleted job keeps its usage row. The answer
+        states whether the caller's own session ended."""
+        body = await read_body(request, _Delete)
+        if not isinstance(body, _Delete):
+            return json_message(400, "Type the job count of the account.")
+        caller: Caller = request.state.caller
+        gate = access(request)
+        deleted = await audited_account_delete(
+            store,
+            owner_id,
+            typed_jobs=body.jobs,
+            actor=caller.actor,
+            rp_id=gate.rp_id,
+        )
+        if isinstance(deleted, str):
+            status, message = _REFUSED[deleted]
+            return json_message(status, message)
+        emit(deleted.audit)
+        return JSONResponse({"session_ended": owner_id == caller.account.owner_id})
 
     @app.put("/accounts/{owner_id}/limits")
     async def change_limits(owner_id: str, request: Request) -> Response:

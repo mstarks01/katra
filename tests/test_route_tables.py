@@ -44,6 +44,8 @@ RECENT_LOGIN = {
     "accounts.role.change",
     # The disable and the re-enable, by the ruling of #2438.
     "accounts.status.change",
+    # The account delete, which deletes the work (ADRs 0143, 0154).
+    "accounts.delete",
 }
 
 
@@ -338,6 +340,7 @@ def test_each_table_answers_for_its_closed_set(table, closed):
 #: with no target checks the bare form of its family and verb, or the ``_any``
 #: form where the family has no bare form.
 INSTALL_PERMISSIONS = {
+    ("DELETE", "/accounts/{owner_id}"): "accounts.delete",
     ("DELETE", "/accounts/invitations/{invitation_id}"): "invitations.delete",
     ("DELETE", "/accounts/{owner_id}/api-keys/{key_id}"): "api_keys.delete",
     ("DELETE", "/accounts/{owner_id}/link-codes/{link_code_id}"): "link_codes.delete",

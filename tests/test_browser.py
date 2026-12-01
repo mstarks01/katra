@@ -6217,6 +6217,32 @@ def test_an_administrator_makes_and_revokes_a_link_code_and_ends_sessions(
     page.wait_for_function("() => !document.querySelector('#ways .row + .row')")
 
 
+def test_an_administrator_deletes_an_account_after_the_typed_job_count(
+    account_pages,
+):
+    """ADRs 0143 and 0154: the delete form states that a disable keeps the
+    work, and deletes only after the typed job count."""
+    from tests.factories import in_thread, seed_login
+
+    page, _, accounts = account_pages
+    in_thread(seed_login(accounts, "bob", role="member"))
+    page.goto("/accounts/bob")
+    page.wait_for_selector("#account:not([hidden])")
+    assert "A disable keeps the work." in page.inner_text("#main")
+    assert page.inner_text("#delete-rule").startswith("The account holds 0 jobs.")
+    page.fill("#delete-jobs", "1")
+    page.get_by_role("button", name="Delete the account and its work").click()
+    page.wait_for_selector("#delete-problem:not([hidden])")
+    assert "not the account's job count" in page.inner_text("#delete-problem")
+    page.fill("#delete-jobs", "0")
+    page.get_by_role("button", name="Delete the account and its work").click()
+    page.wait_for_url("**/accounts")
+    page.wait_for_selector("#accounts-list tr")
+    assert "bob" not in [
+        account.owner_id for account in in_thread(accounts.all_accounts())
+    ]
+
+
 def test_the_link_code_page_lists_the_old_passkeys_checked(account_pages):
     """#2425 D5: the Link Code page lists the account's passkeys, checked."""
     page, _, accounts = account_pages

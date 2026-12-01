@@ -656,8 +656,8 @@ an expired key says that it expired (ADR 0151). The
 ### The page of one account
 
 The page of an account shows its marks, a link to its analyses, its role, its
-identities and passkeys, and its number of open sessions. The disable comes
-last.
+identities and passkeys, and its number of open sessions. The disable and
+the delete come last.
 
 - **Work.** "Open this account's analyses" lists the analyses of that
   account. An administrator can open, change and delete them. Each access to
@@ -698,11 +698,23 @@ last.
   each queued job fails, paused jobs stay paused, and the work stays.
   "Re-enable" restores the logins (ADR 0143). A disable and a re-enable each
   need a login in the last 15 minutes.
+- **Delete.** The form states that a disable keeps the work. A delete removes
+  the account with its jobs, its Controls and its Owner Files, and Katra
+  cannot restore them. Type the job count that the form shows, then click
+  "Delete the account and its work". The service refuses the delete when the
+  typed count is not the account's job count, and while a job of the account
+  runs or waits in the queue. To delete an account with queued jobs, disable
+  it first: the disable fails each queued job. Each deleted job keeps its
+  usage row, and each Audit Record keeps the owner ID of the account. The
+  delete ends each session of the account and needs a login in the last 15
+  minutes (ADRs 0143, 0154). A person whose account an administrator deleted
+  can come back only through a new Invitation, or a first login on an open
+  source, and gets a new, empty account.
 
-The service refuses each role change and each disable after which no
-administrator can log in. An administrator can log in when the account is
-enabled and holds at least one passkey of the host of the app, or a Principal
-on an enabled OIDC source with a client ID (ADR 0143).
+The service refuses each role change, each disable and each delete after
+which no administrator can log in. An administrator can log in when the
+account is enabled and holds at least one passkey of the host of the app, or a
+Principal on an enabled OIDC source with a client ID (ADR 0143).
 
 While an OIDC source logs people in, the Accounts list marks each
 `administrator` account that holds passkeys as a passkey administrator
@@ -714,9 +726,9 @@ offboarding of its holder, because the provider does not end it (ADR 0151).
 
 The service writes an Audit Record when an administrator makes a Machine
 Account, makes or revokes a key, makes or revokes an Invitation, changes a
-role, disables or re-enables an account, makes or revokes a Link Code, and
-when a person uses an Invitation or a Link Code. Each passkey add, rename and
-removal and each end of a session writes one too.
+role, disables, re-enables or deletes an account, makes or revokes a Link
+Code, and when a person uses an Invitation or a Link Code. Each passkey add,
+rename and removal and each end of a session writes one too.
 
 ### A Link Code
 

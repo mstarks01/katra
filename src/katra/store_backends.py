@@ -4,7 +4,8 @@
 from a row of :data:`JOB_STORES`. :func:`store_lifespan` checks it, fails each
 running job, and runs the retention, audit and orphan sweeps while an app
 serves.
-:func:`audited_delete` is the one delete that the routes and the sweeps call.
+:func:`audited_delete` is the one delete that the routes and the sweeps call,
+and :func:`audited_account_delete` is the one account delete.
 """
 
 from __future__ import annotations
@@ -52,7 +53,7 @@ from katra.store_settings import (
 from katra.vendors import CredentialMode
 
 if TYPE_CHECKING:
-    from katra.accounts import AccountStore
+    from katra.accounts import AccountDeletion, AccountRefusal, AccountStore
 
 logger = logging.getLogger(__name__)
 
@@ -232,9 +233,11 @@ def build_store(
 
 
 #: Why a job is deleted: its owner asked, an administrator asked, its
-#: retention period passed, or the web app's workspace deleted it to make room
-#: for a new job.
-DeleteCause = Literal["owner", "administrator", "retention", "workspace"]
+#: retention period passed, the web app's workspace deleted it to make room
+#: for a new job, or an administrator deleted its account (ADR 0149).
+DeleteCause = Literal[
+    "owner", "administrator", "retention", "workspace", "account-delete"
+]
 
 
 def requested_cause(owner_id: str, caller_owner_id: str) -> DeleteCause:
@@ -251,24 +254,44 @@ async def audited_delete(
     *,
     updated_before: datetime | None = None,
 ) -> int | DeleteRefusal:
-    """Delete the owned job with :meth:`JobStore.delete`, and log the delete.
-
-    **The one writer of the delete log line** (ADR 0066). The delete route and
-    the retention sweep both delete through it. The line names the job ID, the
-    owner ID, the cause and the number of objects removed, and no content.
-    ``updated_before`` goes to :meth:`JobStore.delete`. Returns what
+    """Delete the owned job with :meth:`JobStore.delete`, and log the delete
+    (:func:`_log_delete`). The delete route and the retention sweep both
+    delete through it. ``updated_before`` goes to :meth:`JobStore.delete`. Returns what
     :meth:`JobStore.delete` returns.
     """
     removed = await store.delete(job_id, owner_id, updated_before=updated_before)
     if not isinstance(removed, DeleteRefusal):
-        logger.info(
-            "deleted job %s of owner %s: cause %s, %d object(s) removed",
-            job_id,
-            owner_id,
-            cause,
-            removed,
-        )
+        _log_delete(job_id, owner_id, cause, removed)
     return removed
+
+
+async def audited_account_delete(
+    store: WorkStore, owner_id: str, *, typed_jobs: int, actor: Actor, rp_id: str
+) -> AccountDeletion | AccountRefusal:
+    """Delete the account ``owner_id`` with
+    :meth:`~katra.jobs.WorkStore.delete_account`, and write the delete log
+    line of each deleted job with the cause ``account-delete``. Returns what
+    the store returns."""
+    deleted = await store.delete_account(
+        owner_id, typed_jobs=typed_jobs, actor=actor, rp_id=rp_id
+    )
+    if not isinstance(deleted, str):
+        for job_id, removed in deleted.removed.items():
+            _log_delete(job_id, owner_id, "account-delete", removed)
+    return deleted
+
+
+def _log_delete(job_id: str, owner_id: str, cause: DeleteCause, removed: int) -> None:
+    """**The one writer of the delete log line** (ADR 0066). The line names
+    the job ID, the owner ID, the cause and the number of objects removed,
+    and no content."""
+    logger.info(
+        "deleted job %s of owner %s: cause %s, %d object(s) removed",
+        job_id,
+        owner_id,
+        cause,
+        removed,
+    )
 
 
 #: The shortest retention period, and the longest: a century. The longest
