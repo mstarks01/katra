@@ -349,6 +349,29 @@ class TestRefreshCooldown:
         assert counting.refreshes == 0
 
 
+class TestATokenWithNoKid:
+    """OIDC Core 1.0 section 10.1 needs a ``kid`` where the provider
+    publishes more than one signing key, so the key client picks no key for
+    a token with no ``kid`` then (maintainer ruling R5 of #2441)."""
+
+    @staticmethod
+    def _token() -> str:
+        return jwt.encode({"sub": "alice"}, _PRIVATE_PEM, algorithm="RS256")
+
+    def test_it_is_refused_where_the_jwks_holds_several_keys(self):
+        client = _CooldownSigningKeyClient(
+            _CountingJwkClient(["k1", "k2"]), cooldown_seconds=3600.0
+        )
+        with pytest.raises(jwt.PyJWKClientError):
+            client.get_signing_key_from_jwt(self._token())
+
+    def test_it_takes_the_one_key_of_a_jwks_with_one_key(self):
+        client = _CooldownSigningKeyClient(
+            _CountingJwkClient(["k1"]), cooldown_seconds=3600.0
+        )
+        assert client.get_signing_key_from_jwt(self._token()).key_id == "k1"
+
+
 class TestAKeyOfTheWrongFamily:
     """A JWKS can carry two key families during a provider's key rotation.
 
