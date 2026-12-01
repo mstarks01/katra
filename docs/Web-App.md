@@ -659,6 +659,22 @@ last.
 - **Role.** "Save the role" gives the account the `administrator` or the
   `member` role. It needs a login in the last 15 minutes, and it applies at
   the account's next request. A Machine Account always has the `member` role.
+- **Identities and passkeys.** "Remove" removes a passkey of the account at
+  once, and ends each session that the passkey started. The administrator
+  guard below applies, and no other rule does: an administrator can remove
+  the last passkey of an account (ADR 0151). Where the removal ends your own
+  session, the page goes to the login.
+- **Link Codes.** "Make a Link Code" makes a code for a person who lost each
+  device. It needs a login in the last 15 minutes. The page shows the link
+  once, with "Copy": send it only to the person, and check first that the
+  request comes from the person. The link works once, for 7 days, and the
+  service keeps only a digest of its code. "Revoke" deletes an open code, and
+  a disable of the account deletes each of its codes (ADR 0144). A Link Code
+  adds a passkey, so an account with no passkey login, such as a Machine
+  Account or a person who logs in through an OIDC source, gets none, and the
+  page does not show the card. A disabled account gets no Link Code.
+- **Sessions.** "End each session" ends each session of the account. It
+  needs a login in the last 15 minutes. An end of a session stops no job.
 - **Disable.** A disable ends each session of the account and refuses its
   logins and its `/v1` credentials at the next request. Running jobs finish,
   each queued job fails, paused jobs stay paused, and the work stays.
@@ -672,8 +688,53 @@ on an enabled OIDC source (ADR 0143).
 
 The service writes an Audit Record when an administrator makes a Machine
 Account, makes or revokes a key, makes or revokes an Invitation, changes a
-role, disables or re-enables an account, and when a person uses an
-Invitation.
+role, disables or re-enables an account, makes or revokes a Link Code, and
+when a person uses an Invitation or a Link Code. Each passkey add, rename and
+removal and each end of a session writes one too.
+
+### A Link Code
+
+The link of a Link Code opens a page that names the account and lists its
+passkeys, each checked. "Create a passkey" registers a passkey on this device.
+A device that already holds a passkey of the account refuses the
+registration, so a passkey cannot replace another in place. In the same step
+the service removes each checked passkey, ends each session that it started,
+deletes the code and logs the person in. The account page then opens the
+rename of the new passkey, and offers to end the other sessions. A used,
+revoked or expired code gets the same refusal, and each refused code counts in
+the login row of the rate limit (ADR 0151).
+
+## Your account
+
+**Your account** in the side menu opens the page of your own account. It
+lists your passkeys, at most 10, with the date of each add and last use, and
+marks the passkey that started this session. Katra names a new passkey from
+the browser and the system, "Phone" for a passkey on a phone, and "Security
+key" for a USB or NFC key. "Rename" gives it your own name (#2425 D3).
+
+"Add a passkey" registers a passkey on this device, and then opens its rename
+with the name that Katra gave it. "Remove" removes one.
+An add, a rename and a removal each need a login in the last 15 minutes. A
+removal ends each session that the passkey started; the sessions of your
+other passkeys stay. The service refuses the removal of a passkey after which
+your account cannot log in, such as your only passkey. After an add or a
+removal, the page offers to end your other sessions.
+
+**Sessions** lists each session of your account with its browser label, such
+as "Firefox on Windows", its login time and its last use, and marks this
+session. "End" ends one session, and "End each other session" ends each
+session but this one. An administrator also sees "End each session of the
+install", which ends each session but the administrator's own. Each end needs
+a login in the last 15 minutes, and an end stops no job (ADR 0139).
+
+A page with a change that needs a recent login asks for it when it opens and
+less than 5 minutes of the 15 remain: a banner shows "Confirm with a passkey".
+The banner shows also after a change that the service refused for an old
+login. A click starts the passkey login; the page never opens the passkey
+dialog by itself, because a browser can refuse a dialog that no click
+started. The login offers only the passkeys of your account. Where the device
+still answers with a passkey of another account, the page shows a notice and
+keeps your session.
 
 ## The Settings page
 

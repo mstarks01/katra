@@ -25,12 +25,18 @@ import logging
 import re
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Literal, Protocol
 
 from starlette.requests import HTTPConnection
 
-from katra.account_model import RECENT_LOGIN, Account, Role, TargetKind
+from katra.account_model import (
+    RECENT_LOGIN,
+    RECENT_LOGIN_PROMPT,
+    Account,
+    Role,
+    TargetKind,
+)
 from katra.audit import Actor, AuditEntry, AuditRow
 from katra.controls import CONTROL_ID_PATTERN
 from katra.jobs import JOB_ID_PATTERN, StreamClose
@@ -99,6 +105,7 @@ Permission = Literal[
     "invitations.create",
     "invitations.delete",
     "link_codes.create",
+    "link_codes.delete",
     "api_keys.create",
     "api_keys.delete",
     "accounts.read",
@@ -156,6 +163,7 @@ PERMISSIONS: dict[Permission, PermissionRow] = {
     "invitations.create": PermissionRow(recent_login=True, roles=_ADMIN),
     "invitations.delete": PermissionRow(recent_login=False, roles=_ADMIN),
     "link_codes.create": PermissionRow(recent_login=True, roles=_ADMIN),
+    "link_codes.delete": PermissionRow(recent_login=False, roles=_ADMIN),
     "api_keys.create": PermissionRow(recent_login=True, roles=_ADMIN),
     "api_keys.delete": PermissionRow(recent_login=False, roles=_ADMIN),
     "accounts.read": PermissionRow(recent_login=False, roles=_ADMIN),
@@ -170,11 +178,6 @@ PERMISSIONS: dict[Permission, PermissionRow] = {
 AWAITING_ROUTES: frozenset[Permission] = frozenset(
     {
         "identity_sources.change",
-        "principals.delete_own",
-        "principals.delete_any",
-        "sessions.delete_own",
-        "sessions.delete_any",
-        "link_codes.create",
     }
 )
 
@@ -276,10 +279,35 @@ def _permission(
     return name
 
 
+def _install_permission(family: Family, verb: Verb) -> Permission:
+    """The permission of a route with no target: the bare form, or the
+    ``_any`` form where the family has no bare form. A route with no target
+    acts on the whole install, so it reaches the objects of each account,
+    as the end of each session of the install does."""
+    bare = f"{family}.{verb}"
+    return _permission(family, verb, "" if bare in PERMISSIONS else "_any")
+
+
+def recent_login_left(caller: Caller) -> timedelta:
+    """How long the caller's login still counts as a recent login: below
+    zero once it is older than :data:`~katra.account_model.RECENT_LOGIN`,
+    and for a ``/v1`` token, which has no login (ADR 0139). It is the one
+    reader of the window: the check of a write and the prompt of a page
+    read it."""
+    if caller.login_at is None:
+        return -RECENT_LOGIN
+    return caller.login_at + RECENT_LOGIN - datetime.now(UTC)
+
+
+def confirm_login(caller: Caller) -> bool:
+    """Whether a page with a recent-login write asks for a login at open:
+    less than :data:`~katra.account_model.RECENT_LOGIN_PROMPT` of the window
+    is left (ADR 0139)."""
+    return recent_login_left(caller) < RECENT_LOGIN_PROMPT
+
+
 def _recent(caller: Caller, permission: Permission) -> None:
-    if not PERMISSIONS[permission].recent_login:
-        return
-    if caller.login_at is None or datetime.now(UTC) - caller.login_at > RECENT_LOGIN:
+    if PERMISSIONS[permission].recent_login and recent_login_left(caller) < timedelta():
         raise ReauthRequired(permission)
 
 
@@ -295,7 +323,7 @@ async def _decide(
     held_now = held(caller.account.role)
     owner = caller.account.owner_id
     if target is None:
-        permission = _permission(family, verb, "")
+        permission = _install_permission(family, verb)
         if permission not in held_now:
             raise Forbidden(permission)
         _recent(caller, permission)
@@ -521,7 +549,7 @@ class RouteRow:
         if self.family is None or self.verb is None:
             return frozenset()
         if self.kind is None:
-            return frozenset({_permission(self.family, self.verb, "")})
+            return frozenset({_install_permission(self.family, self.verb)})
         forms = {f"{self.family}.{self.verb}{scope}" for scope in ("_own", "_any")}
         held = frozenset(name for name in PERMISSIONS if name in forms)
         if not held:

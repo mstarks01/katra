@@ -39,7 +39,7 @@ _JSON_COLUMNS = (
 #: migration never imports the code it migrates for.
 ROLES = ("administrator", "member")
 ACCOUNT_KINDS = ("person", "machine")
-LOGIN_PURPOSES = ("setup", "login", "passkey", "invitation")
+LOGIN_PURPOSES = ("setup", "login", "passkey", "invitation", "link_code")
 LINK_METHODS = ("setup", "invitation", "link_code", "open_source")
 AUDIT_OUTCOMES = ("allowed", "refused")
 
@@ -280,6 +280,11 @@ def _upgrade_accounts() -> None:
             "invitation_digest",
             sa.String(64),
             sa.ForeignKey("invitations.digest", ondelete="CASCADE"),
+        ),
+        sa.Column(
+            "link_code_digest",
+            sa.String(64),
+            sa.ForeignKey("link_codes.digest", ondelete="CASCADE"),
         ),
         sa.Column(
             "link_session",

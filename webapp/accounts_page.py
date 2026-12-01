@@ -16,7 +16,7 @@ Record holds them.
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Collection
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from typing import Annotated, get_args
 
 from fastapi import FastAPI, Request
@@ -27,19 +27,19 @@ from katra.account_model import (
     DEFAULT_KEY_DAYS,
     INVITATION_LIFE,
     KEY_WARNING,
+    LINK_CODE_LIFE,
     MAX_ACCOUNT_NAME_CHARS,
     MAX_API_KEYS,
     MAX_NOTE_CHARS,
-    RECENT_LOGIN,
     AccountName,
     KeyDays,
     Role,
 )
-from katra.accounts import AccountRefusal
+from katra.accounts import AccountRefusal, PasskeyRefusal
 from katra.audit import AuditRow, emit
-from katra.authorization import Caller
+from katra.authorization import Caller, granted_owner
 from katra.sources import plain_name
-from webapp.login import access
+from webapp.login import access, recent_login_fields
 from webapp.page import json_body, json_message
 
 #: The most bytes that a body of an Accounts route holds.
@@ -82,13 +82,15 @@ class _NewStatus(BaseModel):
     enabled: bool
 
 
-#: The recent-login window, as each page that names it reads it (ADR 0139).
-_RECENT = {"recent_login_minutes": RECENT_LOGIN // timedelta(minutes=1)}
-
 #: The answer to each refusal of a change of an account.
 _REFUSED: dict[AccountRefusal, tuple[int, str]] = {
     "no-account": (404, "No account has this ID."),
     "machine-account": (409, "A Machine Account always has the member role."),
+    "no-passkey-account": (
+        409,
+        "The account has no passkey login, so a Link Code cannot add a passkey.",
+    ),
+    "account-disabled": (409, "The account is disabled. Re-enable it first."),
     "no-administrator": (
         409,
         (
@@ -96,6 +98,20 @@ _REFUSED: dict[AccountRefusal, tuple[int, str]] = {
             " Give another account the administrator role first."
         ),
     ),
+}
+
+
+#: The answer to each refusal of the removal of a passkey.
+_PASSKEY_REFUSED: dict[PasskeyRefusal, tuple[int, str]] = {
+    "no-passkey": (404, "The account has no passkey with this ID."),
+    "last-way-in": (
+        409,
+        (
+            "This passkey is your only way in, so Katra keeps it. Add another"
+            " passkey first."
+        ),
+    ),
+    "no-administrator": _REFUSED["no-administrator"],
 }
 
 
@@ -178,7 +194,7 @@ def add_account_routes(
                 "invitation_days": INVITATION_LIFE.days,
                 "max_note_chars": MAX_NOTE_CHARS,
                 "max_name_chars": MAX_ACCOUNT_NAME_CHARS,
-                **_RECENT,
+                **recent_login_fields(request.state.caller),
             }
         )
 
@@ -284,6 +300,80 @@ def add_account_routes(
         emit(rows)
         return Response(status_code=204)
 
+    @app.post("/accounts/{owner_id}/link-codes")
+    async def make_link_code(owner_id: str, request: Request) -> Response:
+        """Make a Link Code, and show its link once (ADR 0144)."""
+        caller: Caller = request.state.caller
+        gate = access(request)
+        made = await gate.accounts.make_link_code(owner_id, caller.actor)
+        if not isinstance(made, tuple):
+            status, message = _REFUSED[made]
+            return json_message(status, message)
+        issued, rows = made
+        emit(rows)
+        return JSONResponse(
+            {
+                "link": f"{gate.origin}/link#code={issued.code}",
+                "id": issued.view.digest,
+                "expires_at": issued.view.expires_at.isoformat(),
+            },
+            status_code=201,
+            headers={"Cache-Control": "no-store"},
+        )
+
+    @app.delete("/accounts/{owner_id}/link-codes/{link_code_id}")
+    async def revoke_link_code(
+        owner_id: str, link_code_id: str, request: Request
+    ) -> Response:
+        """Revoke a Link Code. Its link then reads as an unknown code."""
+        caller: Caller = request.state.caller
+        rows = await access(request).accounts.revoke_link_code(
+            owner_id, link_code_id, caller.actor
+        )
+        if rows is None:
+            return json_message(404, "The account has no open Link Code with this ID.")
+        emit(rows)
+        return Response(status_code=204)
+
+    @app.delete("/accounts/{owner_id}/passkeys/{passkey_id}")
+    async def remove_passkey(
+        owner_id: str, passkey_id: str, request: Request
+    ) -> Response:
+        """Remove a passkey, and end each session that it started (ADR 0151).
+
+        A person's removal of an own passkey keeps a way in. An
+        administrator's removal of another account's passkey is direct, under
+        the administrator guard. The answer states whether the caller's own
+        session ended, and how many other sessions the account holds, so the
+        page can offer to end them. Only a removal on the caller's own account
+        can end the caller's session, since a session names a passkey of its
+        own account.
+        """
+        caller: Caller = request.state.caller
+        owner = granted_owner(request)
+        gate = access(request)
+        made = await gate.accounts.remove_passkey(
+            owner,
+            passkey_id,
+            keep_a_way_in=owner == caller.account.owner_id,
+            actor=caller.actor,
+            rp_id=gate.rp_id,
+        )
+        if not isinstance(made, list):
+            status, message = _PASSKEY_REFUSED[made]
+            return json_message(status, message)
+        emit(made)
+        live, ended = await gate.accounts.sessions_of(owner, gate.timeouts)
+        emit(ended)
+        mine = request.state.session.id_sha256
+        own = owner == caller.account.owner_id
+        return JSONResponse(
+            {
+                "session_ended": own and all(held.id_sha256 != mine for held in live),
+                "other_sessions": sum(held.id_sha256 != mine for held in live),
+            }
+        )
+
     @app.get("/accounts/{owner_id}/detail")
     async def account_detail(owner_id: str, request: Request) -> Response:
         """One account, as its page shows it: its ways in and its sessions."""
@@ -301,7 +391,17 @@ def add_account_routes(
                 "made_by_recovery": account.made_by_recovery,
                 "created_at": detail.created_at.isoformat(),
                 "sessions": detail.sessions,
-                **_RECENT,
+                "link_codes": [
+                    {
+                        "id": code.digest,
+                        "created_at": code.created_at.isoformat(),
+                        "expires_at": code.expires_at.isoformat(),
+                    }
+                    for code in detail.link_codes
+                ],
+                "link_code_days": LINK_CODE_LIFE.days,
+                "passkey_principal": detail.passkey_principal,
+                **recent_login_fields(request.state.caller),
                 "principals": [
                     {
                         "source": principal.source_name,
@@ -310,6 +410,7 @@ def add_account_routes(
                         "last_login_at": _time(principal.last_login_at),
                         "passkeys": [
                             {
+                                "id": passkey.id,
                                 "name": passkey.name,
                                 "created_at": passkey.created_at.isoformat(),
                                 "last_used_at": _time(passkey.last_used_at),

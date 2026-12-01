@@ -430,7 +430,7 @@ invitations = Table(
 )
 
 #: The ``link_codes`` table (ADR 0144): a digest of each open Link Code.
-Table(
+link_codes = Table(
     "link_codes",
     METADATA,
     Column("digest", String(64), primary_key=True),
@@ -458,6 +458,11 @@ login_records = Table(
         "invitation_digest",
         String(64),
         ForeignKey("invitations.digest", ondelete="CASCADE"),
+    ),
+    Column(
+        "link_code_digest",
+        String(64),
+        ForeignKey("link_codes.digest", ondelete="CASCADE"),
     ),
     Column(
         "link_session",

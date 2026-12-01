@@ -159,7 +159,7 @@ class TestTheSetup:
         options = client.post("/account/passkeys/options", headers=SAME_ORIGIN)
         added = client.post(
             "/account/passkeys",
-            json={"credential": second.created(options.json()), "name": "Phone"},
+            json={"credential": second.created(options.json())},
             headers=SAME_ORIGIN,
         )
         assert added.status_code == 201, added.text
@@ -633,6 +633,14 @@ class TestTheRecordsOfASession:
         set_up(client)
         client.post("/logout", headers=SAME_ORIGIN)
         assert events(store)[-1] == ("logout", '{"cause": "logout"}')
+        [owner] = [row.owner_id for row in rows(store, select(accounts.c.owner_id))]
+        [record] = rows(
+            store,
+            select(audit_records.c.target_kind, audit_records.c.target_id).where(
+                audit_records.c.event == "logout"
+            ),
+        )
+        assert (record.target_kind, record.target_id) == ("account", owner)
 
 
 class TestTheAccountPasskeys:

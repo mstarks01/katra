@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Your account · Katra</title>
+<script nonce="__CSP_NONCE__"><!--theme--></script>
+<style nonce="__CSP_NONCE__"><!--workspace_style-->
+  .card { border:1px solid var(--line); border-radius:10px; padding:16px 18px; margin:12px 0; display:flex; flex-direction:column; gap:10px; }
+  .card h2 { margin:0; font-size:17px; }
+  .row { display:flex; flex-wrap:wrap; align-items:center; gap:6px 14px; padding:8px 0; border-top:1px solid var(--line); font-size:14px; overflow-wrap:anywhere; }
+  .actions { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+  .row input { flex:1 1 12rem; min-width:0; }
+</style>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<div class="workspace">
+  <aside class="sidebar">
+    <!--sidebar-->
+  </aside>
+  <div class="workspace-body">
+    <main id="main">
+      <h1>Your account</h1>
+      <p id="who" class="muted"></p>
+      <div id="account-problem" class="problem" role="alert" hidden></div>
+      <section id="offer" class="card" aria-labelledby="offer-heading" hidden>
+        <h2 id="offer-heading">Your other sessions</h2>
+        <p id="offer-text"></p>
+        <div class="actions">
+          <button type="button" id="offer-end" class="primary">End the other sessions</button>
+          <button type="button" id="offer-keep">Keep them</button>
+        </div>
+      </section>
+      <section class="card" aria-labelledby="passkeys-heading">
+        <h2 id="passkeys-heading">Passkeys</h2>
+        <p id="passkeys-rule" class="muted"></p>
+        <div id="passkeys"></div>
+        <div class="actions"><button type="button" id="add-passkey" class="primary">Add a passkey</button></div>
+        <div id="passkeys-problem" class="problem" role="alert" hidden></div>
+      </section>
+      <section class="card" aria-labelledby="sessions-heading">
+        <h2 id="sessions-heading">Sessions</h2>
+        <p>Each browser that you log in with holds a session. <a href="/sessions">See and end your sessions</a>.</p>
+      </section>
+    </main>
+  </div>
+</div>
+<script nonce="__CSP_NONCE__"><!--script--></script>
+</body>
+</html>

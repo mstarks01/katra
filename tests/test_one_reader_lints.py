@@ -2526,6 +2526,20 @@ def test_only_the_secret_key_module_holds_the_cipher():
 
 #: Each rule a docstring calls "the one reader" of, by the rule's name.
 ONE_READERS: dict[str, _OneReader] = {
+    "the recent-login window (ADR 0139)": _OneReader(
+        lambda node: (
+            _is_name(node, "RECENT_LOGIN")
+            and isinstance(getattr(node, "ctx", None), ast.Load)
+        ),
+        ("src/katra/authorization.py", "recent_login_left"),
+        {
+            ("webapp/login.py", "recent_login_fields"): (
+                "it sends the window in minutes for the words of a page; the"
+                " check and the prompt read recent_login_left"
+            ),
+        },
+        "",
+    ),
     "the client address of a request, behind a trusted proxy or not": _OneReader(
         _reads_the_client_address,
         ("src/katra/rate_limit.py", "client_address"),
@@ -3878,10 +3892,12 @@ def _reads_a_session_end_rule(node: ast.AST) -> bool:
 
 
 def test_the_session_end_rules_have_one_reader():
-    """Only ``AccountStore.session`` reads the idle timeout and the lifetime,
-    so the guard and the event stream of both apps end a Session by one rule
-    (ADR 0139)."""
-    assert _sites(_reads_a_session_end_rule) == [("src/katra/accounts.py", "session")]
+    """Only ``_end_cause`` reads the idle timeout and the lifetime, so the
+    guard, the event stream of both apps and the Sessions page end a Session
+    by one rule (ADR 0139)."""
+    assert _sites(_reads_a_session_end_rule) == [
+        ("src/katra/accounts.py", "_end_cause")
+    ]
 
 
 def _compares_an_expiry(node: ast.AST) -> bool:
@@ -3898,12 +3914,14 @@ def test_a_key_s_expiry_has_one_reader():
     check, the check of an open event stream and the Accounts page read one
     rule (ADR 0151). ``KeyView.expiring`` compares the expiry with the
     warning time after it asks ``key_expired``. Each login record site reads
-    the expiry of a login record, and ``_invitation_open`` the expiry of an
-    Invitation (ADR 0137): each is another rule."""
+    the expiry of a login record, ``_invitation_open`` the expiry of an
+    Invitation (ADR 0137) and ``_link_code_open`` the expiry of a Link Code
+    (ADR 0144): each is another rule."""
     assert _sites(_compares_an_expiry) == [
         ("src/katra/account_model.py", "expiring"),
         ("src/katra/account_model.py", "key_expired"),
         ("src/katra/accounts.py", "_invitation_open"),
+        ("src/katra/accounts.py", "_link_code_open"),
         ("src/katra/accounts.py", "add_login_record"),
         ("src/katra/accounts.py", "take_login_record"),
     ]

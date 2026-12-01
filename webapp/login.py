@@ -36,7 +36,8 @@ import re
 import secrets
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
-from typing import Any, Literal, get_args
+from datetime import timedelta
+from typing import Annotated, Any, Literal, get_args
 
 import webauthn
 from fastapi import FastAPI, Request
@@ -63,6 +64,7 @@ from katra.account_model import (
     LOGIN_RECORD_LIFE,
     MAX_ACCOUNT_NAME_CHARS,
     MAX_PASSKEYS,
+    RECENT_LOGIN,
     AccountName,
     Actor,
     NewPasskey,
@@ -83,6 +85,7 @@ from katra.authorization import (
     Target,
     Verb,
     authorize,
+    confirm_login,
     held,
     record_refusal,
     refused_attempt,
@@ -92,7 +95,14 @@ from katra.jobs import StreamClose
 from katra.log_lines import REQUEST_ID
 from katra.network import NetworkSettings
 from katra.rate_limit import RateLimiter, client_address
-from webapp.page import Grants, is_same_origin, json_body, render, response
+from webapp.page import (
+    Grants,
+    client_scripts,
+    is_same_origin,
+    json_body,
+    render,
+    response,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -170,11 +180,39 @@ ROUTES: dict[tuple[str, str], RouteRow] = {
     ("POST", "/login/options"): RouteRow(credential="none"),
     ("POST", "/login"): RouteRow(credential="login"),
     ("POST", "/logout"): RouteRow(credential="session"),
+    ("POST", "/account/confirm/options"): RouteRow(credential="session"),
     ("POST", "/account/passkeys/options"): RouteRow(
         credential="session", family="principals", verb="change", kind="account"
     ),
     ("POST", "/account/passkeys"): RouteRow(
         credential="session", family="principals", verb="change", kind="account"
+    ),
+    ("PUT", "/account/passkeys/{passkey_id}"): RouteRow(
+        credential="session", family="principals", verb="change", kind="account"
+    ),
+    ("GET", "/account"): RouteRow(credential="session"),
+    ("GET", "/account/detail"): RouteRow(credential="session"),
+    ("DELETE", "/accounts/{owner_id}/passkeys/{passkey_id}"): RouteRow(
+        credential="session",
+        family="principals",
+        verb="delete",
+        target="owner_id",
+        kind="account",
+    ),
+    ("GET", "/sessions"): RouteRow(credential="session"),
+    ("GET", "/sessions/list"): RouteRow(credential="session"),
+    ("DELETE", "/sessions/{session_id}"): RouteRow(
+        credential="session", family="sessions", verb="delete", kind="account"
+    ),
+    ("DELETE", "/accounts/{owner_id}/sessions"): RouteRow(
+        credential="session",
+        family="sessions",
+        verb="delete",
+        target="owner_id",
+        kind="account",
+    ),
+    ("DELETE", "/sessions"): RouteRow(
+        credential="session", family="sessions", verb="delete"
     ),
     ("GET", "/"): RouteRow(credential="session", family="work", verb="create"),
     ("GET", "/example"): RouteRow(credential="session", family="work", verb="create"),
@@ -221,6 +259,15 @@ ROUTES: dict[tuple[str, str], RouteRow] = {
     ("DELETE", "/accounts/invitations/{invitation_id}"): RouteRow(
         credential="session", family="invitations", verb="delete"
     ),
+    ("POST", "/accounts/{owner_id}/link-codes"): RouteRow(
+        credential="session", family="link_codes", verb="create"
+    ),
+    ("DELETE", "/accounts/{owner_id}/link-codes/{link_code_id}"): RouteRow(
+        credential="session", family="link_codes", verb="delete"
+    ),
+    ("GET", "/link"): RouteRow(credential="none"),
+    ("POST", "/link/options"): RouteRow(credential="none"),
+    ("POST", "/link/passkey"): RouteRow(credential="login"),
     ("GET", "/invitation"): RouteRow(credential="none"),
     ("POST", "/invitation/options"): RouteRow(credential="none"),
     ("POST", "/invitation/passkey"): RouteRow(credential="login"),
@@ -538,6 +585,16 @@ async def check_stream(request: Request, job_id: str) -> StreamClose | None:
     return await stream_check(accounts, caller_now, job_id, gone=SESSION_ENDED_FRAME)
 
 
+def recent_login_fields(caller: Caller) -> dict[str, int | bool]:
+    """The fields of the data of a page with a recent-login write, which its
+    banner and its words read (ADR 0139): the window in minutes, and whether
+    the page asks for a login at open."""
+    return {
+        "recent_login_minutes": RECENT_LOGIN // timedelta(minutes=1),
+        "confirm_login": confirm_login(caller),
+    }
+
+
 def browser_label(user_agent: str) -> str:
     """A short label such as "Firefox on Windows", for the ``browser_label``
     column of a Session row."""
@@ -644,7 +701,6 @@ class _Credential(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     credential: dict[str, Any]
-    name: str = Field(default="Passkey", min_length=1, max_length=100)
 
 
 def _registration_options(
@@ -676,11 +732,24 @@ def _registration_options(
     )
 
 
+def suggested_name(user_agent: str, transports: Sequence[str]) -> str:
+    """The name that Katra gives a new passkey, which the person can change
+    (#2425 D3): "Phone" for a passkey on another device over ``hybrid``,
+    "Security key" over ``usb`` or ``nfc``, and the browser label of
+    :func:`browser_label` otherwise. Each registration reads it."""
+    if "hybrid" in transports:
+        return "Phone"
+    if {"usb", "nfc"} & set(transports):
+        return "Security key"
+    return browser_label(user_agent)
+
+
 def _registered(
-    credential: dict[str, Any], challenge: bytes, gate: Access, name: str
+    credential: dict[str, Any], challenge: bytes, request: Request
 ) -> NewPasskey | None:
-    """The passkey of a registration response, or ``None`` where the library
-    refuses it."""
+    """The passkey of a registration response, with its suggested name, or
+    ``None`` where the library refuses it."""
+    gate = access(request)
     try:
         verified = webauthn.verify_registration_response(
             credential=credential,
@@ -693,13 +762,14 @@ def _registered(
     except (WebAuthnException, ValueError, KeyError):
         logger.info("refused a passkey registration")
         return None
-    transports = credential.get("response", {}).get("transports", [])
+    sent = credential.get("response", {}).get("transports", [])
+    transports = [item for item in sent if isinstance(item, str)][:8]
     return NewPasskey(
         credential_id=verified.credential_id,
         public_key=verified.credential_public_key,
         sign_count=verified.sign_count,
-        transports=[item for item in transports if isinstance(item, str)][:8],
-        name=name,
+        transports=transports,
+        name=suggested_name(request.headers.get("user-agent", ""), transports),
         rp_id=gate.rp_id,
     )
 
@@ -788,7 +858,7 @@ def add_login_routes(app: FastAPI) -> None:
             return await _refused_attempt(
                 request, "The setup step expired. Start again."
             )
-        passkey = _registered(body.credential, record.challenge, gate, body.name)
+        passkey = _registered(body.credential, record.challenge, request)
         if passkey is None:
             return await _refused_attempt(request, "The passkey was not accepted.")
         made = await gate.accounts.finish_setup(
@@ -860,7 +930,7 @@ def add_login_routes(app: FastAPI) -> None:
             or record.invitation_digest is None
         ):
             return await _refused_attempt(request, "The step expired. Start again.")
-        passkey = _registered(body.credential, record.challenge, gate, body.name)
+        passkey = _registered(body.credential, record.challenge, request)
         if passkey is None:
             return await _refused_attempt(request, "The passkey was not accepted.")
         made = await gate.accounts.accept_invitation(
@@ -881,6 +951,104 @@ def add_login_routes(app: FastAPI) -> None:
                 )
         token, rows = made
         return _session_answer(token, rows, "/")
+
+    @app.get("/link", response_class=HTMLResponse)
+    async def link_page(request: Request) -> Response:
+        return response(render(_LINK_PAGE, _GRANTS, script=_PASSKEY_SCRIPT))
+
+    @app.post("/link/options")
+    async def link_options(request: Request) -> Response:
+        """The options of the passkey registration that a Link Code opens,
+        with the account's name and each passkey that the person can check
+        for removal (ADRs 0144, 0151). A refused code counts on the login row
+        of the limiter.
+
+        The options exclude each passkey of the account. The person checks
+        the passkeys for removal after this step, and an authenticator that
+        holds a passkey of the same user handle could otherwise replace it in
+        place, so that a passkey the person kept stops working while its row
+        stays.
+        """
+        await _limited(request)
+        start = await _body(request, _LinkStart)
+        gate = access(request)
+        opened = await gate.accounts.open_link_code(start.code)
+        if opened is None:
+            return await _refused_attempt(request, _NO_LINK_CODE)
+        challenge = os.urandom(32)
+        token = await gate.accounts.add_login_record(
+            "link_code",
+            challenge=challenge,
+            user_handle=opened.user_handle,
+            link_code_digest=opened.digest,
+        )
+        options = _registration_options(
+            gate.rp_id,
+            opened.user_handle,
+            opened.account_name,
+            challenge,
+            opened.credential_ids,
+        )
+        answer = JSONResponse(
+            {
+                "options": json.loads(options),
+                "account": opened.account_name,
+                "passkeys": [
+                    {
+                        "id": passkey.id,
+                        "name": passkey.name,
+                        "last_used_at": None
+                        if passkey.last_used_at is None
+                        else passkey.last_used_at.isoformat(),
+                    }
+                    for passkey in opened.passkeys
+                ],
+            }
+        )
+        _set_cookie(answer, LOGIN_COOKIE, token, int(LOGIN_RECORD_LIFE.total_seconds()))
+        return answer
+
+    @app.post("/link/passkey")
+    async def link_passkey(request: Request) -> Response:
+        """Register the passkey of a Link Code, remove each checked passkey,
+        and log the person in."""
+        await _limited(request)
+        body = await _body(request, _LinkFinish)
+        gate = access(request)
+        record = await gate.accounts.take_login_record(
+            request.cookies.get(LOGIN_COOKIE, ""), "link_code"
+        )
+        if (
+            record is None
+            or record.challenge is None
+            or record.link_code_digest is None
+        ):
+            return await _refused_attempt(request, "The step expired. Start again.")
+        passkey = _registered(body.credential, record.challenge, request)
+        if passkey is None:
+            return await _refused_attempt(request, "The passkey was not accepted.")
+        earlier = request.cookies.get(SESSION_COOKIE)
+        made = await gate.accounts.use_link_code(
+            record.link_code_digest,
+            passkey=passkey,
+            remove=body.remove,
+            actor=_actor(request),
+            label=browser_label(request.headers.get("user-agent", "")),
+            rp_id=gate.rp_id,
+            ends=digest(earlier) if earlier else None,
+        )
+        match made:
+            case "no-link-code" | "no-way-in":
+                return await _refused_attempt(request, _NO_LINK_CODE)
+            case "has-account":
+                return JSONResponse(
+                    {"message": "This passkey has an account. Log in with it."},
+                    status_code=409,
+                )
+            case "passkey-limit":
+                return _passkey_bound()
+        token, rows = made
+        return _session_answer(token, rows, "/account#end-others")
 
     @app.get("/login", response_class=HTMLResponse)
     async def login_page(request: Request) -> Response:
@@ -976,21 +1144,60 @@ def add_login_routes(app: FastAPI) -> None:
             return JSONResponse(
                 {"message": "The step expired. Try again."}, status_code=400
             )
-        passkey = _registered(body.credential, record.challenge, gate, body.name)
+        passkey = _registered(body.credential, record.challenge, request)
         if passkey is None:
             return JSONResponse(
                 {"message": "The passkey was not accepted."}, status_code=400
             )
         caller: Caller = request.state.caller
-        rows = await gate.accounts.add_passkey(
+        added = await gate.accounts.add_passkey(
             request.state.session.principal_id, passkey, caller.actor
         )
         # The bound check of the options step does not stop two registrations
         # that start at once; the transaction of add_passkey does.
-        if rows is None:
+        if added is None:
             return _passkey_bound()
+        passkey_id, rows = added
         emit(rows)
-        return JSONResponse({"added": True}, status_code=201)
+        # The page opens the rename of the new passkey (#2425 D3).
+        return JSONResponse({"id": passkey_id}, status_code=201)
+
+    @app.post("/account/confirm/options")
+    async def confirm_options(request: Request) -> Response:
+        """The options of the passkey login that confirms a recent login
+        (ADR 0139). They allow only the passkeys of the session's account, so
+        the confirm cannot end this session and log in another account. The
+        assertion then goes to ``POST /login``."""
+        gate = access(request)
+        caller: Caller = request.state.caller
+        allowed = await gate.accounts.passkey_credentials(caller.account.owner_id)
+        if not allowed:
+            return JSONResponse(
+                {"message": "Your account has no passkey."}, status_code=409
+            )
+        # Each call adds a login record, so it counts on the bound of the
+        # login options (ADR 0151).
+        address = _address(request)
+        wait = gate.limiter.retry_after("login_options", address)
+        if wait is not None:
+            raise _too_many(wait, "Too many logins started. Try again later.")
+        gate.limiter.hit("login_options", address)
+        challenge = os.urandom(32)
+        token = await gate.accounts.add_login_record("login", challenge=challenge)
+        options = webauthn.generate_authentication_options(
+            rp_id=gate.rp_id,
+            challenge=challenge,
+            user_verification=UserVerificationRequirement.REQUIRED,
+            allow_credentials=[
+                PublicKeyCredentialDescriptor(id=credential_id)
+                for credential_id in allowed
+            ],
+        )
+        answer = Response(
+            webauthn.options_to_json(options), media_type="application/json"
+        )
+        _set_cookie(answer, LOGIN_COOKIE, token, int(LOGIN_RECORD_LIFE.total_seconds()))
+        return answer
 
 
 def _passkey_bound() -> JSONResponse:
@@ -1004,6 +1211,24 @@ def _passkey_bound() -> JSONResponse:
 #: The refusal of an Invitation code that is unknown, used, revoked or
 #: expired: each reads the same.
 _NO_INVITATION = "The invitation is not valid. Ask an administrator for a new one."
+
+
+#: The refusal of a Link Code that is unknown, used, revoked or expired: each
+#: reads the same.
+_NO_LINK_CODE = "The Link Code is not valid. Ask an administrator for a new one."
+
+
+class _LinkStart(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    code: str = Field(min_length=1, max_length=256)
+
+
+class _LinkFinish(_Credential):
+    #: The IDs of the account's passkeys that the person checked for removal.
+    remove: list[Annotated[str, Field(max_length=64)]] = Field(
+        default_factory=list, max_length=MAX_PASSKEYS
+    )
 
 
 class _SetupFinish(_Credential):
@@ -1127,6 +1352,26 @@ _INVITATION_PAGE = (
 """
 )
 
+_LINK_PAGE = (
+    _PAGE_HEAD.replace("<!--title-->", "Add a passkey to your account")
+    + """<main>
+<h1>Add a passkey to your account</h1>
+<form id="link">
+<p id="link-account"></p>
+<fieldset id="link-old" hidden>
+<legend>Your other passkeys</legend>
+<p>Katra removes each checked passkey when the new one is saved, and ends each session that it started.</p>
+<div id="link-passkeys"></div>
+</fieldset>
+<button type="submit" disabled>Create a passkey</button>
+</form>
+<p id="error" class="error" role="alert"></p>
+</main>
+<script nonce="__CSP_NONCE__"><!--script--></script>
+</body></html>
+"""
+)
+
 _LOGIN_PAGE = (
     _PAGE_HEAD.replace("<!--title-->", "Log in to Katra")
     + """<main>
@@ -1139,47 +1384,11 @@ _LOGIN_PAGE = (
 """
 )
 
-_PASSKEY_SCRIPT = r"""
-"use strict";
-const bytes = (text) => Uint8Array.from(
-  atob(text.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((text.length + 3) % 4)),
-  (c) => c.charCodeAt(0));
-const text64 = (buffer) => btoa(String.fromCharCode(...new Uint8Array(buffer)))
-  .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+_PASSKEY_SCRIPT = (
+    '"use strict";\n'
+    + client_scripts("passkey.js")
+    + r"""
 const shown = (message) => { document.getElementById("error").textContent = message || ""; };
-async function post(path, body) {
-  const reply = await fetch(path, {method: "POST", headers: {"Content-Type": "application/json"},
-    body: JSON.stringify(body || {})});
-  const data = await reply.json().catch(() => ({}));
-  if (!reply.ok) throw new Error(data.message || "The request failed.");
-  return data;
-}
-async function created(options) {
-  options.challenge = bytes(options.challenge);
-  options.user.id = bytes(options.user.id);
-  options.excludeCredentials = (options.excludeCredentials || []).map((c) => ({...c, id: bytes(c.id)}));
-  const made = await navigator.credentials.create({publicKey: options});
-  return {id: made.id, rawId: text64(made.rawId), type: made.type,
-    response: {clientDataJSON: text64(made.response.clientDataJSON),
-      attestationObject: text64(made.response.attestationObject),
-      transports: made.response.getTransports ? made.response.getTransports() : []},
-    clientExtensionResults: {}};
-}
-async function asserted(options) {
-  options.challenge = bytes(options.challenge);
-  options.allowCredentials = (options.allowCredentials || []).map((c) => ({...c, id: bytes(c.id)}));
-  const got = await navigator.credentials.get({publicKey: options});
-  return {id: got.id, rawId: text64(got.rawId), type: got.type,
-    response: {clientDataJSON: text64(got.response.clientDataJSON),
-      authenticatorData: text64(got.response.authenticatorData),
-      signature: text64(got.response.signature),
-      userHandle: got.response.userHandle ? text64(got.response.userHandle) : null},
-    clientExtensionResults: {}};
-}
-async function addPasskey(name) {
-  const options = await post("/account/passkeys/options");
-  await post("/account/passkeys", {credential: await created(options), name});
-}
 const setup = document.getElementById("setup");
 if (setup) {
   const fragment = new URLSearchParams(location.hash.slice(1));
@@ -1192,15 +1401,15 @@ if (setup) {
     shown("");
     const code = document.getElementById("code").value;
     try {
-      const options = await post("/setup/options",
+      const options = await passkeys.post("/setup/options",
         {code, name: document.getElementById("name").value});
-      await post("/setup/passkey", {code, credential: await created(options)});
+      await passkeys.post("/setup/passkey", {code, credential: await passkeys.created(options)});
       setup.hidden = true;
       document.getElementById("second").hidden = false;
     } catch (error) { shown(error.message); }
   });
   document.getElementById("add-second").addEventListener("click", async () => {
-    try { await addPasskey("Second passkey"); location.assign("/"); }
+    try { await passkeys.add(); location.assign("/"); }
     catch (error) { shown(error.message); }
   });
   document.getElementById("skip").addEventListener("click", () => location.assign("/"));
@@ -1214,9 +1423,47 @@ if (invitation) {
     event.preventDefault();
     shown("");
     try {
-      const options = await post("/invitation/options",
+      const options = await passkeys.post("/invitation/options",
         {code, name: document.getElementById("name").value});
-      const reply = await post("/invitation/passkey", {credential: await created(options)});
+      const reply = await passkeys.post("/invitation/passkey", {credential: await passkeys.created(options)});
+      location.assign(reply.next);
+    } catch (error) { shown(error.message); }
+  });
+}
+const link = document.getElementById("link");
+if (link) {
+  const code = new URLSearchParams(location.hash.slice(1)).get("code") || "";
+  history.replaceState(null, "", location.pathname);
+  let started = null;
+  (async () => {
+    if (!code) { shown("The link holds no Link Code. Open the link that you got."); return; }
+    try { started = await passkeys.post("/link/options", {code}); }
+    catch (error) { shown(error.message); return; }
+    document.getElementById("link-account").textContent =
+      `This Link Code adds a passkey to the account ${started.account}.`;
+    const list = document.getElementById("link-passkeys");
+    started.passkeys.forEach((passkey) => {
+      const label = document.createElement("label");
+      const box = document.createElement("input");
+      box.type = "checkbox";
+      box.checked = true;
+      box.value = passkey.id;
+      const used = passkey.last_used_at ? new Date(passkey.last_used_at).toLocaleDateString() : "never";
+      label.append(box, ` ${passkey.name} · last used ${used}`);
+      list.append(label);
+    });
+    document.getElementById("link-old").hidden = !started.passkeys.length;
+    link.querySelector("button").disabled = false;
+  })();
+  link.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    shown("");
+    const remove = [...link.querySelectorAll("input:checked")].map((box) => box.value);
+    try {
+      const reply = await passkeys.post("/link/passkey",
+        {credential: await passkeys.created(started.options,
+          "Log in with it, or use another device."),
+        remove});
       location.assign(reply.next);
     } catch (error) { shown(error.message); }
   });
@@ -1226,10 +1473,10 @@ if (login) {
   login.addEventListener("click", async () => {
     shown("");
     try {
-      const options = await post("/login/options");
-      const reply = await post("/login", {credential: await asserted(options)});
+      const reply = await passkeys.logIn();
       location.assign(reply.next);
     } catch (error) { shown(error.message); }
   });
 }
 """
+)

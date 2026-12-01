@@ -53,6 +53,11 @@ MAX_SESSIONS = 10
 LOGIN_RECORD_LIFE = timedelta(minutes=10)
 #: How old a login may be and still count as a recent login (ADR 0139).
 RECENT_LOGIN = timedelta(minutes=15)
+#: A page with a recent-login write asks for a login at open when less than
+#: this time of the window is left (ADR 0139).
+RECENT_LOGIN_PROMPT = timedelta(minutes=5)
+#: The most characters of the name of a passkey.
+MAX_PASSKEY_NAME_CHARS = 100
 #: How many API Keys one Machine Account holds (ADR 0151).
 MAX_API_KEYS = 2
 #: The lives in days that an administrator can give an API Key, and the
@@ -74,12 +79,14 @@ MAX_ACCOUNT_NAME_CHARS = 200
 INVITATION_LIFE = timedelta(days=7)
 #: The most characters of the note of an Invitation.
 MAX_NOTE_CHARS = 200
+#: How long a Link Code lasts (ADR 0144).
+LINK_CODE_LIFE = timedelta(days=7)
 
 #: The kinds of object whose owner
 #: :meth:`katra.accounts.AccountStore.owner_of` reads.
 TargetKind = Literal["job", "control", "file", "account"]
 #: What a login record is for.
-LoginPurpose = Literal["setup", "login", "passkey", "invitation"]
+LoginPurpose = Literal["setup", "login", "passkey", "invitation", "link_code"]
 #: The two Roles (ADR 0149).
 Role = Literal["administrator", "member"]
 #: The two kinds of Account.
@@ -114,6 +121,20 @@ def account_name(value: str) -> str:
 
 #: A body field that holds an account name (:func:`account_name`).
 AccountName = Annotated[str, AfterValidator(account_name)]
+
+
+def passkey_name(value: str) -> str:
+    """The name of a passkey as a person gives it: trimmed, then at most
+    :data:`MAX_PASSKEY_NAME_CHARS` characters on one line with no control or
+    formatting character."""
+    name = plain_name(value.strip())
+    if not 1 <= len(name) <= MAX_PASSKEY_NAME_CHARS:
+        raise ValueError(f"must hold 1 to {MAX_PASSKEY_NAME_CHARS} characters")
+    return name
+
+
+#: A body field that holds a passkey name (:func:`passkey_name`).
+PasskeyName = Annotated[str, AfterValidator(passkey_name)]
 
 
 def new_api_key() -> str:
@@ -196,6 +217,16 @@ class SessionView:
 
 
 @dataclass(frozen=True)
+class SessionRow:
+    """One live Session as the Sessions page lists it."""
+
+    id_sha256: str
+    browser_label: str
+    login_at: datetime
+    last_used_at: datetime
+
+
+@dataclass(frozen=True)
 class LoginRecord:
     """One login in progress, which the browser holds by its ID."""
 
@@ -205,6 +236,8 @@ class LoginRecord:
     user_handle: bytes | None
     #: The digest of the Invitation of an ``invitation`` record.
     invitation_digest: str | None = None
+    #: The digest of the Link Code of a ``link_code`` record.
+    link_code_digest: str | None = None
 
 
 @dataclass(frozen=True)
@@ -255,12 +288,47 @@ class IssuedInvitation:
 
 
 @dataclass(frozen=True)
+class LinkCodeView:
+    """One open Link Code as the account page shows it: never its code. The
+    digest of the code is its ID."""
+
+    digest: str
+    created_at: datetime
+    expires_at: datetime
+
+
+@dataclass(frozen=True)
+class IssuedLinkCode:
+    """A new Link Code. ``code`` leaves the service once, in the link of the
+    create response."""
+
+    code: str
+    view: LinkCodeView
+
+
+@dataclass(frozen=True)
 class PasskeyView:
     """One passkey as the account page shows it: never its key."""
 
+    id: str
     name: str
     created_at: datetime
     last_used_at: datetime | None
+
+
+@dataclass(frozen=True)
+class LinkStart:
+    """What the page of an open Link Code shows, and what its registration
+    needs: the account's name, the WebAuthn user handle of its passkey
+    Principal and each passkey that the person can check for removal."""
+
+    digest: str
+    account_name: str
+    user_handle: bytes
+    passkeys: tuple[PasskeyView, ...]
+    #: The credential ID of each passkey of the Principal, which the
+    #: registration excludes.
+    credential_ids: tuple[bytes, ...]
 
 
 @dataclass(frozen=True)
@@ -282,6 +350,10 @@ class AccountDetail:
     created_at: datetime
     principals: tuple[PrincipalView, ...]
     sessions: int
+    link_codes: tuple[LinkCodeView, ...]
+    #: Whether the account holds a passkey Principal, which a Link Code
+    #: needs.
+    passkey_principal: bool
 
 
 @dataclass(frozen=True)

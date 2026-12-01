@@ -5984,3 +5984,384 @@ def test_a_member_s_hostile_fields_run_no_script_on_an_administrator_s_pages(
         context.close()
         next(served, None)
     assert errors == [], f"the page raised: {errors}"
+
+
+# ---- The account page, the Sessions page and Link Codes (#2439) -------------
+
+
+@pytest.fixture
+def account_pages(browser, tiers):
+    """A page of the app logged in as the administrator ``operator``, the
+    app, and the store of its accounts. Each script error fails the test.
+    The Public Origin names the served port, so a passkey registration in the
+    browser names the origin that the app expects."""
+    from dataclasses import replace
+    from urllib.parse import urlsplit
+
+    app = web.app_for(tiers, web.PausingRunner(catalog=False), catalog=False)
+    served = serve(app)
+    base_url = next(served)
+    network = app.state.access.network
+    app.state.access.network = replace(
+        network, origin=replace(network.origin, port=urlsplit(base_url).port)
+    )
+    context = browser.new_context(base_url=base_url)
+    if timeout := os.environ.get("BROWSER_TIMEOUT_MS"):
+        context.set_default_timeout(int(timeout))
+    opened = context.new_page()
+    errors: list[str] = []
+    opened.on("pageerror", lambda error: errors.append(str(error)))
+    yield opened, app, app.state.access.accounts
+    context.close()
+    next(served, None)
+    assert errors == [], f"the page raised: {errors}"
+
+
+def _logged_in_minutes_ago(accounts, minutes: int) -> None:
+    from datetime import UTC, datetime, timedelta
+
+    from sqlalchemy import update
+
+    from katra.sql_store import sessions
+    from tests.factories import in_thread
+
+    async def run():
+        async with accounts._transaction(writes=True) as connection:
+            await connection.execute(
+                update(sessions).values(
+                    login_at=datetime.now(UTC) - timedelta(minutes=minutes)
+                )
+            )
+
+    in_thread(run())
+
+
+def test_the_own_account_page_renames_a_passkey_as_text(account_pages):
+    """#2425 D3: a person renames a passkey. A name that spells markup stays
+    text."""
+    page, _, _ = account_pages
+    page.goto("/account")
+    page.wait_for_selector("#passkeys .row")
+    assert "Seeded" in page.inner_text("#passkeys")
+    assert page.inner_text("#passkeys-heading") == "Passkeys (1 of 10)"
+    page.get_by_role("button", name="Rename").click()
+    page.fill("#passkeys input", HOSTILE)
+    page.get_by_role("button", name="Save").click()
+    page.wait_for_function(
+        "() => document.querySelector('#passkeys strong')?.textContent.includes('<img')"
+    )
+    assert page.locator("img[src=x]").count() == 0
+    assert page.evaluate("window.ran") is None
+
+
+@pytest.mark.parametrize(("minutes", "asks"), [(9, False), (12, True)])
+def test_a_page_with_a_recent_login_write_asks_for_the_login_at_open(
+    account_pages, minutes, asks
+):
+    """ADR 0139: the page asks for a login at open when less than 5 minutes
+    of the window are left. A click starts the passkey dialog; the page never
+    opens it by itself."""
+    page, _, accounts = account_pages
+    _logged_in_minutes_ago(accounts, minutes)
+    for path, ready in (
+        ("/account", "#passkeys .row"),
+        ("/sessions", "#sessions-list .row"),
+        ("/accounts", "#accounts-list tr"),
+        ("/accounts/operator", "#account:not([hidden])"),
+    ):
+        page.goto(path)
+        page.wait_for_selector(ready)
+        button = page.get_by_role("button", name="Confirm with a passkey")
+        assert button.is_visible() is asks, path
+
+
+def test_the_sessions_page_ends_another_session(account_pages):
+    page, app, _ = account_pages
+    current = app.state.test_session
+    log_in_as(app, "operator")
+    app.state.test_session = current
+    page.goto("/sessions")
+    page.wait_for_function(
+        "() => document.querySelectorAll('#sessions-list .row').length === 2"
+    )
+    assert page.locator("#sessions-list").get_by_text("This session").count() == 1
+    page.locator("#sessions-list").get_by_role("button", name="End").click()
+    page.wait_for_function(
+        "() => document.querySelectorAll('#sessions-list .row').length === 1"
+    )
+    assert page.inner_text("#sessions-done") == "Katra ended the session."
+
+
+def test_an_administrator_makes_and_revokes_a_link_code_and_ends_sessions(
+    account_pages,
+):
+    from tests.factories import in_thread, seed_login
+
+    page, _, accounts = account_pages
+    in_thread(seed_login(accounts, "bob", role="member"))
+    page.goto("/accounts/bob")
+    page.wait_for_selector("#account:not([hidden])")
+    page.get_by_role("button", name="Make a Link Code").click()
+    page.wait_for_selector("#new-link:not([hidden])")
+    assert re.fullmatch(
+        r"http://localhost:\d+/link#code=[A-Za-z0-9_-]{43}",
+        page.input_value("#new-link-value"),
+    )
+    page.wait_for_selector("#link-codes .row")
+    page.locator("#link-codes").get_by_role("button", name="Revoke").click()
+    page.wait_for_function("() => !document.querySelector('#link-codes .row')")
+    assert page.inner_text("#sessions").startswith("1 open session.")
+    page.get_by_role("button", name="End each session").click()
+    page.wait_for_function(
+        "() => document.querySelector('#sessions').textContent.startsWith('0 open')"
+    )
+    page.get_by_role("button", name="Remove").click()
+    page.wait_for_function("() => !document.querySelector('#ways .row + .row')")
+
+
+def test_the_link_code_page_lists_the_old_passkeys_checked(account_pages):
+    """#2425 D5: the Link Code page lists the account's passkeys, checked."""
+    page, _, accounts = account_pages
+    from sqlalchemy import update
+
+    from katra.sql_store import principals
+    from tests.factories import in_thread, seed_login
+
+    in_thread(seed_login(accounts, "bob", role="member"))
+
+    async def hex_handle():
+        # A registration's Principal holds its user handle as hex.
+        async with accounts._transaction(writes=True) as connection:
+            await connection.execute(
+                update(principals)
+                .where(principals.c.owner_id == "bob")
+                .values(sub="ab" * 32)
+            )
+
+    in_thread(hex_handle())
+    made = page.request.post(
+        "/accounts/bob/link-codes", headers={"Sec-Fetch-Site": "same-origin"}
+    )
+    assert made.status == 201, made.text()
+    link = made.json()["link"]
+    page.goto(link[link.index("/link") :])
+    page.wait_for_selector("#link-passkeys input")
+    assert page.is_checked("#link-passkeys input")
+    assert "the account bob" in page.inner_text("#link-account")
+    assert page.is_enabled("#link button[type=submit]")
+    assert "code=" not in page.url
+
+
+def _virtual_authenticator(page) -> None:
+    """A platform authenticator in the browser of ``page``, through the
+    WebAuthn domain of the DevTools protocol: each passkey dialog then
+    answers at once, with user verification."""
+    cdp = page.context.new_cdp_session(page)
+    cdp.send("WebAuthn.enable")
+    cdp.send(
+        "WebAuthn.addVirtualAuthenticator",
+        {
+            "options": {
+                "protocol": "ctap2",
+                "transport": "internal",
+                "hasResidentKey": True,
+                "hasUserVerification": True,
+                "isUserVerified": True,
+            }
+        },
+    )
+
+
+def _hex_handle(accounts, owner_id: str) -> None:
+    """Give the passkey Principal of ``owner_id`` a hex ``sub``, as a
+    registration writes it, so a new registration reads its user handle."""
+    from sqlalchemy import update
+
+    from katra.sql_store import principals
+    from tests.factories import in_thread
+
+    async def run():
+        async with accounts._transaction(writes=True) as connection:
+            await connection.execute(
+                update(principals)
+                .where(principals.c.owner_id == owner_id)
+                .values(sub=owner_id.encode().hex())
+            )
+
+    in_thread(run())
+
+
+def _session_of_a_second_passkey(accounts, owner_id: str) -> None:
+    """Give ``owner_id`` a second passkey of the host, and let the first one
+    start each of its sessions."""
+    from datetime import UTC, datetime
+
+    from sqlalchemy import insert, update
+
+    from katra.sql_store import passkeys, sessions
+    from tests.factories import in_thread
+
+    async def run():
+        async with accounts._transaction(writes=True) as connection:
+            await connection.execute(
+                insert(passkeys).values(
+                    id=f"passkey-{owner_id}-2",
+                    principal_id=f"principal-{owner_id}",
+                    credential_id=f"{owner_id}-2".encode(),
+                    public_key=b"seeded",
+                    sign_count=0,
+                    transports="[]",
+                    name="Second",
+                    rp_id="localhost",
+                    created_at=datetime.now(UTC),
+                )
+            )
+            await connection.execute(
+                update(sessions)
+                .where(sessions.c.owner_id == owner_id)
+                .values(passkey_id=f"passkey-{owner_id}")
+            )
+
+    in_thread(run())
+
+
+def test_an_administrator_s_removal_of_the_passkey_of_the_session_goes_to_login(
+    account_pages,
+):
+    """The administrator removes, on the administrator's own account page,
+    the passkey that started the session: the page goes to the login, and
+    does not show a failed read."""
+    page, _, accounts = account_pages
+    _session_of_a_second_passkey(accounts, "operator")
+    page.goto("/accounts/operator")
+    page.wait_for_selector("#ways .row + .row")
+    page.locator("#ways .row", has_text="Passkey: Seeded").get_by_role(
+        "button", name="Remove"
+    ).click()
+    page.wait_for_url("**/login")
+
+
+def test_a_new_passkey_opens_its_rename_with_the_suggested_name(account_pages):
+    """The ruling of #2439 on #2425 D3: after an add on the account page, the
+    rename field of the new passkey opens with the name that Katra gave it."""
+    page, _, accounts = account_pages
+    _hex_handle(accounts, "operator")
+    _virtual_authenticator(page)
+    page.goto("/account")
+    page.wait_for_selector("#passkeys .row")
+    page.get_by_role("button", name="Add a passkey").click()
+    field = page.locator("#passkeys input")
+    field.wait_for()
+    assert page.inner_text("#passkeys-heading") == "Passkeys (2 of 10)"
+    assert page.locator("#passkeys .row").nth(1).locator("input").count() == 1
+    assert field.input_value()
+    assert page.evaluate("() => document.activeElement.tagName") == "INPUT"
+
+
+def test_a_link_code_lands_on_the_rename_of_the_new_passkey(account_pages):
+    """The ruling of #2439 on #2425 D3: after a Link Code registration, the
+    account page opens the rename field of the passkey that started the new
+    session."""
+    page, _, accounts = account_pages
+    from tests.factories import in_thread, seed_login
+
+    in_thread(seed_login(accounts, "bob", role="member"))
+    _hex_handle(accounts, "bob")
+    made = page.request.post(
+        "/accounts/bob/link-codes", headers={"Sec-Fetch-Site": "same-origin"}
+    )
+    assert made.status == 201, made.text()
+    _virtual_authenticator(page)
+    page.goto(made.json()["link"])
+    page.wait_for_selector("#link-passkeys input")
+    page.click("#link button[type=submit]")
+    page.wait_for_url(re.compile(r"/account(#end-others)?$"))
+    field = page.locator("#passkeys input")
+    field.wait_for()
+    assert field.input_value()
+    assert "bob" in page.inner_text("#who")
+
+
+def _link_page_of_bob(page, accounts) -> None:
+    """Open the Link Code page of a new account ``bob``, with a virtual
+    authenticator in the browser."""
+    from tests.factories import in_thread, seed_login
+
+    in_thread(seed_login(accounts, "bob", role="member"))
+    _hex_handle(accounts, "bob")
+    made = page.request.post(
+        "/accounts/bob/link-codes", headers={"Sec-Fetch-Site": "same-origin"}
+    )
+    assert made.status == 201, made.text()
+    _virtual_authenticator(page)
+    page.goto(made.json()["link"])
+    page.wait_for_selector("#link-passkeys input")
+
+
+def test_a_second_try_on_the_link_code_page_works_after_a_cancel(account_pages):
+    """A cancel of the passkey dialog leaves the options of the page as the
+    server sent them, so the second submit registers the passkey."""
+    page, _, accounts = account_pages
+    _link_page_of_bob(page, accounts)
+    page.evaluate(
+        """() => {
+          const create = navigator.credentials.create.bind(navigator.credentials);
+          let calls = 0;
+          navigator.credentials.create = (options) => {
+            calls += 1;
+            if (calls === 1) {
+              return Promise.reject(new DOMException("Cancelled.", "NotAllowedError"));
+            }
+            return create(options);
+          };
+        }"""
+    )
+    page.click("#link button[type=submit]")
+    page.wait_for_function("() => document.getElementById('error').textContent")
+    page.click("#link button[type=submit]")
+    page.wait_for_url(re.compile(r"/account(#end-others)?$"))
+
+
+def test_a_passkey_already_on_the_device_gets_a_plain_message(account_pages):
+    """The browser refuses a second passkey of one account on one device with
+    an ``InvalidStateError``. The Link Code page names the cause and the next
+    step."""
+    page, _, accounts = account_pages
+    _link_page_of_bob(page, accounts)
+    page.evaluate(
+        """() => {
+          navigator.credentials.create = () => Promise.reject(
+            new DOMException("The browser's own text.", "InvalidStateError"));
+        }"""
+    )
+    page.click("#link button[type=submit]")
+    page.wait_for_function("() => document.getElementById('error').textContent")
+    assert page.inner_text("#error") == (
+        "This device already has a passkey of this account. Log in with it,"
+        " or use another device."
+    )
+
+
+def test_an_add_of_a_passkey_already_on_the_device_gets_a_plain_message(
+    account_pages,
+):
+    """The account page reads the rule of the Link Code page: an
+    ``InvalidStateError`` names the cause, in a text for a person who is
+    logged in."""
+    page, _, accounts = account_pages
+    _hex_handle(accounts, "operator")
+    page.goto("/account")
+    page.wait_for_selector("#passkeys .row")
+    page.evaluate(
+        """() => {
+          navigator.credentials.create = () => Promise.reject(
+            new DOMException("The browser's own text.", "InvalidStateError"));
+        }"""
+    )
+    page.get_by_role("button", name="Add a passkey").click()
+    page.wait_for_function(
+        "() => document.getElementById('passkeys-problem').textContent"
+    )
+    assert page.inner_text("#passkeys-problem") == (
+        "This device already has a passkey of this account. Use another device."
+    )

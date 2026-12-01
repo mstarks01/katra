@@ -145,6 +145,7 @@
     show("accounts-problem", "");
     const answer = await fetch(`/accounts/${encodeURIComponent(account.owner_id)}/api-keys`,
       {method: "POST", headers: send, body: JSON.stringify({days})});
+    if (await recentLogin.refused(answer)) return;
     if (!answer.ok) {
       show("accounts-problem", await messageOf(answer, "The key was not made."));
       return;
@@ -209,6 +210,10 @@
     const body = note ? {role: el("invite-role").value, note} : {role: el("invite-role").value};
     const answer = await fetch("/accounts/invitations",
       {method: "POST", headers: send, body: JSON.stringify(body)});
+    if (await recentLogin.refused(answer)) {
+      inviteDialog.close();
+      return;
+    }
     if (!answer.ok) {
       show("invite-problem", await messageOf(answer, "The invitation was not made."));
       return;
@@ -252,5 +257,6 @@
     await load();
   });
 
-  load();
+  // A page with recent-login writes asks for the login at open (ADR 0139).
+  load().then(() => recentLogin.atOpen(data));
 })();
