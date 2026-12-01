@@ -1,0 +1,44 @@
+# Whether a push to main repeats a result: the job prints "true" where the
+# push holds the tree of the merged pull request head, changes no cache input,
+# and the newest run of the calling workflow on that head passed
+# (.github/scripts/tree-tested.sh). The calling workflow skips its jobs then.
+# Each other case prints "false", and the calling workflow runs.
+name: Tree already tested
+
+on:
+  workflow_call:
+    outputs:
+      skip:
+        description: '"true" where the calling workflow can skip its jobs'
+        value: ${{ jobs.tested.outputs.skip }}
+
+permissions: {}
+
+jobs:
+  tested:
+    name: Tree already tested
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    outputs:
+      skip: ${{ steps.tree.outputs.skip }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+
+      # The github context of a called workflow is the caller's, so the
+      # workflow ref names the calling workflow file.
+      - name: Compare the tree with the merged pull request head
+        id: tree
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CALLER: ${{ github.workflow_ref }}
+        run: |
+          file="${CALLER%@*}"
+          echo "skip=$(.github/scripts/tree-tested.sh "$GITHUB_SHA" "${file##*/}")" >> "$GITHUB_OUTPUT"

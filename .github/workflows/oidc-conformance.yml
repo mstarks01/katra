@@ -68,8 +68,21 @@ env:
   SUITE_URL: https://localhost.emobix.co.uk:8443/
 
 jobs:
+  # A push to main whose tree a pull request head already passed skips the
+  # jobs below (.github/workflows/tree-tested.yml). A pull request always
+  # runs them.
+  tested:
+    if: github.event_name == 'push'
+    uses: ./.github/workflows/tree-tested.yml
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+
   conformance:
     name: Basic RP plan
+    needs: tested
+    if: ${{ !cancelled() && needs.tested.outputs.skip != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
