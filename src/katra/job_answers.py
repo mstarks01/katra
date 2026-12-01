@@ -1202,10 +1202,10 @@ class JobAnswers:
 
     async def _fail_unstarted(self, job_id: str) -> None:
         """Fail the admitted job ``job_id`` that did not start. Log an error
-        where the fail raises or moves no job. The error of the fail does not
-        raise, so the caller gets the error of the check. Where the fail
-        raises, or a second cancellation stops it, the job keeps its place
-        until a restart."""
+        where ``fail_queued`` raises or moves no job. An error of
+        ``fail_queued`` does not raise, so the caller gets the error of the
+        check. Where ``fail_queued`` raises, or a second cancellation stops
+        it, the job keeps its place until a restart."""
         try:
             failed = await self.store.fail_queued(job_id, NEVER_STARTED_MESSAGE)
         except Exception as error:  # noqa: BLE001 -- the check's error raises
