@@ -513,7 +513,14 @@ class AccountStore:
     ) -> str:
         """Keep a new login record, and return its ID for the cookie. An
         ``invitation`` record names the digest of its Invitation, and a
-        ``link_code`` record the digest of its Link Code."""
+        ``link_code`` record the digest of its Link Code.
+
+        The delete of the expired records commits before the insert. The
+        insert takes a share lock on the Invitation that it names, and a
+        revoke or an accept deletes that Invitation under the ``install`` row
+        (:func:`lock_install`), with each record that names it. With the
+        delete and the insert in one transaction, the two writers can wait
+        on each other in a cycle on PostgreSQL."""
         t = _tables()
         token = new_token()
         async with self._transaction(writes=True) as connection:
@@ -522,6 +529,7 @@ class AccountStore:
                     t.login_records.c.expires_at < datetime.now(UTC)
                 )
             )
+        async with self._transaction(writes=True) as connection:
             await connection.execute(
                 insert(t.login_records).values(
                     id_sha256=digest(token),

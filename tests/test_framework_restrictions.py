@@ -904,6 +904,26 @@ class TestTheInstallRowComesFirst:
         assert self.first(self.WRITE, run) < len(run), run
         assert self.first(self.LOCK, run) == len(run), run
 
+    @staticmethod
+    async def start_a_login(store, session_id, machine, ready):
+        await store.add_login_record("login", challenge=b"challenge")
+
+    def test_a_login_start_deletes_the_expired_records_in_a_transaction_of_its_own(
+        self, tmp_path
+    ):
+        """The insert of a login record takes a share lock on the Invitation
+        that it names. A revoke or an accept of that Invitation deletes it
+        under the ``install`` row, and the cascade needs the expired record.
+        The delete of the expired records commits first, so the start of a
+        login holds no lock that such a writer waits on, and it takes no
+        ``install`` lock."""
+        run = self.statements(tmp_path, self.nothing, self.start_a_login)
+        expired = self.first(re.compile(r"DELETE FROM login_records\b"), run)
+        added = self.first(re.compile(r"INSERT INTO login_records\b"), run)
+        assert expired < added < len(run), run
+        assert any(sql.startswith("BEGIN") for sql in run[expired + 1 : added]), run
+        assert self.first(self.LOCK, run) == len(run), run
+
 
 class TestV1:
     """A Machine Account can be in a Team, so ``/v1`` uses the same check
