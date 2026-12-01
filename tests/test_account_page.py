@@ -512,22 +512,32 @@ class TestAnAdministratorRemovesAPasskey:
         assert targets(store, "passkey_removed") == [("account", owner_id)]
         assert set(targets(store, "session_ended")) == {("account", owner_id)}
 
-    def test_it_is_under_the_administrator_guard(self, web):
-        """``operator`` cannot log in, since its passkey is of another host:
-        a removal of the only passkey of the other administrator is
-        refused."""
+    def test_it_is_under_the_administrator_guard(self, web, monkeypatch):
+        """``operator`` cannot log in once its passkey is of another host. A
+        session of an account that cannot log in ends at its next read
+        (ADR 0139), so the move of the host commits after the read of
+        ``operator``'s session and before the removal: a removal of the only
+        passkey of the other administrator is refused."""
+        from katra.accounts import AccountStore
+
         client, store = web
         admin = client.cookies[SESSION_COOKIE]
         device = accept(client, invite(client, role="administrator"), name="Priya")
         client.cookies.clear()
         client.cookies.set(SESSION_COOKIE, admin)
         owner_id = account_named(store, "Priya").owner_id
-        write(
-            store,
-            update(passkeys)
-            .where(passkeys.c.id == "passkey-operator")
-            .values(rp_id="old.example"),
-        )
+        removal = AccountStore.remove_passkey
+
+        async def after_a_host_move(self, *args, **kwargs):
+            async with store._transaction(writes=True) as connection:
+                await connection.execute(
+                    update(passkeys)
+                    .where(passkeys.c.id == "passkey-operator")
+                    .values(rp_id="old.example")
+                )
+            return await removal(self, *args, **kwargs)
+
+        monkeypatch.setattr(AccountStore, "remove_passkey", after_a_host_move)
         [only] = passkey_ids(store, owner_id)
         refused = remove(client, owner_id, only)
         assert refused.status_code == 409, refused.text

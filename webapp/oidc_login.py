@@ -492,7 +492,7 @@ async def _test_login(
     if record.link_session is None:
         return _refusal_page()
     session, ended = await gate.accounts.session(
-        record.link_session, gate.timeouts, touch=False
+        record.link_session, gate.timeouts, rp_id=gate.rp_id, touch=False
     )
     emit(ended)
     if session is None:
@@ -508,11 +508,13 @@ async def _test_login(
         await authorize(gate.accounts, caller, "identity_sources", "change", None)
     except Refusal:
         return _refusal_page()
-    emit(
-        await gate.accounts.confirm_source(
-            source.id, session.id_sha256, _login_claims(source, claims), caller.actor
-        )
+    confirmed = await gate.accounts.confirm_source(
+        source, session.id_sha256, _login_claims(source, claims), caller.actor
     )
+    if isinstance(confirmed, str):
+        logger.info("refused a test login: the source changed during it")
+        return _refusal_page()
+    emit(confirmed)
     answer = RedirectResponse(f"/identity-sources#{source.id}", status_code=303)
     answer.delete_cookie(LOGIN_COOKIE, path="/", secure=True, httponly=True)
     return answer
@@ -614,15 +616,19 @@ async def _person_login(
             reason = "mfa"
         if reason is not None:
             return await _refuse_login(request, reason, account)
-        token, rows = await gate.accounts.log_in_oidc(
+        logged_in = await gate.accounts.log_in_oidc(
             holder,
             login,
-            mapped=None if role is None else (source.id, role),
+            source=source,
+            mapped=role,
             actor=account.actor(actor.client_address, actor.request_id),
             label=label,
             ends=ends,
             rp_id=gate.rp_id,
         )
+        if isinstance(logged_in, str):
+            return await _refuse_login(request, logged_in, account)
+        token, rows = logged_in
     else:
         invitation = (
             record.invitation_digest if record.purpose == "invitation" else None
@@ -630,7 +636,7 @@ async def _person_login(
         if invitation is None and source.admits != "open":
             return await _refuse_login(request, "no-invitation")
         made = await gate.accounts.open_oidc_account(
-            source.id,
+            source,
             login,
             role=role or "member",
             bind=role is not None,

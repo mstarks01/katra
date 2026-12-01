@@ -38,8 +38,8 @@ from pydantic import ValidationError
 from sqlalchemy import (
     ColumnElement,
     Row,
+    Select,
     and_,
-    case,
     delete,
     exists,
     func,
@@ -621,16 +621,18 @@ class AccountStore:
         """The login record of ``token`` for ``purpose``, or for one of the
         purposes of a collection, deleted in the same transaction, so its
         challenge is accepted once. ``None`` for an unknown, expired or other
-        record."""
+        record. Only the delete that removes the row returns it, so of two
+        takes at once, one gets the record."""
         t = _tables()
         key = t.login_records.c.id_sha256 == digest(token)
         async with self._transaction(writes=True) as connection:
             row = (
-                await connection.execute(select(t.login_records).where(key))
+                await connection.execute(
+                    delete(t.login_records).where(key).returning(*t.login_records.c)
+                )
             ).one_or_none()
-            if row is None:
-                return None
-            await connection.execute(delete(t.login_records).where(key))
+        if row is None:
+            return None
         purposes = {purpose} if isinstance(purpose, str) else set(purpose)
         if row.purpose not in purposes or row.expires_at <= datetime.now(UTC):
             return None
@@ -716,79 +718,55 @@ class AccountStore:
         self, credential_id: bytes, rp_id: str
     ) -> PasskeyHolder | None:
         """The passkey of ``credential_id`` on the host ``rp_id``, with its
-        Principal and Account and whether its Principal is a way in
-        (:func:`way_in`), or ``None``."""
+        Principal and Account and whether it logs in
+        (:func:`_passkey_logs_in`), or ``None``."""
         t = _tables()
-        query = (
-            select(
-                t.passkeys.c.id.label("passkey_id"),
-                t.passkeys.c.public_key,
-                t.passkeys.c.sign_count,
-                t.principals.c.id.label("principal_id"),
-                way_in(rp_id).label("logs_in"),
-                t.identity_sources.c.enabled.label("source_enabled"),
-                *t.accounts.c,
-            )
-            .select_from(
-                t.passkeys.join(
-                    t.principals, t.principals.c.id == t.passkeys.c.principal_id
-                )
-                .join(t.accounts, t.accounts.c.owner_id == t.principals.c.owner_id)
-                .join(
-                    t.identity_sources,
-                    t.identity_sources.c.id == t.principals.c.source_id,
-                )
-            )
-            .where(
-                t.passkeys.c.credential_id == credential_id,
-                passkey_of_host(rp_id),
-            )
+        query = _passkey_holders(rp_id).where(
+            t.passkeys.c.credential_id == credential_id, passkey_of_host(rp_id)
         )
         async with self._transaction() as connection:
             row = (await connection.execute(query)).one_or_none()
-        if row is None:
-            return None
-        return PasskeyHolder(
-            passkey_id=row.passkey_id,
-            public_key=row.public_key,
-            sign_count=row.sign_count,
-            principal_id=row.principal_id,
-            account=_account(row),
-            logs_in=bool(row.logs_in),
-            source_enabled=bool(row.source_enabled),
-        )
+        return None if row is None else _holder(row)
 
     async def log_in(
         self,
-        holder: PasskeyHolder,
+        passkey_id: str,
         new_sign_count: int,
         *,
         actor: Actor,
         label: str,
         ends: str | None,
-    ) -> tuple[str, list[AuditRow]]:
-        """Record a passkey login and make its Session, in one transaction.
+        rp_id: str,
+    ) -> tuple[str, list[AuditRow]] | PasskeyLoginRefusal:
+        """Record a login of the passkey ``passkey_id`` and make its Session,
+        in one transaction.
 
-        The stored sign count becomes the larger of the two counts, so an
-        update never lowers it. ``ends`` is the digest of the caller's earlier
-        session, which this login ends: each login makes a new session ID. It
-        locks the ``install`` row before each other row, as a disable does
-        (:func:`lock_install`).
+        It locks the ``install`` row before each other row, as a disable does
+        (:func:`lock_install`), and then reads the passkey again: a passkey
+        that no longer logs in (:func:`_passkey_logs_in`) is refused with
+        ``no-way-in``, and a count that :func:`_sign_count_refused` refuses
+        against the stored count with ``sign-count``. A refusal writes
+        nothing. ``ends`` is the digest of the caller's earlier session,
+        which this login ends: each login makes a new session ID.
         """
         t = _tables()
         now = datetime.now(UTC)
         async with self._transaction(writes=True) as connection:
             await lock_install(connection)
+            row = (
+                await connection.execute(
+                    _passkey_holders(rp_id).where(t.passkeys.c.id == passkey_id)
+                )
+            ).one_or_none()
+            if row is None or not row.logs_in:
+                return "no-way-in"
+            holder = _holder(row)
+            if _sign_count_refused(holder.sign_count, new_sign_count):
+                return "sign-count"
             await connection.execute(
                 update(t.passkeys)
-                .where(t.passkeys.c.id == holder.passkey_id)
-                .values(
-                    sign_count=case(
-                        (t.passkeys.c.sign_count < new_sign_count, new_sign_count),
-                        else_=t.passkeys.c.sign_count,
-                    ),
-                    last_used_at=now,
-                )
+                .where(t.passkeys.c.id == passkey_id)
+                .values(sign_count=new_sign_count, last_used_at=now)
             )
             await connection.execute(
                 update(t.principals)
@@ -805,7 +783,7 @@ class AccountStore:
                 connection,
                 holder.account,
                 holder.principal_id,
-                holder.passkey_id,
+                passkey_id,
                 label,
                 actor,
                 detail={"alert": "passkey-administrator"} if alert else None,
@@ -814,19 +792,32 @@ class AccountStore:
 
     async def add_passkey(
         self, principal_id: str, passkey: NewPasskey, actor: Actor
-    ) -> tuple[str, list[AuditRow]] | None:
+    ) -> tuple[str, list[AuditRow]] | PasskeyAddRefusal:
         """Keep a new passkey of the Principal ``principal_id``, and return
-        its ID with its Audit Record (ADR 0139), or ``None`` where the
-        Principal already holds :data:`MAX_PASSKEYS` (ADR 0151). The count
-        and the insert share one transaction, under a lock of the Principal's
-        row. It locks the ``install`` row before the Principal's row, as a
-        login does (:func:`lock_install`)."""
+        its ID with its Audit Record (ADR 0139). The store refuses a
+        Principal that is not on the passkey source, because its source
+        decides its role (ADRs 0137, 0151), and a Principal that already
+        holds :data:`MAX_PASSKEYS`. The count and the insert share one
+        transaction, under a lock of the Principal's row. It locks the
+        ``install`` row before the Principal's row, as a login does
+        (:func:`lock_install`)."""
+        t = _tables()
         try:
             async with self._transaction(writes=True) as connection:
                 await lock_install(connection)
+                on_passkey_source = await connection.scalar(
+                    select(
+                        exists().where(
+                            t.principals.c.id == principal_id,
+                            t.principals.c.id.in_(_passkey_principals()),
+                        )
+                    )
+                )
+                if not on_passkey_source:
+                    return "not-passkey-principal"
                 return await _add_passkey(connection, principal_id, passkey, actor)
         except _PasskeyLimit:
-            return None
+            return "passkey-limit"
 
     async def remove_passkey(
         self,
@@ -897,14 +888,20 @@ class AccountStore:
                 )
             ]
 
-    async def passkey_user(self, principal_id: str) -> tuple[bytes, list[bytes]]:
+    async def passkey_user(self, principal_id: str) -> tuple[bytes, list[bytes]] | None:
         """The WebAuthn user handle of the passkey Principal ``principal_id``,
-        which is its ``sub``, and the credential ID of each of its passkeys."""
+        which is its ``sub``, and the credential ID of each of its passkeys,
+        or ``None`` for a Principal that is not on the passkey source."""
         t = _tables()
         async with self._transaction() as connection:
             sub = await connection.scalar(
-                select(t.principals.c.sub).where(t.principals.c.id == principal_id)
+                select(t.principals.c.sub).where(
+                    t.principals.c.id == principal_id,
+                    t.principals.c.id.in_(_passkey_principals()),
+                )
             )
+            if sub is None:
+                return None
             return _user_handle(str(sub)), await _credential_ids(
                 connection, t.passkeys.c.principal_id == principal_id
             )
@@ -922,7 +919,12 @@ class AccountStore:
             )
 
     async def session(
-        self, id_sha256: str, timeouts: SessionTimeouts, *, touch: bool = True
+        self,
+        id_sha256: str,
+        timeouts: SessionTimeouts,
+        *,
+        rp_id: str,
+        touch: bool = True,
     ) -> tuple[SessionView | None, list[AuditRow]]:
         """The live Session of ``id_sha256``, with its Account as it is now
         and the settings revision, or ``None``, and the audit rows that the
@@ -942,27 +944,13 @@ class AccountStore:
             .scalar_subquery()
             .label("settings_revision")
         )
-        query = (
-            select(
-                t.sessions,
-                *t.accounts.c,
-                revision,
-                t.principals.c.source_id,
-                t.identity_sources.c.kind.label("source_kind"),
-                t.identity_sources.c.mfa_rule,
-            )
-            .select_from(
-                t.sessions.join(
-                    t.accounts, t.accounts.c.owner_id == t.sessions.c.owner_id
-                )
-                .join(t.principals, t.principals.c.id == t.sessions.c.principal_id)
-                .join(
-                    t.identity_sources,
-                    t.identity_sources.c.id == t.principals.c.source_id,
-                )
-            )
-            .where(key)
-        )
+        query = _sessions(
+            rp_id,
+            revision,
+            t.principals.c.source_id,
+            t.identity_sources.c.kind.label("source_kind"),
+            t.identity_sources.c.mfa_rule,
+        ).where(key)
         async with self._transaction(writes=True) as connection:
             row = (await connection.execute(query)).one_or_none()
             if row is None:
@@ -992,6 +980,7 @@ class AccountStore:
             ),
             last_used_at=now if touch else row.last_used_at,
             settings_revision=row.settings_revision,
+            holds_passkeys=row.source_kind == "passkey",
             source_id=row.source_id,
             mfa_met=row.source_kind == "passkey"
             or mfa_met(
@@ -1003,7 +992,7 @@ class AccountStore:
         return view, []
 
     async def sessions_of(
-        self, owner_id: str, timeouts: SessionTimeouts
+        self, owner_id: str, timeouts: SessionTimeouts, *, rp_id: str
     ) -> tuple[list[SessionRow], list[AuditRow]]:
         """Each live Session of the account ``owner_id``, newest login first,
         and the audit rows of the sessions that the read ended: a session
@@ -1011,12 +1000,7 @@ class AccountStore:
         t = _tables()
         now = datetime.now(UTC)
         query = (
-            select(t.sessions, *t.accounts.c)
-            .select_from(
-                t.sessions.join(
-                    t.accounts, t.accounts.c.owner_id == t.sessions.c.owner_id
-                )
-            )
+            _sessions(rp_id)
             .where(t.sessions.c.owner_id == owner_id)
             .order_by(t.sessions.c.login_at.desc(), t.sessions.c.id_sha256)
         )
@@ -1099,19 +1083,8 @@ class AccountStore:
         """The Principal of ``sub`` on the enabled OIDC source of ``issuer``,
         with its Account, or ``None``. It makes nothing (ADR 0146)."""
         t = _tables()
-        query = (
-            select(t.principals.c.id.label("credential_id"), *t.accounts.c)
-            .select_from(
-                t.identity_sources.join(
-                    t.principals, t.principals.c.source_id == t.identity_sources.c.id
-                ).join(t.accounts, t.accounts.c.owner_id == t.principals.c.owner_id)
-            )
-            .where(
-                t.identity_sources.c.kind == "oidc",
-                t.identity_sources.c.enabled.is_(True),
-                t.identity_sources.c.issuer == issuer,
-                t.principals.c.sub == sub,
-            )
+        query = _principal_credentials().where(
+            t.identity_sources.c.issuer == issuer, t.principals.c.sub == sub
         )
         async with self._transaction() as connection:
             row = (await connection.execute(query)).one_or_none()
@@ -1934,7 +1907,8 @@ class AccountStore:
 
     async def credential_now(self, credential: Credential) -> Credential | None:
         """``credential`` with its Account as the store holds them now, or
-        ``None`` where the key or the Principal is gone or the key expired. An
+        ``None`` where the key or the Principal is gone, the key expired or
+        the Principal's source is off (:func:`_principal_credentials`). An
         event stream reads it before each batch."""
         t = _tables()
         async with self._transaction() as connection:
@@ -1943,14 +1917,7 @@ class AccountStore:
                 return None if check.expired else check.credential
             row = (
                 await connection.execute(
-                    select(*t.accounts.c)
-                    .select_from(
-                        t.principals.join(
-                            t.accounts,
-                            t.accounts.c.owner_id == t.principals.c.owner_id,
-                        )
-                    )
-                    .where(t.principals.c.id == credential.id)
+                    _principal_credentials().where(t.principals.c.id == credential.id)
                 )
             ).one_or_none()
         return None if row is None else replace(credential, account=_account(row))
@@ -2035,15 +2002,21 @@ class AccountStore:
         )
 
     async def confirm_source(
-        self, source_id: str, session_id: str, claims: LoginClaims, actor: Actor
-    ) -> list[AuditRow]:
-        """Record a test login through ``source_id``: confirm the source where
-        it waits, and keep ``claims`` in the session ``session_id`` only,
-        never in the source row (ADRs 0137, 0154). It makes no account."""
+        self, source: SourceRow, session_id: str, claims: LoginClaims, actor: Actor
+    ) -> list[AuditRow] | Literal["source-changed"]:
+        """Record a test login through ``source``, the row that the test
+        login checked: confirm the source where it waits, and keep ``claims``
+        in the session ``session_id`` only, never in the source row (ADRs
+        0137, 0154). It makes no account. The store refuses a test login of
+        a row that a change moved after the read (:func:`_source_moved`), so
+        it confirms only the client that the test login used."""
         t = _tables()
+        source_id = source.id
         which = t.identity_sources.c.id == source_id
         async with self._transaction(writes=True) as connection:
             await lock_install(connection)
+            if await _source_moved(connection, source):
+                return "source-changed"
             confirmed = await connection.execute(
                 update(t.identity_sources)
                 .where(which, t.identity_sources.c.confirmed_at.is_(None))
@@ -2115,31 +2088,40 @@ class AccountStore:
         holder: OidcHolder,
         login: OidcLogin,
         *,
-        mapped: tuple[str, Role] | None,
+        source: SourceRow,
+        mapped: Role | None,
         actor: Actor,
         label: str,
         ends: str | None,
         rp_id: str,
-    ) -> tuple[str, list[AuditRow]]:
-        """Record an OIDC login of ``holder`` and make its Session, in one
-        transaction. ``mapped`` is the binding source and the role that its
-        group mapping gives: the login sets the role and binds the account
-        (ADR 0137). The directory decides the role, so the guard of ADR 0143
-        does not run: a change that leaves no ``administrator`` who can log
-        in is marked for an alert, with a ``WARNING`` line. ``ends`` is the
-        digest of the caller's earlier session."""
+    ) -> tuple[str, list[AuditRow]] | OidcLoginWriteRefusal:
+        """Record an OIDC login of ``holder`` through ``source``, the row
+        that the login checked, and make its Session, in one transaction.
+
+        The store refuses a login whose source row a change moved after the
+        read (:func:`_source_moved`), and a Principal that no longer logs in
+        (:func:`way_in`). ``mapped`` is the role that the group mapping of
+        ``source`` gives: the login sets the role and binds the account to
+        ``source`` (ADR 0137). The directory decides the role, so the guard
+        of ADR 0143 does not run: a change that leaves no ``administrator``
+        who can log in is marked for an alert, with a ``WARNING`` line.
+        ``ends`` is the digest of the caller's earlier session."""
         t = _tables()
         now = datetime.now(UTC)
         account = holder.account
         async with self._transaction(writes=True) as connection:
             await lock_install(connection)
+            if await _source_moved(connection, source):
+                return "source-changed"
+            if not await _logs_in(connection, holder.principal_id, rp_id):
+                return "no-way-in"
             rows: list[AuditRow] = []
             if mapped is not None:
-                source_id, role = mapped
+                role = mapped
                 await connection.execute(
                     update(t.accounts)
                     .where(t.accounts.c.owner_id == account.owner_id)
-                    .values(role=role, bound_source_id=source_id)
+                    .values(role=role, bound_source_id=source.id)
                 )
                 if role != account.role:
                     detail = {"from": account.role, "to": role, "by": "group-mapping"}
@@ -2186,7 +2168,7 @@ class AccountStore:
 
     async def open_oidc_account(
         self,
-        source_id: str,
+        source: SourceRow,
         login: OidcLogin,
         *,
         role: Role,
@@ -2198,7 +2180,11 @@ class AccountStore:
         ends: str | None,
     ) -> tuple[str, list[AuditRow]] | OidcAccountRefusal:
         """Make the account of a first OIDC login, its Principal on
-        ``source_id`` and a Session, in one transaction (ADR 0137).
+        ``source`` and a Session, in one transaction (ADR 0137). ``source``
+        is the row that the login checked: the store refuses a row that a
+        change moved after the read (:func:`_source_moved`), and a source
+        through which nobody logs in
+        (:attr:`~katra.account_model.SourceRow.logs_people_in`).
 
         An Invitation (``invitation_digest``) gives the role and is deleted;
         an open source gives ``role``, and a mapped source (``bind``) gives
@@ -2209,7 +2195,7 @@ class AccountStore:
         """
         try:
             return await self._open_oidc_account(
-                source_id,
+                source,
                 login,
                 role=role,
                 bind=bind,
@@ -2224,7 +2210,7 @@ class AccountStore:
 
     async def _open_oidc_account(
         self,
-        source_id: str,
+        source: SourceRow,
         login: OidcLogin,
         *,
         role: Role,
@@ -2238,8 +2224,13 @@ class AccountStore:
         t = _tables()
         now = datetime.now(UTC)
         link_method: LinkMethod = "open_source"
+        source_id = source.id
         async with self._transaction(writes=True) as connection:
             await lock_install(connection)
+            if await _source_moved(connection, source):
+                return "source-changed"
+            if not source.logs_people_in:
+                return "no-way-in"
             if invitation_digest is not None:
                 which = t.invitations.c.digest == invitation_digest
                 invitation = (
@@ -2768,7 +2759,12 @@ InvitationRefusal = Literal["no-invitation", "has-account"]
 
 #: Why the store refuses the account of a first OIDC login: ``mfa`` is an
 #: ``administrator`` login that did not meet the MFA rule (ADR 0137).
-OidcAccountRefusal = Literal["no-invitation", "has-account", "mfa"]
+OidcAccountRefusal = Literal[
+    "no-invitation", "has-account", "mfa", "source-changed", "no-way-in"
+]
+
+#: Why the store refuses the login of a known OIDC identity.
+OidcLoginWriteRefusal = Literal["source-changed", "no-way-in"]
 
 
 class _MfaRefused(Exception):
@@ -2784,6 +2780,12 @@ LinkCodeRefusal = Literal["no-link-code", "has-account", "passkey-limit", "no-wa
 #: is a person's removal after which the account cannot log in, and
 #: ``no-administrator`` the refusal of the guard of ADR 0143.
 PasskeyRefusal = Literal["no-passkey", "last-way-in", "no-administrator"]
+
+#: Why the store refuses a passkey login.
+PasskeyLoginRefusal = Literal["sign-count", "no-way-in"]
+
+#: Why the store refuses to keep a new passkey of a Principal.
+PasskeyAddRefusal = Literal["not-passkey-principal", "passkey-limit"]
 
 
 #: Why the store refuses a change of an Identity Source.
@@ -2806,6 +2808,39 @@ def _another_for_people(rows: Collection[SourceRow], source: SourceRow) -> bool:
     return source.for_people and any(
         row.enabled and row.for_people and row.id != source.id for row in rows
     )
+
+
+def _principal_credentials() -> Select[Any]:
+    """Each Principal of an OIDC source that is on, with its Account: the
+    ``/v1`` credentials of a token. ``/v1`` refuses a token of a source that
+    is off (ADR 0154), so a new request
+    (:meth:`AccountStore.principal_credential`) and an open event stream
+    (:meth:`AccountStore.credential_now`) each read this one query."""
+    t = _tables()
+    return (
+        select(t.principals.c.id.label("credential_id"), *t.accounts.c)
+        .select_from(
+            t.identity_sources.join(
+                t.principals, t.principals.c.source_id == t.identity_sources.c.id
+            ).join(t.accounts, t.accounts.c.owner_id == t.principals.c.owner_id)
+        )
+        .where(
+            t.identity_sources.c.kind == "oidc",
+            t.identity_sources.c.enabled.is_(True),
+        )
+    )
+
+
+async def _source_moved(connection: AsyncConnection, source: SourceRow) -> bool:
+    """Whether the stored row of ``source`` is no longer ``source``, the row
+    that a login or a test login read before its requests to the provider.
+    A turn-off, a change or a removal that committed in between moves it,
+    and the login is refused (ADRs 0139, 0154). The caller locks the
+    ``install`` row first."""
+    t = _tables()
+    return await _source_rows(connection, t.identity_sources.c.id == source.id) != [
+        source
+    ]
 
 
 def _principals_of(source_id: str, condition: ColumnElement[bool] | None = None) -> Any:
@@ -3047,8 +3082,9 @@ def can_log_in(rp_id: str) -> ColumnElement[bool]:
 def way_in(rp_id: str) -> ColumnElement[bool]:
     """Whether a Principal logs in to its account (ADR 0143), as a condition
     on a ``principals`` row with its ``identity_sources`` row and the
-    ``accounts`` row of its owner. :func:`can_log_in` and the passkey login
-    (:meth:`AccountStore.passkey_holder`) read it.
+    ``accounts`` row of its owner. :func:`can_log_in`, the passkey login
+    (:func:`_passkey_logs_in`), each login write and the session reader
+    (:func:`_sessions`) read it.
 
     It holds where the account is enabled and the Principal is on an enabled
     OIDC source with a client ID (the rule of
@@ -3084,6 +3120,58 @@ def way_in(rp_id: str) -> ColumnElement[bool]:
             ),
         ),
     )
+
+
+def _passkey_logs_in(rp_id: str) -> ColumnElement[bool]:
+    """Whether a passkey logs in (ADR 0151), as a condition on a
+    ``principals`` row with its ``identity_sources`` row and the ``accounts``
+    row of its owner: its Principal is on the passkey source and is a way in
+    (:func:`way_in`). A passkey of a Principal on an OIDC source does not log
+    in, because that source decides the role (ADR 0137)."""
+    return and_(_tables().identity_sources.c.kind == "passkey", way_in(rp_id))
+
+
+def _passkey_holders(rp_id: str) -> Select[Any]:
+    """Each passkey with its Principal, its Account, whether it logs in
+    (:func:`_passkey_logs_in`) and whether its source is on, which
+    :func:`_holder` reads. The holder read and the login write each read
+    it."""
+    t = _tables()
+    return select(
+        t.passkeys.c.id.label("passkey_id"),
+        t.passkeys.c.public_key,
+        t.passkeys.c.sign_count,
+        t.principals.c.id.label("principal_id"),
+        _passkey_logs_in(rp_id).label("logs_in"),
+        t.identity_sources.c.enabled.label("source_enabled"),
+        *t.accounts.c,
+    ).select_from(
+        t.passkeys.join(t.principals, t.principals.c.id == t.passkeys.c.principal_id)
+        .join(t.accounts, t.accounts.c.owner_id == t.principals.c.owner_id)
+        .join(t.identity_sources, t.identity_sources.c.id == t.principals.c.source_id)
+    )
+
+
+def _holder(row: Row[Any]) -> PasskeyHolder:
+    """The :class:`PasskeyHolder` of a row of :func:`_passkey_holders`."""
+    return PasskeyHolder(
+        passkey_id=row.passkey_id,
+        public_key=row.public_key,
+        sign_count=row.sign_count,
+        principal_id=row.principal_id,
+        account=_account(row),
+        logs_in=bool(row.logs_in),
+        source_enabled=bool(row.source_enabled),
+    )
+
+
+def _sign_count_refused(stored: int, new: int) -> bool:
+    """Whether a passkey login is refused for its sign count (ADR 0151): the
+    stored or the new count is above zero and the new count is not larger. A
+    passkey that always sends zero logs in. The login write reads it under
+    the lock of the ``install`` row, so two logins at once read the count
+    that the first stored."""
+    return (stored > 0 or new > 0) and new <= stored
 
 
 async def _administrators(connection: AsyncConnection, rp_id: str) -> int:
@@ -3558,13 +3646,30 @@ def recent_login_at(
     return None if auth_time is None else min(login_at, auth_time)
 
 
+def _sessions(rp_id: str, *columns: Any) -> Select[Any]:
+    """Each session with its Account, whether its Principal logs in
+    (:func:`way_in`) and ``columns``: the rows that :func:`_end_cause`
+    reads."""
+    t = _tables()
+    return select(
+        t.sessions, *t.accounts.c, way_in(rp_id).label("logs_in"), *columns
+    ).select_from(
+        t.sessions.join(t.accounts, t.accounts.c.owner_id == t.sessions.c.owner_id)
+        .join(t.principals, t.principals.c.id == t.sessions.c.principal_id)
+        .join(t.identity_sources, t.identity_sources.c.id == t.principals.c.source_id)
+    )
+
+
 def _end_cause(
     row: Row[Any], account: Account, timeouts: SessionTimeouts, now: datetime
 ) -> SessionEnd | None:
-    """Why the session of ``row`` ends at ``now``, or ``None`` for a live one.
-    **The one reader of "the session is live"** (ADR 0139): a session past
-    the idle timeout or the lifetime of ``timeouts``, of a disabled account,
-    or of an account with no web login, ends."""
+    """Why the session of a row of :func:`_sessions` ends at ``now``, or
+    ``None`` for a live one. **The one reader of "the session is live"**
+    (ADR 0139): a session past the idle timeout or the lifetime of
+    ``timeouts``, of a disabled account, of an account with no web login, or
+    whose Principal logs in no more (:func:`way_in`), ends. So a session
+    that a login wrote after a turn-off of its source ends at its next
+    read."""
     if now - row.last_used_at > timeouts.idle:
         return "idle-timeout"
     if now - row.login_at > timeouts.lifetime:
@@ -3573,6 +3678,8 @@ def _end_cause(
         return "account-disabled"
     if not account.web_login:
         return "no-web-login"
+    if not row.logs_in:
+        return "no-way-in"
     return None
 
 

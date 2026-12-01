@@ -4044,6 +4044,23 @@ def test_a_key_s_expiry_has_one_reader():
     ]
 
 
+def _applies_the_sign_count_rule(node: ast.AST) -> bool:
+    """A compare that reads a ``sign_count`` attribute, or a call of
+    ``_sign_count_refused``."""
+    compares = isinstance(node, ast.Compare) and any(
+        _is_attribute(part, "sign_count") for part in (node.left, *node.comparators)
+    )
+    return compares or _calls(node, "_sign_count_refused")
+
+
+def test_the_sign_count_rule_has_one_reader():
+    """Only the login write of the store applies the sign count rule of
+    ADR 0151, to the count that it reads under the lock of the ``install``
+    row. A compare of a count that an earlier read gave passes two logins
+    at once (#2464)."""
+    assert _sites(_applies_the_sign_count_rule) == [("src/katra/accounts.py", "log_in")]
+
+
 def _reads_the_host(node: ast.AST) -> bool:
     """A read of ``passkeys.c.rp_id``, of the table as a name or an attribute."""
     return (

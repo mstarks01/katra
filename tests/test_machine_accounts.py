@@ -22,6 +22,7 @@ from katra.sql_store import (
     accounts,
     api_keys,
     audit_records,
+    identity_sources,
     jobs,
     principals,
     sessions,
@@ -473,6 +474,17 @@ class TestTheCheckOfAnOpenStream:
         now = asyncio.run(store.accounts.credential_now(credential))
         assert now is not None and now.account.disabled_at is not None
 
+    def test_a_turn_off_of_its_source_ends_a_principal(self):
+        """A Principal whose source is off is refused at each batch, as a
+        new request is refused with ``source-off`` (ADR 0154)."""
+        store = memory_store("alice")
+        credential = asyncio.run(
+            store.accounts.principal_credential(TEST_ISSUER, "alice")
+        )
+        assert credential is not None
+        write(store, update(identity_sources).values(enabled=False))
+        assert asyncio.run(store.accounts.credential_now(credential)) is None
+
 
 @pytest.mark.no_login
 def test_a_passkey_of_a_machine_account_does_not_log_in(started):  # noqa: F811
@@ -572,6 +584,34 @@ class TestAnOpenV1Stream:
         monkeypatch.setattr(store, "events_after", events_after)
         monkeypatch.setattr("katra.jobs.POLL_SECONDS", 0)
         response = client.get(f"/v1/jobs/{record.id}/events", headers=auth(key))
+        assert response.status_code == 200
+        assert '"running"' in response.text
+        assert len(reads) == 1
+
+    def test_a_turn_off_of_the_source_closes_the_stream_of_a_principal(
+        self, monkeypatch
+    ):
+        client, store = make_client()
+        record = seed(store, "alice", "running")
+        read = store.events_after
+        reads = []
+
+        async def events_after(job_id, seen):
+            """The store's read, which turns the token's source off after the
+            first batch. A third read means the stream stayed open."""
+            reads.append(seen)
+            if len(reads) == 1:
+                async with store._transaction(writes=True) as connection:
+                    await connection.execute(
+                        update(identity_sources).values(enabled=False)
+                    )
+            if len(reads) > 2:
+                return "failed", []
+            return await read(job_id, seen)
+
+        monkeypatch.setattr(store, "events_after", events_after)
+        monkeypatch.setattr("katra.jobs.POLL_SECONDS", 0)
+        response = client.get(f"/v1/jobs/{record.id}/events", headers=auth())
         assert response.status_code == 200
         assert '"running"' in response.text
         assert len(reads) == 1

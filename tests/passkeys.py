@@ -63,11 +63,10 @@ class Authenticator:
         rp_hash = hashlib.sha256(self.rp_id.encode()).digest()
         return rp_hash + bytes([flags]) + struct.pack(">I", count) + attested
 
-    def created(self, options: dict[str, Any]) -> dict[str, Any]:
-        """The registration response to ``options``."""
-        self.user_handle = bytes64(options["user"]["id"])
+    def public_key(self) -> bytes:
+        """The COSE public key of the passkey, as the store keeps it."""
         numbers = self.key.public_key().public_numbers()
-        cose = cbor2.dumps(
+        return cbor2.dumps(
             {
                 1: 2,
                 3: -7,
@@ -76,11 +75,15 @@ class Authenticator:
                 -3: numbers.y.to_bytes(32, "big"),
             }
         )
+
+    def created(self, options: dict[str, Any]) -> dict[str, Any]:
+        """The registration response to ``options``."""
+        self.user_handle = bytes64(options["user"]["id"])
         attested = (
             bytes(16)
             + struct.pack(">H", len(self.credential_id))
             + self.credential_id
-            + cose
+            + self.public_key()
         )
         auth_data = self._auth_data(_PRESENT | _VERIFIED | _ATTESTED, 0, attested)
         attestation = cbor2.dumps({"fmt": "none", "attStmt": {}, "authData": auth_data})

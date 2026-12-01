@@ -493,7 +493,9 @@ async def _session_caller(request: Request) -> Caller:
     session = None
     if token:
         gate = access(request)
-        session, ended = await gate.accounts.session(digest(token), gate.timeouts)
+        session, ended = await gate.accounts.session(
+            digest(token), gate.timeouts, rp_id=gate.rp_id
+        )
         emit(ended)
     if session is None:
         if _wants_page(request):
@@ -657,19 +659,24 @@ async def check_stream(request: Request, job_id: str) -> StreamClose | None:
     """The check of an event stream of this app before each batch: the
     Session and the Account as the store holds them now
     (:func:`~katra.authorization.stream_check`)."""
-    accounts = access(request).accounts
+    gate = access(request)
     caller: Caller = request.state.caller
 
     async def caller_now() -> Caller | None:
-        session, ended = await accounts.session(
-            request.state.session.id_sha256, access(request).timeouts, touch=False
+        session, ended = await gate.accounts.session(
+            request.state.session.id_sha256,
+            gate.timeouts,
+            rp_id=gate.rp_id,
+            touch=False,
         )
         emit(ended)
         if session is None:
             return None
         return replace(caller, account=session.account)
 
-    return await stream_check(accounts, caller_now, job_id, gone=SESSION_ENDED_FRAME)
+    return await stream_check(
+        gate.accounts, caller_now, job_id, gone=SESSION_ENDED_FRAME
+    )
 
 
 def recent_login_fields(caller: Caller) -> dict[str, int | bool]:
@@ -1253,9 +1260,10 @@ def add_login_routes(app: FastAPI) -> None:
         # One WebAuthn user handle for each account: the passkey Principal's
         # ``sub``. Each passkey the account holds is excluded, so one device
         # does not register twice.
-        user_handle, credential_ids = await gate.accounts.passkey_user(
-            request.state.session.principal_id
-        )
+        user = await gate.accounts.passkey_user(request.state.session.principal_id)
+        if user is None:
+            return _no_passkeys()
+        user_handle, credential_ids = user
         if len(credential_ids) >= MAX_PASSKEYS:
             return _passkey_bound()
         token = await gate.accounts.add_login_record("passkey", challenge=challenge)
@@ -1290,8 +1298,10 @@ def add_login_routes(app: FastAPI) -> None:
         )
         # The bound check of the options step does not stop two registrations
         # that start at once; the transaction of add_passkey does.
-        if added is None:
+        if added == "passkey-limit":
             return _passkey_bound()
+        if added == "not-passkey-principal":
+            return _no_passkeys()
         passkey_id, rows = added
         emit(rows)
         # The page opens the rename of the new passkey (#2425 D3).
@@ -1332,6 +1342,15 @@ def add_login_routes(app: FastAPI) -> None:
         )
         _set_cookie(answer, LOGIN_COOKIE, token, int(LOGIN_RECORD_LIFE.total_seconds()))
         return answer
+
+
+def _no_passkeys() -> JSONResponse:
+    """The refusal of a passkey for a Principal of an OIDC source, whose
+    provider decides its role (ADRs 0137, 0151)."""
+    return JSONResponse(
+        {"message": "Your account logs in through its provider and holds no passkey."},
+        status_code=409,
+    )
 
 
 def _passkey_bound() -> JSONResponse:
@@ -1378,10 +1397,10 @@ async def _log_in(
     """Check the assertion of ``holder``'s passkey, and make the Session.
 
     The library gets a stored count of zero, so it never refuses a login for
-    its count, and this function applies the rule of ADR 0151: when the
-    stored or the new count is above zero and the new count is not larger,
-    the login is refused and an Audit Record is written. A passkey that
-    always sends zero logs in.
+    its count. The store's login write applies the rule of ADR 0151 against
+    the count that it reads under its lock
+    (:meth:`~katra.accounts.AccountStore.log_in`), and reads again whether
+    the passkey logs in. Each refusal writes an Audit Record.
     """
     gate = access(request)
     actor = holder.account.actor(_address(request), REQUEST_ID.get())
@@ -1400,28 +1419,26 @@ async def _log_in(
             "refused a passkey assertion of account %s", holder.account.owner_id
         )
         return await refused_attempt_counted(request, "The passkey was not accepted.")
-    new_count = verified.new_sign_count
     reason: LoginRefusal | None = None
-    if (holder.sign_count > 0 or new_count > 0) and new_count <= holder.sign_count:
-        reason = "sign-count"
-    elif holder.account.disabled_at is not None:
+    if holder.account.disabled_at is not None:
         reason = "account-disabled"
     elif not holder.account.web_login:
         reason = "no-web-login"
     elif not holder.logs_in:
         reason = "no-way-in"
     if reason is not None:
-        emit(
-            await gate.accounts.audit(
-                AuditEntry(
-                    event="login_refused",
-                    outcome="refused",
-                    actor=actor,
-                    detail={"reason": reason, "passkey_id": holder.passkey_id},
-                )
-            )
-        )
-        return await refused_attempt_counted(request, "The passkey was not accepted.")
+        return await _refuse_passkey(request, holder, actor, reason)
+    earlier = request.cookies.get(SESSION_COOKIE)
+    logged_in = await gate.accounts.log_in(
+        holder.passkey_id,
+        verified.new_sign_count,
+        actor=actor,
+        label=browser_label(request.headers.get("user-agent", "")),
+        ends=digest(earlier) if earlier else None,
+        rp_id=gate.rp_id,
+    )
+    if isinstance(logged_in, str):
+        return await _refuse_passkey(request, holder, actor, logged_in)
     if not holder.source_enabled:
         # A passkey administrator account while an OIDC source logs people
         # in: each login is marked for an alert (ADR 0151).
@@ -1430,15 +1447,26 @@ async def _log_in(
             " passkey source is off",
             holder.account.owner_id,
         )
-    earlier = request.cookies.get(SESSION_COOKIE)
-    token, rows = await gate.accounts.log_in(
-        holder,
-        new_count,
-        actor=actor,
-        label=browser_label(request.headers.get("user-agent", "")),
-        ends=digest(earlier) if earlier else None,
-    )
+    token, rows = logged_in
     return _session_answer(token, rows, "/")
+
+
+async def _refuse_passkey(
+    request: Request, holder: PasskeyHolder, actor: Actor, reason: LoginRefusal
+) -> Response:
+    """Refuse a passkey login of ``holder`` for ``reason``, with its Audit
+    Record, and count the refused attempt."""
+    emit(
+        await access(request).accounts.audit(
+            AuditEntry(
+                event="login_refused",
+                outcome="refused",
+                actor=actor,
+                detail={"reason": reason, "passkey_id": holder.passkey_id},
+            )
+        )
+    )
+    return await refused_attempt_counted(request, "The passkey was not accepted.")
 
 
 _GRANTS = Grants(script=True, style=True, connect=True)

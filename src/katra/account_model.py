@@ -351,6 +351,9 @@ class SessionView:
     last_used_at: datetime
     #: The settings revision that the store held at the read (ADR 0153).
     settings_revision: int
+    #: Whether the session's Principal can hold passkeys: it is on the
+    #: passkey source (ADR 0151).
+    holds_passkeys: bool
     #: The source of the session's Principal.
     source_id: str = ""
     #: Whether the login met the current MFA rule of its source
