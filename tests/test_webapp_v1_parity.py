@@ -68,7 +68,6 @@ def _framework(**change) -> dict:
         pytest.param(_source(label="a\nb"), id="label-line-break"),
         pytest.param(_source(colour="red"), id="source-extra-key"),
         pytest.param(_source(kind="answers"), id="answers-kind-plain-label"),
-        pytest.param(_framework(name="nope"), id="unknown-framework"),
         pytest.param(_framework(colour="red"), id="framework-extra-key"),
         pytest.param(posted(TEXT) | {"frameworks": "stride"}, id="frameworks-not-list"),
         pytest.param(posted(TEXT) | {"answers_from": 7}, id="answers-from-not-text"),
@@ -80,6 +79,17 @@ def test_the_web_app_names_the_field_and_the_rule_v1_names(tiers, body):
 
     assert api_status in (400, 422), api_message
     assert web_status == 400, web_message
+    assert web_message == api_message
+
+
+def test_a_framework_that_the_install_does_not_carry_is_one_422_on_both(tiers):
+    """A selection refusal is a 422 on both entry points (ADR 0148)."""
+    body = _framework(name="nope")
+
+    api_status, api_message = v1_refusal(body)
+    web_status, web_message = web_refusal(client_for(tiers, PausingRunner()), body)
+
+    assert (api_status, web_status) == (422, 422), (api_message, web_message)
     assert web_message == api_message
 
 

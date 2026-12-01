@@ -14,6 +14,7 @@ from dataclasses import replace
 
 import pytest
 
+from katra.account_model import FrameworkAccess
 from katra.answer_sets import AnswerSet, SentAnswers
 from katra.answer_state import (
     AlreadyResumed,
@@ -79,6 +80,14 @@ class Starts:
         self.started.append((record, runner))
 
 
+class OpenAccess:
+    """Framework Restrictions that hold none: each owner is a member who can
+    run each carried framework (ADR 0148)."""
+
+    async def framework_access(self, owner_id: str) -> FrameworkAccess:
+        return FrameworkAccess(role="member", teams=frozenset(), restrictions={})
+
+
 def operations(
     store: WorkStore,
     *,
@@ -94,6 +103,7 @@ def operations(
         ceiling=ceiling,
         budget=SEEDING_BUDGET,
         carried_frameworks=CARRIED,
+        audiences=OpenAccess(),
         carries_catalog=catalog,
         gate=None,
     )

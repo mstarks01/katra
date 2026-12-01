@@ -1734,3 +1734,6 @@ a.analysis-row:hover {
   font: inherit;
   cursor: pointer;
 }
+
+/* With no framework open to the account, the form offers no submit (ADR 0148). */
+#no-framework + .entry-actions #go { display: none; }

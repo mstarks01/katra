@@ -15,9 +15,9 @@ Record holds them.
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable, Collection
+from collections.abc import Awaitable, Callable, Collection, Mapping
 from datetime import UTC, datetime
-from typing import Annotated, get_args
+from typing import Annotated, TypeVar, get_args
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response
@@ -42,7 +42,7 @@ from katra.sources import plain_name
 from webapp.login import access, recent_login_fields
 from webapp.page import json_body, json_message
 
-#: The most bytes that a body of an Accounts route holds.
+#: The most bytes that a body of a route of an administration page holds.
 MAX_ACCOUNTS_BODY_BYTES = 16 * 1024
 
 _NO_MACHINE = "No Machine Account has this ID."
@@ -114,18 +114,25 @@ _PASSKEY_REFUSED: dict[PasskeyRefusal, tuple[int, str]] = {
     "no-administrator": _REFUSED["no-administrator"],
 }
 
+#: The refusal words of one store.
+_Refusal = TypeVar("_Refusal", bound=str)
 
-def _changed(made: list[AuditRow] | AccountRefusal) -> Response:
-    """The answer to a change of an account."""
+
+def answer_change(
+    made: list[AuditRow] | _Refusal, refused: Mapping[_Refusal, tuple[int, str]]
+) -> Response:
+    """The answer to a change on an administration page: whether it changed
+    anything, or the status and the message of its refusal in ``refused``."""
     if isinstance(made, list):
         emit(made)
         return JSONResponse({"changed": bool(made)})
-    status, message = _REFUSED[made]
+    status, message = refused[made]
     return json_message(status, message)
 
 
-async def _read(request: Request, model: type[BaseModel]) -> BaseModel | None:
-    """The body of an Accounts route, or ``None`` where it is not valid."""
+async def read_body(request: Request, model: type[BaseModel]) -> BaseModel | None:
+    """The body of a route of an administration page, or ``None`` where it
+    is not valid."""
     try:
         return model.model_validate(await json_body(request, MAX_ACCOUNTS_BODY_BYTES))
     except ValidationError:
@@ -202,7 +209,7 @@ def add_account_routes(
     async def make_machine(request: Request) -> Response:
         """Make a Machine Account with the ``member`` role (ADR 0146). One
         message answers each body that the model refuses."""
-        body = await _read(request, _NewMachine)
+        body = await read_body(request, _NewMachine)
         if not isinstance(body, _NewMachine):
             return json_message(
                 400,
@@ -219,7 +226,7 @@ def add_account_routes(
     @app.post("/accounts/{owner_id}/api-keys")
     async def make_key(owner_id: str, request: Request) -> Response:
         """Issue an API Key, and show it once (ADR 0151)."""
-        body = await _read(request, _NewKey)
+        body = await read_body(request, _NewKey)
         if not isinstance(body, _NewKey):
             *first, last = (str(days) for days in get_args(KeyDays))
             return json_message(
@@ -267,7 +274,7 @@ def add_account_routes(
     @app.post("/accounts/invitations")
     async def make_invitation(request: Request) -> Response:
         """Make an Invitation, and show its link once (ADR 0137)."""
-        body = await _read(request, _NewInvitation)
+        body = await read_body(request, _NewInvitation)
         if not isinstance(body, _NewInvitation):
             return json_message(
                 400,
@@ -426,22 +433,23 @@ def add_account_routes(
     @app.put("/accounts/{owner_id}/role")
     async def change_role(owner_id: str, request: Request) -> Response:
         """Change the role of an account (ADR 0143)."""
-        body = await _read(request, _NewRole)
+        body = await read_body(request, _NewRole)
         if not isinstance(body, _NewRole):
             return json_message(400, "Send a role: administrator or member.")
         caller: Caller = request.state.caller
         gate = access(request)
-        return _changed(
+        return answer_change(
             await gate.accounts.change_role(
                 owner_id, body.role, actor=caller.actor, rp_id=gate.rp_id
-            )
+            ),
+            _REFUSED,
         )
 
     @app.put("/accounts/{owner_id}/status")
     async def change_status(owner_id: str, request: Request) -> Response:
         """Disable or re-enable an account (ADR 0143). A disable fails each
         queued job of the account."""
-        body = await _read(request, _NewStatus)
+        body = await read_body(request, _NewStatus)
         if not isinstance(body, _NewStatus):
             return json_message(400, "Send enabled: true or false.")
         caller: Caller = request.state.caller
@@ -451,7 +459,7 @@ def add_account_routes(
         )
         if isinstance(made, list) and not body.enabled:
             await fail_queued_of({owner_id})
-        return _changed(made)
+        return answer_change(made, _REFUSED)
 
 
 def _time(value: datetime | None) -> str | None:

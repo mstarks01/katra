@@ -323,11 +323,15 @@
   ];
 
   // The start button is off while a submission or a run is under way, and
-  // while the Controls of a submission are unknown. The Controls of the form
-  // take no input while a submission or a run is under way.
+  // while the Controls of a submission are unknown. With no framework open to
+  // the account, the server renders the note and a disabled button, and the
+  // button stays so. The script reads the note, not the button, because a
+  // browser can restore a form with its button disabled. The Controls of the
+  // form take no input while a submission or a run is under way.
+  const closed = document.getElementById("no-framework") !== null;
   let running = false;
   const gate = () => {
-    go.disabled = running || !formControls.ready();
+    go.disabled = closed || running || !formControls.ready();
     formControls.hold(running);
   };
   formControls.onChange(gate);

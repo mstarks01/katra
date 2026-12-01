@@ -39,6 +39,7 @@ from katra.system_model import (
     make_element_id,
 )
 from tests import test_webapp_questions as web
+from tests.test_webapp import CARRIED
 from webapp.progress import STEP_WORDS
 
 tiers = web.tiers
@@ -164,14 +165,21 @@ def serve(app):
     thread.join(5)
 
 
+def _new_context(browser, served: str, **options):
+    """A browser context on the app at ``served``, with each Playwright
+    context option in ``options``. BROWSER_TIMEOUT_MS shortens each wait, for
+    a run that expects tests to fail, such as the run of new tests against the
+    code before a change."""
+    context = browser.new_context(base_url=served, **options)
+    if timeout := os.environ.get("BROWSER_TIMEOUT_MS"):
+        context.set_default_timeout(int(timeout))
+    return context
+
+
 @pytest.fixture
 def page(browser, served):
     """A fresh page on the app's form; every script error fails the test."""
-    context = browser.new_context(base_url=served)
-    # BROWSER_TIMEOUT_MS shortens each wait, for a run that expects tests to
-    # fail, such as the run of new tests against the code before a change.
-    if timeout := os.environ.get("BROWSER_TIMEOUT_MS"):
-        context.set_default_timeout(int(timeout))
+    context = _new_context(browser, served)
     opened = context.new_page()
     errors: list[str] = []
     opened.on("pageerror", lambda error: errors.append(str(error)))
@@ -307,7 +315,13 @@ def test_settings_sits_in_the_administration_group_and_the_theme_at_the_foot(pag
     page.set_viewport_size({"width": 1280, "height": 800})
     menu_links = page.locator("#sidebar-navigation a")
     hrefs = [link.get_attribute("href") for link in menu_links.all()]
-    assert hrefs[-3:] == ["/accounts", "/audit", "/settings"]
+    assert hrefs[-5:] == [
+        "/accounts",
+        "/teams",
+        "/framework-access",
+        "/audit",
+        "/settings",
+    ]
     assert page.inner_text("#sidebar-navigation .nav-heading") == "Administration"
     foot = page.locator(".sidebar-foot")
     assert foot.get_by_role("link").count() == 0
@@ -414,9 +428,7 @@ def test_a_report_moves_between_its_three_sections(page):
 
 def test_a_phone_sized_submitter_answers_skips_corrects_and_starts(browser, served):
     """The #1289 review asked for a small-screen walk through every step."""
-    context = browser.new_context(
-        base_url=served, viewport={"width": 375, "height": 667}
-    )
+    context = _new_context(browser, served, viewport={"width": 375, "height": 667})
     page = context.new_page()
     errors: list[str] = []
     page.on("pageerror", lambda error: errors.append(str(error)))
@@ -565,7 +577,7 @@ def test_an_owner_maps_a_carried_answer_to_the_renamed_part(browser, tiers):
     says which part it is now (ADR 0116)."""
     errors: list[str] = []
     for base in serve(web.app_for(tiers, RenamingRunner(), catalog=False)):
-        context = browser.new_context(base_url=base)
+        context = _new_context(browser, base)
         page = context.new_page()
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.goto("/")
@@ -628,7 +640,7 @@ def test_a_running_analysis_keeps_a_tab_that_leads_back_to_its_progress(browser,
     stays enabled, so a submitter who opens Description can come back."""
     runner = HeldRunner()
     for base in serve(web.app_for(tiers, runner, catalog=False)):
-        context = browser.new_context(base_url=base)
+        context = _new_context(browser, base)
         opened = context.new_page()
         opened.goto("/")
         opened.fill("#analysis-name", "Test analysis")
@@ -715,7 +727,7 @@ def test_a_run_to_the_report_shows_the_stage_and_the_words_the_service_sends(
     line from the status answer."""
     runner = HeldToReport()
     for base in serve(web.app_for(tiers, runner, catalog=False)):
-        context = browser.new_context(base_url=base)
+        context = _new_context(browser, base)
         opened = context.new_page()
         opened.goto("/")
         opened.fill("#analysis-name", "Test analysis")
@@ -784,7 +796,7 @@ def test_the_bar_of_a_resumed_job_never_shows_a_stage_below_its_lowest_stage(
     count, and no value it shows is below 2."""
     runner = HeldResumedJob()
     for base in serve(web.app_for(tiers, runner, catalog=False)):
-        context = browser.new_context(base_url=base)
+        context = _new_context(browser, base)
         opened = context.new_page()
         opened.goto("/")
         pause(opened, opened=False)
@@ -929,7 +941,7 @@ def test_a_double_click_on_start_starts_one_run(page):
 def test_two_tabs_do_not_write_over_each_other_in_silence(browser, served):
     """The second tab's stale save is refused; it reads the answers again and
     shows the answer the first tab saved, for the submitter to settle (#1632)."""
-    context = browser.new_context(base_url=served)
+    context = _new_context(browser, served)
     first = context.new_page()
     errors: list[str] = []
     first.on("pageerror", lambda error: errors.append(str(error)))
@@ -1267,7 +1279,7 @@ def hanging(tiers):
 def test_the_stop_buttons_stop_a_running_analysis(browser, hanging):
     """The row's Stop and the progress panel's Stop analysis each end a run
     that would otherwise never end (ADR 0109)."""
-    context = browser.new_context(base_url=hanging)
+    context = _new_context(browser, hanging)
     page = context.new_page()
     errors: list[str] = []
     page.on("pageerror", lambda error: errors.append(str(error)))
@@ -1291,7 +1303,7 @@ def test_the_stop_buttons_stop_a_running_analysis(browser, hanging):
 
 
 def test_a_redraw_during_a_stop_keeps_its_button_off(browser, hanging):
-    context = browser.new_context(base_url=hanging)
+    context = _new_context(browser, hanging)
     page = context.new_page()
     page.goto("/")
     submitted(page, "Hangs")
@@ -2166,9 +2178,7 @@ def test_reopening_an_analysis_whose_report_is_withheld_stays_on_it(page, monkey
 def test_a_320px_submitter_answers_and_skips_without_sideways_scroll(browser, served):
     """The narrowest layout the issue names: every control reachable, no
     horizontal scroll, an answer saved and a question skipped (#1632)."""
-    context = browser.new_context(
-        base_url=served, viewport={"width": 320, "height": 568}
-    )
+    context = _new_context(browser, served, viewport={"width": 320, "height": 568})
     page = context.new_page()
     errors: list[str] = []
     page.on("pageerror", lambda error: errors.append(str(error)))
@@ -2286,7 +2296,7 @@ def test_a_report_names_each_open_fact_by_its_label(browser, waiting_asvs):
     from katra.claims import UnknownRef
     from katra.open_facts import label_of
 
-    context = browser.new_context(base_url=waiting_asvs)
+    context = _new_context(browser, waiting_asvs)
     page = context.new_page()
     errors: list[str] = []
     page.on("pageerror", lambda error: errors.append(str(error)))
@@ -2344,7 +2354,7 @@ def matched(tiers, monkeypatch):
 def test_each_arrow_answers_and_closes_its_own_row(browser, matched):
     """A click on a row's arrow chooses its element, and the row closes to its
     answer, the last row too, with no click on another row."""
-    context = browser.new_context(base_url=matched)
+    context = _new_context(browser, matched)
     page = context.new_page()
     page.goto("/")
     pause(page)
@@ -4068,7 +4078,7 @@ def zoned_page(browser, tiers):
 
     app = web.app_for(tiers, ZonedRunner())
     with contextmanager(serve)(app) as base:
-        context = browser.new_context(base_url=base)
+        context = _new_context(browser, base)
         opened = context.new_page()
         errors: list[str] = []
         opened.on("pageerror", lambda error: errors.append(str(error)))
@@ -4890,7 +4900,7 @@ def test_the_report_shows_the_controls_section_and_its_downloads(browser, tiers)
 
     runner = RulingRunner()
     with contextmanager(serve)(web.app_for(tiers, runner)) as base:
-        context = browser.new_context(base_url=base)
+        context = _new_context(browser, base)
         page = context.new_page()
         errors: list[str] = []
         page.on("pageerror", lambda error: errors.append(str(error)))
@@ -4947,7 +4957,7 @@ def test_a_row_applied_to_some_findings_shows_partly_applied(browser, tiers):
     runner = RulingRunner()
     runner.mixed = True
     with contextmanager(serve)(web.app_for(tiers, runner)) as base:
-        context = browser.new_context(base_url=base)
+        context = _new_context(browser, base)
         page = context.new_page()
         page.goto("/controls")
         rows = [
@@ -5015,7 +5025,7 @@ def sitting_page(browser, tmp_path, request, monkeypatch):
         drafts=tree.parent / "state" / "reviews",
     )
     with contextmanager(serve)(sitting.create_app(session)) as base:
-        context = browser.new_context(base_url=base)
+        context = _new_context(browser, base)
         opened = context.new_page()
         errors: list[str] = []
         opened.on("pageerror", lambda error: errors.append(str(error)))
@@ -5219,7 +5229,7 @@ def test_a_contribution_that_fails_to_send_gives_submit_back(sitting_page):
 
 
 def test_a_stop_that_fails_to_send_says_so(browser, hanging):
-    context = browser.new_context(base_url=hanging)
+    context = _new_context(browser, hanging)
     page = context.new_page()
     page.goto("/")
     submitted(page, "Hangs")
@@ -5232,7 +5242,7 @@ def test_a_stop_that_fails_to_send_says_so(browser, hanging):
 
 
 def test_a_stop_from_the_analysis_that_fails_to_send_says_so(browser, hanging):
-    context = browser.new_context(base_url=hanging)
+    context = _new_context(browser, hanging)
     page = context.new_page()
     page.goto("/")
     submitted(page, "Hangs")
@@ -5287,7 +5297,7 @@ def test_a_good_answer_that_is_not_json_says_so(sitting_page, path, button, stat
 
 
 def test_the_list_keeps_stop_off_while_the_header_stops_the_run(browser, hanging):
-    context = browser.new_context(base_url=hanging)
+    context = _new_context(browser, hanging)
     page = context.new_page()
     page.goto("/")
     submitted(page, "Hangs")
@@ -5607,9 +5617,7 @@ def test_an_analysis_answer_that_is_not_json_says_so_in_plain_words(page):
 
 def _hanging_list(browser, hanging):
     """A page on the list of a run that hangs."""
-    context = browser.new_context(base_url=hanging)
-    if timeout := os.environ.get("BROWSER_TIMEOUT_MS"):
-        context.set_default_timeout(int(timeout))
+    context = _new_context(browser, hanging)
     page = context.new_page()
     page.goto("/")
     submitted(page, "Hangs")
@@ -5855,7 +5863,7 @@ def test_a_session_end_keeps_the_typed_form_for_the_same_account(
     typed form in the tab. A new login of the same account gets it back; a
     login of another account does not."""
     app, url = served_app
-    context = browser.new_context(base_url=url)
+    context = _new_context(browser, url)
     page = context.new_page()
     errors: list[str] = []
     page.on("pageerror", lambda error: errors.append(str(error)))
@@ -5917,7 +5925,7 @@ def test_a_member_s_hostile_fields_run_no_script_on_an_administrator_s_pages(
             )
 
     in_thread(rename())
-    context = browser.new_context(base_url=url)
+    context = _new_context(browser, url)
     page = context.new_page()
     errors: list[str] = []
     page.on("pageerror", lambda error: errors.append(str(error)))
@@ -5968,7 +5976,23 @@ def test_a_member_s_hostile_fields_run_no_script_on_an_administrator_s_pages(
         saved(page)
 
         app.state.test_session = admin
+        page.goto("/teams")
+        made = page.evaluate(
+            """async ([name, framework]) => {
+              const send = {"Content-Type": "application/json"};
+              const team = (await (await fetch("/teams", {method: "POST",
+                headers: send, body: JSON.stringify({name})})).json()).id;
+              await fetch(`/teams/${team}/members/bob`, {method: "PUT"});
+              return (await fetch(`/framework-access/${framework}`, {method: "PUT",
+                headers: send, body: JSON.stringify({teams: [team],
+                accounts: ["bob"]})})).status;
+            }""",
+            [HOSTILE, CARRIED[-1]],
+        )
+        assert made == 200
         for path, ready in (
+            ("/teams", "#teams section"),
+            ("/framework-access", "#frameworks .chip"),
             ("/accounts", "#accounts-list tr"),
             ("/accounts/bob", "#account:not([hidden])"),
             ("/?view=analyses&account=bob", "#analysis-list a"),
@@ -6075,9 +6099,7 @@ def account_pages(browser, tiers):
     app.state.access.network = replace(
         network, origin=replace(network.origin, port=urlsplit(base_url).port)
     )
-    context = browser.new_context(base_url=base_url)
-    if timeout := os.environ.get("BROWSER_TIMEOUT_MS"):
-        context.set_default_timeout(int(timeout))
+    context = _new_context(browser, base_url)
     opened = context.new_page()
     errors: list[str] = []
     opened.on("pageerror", lambda error: errors.append(str(error)))
@@ -6435,3 +6457,126 @@ def test_an_add_of_a_passkey_already_on_the_device_gets_a_plain_message(
     assert page.inner_text("#passkeys-problem") == (
         "This device already has a passkey of this account. Use another device."
     )
+
+
+def test_an_administrator_restricts_a_framework_on_its_card(page):
+    """ADR 0148, #2426 D6: one card for each framework. An empty audience
+    leaves it restricted; only "Remove the restriction" opens it again."""
+    name = CARRIED[-1]
+    page.goto("/framework-access")
+    card = page.locator("#frameworks section", has=page.locator("h2", has_text=name))
+    card.get_by_role("button", name="Restrict…").click()
+    card.get_by_role("button", name="Add to the audience").click()
+    card.locator(".chip").wait_for()
+    assert card.locator(".tag").inner_text() == "Restricted"
+    card.locator(".chip button").click()
+    card.get_by_text("The audience is empty").wait_for()
+    assert card.locator(".tag").inner_text() == "Restricted"
+    card.get_by_role("button", name="Remove the restriction").click()
+    card.get_by_text("Open to every account").wait_for()
+
+
+def test_the_teams_page_lists_the_frameworks_that_a_delete_changes(page):
+    """ADR 0148: before a Team delete, the page lists each framework whose
+    audience the delete changes. The framework stays restricted."""
+    name = CARRIED[-1]
+    page.goto("/teams")
+    page.fill("#team-name", "Payments")
+    page.click("#team-create")
+    team = page.locator("#teams section", has=page.locator("h2", has_text="Payments"))
+    team.get_by_role("button", name="Add").click()
+    team.locator(".row").wait_for()
+    team_id = page.evaluate(
+        """async () => (await (await fetch("/teams/list")).json()).teams[0].id"""
+    )
+    status = page.evaluate(
+        """async ([framework, team]) => (await fetch(`/framework-access/${framework}`,
+        {method: "PUT", headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({teams: [team], accounts: []})})).status""",
+        [name, team_id],
+    )
+    assert status == 200
+    page.reload()
+    team.get_by_role("button", name="Delete the Team…").click()
+    assert name in team.locator(".confirm").inner_text()
+    team.get_by_role("button", name="Delete the Team", exact=True).click()
+    page.get_by_text("No Team exists yet.").wait_for()
+    page.goto("/framework-access")
+    card = page.locator("#frameworks section", has=page.locator("h2", has_text=name))
+    card.get_by_text("The audience is empty").wait_for()
+
+
+def test_a_restored_disabled_submit_comes_back_when_a_framework_is_open(
+    browser, served
+):
+    """A browser can restore the form with its submit disabled. The page reads
+    the note of no open framework, not the state of the submit, so the submit
+    comes back where a framework is open (ADR 0148)."""
+    context = _new_context(browser, served)
+    submit = 'id="go" class="primary"'
+
+    def restored(route):
+        response = route.fetch()
+        body = response.text()
+        assert submit in body
+        route.fulfill(
+            response=response, body=body.replace(submit, f"{submit} disabled")
+        )
+
+    try:
+        page = context.new_page()
+        errors: list[str] = []
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.route(f"{served}/", restored)
+        page.goto("/")
+        page.wait_for_function("() => !document.getElementById('go').disabled")
+    finally:
+        context.close()
+    assert errors == [], f"the page raised: {errors}"
+
+
+def test_a_member_with_no_framework_open_gets_no_submit_and_no_new_row(browser, tiers):
+    """ADR 0148: with no framework open to the account, the form says so and
+    offers no submit, and the Controls editor offers no new row."""
+    from katra.account_model import Actor, Audience
+    from tests.factories import in_thread, seed_login
+
+    app = web.app_for(tiers, web.PausingRunner(catalog=False), catalog=False)
+    served = serve(app)
+    url = next(served)
+    gate = app.state.access
+    in_thread(seed_login(gate.accounts, "operator"))
+    app.state.test_session = in_thread(seed_login(gate.accounts, "bob", role="member"))
+    empty = Audience(teams=frozenset(), accounts=frozenset())
+    for name in CARRIED:
+        in_thread(gate.audiences.set_audience(name, empty, Actor()))
+    context = _new_context(browser, url)
+    page = context.new_page()
+    errors: list[str] = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    try:
+        posts: list[str] = []
+        page.on(
+            "request",
+            lambda request: (
+                posts.append(request.url) if request.method == "POST" else None
+            ),
+        )
+        page.goto("/")
+        page.locator("#no-framework").wait_for()
+        page.wait_for_load_state("networkidle")
+        assert not page.locator("#go").is_visible()
+        assert page.locator("#go").is_disabled()
+        assert page.locator('input[name="framework"]').count() == 0
+        page.fill("#analysis-name", "A name")
+        page.press("#analysis-name", "Enter")
+        page.wait_for_load_state("networkidle")
+        assert not [url for url in posts if url.endswith("/analyze")], posts
+        page.goto("/controls")
+        page.click("#new-control")
+        page.locator("#no-framework").wait_for()
+        assert page.locator("#row-framework").count() == 0
+    finally:
+        context.close()
+        next(served, None)
+    assert errors == [], f"the page raised: {errors}"

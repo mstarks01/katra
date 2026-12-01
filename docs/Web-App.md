@@ -361,9 +361,11 @@ Settings page.
 **While the engine is empty**, login and logout work for each role:
 
 - An `administrator` gets the diagnostic page on each work page (`/`,
-  `/files`, `/controls` and `/report/{id}`), and gets the Settings page and
-  the Accounts page. The Accounts page shows a banner that links to the
-  Settings page.
+  `/files`, `/controls` and `/report/{id}`) and on the Framework access page,
+  which needs the carried frameworks. The administrator gets the Settings
+  page, the Accounts page, the page of one account, the Audit page and the
+  Teams page. The Accounts page, the page of one account, the Audit page and
+  the Teams page show a banner that links to the Settings page.
 - A `member` gets a plain page on each work page. The page says that Katra is
   not ready, tells the member to ask an administrator, and has a "Log out"
   control. It names no vendor and no variable.
@@ -783,6 +785,53 @@ each record with a lower number, and writes an `audit_swept` record that
 holds the hash of the last deleted record. The chain check starts from that
 record. See [Audit retention](HTTP-API.md#audit-retention).
 
+## Teams and Framework access
+
+Each framework is open to every account. An administrator can restrict a
+framework to an audience of Teams and accounts (ADR 0148).
+
+**Teams** lists each Team with its members. "Create a Team" makes a Team with
+no member, and each Team card renames the Team, adds and removes accounts, and
+names the frameworks whose audience holds the Team. A Team can hold a person
+and a Machine Account, and an account can be in more than one Team. "Delete
+the Team…" lists each framework whose audience the delete changes before it
+deletes. The accounts and their work stay.
+
+**Framework access** shows one card for each framework that the install
+carries. "Restrict…" opens the form of the audience, and "Add to the
+audience" adds a Team or an account. Each chip of the audience has a remove
+button. The page needs the carried frameworks, so it shows the diagnostic
+page while the engine is empty.
+
+These rules apply:
+
+- An account can run a restricted framework when the account, or one of its
+  Teams, is in the audience. No entry denies.
+- An administrator can run each framework that the install carries.
+- An empty audience leaves the framework to administrators. A Team delete,
+  an account delete and the removal of the last entry leave the framework
+  restricted. Only "Remove the restriction" opens it to every account again.
+- A member sees only the frameworks that the member can run, in the picker
+  and in the Controls editor, with no note about the others. A submission
+  that names another framework gets one `422`. Its message lists only the
+  frameworks that the account can run, so a restricted framework reads as one
+  that the install does not carry.
+- With no framework open to the account, the form page says so and offers no
+  submit.
+- The check runs when a run starts. A running analysis finishes, and each
+  stored analysis, report and Control stays with its Owner. An answer, a
+  continue or an Amendment that starts a run gets `409` when the Owner of the
+  analysis cannot run one of its frameworks. A save of answers, a draft and a
+  correction still work.
+- A restriction outlives its framework. A restriction of a framework that
+  the install no longer carries stays, and it applies again when the
+  framework comes back.
+
+`/v1` uses the same check, so a Machine Account in a Team of the audience
+can run the framework. The service writes an Audit Record for each change of
+a Team, of its members, of an audience and for each removal of a
+restriction.
+
 ## The Settings page
 
 **Settings**, beside **Analyses**, shows each Deployment Setting in one table
@@ -1072,6 +1121,7 @@ The bind is the first of these and not the whole of them: a page you visit can r
 
 Use **New analysis** to enter a name and a system description. The framework
 picker is generated from installed packages, including their declared options.
+It offers only the frameworks that your account can run (ADR 0148).
 Frameworks start unselected; questions are enabled by default. Read **How questions work** on the description page before preparing an analysis. Each question group starts collapsed. Click its heading,
 or its link in the group index, to open it. The group index jumps to a group without
 changing its answers or the engine's question order. Shared answers, row
@@ -1079,8 +1129,9 @@ exceptions, earlier answers, skipped questions and follow-up rules use the
 existing answer service.
 
 The sidebar holds one menu. For an administrator, an **Administration** group
-under **Files** and **Controls** holds **Accounts** and **Settings**. A member
-sees no Administration group (ADR 0149). "Log out" and the theme switch are at
+under **Files**, **Controls** and **Your account** holds **Accounts**,
+**Teams**, **Framework access**, **Audit** and **Settings**. A member sees no
+Administration group (ADR 0149). "Log out" and the theme switch are at
 the foot of the sidebar on each page. The switch has two buttons, "Light
 theme" and "Dark theme", and the button of the theme the page shows is
 pressed. The browser keeps the choice, and each page sets it before it draws.

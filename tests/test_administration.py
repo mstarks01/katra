@@ -16,6 +16,7 @@ import pytest
 from sqlalchemy import delete, select, update
 
 from katra.account_model import MAX_ACCOUNT_NAME_CHARS, digest
+from katra.accounts import AccountStore
 from katra.jobs import ACCOUNT_DISABLED_MESSAGE
 from katra.sql_store import (
     accounts,
@@ -203,6 +204,29 @@ class TestAnInvitation:
         assert register(client, started).status_code == 400
         assert options(client, code).status_code == 400
         assert len(rows(store, select(accounts.c.owner_id))) == 1
+
+    def test_a_revoke_before_the_login_record_is_refused(self, web, monkeypatch):
+        """A revoke commits after the start reads the Invitation and before
+        it keeps the login record: the start answers the refusal of an
+        Invitation that is not valid, not a server error."""
+        client, store = web
+        code = invite(client)
+        opened = AccountStore.open_invitation
+
+        async def revoked_after_the_read(self, code):
+            found = await opened(self, code)
+            async with self._transaction(writes=True) as connection:
+                await connection.execute(delete(invitations))
+            return found
+
+        monkeypatch.setattr(AccountStore, "open_invitation", revoked_after_the_read)
+        client.cookies.clear()
+        refused = options(client, code)
+        assert refused.status_code == 400, refused.text
+        assert refused.json()["message"] == (
+            "The invitation is not valid. Ask an administrator for a new one."
+        )
+        assert rows(store, select(login_records)) == []
 
     def test_its_registration_has_its_own_login_purpose(self, web):
         """An Invitation's login record is never a ``passkey`` record, so
@@ -590,7 +614,7 @@ def test_a_start_fails_the_queued_jobs_of_a_disabled_account(tiers):  # noqa: F8
 class TestTheGuardOnTwoConnections:
     """ADR 0143: the guard locks the ``install`` row before it counts, so two
     changes at once that would each leave no administrator cannot both
-    pass. Only the ``postgres`` case runs the row lock of ``_lock_install``:
+    pass. Only the ``postgres`` case runs the row lock of ``lock_install``:
     SQLite ignores ``FOR UPDATE``, and its write transaction holds the
     database's write lock instead."""
 

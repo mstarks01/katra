@@ -277,6 +277,7 @@ when a deployment changes vendor. Shape is checked before size:
 | `422` | `questions` is `true`, `answers_from` is present, or `links` is not empty. A Machine Account's job takes no answer (ADR 0146). |
 | `422` | `frameworks` is missing or empty. The message for an empty list says that a job must select at least one framework. There is no default, so an omitted selection is a malformed submission rather than an implied one. |
 | `422` | `frameworks` names a framework this deployment does not carry, or names one twice. The message names it; order carries nothing, so a repeat is a mistake rather than a preference. |
+| `422` | `frameworks` names a framework that a Framework Restriction keeps from the Machine Account (ADR 0148). The answer is the one of a framework that the deployment does not carry, and the message lists only the frameworks that the account can run. An administrator puts the account, or a Team that holds it, in the audience. |
 | `422` | The body has a `controls` key or a `control_scopes` key. Only the web app applies Controls, so a `/v1` job holds no Controls and its report has no Controls section (ADR 0127). |
 | `422` | Two sources share a `label`. Refused at any size — a label is a citation key, so a repeated one leaves every excerpt naming it ambiguous. The message names the repeated labels. |
 | `413` | More sources than the deployment allows. The message names the count and the limit. |

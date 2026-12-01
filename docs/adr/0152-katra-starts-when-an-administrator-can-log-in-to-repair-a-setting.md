@@ -12,7 +12,8 @@
   [ADR 0150](0150-a-client-secret-is-encrypted-under-a-key-that-the-database-does-not-hold.md)
 - **Amended by**: [ADR 0153](0153-each-instance-reads-the-deployment-settings-from-the-job-store.md),
   the maintainer's rulings on
-  [#2437](https://github.com/mstarks01/katra/issues/2437) (2026-11-30)
+  [#2437](https://github.com/mstarks01/katra/issues/2437) (2026-11-30) and
+  [#2446](https://github.com/mstarks01/katra/issues/2446) (2026-12-01)
 
 ## Context
 
@@ -99,6 +100,12 @@ store.**
 > job spends paid model calls until it ends. The stop reads only the job store
 > and the running task, under the same ownership check. Each other work route
 > answers "not ready", the delete and the event stream of a job too.
+
+> **Amended by the maintainer's ruling on [#2446](https://github.com/mstarks01/katra/issues/2446) (2026-12-01).**
+> The framework page needs the carried frameworks. While the cell is empty, an
+> `administrator` gets the diagnostic page there, and its JSON routes answer
+> "not ready". A `member` holds no permission of the page, so a `member` gets
+> `403` there, as on each other administration page.
 
 A first run has no tiers and no vendor keys, so its cell is empty. The setup
 of ADR 0138 reads only the four settings, so the setup works, and the first

@@ -121,6 +121,9 @@ def account_name(value: str) -> str:
 
 #: A body field that holds an account name (:func:`account_name`).
 AccountName = Annotated[str, AfterValidator(account_name)]
+#: A body field that holds the name of a Team, which follows the rule of an
+#: account name.
+TeamName = AccountName
 
 
 def passkey_name(value: str) -> str:
@@ -362,6 +365,43 @@ class InstallState:
 
     recovery_number: int
     setup_code_sha256: str | None
+
+
+@dataclass(frozen=True)
+class Audience:
+    """The audience of a Framework Restriction (ADR 0148): the IDs of its
+    Teams and the owner IDs of its accounts. An empty audience leaves the
+    framework to administrators."""
+
+    teams: frozenset[str]
+    accounts: frozenset[str]
+
+    def opens_to(self, owner_id: str, teams: frozenset[str]) -> bool:
+        """Whether the account ``owner_id``, in the Teams ``teams``, is in
+        the audience. The audience is a union: no entry denies."""
+        return owner_id in self.accounts or bool(teams & self.teams)
+
+
+@dataclass(frozen=True)
+class FrameworkAccess:
+    """What decides the frameworks that one account can run (ADR 0148): its
+    role, its Teams, and each Framework Restriction by its framework name,
+    which is a plain string, so a record of a framework that the install no
+    longer carries still loads."""
+
+    role: Role
+    teams: frozenset[str]
+    restrictions: Mapping[str, Audience]
+
+
+@dataclass(frozen=True)
+class TeamView:
+    """One Team as the Teams page shows it."""
+
+    id: str
+    name: str
+    #: The owner IDs of the members.
+    members: tuple[str, ...]
 
 
 #: The two kinds of ``/v1`` credential of a Machine Account (ADR 0146).

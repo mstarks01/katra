@@ -9,6 +9,9 @@
   const SCOPES = Object.fromEntries(PAGE.scope_types.map((row) => [row.type, row]));
   const CLASS_LABEL = Object.fromEntries(PAGE.evidence_classes.map((row) => [row.id, row.label]));
   const FRAMEWORKS = Object.keys(units);
+  // A new row offers only the frameworks that the owner can run (ADR 0148).
+  // An old row of another framework stays, with its labels from `units`.
+  const OFFERED = PAGE.runnable;
 
   // Builds an element. A string child becomes a text node, so no value here
   // is ever parsed as markup.
@@ -126,7 +129,7 @@
   const open = (control) => {
     session += 1;
     refuse("");
-    pending = { framework: FRAMEWORKS[0], find: "", open: new Set(), evidenceClass: PAGE.evidence_classes[0].id, alias: "",
+    pending = { framework: OFFERED[0], find: "", open: new Set(), evidenceClass: PAGE.evidence_classes[0].id, alias: "",
       shown: new Set(), texts: new Map(), replacing: null };
     removed = null;
     stale = null;
@@ -403,7 +406,7 @@
   // reader announces each change of its text.
   const drawTree = () => {
     const box = el("unit-box");
-    if (!box) return;
+    if (!box || !OFFERED.length) return;
     const { tree, count } = unitTree(pending.framework);
     redraw(box, [tree]);
     el("unit-count").textContent = count;
@@ -414,7 +417,7 @@
     const required = Boolean(draft.scope.type) && !draft.facts.length;
     // A finding that names no element reaches only a Control of the whole
     // application. The note names each framework as the rows do.
-    const { tree, count } = unitTree(pending.framework);
+    const { tree, count } = OFFERED.length ? unitTree(pending.framework) : { tree: null, count: "" };
     const unplaced = draft.scope.type === "application" || !draft.scope.type ? []
       : [...new Set(draft.rows.filter((row) => !units[row.framework]?.names_an_element).map((row) => row.framework))];
     return card("What it covers", required ? "3 of 4 · required" : "3 of 4 · optional", "Each row names one unit this Control covers. The analysis judges each row against the findings on its unit: it rules out a finding that the Control covers, and refuses a row that does not cover the finding.",
@@ -426,21 +429,22 @@
         remove(draft.rows, index, `the row ${row.unit}`, "row", "row-framework")))),
       unplaced.length ? h("p", { class: "notice", id: "rows-reach", role: "note" },
         `Many findings of ${unplaced.join(" and ")} are about the whole application, not one part of it. This Control protects one part, so the analysis does not apply it to those findings. Choose “${SCOPES.application.label}” only when the protection covers every part of the application. That choice removes the name and the facts of this part.`) : null,
-      h("div", { class: "add-line" },
+      OFFERED.length ? null : h("p", { class: "hint", id: "no-framework" }, "No framework is open to your account, so you cannot add a row. Ask an administrator."),
+      OFFERED.length ? h("div", { class: "add-line" },
         h("div", {}, h("label", { class: "field-label", for: "row-framework" }, "Framework"),
           h("select", { id: "row-framework", on: { change: (event) => {
             pending.framework = event.target.value;
             drawTree();
-          } } }, ...FRAMEWORKS.map((name) => h("option", { value: name, selected: name === pending.framework }, `${name} ${units[name].version}`)))),
+          } } }, ...OFFERED.map((name) => h("option", { value: name, selected: name === pending.framework }, `${name} ${units[name].version}`)))),
         h("div", {}, h("label", { class: "field-label", for: "unit-find" }, "Find a unit"),
           h("input", { type: "search", id: "unit-find", placeholder: "ID or words", autocomplete: "off", value: pending.find,
             on: { input: (event) => {
               pending.find = event.target.value;
               drawTree();
             } } })),
-        h("span", {})),
-      h("p", { class: "hint", id: "unit-count", role: "status" }, count),
-      h("div", { id: "unit-box" }, tree));
+        h("span", {})) : null,
+      OFFERED.length ? h("p", { class: "hint", id: "unit-count", role: "status" }, count) : null,
+      OFFERED.length ? h("div", { id: "unit-box" }, tree) : null);
   };
 
   // The page reads an evidence file and keeps only its text, as Files does.

@@ -63,6 +63,12 @@ class TestAMember:
         assert 'id="logout"' in page.text
         assert "frame-ancestors 'none'" in page.headers["Content-Security-Policy"]
 
+    @pytest.mark.parametrize("path", ["/framework-access", "/accounts"])
+    def test_an_administration_page_is_forbidden(self, empty, path):
+        """A member holds no permission of an administration page, also of
+        the framework page, which needs the carried frameworks (ADR 0152)."""
+        assert html(empty, path).status_code == 403
+
     def test_the_plain_page_names_no_vendor_no_variable_and_no_error(self, empty):
         text = html(empty, "/").text.lower()
         assert "katra_" not in text
@@ -100,17 +106,37 @@ class TestAMember:
 
 
 class TestAnAdministrator:
-    @pytest.mark.parametrize("path", ["/settings", "/accounts", "/audit"])
+    @pytest.mark.parametrize("path", ["/settings", "/accounts", "/audit", "/teams"])
     def test_gets_the_pages_that_read_only_the_store(self, empty, path):
         assert html(empty, path).status_code == 200
 
-    @pytest.mark.parametrize("path", ["/accounts", "/accounts/someone", "/audit"])
+    @pytest.mark.parametrize(
+        "path", ["/accounts", "/accounts/someone", "/audit", "/teams"]
+    )
     def test_an_administration_page_has_the_banner_to_the_settings_page(
         self, empty, path
     ):
         page = html(empty, path).text
         assert "The Deployment does not load" in page
         assert 'href="/settings"' in page
+
+    def test_the_teams_list_reads_the_store(self, empty):
+        assert empty.get("/teams/list").status_code == 200
+
+    def test_the_framework_page_gives_the_diagnostic(self, empty):
+        """The framework page needs the carried frameworks (ADR 0152)."""
+        page = html(empty, "/framework-access")
+        assert page.status_code == 503
+        assert "no model" in page.text
+
+    @pytest.mark.parametrize(
+        ("method", "path"),
+        [("GET", "/framework-access/list"), ("DELETE", "/framework-access/any")],
+    )
+    def test_each_framework_route_answers_not_ready(self, empty, method, path):
+        answer = empty.request(method, path, headers=SAME_ORIGIN)
+        assert answer.status_code == 503
+        assert answer.json()["reason"] == "not-ready"
 
     def test_the_form_page_gives_the_diagnostic(self, empty):
         page = html(empty, "/")
@@ -152,7 +178,10 @@ class TestTheStopOfARunningJob:
 
     def empty_the_cell(self, app, workspace, tiers):  # noqa: F811
         cell = app.state.cell
-        cell.swap(broken(tiers), cell.env, workspace.store, (cell.revision or 0) + 1)
+        store = workspace.store
+        cell.swap(
+            broken(tiers), cell.env, store, store.audiences, (cell.revision or 0) + 1
+        )
         assert cell.empty()
 
     def test_the_owner_stops_it(self, tiers):  # noqa: F811
