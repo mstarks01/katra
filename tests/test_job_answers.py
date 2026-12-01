@@ -929,6 +929,27 @@ class RestrictedAfterTheFirstRead:
         return access
 
 
+class FailsAfterTheFirstRead:
+    """Framework Restrictions that hold none, whose reads after the first
+    raise ``error``. With ``store``, the second read first fails each queued
+    job as an account disable does, so the job moves before the admission
+    fails it."""
+
+    def __init__(self, error: BaseException, store: SqlJobStore | None = None):
+        self.error = error
+        self.store = store
+        self.reads = 0
+
+    async def framework_access(self, owner_id: str) -> FrameworkAccess:
+        self.reads += 1
+        if self.reads == 1:
+            return await OpenAccess().framework_access(owner_id)
+        if self.store is not None:
+            for job_id, _ in await self.store.queued():
+                await self.store.fail_queued(job_id, ACCOUNT_DISABLED_MESSAGE)
+        raise self.error
+
+
 class TestARestrictionBeforeTheRunStarts:
     """The check runs when a run starts (ADR 0148). A restriction that
     commits after the first check and before the start stops the run: the
@@ -1008,6 +1029,27 @@ class TestARestrictionBeforeTheRunStarts:
         assert starts.started == []
         self.assert_never_started(store)
 
+    def test_an_error_of_the_fail_is_logged_and_the_check_error_raises(self, caplog):
+        store = memory_store()
+        asyncio.run(seed_account(store, OWNER))
+        answers = replace(
+            operations(store), audiences=FailsAfterTheFirstRead(OSError("gone"))
+        )
+
+        async def broken(job_id: str, error: str) -> bool:
+            raise RuntimeError("the store is down")
+
+        store.fail_queued = broken
+        with (
+            caplog.at_level(logging.ERROR, logger="katra.job_answers"),
+            pytest.raises(OSError, match="gone"),
+        ):
+            asyncio.run(answers.submit(OWNER, submission(), start=Starts()))
+        [job] = asyncio.run(store.owned_jobs(OWNER))
+        assert [entry.message for entry in caplog.records] == [
+            f"job {job.id} cannot start and did not fail (RuntimeError)"
+        ]
+
     def test_a_job_that_another_writer_moved_stays_as_it_was_moved(self, caplog):
         store = memory_store()
         asyncio.run(seed_account(store, OWNER))
@@ -1025,27 +1067,6 @@ class TestARestrictionBeforeTheRunStarts:
         assert [entry.message for entry in caplog.records] == [
             f"job {job.id} cannot start and did not fail"
         ]
-
-
-class FailsAfterTheFirstRead:
-    """Framework Restrictions that hold none, whose reads after the first
-    raise ``error``. With ``store``, the second read first fails each queued
-    job as an account disable does, so the job moves before the admission
-    fails it."""
-
-    def __init__(self, error: BaseException, store: SqlJobStore | None = None):
-        self.error = error
-        self.store = store
-        self.reads = 0
-
-    async def framework_access(self, owner_id: str) -> FrameworkAccess:
-        self.reads += 1
-        if self.reads == 1:
-            return await OpenAccess().framework_access(owner_id)
-        if self.store is not None:
-            for job_id, _ in await self.store.queued():
-                await self.store.fail_queued(job_id, ACCOUNT_DISABLED_MESSAGE)
-        raise self.error
 
 
 def valid_model_sources():

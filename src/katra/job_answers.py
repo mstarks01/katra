@@ -1192,13 +1192,29 @@ class JobAnswers:
             # A refusal, a store error or a cancellation: the job never runs,
             # so it must not keep its place either. The claim fails a claimed
             # job itself.
-            if not claimed and not await self.store.fail_queued(
-                record.id, NEVER_STARTED_MESSAGE
-            ):
-                logger.error("job %s cannot start and did not fail", record.id)
+            if not claimed:
+                await self._fail_unstarted(record.id)
             raise
         start(record, runner)
         return Started(job_id=record.id, status=record.status)
+
+    async def _fail_unstarted(self, job_id: str) -> None:
+        """Fail the admitted job ``job_id`` that did not start, and log a fail
+        that did not happen. An error of the fail is logged and not raised,
+        so the error of the check goes to the caller. Where the fail raises,
+        the job keeps its place until a restart."""
+        try:
+            failed = await self.store.fail_queued(job_id, NEVER_STARTED_MESSAGE)
+        except Exception as error:  # noqa: BLE001 -- the check's error raises
+            # The class name only: the message of an error can quote a value.
+            logger.error(
+                "job %s cannot start and did not fail (%s)",
+                job_id,
+                type(error).__name__,
+            )
+        else:
+            if not failed:
+                logger.error("job %s cannot start and did not fail", job_id)
 
     async def claim(self, *, start: Start, yields: ClaimYield) -> bool:
         """Give a free place to the oldest queued job and start it under this

@@ -540,7 +540,7 @@ class Workspace:
         self._claims: Claims | None = None
         #: The room of each account: one submission of an account at a time
         #: counts, admits and deletes (:meth:`make_room`).
-        self._rooms: defaultdict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
+        self._room_locks: defaultdict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
 
     def start(self, deadline_seconds: float, answers: JobAnswers) -> Start:
         """What runs an admitted job on this process's event loop, under
@@ -748,7 +748,7 @@ class Workspace:
         room for its own answer. Raises :class:`WorkspaceFull` where every
         held job runs or waits.
         """
-        async with self._rooms[owner_id]:
+        async with self._room_locks[owner_id]:
             kept = (await self.store.accounts.limits(owner_id)).kept(self._max_jobs)
             limit = kept + (answering is not None)
             chosen_at = datetime.now(UTC)

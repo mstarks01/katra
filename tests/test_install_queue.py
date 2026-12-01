@@ -346,7 +346,7 @@ class TestTheCountBound:
                     contended.set()
                 return await super().acquire()
 
-        workspace._rooms = defaultdict(ObservedLock)
+        workspace._room_locks = defaultdict(ObservedLock)
         first = new_record("operator")
         for status in ("running", "rejected"):
             first.transition(status)
