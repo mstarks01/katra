@@ -6280,3 +6280,63 @@ def test_a_link_code_lands_on_the_rename_of_the_new_passkey(account_pages):
     field.wait_for()
     assert field.input_value()
     assert "bob" in page.inner_text("#who")
+
+
+def _link_page_of_bob(page, accounts) -> None:
+    """Open the Link Code page of a new account ``bob``, with a virtual
+    authenticator in the browser."""
+    from tests.factories import in_thread, seed_login
+
+    in_thread(seed_login(accounts, "bob", role="member"))
+    _hex_handle(accounts, "bob")
+    made = page.request.post(
+        "/accounts/bob/link-codes", headers={"Sec-Fetch-Site": "same-origin"}
+    )
+    assert made.status == 201, made.text()
+    _virtual_authenticator(page)
+    page.goto(made.json()["link"])
+    page.wait_for_selector("#link-passkeys input")
+
+
+def test_a_second_try_on_the_link_code_page_works_after_a_cancel(account_pages):
+    """A cancel of the passkey dialog leaves the options of the page as the
+    server sent them, so the second submit registers the passkey."""
+    page, _, accounts = account_pages
+    _link_page_of_bob(page, accounts)
+    page.evaluate(
+        """() => {
+          const create = navigator.credentials.create.bind(navigator.credentials);
+          let calls = 0;
+          navigator.credentials.create = (options) => {
+            calls += 1;
+            if (calls === 1) {
+              return Promise.reject(new DOMException("Cancelled.", "NotAllowedError"));
+            }
+            return create(options);
+          };
+        }"""
+    )
+    page.click("#link button[type=submit]")
+    page.wait_for_function("() => document.getElementById('error').textContent")
+    page.click("#link button[type=submit]")
+    page.wait_for_url(re.compile(r"/account(#end-others)?$"))
+
+
+def test_a_passkey_already_on_the_device_gets_a_plain_message(account_pages):
+    """The browser refuses a second passkey of one account on one device with
+    an ``InvalidStateError``. The Link Code page names the cause and the next
+    step."""
+    page, _, accounts = account_pages
+    _link_page_of_bob(page, accounts)
+    page.evaluate(
+        """() => {
+          navigator.credentials.create = () => Promise.reject(
+            new DOMException("The browser's own text.", "InvalidStateError"));
+        }"""
+    )
+    page.click("#link button[type=submit]")
+    page.wait_for_function("() => document.getElementById('error').textContent")
+    assert page.inner_text("#error") == (
+        "This device already has a passkey of this account. Log in with it,"
+        " or use another device."
+    )

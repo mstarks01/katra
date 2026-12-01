@@ -2016,13 +2016,14 @@ async def _end_sessions(
     cause: SessionEnd,
 ) -> list[AuditRow]:
     """Delete the sessions that ``which`` selects, with one Audit Record for
-    each (ADR 0139). The one writer of a session end."""
+    each that names the session's account as its target (ADR 0139). The one
+    writer of a session end."""
     t = _tables()
-    ended = (
-        await connection.execute(select(t.sessions.c.id_sha256).where(which))
-    ).scalars()
+    ended = await connection.execute(
+        select(t.sessions.c.id_sha256, t.sessions.c.owner_id).where(which)
+    )
     rows = []
-    for id_sha256 in list(ended):
+    for id_sha256, owner_id in ended.all():
         await connection.execute(
             delete(t.sessions).where(t.sessions.c.id_sha256 == id_sha256)
         )
@@ -2033,6 +2034,8 @@ async def _end_sessions(
                     event="logout" if cause == "logout" else "session_ended",
                     outcome="allowed",
                     actor=actor,
+                    target_kind="account",
+                    target_id=owner_id,
                     detail={"cause": cause},
                 ),
             )

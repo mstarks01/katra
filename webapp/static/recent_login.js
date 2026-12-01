@@ -2,8 +2,8 @@
 // last few minutes (ADR 0139). The page shows it at open when the server says
 // that the window ends soon, and after a write that the server refused with
 // `reauth-required`. Its button logs in with a passkey of the session's
-// account and opens the page again. A browser can refuse a passkey dialog that no click started, so the
-// page never opens the dialog by itself.
+// account and opens the page again. A browser can refuse a passkey dialog
+// that no click started, so the page never opens the dialog by itself.
 const recentLogin = (() => {
   const banner = document.createElement("div");
   banner.className = "problem";

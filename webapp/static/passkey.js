@@ -20,11 +20,13 @@ const passkeys = (() => {
     }
     return data;
   }
+  // `created` and `asserted` leave `options` as the server sent them, so a
+  // page can call them again after a cancel.
   async function created(options) {
-    options.challenge = bytes(options.challenge);
-    options.user.id = bytes(options.user.id);
-    options.excludeCredentials = (options.excludeCredentials || []).map((c) => ({...c, id: bytes(c.id)}));
-    const made = await navigator.credentials.create({publicKey: options});
+    const publicKey = {...options, challenge: bytes(options.challenge),
+      user: {...options.user, id: bytes(options.user.id)},
+      excludeCredentials: (options.excludeCredentials || []).map((c) => ({...c, id: bytes(c.id)}))};
+    const made = await navigator.credentials.create({publicKey});
     return {id: made.id, rawId: text64(made.rawId), type: made.type,
       response: {clientDataJSON: text64(made.response.clientDataJSON),
         attestationObject: text64(made.response.attestationObject),
@@ -32,9 +34,9 @@ const passkeys = (() => {
       clientExtensionResults: {}};
   }
   async function asserted(options) {
-    options.challenge = bytes(options.challenge);
-    options.allowCredentials = (options.allowCredentials || []).map((c) => ({...c, id: bytes(c.id)}));
-    const got = await navigator.credentials.get({publicKey: options});
+    const publicKey = {...options, challenge: bytes(options.challenge),
+      allowCredentials: (options.allowCredentials || []).map((c) => ({...c, id: bytes(c.id)}))};
+    const got = await navigator.credentials.get({publicKey});
     return {id: got.id, rawId: text64(got.rawId), type: got.type,
       response: {clientDataJSON: text64(got.response.clientDataJSON),
         authenticatorData: text64(got.response.authenticatorData),

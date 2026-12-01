@@ -8,6 +8,7 @@ The ``web`` fixture logs the client in as the seeded administrator
 
 from __future__ import annotations
 
+import asyncio
 import re
 from datetime import UTC, datetime, timedelta
 
@@ -16,6 +17,7 @@ from sqlalchemy import delete, select, update
 
 from katra.account_model import digest
 from katra.sql_store import (
+    accounts,
     audit_records,
     link_codes,
     passkeys,
@@ -23,6 +25,7 @@ from katra.sql_store import (
     sessions,
 )
 from tests import test_machine_accounts
+from tests.factories import seed_machine
 from tests.passkeys import Authenticator, text64
 from tests.test_administration import accept, account_named, invite
 from tests.test_login import log_in, rows, write
@@ -126,11 +129,14 @@ class TestALinkCode:
         assert rows(store, select(link_codes)) == []
 
     def test_a_person_with_no_passkey_principal_gets_none(self, web):
-        """A person who logs in through another source has no passkey
-        Principal, so a Link Code of the account could never be used."""
+        """A person who logs in through an OIDC source has a Principal, but no
+        passkey Principal, so a Link Code of the account could never be used."""
         client, store = web
         owner_id, _ = person(client, store)
         write(store, delete(principals).where(principals.c.owner_id == owner_id))
+        asyncio.run(seed_machine(store, "priya-oidc", owner_id=owner_id))
+        kind = select(accounts.c.kind).where(accounts.c.owner_id == owner_id)
+        assert [row.kind for row in rows(store, kind)] == ["person"]
         refused = make_link_code(client, owner_id)
         assert refused.status_code == 409, refused.text
         assert "no passkey login" in refused.json()["message"]
@@ -395,6 +401,7 @@ class TestThePersonRemovesAPasskey:
         client.cookies.set(SESSION_COOKIE, mine)
         assert client.get("/workspace/runs").json()["reason"] == "session-ended"
         assert "passkey_removed" in events(store)
+        assert set(targets(store, "session_ended")) == {("account", owner_id)}
 
     def test_a_removal_of_the_passkey_of_this_session_ends_it(self, web):
         client, store = web
@@ -470,6 +477,7 @@ class TestAnAdministratorRemovesAPasskey:
         )
         assert {"access_any", "passkey_removed"} <= set(events(store))
         assert targets(store, "passkey_removed") == [("account", owner_id)]
+        assert set(targets(store, "session_ended")) == {("account", owner_id)}
 
     def test_it_is_under_the_administrator_guard(self, web):
         """``operator`` cannot log in, since its passkey is of another host:
@@ -591,6 +599,7 @@ class TestAnAdministratorEndsSessions:
         assert live(store, owner_id) == 0
         assert live(store, other_id) == 1
         assert "access_any" in events(store)
+        assert set(targets(store, "session_ended")) == {("account", owner_id)}
 
     def test_of_the_install_keeps_the_caller_s_session(self, web):
         client, store = web

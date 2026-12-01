@@ -327,3 +327,49 @@ def test_each_table_answers_for_its_closed_set(table, closed):
         "PasskeyRefusal": accounts.PasskeyRefusal,
     }
     assert set(getattr(homes[table], table)) == set(get_args(sets[closed]))
+
+
+#: The permission of each route with no target, in both route tables. A route
+#: with no target checks the bare form of its family and verb, or the ``_any``
+#: form where the family has no bare form.
+INSTALL_PERMISSIONS = {
+    ("DELETE", "/accounts/invitations/{invitation_id}"): "invitations.delete",
+    ("DELETE", "/accounts/{owner_id}/api-keys/{key_id}"): "api_keys.delete",
+    ("DELETE", "/accounts/{owner_id}/link-codes/{link_code_id}"): "link_codes.delete",
+    ("DELETE", "/sessions"): "sessions.delete_any",
+    ("DELETE", "/settings/secrets"): "settings.delete",
+    ("GET", "/"): "work.create",
+    ("GET", "/accounts"): "accounts.read",
+    ("GET", "/accounts/list"): "accounts.read",
+    ("GET", "/accounts/{owner_id}"): "accounts.read",
+    ("GET", "/accounts/{owner_id}/detail"): "accounts.read",
+    ("GET", "/controls"): "controls.create",
+    ("GET", "/example"): "work.create",
+    ("GET", "/files"): "files.create",
+    ("GET", "/settings"): "settings.read",
+    ("POST", "/accounts/invitations"): "invitations.create",
+    ("POST", "/accounts/machines"): "accounts.create",
+    ("POST", "/accounts/{owner_id}/api-keys"): "api_keys.create",
+    ("POST", "/accounts/{owner_id}/link-codes"): "link_codes.create",
+    ("POST", "/analyze"): "work.create",
+    ("POST", "/settings"): "settings.change",
+    ("POST", "/workspace/controls"): "controls.create",
+    ("POST", "/workspace/files"): "files.create",
+    ("PUT", "/accounts/{owner_id}/role"): "accounts.role.change",
+    ("PUT", "/accounts/{owner_id}/status"): "accounts.status.change",
+    ("POST", "/v1/jobs"): "work.create",
+}
+
+
+def test_each_route_with_no_target_checks_its_pinned_permission():
+    """The check falls back to the ``_any`` form where a family has no bare
+    form, with no error. The table shows each such permission, so a change
+    to a family's forms shows here."""
+    found = {
+        key: permission
+        for table in (login.ROUTES, api.ROUTES)
+        for key, row in table.items()
+        if row.family is not None and row.verb is not None and row.kind is None
+        for permission in row.permissions
+    }
+    assert found == INSTALL_PERMISSIONS

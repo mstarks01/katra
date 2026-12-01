@@ -1463,7 +1463,11 @@ if (link) {
       const reply = await passkeys.post("/link/passkey",
         {credential: await passkeys.created(started.options), remove});
       location.assign(reply.next);
-    } catch (error) { shown(error.message); }
+    } catch (error) {
+      shown(error.name === "InvalidStateError"
+        ? "This device already has a passkey of this account. Log in with it, or use another device."
+        : error.message);
+    }
   });
 }
 const login = document.getElementById("login");

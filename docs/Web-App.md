@@ -700,9 +700,9 @@ A device that already holds a passkey of the account refuses the
 registration, so a passkey cannot replace another in place. In the same step
 the service removes each checked passkey, ends each session that it started,
 deletes the code and logs the person in. The account page then opens the
-rename of the new passkey, and offers to end the other sessions. A used, revoked or expired code gets
-the same refusal, and each refused code counts in the login row of the rate
-limit (ADR 0151).
+rename of the new passkey, and offers to end the other sessions. A used,
+revoked or expired code gets the same refusal, and each refused code counts in
+the login row of the rate limit (ADR 0151).
 
 ## Your account
 
