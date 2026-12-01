@@ -406,7 +406,7 @@ def test_every_write_route_refuses_a_request_that_is_not_same_origin(client):
         if method in {"POST", "PUT", "DELETE"}
         and not ROUTES[(method, route.path)].same_origin_exempt
     ]
-    assert len(writes) == 49, writes
+    assert len(writes) == 57, writes
     for method, path in writes:
         response = client.request(
             method, path, json={}, headers={"Sec-Fetch-Site": "cross-site"}

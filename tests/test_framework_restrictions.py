@@ -691,7 +691,7 @@ class TestTheInstallRowComesFirst:
 
     @staticmethod
     async def an_invitation(store, machine) -> str:
-        issued, _ = await store.invite("member", None, Actor())
+        issued, _ = await store.invite("member", None, Actor(), None)
         return issued.view.digest
 
     @staticmethod
@@ -819,7 +819,7 @@ class TestTheInstallRowComesFirst:
 
     @staticmethod
     async def invite(store, session_id, machine, ready):
-        await store.invite("member", None, Actor())
+        await store.invite("member", None, Actor(), None)
 
     @staticmethod
     async def accept_the_invitation(store, session_id, machine, invitation):
