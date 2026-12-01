@@ -4044,6 +4044,96 @@ def test_a_key_s_expiry_has_one_reader():
     ]
 
 
+def _applies_the_sign_count_rule(node: ast.AST) -> bool:
+    """A compare that reads a ``sign_count`` attribute, or a call of
+    ``_sign_count_refused``."""
+    compares = isinstance(node, ast.Compare) and any(
+        _is_attribute(part, "sign_count") for part in (node.left, *node.comparators)
+    )
+    return compares or _calls(node, "_sign_count_refused")
+
+
+def test_the_sign_count_rule_has_one_reader():
+    """Only the login write of the store applies the sign count rule of
+    ADR 0151, to the count that it reads under the lock of the ``install``
+    row. A compare of a count that an earlier read gave passes two logins
+    at once (#2464)."""
+    assert _sites(_applies_the_sign_count_rule) == [("src/katra/accounts.py", "log_in")]
+
+
+def _compares_a_source_kind_with_passkey(node: ast.AST) -> bool:
+    """A compare of a ``kind`` or a ``source_kind`` with ``"passkey"``."""
+    return (
+        isinstance(node, ast.Compare)
+        and (
+            _is_attribute(node.left, "kind") or _is_attribute(node.left, "source_kind")
+        )
+        and any(
+            isinstance(part, ast.Constant) and part.value == "passkey"
+            for part in node.comparators
+        )
+    )
+
+
+def test_sql_reads_the_passkey_source_rule_through_one_helper():
+    """Only ``_is_passkey_source`` decides in SQL whether a source row is the
+    passkey source, so the passkey registration, the passkey login, the way
+    in and the session reader read one rule (ADR 0151, #2464). Each other
+    site reads the ``kind`` of a loaded ``SourceRow``."""
+    assert _sites(_compares_a_source_kind_with_passkey) == [
+        ("src/katra/account_model.py", "for_people"),
+        ("src/katra/accounts.py", "_invitation_target"),
+        ("src/katra/accounts.py", "_is_passkey_source"),
+        ("src/katra/accounts.py", "_passkey_accepts"),
+        ("webapp/accounts_page.py", "account_list"),
+        ("webapp/oidc_login.py", "invitation_start"),
+    ]
+
+
+def _reads_the_stored_sign_count(node: ast.AST) -> bool:
+    """A read of ``passkeys.c.sign_count``."""
+    return (
+        _is_attribute(node, "sign_count")
+        and _is_attribute(node.value, "c")
+        and _is_attribute(node.value.value, "passkeys")
+    )
+
+
+def test_the_stored_sign_count_has_one_reader():
+    """Only ``_passkey_holders`` reads the stored sign count, so the holder
+    read and the login write read one query, and the login write compares
+    the count that it reads under its lock (ADR 0151, #2464). The lint finds
+    ``<table>.passkeys.c.sign_count``; a read through a name that holds
+    ``passkeys.c`` passes it, and the compare lint of the sign count rule
+    then finds each compare."""
+    assert _sites(_reads_the_stored_sign_count) == [
+        ("src/katra/accounts.py", "_passkey_holders")
+    ]
+
+
+def _filters_an_enabled_source(node: ast.AST) -> bool:
+    """A SQL filter ``<...>.enabled.is_(True)``."""
+    return (
+        _calls(node, "is_")
+        and isinstance(node.func, ast.Attribute)
+        and _is_attribute(node.func.value, "enabled")
+    )
+
+
+def test_an_enabled_source_has_three_sql_readers():
+    """Three rules read in SQL whether a source is on, and each other site
+    calls one of them. ``way_in`` is the way in of a Principal (ADR 0143).
+    ``_principal_credentials`` is the ``/v1`` credential of a Principal: a
+    new request and an open event stream read it (ADR 0154, #2464).
+    ``link_machine`` finds the source that checks the token of a Link Code
+    (ADR 0146)."""
+    assert _sites(_filters_an_enabled_source) == [
+        ("src/katra/accounts.py", "_principal_credentials"),
+        ("src/katra/accounts.py", "link_machine"),
+        ("src/katra/accounts.py", "way_in"),
+    ]
+
+
 def _reads_the_host(node: ast.AST) -> bool:
     """A read of ``passkeys.c.rp_id``, of the table as a name or an attribute."""
     return (

@@ -351,6 +351,9 @@ class SessionView:
     last_used_at: datetime
     #: The settings revision that the store held at the read (ADR 0153).
     settings_revision: int
+    #: Whether the session's Principal is on the passkey source, so that it
+    #: can hold passkeys (ADR 0151).
+    on_passkey_source: bool
     #: The source of the session's Principal.
     source_id: str = ""
     #: Whether the login met the current MFA rule of its source
@@ -414,12 +417,9 @@ class PasskeyHolder:
     sign_count: int
     principal_id: str
     account: Account
-    #: Whether the passkey's Principal logs in to the account
-    #: (:func:`katra.accounts.way_in`).
-    logs_in: bool
     #: Whether the passkey source is on. A login to an ``administrator``
     #: account while it is off is marked for an alert (ADR 0151).
-    source_enabled: bool = True
+    source_enabled: bool
 
 
 @dataclass(frozen=True)

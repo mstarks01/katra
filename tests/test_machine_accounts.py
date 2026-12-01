@@ -16,12 +16,13 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select, update
 
 from katra.account_model import Actor
-from katra.accounts import SessionEnd
+from katra.accounts import OidcLoginWriteRefusal, SessionEnd
 from katra.rate_limit import LIMITS
 from katra.sql_store import (
     accounts,
     api_keys,
     audit_records,
+    identity_sources,
     jobs,
     principals,
     sessions,
@@ -473,6 +474,17 @@ class TestTheCheckOfAnOpenStream:
         now = asyncio.run(store.accounts.credential_now(credential))
         assert now is not None and now.account.disabled_at is not None
 
+    def test_a_turn_off_of_its_source_refuses_a_principal(self):
+        """The stream check refuses a Principal whose source is off, as
+        ``/v1`` refuses a new request with ``source-off`` (ADR 0154)."""
+        store = memory_store("alice")
+        credential = asyncio.run(
+            store.accounts.principal_credential(TEST_ISSUER, "alice")
+        )
+        assert credential is not None
+        write(store, update(identity_sources).values(enabled=False))
+        assert asyncio.run(store.accounts.credential_now(credential)) is None
+
 
 @pytest.mark.no_login
 def test_a_passkey_of_a_machine_account_does_not_log_in(started):  # noqa: F811
@@ -503,8 +515,9 @@ def test_a_passkey_of_a_disabled_account_is_refused_with_the_session_word(
     assert refused.status_code == 400
     detail = rows(store, select(audit_records.c.detail))[-1].detail
     assert '"account-disabled"' in detail
-    login_only = {"sign-count"}
-    assert set(get_args(LoginRefusal)) - login_only <= set(get_args(SessionEnd))
+    login_only = {"sign-count", "source-changed"}
+    for refusal in (LoginRefusal, OidcLoginWriteRefusal):
+        assert set(get_args(refusal)) - login_only <= set(get_args(SessionEnd))
 
 
 class TestTheV1RateLimitSummary:
@@ -541,10 +554,12 @@ class TestAnOpenV1Stream:
     """An open ``/v1`` event stream reads its credential before each batch
     (ADR 0149)."""
 
-    @pytest.mark.parametrize("end", ["revoke", "expiry"])
-    def test_a_revoke_or_an_expiry_closes_the_stream_of_a_running_job(
+    @pytest.mark.parametrize("end", ["revoke", "expiry", "turn-off"])
+    def test_a_revoke_an_expiry_or_a_turn_off_closes_the_stream_of_a_running_job(
         self, monkeypatch, end
     ):
+        """A revoke or an expiry of an API Key, or a turn-off of the source of
+        a Principal's token (ADR 0154), closes the stream."""
         client, store = make_client()
         key = issued(store, "alice")
         record = seed(store, "alice", "running")
@@ -553,25 +568,28 @@ class TestAnOpenV1Stream:
         reads = []
 
         async def events_after(job_id, seen):
-            """The store's read, which ends the key after the first batch, as
-            an administrator does while the stream is open. A third read
-            means the stream stayed open, and the job then ends."""
+            """The store's read, which ends the credential after the first
+            batch, as an administrator does while the stream is open. A third
+            read means the stream stayed open, and the job then ends."""
             reads.append(seen)
             if len(reads) == 1:
                 if end == "revoke":
                     await store.accounts.revoke_api_key("alice", key_row.id, Actor())
                 else:
+                    ends = {
+                        "expiry": update(api_keys).values(expires_at=datetime.now(UTC)),
+                        "turn-off": update(identity_sources).values(enabled=False),
+                    }
                     async with store._transaction(writes=True) as connection:
-                        await connection.execute(
-                            update(api_keys).values(expires_at=datetime.now(UTC))
-                        )
+                        await connection.execute(ends[end])
             if len(reads) > 2:
                 return "failed", []
             return await read(job_id, seen)
 
         monkeypatch.setattr(store, "events_after", events_after)
         monkeypatch.setattr("katra.jobs.POLL_SECONDS", 0)
-        response = client.get(f"/v1/jobs/{record.id}/events", headers=auth(key))
+        credential = auth() if end == "turn-off" else auth(key)
+        response = client.get(f"/v1/jobs/{record.id}/events", headers=credential)
         assert response.status_code == 200
         assert '"running"' in response.text
         assert len(reads) == 1

@@ -319,6 +319,88 @@ class TestThePasskeyLogin:
         assert rows(store, select(sessions.c.id_sha256)) == before
 
 
+class TestTwoLoginsAtOnce:
+    """Two logins that run at once (#2464). Each test puts the write of the
+    other login between the read of this login and its write."""
+
+    @pytest.mark.parametrize(
+        "database", ["sqlite", pytest.param("postgres", marks=pytest.mark.postgres)]
+    )
+    def test_a_take_whose_delete_removes_nothing_gets_no_record(
+        self, tmp_path, database
+    ):
+        """A take of a login record that another take deleted first gets
+        ``None``: only the delete that removes the row returns the
+        challenge (ADR 0151)."""
+        from sqlalchemy import event
+
+        from katra.store_backends import build_store
+        from tests.factories import in_thread
+        from tests.sql_stores import postgres_env, sql_env
+
+        env = {"sqlite": sql_env, "postgres": postgres_env}[database](tmp_path)
+        store = build_store(env)
+        other_take = []
+
+        def take_first(conn, cursor, statement, *rest) -> None:
+            """The other take deletes the row before this take's delete."""
+            if other_take or not re.match(r"DELETE FROM login_records\b", statement):
+                return
+            other_take.append(statement)
+            cursor.execute("DELETE FROM login_records")
+
+        async def run():
+            try:
+                token = await store.accounts.add_login_record(
+                    "passkey", challenge=b"c" * 32
+                )
+                event.listen(
+                    store._engine.sync_engine, "before_cursor_execute", take_first
+                )
+                return await store.accounts.take_login_record(token, "passkey")
+            finally:
+                await store.close()
+
+        assert in_thread(run()) is None
+        assert other_take
+
+    def test_a_count_that_another_login_stored_first_is_refused(
+        self, started, monkeypatch
+    ):
+        """Two logins with two challenges read the stored count before
+        either writes. The store refuses the login whose count is not larger
+        than the count that the other stored, and the web app writes an
+        Audit Record (ADR 0151)."""
+        from katra.accounts import AccountStore
+
+        client, store = started(KATRA_SETUP_CODE=CODE)
+        device = set_up(client)
+        read = AccountStore.passkey_holder
+        held = []
+
+        async def read_once(self, credential_id, rp_id):
+            if not held:
+                held.append(await read(self, credential_id, rp_id))
+            return held[0]
+
+        monkeypatch.setattr(AccountStore, "passkey_holder", read_once)
+        client.cookies.clear()
+        device.sign_count = 7
+        assert log_in(client, device).status_code == 200
+        client.cookies.clear()
+        device.sign_count = 6
+        assert log_in(client, device).status_code == 400
+        assert rows(store, select(passkeys.c.sign_count)) == [(7,)]
+        refused = rows(
+            store,
+            select(audit_records.c.detail).where(
+                audit_records.c.event == "login_refused"
+            ),
+        )
+        assert ["sign-count" in row.detail for row in refused] == [True]
+        assert len(rows(store, select(sessions.c.id_sha256))) == 2
+
+
 class TestTheSession:
     def session_of(self, client, store):
         return digest(client.cookies[SESSION_COOKIE])

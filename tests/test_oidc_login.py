@@ -16,6 +16,8 @@ from cryptography.hazmat.primitives.asymmetric import ec, ed25519, rsa
 from jwt.algorithms import ECAlgorithm, OKPAlgorithm, RSAAlgorithm
 from sqlalchemy import delete, select, update
 
+import webapp.oidc_login
+from katra.account_model import Actor, NewPasskey, SourceSettings
 from katra.accounts import AccountStore
 from katra.authorization import SAME_ORIGIN_EXEMPT
 from katra.rate_limit import LIMITS
@@ -25,14 +27,17 @@ from katra.sql_store import (
     identity_sources,
     invitations,
     login_records,
+    passkeys,
     principals,
     sessions,
 )
 from tests import test_identity_sources
+from tests.factories import in_thread, seed_login
 from tests.oidc_provider import ISSUER, FakeProvider
+from tests.passkeys import Authenticator
 from tests.test_administration import options, register
 from tests.test_identity_sources import add_source, listed, oidc_rows, source_body
-from tests.test_login import rows, write
+from tests.test_login import log_in, rows, write
 from tests.test_machine_accounts import SAME_ORIGIN
 from tests.test_webapp import tiers  # noqa: F401
 from webapp.login import ROUTES, SESSION_COOKIE
@@ -1182,9 +1187,6 @@ class TestThePasskeyAdministrator:
     def test_it_logs_in_while_the_passkey_source_is_off_with_an_alert(
         self, web, provider, caplog
     ):
-        from tests.passkeys import Authenticator
-        from tests.test_login import log_in
-
         client, store = web
         # The seeded Principal's ``sub`` becomes a WebAuthn user handle.
         write(
@@ -1400,3 +1402,296 @@ class TestTheLoggedOutPage:
         out = client.post("/logout", headers=SAME_ORIGIN)
         page = client.get(out.json()["next"])
         assert f"{ISSUER}/logout?client_id=katra-web" in page.text
+
+
+def turn_off_after(monkeypatch, target, name: str, store, source_id: str) -> list[str]:
+    """Patch ``name`` of ``target`` so that, after its read, an administrator
+    turns the source ``source_id`` off: the turn-off commits between the read
+    of a login and its write (#2464 F1). Return the list that records it."""
+
+    read = getattr(target, name)
+    turned: list[str] = []
+
+    async def then_turn_off(*args, **kwargs):
+        found = await read(*args, **kwargs)
+        if not turned:
+            ended = await store.accounts.set_source_enabled(
+                source_id, False, actor=Actor(), rp_id="localhost"
+            )
+            assert isinstance(ended, list), ended
+            turned.append(source_id)
+        return found
+
+    monkeypatch.setattr(target, name, then_turn_off)
+    return turned
+
+
+class TestATurnOffDuringALogin:
+    """A turn-off that commits while a login waits for the provider, or
+    between the read of the login and its write, stops the login: the write
+    reads the source and the Principal again (ADRs 0139, 0154)."""
+
+    def test_a_first_login_makes_no_account(self, web, provider, monkeypatch):
+        client, store = web
+        source_id = source_for_people(client, store, provider, admits="open")
+        turned = turn_off_after(
+            monkeypatch, webapp.oidc_login, "_checked_claims", store, source_id
+        )
+        answer = person_login(client, provider, source_id, "bob")
+        assert turned
+        assert answer.status_code == 403
+        assert account_of(store, "bob") is None
+        assert not rows(
+            store, select(sessions).where(sessions.c.owner_id != "operator")
+        )
+
+    def test_a_known_identity_gets_no_session(self, web, provider, monkeypatch):
+        client, store = web
+        source_id = source_for_people(client, store, provider, admits="open")
+        assert person_login(client, provider, source_id, "alice").status_code == 303
+        alice = account_of(store, "alice")
+        turned = turn_off_after(
+            monkeypatch, AccountStore, "oidc_holder", store, source_id
+        )
+        answer = person_login(client, provider, source_id, "alice")
+        assert turned
+        assert answer.status_code == 403
+        assert not rows(
+            store, select(sessions).where(sessions.c.owner_id == alice.owner_id)
+        )
+
+    def test_a_disable_of_a_known_account_gets_no_session(
+        self, web, provider, monkeypatch
+    ):
+        """A disable of the account between the read of the login and its
+        write leaves the source row as it was. The write reads the account
+        again, and names the cause with the word of the session reader."""
+        client, store = web
+        source_id = source_for_people(client, store, provider, admits="open")
+        assert person_login(client, provider, source_id, "alice").status_code == 303
+        alice = account_of(store, "alice")
+        read = AccountStore.oidc_holder
+
+        async def then_disable(*args, **kwargs):
+            found = await read(*args, **kwargs)
+            async with store._transaction(writes=True) as connection:
+                await connection.execute(
+                    update(accounts)
+                    .where(accounts.c.owner_id == alice.owner_id)
+                    .values(disabled_at=datetime.now(UTC))
+                )
+            return found
+
+        monkeypatch.setattr(AccountStore, "oidc_holder", then_disable)
+        write(store, delete(sessions).where(sessions.c.owner_id == alice.owner_id))
+        assert person_login(client, provider, source_id, "alice").status_code == 403
+        assert not rows(
+            store, select(sessions).where(sessions.c.owner_id == alice.owner_id)
+        )
+        refused = rows(
+            store,
+            select(audit_records.c.detail).where(
+                audit_records.c.event == "login_refused"
+            ),
+        )
+        assert ["account-disabled" in row.detail for row in refused] == [True]
+
+    def test_a_disable_of_a_passkey_account_gets_no_session(self, web, monkeypatch):
+        """A disable of the account between the read of a passkey login and
+        its write: the store refuses it with the word of the session
+        reader."""
+        client, store = web
+        device = Authenticator()
+        in_thread(seed_login(store, "priya", role="member"))
+        write(
+            store,
+            update(passkeys)
+            .where(passkeys.c.id == "passkey-priya")
+            .values(credential_id=device.credential_id, public_key=device.public_key()),
+        )
+        read = AccountStore.passkey_holder
+
+        async def then_disable(*args, **kwargs):
+            found = await read(*args, **kwargs)
+            async with store._transaction(writes=True) as connection:
+                await connection.execute(
+                    update(accounts)
+                    .where(accounts.c.owner_id == "priya")
+                    .values(disabled_at=datetime.now(UTC))
+                )
+            return found
+
+        monkeypatch.setattr(AccountStore, "passkey_holder", then_disable)
+        write(store, delete(sessions).where(sessions.c.owner_id == "priya"))
+        client.cookies.clear()
+        assert log_in(client, device).status_code == 400
+        assert not rows(store, select(sessions).where(sessions.c.owner_id == "priya"))
+        refused = rows(
+            store,
+            select(audit_records.c.detail).where(
+                audit_records.c.event == "login_refused"
+            ),
+        )
+        assert ["account-disabled" in row.detail for row in refused] == [True]
+
+    def test_a_passkey_member_gets_no_session(self, web, monkeypatch):
+        client, store = web
+        device = Authenticator()
+        in_thread(seed_login(store, "priya", role="member"))
+        write(
+            store,
+            update(passkeys)
+            .where(passkeys.c.id == "passkey-priya")
+            .values(credential_id=device.credential_id, public_key=device.public_key()),
+        )
+        turned = turn_off_after(
+            monkeypatch, AccountStore, "passkey_holder", store, passkey_source_id(store)
+        )
+        client.cookies.clear()
+        assert log_in(client, device).status_code == 400
+        assert turned
+        assert not rows(store, select(sessions).where(sessions.c.owner_id == "priya"))
+        refused = rows(
+            store,
+            select(audit_records.c.detail).where(
+                audit_records.c.event == "login_refused"
+            ),
+        )
+        assert ["no-way-in" in row.detail for row in refused] == [True]
+
+    def test_a_session_whose_principal_cannot_log_in_now_ends_at_its_next_read(
+        self, web, provider
+    ):
+        """A session whose Principal cannot log in now ends at its next
+        request, whatever change took the way in: the session reader reads
+        :func:`~katra.accounts.way_in` (ADR 0139). The test turns the source
+        off with no end of its sessions."""
+        client, store = web
+        source_id = source_for_people(client, store, provider, admits="open")
+        assert person_login(client, provider, source_id, "alice").status_code == 303
+        write(
+            store,
+            update(identity_sources)
+            .where(identity_sources.c.id == source_id)
+            .values(enabled=False),
+        )
+        assert client.get("/account/detail").status_code == 401
+        ended = rows(
+            store,
+            select(audit_records.c.detail).where(
+                audit_records.c.event == "session_ended"
+            ),
+        )
+        assert any("no-way-in" in row.detail for row in ended)
+
+
+class TestATestLoginOfAChangedSource:
+    def test_it_does_not_confirm_another_client(self, web, provider, monkeypatch):
+        """A test login that checked client C1 does not confirm the source
+        after an administrator saves client C2 (ADR 0154)."""
+        client, store = web
+        source_id = add_source(client).json()["id"]
+        read = webapp.oidc_login._checked_claims
+
+        async def then_change(*args, **kwargs):
+            found = await read(*args, **kwargs)
+            row = await store.accounts.identity_source(source_id)
+            changed = await store.accounts.change_source(
+                source_id,
+                SourceSettings(
+                    name=row.name,
+                    client_id="katra-web-2",
+                    token_endpoint_auth_method=row.token_endpoint_auth_method,
+                    api_audience=row.api_audience,
+                    admits=row.admits,
+                    group_claim=row.group_claim,
+                    group_roles=row.group_roles,
+                    mfa_rule=row.mfa_rule,
+                ),
+                client_secret=None,
+                endpoints=row.endpoints,
+                jwks_url=row.jwks_url,
+                actor=Actor(),
+                rp_id="localhost",
+            )
+            assert isinstance(changed, list), changed
+            return found
+
+        monkeypatch.setattr(webapp.oidc_login, "_checked_claims", then_change)
+        answer = run_test_login(client, provider, source_id)
+        assert answer.status_code == 403
+        [row] = oidc_rows(store)
+        assert (row.client_id, row.confirmed_at) == ("katra-web-2", None)
+
+
+class TestAPasskeyOfAnOidcPrincipal:
+    """A Principal of an OIDC source holds no passkey, and a passkey of one
+    does not log in. A passkey login does not go through the provider, so a
+    disable at the provider would not reach it (ADRs 0151, 0154)."""
+
+    @pytest.mark.parametrize("sub", ["deadbeef", "alice"])
+    def test_its_registration_is_refused(self, web, provider, sub):
+        client, store = web
+        source_id = source_for_people(client, store, provider, admits="open")
+        assert person_login(client, provider, source_id, sub).status_code == 303
+        refused = client.post("/account/passkeys/options", headers=SAME_ORIGIN)
+        assert refused.status_code == 409
+        assert client.get("/account/detail").json()["on_passkey_source"] is False
+
+    @pytest.mark.parametrize("sub", ["deadbeef", "alice"])
+    def test_the_store_keeps_no_passkey_of_it(self, web, provider, sub):
+        client, store = web
+        source_id = source_for_people(client, store, provider, admits="open")
+        assert person_login(client, provider, source_id, sub).status_code == 303
+        [principal] = rows(
+            store, select(principals.c.id).where(principals.c.sub == sub)
+        )
+        passkey = NewPasskey(
+            credential_id=b"oidc",
+            public_key=b"key",
+            sign_count=0,
+            transports=(),
+            name="Phone",
+            rp_id="localhost",
+        )
+        added = in_thread(store.accounts.add_passkey(principal.id, passkey, Actor()))
+        assert added == "not-passkey-principal"
+        assert not rows(
+            store, select(passkeys).where(passkeys.c.principal_id == principal.id)
+        )
+
+    def test_a_passkey_session_is_on_the_passkey_source(self, web):
+        client, _ = web
+        assert client.get("/account/detail").json()["on_passkey_source"] is True
+
+    def test_a_held_passkey_does_not_log_in(self, web, provider):
+        client, store = web
+        source_id = source_for_people(client, store, provider, admits="open")
+        assert person_login(client, provider, source_id, "deadbeef").status_code == 303
+        [principal] = rows(
+            store, select(principals.c.id).where(principals.c.sub == "deadbeef")
+        )
+        device = Authenticator(user_handle=bytes.fromhex("deadbeef"))
+        write(
+            store,
+            passkeys.insert().values(
+                id="passkey-of-oidc",
+                principal_id=principal.id,
+                credential_id=device.credential_id,
+                public_key=device.public_key(),
+                sign_count=0,
+                transports="[]",
+                name="Phone",
+                rp_id="localhost",
+                created_at=datetime.now(UTC),
+            ),
+        )
+        client.cookies.clear()
+        assert log_in(client, device).status_code == 400
+        refused = rows(
+            store,
+            select(audit_records.c.detail).where(
+                audit_records.c.event == "login_refused"
+            ),
+        )
+        assert ["no-way-in" in row.detail for row in refused] == [True]
