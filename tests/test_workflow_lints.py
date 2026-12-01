@@ -621,12 +621,12 @@ def _cache_inputs() -> set[str]:
     return set(re.findall(r'"([^"]+)"', block))
 
 
-def _dependency_copies() -> set[str]:
+def _dependency_copies(text: str) -> set[str]:
     """Each source of a ``COPY`` of the build context before ``COPY . /app``:
-    the files that the image's dependency layers read. An instruction that
+    the files that the image's dependency layers read, in the Dockerfile
+    ``text``. An instruction that
     this scan does not read, such as ``ADD``, a ``COPY`` in JSON form or a
     bind mount, fails the scan."""
-    text = (REPO_ROOT / "Dockerfile").read_text(encoding="utf-8")
     sources = set()
     for line in text.replace("\\\n", " ").splitlines():
         instruction = line.split(maxsplit=1)[0].upper() if line.strip() else ""
@@ -647,7 +647,25 @@ def test_the_gate_lists_each_dependency_copy_of_the_dockerfile():
     request reads the caches of main. So the gate runs the workflow for a
     change to any file that a dependency layer of the image or the uv cache
     reads."""
-    sources = _dependency_copies()
+    sources = _dependency_copies((REPO_ROOT / "Dockerfile").read_text("utf-8"))
     assert sources, "the scan found no COPY of the build context"
     wanted = sources | {"Dockerfile", ".dockerignore", "pyproject.toml", "uv.lock"}
     assert wanted <= _cache_inputs(), wanted - _cache_inputs()
+
+
+def test_the_dockerfile_scan_reads_a_continued_line_and_skips_a_flag():
+    text = "COPY --chown=app a \\\n    b ./\nCOPY . /app\nCOPY c ./\n"
+    assert _dependency_copies(text) == {"a", "b"}
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "ADD a ./",
+        'COPY ["a", "./"]',
+        "RUN --mount=type=bind,source=a,target=/a true",
+    ],
+)
+def test_the_dockerfile_scan_fails_on_an_instruction_that_it_does_not_read(line):
+    with pytest.raises(AssertionError):
+        _dependency_copies(f"{line}\nCOPY . /app\n")
