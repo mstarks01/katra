@@ -87,6 +87,8 @@ class Endpoints(BaseModel):
     token: str
     end_session: str | None = None
     par: str | None = None
+    #: The UserInfo endpoint, which each login reads where it is stated.
+    userinfo: str | None = None
     #: Whether the provider sends the RFC 9207 ``iss`` parameter.
     iss_parameter: bool = False
 
@@ -162,11 +164,13 @@ def discover(requests: SourceRequests, issuer: str) -> Discovered:
         raise SourceCheckFailed("The signing keys hold no RS256 signing key.")
     par = document.get("pushed_authorization_request_endpoint")
     end_session = document.get("end_session_endpoint")
+    userinfo = document.get("userinfo_endpoint")
     endpoints = Endpoints(
         authorization=_https(document, "authorization_endpoint"),
         token=_https(document, "token_endpoint"),
         end_session=_https(document, "end_session_endpoint") if end_session else None,
         par=_https(document, "pushed_authorization_request_endpoint") if par else None,
+        userinfo=_https(document, "userinfo_endpoint") if userinfo else None,
         iss_parameter=document.get("authorization_response_iss_parameter_supported")
         is True,
     )
@@ -260,6 +264,15 @@ def _answer_json(answer: httpx.Response) -> dict[str, Any]:
         return {}
 
 
+@dataclass(frozen=True)
+class Tokens:
+    """What the token endpoint gives for a code: the ID Token, and the access
+    token where the answer holds one."""
+
+    id_token: str
+    access_token: str | None
+
+
 def exchange(
     requests: SourceRequests,
     endpoints: Endpoints,
@@ -268,8 +281,8 @@ def exchange(
     *,
     code: str,
     verifier: str,
-) -> str:
-    """The ID Token that the token endpoint gives for ``code``, or
+) -> Tokens:
+    """The tokens that the token endpoint gives for ``code``, or
     :class:`LoginFailed`."""
     with _oauth(requests, client, redirect_uri) as oauth:
         try:
@@ -284,7 +297,36 @@ def exchange(
     id_token = token.get("id_token")
     if not isinstance(id_token, str):
         raise LoginFailed("the token answer holds no ID Token")
-    return id_token
+    access_token = token.get("access_token")
+    return Tokens(
+        id_token=id_token,
+        access_token=access_token if isinstance(access_token, str) else None,
+    )
+
+
+def userinfo(
+    requests: SourceRequests, endpoints: Endpoints, tokens: Tokens
+) -> dict[str, Any] | None:
+    """The claims of the UserInfo answer, through the transport of the
+    sources, or ``None`` where the source states no UserInfo endpoint. A
+    request that fails, an answer that is not a JSON object and a token
+    answer with no access token raise :class:`LoginFailed`."""
+    if endpoints.userinfo is None:
+        return None
+    if tokens.access_token is None:
+        raise LoginFailed("the token answer holds no access token for UserInfo")
+    with requests.client() as client:
+        try:
+            answer = client.get(
+                endpoints.userinfo,
+                headers={
+                    "Accept": "application/json",
+                    "Authorization": f"Bearer {tokens.access_token}",
+                },
+            )
+            return json_object(answer)
+        except (SourceRefused, httpx.HTTPError) as exc:
+            raise LoginFailed(f"the UserInfo request failed: {exc!r}") from None
 
 
 class SourceKeys:

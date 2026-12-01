@@ -71,6 +71,15 @@ often has one.
 > the read of the headers, which has only the timeout of each read. One more
 > read of the body can also pass the deadline.
 
+> **Amended by the maintainer's ruling on [#2441](https://github.com/mstarks01/katra/issues/2441) (2026-12-01).**
+> Each login reads the UserInfo endpoint of the discovery document, through
+> the same function, with the access token of the code exchange. A UserInfo
+> `sub` that is not the ID Token's `sub` refuses the login with the reason
+> `userinfo-sub`, as OpenID Connect Core 1.0 section 5.3.2 requires. A failed
+> UserInfo request refuses the login. The name and the email come from
+> UserInfo, and from the ID Token where UserInfo gives none. A source whose
+> discovery document names no UserInfo endpoint reads the ID Token only.
+
 **The OpenID Foundation relying-party conformance suite must pass before the
 login ships.** It runs in Docker as a provider that sends bad responses on
 purpose, and the login must refuse each one.

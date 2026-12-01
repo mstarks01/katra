@@ -813,7 +813,11 @@ that sends gzip all the same does not work.
 
 The login page shows each source that logs people in above the passkey
 button. A login keeps its `state`, `nonce` and PKCE verifier in a login
-record that works once for 10 minutes. A change that needs a recent login
+record that works once for 10 minutes. Where the discovery document names a
+UserInfo endpoint, each login reads it with the access token. A UserInfo
+`sub` that is not the ID Token's `sub` refuses the login, and so does a
+UserInfo request that fails. The account takes the name and the email of the
+UserInfo answer, or of the ID Token where UserInfo gives none. A change that needs a recent login
 sends an OIDC session through its provider with `prompt=login` and
 `max_age=0`, and the service refuses an ID Token whose `auth_time` is absent
 or more than 60 seconds older than the start of that login. A provider can log

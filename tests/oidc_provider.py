@@ -1,7 +1,7 @@
 """A local OIDC provider for the tests of the OIDC sources (ADR 0140).
 
-It answers the discovery document, the JWKS, the token endpoint and the
-pushed authorization request endpoint over an ``httpx`` mock transport, under
+It answers the discovery document, the JWKS, the token endpoint, the
+UserInfo endpoint and the pushed authorization request endpoint over an ``httpx`` mock transport, under
 the transport of :mod:`katra.source_requests`, so each request of the web app
 passes the address check on a private address. :meth:`FakeProvider.authorize`
 plays the person at the provider: it reads the authorization URL that the
@@ -63,6 +63,12 @@ class FakeProvider:
     #: The query of the last authorization request.
     last_authorization: dict[str, str] = field(default_factory=dict)
     codes: dict[str, Code] = field(default_factory=dict)
+    #: The ID Token claims of each access token that the token endpoint gave.
+    access: dict[str, dict[str, Any]] = field(default_factory=dict)
+    #: Changes to each UserInfo answer, such as another ``sub``.
+    userinfo_changes: dict[str, Any] = field(default_factory=dict)
+    #: The status of each UserInfo answer.
+    userinfo_status: int = 200
 
     def metadata(self) -> dict[str, Any]:
         document: dict[str, Any] = {
@@ -71,6 +77,7 @@ class FakeProvider:
             "token_endpoint": f"{self.issuer}/token",
             "jwks_uri": f"{self.issuer}/jwks",
             "end_session_endpoint": f"{self.issuer}/logout",
+            "userinfo_endpoint": f"{self.issuer}/userinfo",
             "response_types_supported": ["code"],
             "subject_types_supported": ["public"],
             "id_token_signing_alg_values_supported": ["RS256"],
@@ -115,6 +122,8 @@ class FakeProvider:
             return httpx.Response(200, json=self.metadata())
         if path == "/jwks":
             return httpx.Response(200, json=self.jwks())
+        if path == "/userinfo":
+            return self._userinfo(request)
         form = {
             name: values[0]
             for name, values in parse_qs(request.content.decode()).items()
@@ -143,15 +152,30 @@ class FakeProvider:
         )
         if challenge != code.challenge:
             return httpx.Response(400, json={"error": "invalid_grant"})
+        access_token = secrets.token_urlsafe(16)
+        self.access[access_token] = code.claims
         return httpx.Response(
             200,
             json={
-                "access_token": "an-access-token",
+                "access_token": access_token,
                 "token_type": "Bearer",
                 "expires_in": 300,
                 "id_token": self.sign(code.claims),
             },
         )
+
+    def _userinfo(self, request: httpx.Request) -> httpx.Response:
+        """The UserInfo answer of the bearer access token: the ``sub``, the
+        ``name`` and the ``email`` of its ID Token, with
+        :attr:`userinfo_changes`. A change of ``None`` leaves a claim out."""
+        bearer = request.headers.get("authorization", "").removeprefix("Bearer ")
+        claims = self.access.get(bearer)
+        if claims is None:
+            return httpx.Response(401)
+        answer = {name: claims.get(name) for name in ("sub", "name", "email")}
+        answer.update(self.userinfo_changes)
+        answer = {name: value for name, value in answer.items() if value is not None}
+        return httpx.Response(self.userinfo_status, json=answer)
 
     def sign(
         self, claims: dict[str, Any], headers: dict[str, Any] | None = None

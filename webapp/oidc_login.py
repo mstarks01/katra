@@ -329,17 +329,21 @@ def add_oidc_login_routes(app: FastAPI) -> None:
             return _refusal_page(400)
         source = await gate.accounts.identity_source(record.source_id)
         try:
-            claims = await _checked_claims(request, record, source)
+            claims, info = await _checked_claims(request, record, source)
         except oidc.LoginFailed as failed:
             logger.info("refused an OIDC callback: %s", failed)
             await refused_attempt_counted(request, "")
             return _refusal_page()
         assert source is not None
         if record.purpose == "test_login":
+            if _other_userinfo_sub(claims, info):
+                logger.info("refused an OIDC callback: the UserInfo sub differs")
+                await refused_attempt_counted(request, "")
+                return _refusal_page()
             return await _test_login(request, record, source, claims)
         if not source.enabled:
             return _refusal_page()
-        return await _person_login(request, record, source, claims)
+        return await _person_login(request, record, source, claims, info)
 
     @app.post("/logout/backchannel/{source_id}")
     async def backchannel_logout(source_id: str, request: Request) -> Response:
@@ -413,8 +417,10 @@ def _no_store(status: int, body: dict[str, str]) -> JSONResponse:
 
 async def _checked_claims(
     request: Request, record: LoginRecord, source: SourceRow | None
-) -> dict[str, Any]:
-    """The checked claims of the callback's ID Token, or
+) -> tuple[dict[str, Any], dict[str, Any] | None]:
+    """The checked claims of the callback's ID Token, and the claims of the
+    UserInfo answer, or ``None`` for a source with no UserInfo endpoint
+    (maintainer ruling R4 of #2441). It raises
     :class:`~webapp.oidc.LoginFailed`."""
     state = oidc_state(request)
     if (
@@ -435,7 +441,7 @@ async def _checked_claims(
     code = query.get("code")
     if not code or record.nonce is None or record.pkce_verifier is None:
         raise oidc.LoginFailed("the callback holds no code")
-    id_token = await asyncio.to_thread(
+    tokens = await asyncio.to_thread(
         oidc.exchange,
         state.requests,
         endpoints,
@@ -444,15 +450,32 @@ async def _checked_claims(
         code=code,
         verifier=record.pkce_verifier,
     )
-    return await asyncio.to_thread(
+    claims = await asyncio.to_thread(
         oidc.id_token_claims,
         state.source_keys.of(source.jwks_url),
-        id_token,
+        tokens.id_token,
         issuer=source.issuer,
         client_id=client.client_id,
         nonce=record.nonce,
         fresh_since=record.started_at if record.purpose == "reauth" else None,
     )
+    info = await asyncio.to_thread(oidc.userinfo, state.requests, endpoints, tokens)
+    return claims, info
+
+
+def _other_userinfo_sub(claims: dict[str, Any], info: dict[str, Any] | None) -> bool:
+    """Whether the UserInfo answer names another ``sub`` than the ID Token
+    (OpenID Connect Core 1.0, section 5.3.2). The test login and the
+    person's login read it."""
+    return info is not None and info.get("sub") != claims["sub"]
+
+
+def _profile(
+    claims: dict[str, Any], info: dict[str, Any] | None, name: str
+) -> str | None:
+    """The text claim ``name`` of the UserInfo answer, or of the ID Token
+    where UserInfo gives none."""
+    return _text(info or {}, name) or _text(claims, name)
 
 
 async def _test_login(
@@ -500,6 +523,7 @@ OidcLoginRefusal = (
         "mfa",
         "no-mapped-group",
         "sid-too-long",
+        "userinfo-sub",
     ]
     | OidcAccountRefusal
 )
@@ -531,10 +555,15 @@ async def _refuse_login(
 
 
 async def _person_login(
-    request: Request, record: LoginRecord, source: SourceRow, claims: dict[str, Any]
+    request: Request,
+    record: LoginRecord,
+    source: SourceRow,
+    claims: dict[str, Any],
+    info: dict[str, Any] | None,
 ) -> Response:
     """Log a person in through ``source``, or make the account of a first
-    login (ADR 0137)."""
+    login (ADR 0137). The name and the email come from the UserInfo answer
+    ``info``, or from the ID Token where UserInfo gives none."""
     gate = access(request)
     login_claims = _login_claims(source, claims)
     sid = claims.get("sid")
@@ -547,8 +576,9 @@ async def _person_login(
         sid=sid,
         amr=login_claims.amr,
         acr=login_claims.acr,
-        name=_text(claims, "name") or _text(claims, "preferred_username"),
-        email=_text(claims, "email"),
+        name=_profile(claims, info, "name")
+        or _profile(claims, info, "preferred_username"),
+        email=_profile(claims, info, "email"),
         auth_time=oidc.auth_time(claims),
     )
     role: Role | None = None
@@ -561,6 +591,9 @@ async def _person_login(
     earlier = request.cookies.get(SESSION_COOKIE)
     ends = digest(earlier) if earlier else None
     holder = await gate.accounts.oidc_holder(source.id, login.sub, gate.rp_id)
+    if _other_userinfo_sub(claims, info):
+        owner = None if holder is None else holder.account
+        return await _refuse_login(request, "userinfo-sub", owner)
     if holder is not None:
         account = holder.account
         reason: OidcLoginRefusal | None = None

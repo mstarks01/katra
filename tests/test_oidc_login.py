@@ -441,6 +441,82 @@ class TestAnInvitationOfAnOidcSource:
         assert found == []
 
 
+class TestUserInfo:
+    """Each login reads the provider's UserInfo endpoint through the
+    transport of the sources (maintainer ruling R4 of #2441)."""
+
+    def test_a_userinfo_sub_that_differs_refuses_the_login(self, web, provider):
+        client, store = web
+        source_id = source_for_people(client, store, provider, admits="open")
+        person_login(client, provider, source_id, "alice")
+        alice = account_of(store, "alice")
+        provider.userinfo_changes = {"sub": "mallory"}
+        answer = person_login(client, provider, source_id, "alice")
+        assert answer.status_code == 403
+        assert SESSION_COOKIE not in answer.cookies
+        refused = rows(
+            store,
+            select(audit_records.c.detail).where(
+                audit_records.c.event == "login_refused",
+                audit_records.c.owner_id == alice.owner_id,
+            ),
+        )
+        assert [json.loads(row.detail) for row in refused] == [
+            {"reason": "userinfo-sub"}
+        ]
+
+    def test_a_first_login_with_a_userinfo_sub_that_differs_makes_no_account(
+        self, web, provider
+    ):
+        client, store = web
+        source_id = source_for_people(client, store, provider, admits="open")
+        provider.userinfo_changes = {"sub": "mallory"}
+        answer = person_login(client, provider, source_id, "alice")
+        assert answer.status_code == 403
+        assert account_of(store, "alice") is None
+
+    def test_the_account_takes_the_name_and_the_email_of_userinfo(self, web, provider):
+        client, store = web
+        source_id = source_for_people(client, store, provider, admits="open")
+        provider.userinfo_changes = {
+            "name": "Alice Userinfo",
+            "email": "alice@userinfo.test",
+        }
+        answer = person_login(
+            client, provider, source_id, "alice", name=None, email=None
+        )
+        assert answer.status_code == 303, answer.text
+        made = account_of(store, "alice")
+        assert (made.name, made.email) == ("Alice Userinfo", "alice@userinfo.test")
+
+    def test_the_id_token_gives_a_value_that_userinfo_lacks(self, web, provider):
+        client, store = web
+        source_id = source_for_people(client, store, provider, admits="open")
+        provider.userinfo_changes = {"name": None, "email": None}
+        assert person_login(client, provider, source_id, "alice").status_code == 303
+        made = account_of(store, "alice")
+        assert (made.name, made.email) == ("Alice Example", "alice@example.test")
+
+    def test_a_userinfo_request_that_fails_refuses_the_login(self, web, provider):
+        client, store = web
+        source_id = source_for_people(client, store, provider, admits="open")
+        provider.userinfo_status = 500
+        answer = person_login(client, provider, source_id, "alice")
+        assert answer.status_code == 403
+        assert SESSION_COOKIE not in answer.cookies
+        assert account_of(store, "alice") is None
+
+    def test_a_source_with_no_userinfo_endpoint_reads_the_id_token(self, web, provider):
+        client, store = web
+        provider.metadata_changes = {"userinfo_endpoint": None}
+        source_id = source_for_people(client, store, provider, admits="open")
+        provider.userinfo_status = 500
+        answer = person_login(client, provider, source_id, "alice")
+        assert answer.status_code == 303, answer.text
+        assert "/userinfo" not in provider.paths()
+        assert account_of(store, "alice").email == "alice@example.test"
+
+
 class TestAMappedSource:
     def mapped(self, client, store, provider) -> str:
         return source_for_people(
