@@ -1146,8 +1146,8 @@ class JobAnswers:
         (:meth:`refuse_unrunnable`) runs just before each start, because the
         run starts here (ADR 0148): after the store admits a job that starts
         now, and after a claim. It reads each restriction that committed
-        before the admission or the claim. A job that starts now and that it
-        refuses fails with :data:`~katra.jobs.NEVER_STARTED_MESSAGE` and
+        before the admission or the claim. A job that starts now and that the
+        check refuses fails with :data:`~katra.jobs.NEVER_STARTED_MESSAGE` and
         settles to zero, so it holds no place and does not lock its parent. A
         store error or a cancellation in the check fails the job too. The
         claim fails a claimed job that the check refuses.

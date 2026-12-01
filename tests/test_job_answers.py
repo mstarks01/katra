@@ -935,7 +935,7 @@ class FailsAfterTheFirstRead:
     job as an account disable does, so the job moves before the admission
     fails it."""
 
-    def __init__(self, error: BaseException, store: SqlJobStore | None = None):
+    def __init__(self, error: BaseException, store: SqlJobStore | None = None) -> None:
         self.error = error
         self.store = store
         self.reads = 0
