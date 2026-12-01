@@ -1,8 +1,8 @@
 // The recent-login banner of a page with a write that needs a login in the
 // last few minutes (ADR 0139). The page shows it at open when the server says
 // that the window ends soon, and after a write that the server refused with
-// `reauth-required`. Its button logs in with a passkey and opens the page
-// again. A browser can refuse a passkey dialog that no click started, so the
+// `reauth-required`. Its button logs in with a passkey of the session's
+// account and opens the page again. A browser can refuse a passkey dialog that no click started, so the
 // page never opens the dialog by itself.
 const recentLogin = (() => {
   const banner = document.createElement("div");
@@ -20,7 +20,7 @@ const recentLogin = (() => {
   button.addEventListener("click", async () => {
     problem.textContent = "";
     try {
-      await passkeys.logIn();
+      await passkeys.confirm();
       location.reload();
     } catch (error) {
       problem.textContent = error.message;

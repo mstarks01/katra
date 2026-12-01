@@ -180,6 +180,7 @@ ROUTES: dict[tuple[str, str], RouteRow] = {
     ("POST", "/login/options"): RouteRow(credential="none"),
     ("POST", "/login"): RouteRow(credential="login"),
     ("POST", "/logout"): RouteRow(credential="session"),
+    ("POST", "/account/confirm/options"): RouteRow(credential="session"),
     ("POST", "/account/passkeys/options"): RouteRow(
         credential="session", family="principals", verb="change", kind="account"
     ),
@@ -960,7 +961,14 @@ def add_login_routes(app: FastAPI) -> None:
         """The options of the passkey registration that a Link Code opens,
         with the account's name and each passkey that the person can check
         for removal (ADRs 0144, 0151). A refused code counts on the login row
-        of the limiter."""
+        of the limiter.
+
+        The options exclude each passkey of the account. The person checks
+        the passkeys for removal after this step, and an authenticator that
+        holds a passkey of the same user handle could otherwise replace it in
+        place, so that a passkey the person kept stops working while its row
+        stays.
+        """
         await _limited(request)
         start = await _body(request, _LinkStart)
         gate = access(request)
@@ -979,7 +987,7 @@ def add_login_routes(app: FastAPI) -> None:
             opened.user_handle,
             opened.account_name,
             challenge,
-            (),
+            opened.credential_ids,
         )
         answer = JSONResponse(
             {
@@ -1142,15 +1150,54 @@ def add_login_routes(app: FastAPI) -> None:
                 {"message": "The passkey was not accepted."}, status_code=400
             )
         caller: Caller = request.state.caller
-        rows = await gate.accounts.add_passkey(
+        added = await gate.accounts.add_passkey(
             request.state.session.principal_id, passkey, caller.actor
         )
         # The bound check of the options step does not stop two registrations
         # that start at once; the transaction of add_passkey does.
-        if rows is None:
+        if added is None:
             return _passkey_bound()
+        passkey_id, rows = added
         emit(rows)
-        return JSONResponse({"added": True}, status_code=201)
+        # The page opens the rename of the new passkey (#2425 D3).
+        return JSONResponse({"id": passkey_id}, status_code=201)
+
+    @app.post("/account/confirm/options")
+    async def confirm_options(request: Request) -> Response:
+        """The options of the passkey login that confirms a recent login
+        (ADR 0139). They allow only the passkeys of the session's account, so
+        the confirm cannot end this session and log in another account. The
+        assertion then goes to ``POST /login``."""
+        gate = access(request)
+        caller: Caller = request.state.caller
+        allowed = await gate.accounts.passkey_credentials(caller.account.owner_id)
+        if not allowed:
+            return JSONResponse(
+                {"message": "Your account has no passkey."}, status_code=409
+            )
+        # Each call adds a login record, so it counts on the bound of the
+        # login options (ADR 0151).
+        address = _address(request)
+        wait = gate.limiter.retry_after("login_options", address)
+        if wait is not None:
+            raise _too_many(wait, "Too many logins started. Try again later.")
+        gate.limiter.hit("login_options", address)
+        challenge = os.urandom(32)
+        token = await gate.accounts.add_login_record("login", challenge=challenge)
+        options = webauthn.generate_authentication_options(
+            rp_id=gate.rp_id,
+            challenge=challenge,
+            user_verification=UserVerificationRequirement.REQUIRED,
+            allow_credentials=[
+                PublicKeyCredentialDescriptor(id=credential_id)
+                for credential_id in allowed
+            ],
+        )
+        answer = Response(
+            webauthn.options_to_json(options), media_type="application/json"
+        )
+        _set_cookie(answer, LOGIN_COOKIE, token, int(LOGIN_RECORD_LIFE.total_seconds()))
+        return answer
 
 
 def _passkey_bound() -> JSONResponse:

@@ -47,10 +47,23 @@ const passkeys = (() => {
     const options = await post("/login/options");
     return post("/login", {credential: await asserted(options)});
   }
-  // A new passkey on the caller's account.
+  // A confirm of a recent login (ADR 0139): a passkey login that the server
+  // allows only for the passkeys of this session's account. A passkey of
+  // another account throws before the login, so this session stays.
+  async function confirm() {
+    const options = await post("/account/confirm/options");
+    const allowed = options.allowCredentials.map((c) => c.id);
+    const credential = await asserted(options);
+    if (!allowed.includes(credential.id)) {
+      throw new Error("This passkey is of another account, so Katra kept your session."
+        + " Confirm with a passkey of this account.");
+    }
+    return post("/login", {credential});
+  }
+  // A new passkey on the caller's account. The answer names its ID.
   async function add() {
     const options = await post("/account/passkeys/options");
     return post("/account/passkeys", {credential: await created(options)});
   }
-  return {post, created, logIn, add};
+  return {post, created, logIn, confirm, add};
 })();

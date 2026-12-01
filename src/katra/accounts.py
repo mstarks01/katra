@@ -445,15 +445,15 @@ class AccountStore:
 
     async def add_passkey(
         self, principal_id: str, passkey: NewPasskey, actor: Actor
-    ) -> list[AuditRow] | None:
-        """Keep a new passkey of the Principal ``principal_id``, with its
-        Audit Record (ADR 0139), or ``None`` where the Principal already
-        holds :data:`MAX_PASSKEYS` (ADR 0151). The count and the insert share
-        one transaction, under a lock of the Principal's row."""
+    ) -> tuple[str, list[AuditRow]] | None:
+        """Keep a new passkey of the Principal ``principal_id``, and return
+        its ID with its Audit Record (ADR 0139), or ``None`` where the
+        Principal already holds :data:`MAX_PASSKEYS` (ADR 0151). The count
+        and the insert share one transaction, under a lock of the Principal's
+        row."""
         try:
             async with self._transaction(writes=True) as connection:
-                _, rows = await _add_passkey(connection, principal_id, passkey, actor)
-                return rows
+                return await _add_passkey(connection, principal_id, passkey, actor)
         except _PasskeyLimit:
             return None
 
@@ -518,6 +518,8 @@ class AccountStore:
                         event="passkey_renamed",
                         outcome="allowed",
                         actor=actor,
+                        target_kind="account",
+                        target_id=owner_id,
                         detail={"passkey_id": passkey_id},
                     ),
                 )
@@ -531,14 +533,21 @@ class AccountStore:
             sub = await connection.scalar(
                 select(t.principals.c.sub).where(t.principals.c.id == principal_id)
             )
-            held = (
-                await connection.execute(
-                    select(t.passkeys.c.credential_id).where(
-                        t.passkeys.c.principal_id == principal_id
-                    )
-                )
-            ).scalars()
-            return bytes.fromhex(str(sub)), list(held)
+            return _user_handle(str(sub)), await _credential_ids(
+                connection, t.passkeys.c.principal_id == principal_id
+            )
+
+    async def passkey_credentials(self, owner_id: str) -> list[bytes]:
+        """The credential ID of each passkey of the account ``owner_id``,
+        which a confirm of a recent login allows (ADR 0139)."""
+        t = _tables()
+        async with self._transaction() as connection:
+            return await _credential_ids(
+                connection,
+                t.passkeys.c.principal_id.in_(
+                    select(t.principals.c.id).where(t.principals.c.owner_id == owner_id)
+                ),
+            )
 
     async def session(
         self, id_sha256: str, timeouts: SessionTimeouts, *, touch: bool = True
@@ -800,12 +809,16 @@ class AccountStore:
                 .order_by(code.created_at, code.digest)
             )
             codes = tuple(LinkCodeView(**held._mapping) for held in open_codes)
+            holds_passkey_principal = await connection.scalar(
+                select(_has_passkey_principal(owner_id))
+            )
         return AccountDetail(
             account=_account(row),
             created_at=row.created_at,
             principals=tuple(views),
             sessions=count or 0,
             link_codes=codes,
+            passkey_principal=bool(holds_passkey_principal),
         )
 
     async def change_role(
@@ -1006,9 +1019,10 @@ class AccountStore:
         """Make a Link Code for the person account ``owner_id`` (ADR 0144).
 
         The code is 256 random bits, and the store keeps only its digest. It
-        expires after :data:`LINK_CODE_LIFE`. A Machine Account has no passkey
-        to register, and a disabled account deletes its codes, so neither
-        gets one.
+        expires after :data:`LINK_CODE_LIFE`. A code registers a passkey on
+        the account's passkey Principal, so an account with none, such as a
+        Machine Account or a person of another source, gets no code. A
+        disabled account deletes its codes, so it gets none either.
         """
         t = _tables()
         now = datetime.now(UTC)
@@ -1026,8 +1040,8 @@ class AccountStore:
             ).one_or_none()
             if row is None:
                 return "no-account"
-            if not _account(row).web_login:
-                return "machine-account"
+            if not await connection.scalar(select(_has_passkey_principal(owner_id))):
+                return "no-passkey-account"
             if row.disabled_at is not None:
                 return "account-disabled"
             await connection.execute(delete(t.link_codes).where(~_link_code_open(now)))
@@ -1108,8 +1122,13 @@ class AccountStore:
                 return None
             return LinkStart(
                 digest=row.digest,
+                credential_ids=tuple(
+                    await _credential_ids(
+                        connection, t.passkeys.c.principal_id == row.id
+                    )
+                ),
                 account_name=row.name,
-                user_handle=bytes.fromhex(row.sub),
+                user_handle=_user_handle(row.sub),
                 passkeys=await _passkeys_of(connection, row.id),
             )
 
@@ -1483,8 +1502,14 @@ KeyRefusal = Literal["no-machine-account", "key-limit"]
 
 #: Why the store refuses a change of an account: ``no-administrator`` is the
 #: refusal of the guard of ADR 0143.
+#: ``no-passkey-account`` names an account with no passkey Principal, which a
+#: Link Code cannot serve.
 AccountRefusal = Literal[
-    "no-account", "machine-account", "account-disabled", "no-administrator"
+    "no-account",
+    "machine-account",
+    "no-passkey-account",
+    "account-disabled",
+    "no-administrator",
 ]
 
 #: Why the store refuses the use of an Invitation (ADR 0137).
@@ -1748,6 +1773,36 @@ def _passkey_principals() -> Any:
     )
 
 
+def _has_passkey_principal(owner_id: str) -> ColumnElement[bool]:
+    """Whether the account ``owner_id`` holds a Principal of the passkey
+    source: the one rule of whether a Link Code can serve it (ADR 0144)."""
+    t = _tables()
+    return exists().where(
+        t.principals.c.owner_id == owner_id,
+        t.principals.c.id.in_(_passkey_principals()),
+    )
+
+
+def _user_handle(sub: str) -> bytes:
+    """The WebAuthn user handle of a passkey Principal, whose ``sub`` holds it
+    as hex (:func:`_insert_person` writes it). Each reader of the handle
+    calls it."""
+    return bytes.fromhex(sub)
+
+
+async def _credential_ids(
+    connection: AsyncConnection, which: ColumnElement[bool]
+) -> list[bytes]:
+    """The credential ID of each passkey that ``which`` selects, oldest
+    first."""
+    t = _tables()
+    key = t.passkeys.c
+    held = await connection.execute(
+        select(key.credential_id).where(which).order_by(key.created_at, key.id)
+    )
+    return list(held.scalars())
+
+
 async def _passkeys_of(
     connection: AsyncConnection, principal_id: str
 ) -> tuple[PasskeyView, ...]:
@@ -1791,8 +1846,8 @@ async def _add_passkey(
     insert share the caller's transaction, under a lock of the Principal's
     row."""
     t = _tables()
-    await connection.execute(
-        select(t.principals.c.id)
+    owner_id = await connection.scalar(
+        select(t.principals.c.owner_id)
         .where(t.principals.c.id == principal_id)
         .with_for_update()
     )
@@ -1810,6 +1865,8 @@ async def _add_passkey(
             event="passkey_added",
             outcome="allowed",
             actor=actor,
+            target_kind="account",
+            target_id=owner_id,
             detail={"passkey_id": passkey_id},
         ),
     )
@@ -1822,11 +1879,13 @@ async def _remove_passkeys(
     """Delete the passkeys that ``which`` selects. Each session that names one
     ends first, and each removal writes its Audit Record (ADR 0151)."""
     t = _tables()
-    removed = list(
-        (await connection.execute(select(t.passkeys.c.id).where(which))).scalars()
+    removed = await connection.execute(
+        select(t.passkeys.c.id, t.principals.c.owner_id)
+        .join(t.principals, t.principals.c.id == t.passkeys.c.principal_id)
+        .where(which)
     )
     rows = []
-    for passkey_id in removed:
+    for passkey_id, owner_id in removed.all():
         rows += await _end_sessions(
             connection, t.sessions.c.passkey_id == passkey_id, actor, "passkey-removed"
         )
@@ -1840,6 +1899,8 @@ async def _remove_passkeys(
                     event="passkey_removed",
                     outcome="allowed",
                     actor=actor,
+                    target_kind="account",
+                    target_id=owner_id,
                     detail={"passkey_id": passkey_id},
                 ),
             )

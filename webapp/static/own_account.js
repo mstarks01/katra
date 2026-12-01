@@ -1,6 +1,7 @@
 // The page of the caller's own account (ADR 0151): its passkeys, with a
-// rename and a removal, a new passkey, and after a change the offer to end
-// the other sessions. Each value the server sends reaches the page as a text
+// rename and a removal, a new passkey, whose rename opens with the name that
+// Katra gave it (#2425 D3), and after a change the offer to end the other
+// sessions. Each value the server sends reaches the page as a text
 // node, never as markup.
 (() => {
   const el = (id) => document.getElementById(id);
@@ -73,6 +74,12 @@
     offer();
   };
 
+  // Open the rename of the passkey that `pick` finds, as after a new one.
+  const renameWhere = (pick) => {
+    const at = account.passkeys.findIndex(pick);
+    if (at >= 0) rename(el("passkeys").children[at], account.passkeys[at]);
+  };
+
   const draw = () => {
     el("who").textContent = `${account.name} · ${account.role}`;
     el("passkeys-heading").textContent = `Passkeys (${account.passkeys.length} of ${account.max_passkeys})`;
@@ -105,8 +112,9 @@
 
   el("add-passkey").addEventListener("click", async () => {
     show("passkeys-problem", "");
+    let added;
     try {
-      await passkeys.add();
+      added = await passkeys.add();
     } catch (error) {
       if (error.reason === "reauth-required") recentLogin.needed();
       else show("passkeys-problem", error.message);
@@ -114,6 +122,7 @@
     }
     await load();
     offer();
+    renameWhere((passkey) => passkey.id === added.id);
   });
   el("offer-keep").addEventListener("click", () => { el("offer").hidden = true; });
   el("offer-end").addEventListener("click", async () => {
@@ -128,9 +137,11 @@
     recentLogin.atOpen(account);
     // A Link Code login comes here with this mark, to offer the end of the
     // other sessions (#2425 D5).
+    // The passkey of the Link Code started this session, so its rename opens.
     if (location.hash === "#end-others") {
       history.replaceState(null, "", location.pathname);
       offer();
+      renameWhere((passkey) => passkey.current);
     }
   })();
 })();

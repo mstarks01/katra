@@ -100,7 +100,6 @@ Permission = Literal[
     "principals.change_own",
     "principals.delete_own",
     "principals.delete_any",
-    "sessions.delete",
     "sessions.delete_own",
     "sessions.delete_any",
     "invitations.create",
@@ -159,8 +158,6 @@ PERMISSIONS: dict[Permission, PermissionRow] = {
     "principals.change_own": PermissionRow(recent_login=True, roles=_BOTH),
     "principals.delete_own": PermissionRow(recent_login=True, roles=_BOTH),
     "principals.delete_any": PermissionRow(recent_login=True, roles=_ADMIN),
-    # The end of each session of the install (ADR 0139).
-    "sessions.delete": PermissionRow(recent_login=True, roles=_ADMIN),
     "sessions.delete_own": PermissionRow(recent_login=True, roles=_BOTH),
     "sessions.delete_any": PermissionRow(recent_login=True, roles=_ADMIN),
     "invitations.create": PermissionRow(recent_login=True, roles=_ADMIN),
@@ -282,6 +279,15 @@ def _permission(
     return name
 
 
+def _install_permission(family: Family, verb: Verb) -> Permission:
+    """The permission of a route with no target: the bare form, or the
+    ``_any`` form where the family has no bare form. A route with no target
+    acts on the whole install, so it reaches the objects of each account,
+    as the end of each session of the install does."""
+    bare = f"{family}.{verb}"
+    return _permission(family, verb, "" if bare in PERMISSIONS else "_any")
+
+
 def recent_login_left(caller: Caller) -> timedelta:
     """How long the caller's login still counts as a recent login: below
     zero once it is older than :data:`~katra.account_model.RECENT_LOGIN`,
@@ -317,7 +323,7 @@ async def _decide(
     held_now = held(caller.account.role)
     owner = caller.account.owner_id
     if target is None:
-        permission = _permission(family, verb, "")
+        permission = _install_permission(family, verb)
         if permission not in held_now:
             raise Forbidden(permission)
         _recent(caller, permission)
@@ -543,7 +549,7 @@ class RouteRow:
         if self.family is None or self.verb is None:
             return frozenset()
         if self.kind is None:
-            return frozenset({_permission(self.family, self.verb, "")})
+            return frozenset({_install_permission(self.family, self.verb)})
         forms = {f"{self.family}.{self.verb}{scope}" for scope in ("_own", "_any")}
         held = frozenset(name for name in PERMISSIONS if name in forms)
         if not held:

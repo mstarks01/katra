@@ -12,12 +12,18 @@ import re
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 
 from katra.account_model import digest
-from katra.sql_store import link_codes, passkeys, principals, sessions
+from katra.sql_store import (
+    audit_records,
+    link_codes,
+    passkeys,
+    principals,
+    sessions,
+)
 from tests import test_machine_accounts
-from tests.passkeys import Authenticator
+from tests.passkeys import Authenticator, text64
 from tests.test_administration import accept, account_named, invite
 from tests.test_login import log_in, rows, write
 from tests.test_machine_accounts import SAME_ORIGIN, events, make_machine
@@ -53,6 +59,19 @@ def link_code(client, owner_id: str) -> str:
     return found[1]
 
 
+def targets(store, event: str) -> list[tuple[str | None, str | None]]:
+    """The target of each Audit Record of ``event``."""
+    return [
+        (row.target_kind, row.target_id)
+        for row in rows(
+            store,
+            select(audit_records.c.target_kind, audit_records.c.target_id).where(
+                audit_records.c.event == event
+            ),
+        )
+    ]
+
+
 def an_hour_ago(store) -> None:
     write(
         store,
@@ -79,6 +98,7 @@ class TestALinkCode:
         assert [item["id"] for item in detail.json()["link_codes"]] == [row.digest]
         assert code not in detail.text
         assert "link_code_created" in events(store)
+        assert targets(store, "link_code_created") == [("account", owner_id)]
 
     def test_it_needs_a_recent_login(self, web):
         client, store = web
@@ -97,9 +117,31 @@ class TestALinkCode:
 
     def test_a_machine_account_and_an_unknown_account_get_none(self, web):
         client, store = web
-        assert make_link_code(client, make_machine(client)).status_code == 409
+        refused = make_link_code(client, make_machine(client))
+        assert refused.status_code == 409
+        assert refused.json()["message"] == (
+            "The account has no passkey login, so a Link Code cannot add a passkey."
+        )
         assert make_link_code(client, "nobody").status_code == 404
         assert rows(store, select(link_codes)) == []
+
+    def test_a_person_with_no_passkey_principal_gets_none(self, web):
+        """A person who logs in through another source has no passkey
+        Principal, so a Link Code of the account could never be used."""
+        client, store = web
+        owner_id, _ = person(client, store)
+        write(store, delete(principals).where(principals.c.owner_id == owner_id))
+        refused = make_link_code(client, owner_id)
+        assert refused.status_code == 409, refused.text
+        assert "no passkey login" in refused.json()["message"]
+        assert rows(store, select(link_codes)) == []
+        assert (
+            client.get(f"/accounts/{owner_id}/detail").json()["passkey_principal"]
+            is False
+        )
+        assert (
+            client.get("/accounts/operator/detail").json()["passkey_principal"] is True
+        )
 
     def test_an_administrator_revokes_it(self, web):
         client, store = web
@@ -173,6 +215,10 @@ class TestTheUseOfALinkCode:
         assert started.status_code == 200, started.text
         assert started.json()["account"] == "Priya"
         assert [item["id"] for item in started.json()["passkeys"]] == [old_id]
+        # The options step does not know the checked set, so it excludes each
+        # passkey of the account: a device cannot replace one in place.
+        excluded = started.json()["options"]["excludeCredentials"]
+        assert [item["id"] for item in excluded] == [text64(old.credential_id)]
         new = Authenticator()
         finished = finish_link(client, started, [old_id], new)
         assert finished.status_code == 200, finished.text
@@ -416,11 +462,14 @@ class TestAnAdministratorRemovesAPasskey:
         [only] = passkey_ids(store, owner_id)
         removed = remove(client, owner_id, only)
         assert removed.status_code == 200, removed.text
+        assert removed.json() == {"session_ended": False, "other_sessions": 0}
+        assert client.get("/sessions/list").status_code == 200
         assert passkey_ids(store, owner_id) == []
         assert (
             rows(store, select(sessions).where(sessions.c.owner_id == owner_id)) == []
         )
         assert {"access_any", "passkey_removed"} <= set(events(store))
+        assert targets(store, "passkey_removed") == [("account", owner_id)]
 
     def test_it_is_under_the_administrator_guard(self, web):
         """``operator`` cannot log in, since its passkey is of another host:
@@ -551,7 +600,7 @@ class TestAnAdministratorEndsSessions:
         assert ended.status_code == 200, ended.text
         assert ended.json() == {"ended": 2}
         assert live(store) == 1
-        assert client.get("/sessions/list").status_code == 200
+        assert client.get("/sessions/list").json()["end_install"] is True
 
     def test_each_end_needs_a_recent_login(self, web):
         client, store = web
@@ -567,6 +616,7 @@ class TestAnAdministratorEndsSessions:
         other_id, _ = person(client, store, "Sam")
         _, _, _ = two_sessions(client, store)
         assert client.delete("/sessions", headers=SAME_ORIGIN).status_code == 403
+        assert client.get("/sessions/list").json()["end_install"] is False
         missing = client.delete(f"/accounts/{other_id}/sessions", headers=SAME_ORIGIN)
         assert missing.status_code == 404
         assert live(store, other_id) == 1
@@ -584,6 +634,7 @@ class TestThePersonsOwnPage:
         detail = client.get("/account/detail").json()
         assert detail["owner_id"] == owner_id
         assert [item["current"] for item in detail["passkeys"]] == [True, False]
+        assert ("account", owner_id) in targets(store, "passkey_added")
         assert (detail["max_passkeys"], detail["other_sessions"]) == (10, 1)
 
     def test_a_new_passkey_takes_the_suggested_name(self, web):
@@ -619,6 +670,7 @@ class TestThePersonsOwnPage:
         [row] = rows(store, select(passkeys.c.name))[-1:]
         assert row.name == "Work laptop"
         assert "passkey_renamed" in events(store)
+        assert targets(store, "passkey_renamed") == [("account", owner_id)]
         for name in ("", "a\nb", "x" * 101):
             refused = client.put(
                 f"/account/passkeys/{passkey_id}",
@@ -664,3 +716,37 @@ class TestTheLoginPromptAtOpen:
                 asks,
                 15,
             ), path
+
+
+def confirm_options(client):
+    return client.post("/account/confirm/options", headers=SAME_ORIGIN)
+
+
+class TestTheConfirmWithAPasskey:
+    """The recent-login confirm offers only the passkeys of the session's
+    account, so it cannot log in another account by mistake."""
+
+    def test_its_options_allow_only_the_passkeys_of_the_account(self, web):
+        client, store = web
+        _, first = person(client, store)
+        person(client, store, "Sam")
+        as_person(client, first)
+        second = add_passkey(client)
+        options = confirm_options(client)
+        assert options.status_code == 200, options.text
+        allowed = [item["id"] for item in options.json()["allowCredentials"]]
+        assert allowed == [
+            text64(first.credential_id),
+            text64(second.credential_id),
+        ]
+        confirmed = client.post(
+            "/login",
+            json={"credential": first.asserted(options.json())},
+            headers=SAME_ORIGIN,
+        )
+        assert confirmed.status_code == 200, confirmed.text
+
+    def test_it_needs_a_session(self, web):
+        client, _ = web
+        client.cookies.clear()
+        assert confirm_options(client).status_code == 401

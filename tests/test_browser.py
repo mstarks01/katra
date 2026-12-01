@@ -5992,10 +5992,20 @@ def test_a_member_s_hostile_fields_run_no_script_on_an_administrator_s_pages(
 @pytest.fixture
 def account_pages(browser, tiers):
     """A page of the app logged in as the administrator ``operator``, the
-    app, and the store of its accounts. Each script error fails the test."""
+    app, and the store of its accounts. Each script error fails the test.
+    The Public Origin names the served port, so a passkey registration in the
+    browser names the origin that the app expects."""
+    from dataclasses import replace
+    from urllib.parse import urlsplit
+
     app = web.app_for(tiers, web.PausingRunner(catalog=False), catalog=False)
     served = serve(app)
-    context = browser.new_context(base_url=next(served))
+    base_url = next(served)
+    network = app.state.access.network
+    app.state.access.network = replace(
+        network, origin=replace(network.origin, port=urlsplit(base_url).port)
+    )
+    context = browser.new_context(base_url=base_url)
     if timeout := os.environ.get("BROWSER_TIMEOUT_MS"):
         context.set_default_timeout(int(timeout))
     opened = context.new_page()
@@ -6140,3 +6150,133 @@ def test_the_link_code_page_lists_the_old_passkeys_checked(account_pages):
     assert "the account bob" in page.inner_text("#link-account")
     assert page.is_enabled("#link button[type=submit]")
     assert "code=" not in page.url
+
+
+def _virtual_authenticator(page) -> None:
+    """A platform authenticator in the browser of ``page``, through the
+    WebAuthn domain of the DevTools protocol: each passkey dialog then
+    answers at once, with user verification."""
+    cdp = page.context.new_cdp_session(page)
+    cdp.send("WebAuthn.enable")
+    cdp.send(
+        "WebAuthn.addVirtualAuthenticator",
+        {
+            "options": {
+                "protocol": "ctap2",
+                "transport": "internal",
+                "hasResidentKey": True,
+                "hasUserVerification": True,
+                "isUserVerified": True,
+            }
+        },
+    )
+
+
+def _hex_handle(accounts, owner_id: str) -> None:
+    """Give the passkey Principal of ``owner_id`` a hex ``sub``, as a
+    registration writes it, so a new registration reads its user handle."""
+    from sqlalchemy import update
+
+    from katra.sql_store import principals
+    from tests.factories import in_thread
+
+    async def run():
+        async with accounts._transaction(writes=True) as connection:
+            await connection.execute(
+                update(principals)
+                .where(principals.c.owner_id == owner_id)
+                .values(sub=owner_id.encode().hex())
+            )
+
+    in_thread(run())
+
+
+def _session_of_a_second_passkey(accounts, owner_id: str) -> None:
+    """Give ``owner_id`` a second passkey of the host, and let the first one
+    start each of its sessions."""
+    from datetime import UTC, datetime
+
+    from sqlalchemy import insert, update
+
+    from katra.sql_store import passkeys, sessions
+    from tests.factories import in_thread
+
+    async def run():
+        async with accounts._transaction(writes=True) as connection:
+            await connection.execute(
+                insert(passkeys).values(
+                    id=f"passkey-{owner_id}-2",
+                    principal_id=f"principal-{owner_id}",
+                    credential_id=f"{owner_id}-2".encode(),
+                    public_key=b"seeded",
+                    sign_count=0,
+                    transports="[]",
+                    name="Second",
+                    rp_id="localhost",
+                    created_at=datetime.now(UTC),
+                )
+            )
+            await connection.execute(
+                update(sessions)
+                .where(sessions.c.owner_id == owner_id)
+                .values(passkey_id=f"passkey-{owner_id}")
+            )
+
+    in_thread(run())
+
+
+def test_an_administrator_s_removal_of_the_passkey_of_the_session_goes_to_login(
+    account_pages,
+):
+    """The administrator removes, on the administrator's own account page,
+    the passkey that started the session: the page goes to the login, and
+    does not show a failed read."""
+    page, _, accounts = account_pages
+    _session_of_a_second_passkey(accounts, "operator")
+    page.goto("/accounts/operator")
+    page.wait_for_selector("#ways .row + .row")
+    page.locator("#ways .row", has_text="Passkey: Seeded").get_by_role(
+        "button", name="Remove"
+    ).click()
+    page.wait_for_url("**/login")
+
+
+def test_a_new_passkey_opens_its_rename_with_the_suggested_name(account_pages):
+    """The ruling of #2439 on #2425 D3: after an add on the account page, the
+    rename field of the new passkey opens with the name that Katra gave it."""
+    page, _, accounts = account_pages
+    _hex_handle(accounts, "operator")
+    _virtual_authenticator(page)
+    page.goto("/account")
+    page.wait_for_selector("#passkeys .row")
+    page.get_by_role("button", name="Add a passkey").click()
+    field = page.locator("#passkeys input")
+    field.wait_for()
+    assert page.inner_text("#passkeys-heading") == "Passkeys (2 of 10)"
+    assert page.locator("#passkeys .row").nth(1).locator("input").count() == 1
+    assert field.input_value()
+    assert page.evaluate("() => document.activeElement.tagName") == "INPUT"
+
+
+def test_a_link_code_lands_on_the_rename_of_the_new_passkey(account_pages):
+    """The ruling of #2439 on #2425 D3: after a Link Code registration, the
+    account page opens the rename field of the passkey that started the new
+    session."""
+    page, _, accounts = account_pages
+    from tests.factories import in_thread, seed_login
+
+    in_thread(seed_login(accounts, "bob", role="member"))
+    _hex_handle(accounts, "bob")
+    made = page.request.post(
+        "/accounts/bob/link-codes", headers={"Sec-Fetch-Site": "same-origin"}
+    )
+    assert made.status == 201, made.text()
+    _virtual_authenticator(page)
+    page.goto(made.json()["link"])
+    page.wait_for_selector("#link-passkeys input")
+    page.click("#link button[type=submit]")
+    page.wait_for_url(re.compile(r"/account(#end-others)?$"))
+    field = page.locator("#passkeys input")
+    field.wait_for()
+    assert field.input_value()
+    assert "bob" in page.inner_text("#who")

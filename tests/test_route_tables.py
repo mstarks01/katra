@@ -44,8 +44,6 @@ RECENT_LOGIN = {
     "accounts.role.change",
     # The disable and the re-enable, by the ruling of #2438.
     "accounts.status.change",
-    # The end of each session of the install (ADR 0139, #2439).
-    "sessions.delete",
 }
 
 
@@ -79,6 +77,14 @@ def test_each_permission_that_needs_a_recent_login():
     assert {name for name, row in PERMISSIONS.items() if row.recent_login} == (
         RECENT_LOGIN
     )
+
+
+def test_the_end_of_each_session_of_the_install_checks_the_any_permission():
+    """By the ruling of #2439: the end of the install's sessions ends the
+    sessions of each account, so it checks ``sessions.delete_any``, and the
+    spec's permission set holds no install form of the family."""
+    assert login.ROUTES[("DELETE", "/sessions")].permissions == {"sessions.delete_any"}
+    assert "sessions.delete" not in PERMISSIONS
 
 
 def test_each_v1_route_checks_an_own_permission():

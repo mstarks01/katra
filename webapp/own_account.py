@@ -5,9 +5,8 @@ A person reads the passkeys and the sessions of the person's own account.
 Each end of a session needs a recent login (ADR 0139). The end of the
 sessions of one account checks ``sessions.delete_own`` for the caller's own
 account and ``sessions.delete_any`` for another, so an administrator ends the
-sessions of any account; the end of each session of the install checks the
-``install`` permission ``sessions.delete``. Each end keeps the caller's own
-session.
+sessions of any account; the end of each session of the install checks
+``sessions.delete_any``. Each end keeps the caller's own session.
 """
 
 from __future__ import annotations
@@ -132,7 +131,7 @@ def add_own_account_routes(app: FastAPI) -> None:
                 ],
                 # The page shows the end of each session of the install only
                 # where the caller's role holds its permission.
-                "end_install": "sessions.delete" in held(caller.account.role),
+                "end_install": "sessions.delete_any" in held(caller.account.role),
                 **recent_login_fields(caller),
             }
         )

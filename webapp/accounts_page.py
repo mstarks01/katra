@@ -85,9 +85,10 @@ class _NewStatus(BaseModel):
 #: The answer to each refusal of a change of an account.
 _REFUSED: dict[AccountRefusal, tuple[int, str]] = {
     "no-account": (404, "No account has this ID."),
-    "machine-account": (
+    "machine-account": (409, "A Machine Account always has the member role."),
+    "no-passkey-account": (
         409,
-        "A Machine Account always has the member role, and it has no passkey.",
+        "The account has no passkey login, so a Link Code cannot add a passkey.",
     ),
     "account-disabled": (409, "The account is disabled. Re-enable it first."),
     "no-administrator": (
@@ -344,7 +345,9 @@ def add_account_routes(
         administrator's removal of another account's passkey is direct, under
         the administrator guard. The answer states whether the caller's own
         session ended, and how many other sessions the account holds, so the
-        page can offer to end them.
+        page can offer to end them. Only a removal on the caller's own account
+        can end the caller's session, since a session names a passkey of its
+        own account.
         """
         caller: Caller = request.state.caller
         owner = granted_owner(request)
@@ -363,9 +366,10 @@ def add_account_routes(
         live, ended = await gate.accounts.sessions_of(owner, gate.timeouts)
         emit(ended)
         mine = request.state.session.id_sha256
+        own = owner == caller.account.owner_id
         return JSONResponse(
             {
-                "session_ended": all(held.id_sha256 != mine for held in live),
+                "session_ended": own and all(held.id_sha256 != mine for held in live),
                 "other_sessions": sum(held.id_sha256 != mine for held in live),
             }
         )
@@ -396,6 +400,7 @@ def add_account_routes(
                     for code in detail.link_codes
                 ],
                 "link_code_days": LINK_CODE_LIFE.days,
+                "passkey_principal": detail.passkey_principal,
                 **recent_login_fields(request.state.caller),
                 "principals": [
                     {

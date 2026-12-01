@@ -66,7 +66,7 @@
     el("sessions").textContent = `${account.sessions} open ${account.sessions === 1 ? "session" : "sessions"}.`
       + ` An end of a session stops no job. An end needs ${recent}.`;
     el("sessions-end").hidden = account.sessions === 0;
-    el("link-card").hidden = !account.web_login;
+    el("link-card").hidden = !account.passkey_principal;
     el("link-make").disabled = account.disabled;
     el("link-rule").textContent = "A Link Code lets the person register a new passkey on this account"
       + ` and remove the old ones. It works once, for ${account.link_code_days} days, and needs ${recent}.`;
@@ -107,13 +107,18 @@
 
   const boxes = ["role-problem", "status-problem", "ways-problem", "link-problem", "sessions-problem"];
   // A write of `method` on the account's path `what`. An old login offers
-  // the passkey confirm; any other refusal shows its message in `box`.
+  // the passkey confirm; any other refusal shows its message in `box`. A
+  // write that ended the caller's own session goes to the login.
   const write = async (method, what, body, box) => {
     boxes.forEach((name) => show(name, ""));
     const sent = body === undefined ? {method} : {method, headers: send, body: JSON.stringify(body)};
     const answer = await fetch(`${path}/${what}`, sent);
     if (!(await recentLogin.refused(answer)) && !answer.ok) {
       show(box, await messageOf(answer, "Katra did not make the change."));
+    }
+    if (answer.ok && (await jsonOf(answer.clone()))?.session_ended) {
+      location.assign("/login");
+      return answer;
     }
     await load();
     return answer;

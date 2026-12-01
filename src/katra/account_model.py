@@ -326,6 +326,9 @@ class LinkStart:
     account_name: str
     user_handle: bytes
     passkeys: tuple[PasskeyView, ...]
+    #: The credential ID of each passkey of the Principal, which the
+    #: registration excludes.
+    credential_ids: tuple[bytes, ...]
 
 
 @dataclass(frozen=True)
@@ -348,6 +351,9 @@ class AccountDetail:
     principals: tuple[PrincipalView, ...]
     sessions: int
     link_codes: tuple[LinkCodeView, ...]
+    #: Whether the account holds a passkey Principal, which a Link Code
+    #: needs.
+    passkey_principal: bool
 
 
 @dataclass(frozen=True)
