@@ -6021,6 +6021,13 @@ def test_the_audit_page_lists_filters_and_checks_the_chain(browser, tiers):
         page.select_option("#filter-event", "login_refused")
         with page.expect_response(lambda answer: "/audit/records?" in answer.url):
             page.click("#audit-filters button[type=submit]")
+        # The script draws the rows after the answer arrives, so wait for them.
+        page.wait_for_function(
+            "() => { const cells = [...document.querySelectorAll("
+            "'#audit-list tr td:nth-child(3)')];"
+            " return cells.length > 0"
+            " && cells.every(c => c.textContent === 'login_refused'); }"
+        )
         events = page.eval_on_selector_all(
             "#audit-list tr td:nth-child(3)", "cells => cells.map(c => c.textContent)"
         )
