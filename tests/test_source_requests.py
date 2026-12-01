@@ -188,6 +188,21 @@ def test_a_slow_answer_fails_at_the_deadline_of_the_read(monkeypatch):
     assert body.read < 100
 
 
+def test_the_deadline_of_the_read_counts_the_time_of_the_headers(monkeypatch):
+    """The deadline starts before the network reads the headers, so a source
+    that sends its headers slowly has less time left for the body."""
+    monkeypatch.setattr(source_requests, "MAX_ANSWER_SECONDS", 0.05)
+
+    def slow_headers(request: httpx.Request) -> httpx.Response:
+        time.sleep(0.2)
+        return httpx.Response(200, stream=httpx.ByteStream(b"{}"))
+
+    network = httpx.MockTransport(slow_headers)
+    requests = SourceRequests(lambda limits: network, resolving("10.0.0.5"))
+    with pytest.raises(SourceRefused, match="too slow"):
+        requests.get_json("https://idp.test/jwks", timeout=5)
+
+
 def test_an_encoded_answer_fails():
     """A compressed body could grow past the bound when it is decoded."""
     network = Recorder(200, {"content-encoding": "gzip"})

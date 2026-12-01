@@ -791,9 +791,17 @@ which no administrator can log in (ADR 0143).
 Each request to a source, also the JWKS fetch of `/v1`, refuses a host that
 resolves to a link-local or cloud metadata address, also inside a 6to4 or a
 NAT64 IPv6 address, and each address of the local-use NAT64 prefix
-`64:ff9b:1::/48`. It follows no redirect and uses only `https`. A private
-address works (ADR 0140). The service reads at most 1 MiB of an answer for
-at most 10 seconds. It asks for an answer with no compression
+`64:ff9b:1::/48`. A provider that resolves only to an address in
+`64:ff9b:1::/48` does not work. Give it an IPv4 address or an address in
+`64:ff9b::/96`. The request follows no redirect and uses only `https`. A
+private address works (ADR 0140).
+
+The service reads at most 1 MiB of an answer, and stops the read of the body
+10 seconds after the start of the request. The time of the headers counts,
+but the 10 seconds do not stop the read of the headers: each read of the
+headers has only the timeout of one read, 5 seconds. One more read of the
+body, of up to 5 seconds, can also pass the 10 seconds. The service asks for
+an answer with no compression
 (`Accept-Encoding: identity`) and refuses a compressed answer, so a provider
 that sends gzip all the same does not work.
 

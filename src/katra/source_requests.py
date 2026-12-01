@@ -36,8 +36,9 @@ import httpx
 SOURCE_TIMEOUT_SECONDS = 5.0
 #: The most bytes of one answer of a source that the service reads.
 MAX_ANSWER_BYTES = 1024 * 1024
-#: How long the read of one answer body may take in total. The timeout of
-#: each read does not stop a source that sends one byte at a time.
+#: How long one answer may take in total, from the start of the request to
+#: the end of its body. The timeout of each read does not stop a source that
+#: sends one byte at a time.
 MAX_ANSWER_SECONDS = 2 * SOURCE_TIMEOUT_SECONDS
 
 #: The cloud metadata addresses outside the link-local ranges: the AWS IPv6
@@ -125,7 +126,14 @@ class SourceTransport(httpx.BaseTransport):
         """**The one function that makes a request to a source.** It checks
         each address of the host before any connection, connects to the
         checked address, refuses a redirect or an encoded answer, and reads
-        at most :data:`MAX_ANSWER_BYTES` of the body."""
+        at most :data:`MAX_ANSWER_BYTES` of the body or
+        :data:`MAX_ANSWER_SECONDS` from the start of the request.
+
+        The deadline counts the time of the headers, but it does not stop
+        their read: the network below applies only the timeout of one read
+        (:data:`SOURCE_TIMEOUT_SECONDS`) to each read of the headers. The
+        check of the deadline runs after each chunk of the body, so one more
+        read of up to :data:`SOURCE_TIMEOUT_SECONDS` can pass it."""
         url = request.url
         if url.scheme != "https":
             raise SourceRefused("a source URL must be https")
@@ -148,10 +156,11 @@ class SourceTransport(httpx.BaseTransport):
             content=request.content,
             extensions={**request.extensions, "sni_hostname": url.host},
         )
+        deadline = time.monotonic() + MAX_ANSWER_SECONDS
         try:
             answer = self._inner.handle_request(pinned)
             try:
-                body = _bounded_body(answer, url.host)
+                body = _bounded_body(answer, url.host, deadline)
             finally:
                 answer.close()
         except httpx.HTTPError as exc:
@@ -164,10 +173,12 @@ class SourceTransport(httpx.BaseTransport):
         )
 
 
-def _bounded_body(answer: httpx.Response, host: str) -> bytes:
+def _bounded_body(answer: httpx.Response, host: str, deadline: float) -> bytes:
     """The body of ``answer``, read in chunks up to :data:`MAX_ANSWER_BYTES`
-    and for at most :data:`MAX_ANSWER_SECONDS`, or :class:`SourceRefused` for
-    a redirect, an encoded answer, a larger body or a slower one."""
+    and up to the :func:`time.monotonic` value ``deadline``, or
+    :class:`SourceRefused` for a redirect, an encoded answer, a larger body
+    or a slower one. The check runs after each chunk, so one more read can
+    pass the deadline."""
     if answer.is_redirect:
         raise SourceRefused(f"the source at {host!r} answered with a redirect")
     if answer.headers.get("content-encoding", "identity").lower() != "identity":
@@ -175,7 +186,6 @@ def _bounded_body(answer: httpx.Response, host: str) -> bytes:
     stream = answer.stream
     if not isinstance(stream, httpx.SyncByteStream):
         raise SourceRefused(f"the source at {host!r} sent no readable answer")
-    deadline = time.monotonic() + MAX_ANSWER_SECONDS
     body = bytearray()
     for chunk in stream:
         body += chunk
