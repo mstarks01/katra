@@ -905,11 +905,16 @@ class TestTheInstallRowComesFirst:
 
     @staticmethod
     async def an_api_source(store, machine) -> str:
-        """An OIDC source that only checks ``/v1`` tokens, so it is on."""
+        """An OIDC source that only checks ``/v1`` tokens, turned on after its
+        save, which keeps it off."""
         await TestTheInstallRowComesFirst.an_administrator(store, machine)
         await TestTheInstallRowComesFirst.add_a_source(
             store, "tokens", client_id=None, issuer=ISSUER
         )
+        turned = await store.set_source_enabled(
+            "tokens", True, actor=Actor(), rp_id="localhost"
+        )
+        assert turned, turned
         return "tokens"
 
     @staticmethod
@@ -999,6 +1004,7 @@ class TestTheInstallRowComesFirst:
             actor=Actor(),
             label="A client",
             ends=session_id,
+            rp_id="localhost",
         )
 
     @staticmethod
