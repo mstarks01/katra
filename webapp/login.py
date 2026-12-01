@@ -142,7 +142,7 @@ Reason = Literal["setup-required", "login-required", "session-ended", "reauth-re
 #: :data:`~katra.accounts.PasskeyLoginRefusal`: ``no-way-in`` names a passkey
 #: that :func:`katra.accounts._passkey_logs_in` refuses at that write, or that
 #: is gone at that write.
-LoginRefusal = Literal["account-disabled", "no-web-login", PasskeyLoginRefusal]
+LoginRefusal = Literal["no-web-login", PasskeyLoginRefusal]
 
 _ID = "{run_id}"
 

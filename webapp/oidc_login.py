@@ -524,10 +524,7 @@ async def _test_login(
 #: ``login_refused`` Audit Record and of its log line.
 OidcLoginRefusal = (
     Literal[
-        "account-disabled",
         "no-web-login",
-        "no-way-in",
-        "mfa",
         "no-mapped-group",
         "sid-too-long",
         "userinfo-sub",

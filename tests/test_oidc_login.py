@@ -1186,7 +1186,6 @@ class TestThePasskeyAdministrator:
     def test_it_logs_in_while_the_passkey_source_is_off_with_an_alert(
         self, web, provider, caplog
     ):
-
         client, store = web
         # The seeded Principal's ``sub`` becomes a WebAuthn user handle.
         write(
@@ -1466,8 +1465,8 @@ class TestATurnOffDuringALogin:
         self, web, provider, monkeypatch
     ):
         """A disable of the account between the read of the login and its
-        write leaves the source row as it was. The write reads the way in of
-        the Principal again (:func:`~katra.accounts.way_in`)."""
+        write leaves the source row as it was. The write reads the account
+        again, and names the cause with the word of the session reader."""
         client, store = web
         source_id = source_for_people(client, store, provider, admits="open")
         assert person_login(client, provider, source_id, "alice").status_code == 303
@@ -1496,10 +1495,47 @@ class TestATurnOffDuringALogin:
                 audit_records.c.event == "login_refused"
             ),
         )
-        assert ["no-way-in" in row.detail for row in refused] == [True]
+        assert ["account-disabled" in row.detail for row in refused] == [True]
+
+    def test_a_disable_of_a_passkey_account_gets_no_session(self, web, monkeypatch):
+        """A disable of the account between the read of a passkey login and
+        its write: the store refuses it with the word of the session
+        reader."""
+        client, store = web
+        device = Authenticator()
+        in_thread(seed_login(store, "priya", role="member"))
+        write(
+            store,
+            update(passkeys)
+            .where(passkeys.c.id == "passkey-priya")
+            .values(credential_id=device.credential_id, public_key=device.public_key()),
+        )
+        read = AccountStore.passkey_holder
+
+        async def then_disable(*args, **kwargs):
+            found = await read(*args, **kwargs)
+            async with store._transaction(writes=True) as connection:
+                await connection.execute(
+                    update(accounts)
+                    .where(accounts.c.owner_id == "priya")
+                    .values(disabled_at=datetime.now(UTC))
+                )
+            return found
+
+        monkeypatch.setattr(AccountStore, "passkey_holder", then_disable)
+        write(store, delete(sessions).where(sessions.c.owner_id == "priya"))
+        client.cookies.clear()
+        assert log_in(client, device).status_code == 400
+        assert not rows(store, select(sessions).where(sessions.c.owner_id == "priya"))
+        refused = rows(
+            store,
+            select(audit_records.c.detail).where(
+                audit_records.c.event == "login_refused"
+            ),
+        )
+        assert ["account-disabled" in row.detail for row in refused] == [True]
 
     def test_a_passkey_member_gets_no_session(self, web, monkeypatch):
-
         client, store = web
         device = Authenticator()
         in_thread(seed_login(store, "priya", role="member"))
@@ -1607,7 +1643,6 @@ class TestAPasskeyOfAnOidcPrincipal:
 
     @pytest.mark.parametrize("sub", ["deadbeef", "alice"])
     def test_the_store_keeps_no_passkey_of_it(self, web, provider, sub):
-
         client, store = web
         source_id = source_for_people(client, store, provider, admits="open")
         assert person_login(client, provider, source_id, sub).status_code == 303
@@ -1633,7 +1668,6 @@ class TestAPasskeyOfAnOidcPrincipal:
         assert client.get("/account/detail").json()["on_passkey_source"] is True
 
     def test_a_held_passkey_does_not_log_in(self, web, provider):
-
         client, store = web
         source_id = source_for_people(client, store, provider, admits="open")
         assert person_login(client, provider, source_id, "deadbeef").status_code == 303

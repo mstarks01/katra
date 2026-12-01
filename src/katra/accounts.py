@@ -742,11 +742,14 @@ class AccountStore:
 
         It locks the ``install`` row before each other row, as a disable does
         (:func:`lock_install`), and then reads the passkey again. The store
-        refuses with ``no-way-in`` a passkey that cannot log in now
-        (:func:`_passkey_logs_in`) or that is gone at the write. It refuses
-        with ``sign-count`` a new count that :func:`_sign_count_refused`
-        refuses against the stored count. A refusal writes nothing. ``ends`` is the digest of the caller's earlier
-        session, which this login ends: each login makes a new session ID.
+        refuses a disabled account with ``account-disabled``, as the session
+        reader names it (:func:`_end_cause`). It refuses with ``no-way-in`` a
+        passkey that cannot log in now (:func:`_passkey_logs_in`) or that is
+        gone at the write. It refuses with ``sign-count`` a new count that
+        :func:`_sign_count_refused` refuses against the stored count. A
+        refusal writes nothing. ``ends`` is the digest of the caller's
+        earlier session, which this login ends: each login makes a new
+        session ID.
         """
         t = _tables()
         now = datetime.now(UTC)
@@ -757,6 +760,8 @@ class AccountStore:
                     _passkey_holders(rp_id).where(t.passkeys.c.id == passkey_id)
                 )
             ).one_or_none()
+            if row is not None and row.disabled_at is not None:
+                return "account-disabled"
             if row is None or not row.passkey_logs_in:
                 return "no-way-in"
             holder = _passkey_holder_of(row)
@@ -803,10 +808,10 @@ class AccountStore:
     ) -> tuple[str, list[AuditRow]] | PasskeyAddRefusal:
         """Keep a new passkey of the Principal ``principal_id``, and return
         its ID with its Audit Record (ADR 0139). The store refuses a
-        Principal that is not on the passkey source: a passkey login does
-        not go through the provider, so a disable at the provider, its group
-        mapping and its MFA rule would not reach it (ADRs 0151, 0154). It
-        also refuses a Principal that already holds :data:`MAX_PASSKEYS`.
+        Principal that is not on the passkey source. A passkey login does not
+        go through the provider, so a disable, a group mapping or an MFA rule
+        of the provider does not reach it (ADRs 0151, 0154). The store also
+        refuses a Principal that already holds :data:`MAX_PASSKEYS`.
         The count and the insert share one transaction, under a lock of the
         Principal's row. It locks the ``install`` row before the Principal's
         row, as a login does (:func:`lock_install`)."""
@@ -957,7 +962,7 @@ class AccountStore:
             rp_id,
             revision,
             t.principals.c.source_id,
-            _on_passkey_source().label("on_passkey_source"),
+            _is_passkey_source().label("on_passkey_source"),
             t.identity_sources.c.mfa_rule,
         ).where(key)
         async with self._transaction(writes=True) as connection:
@@ -2122,6 +2127,13 @@ class AccountStore:
             await lock_install(connection)
             if await _source_changed(connection, source):
                 return "source-changed"
+            disabled_at = await connection.scalar(
+                select(t.accounts.c.disabled_at).where(
+                    t.accounts.c.owner_id == account.owner_id
+                )
+            )
+            if disabled_at is not None:
+                return "account-disabled"
             if not await _logs_in(connection, holder.principal_id, rp_id):
                 return "no-way-in"
             rows: list[AuditRow] = []
@@ -2771,8 +2783,10 @@ InvitationRefusal = Literal["no-invitation", "has-account"]
 
 #: Why the store refuses the login of a known OIDC identity:
 #: ``source-changed`` is a source row that changed after the login read it,
-#: and ``no-way-in`` a Principal or a source through which nobody logs in now.
-OidcLoginWriteRefusal = Literal["source-changed", "no-way-in"]
+#: ``account-disabled`` a disabled account, with the word of
+#: :data:`SessionEnd`, and ``no-way-in`` a Principal or a source through which
+#: nobody logs in now.
+OidcLoginWriteRefusal = Literal["source-changed", "account-disabled", "no-way-in"]
 
 #: Why the store refuses a test login: its source row changed after the read.
 SourceTestRefusal = Literal["source-changed"]
@@ -2799,8 +2813,9 @@ LinkCodeRefusal = Literal["no-link-code", "has-account", "passkey-limit", "no-wa
 #: ``no-administrator`` the refusal of the guard of ADR 0143.
 PasskeyRefusal = Literal["no-passkey", "last-way-in", "no-administrator"]
 
-#: Why the store refuses a passkey login.
-PasskeyLoginRefusal = Literal["sign-count", "no-way-in"]
+#: Why the store refuses a passkey login. ``account-disabled`` takes the word
+#: of :data:`SessionEnd`.
+PasskeyLoginRefusal = Literal["sign-count", "account-disabled", "no-way-in"]
 
 #: Why the store refuses to keep a new passkey of a Principal.
 PasskeyAddRefusal = Literal["not-passkey-principal", "passkey-limit"]
@@ -2831,7 +2846,7 @@ def _another_for_people(rows: Collection[SourceRow], source: SourceRow) -> bool:
 def _principal_credentials() -> Select[Any]:
     """Each Principal of an OIDC source that is on, with its Account: the
     ``/v1`` credentials of a token. ``/v1`` refuses a token of a source that
-    is off (ADR 0154), so a new request
+    is off (ADR 0154). So a new request
     (:meth:`AccountStore.principal_credential`) and an open event stream
     (:meth:`AccountStore.credential_now`) each read this one query."""
     t = _tables()
@@ -2960,7 +2975,7 @@ async def _source_rows(
     t = _tables()
     source = t.identity_sources.c
     query = select(t.identity_sources).order_by(
-        ~_on_passkey_source(), source.name, source.id
+        ~_is_passkey_source(), source.name, source.id
     )
     if which is not None:
         query = query.where(which)
@@ -3128,7 +3143,7 @@ def way_in(rp_id: str) -> ColumnElement[bool]:
                 source.client_id.is_not(None),
             ),
             and_(
-                _on_passkey_source(),
+                _is_passkey_source(),
                 or_(source.enabled.is_(True), account.role == "administrator"),
                 held,
             ),
@@ -3136,7 +3151,7 @@ def way_in(rp_id: str) -> ColumnElement[bool]:
     )
 
 
-def _on_passkey_source() -> ColumnElement[bool]:
+def _is_passkey_source() -> ColumnElement[bool]:
     """Whether an ``identity_sources`` row is the passkey source (ADR 0151).
     Each SQL read of the rule calls it, and
     ``test_sql_reads_the_passkey_source_rule_through_one_helper`` refuses
@@ -3151,7 +3166,7 @@ def _passkey_logs_in(rp_id: str) -> ColumnElement[bool]:
     (:func:`way_in`). A passkey of a Principal on an OIDC source does not log
     in: a passkey login does not go through the provider, so a disable at
     the provider would not reach it (ADRs 0151, 0154)."""
-    return and_(_on_passkey_source(), way_in(rp_id))
+    return and_(_is_passkey_source(), way_in(rp_id))
 
 
 def _passkey_holders(rp_id: str) -> Select[Any]:
@@ -3353,7 +3368,7 @@ async def _passkey_source(connection: AsyncConnection) -> str:
     """The ID of the one ``passkey`` source row, made at its first use."""
     t = _tables()
     held = await connection.scalar(
-        select(t.identity_sources.c.id).where(_on_passkey_source())
+        select(t.identity_sources.c.id).where(_is_passkey_source())
     )
     if held is not None:
         return str(held)
@@ -3432,7 +3447,7 @@ def _passkey_principals() -> Any:
     return (
         select(t.principals.c.id)
         .join(t.identity_sources, t.identity_sources.c.id == t.principals.c.source_id)
-        .where(_on_passkey_source())
+        .where(_is_passkey_source())
     )
 
 

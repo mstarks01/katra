@@ -4076,14 +4076,14 @@ def _compares_a_source_kind_with_passkey(node: ast.AST) -> bool:
 
 
 def test_sql_reads_the_passkey_source_rule_through_one_helper():
-    """Only ``_on_passkey_source`` decides in SQL whether a source row is the
+    """Only ``_is_passkey_source`` decides in SQL whether a source row is the
     passkey source, so the passkey registration, the passkey login, the way
     in and the session reader read one rule (ADR 0151, #2464). Each other
     site reads the ``kind`` of a loaded ``SourceRow``."""
     assert _sites(_compares_a_source_kind_with_passkey) == [
         ("src/katra/account_model.py", "for_people"),
         ("src/katra/accounts.py", "_invitation_target"),
-        ("src/katra/accounts.py", "_on_passkey_source"),
+        ("src/katra/accounts.py", "_is_passkey_source"),
         ("src/katra/accounts.py", "_passkey_accepts"),
         ("webapp/accounts_page.py", "account_list"),
         ("webapp/oidc_login.py", "invitation_start"),
