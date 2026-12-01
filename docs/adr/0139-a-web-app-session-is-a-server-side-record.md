@@ -7,7 +7,7 @@
 - **Amended by**: [ADR 0152](0152-katra-starts-when-an-administrator-can-log-in-to-repair-a-setting.md),
   [ADR 0154](0154-the-first-release-builds-one-source-one-instance-and-no-live-network-change.md),
   [#2438](https://github.com/mstarks01/katra/issues/2438), by a ruling of the
-  maintainer
+  maintainer, [#2441](https://github.com/mstarks01/katra/issues/2441)
 
 ## Context
 
@@ -77,6 +77,11 @@ back-channel logout endpoint, which ends only the sessions of that source
 that match the token's `sid`, or its `sub`. A `sid` from one provider never
 ends a session of another source.
 
+> **Amended by [#2441](https://github.com/mstarks01/katra/issues/2441).** A
+> logout token that holds both a `sid` and a `sub` ends only the sessions of
+> its source that match both. The session keeps the `sid` as the provider sent
+> it, and a login whose `sid` is longer than 1,024 characters is refused.
+
 **Each account holds at most 10 sessions.** The 11th login ends the oldest. A
 person sees their sessions on a Sessions page and can end them. An
 administrator can end the sessions of one account, or of the whole install.
@@ -102,6 +107,12 @@ than 5 minutes remain. No other Deployment Setting needs a recent login.
 > ruling of the maintainer, the disable and the re-enable of an account also
 > need a login in the last 15 minutes: the permission `accounts.status.change`
 > holds both.
+
+> **Amended by [#2441](https://github.com/mstarks01/katra/issues/2441).** A
+> provider can log a person in with no prompt while its own session lasts. So
+> the 15 minutes of an OIDC session start at the earlier of the login and the
+> ID Token's `auth_time`, and an ID Token with no `auth_time` gives no recent
+> login. The idle timeout and the lifetime still start at the login.
 
 ## Documented deviations
 

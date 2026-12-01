@@ -140,8 +140,10 @@ def delayed(app):
     return late
 
 
-def serve(app):
-    """Serve ``app`` on a free local port; yields its base URL."""
+def serve(app, *, log_in: bool = True):
+    """Serve ``app`` on a free local port; yields its base URL. With
+    ``log_in``, each request with no cookie carries a seeded administrator
+    Session (:func:`logged_in`)."""
     try:
         import uvicorn
     except ImportError:
@@ -151,7 +153,10 @@ def serve(app):
         port = probe.getsockname()[1]
     server = uvicorn.Server(
         uvicorn.Config(
-            delayed(logged_in(app)), host="127.0.0.1", port=port, log_level="warning"
+            delayed(logged_in(app) if log_in else app),
+            host="127.0.0.1",
+            port=port,
+            log_level="warning",
         )
     )
     thread = threading.Thread(target=server.run, daemon=True)
@@ -315,8 +320,9 @@ def test_settings_sits_in_the_administration_group_and_the_theme_at_the_foot(pag
     page.set_viewport_size({"width": 1280, "height": 800})
     menu_links = page.locator("#sidebar-navigation a")
     hrefs = [link.get_attribute("href") for link in menu_links.all()]
-    assert hrefs[-5:] == [
+    assert hrefs[-6:] == [
         "/accounts",
+        "/identity-sources",
         "/teams",
         "/framework-access",
         "/audit",
@@ -6163,7 +6169,7 @@ def test_a_page_with_a_recent_login_write_asks_for_the_login_at_open(
     ):
         page.goto(path)
         page.wait_for_selector(ready)
-        button = page.get_by_role("button", name="Confirm with a passkey")
+        button = page.get_by_role("button", name="Confirm your login")
         assert button.is_visible() is asks, path
 
 
@@ -6576,6 +6582,189 @@ def test_a_member_with_no_framework_open_gets_no_submit_and_no_new_row(browser, 
         page.click("#new-control")
         page.locator("#no-framework").wait_for()
         assert page.locator("#row-framework").count() == 0
+    finally:
+        context.close()
+        next(served, None)
+    assert errors == [], f"the page raised: {errors}"
+
+
+# ---- The Identity sources page (#2441) ---------------------------------------
+
+
+def _source_row(app, name: str) -> None:
+    """Write an OIDC source row named ``name`` into the store of ``app``."""
+    from datetime import UTC, datetime
+
+    from sqlalchemy import insert
+
+    from katra.sql_store import identity_sources
+
+    async def run():
+        accounts = app.state.access.accounts
+        async with accounts._transaction(writes=True) as connection:
+            await connection.execute(
+                insert(identity_sources).values(
+                    id="source-hostile",
+                    kind="oidc",
+                    admits="invitation",
+                    enabled=False,
+                    name=name,
+                    issuer="https://idp.test",
+                    client_id=name,
+                    token_endpoint_auth_method="client_secret_basic",
+                    endpoints='{"authorization": "https://idp.test/a",'
+                    ' "token": "https://idp.test/t"}',
+                    jwks_url="https://idp.test/jwks",
+                    created_at=datetime.now(UTC),
+                )
+            )
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        pool.submit(asyncio.run, run()).result()
+
+
+def _passkey_source_off(app) -> None:
+    """Turn the passkey source of ``app``'s store off, as an OIDC source for
+    people does."""
+    from sqlalchemy import update
+
+    from katra.sql_store import identity_sources
+
+    async def run():
+        accounts = app.state.access.accounts
+        async with accounts._transaction(writes=True) as connection:
+            await connection.execute(
+                update(identity_sources)
+                .where(identity_sources.c.kind == "passkey")
+                .values(enabled=False)
+            )
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        pool.submit(asyncio.run, run()).result()
+
+
+def test_the_identity_sources_page_draws_each_source_as_text(browser, tiers):
+    """A source name and a client ID that spell markup stay text, and the
+    page shows the source as waiting for its test login. While the passkey
+    source is off, the Accounts list marks the passkey administrator."""
+    app = web.app_for(tiers, web.PausingRunner(catalog=False), catalog=False)
+    served = serve(app)
+    base = next(served)
+    context = browser.new_context(base_url=base)
+    opened = context.new_page()
+    errors: list[str] = []
+    opened.on("pageerror", lambda error: errors.append(str(error)))
+    try:
+        _source_row(app, HOSTILE)
+        opened.goto("/identity-sources")
+        opened.wait_for_selector("#sources li#source-hostile")
+        opened.wait_for_load_state("networkidle")
+        assert opened.locator("img[src=x]").count() == 0
+        assert opened.locator("a[href^='javascript:']").count() == 0
+        assert opened.evaluate("window.ran") is None
+        card = opened.inner_text("#source-hostile")
+        assert HOSTILE in card
+        assert "waits for a test login" in card
+        assert (
+            "New identity sources that wait for a test login: 1."
+            in opened.inner_text("main")
+        )
+        _passkey_source_off(app)
+        opened.goto("/accounts")
+        opened.wait_for_selector("#accounts-list tr")
+        assert "Passkey administrator" in opened.inner_text("#accounts-list")
+    finally:
+        context.close()
+        next(served, None)
+    assert errors == [], f"the page raised: {errors}"
+
+
+@pytest.mark.parametrize("second", [False, True])
+def test_the_setup_asks_which_source_logs_other_people_in(browser, tiers, second):
+    """After "Skip" or a second passkey, the setup asks which source logs
+    other people in. The passkey choice keeps the passkey source on, and the
+    OIDC choice turns it off and opens the Identity sources page (ADR 0154)."""
+    from dataclasses import replace
+    from urllib.parse import urlsplit
+
+    from sqlalchemy import select
+
+    from katra.sql_store import identity_sources
+    from tests.factories import in_thread, memory_store
+    from tests.test_login import CODE
+    from tests.test_webapp import startup_for
+    from webapp.main import Workspace, create_app
+
+    store = memory_store()
+    app = create_app(
+        startup_for(tiers),
+        Workspace(store=store),
+        env={**os.environ, "KATRA_SETUP_CODE": CODE},
+    )
+    served = serve(app, log_in=False)
+    base = next(served)
+    network = app.state.access.network
+    app.state.access.network = replace(
+        network, origin=replace(network.origin, port=urlsplit(base).port)
+    )
+    context = browser.new_context(base_url=base)
+    opened = context.new_page()
+    errors: list[str] = []
+    opened.on("pageerror", lambda error: errors.append(str(error)))
+
+    async def passkey_source_on() -> bool:
+        async with store._transaction() as connection:
+            return bool(
+                await connection.scalar(
+                    select(identity_sources.c.enabled).where(
+                        identity_sources.c.kind == "passkey"
+                    )
+                )
+            )
+
+    try:
+        cdp = context.new_cdp_session(opened)
+        cdp.send("WebAuthn.enable")
+        added = cdp.send(
+            "WebAuthn.addVirtualAuthenticator",
+            {
+                "options": {
+                    "protocol": "ctap2",
+                    "transport": "internal",
+                    "hasResidentKey": True,
+                    "hasUserVerification": True,
+                    "isUserVerified": True,
+                }
+            },
+        )
+        opened.goto(f"/setup#code={CODE}")
+        opened.fill("#name", "Ada")
+        opened.get_by_role("button", name="Make a passkey").click()
+        opened.wait_for_selector("#second:not([hidden])")
+        assert opened.locator("#people-source").is_hidden()
+        if second:
+            # The authenticator forgets the first passkey, so the second
+            # registration is not refused as one more on the same device.
+            cdp.send(
+                "WebAuthn.clearCredentials",
+                {"authenticatorId": added["authenticatorId"]},
+            )
+            opened.get_by_role("button", name="Add a second passkey").click()
+        else:
+            opened.get_by_role("button", name="Skip").click()
+        opened.wait_for_selector("#people-source:not([hidden])")
+        assert "Which source logs other people in?" in opened.inner_text(
+            "#people-source"
+        )
+        assert opened.locator("#second").is_hidden()
+        if second:
+            opened.get_by_role("button", name="Passkeys, with an Invitation").click()
+            opened.wait_for_url(lambda url: urlsplit(url).path != "/setup")
+            assert in_thread(passkey_source_on()) is True
+        else:
+            opened.get_by_role("button", name="An OIDC provider").click()
+            opened.wait_for_url("**/identity-sources")
+            assert in_thread(passkey_source_on()) is False
     finally:
         context.close()
         next(served, None)

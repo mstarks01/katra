@@ -1,0 +1,1032 @@
+"""The OIDC login through the routes of the web app, against the local
+provider of :mod:`tests.oidc_provider` (ADRs 0137, 0139, 0140, 0151, 0154).
+
+The seeded administrator ``operator`` holds a passkey and a session. Each
+test that logs a person in clears the cookies first, as a new browser does.
+"""
+
+from __future__ import annotations
+
+import json
+import time
+from datetime import UTC, datetime
+
+import pytest
+from sqlalchemy import select, update
+
+from katra.authorization import SAME_ORIGIN_EXEMPT
+from katra.rate_limit import LIMITS
+from katra.sql_store import (
+    accounts,
+    audit_records,
+    identity_sources,
+    invitations,
+    principals,
+    sessions,
+)
+from tests import test_identity_sources
+from tests.oidc_provider import ISSUER, FakeProvider
+from tests.test_administration import options, register
+from tests.test_identity_sources import add_source, listed, oidc_rows, source_body
+from tests.test_login import rows, write
+from tests.test_machine_accounts import SAME_ORIGIN
+from tests.test_webapp import tiers  # noqa: F401
+from webapp.login import ROUTES, SESSION_COOKIE
+
+#: The fixtures of the Identity sources tests: the local provider, a
+#: settings directory of the test's own, and the web app over both.
+provider = test_identity_sources.provider
+settings_dir = test_identity_sources.settings_dir
+web = test_identity_sources.web
+
+
+def passkey_source_id(store) -> str:
+    [row] = rows(
+        store,
+        select(identity_sources.c.id).where(identity_sources.c.kind == "passkey"),
+    )
+    return row.id
+
+
+def set_enabled(client, source_id: str, enabled: bool):
+    return client.put(
+        f"/identity-sources/{source_id}/status",
+        json={"enabled": enabled},
+        headers=SAME_ORIGIN,
+    )
+
+
+def run_test_login(client, idp, source_id: str, sub: str = "admin-at-idp", **claims):
+    started = client.post(
+        f"/identity-sources/{source_id}/test-login", headers=SAME_ORIGIN
+    )
+    assert started.status_code == 200, started.text
+    back = idp.authorize(started.json()["next"], sub, claims=claims)
+    return client.get(back, follow_redirects=False)
+
+
+def source_for_people(client, store, idp, **changes) -> str:
+    """Add an OIDC source, confirm it by a test login, turn the passkey
+    source off and turn the new source on. Return its ID."""
+    made = add_source(client, **changes)
+    assert made.status_code == 201, made.text
+    source_id = made.json()["id"]
+    assert run_test_login(client, idp, source_id).status_code == 303
+    assert set_enabled(client, passkey_source_id(store), False).status_code == 200
+    turned = set_enabled(client, source_id, True)
+    assert turned.status_code == 200, turned.text
+    return source_id
+
+
+def person_login(client, idp, source_id: str, sub: str = "alice", **claims):
+    """A login of ``sub`` through the source, from a new browser."""
+    client.cookies.clear()
+    started = client.post(f"/login/sources/{source_id}", headers=SAME_ORIGIN)
+    assert started.status_code == 200, started.text
+    back = idp.authorize(started.json()["next"], sub, claims=claims)
+    return client.get(back, follow_redirects=False)
+
+
+def account_of(store, sub: str):
+    found = rows(
+        store,
+        select(accounts)
+        .join(principals, principals.c.owner_id == accounts.c.owner_id)
+        .where(principals.c.sub == sub),
+    )
+    return found[0] if found else None
+
+
+class TestTheTestLogin:
+    def test_it_confirms_the_source_and_makes_no_account(self, web, provider):
+        client, store = web
+        source_id = add_source(client).json()["id"]
+        answer = run_test_login(
+            client, provider, source_id, groups=["katra-admins"], acr="urn:gold"
+        )
+        assert answer.status_code == 303
+        assert answer.headers["location"] == f"/identity-sources#{source_id}"
+        [row] = oidc_rows(store)
+        assert row.confirmed_at is not None
+        assert row.enabled is False
+        assert account_of(store, "admin-at-idp") is None
+        assert len(rows(store, select(accounts))) == 1
+        [shown] = [item for item in listed(client) if item["id"] == source_id]
+        assert shown["test_login"] == {
+            "groups": ["katra-admins"],
+            "amr": ["pwd", "mfa"],
+            "acr": "urn:gold",
+        }
+        assert "katra-admins" not in json.dumps(
+            [dict(item._mapping) for item in rows(store, select(audit_records))],
+            default=str,
+        )
+
+    def test_a_new_source_stays_off_until_its_test_login(self, web, provider):
+        client, store = web
+        source_id = add_source(client).json()["id"]
+        set_enabled(client, passkey_source_id(store), False)
+        refused = set_enabled(client, source_id, True)
+        assert refused.status_code == 409
+        assert "test login" in refused.json()["message"]
+
+    def test_a_session_that_ended_before_the_callback_confirms_nothing(
+        self, web, provider
+    ):
+        client, store = web
+        source_id = add_source(client).json()["id"]
+        started = client.post(
+            f"/identity-sources/{source_id}/test-login", headers=SAME_ORIGIN
+        )
+        write(store, sessions.delete())
+        back = provider.authorize(started.json()["next"], "admin-at-idp")
+        answer = client.get(back, follow_redirects=False)
+        # The end of the session also deletes the login record that names it.
+        assert answer.status_code in (400, 403)
+        assert oidc_rows(store)[0].confirmed_at is None
+        assert len(rows(store, select(accounts))) == 1
+
+    def test_a_session_that_lost_the_permission_confirms_nothing(self, web, provider):
+        client, store = web
+        source_id = add_source(client).json()["id"]
+        started = client.post(
+            f"/identity-sources/{source_id}/test-login", headers=SAME_ORIGIN
+        )
+        write(store, update(accounts).values(role="member"))
+        back = provider.authorize(started.json()["next"], "admin-at-idp")
+        assert client.get(back, follow_redirects=False).status_code == 403
+        assert oidc_rows(store)[0].confirmed_at is None
+
+    def test_another_client_id_makes_the_source_wait_for_a_test_login(
+        self, web, provider
+    ):
+        client, store = web
+        operator = client.cookies[SESSION_COOKIE]
+        source_id = source_for_people(client, store, provider, admits="open")
+        person_login(client, provider, source_id, "alice")
+        alice = account_of(store, "alice")
+        client.cookies.clear()
+        client.cookies.set(SESSION_COOKIE, operator)
+        changed = client.put(
+            f"/identity-sources/{source_id}",
+            json=source_body(
+                issuer=None, client_secret="", client_id="katra-web-2", admits="open"
+            ),
+            headers=SAME_ORIGIN,
+        )
+        assert changed.status_code == 200, changed.text
+        [row] = oidc_rows(store)
+        assert (row.enabled, row.confirmed_at) == (False, None)
+        assert not rows(
+            store, select(sessions).where(sessions.c.owner_id == alice.owner_id)
+        )
+        assert client.get("/login/sources").json() == {"sources": []}
+
+    def test_no_client_id_ends_the_web_sessions_and_keeps_the_source_on(
+        self, web, provider
+    ):
+        """With no client ID, no back-channel logout reaches the source's
+        sessions, so they end; the source still checks /v1 tokens."""
+        client, store = web
+        operator = client.cookies[SESSION_COOKIE]
+        source_id = source_for_people(client, store, provider, admits="open")
+        person_login(client, provider, source_id, "alice")
+        alice = account_of(store, "alice")
+        client.cookies.clear()
+        client.cookies.set(SESSION_COOKIE, operator)
+        changed = client.put(
+            f"/identity-sources/{source_id}",
+            json=source_body(
+                issuer=None,
+                client_secret="",
+                client_id=None,
+                api_audience="katra-api",
+                admits="open",
+            ),
+            headers=SAME_ORIGIN,
+        )
+        assert changed.status_code == 200, changed.text
+        [row] = oidc_rows(store)
+        assert (row.client_id, row.enabled) == (None, True)
+        assert not rows(
+            store, select(sessions).where(sessions.c.owner_id == alice.owner_id)
+        )
+
+
+class TestOneSourceForPeople:
+    def test_an_oidc_source_turns_on_only_while_the_passkey_source_is_off(
+        self, web, provider
+    ):
+        client, store = web
+        source_id = add_source(client).json()["id"]
+        run_test_login(client, provider, source_id)
+        refused = set_enabled(client, source_id, True)
+        assert refused.status_code == 409
+        assert "one source for people" in refused.json()["message"]
+        assert set_enabled(client, passkey_source_id(store), False).status_code == 200
+        assert set_enabled(client, source_id, True).status_code == 200
+        again = set_enabled(client, passkey_source_id(store), True)
+        assert again.status_code == 409
+
+    def test_a_source_that_only_checks_v1_tokens_has_no_such_limit(self, web):
+        client, store = web
+        made = add_source(
+            client,
+            issuer=ISSUER,
+            client_id=None,
+            client_secret=None,
+            api_audience="katra-api",
+        )
+        assert made.status_code == 201, made.text
+        on = [row for row in rows(store, select(identity_sources)) if row.enabled]
+        assert {row.kind for row in on} == {"passkey", "oidc"}
+
+
+class TestAFirstLogin:
+    def test_an_open_source_makes_a_member_account(self, web, provider):
+        client, store = web
+        source_id = source_for_people(client, store, provider, admits="open")
+        answer = person_login(client, provider, source_id, "alice")
+        assert answer.status_code == 303, answer.text
+        assert answer.headers["location"] == "/"
+        made = account_of(store, "alice")
+        assert (made.role, made.name, made.email) == (
+            "member",
+            "Alice Example",
+            "alice@example.test",
+        )
+        [principal] = rows(store, select(principals).where(principals.c.sub == "alice"))
+        assert principal.link_method == "open_source"
+        assert client.get("/workspace/runs").status_code == 200
+        [session] = rows(
+            store, select(sessions).where(sessions.c.owner_id == made.owner_id)
+        )
+        assert (json.loads(session.amr), session.acr) == (["pwd", "mfa"], "urn:mfa")
+
+    def test_an_invitation_only_source_refuses_an_unknown_identity(self, web, provider):
+        client, store = web
+        source_id = source_for_people(client, store, provider)
+        before = len(rows(store, select(audit_records)))
+        answer = person_login(client, provider, source_id, "stranger")
+        assert answer.status_code == 403
+        assert "did not log you in" in answer.text
+        assert account_of(store, "stranger") is None
+        written = rows(store, select(audit_records))[before:]
+        assert all(row.sub != "stranger" for row in written)
+        assert "stranger" not in json.dumps(
+            [dict(row._mapping) for row in written], default=str
+        )
+
+    def test_an_invitation_admits_the_identity_with_its_role(self, web, provider):
+        client, store = web
+        source_id = source_for_people(client, store, provider)
+        made = client.post(
+            "/accounts/invitations", json={"role": "administrator"}, headers=SAME_ORIGIN
+        )
+        assert made.status_code == 201, made.text
+        code = made.json()["link"].split("#code=")[1]
+        [row] = rows(store, select(invitations))
+        assert row.source_id == source_id
+        client.cookies.clear()
+        started = client.post(
+            "/invitation/oidc", json={"code": code}, headers=SAME_ORIGIN
+        )
+        assert started.status_code == 200, started.text
+        back = provider.authorize(started.json()["next"], "priya")
+        assert client.get(back, follow_redirects=False).status_code == 303
+        assert account_of(store, "priya").role == "administrator"
+        assert rows(store, select(invitations)) == []
+
+
+class TestAnInvitationOfThePasskeySource:
+    @pytest.mark.parametrize(
+        ("role", "status"), [("member", 409), ("administrator", 201)]
+    )
+    def test_a_member_invitation_needs_the_source_on(self, web, provider, role, status):
+        """While the passkey source is off, only a passkey administrator logs
+        in through it (ADR 0151), so a member Invitation there admits nobody."""
+        client, store = web
+        source_for_people(client, store, provider)
+        made = client.post(
+            "/accounts/invitations",
+            json={"role": role, "source_id": passkey_source_id(store)},
+            headers=SAME_ORIGIN,
+        )
+        assert made.status_code == status, made.text
+
+    def test_a_member_invitation_admits_nobody_after_the_source_turns_off(
+        self, web, provider
+    ):
+        """The Invitation and its started registration are older than the
+        turn-off; the store refuses the account at the end of the passkey
+        step."""
+        client, store = web
+        made = client.post(
+            "/accounts/invitations", json={"role": "member"}, headers=SAME_ORIGIN
+        )
+        assert made.status_code == 201, made.text
+        code = made.json()["link"].split("#code=")[1]
+        operator = dict(client.cookies)
+        client.cookies.clear()
+        started = options(client, code)
+        assert started.status_code == 200, started.text
+        browser = dict(client.cookies)
+        client.cookies.clear()
+        client.cookies.update(operator)
+        source_for_people(client, store, provider)
+        before = rows(store, select(accounts))
+        client.cookies.clear()
+        client.cookies.update(browser)
+        assert register(client, started).status_code == 400
+        assert options(client, code).status_code == 400
+        assert rows(store, select(accounts)) == before
+        assert len(rows(store, select(invitations))) == 1
+
+
+class TestAnInvitationOfAnOidcSource:
+    def test_a_passkey_cannot_use_it(self, web, provider):
+        """The account of the Invitation logs in through the provider, so
+        the passkey steps refuse its code (ADR 0137)."""
+        client, store = web
+        source_id = source_for_people(client, store, provider)
+        made = client.post(
+            "/accounts/invitations", json={"role": "member"}, headers=SAME_ORIGIN
+        )
+        assert made.status_code == 201, made.text
+        code = made.json()["link"].split("#code=")[1]
+        client.cookies.clear()
+        assert options(client, code).status_code == 400
+        found = rows(
+            store, select(principals).where(principals.c.source_id == source_id)
+        )
+        assert found == []
+
+
+class TestAMappedSource:
+    def mapped(self, client, store, provider) -> str:
+        return source_for_people(
+            client,
+            store,
+            provider,
+            group_claim="groups",
+            group_roles={"katra-admins": "administrator", "katra-users": "member"},
+        )
+
+    def test_it_sets_the_role_at_each_login_and_binds_the_account(self, web, provider):
+        client, store = web
+        source_id = self.mapped(client, store, provider)
+        person_login(client, provider, source_id, "bob", groups=["katra-users"])
+        made = account_of(store, "bob")
+        assert (made.role, made.bound_source_id) == ("member", source_id)
+        person_login(client, provider, source_id, "bob", groups=["katra-admins"])
+        assert account_of(store, "bob").role == "administrator"
+
+    @pytest.mark.parametrize("named", [False, True])
+    def test_it_takes_no_invitation(self, web, provider, named):
+        """A group mapping gives the role, so an Invitation there would
+        override it (ADR 0137): the default source and a named one refuse."""
+        client, store = web
+        source_id = self.mapped(client, store, provider)
+        body = {"role": "administrator"} | ({"source_id": source_id} if named else {})
+        made = client.post("/accounts/invitations", json=body, headers=SAME_ORIGIN)
+        assert made.status_code == 409, made.text
+        assert rows(store, select(invitations)) == []
+
+    def test_an_invitation_made_before_the_mapping_admits_nobody(self, web, provider):
+        client, store = web
+        source_id = source_for_people(client, store, provider)
+        made = client.post(
+            "/accounts/invitations", json={"role": "administrator"}, headers=SAME_ORIGIN
+        )
+        code = made.json()["link"].split("#code=")[1]
+        mapped = client.put(
+            f"/identity-sources/{source_id}",
+            json=source_body(
+                issuer=None,
+                client_secret="",
+                group_claim="groups",
+                group_roles={"katra-users": "member"},
+            ),
+            headers=SAME_ORIGIN,
+        )
+        assert mapped.status_code == 200, mapped.text
+        client.cookies.clear()
+        started = client.post(
+            "/invitation/oidc", json={"code": code}, headers=SAME_ORIGIN
+        )
+        back = provider.authorize(
+            started.json()["next"], "mallory", claims={"groups": ["katra-users"]}
+        )
+        assert client.get(back, follow_redirects=False).status_code == 403
+        assert account_of(store, "mallory") is None
+
+    def test_a_token_with_no_mapped_group_is_refused(self, web, provider):
+        client, store = web
+        source_id = self.mapped(client, store, provider)
+        answer = person_login(client, provider, source_id, "eve", groups=["other"])
+        assert answer.status_code == 403
+        assert account_of(store, "eve") is None
+
+
+class TestTheMfaRule:
+    def rule(self, client, source_id, values=("mfa",)):
+        return client.put(
+            f"/identity-sources/{source_id}",
+            json=source_body(
+                issuer=None,
+                client_secret="",
+                group_claim="groups",
+                group_roles={"katra-admins": "administrator"},
+                mfa_rule={"claim": "amr", "values": list(values)},
+            ),
+            headers=SAME_ORIGIN,
+        )
+
+    def test_a_new_rule_is_saved_only_after_a_login_that_passes_it(self, web, provider):
+        client, store = web
+        source_id = add_source(client).json()["id"]
+        run_test_login(client, provider, source_id, amr=["pwd"])
+        refused = self.rule(client, source_id)
+        assert refused.status_code == 409
+        assert oidc_rows(store)[0].mfa_rule is None
+        run_test_login(client, provider, source_id, amr=["pwd", "mfa"])
+        assert self.rule(client, source_id).status_code == 200
+        assert json.loads(oidc_rows(store)[0].mfa_rule)["values"] == ["mfa"]
+
+    def test_it_refuses_an_administrator_login_that_fails_it(self, web, provider):
+        client, store = web
+        source_id = add_source(client).json()["id"]
+        run_test_login(client, provider, source_id)
+        assert self.rule(client, source_id).status_code == 200
+        set_enabled(client, passkey_source_id(store), False)
+        set_enabled(client, source_id, True)
+        refused = person_login(
+            client, provider, source_id, "root", groups=["katra-admins"], amr=["pwd"]
+        )
+        assert refused.status_code == 403
+        assert account_of(store, "root") is None
+        passed = person_login(
+            client, provider, source_id, "root", groups=["katra-admins"]
+        )
+        assert passed.status_code == 303
+        assert account_of(store, "root").role == "administrator"
+
+    def test_it_refuses_an_existing_administrator_whose_login_fails_it(
+        self, web, provider
+    ):
+        client, store = web
+        source_id = add_source(client).json()["id"]
+        run_test_login(client, provider, source_id)
+        assert self.rule(client, source_id).status_code == 200
+        set_enabled(client, passkey_source_id(store), False)
+        set_enabled(client, source_id, True)
+        made = person_login(
+            client, provider, source_id, "root", groups=["katra-admins"]
+        )
+        assert made.status_code == 303
+        root = account_of(store, "root")
+        before = len(rows(store, select(sessions)))
+        refused = person_login(
+            client, provider, source_id, "root", groups=["katra-admins"], amr=["pwd"]
+        )
+        assert refused.status_code == 403
+        assert len(rows(store, select(sessions))) == before
+        [last] = rows(
+            store,
+            select(audit_records.c.event, audit_records.c.detail)
+            .order_by(audit_records.c.seq.desc())
+            .limit(1),
+        )
+        assert (last.event, json.loads(last.detail)) == (
+            "login_refused",
+            {"reason": "mfa"},
+        )
+        assert account_of(store, "root").role == root.role == "administrator"
+
+    def test_a_session_that_fails_a_stricter_rule_acts_as_a_member(self, web, provider):
+        client, store = web
+        source_id = add_source(client).json()["id"]
+        run_test_login(client, provider, source_id)
+        assert self.rule(client, source_id).status_code == 200
+        set_enabled(client, passkey_source_id(store), False)
+        set_enabled(client, source_id, True)
+        operator = client.cookies[SESSION_COOKIE]
+        person_login(client, provider, source_id, "root", groups=["katra-admins"])
+        root = client.cookies[SESSION_COOKIE]
+        assert client.get("/accounts/list").status_code == 200
+        # A stricter rule: the login of the session no longer meets it.
+        client.cookies.set(SESSION_COOKIE, operator)
+        write(
+            store,
+            update(identity_sources)
+            .where(identity_sources.c.id == source_id)
+            .values(mfa_rule=json.dumps({"claim": "amr", "values": ["hwk"]})),
+        )
+        client.cookies.set(SESSION_COOKIE, root)
+        refused = client.get("/accounts/list")
+        assert (refused.status_code, refused.json()["reason"]) == (
+            401,
+            "reauth-required",
+        )
+        page = client.get(
+            "/accounts", headers={"Accept": "text/html"}, follow_redirects=False
+        )
+        assert (page.status_code, page.headers["location"]) == (303, "/login")
+        assert client.get("/workspace/runs").status_code == 200
+
+    def test_a_promotion_does_not_raise_a_session_that_failed_the_rule(
+        self, web, provider
+    ):
+        client, store = web
+        source_id = add_source(client, admits="open").json()["id"]
+        run_test_login(client, provider, source_id)
+        assert (
+            client.put(
+                f"/identity-sources/{source_id}",
+                json=source_body(
+                    issuer=None,
+                    client_secret="",
+                    admits="open",
+                    mfa_rule={"claim": "amr", "values": ["mfa"]},
+                ),
+                headers=SAME_ORIGIN,
+            ).status_code
+            == 200
+        )
+        set_enabled(client, passkey_source_id(store), False)
+        set_enabled(client, source_id, True)
+        person_login(client, provider, source_id, "dana", amr=["pwd"])
+        dana = account_of(store, "dana")
+        assert dana.role == "member"
+        write(
+            store,
+            update(accounts)
+            .where(accounts.c.owner_id == dana.owner_id)
+            .values(role="administrator"),
+        )
+        assert client.get("/accounts/list").status_code == 401
+
+
+class TestARecentLogin:
+    def test_it_sends_prompt_login_and_max_age_zero(self, web, provider):
+        client, store = web
+        source_id = source_for_people(client, store, provider, admits="open")
+        person_login(client, provider, source_id, "alice")
+        asked = client.post("/account/confirm/options", headers=SAME_ORIGIN)
+        assert asked.json() == {"provider": True}
+        started = client.post(
+            "/account/confirm/oidc", json={"page": "/accounts"}, headers=SAME_ORIGIN
+        )
+        assert started.status_code == 200, started.text
+        back = provider.authorize(started.json()["next"], "alice")
+        assert provider.last_authorization["prompt"] == "login"
+        assert provider.last_authorization["max_age"] == "0"
+        answer = client.get(back, follow_redirects=False)
+        assert (answer.status_code, answer.headers["location"]) == (303, "/accounts")
+
+    @pytest.mark.parametrize("page", ["//intranet", "https://evil.test/", "/a?b"])
+    def test_a_return_page_that_leaves_the_app_returns_home(self, web, provider, page):
+        client, store = web
+        source_id = source_for_people(client, store, provider, admits="open")
+        person_login(client, provider, source_id, "alice")
+        started = client.post(
+            "/account/confirm/oidc", json={"page": page}, headers=SAME_ORIGIN
+        )
+        back = provider.authorize(started.json()["next"], "alice")
+        answer = client.get(back, follow_redirects=False)
+        assert (answer.status_code, answer.headers["location"]) == (303, "/")
+
+    def test_a_name_claim_with_a_line_break_is_kept_on_one_line(self, web, provider):
+        client, store = web
+        source_id = source_for_people(client, store, provider, admits="open")
+        person_login(client, provider, source_id, "zoe", name="Zoe\nadmin: yes")
+        assert "\n" not in account_of(store, "zoe").name
+
+    @pytest.mark.parametrize("auth_time", [None, "old"])
+    def test_it_refuses_an_absent_or_old_auth_time(self, web, provider, auth_time):
+        client, store = web
+        source_id = source_for_people(client, store, provider, admits="open")
+        person_login(client, provider, source_id, "alice")
+        started = client.post(
+            "/account/confirm/oidc", json={"page": "/"}, headers=SAME_ORIGIN
+        )
+        old = int(time.time()) - 120
+        back = provider.authorize(
+            started.json()["next"],
+            "alice",
+            claims={"auth_time": None if auth_time is None else old},
+        )
+        assert client.get(back, follow_redirects=False).status_code == 403
+
+    @pytest.mark.parametrize(
+        ("auth_time", "status"), [("now", 200), ("old", 401), (None, 401)]
+    )
+    def test_a_login_counts_as_recent_from_its_auth_time(
+        self, web, provider, auth_time, status
+    ):
+        """A provider session logs a person in with no prompt: the ID Token's
+        ``auth_time``, not the time of the callback, says when the person
+        last gave a credential (ADR 0140)."""
+        client, store = web
+        source_id = source_for_people(client, store, provider, admits="open")
+        times = {"now": int(time.time()), "old": int(time.time()) - 3600}
+        person_login(
+            client, provider, source_id, "alice", auth_time=times.get(auth_time)
+        )
+        alice = account_of(store, "alice")
+        ended = client.delete(
+            f"/accounts/{alice.owner_id}/sessions", headers=SAME_ORIGIN
+        )
+        assert ended.status_code == status, ended.text
+        if status == 401:
+            assert ended.json()["reason"] == "reauth-required"
+
+    def test_a_confirm_through_the_provider_makes_an_old_login_recent(
+        self, web, provider
+    ):
+        """The way back from ``reauth-required``: the confirm sends the person
+        through the provider, and the new ``auth_time`` counts."""
+        client, store = web
+        source_id = source_for_people(client, store, provider, admits="open")
+        person_login(
+            client, provider, source_id, "alice", auth_time=int(time.time()) - 3600
+        )
+        alice = account_of(store, "alice")
+        path = f"/accounts/{alice.owner_id}/sessions"
+        assert client.delete(path, headers=SAME_ORIGIN).status_code == 401
+        started = client.post(
+            "/account/confirm/oidc", json={"page": "/"}, headers=SAME_ORIGIN
+        )
+        assert started.status_code == 200, started.text
+        back = provider.authorize(
+            started.json()["next"], "alice", claims={"auth_time": int(time.time())}
+        )
+        assert client.get(back, follow_redirects=False).status_code == 303
+        assert client.delete(path, headers=SAME_ORIGIN).status_code == 200
+
+
+class TestTheLoginStarts:
+    """Each start of an OIDC login adds a login record, so the starts of one
+    address share the ``login_options`` bound (ADR 0151)."""
+
+    def starts_past_the_bound(self, client, path, body) -> int:
+        """The status of the first start that is not 200, within one more
+        start than the bound."""
+        for _ in range(LIMITS["login_options"].calls + 1):
+            started = client.post(path, json=body, headers=SAME_ORIGIN)
+            if started.status_code != 200:
+                return started.status_code
+        return 200
+
+    def test_the_recent_login_counts_each_start(self, web, provider):
+        client, store = web
+        source_id = source_for_people(client, store, provider, admits="open")
+        person_login(client, provider, source_id, "alice")
+        status = self.starts_past_the_bound(
+            client, "/account/confirm/oidc", {"page": "/"}
+        )
+        assert status == 429
+
+    def test_the_invitation_counts_each_start(self, web, provider):
+        client, store = web
+        source_for_people(client, store, provider)
+        made = client.post(
+            "/accounts/invitations", json={"role": "member"}, headers=SAME_ORIGIN
+        )
+        code = made.json()["link"].split("#code=")[1]
+        client.cookies.clear()
+        status = self.starts_past_the_bound(client, "/invitation/oidc", {"code": code})
+        assert status == 429
+
+
+class TestTheCallbackRefuses:
+    @pytest.mark.parametrize(
+        ("claims", "iss"),
+        [
+            ({"nonce": "another-nonce"}, ISSUER),
+            ({"iss": "https://idp.test/other"}, ISSUER),
+            ({"aud": "another-client"}, ISSUER),
+            ({"azp": "another-client"}, ISSUER),
+            ({"exp": 1}, ISSUER),
+            ({}, "https://evil.test"),
+            ({}, None),
+        ],
+    )
+    def test_a_bad_answer_logs_nobody_in(self, web, provider, claims, iss):
+        client, store = web
+        source_id = source_for_people(client, store, provider, admits="open")
+        client.cookies.clear()
+        started = client.post(f"/login/sources/{source_id}", headers=SAME_ORIGIN)
+        back = provider.authorize(
+            started.json()["next"], "mallory", claims=claims, iss=iss
+        )
+        answer = client.get(back, follow_redirects=False)
+        assert answer.status_code == 403
+        assert account_of(store, "mallory") is None
+
+    def test_a_wrong_state_logs_nobody_in(self, web, provider):
+        client, store = web
+        source_id = source_for_people(client, store, provider, admits="open")
+        client.cookies.clear()
+        started = client.post(f"/login/sources/{source_id}", headers=SAME_ORIGIN)
+        back = provider.authorize(started.json()["next"], "mallory")
+        answer = client.get(back.replace("state=", "state=x"), follow_redirects=False)
+        assert answer.status_code == 400
+        assert account_of(store, "mallory") is None
+
+    def test_a_login_record_is_used_once(self, web, provider):
+        client, store = web
+        source_id = source_for_people(client, store, provider, admits="open")
+        client.cookies.clear()
+        started = client.post(f"/login/sources/{source_id}", headers=SAME_ORIGIN)
+        back = provider.authorize(started.json()["next"], "alice")
+        login_cookie = dict(client.cookies)
+        assert client.get(back, follow_redirects=False).status_code == 303
+        client.cookies.clear()
+        client.cookies.update(login_cookie)
+        assert client.get(back, follow_redirects=False).status_code == 400
+
+
+class TestTheBackChannelLogout:
+    def logout(self, client, source_id, token, **headers):
+        return client.post(
+            f"/logout/backchannel/{source_id}",
+            data={"logout_token": token},
+            headers=headers,
+        )
+
+    def test_it_ends_the_matching_sessions_of_its_own_source(self, web, provider):
+        client, store = web
+        source_id = source_for_people(client, store, provider, admits="open")
+        person_login(client, provider, source_id, "alice", sid="sid-1")
+        alice = client.cookies[SESSION_COOKIE]
+        person_login(client, provider, source_id, "bob", sid="sid-2")
+        answer = self.logout(client, source_id, provider.logout_token(sid="sid-1"))
+        assert answer.status_code == 200, answer.text
+        assert answer.headers["cache-control"] == "no-store"
+        client.cookies.set(SESSION_COOKIE, alice)
+        assert client.get("/workspace/runs").status_code == 401
+        assert "provider-logout" in json.dumps(
+            [row.detail for row in rows(store, select(audit_records.c.detail))]
+        )
+        bob = account_of(store, "bob")
+        assert rows(store, select(sessions).where(sessions.c.owner_id == bob.owner_id))
+
+    def test_a_sid_never_ends_a_session_of_another_source(self, web, provider):
+        client, store = web
+        source_id = source_for_people(client, store, provider, admits="open")
+        person_login(client, provider, source_id, "alice", sid="shared-sid")
+        other = FakeProvider(issuer="https://other.test", client_id="katra-web")
+        write(
+            store,
+            update(sessions).values(provider_sid="shared-sid"),
+        )
+        token = other.logout_token(sid="shared-sid")
+        assert self.logout(client, source_id, token).status_code == 400
+        assert len(rows(store, select(sessions))) >= 2
+
+    def test_a_valid_token_ends_no_session_of_another_source(self, web, provider):
+        """A session of a second source holds the same ``sid``: a valid token
+        of the first source leaves it (ADR 0139)."""
+        client, store = web
+        source_id = source_for_people(client, store, provider, admits="open")
+        person_login(client, provider, source_id, "alice", sid="shared-sid")
+        alice = account_of(store, "alice")
+        write(
+            store,
+            identity_sources.insert().values(
+                id="other-source",
+                kind="oidc",
+                admits="open",
+                enabled=False,
+                name="Another login",
+                issuer="https://other.test",
+                api_audience="katra-api",
+                jwks_url="https://other.test/jwks",
+                created_at=datetime.now(UTC),
+            ),
+        )
+        write(
+            store,
+            update(principals)
+            .where(principals.c.owner_id == alice.owner_id)
+            .values(source_id="other-source"),
+        )
+        token = provider.logout_token(sub=None, sid="shared-sid")
+        assert self.logout(client, source_id, token).status_code == 200
+        assert rows(
+            store, select(sessions).where(sessions.c.owner_id == alice.owner_id)
+        )
+
+    def test_a_long_sid_ends_its_session(self, web, provider):
+        client, store = web
+        source_id = source_for_people(client, store, provider, admits="open")
+        sid = "s" * 250
+        person_login(client, provider, source_id, "alice", sid=sid)
+        token = provider.logout_token(sub=None, sid=sid)
+        assert self.logout(client, source_id, token).status_code == 200
+        alice = account_of(store, "alice")
+        assert not rows(
+            store, select(sessions).where(sessions.c.owner_id == alice.owner_id)
+        )
+
+    def test_a_sid_over_the_bound_logs_nobody_in(self, web, provider):
+        client, store = web
+        source_id = source_for_people(client, store, provider, admits="open")
+        answer = person_login(client, provider, source_id, "alice", sid="s" * 2000)
+        assert answer.status_code == 403
+        assert account_of(store, "alice") is None
+
+    def test_an_absent_typ_is_accepted(self, web, provider):
+        client, store = web
+        source_id = source_for_people(client, store, provider, admits="open")
+        person_login(client, provider, source_id, "alice")
+        token = provider.logout_token(sub="alice", typ=None)
+        assert self.logout(client, source_id, token).status_code == 200
+        alice = account_of(store, "alice")
+        assert not rows(
+            store, select(sessions).where(sessions.c.owner_id == alice.owner_id)
+        )
+
+    @pytest.mark.parametrize(
+        "changes",
+        [{"typ": "JWT"}, {"nonce": "n"}, {"events": {}}, {"sub": None}],
+    )
+    def test_a_bad_token_ends_nothing(self, web, provider, changes):
+        client, store = web
+        source_id = source_for_people(client, store, provider, admits="open")
+        person_login(client, provider, source_id, "alice")
+        token = provider.logout_token(**changes)
+        assert self.logout(client, source_id, token).status_code == 400
+        alice = account_of(store, "alice")
+        assert rows(
+            store, select(sessions).where(sessions.c.owner_id == alice.owner_id)
+        )
+
+    def test_it_is_the_one_row_of_the_same_origin_exemption(self):
+        from katra import api
+
+        exempt = {
+            key
+            for table in (ROUTES, api.ROUTES)
+            for key, row in table.items()
+            if row.credential in SAME_ORIGIN_EXEMPT
+        }
+        assert exempt == {("POST", "/logout/backchannel/{source_id}")}
+
+
+class TestThePasskeyAdministrator:
+    def test_it_logs_in_while_the_passkey_source_is_off_with_an_alert(
+        self, web, provider, caplog
+    ):
+        from tests.passkeys import Authenticator
+        from tests.test_login import log_in
+
+        client, store = web
+        # The seeded Principal's ``sub`` becomes a WebAuthn user handle.
+        write(
+            store,
+            update(principals)
+            .where(principals.c.owner_id == "operator")
+            .values(sub="00" * 16),
+        )
+        device = Authenticator()
+        options = client.post("/account/passkeys/options", headers=SAME_ORIGIN)
+        added = client.post(
+            "/account/passkeys",
+            json={"credential": device.created(options.json())},
+            headers=SAME_ORIGIN,
+        )
+        assert added.status_code == 201, added.text
+        source_for_people(client, store, provider)
+        client.cookies.clear()
+        with caplog.at_level("WARNING"):
+            assert log_in(client, device).status_code == 200
+        [last] = rows(
+            store,
+            select(audit_records.c.event, audit_records.c.detail)
+            .where(audit_records.c.event == "login")
+            .order_by(audit_records.c.seq.desc())
+            .limit(1),
+        )
+        assert json.loads(last.detail) == {"alert": "passkey-administrator"}
+        assert any("alert" in record.getMessage() for record in caplog.records)
+        listed_accounts = client.get("/accounts/list").json()["accounts"]
+        [operator] = [
+            item for item in listed_accounts if item["owner_id"] == "operator"
+        ]
+        assert operator["passkey_administrator"] is True
+
+
+class TestATurnOff:
+    def test_it_ends_the_sessions_of_the_source_and_keeps_the_administrator(
+        self, web, provider
+    ):
+        client, store = web
+        operator = client.cookies[SESSION_COOKIE]
+        source_id = source_for_people(client, store, provider, admits="open")
+        person_login(client, provider, source_id, "alice")
+        alice = account_of(store, "alice")
+        client.cookies.clear()
+        client.cookies.set(SESSION_COOKIE, operator)
+        assert set_enabled(client, source_id, False).status_code == 200
+        assert not rows(
+            store, select(sessions).where(sessions.c.owner_id == alice.owner_id)
+        )
+        assert rows(store, select(sessions).where(sessions.c.owner_id == "operator"))
+        assert "no-way-in" in json.dumps(
+            [row.detail for row in rows(store, select(audit_records.c.detail))]
+        )
+
+
+class TestARemoval:
+    def test_it_ends_the_sessions_of_the_source_and_its_principals(self, web, provider):
+        client, store = web
+        operator = client.cookies[SESSION_COOKIE]
+        source_id = source_for_people(client, store, provider, admits="open")
+        person_login(client, provider, source_id, "alice")
+        alice = account_of(store, "alice")
+        client.cookies.clear()
+        client.cookies.set(SESSION_COOKIE, operator)
+        gone = client.delete(f"/identity-sources/{source_id}", headers=SAME_ORIGIN)
+        assert gone.status_code == 200, gone.text
+        assert oidc_rows(store) == []
+        assert not rows(
+            store, select(sessions).where(sessions.c.owner_id == alice.owner_id)
+        )
+        assert not rows(
+            store, select(principals).where(principals.c.source_id == source_id)
+        )
+        assert "source-removed" in json.dumps(
+            [row.detail for row in rows(store, select(audit_records.c.detail))]
+        )
+
+    def test_it_refuses_the_passkey_source(self, web):
+        client, store = web
+        refused = client.delete(
+            f"/identity-sources/{passkey_source_id(store)}", headers=SAME_ORIGIN
+        )
+        assert refused.status_code == 409
+        assert "Turn it off" in refused.json()["message"]
+        assert passkey_source_id(store)
+
+
+class TestTheAdministratorGuard:
+    """The one administrator logs in through an OIDC source: no change of
+    that source may leave the install with no administrator (ADR 0143)."""
+
+    def only_administrator(self, client, store, provider) -> str:
+        source_id = source_for_people(
+            client,
+            store,
+            provider,
+            group_claim="groups",
+            group_roles={"katra-admins": "administrator"},
+        )
+        person_login(client, provider, source_id, "root", groups=["katra-admins"])
+        write(
+            store,
+            update(accounts)
+            .where(accounts.c.owner_id == "operator")
+            .values(role="member"),
+        )
+        return source_id
+
+    @pytest.mark.parametrize("change", ["remove", "turn-off", "new-client"])
+    def test_it_refuses_a_change_that_leaves_no_administrator(
+        self, web, provider, change
+    ):
+        client, store = web
+        source_id = self.only_administrator(client, store, provider)
+        path = f"/identity-sources/{source_id}"
+        if change == "remove":
+            refused = client.delete(path, headers=SAME_ORIGIN)
+        elif change == "turn-off":
+            refused = set_enabled(client, source_id, False)
+        else:
+            refused = client.put(
+                path,
+                json=source_body(
+                    issuer=None,
+                    client_secret="",
+                    client_id="katra-web-2",
+                    group_claim="groups",
+                    group_roles={"katra-admins": "administrator"},
+                ),
+                headers=SAME_ORIGIN,
+            )
+        assert refused.status_code == 409, refused.text
+        assert "no administrator" in refused.json()["message"]
+        [row] = oidc_rows(store)
+        assert (row.enabled, row.client_id) == (True, "katra-web")
+        assert account_of(store, "root").role == "administrator"
+
+
+class TestTheLoggedOutPage:
+    def test_it_links_to_the_providers_end_session_endpoint(self, web, provider):
+        client, store = web
+        source_id = source_for_people(client, store, provider, admits="open")
+        person_login(client, provider, source_id, "alice")
+        out = client.post("/logout", headers=SAME_ORIGIN)
+        page = client.get(out.json()["next"])
+        assert f"{ISSUER}/logout?client_id=katra-web" in page.text

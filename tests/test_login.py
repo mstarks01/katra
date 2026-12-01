@@ -476,7 +476,7 @@ class TestAnEndedSession:
                 session=SimpleNamespace(id_sha256=session.id_sha256),
                 caller=Caller(
                     account=account,
-                    login_at=session.login_at,
+                    recent_login_at=session.login_at,
                     client_address="127.0.0.1",
                     request_id=None,
                 ),

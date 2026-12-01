@@ -1,0 +1,612 @@
+"""The OIDC login of the web app (ADRs 0137, 0139, 0140, 0154).
+
+**A login through a source.** The start keeps ``state``, ``nonce``, the PKCE
+verifier and the source in a login record that is used once and lasts 10
+minutes; Katra does not use ``request.session``. The callback checks the
+``state``, the RFC 9207 ``iss``, the code exchange and the ID Token, then:
+
+* a known identity logs in where its Principal is a way in
+  (:func:`katra.accounts.way_in`);
+* an unknown identity gets a ``member`` account on an open source, the role of
+  its group on a mapped source, and the role of its Invitation through an
+  Invitation; an invitation-only source refuses it with the plain page and
+  stores nothing about it;
+* a mapped source sets the role at each login, refuses a token with no mapped
+  group and binds the account;
+* the MFA rule of the source refuses an ``administrator`` login that fails it.
+
+**A test login** starts from an administrator's session, which the login
+record keeps. The callback runs :func:`~katra.authorization.authorize` again
+for that session and refuses where it ended or lost
+``identity_sources.change``. It confirms the source, makes no account, and
+keeps the group claim, ``amr`` and ``acr`` in that session only.
+
+**A recent login** of an OIDC session goes through the provider with
+``prompt=login`` and ``max_age=0``, and the callback refuses an ``auth_time``
+that is absent or more than 60 seconds earlier than the login record.
+
+**The back-channel logout** of each source ends only that source's sessions
+that match the token's ``sid``, or its ``sub``. It is the one route of the
+exemption from the ``Sec-Fetch-Site`` check (ADR 0141).
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import re
+import secrets
+from html import escape
+from typing import Any, Literal
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+
+from fastapi import FastAPI, Request
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
+from pydantic import BaseModel, ConfigDict, Field
+
+from katra.account_model import (
+    LoginClaims,
+    LoginPurpose,
+    LoginRecord,
+    OidcLogin,
+    Role,
+    SourceRow,
+    digest,
+    mfa_met,
+)
+from katra.accounts import OidcAccountRefusal, OidcStart
+from katra.audit import AuditEntry, emit
+from katra.authorization import Caller, Refusal, authorize
+from katra.log_lines import REQUEST_ID
+from katra.sources import plain_name
+from webapp import oidc
+from webapp.identity_sources import oidc_state, redirect_uri, source_client
+from webapp.login import (
+    LOGIN_COOKIE,
+    SESSION_COOKIE,
+    access,
+    browser_label,
+    client_actor,
+    count_login_start,
+    limited,
+    refused_attempt_counted,
+    set_login_cookie,
+    set_session_cookie,
+)
+from webapp.page import form_body, json_body, json_message
+
+logger = logging.getLogger(__name__)
+
+#: The purposes of a login record that the callback takes.
+OIDC_PURPOSES: tuple[LoginPurpose, ...] = ("oidc", "invitation", "test_login", "reauth")
+#: A return page: a path of this app, with no host, query or fragment. A
+#: second slash at the start would name another host.
+_RETURN_PAGE = re.compile(r"/(?!/)[A-Za-z0-9/_-]{0,200}")
+#: The most values of a group claim that a login reads.
+MAX_GROUPS = 200
+#: The most characters of an ID Token's ``sid``. The session keeps the
+#: ``sid`` unchanged, so that a logout token matches it; a longer one
+#: refuses the login.
+MAX_SID_CHARS = 1024
+#: The most bytes of a back-channel logout request.
+MAX_LOGOUT_BYTES = 16 * 1024
+#: The most bytes of the body of a login start: one code or one page path.
+MAX_START_BODY_BYTES = 16 * 1024
+
+_REFUSAL_PAGE = """<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Katra did not log you in</title></head><body>
+<main><h1>Katra did not log you in</h1>
+<p>Katra could not log you in through this provider. If you need access, ask an
+administrator of Katra.</p>
+<p><a href="/login">Back to the login page</a></p></main>
+</body></html>
+"""
+
+_LOGGED_OUT_PAGE = """<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>You logged out</title></head><body>
+<main><h1>You logged out of Katra</h1>
+<!--provider-->
+<p><a href="/login">Log in again</a></p></main>
+</body></html>
+"""
+
+
+def _refusal_page(status: int = 403) -> HTMLResponse:
+    """The plain refusal page (ADR 0137). It names no reason and no person."""
+    answer = HTMLResponse(_REFUSAL_PAGE, status_code=status)
+    answer.delete_cookie(LOGIN_COOKIE, path="/", secure=True, httponly=True)
+    return answer
+
+
+def groups_of(claims: dict[str, Any], claim: str | None) -> tuple[str, ...]:
+    """The values of the group claim ``claim``: a list of text, or one text
+    value. Each other shape holds no group. The mapping and the test login
+    call it."""
+    if claim is None:
+        return ()
+    value = claims.get(claim)
+    if isinstance(value, str):
+        return (value,)
+    if isinstance(value, list):
+        return tuple(item for item in value[:MAX_GROUPS] if isinstance(item, str))
+    return ()
+
+
+def mapped_role(source: SourceRow, groups: tuple[str, ...]) -> Role | None:
+    """The role that the group mapping of ``source`` gives ``groups``:
+    ``administrator`` where one group maps to it, else ``member`` where one
+    group maps to it, else ``None`` (ADR 0137)."""
+    roles = {
+        source.group_roles[group] for group in groups if group in source.group_roles
+    }
+    if "administrator" in roles:
+        return "administrator"
+    return "member" if roles else None
+
+
+def _login_claims(source: SourceRow, claims: dict[str, Any]) -> LoginClaims:
+    amr = claims.get("amr")
+    acr = claims.get("acr")
+    return LoginClaims(
+        # A test login of a source with no mapping yet shows ``groups``, the
+        # usual name of the claim, so the administrator sees what to map.
+        groups=groups_of(claims, source.group_claim or "groups"),
+        amr=tuple(item for item in amr if isinstance(item, str))
+        if isinstance(amr, list)
+        else (),
+        acr=acr if isinstance(acr, str) else None,
+    )
+
+
+def _text(claims: dict[str, Any], name: str) -> str | None:
+    """The text claim ``name`` on one line with no control character
+    (:func:`~katra.sources.plain_name`), at most 200 characters, or ``None``
+    for a claim that is absent, empty or of another shape."""
+    value = claims.get(name)
+    if not isinstance(value, str):
+        return None
+    text = " ".join(value.split())[:200]
+    try:
+        return plain_name(text) or None
+    except ValueError:
+        return None
+
+
+async def start_login(
+    request: Request,
+    source: SourceRow,
+    purpose: LoginPurpose,
+    *,
+    invitation_digest: str | None = None,
+    return_page: str | None = None,
+    named: bool = False,
+) -> Response:
+    """Start a login through ``source``: a login record and the URL of the
+    provider, with the source's name where ``named``. A source whose secret
+    does not decrypt is refused before any redirect (ADR 0150)."""
+    state = oidc_state(request)
+    client = source_client(source, state.keys())
+    if client is None or source.endpoints is None:
+        return json_message(409, "This identity source is not available.")
+    begun = await asyncio.to_thread(
+        oidc.start,
+        state.requests,
+        oidc.endpoints_of(source.endpoints),
+        client,
+        redirect_uri(request),
+        fresh=purpose == "reauth",
+    )
+    token = await access(request).accounts.add_login_record(
+        purpose,
+        invitation_digest=invitation_digest,
+        oidc=OidcStart(
+            state=begun.state,
+            nonce=begun.nonce,
+            pkce_verifier=begun.verifier,
+            source_id=source.id,
+            return_page=return_page,
+        ),
+    )
+    shown = {"next": begun.url} | ({"source": source.name} if named else {})
+    answer = JSONResponse(shown)
+    set_login_cookie(answer, token)
+    return answer
+
+
+class _Code(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    code: str = Field(min_length=1, max_length=256)
+
+
+class _Page(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    page: str = Field(default="/", max_length=200)
+
+
+def add_oidc_login_routes(app: FastAPI) -> None:
+    """Add the OIDC login, callback, back-channel logout and logged-out
+    routes to ``app``."""
+
+    @app.get("/login/sources")
+    async def login_sources(request: Request) -> Response:
+        """The OIDC sources that log people in, which the login page shows
+        before the passkey button (user story 8). A source whose client
+        secret does not decrypt shows as unavailable (ADR 0150)."""
+        keys = oidc_state(request).keys()
+        return JSONResponse(
+            {
+                "sources": [
+                    {
+                        "id": source.id,
+                        "name": source.name,
+                        "available": source_client(source, keys) is not None,
+                    }
+                    for source in await access(request).accounts.identity_sources()
+                    if source.logs_people_in
+                ]
+            }
+        )
+
+    @app.post("/login/sources/{source_id}")
+    async def login_start(source_id: str, request: Request) -> Response:
+        """Start a login through an OIDC source that logs people in."""
+        await limited(request)
+        count_login_start(request)
+        source = await access(request).accounts.identity_source(source_id)
+        if source is None or not source.logs_people_in:
+            return json_message(404, "No identity source logs people in here.")
+        return await start_login(request, source, "oidc")
+
+    @app.post("/invitation/oidc")
+    async def invitation_start(request: Request) -> Response:
+        """Start the login of an Invitation of an OIDC source. An Invitation
+        of the passkey source answers 409 with ``passkey``, and the page asks
+        for a name and a passkey."""
+        await limited(request)
+        count_login_start(request)
+        try:
+            body = _Code.model_validate(await json_body(request, MAX_START_BODY_BYTES))
+        except ValueError:
+            return json_message(400, "The request is not valid.")
+        found = await access(request).accounts.invitation_source(body.code)
+        if found is None:
+            return await refused_attempt_counted(
+                request,
+                "The invitation is not valid. Ask an administrator for a new one.",
+            )
+        invitation_digest, source = found
+        if source.kind == "passkey":
+            return JSONResponse({"passkey": True}, status_code=409)
+        if not source.logs_people_in:
+            return json_message(409, "This identity source is not available.")
+        return await start_login(
+            request,
+            source,
+            "invitation",
+            invitation_digest=invitation_digest,
+            named=True,
+        )
+
+    @app.post("/account/confirm/oidc")
+    async def confirm_start(request: Request) -> Response:
+        """Start the recent login of an OIDC session through its source, with
+        ``prompt=login`` and ``max_age=0`` (ADRs 0139, 0140)."""
+        count_login_start(request)
+        try:
+            body = _Page.model_validate(await json_body(request, MAX_START_BODY_BYTES))
+        except ValueError:
+            return json_message(400, "The request is not valid.")
+        page = body.page if _RETURN_PAGE.fullmatch(body.page) else "/"
+        session = request.state.session
+        source = await access(request).accounts.identity_source(session.source_id)
+        if source is None or source.kind != "oidc" or not source.enabled:
+            return json_message(409, "Your session has no provider to confirm with.")
+        return await start_login(request, source, "reauth", return_page=page)
+
+    @app.get("/login/callback", response_class=HTMLResponse)
+    async def callback(request: Request) -> Response:
+        """The redirect URI of each source."""
+        await limited(request)
+        gate = access(request)
+        record = await gate.accounts.take_login_record(
+            request.cookies.get(LOGIN_COOKIE, ""), OIDC_PURPOSES
+        )
+        query = request.query_params
+        sent_state = query.get("state", "")
+        if (
+            record is None
+            or record.state is None
+            or record.source_id is None
+            or not secrets.compare_digest(sent_state.encode(), record.state.encode())
+        ):
+            await refused_attempt_counted(request, "")
+            return _refusal_page(400)
+        source = await gate.accounts.identity_source(record.source_id)
+        try:
+            claims = await _checked_claims(request, record, source)
+        except oidc.LoginFailed as failed:
+            logger.info("refused an OIDC callback: %s", failed)
+            await refused_attempt_counted(request, "")
+            return _refusal_page()
+        assert source is not None
+        if record.purpose == "test_login":
+            return await _test_login(request, record, source, claims)
+        if not source.enabled:
+            return _refusal_page()
+        return await _person_login(request, record, source, claims)
+
+    @app.post("/logout/backchannel/{source_id}")
+    async def backchannel_logout(source_id: str, request: Request) -> Response:
+        """End the sessions of this source that match the logout token's
+        ``sid``, or its ``sub`` (ADR 0139)."""
+        await limited(request)
+        gate = access(request)
+        source = await gate.accounts.identity_source(source_id)
+        token = (await form_body(request, MAX_LOGOUT_BYTES)).get("logout_token")
+        if (
+            source is None
+            or source.kind != "oidc"
+            or source.client_id is None
+            or source.issuer is None
+            or source.jwks_url is None
+            or not isinstance(token, str)
+        ):
+            await refused_attempt_counted(request, "")
+            return _no_store(400, {"error": "invalid_request"})
+        keys = oidc_state(request).source_keys.of(source.jwks_url)
+        try:
+            claims = await asyncio.to_thread(
+                oidc.logout_claims,
+                keys,
+                token,
+                issuer=source.issuer,
+                client_id=source.client_id,
+            )
+        except oidc.LoginFailed as failed:
+            logger.info("refused a back-channel logout: %s", failed)
+            await refused_attempt_counted(request, "")
+            return _no_store(400, {"error": "invalid_request"})
+        emit(
+            await gate.accounts.end_provider_sessions(
+                source_id,
+                sid=claims.get("sid") if isinstance(claims.get("sid"), str) else None,
+                sub=claims.get("sub") if isinstance(claims.get("sub"), str) else None,
+                actor=client_actor(request),
+            )
+        )
+        return _no_store(200, {})
+
+    @app.get("/logged-out", response_class=HTMLResponse)
+    async def logged_out(request: Request) -> Response:
+        """The logged-out page. It links to the provider's
+        ``end_session_endpoint`` of an OIDC source that logs people in, where
+        one exists (ADR 0139)."""
+        link = ""
+        source_id = request.query_params.get("source", "")
+        source = (
+            await access(request).accounts.identity_source(source_id[:64])
+            if source_id
+            else None
+        )
+        if source is not None and source.logs_people_in and source.endpoints:
+            end = oidc.endpoints_of(source.endpoints).end_session
+            if end is not None and source.client_id is not None:
+                parts = urlsplit(end)
+                query = [*parse_qsl(parts.query), ("client_id", source.client_id)]
+                href = urlunsplit(parts._replace(query=urlencode(query)))
+                link = (
+                    f'<p><a href="{escape(href, quote=True)}">Log out of'
+                    f" {escape(source.name)} too</a></p>"
+                )
+        return HTMLResponse(_LOGGED_OUT_PAGE.replace("<!--provider-->", link))
+
+
+def _no_store(status: int, body: dict[str, str]) -> JSONResponse:
+    return JSONResponse(body, status_code=status, headers={"Cache-Control": "no-store"})
+
+
+async def _checked_claims(
+    request: Request, record: LoginRecord, source: SourceRow | None
+) -> dict[str, Any]:
+    """The checked claims of the callback's ID Token, or
+    :class:`~webapp.oidc.LoginFailed`."""
+    state = oidc_state(request)
+    if (
+        source is None
+        or source.endpoints is None
+        or source.issuer is None
+        or source.jwks_url is None
+    ):
+        raise oidc.LoginFailed("the source is gone")
+    client = source_client(source, state.keys())
+    if client is None:
+        raise oidc.LoginFailed("the source has no readable client secret")
+    query = request.query_params
+    if "error" in query:
+        raise oidc.LoginFailed(f"the provider answered {query.get('error')!r}")
+    endpoints = oidc.endpoints_of(source.endpoints)
+    oidc.check_iss(endpoints, source.issuer, query.get("iss"))
+    code = query.get("code")
+    if not code or record.nonce is None or record.pkce_verifier is None:
+        raise oidc.LoginFailed("the callback holds no code")
+    id_token = await asyncio.to_thread(
+        oidc.exchange,
+        state.requests,
+        endpoints,
+        client,
+        redirect_uri(request),
+        code=code,
+        verifier=record.pkce_verifier,
+    )
+    return await asyncio.to_thread(
+        oidc.id_token_claims,
+        state.source_keys.of(source.jwks_url),
+        id_token,
+        issuer=source.issuer,
+        client_id=client.client_id,
+        nonce=record.nonce,
+        fresh_since=record.started_at if record.purpose == "reauth" else None,
+    )
+
+
+async def _test_login(
+    request: Request, record: LoginRecord, source: SourceRow, claims: dict[str, Any]
+) -> Response:
+    """Confirm ``source`` for the session that started the test login, where
+    that session still holds ``identity_sources.change`` (ADR 0140)."""
+    gate = access(request)
+    if record.link_session is None:
+        return _refusal_page()
+    session, ended = await gate.accounts.session(
+        record.link_session, gate.timeouts, touch=False
+    )
+    emit(ended)
+    if session is None:
+        return _refusal_page()
+    caller = Caller(
+        account=session.account,
+        recent_login_at=session.recent_login_at,
+        client_address=client_actor(request).client_address,
+        request_id=REQUEST_ID.get(),
+        mfa_met=session.mfa_met,
+    )
+    try:
+        await authorize(gate.accounts, caller, "identity_sources", "change", None)
+    except Refusal:
+        return _refusal_page()
+    emit(
+        await gate.accounts.confirm_source(
+            source.id, session.id_sha256, _login_claims(source, claims), caller.actor
+        )
+    )
+    answer = RedirectResponse(f"/identity-sources#{source.id}", status_code=303)
+    answer.delete_cookie(LOGIN_COOKIE, path="/", secure=True, httponly=True)
+    return answer
+
+
+#: Why the service refuses a person's OIDC login: the ``reason`` of its
+#: ``login_refused`` Audit Record and of its log line.
+OidcLoginRefusal = (
+    Literal[
+        "account-disabled",
+        "no-web-login",
+        "no-way-in",
+        "mfa",
+        "no-mapped-group",
+        "sid-too-long",
+    ]
+    | OidcAccountRefusal
+)
+
+
+async def _refuse_login(
+    request: Request, reason: OidcLoginRefusal, owner: Any = None
+) -> HTMLResponse:
+    """Refuse a person's login with the plain page. A known account gets a
+    ``login_refused`` Audit Record (ADR 0145); an unknown identity leaves no
+    record (ADR 0137)."""
+    gate = access(request)
+    if owner is not None:
+        emit(
+            await gate.accounts.audit(
+                AuditEntry(
+                    event="login_refused",
+                    outcome="refused",
+                    actor=owner.actor(
+                        client_actor(request).client_address, REQUEST_ID.get()
+                    ),
+                    detail={"reason": reason},
+                )
+            )
+        )
+    logger.info("refused an OIDC login: %s", reason)
+    await refused_attempt_counted(request, "")
+    return _refusal_page()
+
+
+async def _person_login(
+    request: Request, record: LoginRecord, source: SourceRow, claims: dict[str, Any]
+) -> Response:
+    """Log a person in through ``source``, or make the account of a first
+    login (ADR 0137)."""
+    gate = access(request)
+    login_claims = _login_claims(source, claims)
+    sid = claims.get("sid")
+    if not isinstance(sid, str) or not sid:
+        sid = None
+    elif len(sid) > MAX_SID_CHARS:
+        return await _refuse_login(request, "sid-too-long")
+    login = OidcLogin(
+        sub=str(claims["sub"]),
+        sid=sid,
+        amr=login_claims.amr,
+        acr=login_claims.acr,
+        name=_text(claims, "name") or _text(claims, "preferred_username"),
+        email=_text(claims, "email"),
+        auth_time=oidc.auth_time(claims),
+    )
+    role: Role | None = None
+    if source.group_claim is not None:
+        role = mapped_role(source, groups_of(claims, source.group_claim))
+        if role is None:
+            return await _refuse_login(request, "no-mapped-group")
+    actor = client_actor(request)
+    label = browser_label(request.headers.get("user-agent", ""))
+    earlier = request.cookies.get(SESSION_COOKIE)
+    ends = digest(earlier) if earlier else None
+    holder = await gate.accounts.oidc_holder(source.id, login.sub, gate.rp_id)
+    if holder is not None:
+        account = holder.account
+        reason: OidcLoginRefusal | None = None
+        if account.disabled_at is not None:
+            reason = "account-disabled"
+        elif not account.web_login:
+            reason = "no-web-login"
+        elif not holder.logs_in:
+            reason = "no-way-in"
+        elif (role or account.role) == "administrator" and not mfa_met(
+            source.mfa_rule, login.amr, login.acr
+        ):
+            reason = "mfa"
+        if reason is not None:
+            return await _refuse_login(request, reason, account)
+        token, rows = await gate.accounts.log_in_oidc(
+            holder,
+            login,
+            mapped=None if role is None else (source.id, role),
+            actor=account.actor(actor.client_address, actor.request_id),
+            label=label,
+            ends=ends,
+        )
+    else:
+        invitation = (
+            record.invitation_digest if record.purpose == "invitation" else None
+        )
+        if invitation is None and source.admits != "open":
+            return await _refuse_login(request, "no-invitation")
+        made = await gate.accounts.open_oidc_account(
+            source.id,
+            login,
+            role=role or "member",
+            bind=role is not None,
+            invitation_digest=invitation,
+            mfa_ok=mfa_met(source.mfa_rule, login.amr, login.acr),
+            actor=actor,
+            label=label,
+            ends=ends,
+        )
+        if isinstance(made, str):
+            return await _refuse_login(request, made)
+        token, rows = made
+    emit(rows)
+    page = record.return_page or "/"
+    answer = RedirectResponse(page if _RETURN_PAGE.fullmatch(page) else "/", 303)
+    set_session_cookie(answer, token)
+    answer.delete_cookie(LOGIN_COOKIE, path="/", secure=True, httponly=True)
+    return answer

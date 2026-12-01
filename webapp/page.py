@@ -49,6 +49,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+from urllib.parse import parse_qsl
 
 from fastapi import HTTPException
 from fastapi.responses import HTMLResponse, JSONResponse
@@ -346,25 +347,62 @@ async def body_unread(request: Request, exc: BodyUnread) -> JSONResponse:
     return JSONResponse({"message": str(exc)}, status_code=exc.status)
 
 
-async def json_body(request: Request, limit: int) -> object:
-    """The request's body as JSON, or ``None`` for a body that is not JSON.
-
-    **The one reader of a write route's body.** It refuses a media type other
-    than ``application/json`` with a 415 and a body longer than ``limit``
-    bytes with a 413, and it stops the read at the first byte over the limit.
-    Each refusal raises :class:`BodyUnread`, which the app answers. ``None``
-    is a body that each route's own reader refuses as it refuses every other
-    body that is not an object, so a page gets one refusal wording.
-    """
-    media_type = request.headers.get("content-type", "").partition(";")[0]
-    if media_type.strip().lower() != "application/json":
-        raise BodyUnread(415, "This request takes a JSON body.")
+async def read_body(
+    request: Request, limit: int, media_type: str, refusal: str
+) -> bytes:
+    """The request's body as bytes. **The one reader of a write route's
+    body.** It refuses a media type other than ``media_type`` with a 415 and
+    ``refusal``, and a body longer than ``limit`` bytes with a 413, and it
+    stops the read at the first byte over the limit. Each refusal raises
+    :class:`BodyUnread`, which the app answers."""
+    sent = request.headers.get("content-type", "").partition(";")[0]
+    if sent.strip().lower() != media_type:
+        raise BodyUnread(415, refusal)
     data = bytearray()
     async for chunk in request.stream():
         data += chunk
         if len(data) > limit:
             raise BodyUnread(413, f"This request is at most {limit:,} bytes.")
+    return bytes(data)
+
+
+async def json_body(request: Request, limit: int) -> object:
+    """The request's body as JSON (:func:`read_body`), or ``None`` for a body
+    that is not JSON. ``None`` is a body that each route's own reader refuses
+    as it refuses every other body that is not an object, so a page gets one
+    refusal wording.
+    """
+    data = await read_body(
+        request, limit, "application/json", "This request takes a JSON body."
+    )
     try:
         return json.loads(data)
     except (ValueError, RecursionError):
         return None
+
+
+#: The most fields of a form body that :func:`form_body` reads.
+MAX_FORM_FIELDS = 8
+
+
+async def form_body(request: Request, limit: int) -> dict[str, str]:
+    """The request's ``application/x-www-form-urlencoded`` body
+    (:func:`read_body`), with the first value of each of at most
+    :data:`MAX_FORM_FIELDS` fields. A provider sends a back-channel logout
+    so; no page sends one."""
+    data = await read_body(
+        request,
+        limit,
+        "application/x-www-form-urlencoded",
+        "This request takes a form body.",
+    )
+    try:
+        fields = parse_qsl(
+            data.decode("utf-8"), max_num_fields=MAX_FORM_FIELDS, strict_parsing=False
+        )
+    except (UnicodeDecodeError, ValueError):
+        return {}
+    found: dict[str, str] = {}
+    for name, value in fields:
+        found.setdefault(name, value)
+    return found

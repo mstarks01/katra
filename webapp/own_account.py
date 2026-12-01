@@ -131,7 +131,7 @@ def add_own_account_routes(app: FastAPI) -> None:
                 ],
                 # The page shows the end of each session of the install only
                 # where the caller's role holds its permission.
-                "end_install": "sessions.delete_any" in held(caller.account.role),
+                "end_install": "sessions.delete_any" in held(caller.role),
                 **recent_login_fields(caller),
             }
         )

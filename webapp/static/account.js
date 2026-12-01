@@ -30,7 +30,12 @@
     open_source: "a first login on an open source",
   };
 
+  // Whether the account is a person's: a Machine Account's Link Code is a
+  // bare code for its program, not a link.
+  let person = true;
+
   const draw = (account) => {
+    person = account.web_login;
     el("account-name").textContent = account.name;
     const tags = el("account-tags");
     tags.replaceChildren(node("span", account.role, "tag"));
@@ -66,10 +71,13 @@
     el("sessions").textContent = `${account.sessions} open ${account.sessions === 1 ? "session" : "sessions"}.`
       + ` An end of a session stops no job. An end needs ${recent}.`;
     el("sessions-end").hidden = account.sessions === 0;
-    el("link-card").hidden = !account.passkey_principal;
+    el("link-card").hidden = !account.takes_link_code;
     el("link-make").disabled = account.disabled;
-    el("link-rule").textContent = "A Link Code lets the person register a new passkey on this account"
-      + ` and remove the old ones. It works once, for ${account.link_code_days} days, and needs ${recent}.`;
+    el("link-rule").textContent = (account.web_login
+      ? "A Link Code lets the person register a new passkey on this account and remove the old ones."
+      : "A Link Code lets the program bind its OIDC identity to this account:"
+        + " it sends the code with its token to POST /v1/account/link.")
+      + ` It works once, for ${account.link_code_days} days, and needs ${recent}.`;
     const codes = el("link-codes");
     codes.replaceChildren();
     account.link_codes.forEach((code) => {
@@ -130,7 +138,7 @@
     const answer = await write("POST", "link-codes", undefined, "link-problem");
     const made = answer.ok ? await jsonOf(answer) : null;
     if (!made) return;
-    el("new-link-value").value = made.link;
+    el("new-link-value").value = person ? made.link : made.code;
     el("new-link-copy").textContent = "Copy";
     el("new-link").hidden = false;
   });

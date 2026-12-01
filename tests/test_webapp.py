@@ -80,7 +80,8 @@ from tests.factories import (
     seed_account,
 )
 from webapp.accounts_page import MAX_ACCOUNTS_BODY_BYTES
-from webapp.login import MAX_LOGIN_BODY_BYTES
+from webapp.identity_sources import MAX_SOURCE_BODY_BYTES
+from webapp.login import MAX_LOGIN_BODY_BYTES, ROUTES
 from webapp.main import (
     PAGE_SOURCE_LABELS,
     FileRefusal,
@@ -92,6 +93,7 @@ from webapp.main import (
     file_refusals,
     render_report,
 )
+from webapp.oidc_login import MAX_START_BODY_BYTES
 from webapp.settings_save import MAX_SAVE_BYTES
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -402,6 +404,7 @@ def test_every_write_route_refuses_a_request_that_is_not_same_origin(client):
         for route in client.app.routes
         for method in sorted(getattr(route, "methods", None) or ())
         if method in {"POST", "PUT", "DELETE"}
+        and not ROUTES[(method, route.path)].same_origin_exempt
     ]
     assert len(writes) == 49, writes
     for method, path in writes:
@@ -414,7 +417,8 @@ def test_every_write_route_refuses_a_request_that_is_not_same_origin(client):
         }
 
 
-#: The write routes that take no body.
+#: The write routes that take no JSON body. A provider sends the back-channel
+#: logout as a form body, which ``tests/test_oidc_login.py`` drives.
 NO_BODY = {
     ("POST", "/workspace/runs/{run_id}/stop"),
     ("POST", "/login/options"),
@@ -424,6 +428,9 @@ NO_BODY = {
     ("POST", "/accounts/{owner_id}/link-codes"),
     ("POST", "/audit/check"),
     ("PUT", "/teams/{team_id}/members/{owner_id}"),
+    ("POST", "/identity-sources/{source_id}/test-login"),
+    ("POST", "/login/sources/{source_id}"),
+    ("POST", "/logout/backchannel/{source_id}"),
 }
 
 
@@ -455,6 +462,11 @@ def _body_routes(client) -> list[tuple[str, str, int]]:
         "/teams": MAX_ACCOUNTS_BODY_BYTES,
         "/teams/{team_id}/name": MAX_ACCOUNTS_BODY_BYTES,
         "/framework-access/{framework}": MAX_ACCOUNTS_BODY_BYTES,
+        "/identity-sources": MAX_SOURCE_BODY_BYTES,
+        "/identity-sources/{source_id}": MAX_SOURCE_BODY_BYTES,
+        "/identity-sources/{source_id}/status": MAX_SOURCE_BODY_BYTES,
+        "/invitation/oidc": MAX_START_BODY_BYTES,
+        "/account/confirm/oidc": MAX_START_BODY_BYTES,
     }
     routes = [
         (method, route.path)
@@ -476,7 +488,7 @@ def _body_routes(client) -> list[tuple[str, str, int]]:
 
 
 def test_each_body_route_is_counted(client):
-    assert len(_body_routes(client)) == 25
+    assert len(_body_routes(client)) == 30
 
 
 def test_each_write_route_refuses_a_body_that_is_not_json(client):
@@ -857,6 +869,7 @@ def test_each_run_route_answers_a_malformed_id_as_a_missing_run_before_the_store
                 "session_id",
                 "team_id",
                 "framework",
+                "source_id",
             ),
         )
 
@@ -1862,6 +1875,7 @@ PAGE_SCRIPTS = {
         "audit.js",
         "teams.js",
         "framework_access.js",
+        "identity_sources.js",
     ),
     "webapp/offline_sitting.py": "offline_sitting.js",
     "webapp/report_view.html": (
@@ -1906,6 +1920,9 @@ STATIC_SCRIPTS = sorted(
 JSON_READS: dict[str, tuple[int, int]] = {
     "service_answer.js": (1, 0),
     "passkey.js": (1, 0),
+    # "Log out" reads the answer's next page on each page, also the plain
+    # page of a member, which loads no service_answer.js.
+    "sidebar.js": (1, 0),
 }
 
 

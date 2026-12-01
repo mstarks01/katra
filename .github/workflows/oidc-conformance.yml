@@ -1,0 +1,125 @@
+# The OpenID Foundation relying-party conformance suite against the OIDC login
+# of the web app (ADR 0140). The suite runs in Docker as a provider that sends
+# a bad response on purpose for each module of the Basic RP plan, and
+# tests/test_oidc_conformance.py checks that the login refuses each one.
+#
+# A path filter runs the job only when the OIDC login code changes. The
+# suite's three images are pinned by digest: release-v5.3.5 of the suite and
+# its nginx front, and mongo 6.0.13, the database version that the suite's
+# own compose file names.
+name: OIDC conformance
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - webapp/oidc.py
+      - webapp/oidc_login.py
+      - webapp/identity_sources.py
+      - src/katra/auth.py
+      - src/katra/source_requests.py
+      - src/katra/accounts.py
+      - src/katra/account_model.py
+      - webapp/login.py
+      - webapp/main.py
+      - webapp/page.py
+      - src/katra/sql_store.py
+      - src/katra/secret_key.py
+      - src/katra/authorization.py
+      - src/katra/sources.py
+      - tests/test_oidc_conformance.py
+      - pyproject.toml
+      - uv.lock
+      - .github/workflows/oidc-conformance.yml
+  pull_request:
+    paths:
+      - webapp/oidc.py
+      - webapp/oidc_login.py
+      - webapp/identity_sources.py
+      - src/katra/auth.py
+      - src/katra/source_requests.py
+      - src/katra/accounts.py
+      - src/katra/account_model.py
+      - webapp/login.py
+      - webapp/main.py
+      - webapp/page.py
+      - src/katra/sql_store.py
+      - src/katra/secret_key.py
+      - src/katra/authorization.py
+      - src/katra/sources.py
+      - tests/test_oidc_conformance.py
+      - pyproject.toml
+      - uv.lock
+      - .github/workflows/oidc-conformance.yml
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: oidc-conformance-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  SUITE_IMAGE: registry.gitlab.com/openid/conformance-suite@sha256:576ad9d6ea4230a6d58623a03c17c74e2ae1438cceec252f8721daa53a705961
+  NGINX_IMAGE: registry.gitlab.com/openid/conformance-suite/nginx@sha256:fd5ae05bf2a8f246f600b16a198dd670051bbad44f0b59d903da6e294e02707d
+  MONGO_IMAGE: mongo@sha256:b415b12f638e2685d06c58ab7fb5943577c50fadec6d9340ef67d21aeac72070
+  # The suite's public host name resolves to 127.0.0.1, so the suite is on a
+  # loopback address of the runner.
+  SUITE_URL: https://localhost.emobix.co.uk:8443/
+
+jobs:
+  conformance:
+    name: Basic RP plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      # Third-party actions are pinned by commit SHA, not tag: a tag is
+      # mutable and a moved tag runs attacker code with this job's token.
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up uv and Python
+        uses: astral-sh/setup-uv@11f9893b081a58869d3b5fccaea48c9e9e46f990 # v8.3.2
+        with:
+          python-version: "3.12"
+          enable-cache: true
+
+      # --locked fails rather than resolving: CI must install the reviewed
+      # uv.lock, not whatever the index offers today.
+      - name: Install dependencies
+        run: uv sync --locked --group web
+
+      # The three containers of the suite's own compose file, on one network.
+      # The nginx front answers on the suite's public host name, also inside
+      # the network, as the compose file sets it.
+      - name: Start the conformance suite
+        run: |
+          docker network create oidf
+          docker run -d --name mongodb --network oidf "$MONGO_IMAGE"
+          docker run -d --name server --network oidf \
+            -e BASE_URL="${SUITE_URL%/}" \
+            -e BASE_MTLS_URL=https://localhost.emobix.co.uk:8444 \
+            -e MONGODB_HOST=mongodb \
+            -e SPRING_PROFILES_ACTIVE=dev \
+            "$SUITE_IMAGE"
+          docker run -d --name nginx --network oidf \
+            --network-alias localhost.emobix.co.uk \
+            -p 127.0.0.1:8443:8443 -p 127.0.0.1:8444:8444 \
+            "$NGINX_IMAGE"
+
+      - name: Wait for the suite
+        run: timeout 360 bash -c 'until curl -skf -o /dev/null "${SUITE_URL}api/runner/available"; do sleep 5; done'
+
+      - name: Run the Basic RP plan against the login
+        env:
+          KATRA_OFFLINE: "1"
+          KATRA_CONFORMANCE_SERVER: ${{ env.SUITE_URL }}
+        run: uv run --group web pytest -q -p no:cacheprovider tests/test_oidc_conformance.py
+
+      - name: Show the suite's log after a failure
+        if: failure()
+        run: docker logs server 2>&1 | tail -200

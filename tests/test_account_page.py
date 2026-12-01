@@ -120,13 +120,20 @@ class TestALinkCode:
         assert log_in(client, device).status_code == 200
         assert make_link_code(client, owner_id).status_code == 403
 
-    def test_a_machine_account_and_an_unknown_account_get_none(self, web):
+    def test_a_machine_account_gets_one_for_its_oidc_identity(self, web):
+        """A Machine Account's Link Code binds its OIDC identity through
+        ``POST /v1/account/link`` (ADR 0146); the code leaves the service
+        also as a bare code for the program."""
         client, store = web
-        refused = make_link_code(client, make_machine(client))
-        assert refused.status_code == 409
-        assert refused.json()["message"] == (
-            "The account has no passkey login, so a Link Code cannot add a passkey."
-        )
+        owner_id = make_machine(client)
+        made = make_link_code(client, owner_id)
+        assert made.status_code == 201, made.text
+        assert made.json()["link"].endswith(made.json()["code"])
+        assert client.get(f"/accounts/{owner_id}/detail").json()["takes_link_code"]
+        assert [row.owner_id for row in rows(store, select(link_codes))] == [owner_id]
+
+    def test_an_unknown_account_gets_none(self, web):
+        client, store = web
         assert make_link_code(client, "nobody").status_code == 404
         assert rows(store, select(link_codes)) == []
 
@@ -144,12 +151,10 @@ class TestALinkCode:
         assert "no passkey login" in refused.json()["message"]
         assert rows(store, select(link_codes)) == []
         assert (
-            client.get(f"/accounts/{owner_id}/detail").json()["passkey_principal"]
+            client.get(f"/accounts/{owner_id}/detail").json()["takes_link_code"]
             is False
         )
-        assert (
-            client.get("/accounts/operator/detail").json()["passkey_principal"] is True
-        )
+        assert client.get("/accounts/operator/detail").json()["takes_link_code"] is True
 
     def test_an_administrator_revokes_it(self, web):
         client, store = web

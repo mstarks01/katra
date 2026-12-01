@@ -93,6 +93,8 @@
       const marks = node("td");
       if (account.disabled) marks.append(node("span", "Disabled", "tag"));
       if (account.made_by_recovery) marks.append(node("span", "Made by a recovery", "tag"));
+      // A passkey administrator account beside an OIDC source (ADR 0151).
+      if (account.passkey_administrator) marks.append(node("span", "Passkey administrator", "tag"));
       row.append(
         name,
         node("td", account.web_login ? "Person" : "Machine Account"),

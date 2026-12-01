@@ -169,7 +169,10 @@ class TestAValueOutsideItsRange:
         not_named,
     ):
         banner = admin_banners(
-            session_timeouts(env), cell_empty=False, audit_break=None
+            session_timeouts(env),
+            cell_empty=False,
+            audit_break=None,
+            pending_sources=0,
         )
         assert named in banner
         assert not_named not in banner
@@ -178,10 +181,17 @@ class TestAValueOutsideItsRange:
         from typing import Any, cast
 
         timeouts = session_timeouts({})
-        banner = admin_banners(timeouts, cell_empty=False, audit_break=7)
+        banner = admin_banners(
+            timeouts, cell_empty=False, audit_break=7, pending_sources=0
+        )
         assert "record 7:" in banner
         with pytest.raises(ValueError):
-            admin_banners(timeouts, cell_empty=False, audit_break=cast(Any, "<i>"))
+            admin_banners(
+                timeouts,
+                cell_empty=False,
+                audit_break=cast(Any, "<i>"),
+                pending_sources=0,
+            )
 
     def test_a_value_in_range_shows_no_banner(self, started):  # noqa: F811
         client, _ = started(KATRA_SETUP_CODE=CODE)

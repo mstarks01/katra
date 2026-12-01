@@ -213,3 +213,18 @@ def generate_key(path: Path) -> SecretKey:
         SECRET_KEY_FILE_VAR,
     )
     return key
+
+
+def encrypting_key(stored_key_id: str | None, keys: LoadedKeys) -> SecretKey | None:
+    """The key that encrypts a new secret, or ``None`` where no loaded key
+    matches ``stored_key_id``, the key ID that the store holds. With no
+    stored key ID and no loaded key, it makes ``secret.key``
+    (:func:`generate_key`). The save of a vendor key and the save of a
+    client secret both read it."""
+    if keys.current is None:
+        if stored_key_id is not None or keys.generated is None:
+            return None
+        return generate_key(keys.generated)
+    if stored_key_id not in (None, keys.current.key_id):
+        return None
+    return keys.current

@@ -314,6 +314,7 @@ from katra.secret_key import (
 from katra.selection import SelectionError
 from katra.settings_rows import SettingsRows
 from katra.settings_variables import build_revision, overridden
+from katra.source_requests import SourceRequests
 from katra.sources import (
     ANSWERS_LABEL,
     FORMATS,
@@ -352,6 +353,11 @@ from webapp.controls_page import (
     save_refusal,
     saved_control,
 )
+from webapp.identity_sources import (
+    OidcState,
+    add_identity_source_routes,
+    report_unreadable_secrets,
+)
 from webapp.login import (
     Access,
     Answer,
@@ -366,6 +372,8 @@ from webapp.login import (
     setup_code,
     sidebar_for,
 )
+from webapp.oidc import SourceKeys
+from webapp.oidc_login import add_oidc_login_routes
 from webapp.own_account import add_own_account_routes
 from webapp.page import (
     WORKSPACE_STYLE,
@@ -1768,14 +1776,16 @@ def create_app(
     workspace: Workspace | None = None,
     env: Mapping[str, str] | None = None,
     build: Callable[[Mapping[str, str]], Startup] = build_startup,
+    sources: SourceRequests | None = None,
 ) -> FastAPI:
     """The ASGI app.
 
     The collaborators are injectable so the offline lane can drive the app
     without credentials: ``startup`` supplies a stub runner, ``workspace``
     lets a test bound the jobs held or hand the app a store of its own, and
-    ``env`` replaces the process environment, and ``build`` replaces
-    :func:`build_startup` for the startup and for each save.
+    ``env`` replaces the process environment, ``build`` replaces
+    :func:`build_startup` for the startup and for each save, and ``sources``
+    replaces the request function of the Identity Sources (ADR 0140).
 
     The process environment gives the store settings, the secret key files
     and the Setup Code (ADR 0153). A secret key file that the app cannot use
@@ -1891,7 +1901,7 @@ def create_app(
         response class is HTML. A member's answer names no vendor, no
         variable and no error. :func:`ready` and a route that finds the cell
         empty at its read both answer with it."""
-        administrator = caller_of(request).account.role == "administrator"
+        administrator = caller_of(request).role == "administrator"
         route = request.scope.get("route")
         if getattr(route, "response_class", None) is HTMLResponse:
             page = (
@@ -1927,6 +1937,7 @@ def create_app(
         async with store_lifespan(workspace.store, process_env):
             await open_setup_at_start(accounts, gate.rp_id, gate.origin, process_env)
             await _rotate_key(settings, keys)
+            await report_unreadable_secrets(accounts, keys)
             await load(await settings.revision())
             await workspace.fail_queued_of(
                 {
@@ -1948,12 +1959,26 @@ def create_app(
     )
     app.state.cell = cell
     app.state.access = gate
+
+    def keep_keys(made: LoadedKeys) -> None:
+        nonlocal keys
+        keys = made
+
+    requests = sources if sources is not None else SourceRequests()
+    app.state.oidc = OidcState(
+        requests=requests,
+        source_keys=SourceKeys(requests),
+        keys=lambda: keys,
+        keep_keys=keep_keys,
+    )
     app.exception_handler(Answer)(answered)
     add_login_routes(app)
     add_account_routes(app, workspace.fail_queued_of)
     add_own_account_routes(app)
     add_audit_routes(app)
     add_audience_routes(app, lambda: cell.read().answers.carried_frameworks)
+    add_identity_source_routes(app)
+    add_oidc_login_routes(app)
     app.add_middleware(HostCheck, host=network.allowed_host)
     app.add_middleware(SecurityHeaders, hsts=HSTS if network.hsts else None)
     app.add_middleware(RequestIds)
@@ -2047,6 +2072,7 @@ def create_app(
                         gate.timeouts,
                         cell_empty=False,
                         audit_break=await accounts.audit_break(),
+                        pending_sources=await pending_sources(),
                     ),
                     workspace_style=WORKSPACE_STYLE,
                     sidebar=_SIDEBAR,
@@ -2138,9 +2164,17 @@ def create_app(
         """The sample description, read from the file the examples also run."""
         return PlainTextResponse(SAMPLE.read_text(encoding="utf-8"))
 
+    async def pending_sources() -> int:
+        """How many new identity sources for people wait for a test login."""
+        return sum(
+            1
+            for source in await accounts.identity_sources()
+            if source.waits_for_test_login
+        )
+
     async def admin_page(template: str, *scripts: str, **fields: str) -> RenderedPage:
-        """An administration page with its banners (ADRs 0145, 0152), which
-        reads its data from its own JSON routes."""
+        """An administration page with its banners (ADRs 0144, 0145, 0152),
+        which reads its data from its own JSON routes."""
         return render(
             template,
             _ACCOUNTS_GRANTS,
@@ -2149,11 +2183,28 @@ def create_app(
                 gate.timeouts,
                 cell_empty=cell.empty(),
                 audit_break=await accounts.audit_break(),
+                pending_sources=await pending_sources(),
             ),
             workspace_style=WORKSPACE_STYLE,
             sidebar=_SIDEBAR,
             theme=_THEME,
             **fields,
+        )
+
+    @app.get("/identity-sources", response_class=HTMLResponse)
+    async def identity_sources_page(request: Request) -> Response:
+        """The Identity sources page (ADRs 0137, 0144). It reads the sources
+        from ``/identity-sources/list``."""
+        return response(
+            shown(
+                await admin_page(
+                    _IDENTITY_SOURCES_PAGE,
+                    "passkey.js",
+                    "recent_login.js",
+                    "identity_sources.js",
+                ),
+                request,
+            )
         )
 
     @app.get("/accounts", response_class=HTMLResponse)
@@ -3218,15 +3269,25 @@ def caller_of(request: Request) -> Caller:
 
 
 def admin_banners(
-    timeouts: SessionTimeouts, *, cell_empty: bool, audit_break: int | None
+    timeouts: SessionTimeouts,
+    *,
+    cell_empty: bool,
+    audit_break: int | None,
+    pending_sources: int,
 ) -> str:
     """The banners of an administration page, as markup: one where a session
     timeout is outside its range, one where the Deployment does not load
-    (ADR 0152), and one where the last chain check found the Audit Record
-    ``audit_break`` changed or missing (ADR 0145). The Settings page shows
-    the error of the Deployment in its own banner, so it gives
-    ``cell_empty=False``."""
+    (ADR 0152), one where the last chain check found the Audit Record
+    ``audit_break`` changed or missing (ADR 0145), and one while a new
+    identity source waits for its test login, with the one action that keeps
+    it (a Pending Change, ADR 0144). The Settings page shows the error of the
+    Deployment in its own banner, so it gives ``cell_empty=False``."""
     banners = []
+    if pending_sources:
+        banners.append(
+            f"New identity sources that wait for a test login: {pending_sources}."
+            ' Run it on the <a href="/identity-sources">Identity sources page</a>.'
+        )
     if timeouts.refused:
         hours = _minutes(timeouts.lifetime) // 60
         in_force = {
@@ -3264,7 +3325,7 @@ def _minutes(span: timedelta) -> int:
 def shown(page: RenderedPage, request: Request) -> RenderedPage:
     """``page`` with the sidebar of the caller: each link only where the
     caller's role holds the permission of the route that it opens (ADR 0149)."""
-    role = caller_of(request).account.role
+    role = caller_of(request).role
     return RenderedPage(
         html=page.html.replace(_SIDEBAR, sidebar_for(_SIDEBAR, role)),
         csp=page.csp,
@@ -3411,6 +3472,9 @@ _FORM_PAGE = (Path(__file__).parent / "workspace.html").read_text(encoding="utf-
 _SETTINGS_PAGE = (Path(__file__).parent / "settings.html").read_text(encoding="utf-8")
 _FILES_PAGE = (Path(__file__).parent / "files.html").read_text(encoding="utf-8")
 _ACCOUNTS_PAGE = (Path(__file__).parent / "accounts.html").read_text(encoding="utf-8")
+_IDENTITY_SOURCES_PAGE = (Path(__file__).parent / "identity_sources.html").read_text(
+    encoding="utf-8"
+)
 _NOT_READY_PAGE = (Path(__file__).parent / "not_ready.html").read_text(encoding="utf-8")
 _ACCOUNT_PAGE = (Path(__file__).parent / "account.html").read_text(encoding="utf-8")
 _AUDIT_PAGE = (Path(__file__).parent / "audit.html").read_text(encoding="utf-8")

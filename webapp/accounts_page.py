@@ -35,7 +35,7 @@ from katra.account_model import (
     KeyDays,
     Role,
 )
-from katra.accounts import AccountRefusal, PasskeyRefusal
+from katra.accounts import AccountRefusal, InvitationTargetRefusal, PasskeyRefusal
 from katra.audit import AuditRow, emit
 from katra.authorization import Caller, granted_owner
 from katra.sources import plain_name
@@ -64,6 +64,8 @@ class _NewInvitation(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
     role: Role
+    #: The source of the Invitation; none gives the source for people.
+    source_id: Annotated[str, Field(max_length=64)] | None = None
     note: (
         Annotated[str, Field(max_length=MAX_NOTE_CHARS), AfterValidator(plain_name)]
         | None
@@ -118,6 +120,20 @@ _PASSKEY_REFUSED: dict[PasskeyRefusal, tuple[int, str]] = {
 _Refusal = TypeVar("_Refusal", bound=str)
 
 
+#: The message of each refusal of a new Invitation; each answers 409.
+_INVITATION_REFUSED: dict[InvitationTargetRefusal, str] = {
+    "no-source": "No identity source for people has this ID.",
+    "mapped-source": (
+        "This identity source cannot take an Invitation: a source with a"
+        " group mapping gives the role itself."
+    ),
+    "source-off": (
+        "The passkey source is off, so only a passkey administrator logs in"
+        " through it. Invite through the source that is on."
+    ),
+}
+
+
 def answer_change(
     made: list[AuditRow] | _Refusal, refused: Mapping[_Refusal, tuple[int, str]]
 ) -> Response:
@@ -156,6 +172,12 @@ def add_account_routes(
         """
         store = access(request).accounts
         now = datetime.now(UTC)
+        passkey_off = not any(
+            source.enabled
+            for source in await store.identity_sources()
+            if source.kind == "passkey"
+        )
+        passkey_owners = await store.passkey_owners() if passkey_off else frozenset()
         return JSONResponse(
             {
                 "accounts": [
@@ -166,6 +188,10 @@ def add_account_routes(
                         "role": account.role,
                         "disabled": account.disabled_at is not None,
                         "made_by_recovery": account.made_by_recovery,
+                        # A passkey administrator account beside an OIDC
+                        # source for people (ADR 0151).
+                        "passkey_administrator": account.role == "administrator"
+                        and account.owner_id in passkey_owners,
                     }
                     for account in await store.all_accounts()
                 ],
@@ -283,7 +309,12 @@ def add_account_routes(
             )
         caller: Caller = request.state.caller
         gate = access(request)
-        issued, rows = await gate.accounts.invite(body.role, body.note, caller.actor)
+        made = await gate.accounts.invite(
+            body.role, body.note, caller.actor, body.source_id
+        )
+        if isinstance(made, str):
+            return json_message(409, _INVITATION_REFUSED[made])
+        issued, rows = made
         emit(rows)
         return JSONResponse(
             {
@@ -321,6 +352,9 @@ def add_account_routes(
         return JSONResponse(
             {
                 "link": f"{gate.origin}/link#code={issued.code}",
+                # A Machine Account's program sends the bare code to
+                # ``POST /v1/account/link`` (ADR 0146).
+                "code": issued.code,
                 "id": issued.view.digest,
                 "expires_at": issued.view.expires_at.isoformat(),
             },
@@ -407,7 +441,7 @@ def add_account_routes(
                     for code in detail.link_codes
                 ],
                 "link_code_days": LINK_CODE_LIFE.days,
-                "passkey_principal": detail.passkey_principal,
+                "takes_link_code": detail.takes_link_code,
                 **recent_login_fields(request.state.caller),
                 "principals": [
                     {

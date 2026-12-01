@@ -29,8 +29,9 @@
   const logout = document.getElementById("logout");
   if (logout) {
     logout.addEventListener("click", async () => {
-      await fetch("/logout", {method: "POST"});
-      location.assign("/login");
+      const reply = await fetch("/logout", {method: "POST"});
+      const data = await reply.json().catch(() => ({}));
+      location.assign(data.next || "/login");
     });
   }
 

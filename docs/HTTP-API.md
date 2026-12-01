@@ -64,6 +64,7 @@ Account gets `403` and a `credential_refused` Audit Record.
 | `DELETE` | `/v1/jobs/{id}` | Delete a job that has ended; `204`. `409` where the job is queued or running. See [Deleting a job](#deleting-a-job). |
 | `GET` | `/v1/jobs/{id}/events` | The same progression as Server-Sent Events; resumable via `Last-Event-ID`. |
 | `GET` | `/v1/jobs/{id}/report` | The full [report](Report-Schema.md) once completed; `409` before, and `409` if the report is withheld (below). |
+| `POST` | `/v1/account/link` | Bind the identity of an OIDC token to a Machine Account with a Link Code; `201`. See [Link an OIDC identity](#link-an-oidc-identity). |
 | `GET` | `/healthz` | Unauthenticated liveness probe. |
 
 Errors are RFC 9457 `application/problem+json`.
@@ -427,11 +428,36 @@ A token must carry `exp`, `iss`, `aud` and `sub`, and it must be signed with
 `RS256`. The service refuses any other token with one generic error, and
 writes the reason to the log.
 
-A Principal of a source links to a Machine Account through a row of
-`principals`. No page makes a Principal of a Machine Account. The tests
-write a Machine Account row, a source row and a Principal row into the store,
-and the [`verify` skill](../.claude/skills/verify/SKILL.md) drives `/v1` with
-an API Key.
+A Principal of a source links to a Machine Account through a Link Code
+([Link an OIDC identity](#link-an-oidc-identity)). The
+[`verify` skill](../.claude/skills/verify/SKILL.md) drives `/v1` with an API
+Key.
+
+### Link an OIDC identity
+
+`POST /v1/account/link` binds the identity of an OIDC token to a Machine
+Account. An administrator makes a Link Code on the page of the Machine
+Account, and the program sends it once with its token:
+
+```http
+POST /v1/account/link
+Authorization: Bearer <OIDC token of the program>
+Content-Type: application/json
+
+{"code": "<Link Code>"}
+```
+
+It is the one `/v1` route that a valid token with no Account reaches. The
+token's source must be an enabled source with an API audience. A Machine
+Account holds one OIDC Principal. A group mapping of the source does not
+apply to the token (ADR 0146).
+
+| Request | Answer |
+| --- | --- |
+| A token and a code that work | `201` with `{"linked": true}`. The code is deleted, and the next request with the token runs as the Machine Account. |
+| A token that does not verify, or an API Key | `401`. The address counts against the rate limit. |
+| A code that is unknown, used, revoked or expired, or a code of a person's account | `400`. The address counts against the rate limit. |
+| A token whose identity has an account, or a Machine Account that holds its OIDC Principal | `409`. |
 
 #### Signing algorithms
 

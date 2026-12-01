@@ -1566,6 +1566,7 @@ dependencies = [
     { name = "fastapi" },
     { name = "google-adk" },
     { name = "google-genai" },
+    { name = "httpx" },
     { name = "litellm" },
     { name = "pydantic" },
     { name = "pyjwt", extra = ["crypto"] },
@@ -1596,6 +1597,7 @@ sql = [
 
 [package.dev-dependencies]
 browser = [
+    { name = "authlib" },
     { name = "katra", extra = ["sql"] },
     { name = "playwright" },
     { name = "uvicorn" },
@@ -1612,6 +1614,7 @@ dev = [
     { name = "ruff" },
 ]
 web = [
+    { name = "authlib" },
     { name = "katra", extra = ["sql"] },
     { name = "uvicorn" },
     { name = "webauthn" },
@@ -1632,6 +1635,7 @@ requires-dist = [
     { name = "google-auth", marker = "extra == 'gcs'" },
     { name = "google-cloud-storage", marker = "extra == 'gcs'", specifier = ">=3.17.1,<4.0" },
     { name = "google-genai", specifier = ">=2.9" },
+    { name = "httpx", specifier = ">=0.27" },
     { name = "katra", extras = ["aws"], marker = "extra == 'bedrock'" },
     { name = "litellm", specifier = "==1.104.0" },
     { name = "pydantic", specifier = ">=2.7" },
@@ -1644,6 +1648,7 @@ provides-extras = ["aws", "bedrock", "gcs", "sql"]
 
 [package.metadata.requires-dev]
 browser = [
+    { name = "authlib", specifier = ">=1.9.10,<1.10" },
     { name = "katra", extras = ["sql"] },
     { name = "playwright", specifier = ">=1.55" },
     { name = "uvicorn", specifier = ">=0.47" },
@@ -1662,6 +1667,7 @@ dev = [
     { name = "ruff", specifier = ">=0.16.0" },
 ]
 web = [
+    { name = "authlib", specifier = ">=1.9.10,<1.10" },
     { name = "katra", extras = ["sql"] },
     { name = "uvicorn", specifier = ">=0.47" },
     { name = "webauthn", specifier = ">=3.0.1" },

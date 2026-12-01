@@ -136,6 +136,8 @@ def add_source(store, secret: bytes | None) -> None:
                     issuer="https://id.example.com",
                     client_id="katra",
                     client_secret=secret,
+                    token_endpoint_auth_method="client_secret_basic",
+                    endpoints="{}",
                     jwks_url="https://id.example.com/jwks",
                     created_at=datetime.now(UTC),
                 )

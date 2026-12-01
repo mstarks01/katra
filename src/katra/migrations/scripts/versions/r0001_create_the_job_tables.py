@@ -39,8 +39,18 @@ _JSON_COLUMNS = (
 #: migration never imports the code it migrates for.
 ROLES = ("administrator", "member")
 ACCOUNT_KINDS = ("person", "machine")
-LOGIN_PURPOSES = ("setup", "login", "passkey", "invitation", "link_code")
+LOGIN_PURPOSES = (
+    "setup",
+    "login",
+    "passkey",
+    "invitation",
+    "link_code",
+    "oidc",
+    "test_login",
+    "reauth",
+)
 LINK_METHODS = ("setup", "invitation", "link_code", "open_source")
+TOKEN_AUTH_METHODS = ("client_secret_basic", "client_secret_post")
 AUDIT_OUTCOMES = ("allowed", "refused")
 AUDIT_EVENTS = (
     "setup_completed",
@@ -81,6 +91,15 @@ AUDIT_EVENTS = (
     "team_deleted",
     "team_member_added",
     "team_member_removed",
+    "identity_source_created",
+    "identity_source_changed",
+    "identity_source_enabled",
+    "identity_source_disabled",
+    "identity_source_removed",
+    "identity_source_tested",
+    "client_secret_unreadable",
+    "client_secret_changed_outside",
+    "principal_linked",
 )
 
 
@@ -142,6 +161,9 @@ def _upgrade_accounts() -> None:
         sa.Column("issuer", sa.Text(), unique=True),
         sa.Column("client_id", sa.Text()),
         sa.Column("client_secret", sa.LargeBinary()),
+        _time("secret_changed_at"),
+        sa.Column("token_endpoint_auth_method", sa.String(32)),
+        sa.Column("endpoints", sa.Text()),
         sa.Column("api_audience", sa.Text()),
         sa.Column("jwks_url", sa.Text()),
         sa.Column("group_claim", sa.Text()),
@@ -151,8 +173,14 @@ def _upgrade_accounts() -> None:
         sa.CheckConstraint("kind IN ('passkey', 'oidc')", name="source_kind"),
         sa.CheckConstraint("admits IN ('invitation', 'open')", name="source_admits"),
         sa.CheckConstraint(
+            "token_endpoint_auth_method IS NULL OR "
+            + _one_of("token_endpoint_auth_method", TOKEN_AUTH_METHODS),
+            name="source_token_auth_method",
+        ),
+        sa.CheckConstraint(
             "kind <> 'passkey' OR (admits = 'invitation' AND issuer IS NULL"
             " AND client_id IS NULL AND client_secret IS NULL"
+            " AND token_endpoint_auth_method IS NULL AND endpoints IS NULL"
             " AND api_audience IS NULL AND jwks_url IS NULL"
             " AND group_claim IS NULL AND mfa_rule IS NULL)",
             name="passkey_source_columns",
@@ -161,6 +189,11 @@ def _upgrade_accounts() -> None:
             "kind <> 'oidc' OR (issuer IS NOT NULL AND jwks_url IS NOT NULL"
             " AND (client_id IS NOT NULL OR api_audience IS NOT NULL))",
             name="oidc_source_columns",
+        ),
+        sa.CheckConstraint(
+            "client_id IS NULL OR (token_endpoint_auth_method IS NOT NULL"
+            " AND endpoints IS NOT NULL)",
+            name="oidc_client_columns",
         ),
         sa.CheckConstraint(
             "group_claim IS NULL OR admits = 'open'", name="mapped_source_is_open"
@@ -273,6 +306,7 @@ def _upgrade_accounts() -> None:
         sa.Column("acr", sa.Text()),
         _time("login_at", nullable=False),
         _time("last_used_at", nullable=False),
+        _time("auth_time"),
         sa.Column("provider_sid", sa.Text()),
         sa.Column("provider_sub", sa.Text()),
         sa.Column("browser_label", sa.Text(), nullable=False),
