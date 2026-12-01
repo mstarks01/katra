@@ -780,8 +780,9 @@ class AccountStore:
                 )
             alert = not holder.source_enabled
             if alert:
-                # A passkey administrator account while an OIDC source logs
-                # people in: each login is marked for an alert (ADR 0151).
+                # The passkey source is off, so this account is a passkey
+                # administrator account. The store marks each login of it
+                # for an alert (ADR 0151).
                 logger.warning(
                     "alert: the passkey administrator account %s logged in"
                     " while the passkey source is off",
@@ -803,9 +804,10 @@ class AccountStore:
     ) -> tuple[str, list[AuditRow]] | PasskeyAddRefusal:
         """Keep a new passkey of the Principal ``principal_id``, and return
         its ID with its Audit Record (ADR 0139). The store refuses a
-        Principal that is not on the passkey source, because its source
-        decides its role (ADRs 0137, 0151), and a Principal that already
-        holds :data:`MAX_PASSKEYS`. The count and the insert share one
+        Principal that is not on the passkey source: a passkey login does
+        not go through the provider, so a disable at the provider, its group
+        mapping and its MFA rule would not reach it (ADRs 0151, 0154). It
+        also refuses a Principal that already holds :data:`MAX_PASSKEYS`. The count and the insert share one
         transaction, under a lock of the Principal's row. It locks the
         ``install`` row before the Principal's row, as a login does
         (:func:`lock_install`)."""
@@ -2766,7 +2768,9 @@ InvitationTargetRefusal = Literal["no-source", "mapped-source", "source-off"]
 InvitationRefusal = Literal["no-invitation", "has-account"]
 
 #: Why the store refuses the account of a first OIDC login: ``mfa`` is an
-#: ``administrator`` login that did not meet the MFA rule (ADR 0137).
+#: ``administrator`` login that did not meet the MFA rule (ADR 0137),
+#: ``source-changed`` is a source row that changed after the login read it,
+#: and ``no-way-in`` is a source through which nobody logs in now.
 OidcAccountRefusal = Literal[
     "no-invitation", "has-account", "mfa", "source-changed", "no-way-in"
 ]
@@ -2951,7 +2955,7 @@ async def _source_rows(
     t = _tables()
     source = t.identity_sources.c
     query = select(t.identity_sources).order_by(
-        (source.kind != "passkey"), source.name, source.id
+        ~_on_passkey_source(), source.name, source.id
     )
     if which is not None:
         query = query.where(which)
@@ -3142,7 +3146,8 @@ def _passkey_logs_in(rp_id: str) -> ColumnElement[bool]:
     ``principals`` row with its ``identity_sources`` row and the ``accounts``
     row of its owner: its Principal is on the passkey source and is a way in
     (:func:`way_in`). A passkey of a Principal on an OIDC source does not log
-    in, because that source decides the role (ADR 0137)."""
+    in: a passkey login does not go through the provider, so a disable at
+    the provider would not reach it (ADRs 0151, 0154)."""
     return and_(_on_passkey_source(), way_in(rp_id))
 
 
@@ -3183,9 +3188,9 @@ def _holder(row: Row[Any]) -> PasskeyHolder:
 def _sign_count_refused(stored: int, new: int) -> bool:
     """Whether a passkey login is refused for its sign count (ADR 0151): the
     stored or the new count is above zero and the new count is not larger. A
-    passkey that always sends zero logs in. The login write reads it under
-    the lock of the ``install`` row, so two logins at once read the count
-    that the first stored."""
+    passkey that always sends zero logs in. The login write calls it with the
+    count that it reads under the lock of the ``install`` row, so two logins
+    at once read the count that the first stored."""
     return (stored > 0 or new > 0) and new <= stored
 
 

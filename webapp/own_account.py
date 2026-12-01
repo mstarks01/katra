@@ -76,7 +76,8 @@ def add_own_account_routes(app: FastAPI) -> None:
                     for passkey in principal.passkeys
                 ],
                 # The page offers passkeys only to a session of the passkey
-                # source; the provider of an OIDC session decides its role.
+                # source. A passkey login does not go through the provider of
+                # an OIDC session (ADRs 0151, 0154).
                 "on_passkey_source": session.on_passkey_source,
                 "max_passkeys": MAX_PASSKEYS,
                 "max_name_chars": MAX_PASSKEY_NAME_CHARS,

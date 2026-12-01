@@ -1345,8 +1345,9 @@ def add_login_routes(app: FastAPI) -> None:
 
 
 def _no_passkeys() -> JSONResponse:
-    """The refusal of a passkey for a Principal of an OIDC source, whose
-    provider decides its role (ADRs 0137, 0151)."""
+    """The refusal of a passkey for a Principal of an OIDC source. A passkey
+    login does not go through the provider, so a disable at the provider
+    would not reach it (ADRs 0151, 0154)."""
     return JSONResponse(
         {"message": "Your account logs in through its provider and holds no passkey."},
         status_code=409,

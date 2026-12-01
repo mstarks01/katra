@@ -1308,6 +1308,43 @@ class TestTheInstallRowComesFirst:
         assert self.first(self.LOCK, seen) < oldest < self.first(self.WRITE, seen)
 
 
+class TestAFirstLoginWrite:
+    def test_a_source_that_logs_nobody_in_makes_no_account(self, tmp_path):
+        """The write of a first OIDC login refuses a source through which
+        nobody logs in now, also where the row did not change after the read
+        (:attr:`~katra.account_model.SourceRow.logs_people_in`)."""
+        from katra.store_backends import build_store
+        from tests.sql_stores import sql_env
+
+        store = build_store(sql_env(tmp_path))
+
+        async def run():
+            try:
+                accounts_now = store.accounts
+                source_id = await TestTheInstallRowComesFirst.a_source(
+                    accounts_now, None
+                )
+                opened = await accounts_now.open_oidc_account(
+                    await accounts_now.identity_source(source_id),
+                    OIDC_LOGIN,
+                    role="member",
+                    bind=False,
+                    invitation_digest=None,
+                    mfa_ok=True,
+                    actor=Actor(),
+                    label="A client",
+                    ends=None,
+                )
+                held = await accounts_now.all_accounts()
+                return opened, held
+            finally:
+                await store.close()
+
+        opened, held = in_thread(run())
+        assert opened == "no-way-in"
+        assert [account.owner_id for account in held] == ["operator"]
+
+
 class TestV1:
     """A Machine Account can be in a Team, so ``/v1`` uses the same check
     as the web app (ADR 0148)."""

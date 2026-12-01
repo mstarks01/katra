@@ -513,13 +513,11 @@ class TestAnAdministratorRemovesAPasskey:
         assert set(targets(store, "session_ended")) == {("account", owner_id)}
 
     def test_it_is_under_the_administrator_guard(self, web, monkeypatch):
-        """``operator`` cannot log in once its passkey is of another host. A
-        session of an account that cannot log in ends at its next read
-        (ADR 0139), so the move of the host commits after the read of
-        ``operator``'s session and before the removal: a removal of the only
-        passkey of the other administrator is refused."""
-        from katra.accounts import AccountStore
-
+        """``operator`` cannot log in when its passkey is of another host. A
+        session of such an account ends at its next read (ADR 0139). So the
+        test moves the host after the read of ``operator``'s session and
+        before the removal, and the guard refuses the removal of the only
+        passkey of the other administrator."""
         client, store = web
         admin = client.cookies[SESSION_COOKIE]
         device = accept(client, invite(client, role="administrator"), name="Priya")

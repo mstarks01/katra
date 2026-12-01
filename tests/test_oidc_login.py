@@ -1462,6 +1462,42 @@ class TestATurnOffDuringALogin:
             store, select(sessions).where(sessions.c.owner_id == alice.owner_id)
         )
 
+    def test_a_disable_of_a_known_account_gets_no_session(
+        self, web, provider, monkeypatch
+    ):
+        """A disable of the account between the read of the login and its
+        write leaves the source row as it was. The write reads the way in of
+        the Principal again (:func:`~katra.accounts.way_in`)."""
+        client, store = web
+        source_id = source_for_people(client, store, provider, admits="open")
+        assert person_login(client, provider, source_id, "alice").status_code == 303
+        alice = account_of(store, "alice")
+        read = AccountStore.oidc_holder
+
+        async def then_disable(*args, **kwargs):
+            found = await read(*args, **kwargs)
+            async with store._transaction(writes=True) as connection:
+                await connection.execute(
+                    update(accounts)
+                    .where(accounts.c.owner_id == alice.owner_id)
+                    .values(disabled_at=datetime.now(UTC))
+                )
+            return found
+
+        monkeypatch.setattr(AccountStore, "oidc_holder", then_disable)
+        write(store, delete(sessions).where(sessions.c.owner_id == alice.owner_id))
+        assert person_login(client, provider, source_id, "alice").status_code == 403
+        assert not rows(
+            store, select(sessions).where(sessions.c.owner_id == alice.owner_id)
+        )
+        refused = rows(
+            store,
+            select(audit_records.c.detail).where(
+                audit_records.c.event == "login_refused"
+            ),
+        )
+        assert ["no-way-in" in row.detail for row in refused] == [True]
+
     def test_a_passkey_member_gets_no_session(self, web, monkeypatch):
         from tests.factories import in_thread, seed_login
         from tests.passkeys import Authenticator
@@ -1560,7 +1596,8 @@ class TestATestLoginOfAChangedSource:
 
 class TestAPasskeyOfAnOidcPrincipal:
     """A Principal of an OIDC source holds no passkey, and a passkey of one
-    does not log in: the source decides the role (ADRs 0137, 0151)."""
+    does not log in. A passkey login does not go through the provider, so a
+    disable at the provider would not reach it (ADRs 0151, 0154)."""
 
     @pytest.mark.parametrize("sub", ["deadbeef", "alice"])
     def test_its_registration_is_refused(self, web, provider, sub):
