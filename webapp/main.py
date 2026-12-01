@@ -538,9 +538,9 @@ class Workspace:
         self._max_jobs = max_jobs
         self._runs: dict[str, tuple[asyncio.Task[None], StopSignal]] = {}
         self._claims: Claims | None = None
-        #: The lock of the room of each account, by owner ID: one submission of
-        #: an account at a time counts, admits and deletes (:meth:`make_room`).
-        self._room_locks: defaultdict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
+        #: The lock of each account, by owner ID: one submission of an
+        #: account at a time counts, admits and deletes (:meth:`make_room`).
+        self._account_locks: defaultdict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
 
     def start(self, deadline_seconds: float, answers: JobAnswers) -> Start:
         """What runs an admitted job on this process's event loop, under
@@ -730,8 +730,8 @@ class Workspace:
         account's Limit Override can replace ``max_jobs`` (ADR 0142). A job of
         ``/v1`` neither counts nor goes to make room.
 
-        One submission of an account at a time holds the room, from the count
-        to the last delete. So a second submission counts the job of the
+        One submission of an account at a time holds the lock of the account,
+        from the count to the last delete. So a second submission counts the job of the
         first, and two submissions cannot both take one free place. The lock
         is of this process, and the web app runs as one instance (ADR 0154).
 
@@ -748,7 +748,7 @@ class Workspace:
         room for its own answer. Raises :class:`WorkspaceFull` where every
         held job runs or waits.
         """
-        async with self._room_locks[owner_id]:
+        async with self._account_locks[owner_id]:
             kept = (await self.store.accounts.limits(owner_id)).kept(self._max_jobs)
             limit = kept + (answering is not None)
             chosen_at = datetime.now(UTC)

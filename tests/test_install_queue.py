@@ -334,8 +334,9 @@ class TestTheCountBound:
             assert held_ids(store) == {v1_job, second, third, fourth}
 
     def test_two_submissions_at_once_keep_the_bound(self):
-        """Each submission of one account waits for the room of the one
-        before it, so two cannot both count the same free place."""
+        """Each submission of one account waits until the submission before
+        it releases the lock of the account, so two cannot both count the
+        same free place."""
         store = memory_store()
         workspace = Workspace(store=store, max_jobs=2)
         contended = asyncio.Event()
@@ -346,7 +347,7 @@ class TestTheCountBound:
                     contended.set()
                 return await super().acquire()
 
-        workspace._room_locks = defaultdict(ObservedLock)
+        workspace._account_locks = defaultdict(ObservedLock)
         first = new_record("operator")
         for status in ("running", "rejected"):
             first.transition(status)

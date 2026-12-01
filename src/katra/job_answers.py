@@ -1190,8 +1190,10 @@ class JobAnswers:
             await self.refuse_unrunnable(record)
         except BaseException:
             # A refusal, a store error or a cancellation: the job never runs,
-            # so it must not keep its place either. For a claimed job, the
-            # claim fails a refusal and gives the place back on another error.
+            # so it must not keep its place either. For a claimed job,
+            # `_start_claimed` fails the job on a refusal, and `claim` gives
+            # the place back on another `Exception`. A cancellation of a
+            # claimed job keeps its place until a restart.
             if not claimed:
                 await self._fail_unstarted(record.id)
             raise
