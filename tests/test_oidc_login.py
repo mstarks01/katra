@@ -236,6 +236,7 @@ class TestTheTestLogin:
             store,
             select(sessions.c.id_sha256).where(sessions.c.owner_id == root.owner_id),
         )
+        assert before
         refused = client.put(
             f"/identity-sources/{source_id}",
             json=source_body(
