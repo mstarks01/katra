@@ -1522,9 +1522,9 @@ class TestTheEmissionBound:
         twice: 3,960 searches. The resolver and the ground check each read the
         model's text once. A search of each element value in turn makes one
         search for each of the 605 values of the model below, so the lane
-        makes 2,395,800 searches; a read of the text for each search reads the
-        605 values 3,960 times. Either holds one worker thread for seconds that
-        no deadline can stop. The test counts the reads and the searches,
+        makes 2,395,800 searches. A read of the text for each term in the
+        resolver makes 1,982 reads. Either holds one worker thread for seconds
+        that no deadline can stop. The test counts the reads and the searches,
         because a time limit also measures the load on the machine.
         """
         model = valid_model()
@@ -1566,8 +1566,8 @@ class TestTheEmissionBound:
             batches(spoofing=proposals), STRIDE, model, SOURCES, assertions=None
         )
 
-        assert reads <= 2
-        assert searches <= 2 * MAX_SEQUENCE * MAX_ABSENT_PER_PROPOSAL
+        assert reads == 2
+        assert searches == 2 * MAX_SEQUENCE * MAX_ABSENT_PER_PROPOSAL
         assert len(merged.drafts) == MAX_SEQUENCE
 
 

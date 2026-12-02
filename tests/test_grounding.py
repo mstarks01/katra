@@ -785,9 +785,10 @@ class TestAQuoteThatLandsOnASpan:
 
         The quote holds 301 fragments, and the fragment ``a`` sits at 1,300
         places in the line. The placement from the front and the search from
-        the back each search once for each fragment, and the span search once
-        for each fragment and span. A fit of the other fragments at each place
-        of a fragment searches hundreds of times for each place.
+        the back each search once for each fragment. The span loop searches
+        once for each fragment and each span. A version that fits the other
+        fragments at each place of a fragment searches hundreds of times for
+        each place.
         """
         line = normalize(
             f'The v of e is "{"a" * 1000}". From the Control "zz {"a" * 300}".'
@@ -796,7 +797,9 @@ class TestAQuoteThatLandsOnASpan:
         quote = "zz … " + " … ".join(["a"] * 300)
         spans = ((start, start + 1000),)
         limit = len(fragments(quote)) * (2 + len(spans))
-        assert not lands_on(quote, _SearchedLine(line, limit), spans)
+        searched = _SearchedLine(line, limit)
+        assert not lands_on(quote, searched, spans)
+        assert searched.searches == limit
 
     @pytest.mark.parametrize("seed", range(20))
     def test_it_agrees_with_every_placement(self, seed):
