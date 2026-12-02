@@ -226,9 +226,9 @@ def encrypting_key(stored_key_id: str | None, keys: LoadedKeys) -> SecretKey | N
     the store holds. The save of a vendor key and the save of a client
     secret both read it.
 
-    Where the process loaded no key, :func:`_read_or_make_generated` gives the key of
-    ``secret.key``. A file that fails the rules of :func:`load_keys` raises
-    :class:`SecretKeyError`.
+    Where the process loaded no key, :func:`_read_or_make_generated` gives
+    the key of ``secret.key``. A file that fails the rules of
+    :func:`load_keys` raises :class:`SecretKeyError`.
     """
     current = keys.current
     if current is None and keys.generated is not None:
