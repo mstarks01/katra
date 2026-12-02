@@ -52,6 +52,21 @@
       ],
       "at_least_one": []
     },
+    "3007": {
+      "name": "user_management",
+      "category_uid": 3,
+      "required": [
+        "activity_id",
+        "category_uid",
+        "class_uid",
+        "metadata",
+        "severity_id",
+        "time",
+        "type_uid",
+        "user"
+      ],
+      "at_least_one": []
+    },
     "4002": {
       "name": "http_activity",
       "category_uid": 4,
@@ -221,5 +236,8 @@
     "user": "user",
     "user_result": "user",
     "users": "user"
-  }
+  },
+  "activity_name_required_for": [
+    99
+  ]
 }

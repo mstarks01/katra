@@ -201,8 +201,9 @@ def chain_hash(prev_hash: str, fields: Mapping[str, Any]) -> str:
 
 
 #: Each OCSF class that the ``ocsf`` encoder writes: Account Change,
-#: Authentication, Group Management, HTTP Activity and API Activity.
-OcsfClass = Literal[3001, 3002, 3006, 4002, 6003]
+#: Authentication, Group Management, User Management, HTTP Activity and API
+#: Activity.
+OcsfClass = Literal[3001, 3002, 3006, 3007, 4002, 6003]
 
 #: How the ``ocsf`` encoder classes each event: the class, its category and
 #: the activity. The table answers for every name of :data:`AuditEvent`.
@@ -259,9 +260,9 @@ OCSF_CLASSES: dict[AuditEvent, tuple[OcsfClass, int, int]] = {
     # restriction (ADR 0148).
     "restriction_changed": (6003, 6, 3),
     "restriction_removed": (6003, 6, 4),
-    # Group Management (3006): create, other, delete, add user, remove user.
+    # Group Management (3006): create, update, delete, add user, remove user.
     "team_created": (3006, 3, 6),
-    "team_renamed": (3006, 3, 99),
+    "team_renamed": (3006, 3, 9),
     "team_deleted": (3006, 3, 5),
     "team_member_added": (3006, 3, 3),
     "team_member_removed": (3006, 3, 4),
@@ -276,8 +277,9 @@ OCSF_CLASSES: dict[AuditEvent, tuple[OcsfClass, int, int]] = {
     # API Activity (6003): read, for a client secret that does not decrypt.
     "client_secret_unreadable": (6003, 6, 2),
     "client_secret_changed_outside": (6003, 6, 2),
-    # Account Change (3001): other, for a way in.
-    "principal_linked": (3001, 3, 99),
+    # User Management (3007): other, because no OCSF activity names a link of
+    # an identity (ADR 0147).
+    "principal_linked": (3007, 3, 99),
 }
 
 
@@ -290,6 +292,10 @@ def _severity(entry: AuditEntry) -> int:
         return 4
     return 1 if entry.outcome == "allowed" else 3
 
+
+#: The OCSF activity "Other". A line of this activity names its event in
+#: ``activity_name``.
+OTHER_ACTIVITY = 99
 
 #: The product name of each event, and the name of the service that a login
 #: or an event of the service itself names.
@@ -322,21 +328,19 @@ def _actor(actor: Actor) -> dict[str, Any]:
 
 
 def _src_endpoint(actor: Actor) -> dict[str, Any]:
-    """The ``src_endpoint`` of an event: the address of the client, and the
-    service for :data:`SERVICE`. A client with no address, such as one on a
-    Unix socket, has no endpoint that OCSF can state, so the line has none,
-    and an API Activity line then lacks its required ``src_endpoint``."""
-    if actor.client_address is not None:
-        return {"src_endpoint": {"ip": actor.client_address}}
-    if actor == SERVICE:
-        return {"src_endpoint": {"svc_name": PRODUCT}}
-    return {}
+    """The address of the client, or the service's own name where the row
+    holds no client address: for :data:`SERVICE`, and for a client on a
+    Unix socket. ``unmapped`` marks a line with no client address."""
+    if actor.client_address is None:
+        return {"svc_name": PRODUCT}
+    return {"ip": actor.client_address}
 
 
-def _account_change(entry: AuditEntry) -> dict[str, Any]:
-    """The account that the change is about: the target, never the actor.
-    ``tests/conftest.py`` checks the line of each row that the suite writes,
-    so a writer with no account target fails there."""
+def _target_account(entry: AuditEntry) -> dict[str, Any]:
+    """The account that an Account Change or a User Management event is
+    about: the target, never the actor. ``tests/conftest.py`` checks the
+    line of each row that the suite writes, so a writer with no account
+    target fails there."""
     if entry.target_kind != "account":
         return {}
     return {"user": {"uid": entry.target_id}}
@@ -385,9 +389,10 @@ def _api_activity(entry: AuditEntry) -> dict[str, Any]:
 #: ones, by its class. The table answers for every name of
 #: :data:`OcsfClass`.
 OCSF_CLASS_ATTRIBUTES: dict[OcsfClass, Callable[[AuditEntry], dict[str, Any]]] = {
-    3001: _account_change,
+    3001: _target_account,
     3002: _authentication,
     3006: _group_management,
+    3007: _target_account,
     4002: _http_activity,
     6003: _api_activity,
 }
@@ -405,6 +410,7 @@ def ocsf(row: AuditRow) -> dict[str, Any]:
         "category_uid": category_uid,
         "activity_id": activity_id,
         "type_uid": class_uid * 100 + activity_id,
+        **({"activity_name": row.entry.event} if activity_id == OTHER_ACTIVITY else {}),
         "severity_id": _severity(row.entry),
         "status_id": 1 if allowed else 2,
         "status": "Success" if allowed else "Failure",
@@ -417,7 +423,7 @@ def ocsf(row: AuditRow) -> dict[str, Any]:
             "correlation_uid": actor.request_id,
         },
         **_actor(actor),
-        **_src_endpoint(actor),
+        "src_endpoint": _src_endpoint(actor),
         **OCSF_CLASS_ATTRIBUTES[class_uid](row.entry),
         "unmapped": {
             "seq": row.seq,
@@ -428,6 +434,7 @@ def ocsf(row: AuditRow) -> dict[str, Any]:
             "target_kind": row.entry.target_kind,
             "target_id": row.entry.target_id,
             "detail": dict(row.entry.detail),
+            **({"no_client_address": True} if actor.client_address is None else {}),
         },
     }
 

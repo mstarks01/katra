@@ -3,7 +3,10 @@
 ``tests/fixtures/ocsf-1.10.0-required.json`` is a copy of the required
 attributes and the ``at_least_one`` constraints of each class and object
 that the ``ocsf`` encoder writes, from the schema that its ``source`` field
-names. A child's constraint replaces its parent's.
+names. A child's constraint replaces its parent's. The copy adds one key
+that is not a schema field: ``activity_name_required_for`` states the rule
+of the dictionary's ``activity_name``, which a line of activity 99 (Other)
+must hold.
 """
 
 from __future__ import annotations
@@ -45,4 +48,9 @@ def ocsf_faults(line: dict[str, Any]) -> list[str]:
     rules = SCHEMA["classes"].get(str(line.get("class_uid")))
     if rules is None:
         return [f"class {line.get('class_uid')} is not in the schema copy"]
-    return _faults(line, rules, str(line.get("message")))
+    path = str(line.get("message"))
+    faults = _faults(line, rules, path)
+    named = line.get("activity_name") is not None
+    if line.get("activity_id") in SCHEMA["activity_name_required_for"] and not named:
+        faults.append(f"{path}.activity_name is missing")
+    return faults

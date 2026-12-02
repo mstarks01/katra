@@ -22,6 +22,8 @@ from katra.audit import (
     AuditOutcome,
     AuditRow,
     OcsfClass,
+    audit_fields,
+    chain_hash,
     ocsf,
 )
 from tests.ocsf_schema import SCHEMA, ocsf_faults
@@ -201,13 +203,16 @@ def test_an_account_with_no_client_address_is_not_the_service():
     actor = Actor(owner_id="a1", request_id="r1")
     line = _line(_entry("settings_changed", actor, changes=[]))
     assert line["actor"] == {"user": {"uid": "a1"}}
-    assert ocsf_faults(line) == ["settings_changed.src_endpoint is missing"]
+    assert line["src_endpoint"] == {"svc_name": "Katra"}
+    assert line["unmapped"]["no_client_address"] is True
+    assert ocsf_faults(line) == []
 
 
 def test_a_client_with_no_address_is_not_the_service():
     line = _line(_entry("rate_limited", Actor(request_id="r1"), outcome="refused"))
     assert "actor" not in line
-    assert "src_endpoint" not in line
+    assert line["src_endpoint"] == {"svc_name": "Katra"}
+    assert line["unmapped"]["no_client_address"] is True
     assert ocsf_faults(line) == []
 
 
@@ -215,3 +220,69 @@ def test_the_service_is_the_actor_and_the_source_of_its_own_events():
     line = _line(EXAMPLES["audit_swept"])
     assert line["actor"] == {"app_name": "Katra"}
     assert line["src_endpoint"] == {"svc_name": "Katra"}
+    assert line["unmapped"]["no_client_address"] is True
+
+
+def test_a_link_is_user_management_with_its_event_as_the_activity_name():
+    line = _line(EXAMPLES["principal_linked"])
+    assert (line["class_uid"], line["activity_id"]) == (3007, 99)
+    assert line["activity_name"] == "principal_linked"
+    assert line["user"] == {"uid": "a1"}
+
+
+def test_a_line_with_a_client_address_is_not_marked():
+    line = _line(EXAMPLES["login"])
+    assert line["src_endpoint"] == {"ip": "127.0.0.1"}
+    assert "no_client_address" not in line["unmapped"]
+
+
+def test_an_other_activity_with_no_name_is_a_fault():
+    line = _line(EXAMPLES["passkey_added"])
+    del line["activity_name"]
+    assert ocsf_faults(line) == ["passkey_added.activity_name is missing"]
+
+
+def _hashed_fields(line: dict[str, Any]) -> dict[str, Any]:
+    """The fields that the chain hash reads, as another system reads them
+    back from one exported line."""
+    user = line.get("actor", {}).get("user", {})
+    unmapped = line["unmapped"]
+    return {
+        "seq": unmapped["seq"],
+        "time": line["time_dt"],
+        "event": line["message"],
+        "outcome": "allowed" if line["status"] == "Success" else "refused",
+        "owner_id": user.get("uid"),
+        "account_name": user.get("name"),
+        "account_email": user.get("email_addr"),
+        "client_address": None
+        if unmapped.get("no_client_address")
+        else line["src_endpoint"]["ip"],
+        "request_id": line["metadata"]["correlation_uid"],
+        "issuer": unmapped["issuer"],
+        "sub": unmapped["sub"],
+        "target_kind": unmapped["target_kind"],
+        "target_id": unmapped["target_id"],
+        "detail": json.dumps(unmapped["detail"], sort_keys=True),
+    }
+
+
+@pytest.mark.parametrize("event", sorted(EXAMPLES))
+def test_the_chain_can_be_checked_from_the_exported_line_alone(event):
+    entry = EXAMPLES[event]
+    time = datetime(2026, 12, 1, tzinfo=UTC)
+    prev_hash = "0" * 64
+    fields = audit_fields(7, time, entry)
+    row = AuditRow(
+        seq=7,
+        time=time,
+        entry=entry,
+        prev_hash=prev_hash,
+        hash=chain_hash(prev_hash, fields),
+    )
+    line = json.loads(json.dumps(ocsf(row)))
+    assert _hashed_fields(line) == fields
+    assert (
+        chain_hash(line["unmapped"]["prev_hash"], _hashed_fields(line))
+        == (line["unmapped"]["hash"])
+    )
