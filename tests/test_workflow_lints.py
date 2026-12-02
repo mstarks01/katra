@@ -609,3 +609,63 @@ def test_a_read_that_fails_the_step_is_accepted(step):
 )
 def test_a_fallback_to_the_pull_request_s_script_is_refused(step):
     assert not _fails_closed_in_step(step)
+
+
+TREE_TESTED = REPO_ROOT / ".github" / "scripts" / "tree-tested.sh"
+
+
+def _cache_inputs() -> set[str]:
+    """The quoted names of the ``cache_inputs`` list of the tested-tree gate."""
+    text = TREE_TESTED.read_text(encoding="utf-8")
+    block = text.split("cache_inputs='[", 1)[1].split("]'", 1)[0]
+    return set(re.findall(r'"([^"]+)"', block))
+
+
+def _dependency_copies(text: str) -> set[str]:
+    """Each source of a ``COPY`` of the build context before ``COPY . /app``:
+    the files that the image's dependency layers read, in the Dockerfile
+    ``text``. An instruction that
+    this scan does not read, such as ``ADD``, a ``COPY`` in JSON form or a
+    bind mount, fails the scan."""
+    sources = set()
+    for line in text.replace("\\\n", " ").splitlines():
+        instruction = line.split(maxsplit=1)[0].upper() if line.strip() else ""
+        if line.startswith("COPY . "):
+            break
+        assert instruction != "ADD", f"the scan does not read ADD: {line}"
+        assert "--mount=" not in line, f"the scan does not read a mount: {line}"
+        if instruction != "COPY" or "--from=" in line:
+            continue
+        assert "[" not in line, f"the scan does not read the JSON form: {line}"
+        words = [word for word in line.split()[1:] if not word.startswith("--")]
+        sources.update(words[:-1])
+    return sources
+
+
+def test_the_gate_lists_each_dependency_copy_of_the_dockerfile():
+    """A push to main that skips its workflow saves no cache, and each pull
+    request reads the caches of main. So the gate runs the workflow for a
+    change to any file that a dependency layer of the image or the uv cache
+    reads."""
+    sources = _dependency_copies((REPO_ROOT / "Dockerfile").read_text("utf-8"))
+    assert sources, "the scan found no COPY of the build context"
+    wanted = sources | {"Dockerfile", ".dockerignore", "pyproject.toml", "uv.lock"}
+    assert wanted <= _cache_inputs(), wanted - _cache_inputs()
+
+
+def test_the_dockerfile_scan_reads_a_continued_line_and_skips_a_flag():
+    text = "COPY --chown=app a \\\n    b ./\nCOPY . /app\nCOPY c ./\n"
+    assert _dependency_copies(text) == {"a", "b"}
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "ADD a ./",
+        'COPY ["a", "./"]',
+        "RUN --mount=type=bind,source=a,target=/a true",
+    ],
+)
+def test_the_dockerfile_scan_fails_on_an_instruction_that_it_does_not_read(line):
+    with pytest.raises(AssertionError):
+        _dependency_copies(f"{line}\nCOPY . /app\n")

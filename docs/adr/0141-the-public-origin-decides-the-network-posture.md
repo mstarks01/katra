@@ -7,7 +7,9 @@
 - **Amended by**: [ADR 0153](0153-each-instance-reads-the-deployment-settings-from-the-job-store.md),
   [ADR 0154](0154-the-first-release-builds-one-source-one-instance-and-no-live-network-change.md),
   the maintainer's ruling on
-  [#2437](https://github.com/mstarks01/katra/issues/2437) (2026-11-30)
+  [#2437](https://github.com/mstarks01/katra/issues/2437) (2026-11-30),
+  the maintainer's ruling on
+  [#2464](https://github.com/mstarks01/katra/issues/2464) (2026-12-01)
 
 ## Context
 
@@ -118,6 +120,15 @@ same-origin`, with no `Origin` fallback. Each page sends `frame-ancestors
 'none'`. A table in code exempts the back-channel logout route and names its
 own credential, the logout token. A test fails on a writing route that has
 neither the check nor a row in that table.
+
+> **Amended by the maintainer's ruling on [#2464](https://github.com/mstarks01/katra/issues/2464) (2026-12-01).**
+> The table also exempts each `/v1` write, and names its credentials: the
+> bearer token, and the `/v1` token that links a Principal to a Machine
+> Account. A browser does not attach a bearer token to a request by itself,
+> so another site cannot send one for the person. A machine client does not
+> send `Sec-Fetch-Site`. The guard of each app reads the table, and a test
+> holds each `/v1` write to the exemption and each other write, except the
+> back-channel logout, to the check.
 
 **HSTS follows the confirmation.** On a confirmed `https` origin, each response
 carries `Strict-Transport-Security: max-age=31536000; includeSubDomains`. A

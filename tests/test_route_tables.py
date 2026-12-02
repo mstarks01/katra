@@ -9,7 +9,7 @@ import pytest
 from fastapi import Request
 from fastapi.routing import APIRoute
 
-from katra import api
+from katra import api, authorization
 from katra.account_model import Account
 from katra.authorization import (
     AWAITING_ROUTES,
@@ -23,7 +23,7 @@ from katra.authorization import (
     route_permissions,
 )
 from tests.factories import memory_store, seed_account
-from tests.test_api import make_client
+from tests.test_api import auth, make_client, submission
 from tests.test_webapp import startup_for, tiers  # noqa: F401
 from webapp import login
 from webapp.main import Workspace, create_app
@@ -106,6 +106,49 @@ def test_only_the_stop_of_a_job_stays_open_while_the_cell_is_empty():
         ("POST", "/workspace/runs/{run_id}/stop")
     }
     assert not any(row.open_while_empty for row in api.ROUTES.values())
+
+
+class TestTheSameOriginExemption:
+    """Each write of a browser page needs ``Sec-Fetch-Site: same-origin``. A
+    browser does not attach a bearer token to a request by itself, and a
+    machine client sends no such header, so no ``/v1`` write needs it
+    (ADR 0141)."""
+
+    def test_each_v1_write_is_exempt(self):
+        writes = [
+            row
+            for (method, _), row in api.ROUTES.items()
+            if method in authorization.WRITE_METHODS
+        ]
+        assert len(writes) == 3
+        assert not any(
+            row.needs_same_origin(method) for (method, _), row in api.ROUTES.items()
+        )
+
+    def test_each_web_write_but_the_back_channel_logout_needs_the_header(self):
+        exempt = {
+            (method, path)
+            for (method, path), row in login.ROUTES.items()
+            if method in authorization.WRITE_METHODS
+            and not row.needs_same_origin(method)
+        }
+        assert exempt == {("POST", "/logout/backchannel/{source_id}")}
+
+    def test_a_v1_write_with_no_header_or_a_cross_site_header_runs(self):
+        client, _ = make_client()
+        for headers in ({}, {"Sec-Fetch-Site": "cross-site"}):
+            answer = client.post(
+                "/v1/jobs", json=submission(), headers={**auth(), **headers}
+            )
+            assert answer.status_code == 201, headers
+
+    def test_the_v1_guard_reads_the_table(self, monkeypatch):
+        monkeypatch.setattr(
+            authorization, "SAME_ORIGIN_EXEMPT", frozenset({"logout_token"})
+        )
+        client, _ = make_client(raise_server_exceptions=False)
+        answer = client.post("/v1/jobs", json=submission(), headers=auth())
+        assert answer.status_code == 500
 
 
 def test_a_route_with_no_row_is_refused(tiers):  # noqa: F811
@@ -304,6 +347,7 @@ def test_a_refusal_with_no_client_address_writes_no_row():
         ("PERMISSIONS", "Permission"),
         ("_REFUSED", "AccountRefusal"),
         ("_PASSKEY_REFUSED", "PasskeyRefusal"),
+        ("_PASSKEY_ADD_REFUSED", "PasskeyAddRefusal"),
         ("_SOURCE_REFUSED", "SourceRefusal"),
     ],
 )
@@ -323,6 +367,7 @@ def test_each_table_answers_for_its_closed_set(table, closed):
         "PERMISSIONS": authorization,
         "_REFUSED": accounts_page,
         "_PASSKEY_REFUSED": accounts_page,
+        "_PASSKEY_ADD_REFUSED": web_login,
         "_SOURCE_REFUSED": identity_sources,
     }
     sets = {
@@ -331,6 +376,7 @@ def test_each_table_answers_for_its_closed_set(table, closed):
         "Permission": authorization.Permission,
         "AccountRefusal": accounts.AccountRefusal,
         "PasskeyRefusal": accounts.PasskeyRefusal,
+        "PasskeyAddRefusal": accounts.PasskeyAddRefusal,
         "SourceRefusal": accounts.SourceRefusal,
     }
     assert set(getattr(homes[table], table)) == set(get_args(sets[closed]))

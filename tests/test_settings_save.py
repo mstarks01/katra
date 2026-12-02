@@ -664,6 +664,49 @@ class TestTheFirstKey:
         assert again.status_code == 200, again.text
         assert key_id_of(app.stored().ciphertexts[OPENAI]) == made.key_id
 
+    def test_a_save_after_a_failed_first_save_uses_the_key_it_made(
+        self, tmp_path, monkeypatch
+    ):
+        """The first save makes ``secret.key`` and its transaction fails. The
+        next save in the same process encrypts under that file, and never
+        makes another key (#2464, F7)."""
+        from katra import settings_rows
+
+        directory = tmp_path / "katra"
+        app = App(directory, store=seeded_store(hand_written()))
+        append = settings_rows.append
+
+        async def failing(connection, entry):
+            raise RuntimeError("the audit write failed")
+
+        monkeypatch.setattr(settings_rows, "append", failing)
+        with pytest.raises(RuntimeError):
+            save(app.client, BOTH_KEYS)
+        made = SecretKey((directory / "secret.key").read_bytes())
+        assert app.stored().key_id is None
+
+        monkeypatch.setattr(settings_rows, "append", append)
+        saved = save(app.client, BOTH_KEYS)
+
+        assert saved.status_code == 200, saved.text
+        assert SecretKey((directory / "secret.key").read_bytes()) == made
+        assert app.stored().key_id == made.key_id
+        assert key_id_of(app.stored().ciphertexts[OPENAI]) == made.key_id
+
+    def test_a_key_file_that_fails_its_rules_refuses_the_save(self, tmp_path):
+        directory = tmp_path / "katra"
+        app = App(directory, store=seeded_store(hand_written()))
+        directory.mkdir(mode=0o700, exist_ok=True)
+        (directory / "secret.key").write_bytes(b"short")
+        (directory / "secret.key").chmod(0o600)
+
+        refused = save(app.client, BOTH_KEYS)
+
+        assert refused.status_code == 422, refused.text
+        assert "32 bytes" in refused.text
+        assert (directory / "secret.key").read_bytes() == b"short"
+        assert app.stored().key_id is None
+
     def test_an_instance_whose_key_does_not_match_never_makes_one(self, tmp_path):
         store = seeded_store(hand_written(), TEST_KEYS, key=SecretKey(b"o" * 32))
         app = App(tmp_path / "katra", store=store)

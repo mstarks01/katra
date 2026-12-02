@@ -311,8 +311,12 @@ class TestTheEventStreamCap:
             return {"type": "http.disconnect"}
 
         async def send(message):
+            # A server of ASGI 2.4 raises on a send after the client left; an
+            # older server drops the message.
             if gone.is_set():
-                raise OSError("the client left")
+                if spec == "2.4":
+                    raise OSError("the client left")
+                return
             if message["type"] == "http.response.start":
                 status.append(message["status"])
                 started.set()

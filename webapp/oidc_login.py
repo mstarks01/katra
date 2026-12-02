@@ -27,7 +27,7 @@ that is absent or more than 60 seconds earlier than the login record.
 
 **The back-channel logout** of each source ends only that source's sessions
 that match the token's ``sid``, or its ``sub``. It is the one route of the
-exemption from the ``Sec-Fetch-Site`` check (ADR 0141).
+web app in the exemption from the ``Sec-Fetch-Site`` check (ADR 0141).
 """
 
 from __future__ import annotations
@@ -54,7 +54,7 @@ from katra.account_model import (
     digest,
     mfa_met,
 )
-from katra.accounts import OidcAccountRefusal, OidcStart
+from katra.accounts import OidcAccountRefusal, OidcLoginWriteRefusal, OidcStart
 from katra.audit import AuditEntry, emit
 from katra.authorization import Caller, Refusal, authorize
 from katra.log_lines import REQUEST_ID
@@ -74,7 +74,7 @@ from webapp.login import (
     set_login_cookie,
     set_session_cookie,
 )
-from webapp.page import form_body, json_body, json_message
+from webapp.page import Grants, form_body, json_body, json_message, render, response
 
 logger = logging.getLogger(__name__)
 
@@ -93,6 +93,10 @@ MAX_SID_CHARS = 1024
 MAX_LOGOUT_BYTES = 16 * 1024
 #: The most bytes of the body of a login start: one code or one page path.
 MAX_START_BODY_BYTES = 16 * 1024
+
+#: What the refusal page and the logged-out page do: no script, no style and
+#: no fetch, so each gets ``default-src 'none'`` and ``frame-ancestors 'none'``.
+_PLAIN_PAGE = Grants()
 
 _REFUSAL_PAGE = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
@@ -118,7 +122,7 @@ _LOGGED_OUT_PAGE = """<!doctype html>
 
 def _refusal_page(status: int = 403) -> HTMLResponse:
     """The plain refusal page (ADR 0137). It names no reason and no person."""
-    answer = HTMLResponse(_REFUSAL_PAGE, status_code=status)
+    answer = response(render(_REFUSAL_PAGE, _PLAIN_PAGE), status)
     answer.delete_cookie(LOGIN_COOKIE, path="/", secure=True, httponly=True)
     return answer
 
@@ -413,7 +417,7 @@ def add_oidc_login_routes(app: FastAPI) -> None:
                     f'<p><a href="{escape(href, quote=True)}">Log out of'
                     f" {escape(source.name)} too</a></p>"
                 )
-        return HTMLResponse(_LOGGED_OUT_PAGE.replace("<!--provider-->", link))
+        return response(render(_LOGGED_OUT_PAGE, _PLAIN_PAGE, provider=link))
 
 
 def _no_store(status: int, body: dict[str, str]) -> JSONResponse:
@@ -492,7 +496,7 @@ async def _test_login(
     if record.link_session is None:
         return _refusal_page()
     session, ended = await gate.accounts.session(
-        record.link_session, gate.timeouts, touch=False
+        record.link_session, gate.timeouts, rp_id=gate.rp_id, touch=False
     )
     emit(ended)
     if session is None:
@@ -508,11 +512,13 @@ async def _test_login(
         await authorize(gate.accounts, caller, "identity_sources", "change", None)
     except Refusal:
         return _refusal_page()
-    emit(
-        await gate.accounts.confirm_source(
-            source.id, session.id_sha256, _login_claims(source, claims), caller.actor
-        )
+    confirmed = await gate.accounts.confirm_source(
+        source, session.id_sha256, _login_claims(source, claims), caller.actor
     )
+    if isinstance(confirmed, str):
+        logger.info("refused a test login: %s", confirmed)
+        return _refusal_page()
+    emit(confirmed)
     answer = RedirectResponse(f"/identity-sources#{source.id}", status_code=303)
     answer.delete_cookie(LOGIN_COOKIE, path="/", secure=True, httponly=True)
     return answer
@@ -522,15 +528,13 @@ async def _test_login(
 #: ``login_refused`` Audit Record and of its log line.
 OidcLoginRefusal = (
     Literal[
-        "account-disabled",
         "no-web-login",
-        "no-way-in",
-        "mfa",
         "no-mapped-group",
         "sid-too-long",
         "userinfo-sub",
     ]
     | OidcAccountRefusal
+    | OidcLoginWriteRefusal
 )
 
 
@@ -614,15 +618,19 @@ async def _person_login(
             reason = "mfa"
         if reason is not None:
             return await _refuse_login(request, reason, account)
-        token, rows = await gate.accounts.log_in_oidc(
+        logged_in = await gate.accounts.log_in_oidc(
             holder,
             login,
-            mapped=None if role is None else (source.id, role),
+            source=source,
+            mapped_role=role,
             actor=account.actor(actor.client_address, actor.request_id),
             label=label,
             ends=ends,
             rp_id=gate.rp_id,
         )
+        if isinstance(logged_in, str):
+            return await _refuse_login(request, logged_in, account)
+        token, rows = logged_in
     else:
         invitation = (
             record.invitation_digest if record.purpose == "invitation" else None
@@ -630,7 +638,7 @@ async def _person_login(
         if invitation is None and source.admits != "open":
             return await _refuse_login(request, "no-invitation")
         made = await gate.accounts.open_oidc_account(
-            source.id,
+            source,
             login,
             role=role or "member",
             bind=role is not None,

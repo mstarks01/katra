@@ -840,7 +840,7 @@ class TestTheInstallRowComesFirst:
     @staticmethod
     async def list_the_ended_sessions(store, session_id, machine, ready):
         ended = SessionTimeouts(idle=timedelta(0), lifetime=timedelta(0), refused=())
-        _, rows = await store.sessions_of(MEMBER, ended)
+        _, rows = await store.sessions_of(MEMBER, ended, rp_id="localhost")
         assert rows
 
     @staticmethod
@@ -867,12 +867,20 @@ class TestTheInstallRowComesFirst:
     @staticmethod
     async def log_in(store, session_id, machine, ready):
         holder = await store.passkey_holder(MEMBER.encode(), "localhost")
-        await store.log_in(holder, 1, actor=Actor(), label="A client", ends=session_id)
+        logged_in = await store.log_in(
+            holder.passkey_id,
+            1,
+            actor=Actor(),
+            label="A client",
+            ends=session_id,
+            rp_id="localhost",
+        )
+        assert isinstance(logged_in, tuple), logged_in
 
     @staticmethod
     async def end_a_session(store, session_id, machine, ready):
         ended = SessionTimeouts(idle=timedelta(0), lifetime=timedelta(0), refused=())
-        await store.session(session_id, ended)
+        await store.session(session_id, ended, rp_id="localhost")
 
     @staticmethod
     async def add_a_passkey(store, session_id, machine, ready):
@@ -884,7 +892,8 @@ class TestTheInstallRowComesFirst:
             name="Second",
             rp_id="localhost",
         )
-        assert await store.add_passkey(f"principal-{MEMBER}", passkey, Actor())
+        added = await store.add_passkey(f"principal-{MEMBER}", passkey, Actor())
+        assert isinstance(added, tuple), added
 
     @staticmethod
     async def make_a_machine(store, session_id, machine, ready):
@@ -975,9 +984,27 @@ class TestTheInstallRowComesFirst:
         return "tokens"
 
     @staticmethod
-    async def a_principal(store, machine) -> str:
-        """A source for people, with a Principal and a Session on it."""
+    async def a_source_in_use(store, machine) -> str:
+        """A source for people that a test login confirmed, turned on in
+        place of the passkey source."""
         source_id = await TestTheInstallRowComesFirst.a_source(store, machine)
+        await TestTheInstallRowComesFirst.confirm_the_source(
+            store, "", machine, source_id
+        )
+        [passkey_source] = [
+            row.id for row in await store.identity_sources() if row.kind == "passkey"
+        ]
+        for which, enabled in ((passkey_source, False), (source_id, True)):
+            turned = await store.set_source_enabled(
+                which, enabled, actor=Actor(), rp_id="localhost"
+            )
+            assert isinstance(turned, list) and turned, turned
+        return source_id
+
+    @staticmethod
+    async def a_principal(store, machine) -> str:
+        """A source for people in use, with a Principal and a Session on it."""
+        source_id = await TestTheInstallRowComesFirst.a_source_in_use(store, machine)
         await TestTheInstallRowComesFirst.open_an_oidc_account(
             store, None, machine, source_id
         )
@@ -1034,12 +1061,14 @@ class TestTheInstallRowComesFirst:
     @staticmethod
     async def confirm_the_source(store, session_id, machine, source_id):
         claims = LoginClaims(groups=(), amr=(), acr=None)
-        await store.confirm_source(source_id, session_id, claims, Actor())
+        source = await store.identity_source(source_id)
+        confirmed = await store.confirm_source(source, session_id, claims, Actor())
+        assert isinstance(confirmed, list), confirmed
 
     @staticmethod
     async def open_an_oidc_account(store, session_id, machine, source_id):
         opened = await store.open_oidc_account(
-            source_id,
+            await store.identity_source(source_id),
             OIDC_LOGIN,
             role="member",
             bind=False,
@@ -1054,15 +1083,17 @@ class TestTheInstallRowComesFirst:
     @staticmethod
     async def log_in_through_the_source(store, session_id, machine, source_id):
         holder = await store.oidc_holder(source_id, OIDC_LOGIN.sub, "localhost")
-        await store.log_in_oidc(
+        logged_in = await store.log_in_oidc(
             holder,
             OIDC_LOGIN,
-            mapped=None,
+            source=await store.identity_source(source_id),
+            mapped_role=None,
             actor=Actor(),
             label="A client",
             ends=session_id,
             rp_id="localhost",
         )
+        assert isinstance(logged_in, tuple), logged_in
 
     @staticmethod
     async def end_the_provider_sessions(store, session_id, machine, source_id):
@@ -1121,7 +1152,7 @@ class TestTheInstallRowComesFirst:
             (a_source, remove_the_source),
             (a_source, confirm_the_source),
             (a_principal, log_in_through_the_source),
-            (a_source, open_an_oidc_account),
+            (a_source_in_use, open_an_oidc_account),
             (a_principal, end_the_provider_sessions),
             (a_machine_link_code, link_the_machine),
             (an_administrator, change_the_role),
@@ -1276,6 +1307,41 @@ class TestTheInstallRowComesFirst:
         assert oldest < len(seen), seen
         assert "jobs.surface =" not in seen[oldest], seen[oldest]
         assert self.first(self.LOCK, seen) < oldest < self.first(self.WRITE, seen)
+
+
+class TestAFirstLoginWrite:
+    def test_a_source_that_logs_nobody_in_makes_no_account(self, tmp_path):
+        """The write of a first OIDC login refuses a source through which
+        nobody logs in now, also where the row did not change after the read
+        (:attr:`~katra.account_model.SourceRow.logs_people_in`)."""
+        from katra.store_backends import build_store
+        from tests.sql_stores import sql_env
+
+        store = build_store(sql_env(tmp_path))
+
+        async def run():
+            try:
+                accounts = store.accounts
+                source_id = await TestTheInstallRowComesFirst.a_source(accounts, None)
+                opened = await accounts.open_oidc_account(
+                    await accounts.identity_source(source_id),
+                    OIDC_LOGIN,
+                    role="member",
+                    bind=False,
+                    invitation_digest=None,
+                    mfa_ok=True,
+                    actor=Actor(),
+                    label="A client",
+                    ends=None,
+                )
+                held = await accounts.all_accounts()
+                return opened, held
+            finally:
+                await store.close()
+
+        opened, held = in_thread(run())
+        assert opened == "no-way-in"
+        assert [account.owner_id for account in held] == ["operator"]
 
 
 class TestV1:

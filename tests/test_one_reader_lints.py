@@ -2573,12 +2573,111 @@ def test_the_client_and_token_lints_read_each_spelling(expression, found):
     assert any(match(node) for node in ast.walk(tree) for match in matches) is found
 
 
+def _names_the_generated_key(node: ast.AST) -> bool:
+    """A spelling of the path of ``secret.key``, or a read of a key file
+    under a hand-made environment."""
+    return (
+        _is_name(node, "GENERATED_KEY_NAME")
+        or (isinstance(node, ast.Constant) and node.value == "secret.key")
+        or (
+            _calls(node, "read_secret_file")
+            and any(isinstance(arg, ast.Dict) for arg in node.args)
+        )
+    )
+
+
+def test_secret_key_has_one_reader():
+    """Only ``load_keys`` finds ``secret.key`` and only ``_read_generated``
+    reads it under the rules of the file that ``KATRA_SECRET_KEY_FILE``
+    names, so the start and a save read the file one way."""
+    found = [
+        site
+        for site in _sites(_names_the_generated_key)
+        if not site[0].startswith("tests/")
+    ]
+    assert found == [
+        ("src/katra/secret_key.py", MODULE_OWNER),
+        ("src/katra/secret_key.py", "_read_generated"),
+        ("src/katra/secret_key.py", "load_keys"),
+    ]
+
+
 def test_only_the_secret_key_module_holds_the_cipher():
     """Only ``encrypt`` and ``decrypt`` name ``AESGCM``, so no other code
     writes or reads a stored secret around their form."""
     assert _sites(lambda node: _is_name(node, "AESGCM")) == [
         ("src/katra/secret_key.py", "decrypt"),
         ("src/katra/secret_key.py", "encrypt"),
+    ]
+
+
+def _builds_an_html_response(node: ast.AST) -> bool:
+    """Whether ``node`` builds an ``HTMLResponse``, or a response whose
+    ``media_type`` names ``text/html``."""
+    return _calls(node, "HTMLResponse") or (
+        isinstance(node, ast.Call)
+        and any(
+            keyword.arg == "media_type"
+            and isinstance(keyword.value, ast.Constant)
+            and "text/html" in str(keyword.value.value)
+            for keyword in node.keywords
+        )
+    )
+
+
+@pytest.mark.parametrize(
+    ("expression", "found"),
+    [
+        ("HTMLResponse(page)", True),
+        ("fastapi.responses.HTMLResponse(page, status_code=400)", True),
+        ("Response(page, media_type='text/html; charset=utf-8')", True),
+        ("Response(rows, media_type='text/csv')", False),
+        ("JSONResponse(body)", False),
+    ],
+)
+def test_the_html_response_lint_reads_each_spelling(expression, found):
+    tree = ast.parse(expression)
+    assert any(_builds_an_html_response(node) for node in ast.walk(tree)) is found
+
+
+def test_only_the_page_response_builds_an_html_response():
+    """``webapp.page.response`` adds the Content-Security-Policy with
+    ``frame-ancestors 'none'`` (ADR 0141), so no other site builds an HTML
+    response and serves a page without it."""
+    assert _sites(_builds_an_html_response) == [("webapp/page.py", "response")]
+
+
+def _reads_the_same_origin_rule(node: ast.AST) -> bool:
+    """Whether ``node`` loads ``SAME_ORIGIN_EXEMPT`` or ``WRITE_METHODS``, by
+    its bare name or as an attribute of a module."""
+    names = ("SAME_ORIGIN_EXEMPT", "WRITE_METHODS")
+    named = _is_name(node, *names) or (
+        isinstance(node, ast.Attribute) and node.attr in names
+    )
+    return named and isinstance(getattr(node, "ctx", None), ast.Load)
+
+
+@pytest.mark.parametrize(
+    ("expression", "found"),
+    [
+        ("method in WRITE_METHODS", True),
+        ("row.credential in SAME_ORIGIN_EXEMPT", True),
+        ("method in authorization.WRITE_METHODS", True),
+        ("row.credential in authorization.SAME_ORIGIN_EXEMPT", True),
+        ("row.needs_same_origin(method)", False),
+    ],
+)
+def test_the_same_origin_lint_reads_each_spelling(expression, found):
+    tree = ast.parse(expression)
+    assert any(_reads_the_same_origin_rule(node) for node in ast.walk(tree)) is found
+
+
+def test_only_needs_same_origin_reads_the_same_origin_rule():
+    """``RouteRow.needs_same_origin`` is the one reader of which request needs
+    ``Sec-Fetch-Site: same-origin`` (ADR 0141), so no guard rebuilds the rule
+    from the write methods and the exemption table."""
+    assert _sites(_reads_the_same_origin_rule) == [
+        ("src/katra/authorization.py", "needs_same_origin")
     ]
 
 
@@ -4041,6 +4140,96 @@ def test_a_key_s_expiry_has_one_reader():
         ("src/katra/accounts.py", "_link_code_open"),
         ("src/katra/accounts.py", "add_login_record"),
         ("src/katra/accounts.py", "take_login_record"),
+    ]
+
+
+def _applies_the_sign_count_rule(node: ast.AST) -> bool:
+    """A compare that reads a ``sign_count`` attribute, or a call of
+    ``_sign_count_refused``."""
+    compares = isinstance(node, ast.Compare) and any(
+        _is_attribute(part, "sign_count") for part in (node.left, *node.comparators)
+    )
+    return compares or _calls(node, "_sign_count_refused")
+
+
+def test_the_sign_count_rule_has_one_reader():
+    """Only the login write of the store applies the sign count rule of
+    ADR 0151, to the count that it reads under the lock of the ``install``
+    row. A compare of a count that an earlier read gave passes two logins
+    at once (#2464)."""
+    assert _sites(_applies_the_sign_count_rule) == [("src/katra/accounts.py", "log_in")]
+
+
+def _compares_a_source_kind_with_passkey(node: ast.AST) -> bool:
+    """A compare of a ``kind`` or a ``source_kind`` with ``"passkey"``."""
+    return (
+        isinstance(node, ast.Compare)
+        and (
+            _is_attribute(node.left, "kind") or _is_attribute(node.left, "source_kind")
+        )
+        and any(
+            isinstance(part, ast.Constant) and part.value == "passkey"
+            for part in node.comparators
+        )
+    )
+
+
+def test_sql_reads_the_passkey_source_rule_through_one_helper():
+    """Only ``_is_passkey_source`` decides in SQL whether a source row is the
+    passkey source, so the passkey registration, the passkey login, the way
+    in and the session reader read one rule (ADR 0151, #2464). Each other
+    site reads the ``kind`` of a loaded ``SourceRow``."""
+    assert _sites(_compares_a_source_kind_with_passkey) == [
+        ("src/katra/account_model.py", "for_people"),
+        ("src/katra/accounts.py", "_invitation_target"),
+        ("src/katra/accounts.py", "_is_passkey_source"),
+        ("src/katra/accounts.py", "_passkey_accepts"),
+        ("webapp/accounts_page.py", "account_list"),
+        ("webapp/oidc_login.py", "invitation_start"),
+    ]
+
+
+def _reads_the_stored_sign_count(node: ast.AST) -> bool:
+    """A read of ``passkeys.c.sign_count``."""
+    return (
+        _is_attribute(node, "sign_count")
+        and _is_attribute(node.value, "c")
+        and _is_attribute(node.value.value, "passkeys")
+    )
+
+
+def test_the_stored_sign_count_has_one_reader():
+    """Only ``_passkey_holders`` reads the stored sign count, so the holder
+    read and the login write read one query, and the login write compares
+    the count that it reads under its lock (ADR 0151, #2464). The lint finds
+    ``<table>.passkeys.c.sign_count``; a read through a name that holds
+    ``passkeys.c`` passes it, and the compare lint of the sign count rule
+    then finds each compare."""
+    assert _sites(_reads_the_stored_sign_count) == [
+        ("src/katra/accounts.py", "_passkey_holders")
+    ]
+
+
+def _filters_an_enabled_source(node: ast.AST) -> bool:
+    """A SQL filter ``<...>.enabled.is_(True)``."""
+    return (
+        _calls(node, "is_")
+        and isinstance(node.func, ast.Attribute)
+        and _is_attribute(node.func.value, "enabled")
+    )
+
+
+def test_an_enabled_source_has_three_sql_readers():
+    """Three rules read in SQL whether a source is on, and each other site
+    calls one of them. ``way_in`` is the way in of a Principal (ADR 0143).
+    ``_principal_credentials`` is the ``/v1`` credential of a Principal: a
+    new request and an open event stream read it (ADR 0154, #2464).
+    ``link_machine`` finds the source that checks the token of a Link Code
+    (ADR 0146)."""
+    assert _sites(_filters_an_enabled_source) == [
+        ("src/katra/accounts.py", "_principal_credentials"),
+        ("src/katra/accounts.py", "link_machine"),
+        ("src/katra/accounts.py", "way_in"),
     ]
 
 

@@ -16,6 +16,7 @@ from katra.secret_key import (
     SecretUnreadable,
     decrypt,
     encrypt,
+    encrypting_key,
     generate_key,
     key_id_of,
     load_keys,
@@ -164,3 +165,39 @@ class TestTheGeneratedKey:
         with pytest.raises(FileExistsError):
             generate_key(path)
         assert path.read_bytes() == bytes(range(32))
+
+
+class TestTheEncryptingKey:
+    """A process that loaded no key, beside a ``secret.key`` that a save made
+    after the start (#2464, F7)."""
+
+    def test_it_reads_the_file_and_never_replaces_it(self, tmp_path):
+        keys = load_keys({SETTINGS_DIR_VAR: str(tmp_path)})
+        key_file(tmp_path / "secret.key")
+
+        assert encrypting_key(None, keys) == KEY
+        assert (tmp_path / "secret.key").read_bytes() == bytes(range(32))
+
+    def test_a_file_that_matches_the_stored_key_id_is_read(self, tmp_path):
+        keys = load_keys({SETTINGS_DIR_VAR: str(tmp_path)})
+        key_file(tmp_path / "secret.key")
+
+        assert encrypting_key(KEY.key_id, keys) == KEY
+        assert encrypting_key(OTHER.key_id, keys) is None
+
+    def test_a_stored_key_id_and_no_file_make_no_key(self, tmp_path):
+        keys = load_keys({SETTINGS_DIR_VAR: str(tmp_path)})
+
+        assert encrypting_key(KEY.key_id, keys) is None
+        assert not (tmp_path / "secret.key").exists()
+
+    @pytest.mark.parametrize(
+        ("data", "mode"), [(b"short", 0o600), (bytes(range(32)), 0o604)]
+    )
+    def test_a_file_that_fails_the_rules_raises(self, tmp_path, data, mode):
+        keys = load_keys({SETTINGS_DIR_VAR: str(tmp_path)})
+        key_file(tmp_path / "secret.key", data, mode)
+
+        with pytest.raises(SecretKeyError):
+            encrypting_key(None, keys)
+        assert (tmp_path / "secret.key").read_bytes() == data

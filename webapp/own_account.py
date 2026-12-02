@@ -53,7 +53,7 @@ def add_own_account_routes(app: FastAPI) -> None:
         if detail is None:
             return json_message(404, "No account has this ID.")
         live, ended = await gate.accounts.sessions_of(
-            caller.account.owner_id, gate.timeouts
+            caller.account.owner_id, gate.timeouts, rp_id=gate.rp_id
         )
         emit(ended)
         session = request.state.session
@@ -75,6 +75,10 @@ def add_own_account_routes(app: FastAPI) -> None:
                     for principal in detail.principals
                     for passkey in principal.passkeys
                 ],
+                # The page offers passkeys only to a session of the passkey
+                # source. A passkey login does not go through the provider of
+                # an OIDC session (ADRs 0151, 0154).
+                "on_passkey_source": session.on_passkey_source,
                 "max_passkeys": MAX_PASSKEYS,
                 "max_name_chars": MAX_PASSKEY_NAME_CHARS,
                 "other_sessions": sum(
@@ -112,7 +116,7 @@ def add_own_account_routes(app: FastAPI) -> None:
         caller: Caller = request.state.caller
         gate = access(request)
         live, ended = await gate.accounts.sessions_of(
-            caller.account.owner_id, gate.timeouts
+            caller.account.owner_id, gate.timeouts, rp_id=gate.rp_id
         )
         emit(ended)
         mine = request.state.session.id_sha256
