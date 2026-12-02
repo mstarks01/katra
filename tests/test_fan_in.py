@@ -5,7 +5,7 @@ import time
 
 import pytest
 
-from katra import critic, fan_in
+from katra import analysis, critic, evidence, fan_in
 from katra.assertions import (
     ABSENT,
     Assertion,
@@ -1513,13 +1513,19 @@ class TestTheEmissionBound:
                 {"spoofing": batch}, STRIDE, model, sources={}, assertions=None
             )
 
-    def test_a_lane_of_absences_at_the_bound_is_a_short_body(self):
-        """#1316: every absent term is searched against every element's text.
+    def test_a_lane_at_the_bound_reads_the_text_twice_and_each_term_twice(
+        self, monkeypatch
+    ):
+        """#1316: each absent term is one search of the model's joined text.
 
         One lane at its bound names 1,980 terms, and the fan-in searches each
-        twice. Read value by value, this lane costs 13 seconds of CPU on the
-        model below, and six lanes hold one worker thread for over a minute
-        that no deadline can stop.
+        twice: 3,960 searches. The resolver and the ground check each read the
+        model's text once. A search of each element value in turn makes one
+        search for each of the 605 values of the model below, so the lane
+        makes 2,395,800 searches; a read of the text for each search reads the
+        605 values 3,960 times. Either holds one worker thread for seconds that
+        no deadline can stop. The test counts the reads and the searches,
+        because a time limit also measures the load on the machine.
         """
         model = valid_model()
         template = model.processes[0]
@@ -1539,13 +1545,29 @@ class TestTheEmissionBound:
             )
             for sequence in range(1, MAX_SEQUENCE + 1)
         ]
-        started = time.thread_time()
+        reads = searches = 0
+        read = evidence.model_text
+        search = analysis.matches_term
+
+        def counted_read(model):
+            nonlocal reads
+            reads += 1
+            return read(model)
+
+        def counted_search(term, text):
+            nonlocal searches
+            searches += 1
+            return search(term, text)
+
+        monkeypatch.setattr(evidence, "model_text", counted_read)
+        monkeypatch.setattr(analysis, "matches_term", counted_search)
 
         merged = fan_in.fan_in(
             batches(spoofing=proposals), STRIDE, model, SOURCES, assertions=None
         )
 
-        assert time.thread_time() - started < 2
+        assert reads <= 2
+        assert searches <= 2 * MAX_SEQUENCE * MAX_ABSENT_PER_PROPOSAL
         assert len(merged.drafts) == MAX_SEQUENCE
 
 

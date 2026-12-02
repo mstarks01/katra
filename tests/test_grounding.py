@@ -9,6 +9,7 @@ contains.
 
 import random
 import time
+from typing import Self
 
 import pytest
 
@@ -17,6 +18,7 @@ from katra.grounding import (
     MAX_REPAIR_QUOTE_CHARS,
     MAX_REPAIR_WORK,
     REPAIR_THRESHOLD,
+    fragments,
     index_source,
     lands_on,
     locate_quote,
@@ -715,6 +717,35 @@ class TestCountingWhereAQuoteCanSit:
         assert placements("the order service … over TLS", self.TWICE) == 2
 
 
+class _SearchedLine(str):
+    """A line that counts the searches made of it and refuses one past ``limit``.
+
+    The refusal ends a search for each placement early, so a slow ``lands_on``
+    fails at once and does not run for minutes.
+    """
+
+    limit: int
+    searches: int
+
+    def __new__(cls, text: str, limit: int) -> Self:
+        line = super().__new__(cls, text)
+        line.limit = limit
+        line.searches = 0
+        return line
+
+    def _search(self) -> None:
+        self.searches += 1
+        assert self.searches <= self.limit, f"more than {self.limit} searches"
+
+    def find(self, *args) -> int:
+        self._search()
+        return super().find(*args)
+
+    def rfind(self, *args) -> int:
+        self._search()
+        return super().rfind(*args)
+
+
 class TestAQuoteThatLandsOnASpan:
     """``lands_on`` asks whether some placement of a quote puts a fragment over a span."""
 
@@ -749,16 +780,23 @@ class TestAQuoteThatLandsOnASpan:
     def test_no_span_is_covered_by_nothing(self):
         assert not lands_on("tls 1.3", self.LINE, ())
 
-    def test_many_fragments_take_little_time(self):
-        """Each fragment takes one search per span, whatever places it can sit."""
+    def test_each_fragment_takes_one_search_for_each_span(self):
+        """Each fragment takes one search per span, whatever places it can sit.
+
+        The quote holds 301 fragments, and the fragment ``a`` sits at 1,300
+        places in the line. The placement from the front and the search from
+        the back each search once for each fragment, and the span search once
+        for each fragment and span. A fit of the other fragments at each place
+        of a fragment searches hundreds of times for each place.
+        """
         line = normalize(
             f'The v of e is "{"a" * 1000}". From the Control "zz {"a" * 300}".'
         )
         start = line.index('"a') + 1
         quote = "zz … " + " … ".join(["a"] * 300)
-        began = time.perf_counter()
-        assert not lands_on(quote, line, ((start, start + 1000),))
-        assert time.perf_counter() - began < 1
+        spans = ((start, start + 1000),)
+        limit = len(fragments(quote)) * (2 + len(spans))
+        assert not lands_on(quote, _SearchedLine(line, limit), spans)
 
     @pytest.mark.parametrize("seed", range(20))
     def test_it_agrees_with_every_placement(self, seed):
