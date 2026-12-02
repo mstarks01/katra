@@ -25,6 +25,7 @@ value that the check builds becomes the instance's cell (ADR 0093).
 from __future__ import annotations
 
 import asyncio
+import logging
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Literal, Protocol, TypeVar
@@ -60,6 +61,8 @@ from katra.settings_variables import (
 from katra.vendors import VENDORS
 from webapp.settings_page import CHANGED_SAMPLING, SETTINGS, sampling_key
 from webapp.settings_view import shown_value
+
+logger = logging.getLogger(__name__)
 
 #: The largest save body that the server reads.
 MAX_SAVE_BYTES = 64 * 1024
@@ -386,6 +389,7 @@ async def apply_save(
             try:
                 key = encrypting_key(stored.key_id, keys)
             except SecretKeyError as exc:
+                logger.error("the secret key file fails its rules: %s", exc)
                 return SaveRefused((Refusal(None, str(exc)),))
             if key is None:
                 return SaveRefused((Refusal(None, _KEY_REFUSAL),))

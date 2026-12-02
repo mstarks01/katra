@@ -107,9 +107,9 @@ class TestTheSave:
     def test_a_key_file_that_no_save_published_encrypts_the_secret(
         self, web, settings_dir
     ):
-        """A failed first save of a vendor key leaves ``secret.key`` and no
-        loaded key. The save of a client secret then encrypts under that
-        file (#2464, F7)."""
+        """A ``secret.key`` that the process did not load, as a failed first
+        save of a vendor key leaves it, encrypts the client secret (#2464,
+        F7)."""
         client, store = web
         made = generate_key(settings_dir / "secret.key")
         assert add_source(client).status_code == 201
@@ -125,7 +125,7 @@ class TestTheSave:
         (settings_dir / "secret.key").write_bytes(b"short")
         (settings_dir / "secret.key").chmod(0o600)
         refused = add_source(client)
-        assert refused.status_code == 409, refused.text
+        assert refused.status_code == 422, refused.text
         assert "32 bytes" in refused.json()["message"]
         assert oidc_rows(store) == []
 

@@ -221,21 +221,38 @@ def generate_key(path: Path) -> SecretKey:
 
 
 def encrypting_key(stored_key_id: str | None, keys: LoadedKeys) -> SecretKey | None:
-    """The key that encrypts a new secret, or ``None`` where no loaded key
-    matches ``stored_key_id``, the key ID that the store holds. With no
-    stored key ID and no loaded key, it makes ``secret.key``
-    (:func:`generate_key`). Where ``secret.key`` exists, from a save whose
-    transaction failed or from another instance, it reads that file as
-    :func:`load_keys` does, and never replaces it. A file that fails those
-    rules raises :class:`SecretKeyError`. The save of a vendor key and the
-    save of a client secret both read it."""
-    if keys.current is None:
-        if stored_key_id is not None or keys.generated is None:
-            return None
-        try:
-            return generate_key(keys.generated)
-        except FileExistsError:
-            return _read_generated(keys.generated)
-    if stored_key_id not in (None, keys.current.key_id):
+    """The key that encrypts a new secret, or ``None`` where neither the
+    loaded key nor ``secret.key`` matches ``stored_key_id``, the key ID that
+    the store holds. The save of a vendor key and the save of a client
+    secret both read it.
+
+    Where the process loaded no key, :func:`_generated_now` gives the key of
+    ``secret.key``. A file that fails the rules of :func:`load_keys` raises
+    :class:`SecretKeyError`.
+    """
+    current = keys.current
+    if current is None and keys.generated is not None:
+        current = _generated_now(stored_key_id, keys.generated)
+    if current is None or stored_key_id not in (None, current.key_id):
         return None
-    return keys.current
+    return current
+
+
+def _generated_now(stored_key_id: str | None, path: Path) -> SecretKey | None:
+    """The key of ``secret.key`` at ``path``, for a process that loaded no key.
+
+    With no stored key ID, it makes the file (:func:`generate_key`). Where
+    the file exists, it reads the file under the rules of :func:`load_keys`
+    and never replaces it: a save whose transaction failed, or another
+    instance, made it. A file that another writer has not finished fails the
+    length rule, so that save refuses and the next save reads the file. With
+    a stored key ID and no file, it gives ``None``.
+    """
+    if stored_key_id is None:
+        try:
+            return generate_key(path)
+        except FileExistsError:
+            pass
+    elif not path.exists():
+        return None
+    return _read_generated(path)

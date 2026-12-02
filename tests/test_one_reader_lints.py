@@ -2573,6 +2573,18 @@ def test_the_client_and_token_lints_read_each_spelling(expression, found):
     assert any(match(node) for node in ast.walk(tree) for match in matches) is found
 
 
+def test_secret_key_has_one_reader():
+    """Only ``_read_generated`` reads ``secret.key`` under the rules of the
+    file that ``KATRA_SECRET_KEY_FILE`` names, so the start and a save read
+    the file one way."""
+    assert _sites(
+        lambda node: (
+            _calls(node, "read_secret_file")
+            and any(isinstance(arg, ast.Dict) for arg in node.args)
+        )
+    ) == [("src/katra/secret_key.py", "_read_generated")]
+
+
 def test_only_the_secret_key_module_holds_the_cipher():
     """Only ``encrypt`` and ``decrypt`` name ``AESGCM``, so no other code
     writes or reads a stored secret around their form."""
