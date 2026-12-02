@@ -127,9 +127,10 @@ def test_normalization_is_applied_to_both_sides():
 def scan_work(monkeypatch):
     """The windows the repair scan prunes and the comparisons it makes.
 
-    The scan calls ``quick_ratio`` once for each window and ``ratio`` once for
-    each window that the prune keeps, so the two counts are the work of the
-    scan, and neither depends on the speed of the machine.
+    The scan calls ``quick_ratio`` once for each window that it checks and
+    ``ratio`` once for each window that the prune keeps. The window that
+    spends the budget stops the scan before its check, so ``windows`` counts
+    the checked windows. Neither count depends on the speed of the machine.
     """
     work = Counter()
 
@@ -235,7 +236,7 @@ class TestTheRepairRung:
         full comparison. Nothing reaches the threshold, so the answer is the
         one the threshold already gives and the caller leaves the quote
         unverified. The budget here buys exactly five windows, so the scan
-        prunes and compares five windows and stops before the sixth. A scan
+        checks and compares five windows and stops before the sixth. A scan
         that charges no comparison compares many more windows.
 
         The quote must not be a span of the source. The source's own words
@@ -248,7 +249,7 @@ class TestTheRepairRung:
         quote = " ".join(["dorw"] * width)
         window = grounding._PRUNE_COST * len(span) + grounding._COMPARE_COST * len(
             span
-        ) * len(quote)
+        ) * len(normalize(quote))
         monkeypatch.setattr(grounding, "MAX_REPAIR_WORK", 5 * window)
 
         assert (
@@ -327,11 +328,14 @@ class TestTheRepairRung:
         A single `difflib` comparison of two 1,000-character strings measured
         6.44 seconds on an inverted phase, and the rung ran 38 seconds on a
         source a hundredth of the size ceiling. No statistic computable from the
-        inputs predicts that -- the closest candidate was wrong by 200x -- and
-        no bound that counts comparisons helps, because the first comparison
-        already passes it. So the input is capped instead, and the worst single
-        call is measured: 0.166 s at 300 characters, 0.400 s at 400. The quote
-        below is refused before the scan prunes one window.
+        inputs predicts that: the closest candidate was wrong by 200x. A bound
+        that counts comparisons does not help either, because the first
+        comparison already goes over it. So the input is capped instead, and
+        the worst single call is measured: 0.166 s at 300 characters, 0.400 s
+        at 400. The quote below is refused before the scan checks one window.
+
+        `MAX_GROUNDS_PER_CLAIM` is 60, and `graph.py` names the bound of this
+        rung as the reason that a node body stays short.
 
         It costs nothing real. Across 784 spans of all 13 corpus sources the
         normalized quote length runs to a maximum of 305.
@@ -359,8 +363,8 @@ class TestTheRepairRung:
 
         The prune refuses each window below, and the budget here buys exactly
         seven of them. The scan prunes seven windows and stops before the
-        eighth.
-        A scan that charges only survivors prunes every window of the source.
+        eighth. A scan that charges only survivors prunes every window of the
+        source.
         """
         quote = " ".join(["ab"] * 133)
         span = " ".join(["lazy"] * 133)
