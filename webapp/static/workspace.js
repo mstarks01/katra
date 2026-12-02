@@ -454,6 +454,8 @@ const workspace = (() => {
           option.value = run.run;
           reuse.append(option);
         });
+        // A form that the page kept at the end of a Session names its choice.
+        if (runs.some((run) => run.run === reuse.dataset.kept)) reuse.value = reuse.dataset.kept;
         el("answers-from-field").hidden = false;
       }
     }).catch(() => message("Recent analyses are unavailable. You can still start a new analysis."));

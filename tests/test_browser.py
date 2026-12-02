@@ -5861,25 +5861,89 @@ def served_app(tiers):
         yield app, url
 
 
+#: What :func:`test_a_session_end_keeps_the_typed_form_for_the_same_account`
+#: types into each part of the form, as the page shows it after a login.
+TYPED_FORM = {
+    "name": "Kept analysis",
+    "description": "A web app talks to a database.",
+    "transcript": "call.txt",
+    "frameworks": ["stride", "asvs"],
+    "level": "2",
+    "ask": False,
+    "files": ["network.mmd"],
+    "controls": "1 ticked: Kept.",
+}
+
+
+def typed_form(page) -> dict:
+    """Each part of the form as the page shows it."""
+    chosen = page.locator("#chosen-files li")
+    return {
+        "name": page.input_value("#analysis-name"),
+        "description": page.input_value("#description"),
+        "transcript": page.inner_text("#transcript-name")
+        if page.is_visible("#transcript-note")
+        else "",
+        "frameworks": [
+            box.get_attribute("value")
+            for box in page.locator('input[name="framework"]:checked').all()
+        ],
+        "level": page.input_value('select[data-option="level"]'),
+        "ask": page.is_checked("#ask"),
+        "files": [
+            line.inner_text().split(" · ")[0][len("File: ") :] for line in chosen.all()
+        ],
+        "controls": page.inner_text("#controls-summary")
+        if page.is_visible("#controls-summary")
+        else "",
+    }
+
+
 @pytest.mark.parametrize(("owner", "kept"), [("operator", True), ("another", False)])
 def test_a_session_end_keeps_the_typed_form_for_the_same_account(
     browser, served_app, owner, kept
 ):
     """ADR 0139: a refused submit sends the person to the login and keeps the
-    typed form in the tab. A new login of the same account gets it back; a
-    login of another account does not."""
+    typed form in the tab: the name, the description, an upload, the
+    frameworks and their options, the questions box, the chosen Owner Files
+    and the ticked Controls. A new login of the same account gets each part
+    back; a login of another account gets none."""
     app, url = served_app
     context = _new_context(browser, url)
     page = context.new_page()
     errors: list[str] = []
     page.on("pageerror", lambda error: errors.append(str(error)))
+    page.goto("/files")
+    page.wait_for_selector("#files-empty", state="visible")
+    upload_to_files(page, "network.mmd", "flowchart LR\n    user --> app\n")
+    page.wait_for_selector("#upload-dialog[open]")
+    page.click("#upload-save")
+    page.wait_for_selector("#files-list tr")
     page.goto("/")
-    page.fill("#analysis-name", "Kept analysis")
-    page.fill("#description", "A web app talks to a database.")
+    keep_control(page, "Kept", {"type": "application"})
+    dropped = keep_control(page, "Dropped", {"type": "application"})
+    page.reload()
+    page.wait_for_selector("#controls-offer:not([hidden])")
+    page.click("#controls-choose")
+    page.uncheck(f"#control-{dropped}")
+    page.click("#controls-done")
+    page.fill("#analysis-name", TYPED_FORM["name"])
+    page.fill("#description", TYPED_FORM["description"])
+    page.click("#upload")
+    with page.expect_file_chooser() as chooser:
+        page.click("#upload-computer")
+    chooser.value.set_files(
+        {"name": "call.txt", "mimeType": "text/plain", "buffer": b"Ana: hi"}
+    )
+    page.wait_for_selector("#transcript-note:not([hidden])")
+    choose_from_files(page)
     open_frameworks(page)
-    for framework in page.locator('input[name="framework"]').all():
-        framework.check()
+    for framework in TYPED_FORM["frameworks"]:
+        page.check(f'input[name="framework"][value="{framework}"]')
+    page.select_option('select[data-option="level"]', TYPED_FORM["level"])
     close_frameworks(page)
+    page.uncheck("#ask")
+    assert typed_form(page) == TYPED_FORM
     # The form's read of the Controls turns Go on; it must land before the
     # Session ends, or the read is refused too.
     page.wait_for_selector("#go:enabled")
@@ -5888,13 +5952,86 @@ def test_a_session_end_keeps_the_typed_form_for_the_same_account(
     page.wait_for_url("**/login")
     log_in_as(app, owner)
     page.goto("/")
-    page.wait_for_selector("#description")
-    restored = page.input_value("#description")
+    page.wait_for_selector("#go:enabled")
+    if kept:
+        page.wait_for_selector("#chosen-files li:has-text('network.mmd')", timeout=3000)
+    restored = typed_form(page)
     note = page.text_content("#problem") or ""
+    sources = []
+    if kept:
+        with page.expect_request("**/analyze") as posted:
+            page.click("#go")
+        sources = posted.value.post_data_json["sources"]
     context.close()
     assert errors == []
-    assert restored == ("A web app talks to a database." if kept else "")
+    if kept:
+        assert restored == TYPED_FORM
+        assert sources[1] == {
+            "kind": "transcript",
+            "label": "Uploaded transcript",
+            "text": "Ana: hi",
+        }
+    else:
+        assert restored == {
+            "name": "",
+            "description": "",
+            "transcript": "",
+            "frameworks": [],
+            "level": "1",
+            "ask": True,
+            "files": [],
+            "controls": "",
+        }
     assert ("kept your form" in note) is kept
+
+
+def test_a_session_end_keeps_the_form_without_an_upload_the_tab_has_no_room_for(
+    browser, served_app
+):
+    """ADR 0139: where the tab storage refuses an upload's text, the page
+    keeps the rest of the form and says which upload to add again."""
+    app, url = served_app
+    context = _new_context(browser, url)
+    # The tab storage refuses each entry that holds the upload's text.
+    context.add_init_script(
+        """const put = Storage.prototype.setItem;
+        Storage.prototype.setItem = function (key, value) {
+          if (String(value).includes("Ana: hi")) {
+            throw new DOMException("full", "QuotaExceededError");
+          }
+          return put.call(this, key, value);
+        };"""
+    )
+    page = context.new_page()
+    errors: list[str] = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.goto("/")
+    page.fill("#analysis-name", "Kept analysis")
+    page.click("#upload")
+    with page.expect_file_chooser() as chooser:
+        page.click("#upload-computer")
+    chooser.value.set_files(
+        {"name": "call.txt", "mimeType": "text/plain", "buffer": b"Ana: hi"}
+    )
+    page.wait_for_selector("#transcript-note:not([hidden])")
+    open_frameworks(page)
+    page.locator('input[name="framework"]').first.check()
+    close_frameworks(page)
+    page.wait_for_selector("#go:enabled")
+    end_sessions(app)
+    page.click("#go")
+    page.wait_for_url("**/login")
+    log_in_as(app, "operator")
+    page.goto("/")
+    page.wait_for_selector("#go:enabled")
+    name = page.input_value("#analysis-name")
+    upload_shown = page.is_visible("#transcript-note")
+    note = page.inner_text("#problem")
+    context.close()
+    assert errors == []
+    assert name == "Kept analysis"
+    assert not upload_shown
+    assert "It could not keep the uploaded transcript. Add it again." in note
 
 
 # ---- The administrator's pages (#2438) -------------------------------------
