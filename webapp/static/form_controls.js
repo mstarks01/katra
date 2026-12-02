@@ -175,9 +175,11 @@ const formControls = (() => {
   // first lists it.
   let restored = null;
   const restore = (ids) => { restored = ids; };
-  // The ticks a kept form holds: null until a good read, so a form kept
-  // before its Controls are known comes back with every Control ticked.
-  const ticks = () => (state === "loaded" ? [...ticked] : null);
+  // The ticks a kept form holds: the ticked Controls after a read succeeds
+  // or after the person chooses to continue without Controls, and null
+  // before, so a form kept before its Controls are known comes back with
+  // every Control ticked.
+  const ticks = () => (state === "loaded" || declined ? [...ticked] : null);
   const load = async () => {
     const read = ++reads;
     if (state !== "loaded") state = "loading";

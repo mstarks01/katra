@@ -1740,6 +1740,14 @@ def test_a_saved_vendor_that_names_an_object_key_still_draws_the_table(
     assert "Not in the model list" in note
 
 
+def upload_from_computer(page, name: str, data: bytes) -> None:
+    """Choose a file through the form's "Upload from computer"."""
+    page.click("#upload")
+    with page.expect_file_chooser() as chosen:
+        page.click("#upload-computer")
+    chosen.value.set_files({"name": name, "mimeType": "text/plain", "buffer": data})
+
+
 def test_an_uploaded_transcript_alone_starts_an_analysis(page):
     """The menu's upload opens a file chooser, a binary file is refused on the
     page, and a text file goes to ``/analyze`` as the one source, as text."""
@@ -1747,18 +1755,14 @@ def test_an_uploaded_transcript_alone_starts_an_analysis(page):
     page.locator('input[name="framework"]').first.check()
     close_frameworks(page)
 
-    def upload(name: str, data: bytes) -> None:
-        page.click("#upload")
-        with page.expect_file_chooser() as chosen:
-            page.click("#upload-computer")
-        chosen.value.set_files({"name": name, "mimeType": "text/plain", "buffer": data})
-
-    upload("call.txt", b"\x89PNG\r\n\x1a\n\x00\x00")
+    upload_from_computer(page, "call.txt", b"\x89PNG\r\n\x1a\n\x00\x00")
     page.wait_for_selector("#problem", state="visible")
     assert page.inner_text("#problem") == NOT_UTF_8
     assert page.is_hidden("#transcript-note")
 
-    upload("call.txt", "Ana: the web app talks to a database. — Ben: yes.".encode())
+    upload_from_computer(
+        page, "call.txt", "Ana: the web app talks to a database. — Ben: yes.".encode()
+    )
     page.wait_for_selector("#transcript-note", state="visible")
     assert page.inner_text("#transcript-name") == "call.txt"
     page.fill("#analysis-name", "Transcript analysis")
@@ -1781,12 +1785,7 @@ def test_an_uploaded_mermaid_file_starts_an_analysis_as_a_diagram(page):
     page.locator('input[name="framework"]').first.check()
     close_frameworks(page)
     diagram = "flowchart LR\n    user[Customer] -->|HTTPS| app(Web App)\n"
-    page.click("#upload")
-    with page.expect_file_chooser() as chosen:
-        page.click("#upload-computer")
-    chosen.value.set_files(
-        {"name": "model.mmd", "mimeType": "text/plain", "buffer": diagram.encode()}
-    )
+    upload_from_computer(page, "model.mmd", diagram.encode())
     page.wait_for_selector("#diagram-note", state="visible")
     assert page.inner_text("#diagram-name") == "model.mmd"
     assert page.is_hidden("#transcript-note")
@@ -2728,12 +2727,7 @@ def test_the_plus_button_offers_an_upload_and_a_choice_from_files(page):
     assert page.inner_text("#upload-menu") == "Upload from computer\nSelect from Files"
     page.keyboard.press("Escape")
     assert page.is_hidden("#upload-menu")
-    page.click("#upload")
-    with page.expect_file_chooser() as chooser:
-        page.click("#upload-computer")
-    chooser.value.set_files(
-        {"name": "call.vtt", "mimeType": "text/vtt", "buffer": b"Ana: hi"}
-    )
+    upload_from_computer(page, "call.vtt", b"Ana: hi")
     page.wait_for_selector("#transcript-note:not([hidden])")
     assert page.inner_text("#transcript-name") == "call.vtt"
     page.click("#upload")
@@ -5905,9 +5899,10 @@ def test_a_session_end_keeps_the_typed_form_for_the_same_account(
 ):
     """ADR 0139: a refused submit sends the person to the login and keeps the
     typed form in the tab: the name, the description, an upload, the
-    frameworks and their options, the questions box, the chosen Owner Files
-    and the ticked Controls. A new login of the same account gets each part
-    back; a login of another account gets none."""
+    frameworks and their options, the questions box, the earlier analysis,
+    the chosen Owner Files and the ticked Controls. A new login of the same
+    account gets each part back and submits the body that was refused; a
+    login of another account gets none."""
     app, url = served_app
     context = _new_context(browser, url)
     page = context.new_page()
@@ -5922,19 +5917,23 @@ def test_a_session_end_keeps_the_typed_form_for_the_same_account(
     page.goto("/")
     keep_control(page, "Kept", {"type": "application"})
     dropped = keep_control(page, "Dropped", {"type": "application"})
+    earlier = page.evaluate(
+        """async () => (await (await fetch("/analyze", {method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({name: "Earlier", frameworks: [{name: "stride", options: {}}],
+            sources: [{kind: "description", label: "Description",
+              text: "A web app talks to a database."}]})})).json()).run"""
+    )
     page.reload()
+    page.wait_for_selector(f"#answers-from option[value='{earlier}']", state="attached")
+    page.select_option("#answers-from", earlier)
     page.wait_for_selector("#controls-offer:not([hidden])")
     page.click("#controls-choose")
     page.uncheck(f"#control-{dropped}")
     page.click("#controls-done")
     page.fill("#analysis-name", TYPED_FORM["name"])
     page.fill("#description", TYPED_FORM["description"])
-    page.click("#upload")
-    with page.expect_file_chooser() as chooser:
-        page.click("#upload-computer")
-    chooser.value.set_files(
-        {"name": "call.txt", "mimeType": "text/plain", "buffer": b"Ana: hi"}
-    )
+    upload_from_computer(page, "call.txt", b"Ana: hi")
     page.wait_for_selector("#transcript-note:not([hidden])")
     choose_from_files(page)
     open_frameworks(page)
@@ -5948,29 +5947,32 @@ def test_a_session_end_keeps_the_typed_form_for_the_same_account(
     # Session ends, or the read is refused too.
     page.wait_for_selector("#go:enabled")
     end_sessions(app)
-    page.click("#go")
+    with page.expect_request("**/analyze") as refused:
+        page.click("#go")
     page.wait_for_url("**/login")
     log_in_as(app, owner)
     page.goto("/")
     page.wait_for_selector("#go:enabled")
     if kept:
         page.wait_for_selector("#chosen-files li:has-text('network.mmd')", timeout=3000)
+        page.wait_for_function(
+            "run => document.getElementById('answers-from').value === run",
+            arg=earlier,
+            timeout=3000,
+        )
     restored = typed_form(page)
     note = page.text_content("#problem") or ""
-    sources = []
+    resent = None
     if kept:
         with page.expect_request("**/analyze") as posted:
             page.click("#go")
-        sources = posted.value.post_data_json["sources"]
+        resent = posted.value.post_data_json
     context.close()
     assert errors == []
     if kept:
         assert restored == TYPED_FORM
-        assert sources[1] == {
-            "kind": "transcript",
-            "label": "Uploaded transcript",
-            "text": "Ana: hi",
-        }
+        assert resent == refused.value.post_data_json
+        assert resent["answers_from"] == earlier
     else:
         assert restored == {
             "name": "",
@@ -5983,6 +5985,44 @@ def test_a_session_end_keeps_the_typed_form_for_the_same_account(
             "controls": "",
         }
     assert ("kept your form" in note) is kept
+
+
+def test_a_session_end_keeps_the_choice_to_continue_without_controls(
+    browser, served_app
+):
+    """ADR 0139: a person whose Controls did not load chose to continue
+    without them. After a new login of the same account, the form still has
+    no Control ticked, as in the submit that the session end refused."""
+    app, url = served_app
+    context = _new_context(browser, url)
+    page = context.new_page()
+    errors: list[str] = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.goto("/")
+    keep_control(page, "Kept", {"type": "application"})
+    page.route("**/workspace/controls", lambda route: route.abort())
+    page.reload()
+    page.click("#controls-skip")
+    page.fill("#analysis-name", "Kept analysis")
+    page.fill("#description", "A web app talks to a database.")
+    open_frameworks(page)
+    page.locator('input[name="framework"]').first.check()
+    close_frameworks(page)
+    page.unroute("**/workspace/controls")
+    end_sessions(app)
+    page.click("#go")
+    page.wait_for_url("**/login")
+    log_in_as(app, "operator")
+    page.goto("/")
+    page.wait_for_selector("#go:enabled")
+    summary = page.inner_text("#controls-summary")
+    with page.expect_request("**/analyze") as posted:
+        page.click("#go")
+    sent = posted.value.post_data_json
+    context.close()
+    assert errors == []
+    assert summary == "None ticked."
+    assert "controls" not in sent
 
 
 def test_a_session_end_keeps_the_form_without_an_upload_the_tab_has_no_room_for(
@@ -6007,12 +6047,7 @@ def test_a_session_end_keeps_the_form_without_an_upload_the_tab_has_no_room_for(
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.goto("/")
     page.fill("#analysis-name", "Kept analysis")
-    page.click("#upload")
-    with page.expect_file_chooser() as chooser:
-        page.click("#upload-computer")
-    chooser.value.set_files(
-        {"name": "call.txt", "mimeType": "text/plain", "buffer": b"Ana: hi"}
-    )
+    upload_from_computer(page, "call.txt", b"Ana: hi")
     page.wait_for_selector("#transcript-note:not([hidden])")
     open_frameworks(page)
     page.locator('input[name="framework"]').first.check()

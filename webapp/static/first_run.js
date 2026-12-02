@@ -1823,7 +1823,8 @@
 
   // The typed form outlives the end of a Session in this tab, with the
   // account that typed it, and comes back only after a new login of the same
-  // account (ADR 0139). A login of another account drops it unread. The page
+  // account (ADR 0139). A login of another account drops it and restores
+  // nothing. The page
   // keeps the text of an upload and its file name, never the file. Where the
   // tab storage has no room for an upload, the page keeps the rest of the
   // form and says which upload to add again.
@@ -1873,7 +1874,12 @@
   try {
     const kept = JSON.parse(sessionStorage.getItem(keptKey) || "null");
     sessionStorage.removeItem(keptKey);
-    if (kept && kept.account === account) {
+    // An entry of another shape is dropped whole, so no part of it comes back.
+    const whole = kept && typeof kept.name === "string" && typeof kept.description === "string"
+      && Array.isArray(kept.frameworks) && typeof kept.ask === "boolean" && typeof kept.answersFrom === "string"
+      && Array.isArray(kept.ownerFiles) && (kept.controls === null || Array.isArray(kept.controls))
+      && kept.uploads && typeof kept.uploads === "object" && Array.isArray(kept.dropped);
+    if (whole && kept.account === account) {
       nameBox.value = kept.name;
       box.value = kept.description;
       for (const pick of kept.frameworks) {
@@ -1892,7 +1898,7 @@
       // lists it.
       if (answersFrom) answersFrom.dataset.kept = kept.answersFrom;
       for (const [kind, upload] of Object.entries(kept.uploads)) {
-        if (kind in UPLOADS) hold(kind, upload.text, upload.name);
+        if (Object.hasOwn(UPLOADS, kind)) hold(kind, upload.text, upload.name);
       }
       for (const id of kept.ownerFiles) chosen.add(id);
       if (chosen.size) loadFiles();
