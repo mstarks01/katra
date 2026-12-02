@@ -33,12 +33,15 @@ jobs:
       actions: read
       pull-requests: read
 
-  offline:
-    name: Offline suite (no credentials)
+  # The checks that read the tree but run no test: lint, format, types,
+  # the dependency audit, the workflow lint and the corpus lints, and the
+  # summary of the provider matrix and of the lanes that did not run.
+  static:
+    name: Static checks
     needs: tested
     if: ${{ !cancelled() && needs.tested.outputs.skip != 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
     permissions:
       contents: read
 
@@ -57,31 +60,10 @@ jobs:
           enable-cache: true
 
       # --locked fails rather than resolving: CI must install the reviewed
-      # uv.lock, not whatever the index offers today.
+      # uv.lock, not whatever the index offers today. The browser group is in,
+      # because mypy reads the browser tests' imports.
       - name: Install dependencies
-        run: uv sync --locked
-
-      # The Node that CI runs is the lowest version that the reader's locked
-      # packages accept. When the lock needs more, the Node floor test in
-      # tests/test_diagrams.py fails.
-      - name: Set up Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version-file: diagram_reader/.node-version
-
-      # The diagram reader runs Mermaid's own parsers in Node (ADR 0121). npm ci
-      # installs the reviewed package-lock.json exactly, and no package runs an
-      # install script.
-      - name: Install the diagram reader
-        run: npm ci --ignore-scripts --prefix diagram_reader
-
-      # The browser tests' dependency group, and headless Chromium with the
-      # system libraries it needs. REQUIRE_BROWSER on the test step makes a
-      # missing browser fail the suite rather than skip its tests.
-      - name: Install the browser
-        run: |
-          uv sync --locked --group browser
-          uv run --group browser playwright install --with-deps chromium
+        run: uv sync --locked --group browser
 
       # Ruff's rule selection is its default set, held stable by the exact pin
       # in the uv.lock installed above — see the note in pyproject.toml.
@@ -141,13 +123,6 @@ jobs:
       - name: Corpus lints
         run: uv run python evals/verify_corpus.py
 
-      # One worker per CPU. The flag is here and not in `addopts`, because
-      # worker start-up makes a small local run twice as slow.
-      - name: Test suite
-        env:
-          REQUIRE_BROWSER: "1"
-        run: uv run --group browser pytest -q -n auto
-
       # The vendor conformance matrix, rendered into the job summary.
       #
       # Credential-free by construction: every cell comes from the pinned
@@ -157,13 +132,14 @@ jobs:
       # happen to exist is how one vendor ends up better assured than the
       # others, which is what #116 was about.
       #
-      # The assertions are in tests/test_conformance.py above; this step only
-      # renders, and exits zero whatever the matrix says. An `unsupported` cell
-      # is a capability difference, not a failure.
+      # The assertions are in tests/test_conformance.py, which the parts of the
+      # offline suite run; this step only renders, and exits zero whatever the
+      # matrix says. An `unsupported` cell is a capability difference, not a
+      # failure.
       #
-      # always(), so the matrix is still published when the suite above fails --
+      # always(), so the matrix is still published when a check above fails --
       # a capability that moved under a dependency bump is frequently the
-      # explanation for that failure, and printing it only on success hides it
+      # explanation for a failure, and printing it only on success hides it
       # exactly when it is wanted.
       - name: Provider capability matrix
         if: always()
@@ -206,7 +182,7 @@ jobs:
             echo
             echo "| Lane | Vendors | What it answers | State |"
             echo "| --- | --- | --- | --- |"
-            echo "| Offline conformance (this job) | vertex, anthropic, openai, bedrock, gemini, openrouter | what a provider would be asked for | exercised |"
+            echo "| Offline conformance (the offline suite) | vertex, anthropic, openai, bedrock, gemini, openrouter | what a provider would be asked for | exercised |"
             echo "| Provider smoke | vertex, anthropic, openai, bedrock, gemini, openrouter | does the provider serve this graph | **unexercised** — no credentials configured |"
             echo "| Evals (live Vertex) | vertex | threat-model quality | **unexercised** — federation unprovisioned |"
             echo "| Evals (live API-key vendors) | anthropic, openai | threat-model quality | **unexercised** — dispatch-only, secrets unset |"
@@ -217,6 +193,123 @@ jobs:
             echo "See [.github/WORKLOAD_IDENTITY.md](.github/WORKLOAD_IDENTITY.md)"
             echo "and [docs/adr/0003-no-privileged-vendor.md](docs/adr/0003-no-privileged-vendor.md)."
           } >>"$GITHUB_STEP_SUMMARY"
+
+  # The test suite in three parts that run at the same time. A part is a
+  # third of the tests by a hash of each test ID, so no list needs upkeep.
+  offline-part:
+    name: Offline suite part ${{ matrix.part }}
+    needs: tested
+    if: ${{ !cancelled() && needs.tested.outputs.skip != 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2]
+
+    steps:
+      # Third-party actions are pinned by commit SHA, not tag: a tag is
+      # mutable and a moved tag runs attacker code with this job's token.
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up uv and Python
+        uses: astral-sh/setup-uv@11f9893b081a58869d3b5fccaea48c9e9e46f990 # v8.3.2
+        with:
+          python-version: "3.12"
+          enable-cache: true
+
+      # --locked fails rather than resolving: CI must install the reviewed
+      # uv.lock, not whatever the index offers today.
+      - name: Install dependencies
+        run: uv sync --locked
+
+      # The Node that CI runs is the lowest version that the reader's locked
+      # packages accept. When the lock needs more, the Node floor test in
+      # tests/test_diagrams.py fails.
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: diagram_reader/.node-version
+
+      # The diagram reader runs Mermaid's own parsers in Node (ADR 0121). npm ci
+      # installs the reviewed package-lock.json exactly, and no package runs an
+      # install script.
+      - name: Install the diagram reader
+        run: npm ci --ignore-scripts --prefix diagram_reader
+
+      # The browser tests' dependency group, and headless Chromium with the
+      # system libraries it needs. REQUIRE_BROWSER on the test step makes a
+      # missing browser fail the suite rather than skip its tests.
+      - name: Install the browser
+        run: |
+          uv sync --locked --group browser
+          uv run --group browser playwright install --with-deps chromium
+
+      # One worker per CPU. The flag is here and not in `addopts`, because
+      # worker start-up makes a small local run twice as slow. Each part runs
+      # the tests whose ID hashes to it (tests/conftest.py), and writes the
+      # IDs it collected and kept for the job below.
+      - name: Test suite
+        env:
+          REQUIRE_BROWSER: "1"
+          KATRA_TEST_SHARD: ${{ matrix.part }}/${{ strategy.job-total }}
+          KATRA_TEST_SHARD_IDS: ${{ runner.temp }}/suite-part-${{ matrix.part }}.json
+        run: uv run --group browser pytest -q -n auto
+
+      - name: Keep the test IDs of this part
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: suite-part-${{ matrix.part }}
+          path: ${{ runner.temp }}/suite-part-${{ matrix.part }}.json
+          retention-days: 1
+          if-no-files-found: error
+
+  # The required check. It passes only when the static checks and each part
+  # passed, and when the parts ran each collected test once
+  # (.github/scripts/suite_parts.py).
+  offline:
+    name: Offline suite (no credentials)
+    needs: [tested, static, offline-part]
+    if: ${{ !cancelled() && needs.tested.outputs.skip != 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+
+    steps:
+      - name: Check that each job passed
+        env:
+          STATIC: ${{ needs.static.result }}
+          PARTS: ${{ needs.offline-part.result }}
+        run: |
+          echo "static checks: $STATIC; test parts: $PARTS"
+          test "$STATIC" = success
+          test "$PARTS" = success
+
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+
+      - name: Fetch the test IDs of each part
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: suite-part-*
+          path: ${{ runner.temp }}/parts
+          merge-multiple: true
+
+      # With no file, the glob is empty and the script names that fault.
+      - name: Check that the parts ran each collected test once
+        run: |
+          shopt -s nullglob
+          python3 .github/scripts/suite_parts.py "$RUNNER_TEMP"/parts/suite-part-*.json
 
   # The server lane: the tests marked `postgres` or `gcs`, against throwaway
   # servers that live for this job only. The `postgres` server has TLS, and
