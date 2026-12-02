@@ -103,44 +103,6 @@ REPAIR_THRESHOLD = 0.9
 #: carried.
 _REPAIR_WIDTH_SLACK = 2
 
-#: How much character comparison the repair rung may do before it gives up,
-#: counted as it happens rather than predicted from the input's shape.
-#:
-#: Counted, because no prediction from shape orders these costs, so the loop
-#: counts work. :meth:`~difflib.SequenceMatcher.ratio` costs characters, and a
-#: prediction in characters still cannot order these two:
-#:
-#: ===================  ==========  ========  =======
-#: source               predicted   real CPU  ratio
-#: ===================  ==========  ========  =======
-#: 100 KiB of English   288,000,000    0.39s   pruned
-#: 100 KiB repetitive   111,974,400    5.95s   unpruned
-#: ===================  ==========  ========  =======
-#:
-#: The cheaper case scores higher, by 39x on the rate. The shape decides
-#: everything and the shape is the caller's:
-#: :meth:`~difflib.SequenceMatcher.quick_ratio` prunes almost every window of
-#: ordinary prose and almost none of a source whose windows share the quote's
-#: character multiset. No constant over the input can admit the first and refuse
-#: the second, because the first is the larger number.
-#:
-#: So the loop counts its work against this budget as it goes, and it counts
-#: **both** kinds of work at **different rates**.
-#:
-#: A charge for only the comparisons that survive the prune would read zero on
-#: the input where the prune itself is the cost: the join and ``quick_ratio``
-#: are each linear in the span and run on every window, so on such a charge an
-#: English source and a 333-word quote spend 0 of 50,000,000 units and run 8.4
-#: seconds. A budget
-#: nothing charges is not a budget.
-#:
-#: And one rate does not serve both, because ``ratio`` is not linear in the
-#: product it is charged by. Pruning moves at roughly 7 million characters a
-#: second. Comparison measured 19 million units a second on one shape and 4
-#: million on another, where every window shared the quote's multiset and the
-#: matching blocks degenerated. The weights below are that spread, and the
-#: budget buys about a second and a half of the worst of it.
-#:
 #: The longest quote this rung will try to repair, in normalized characters.
 #:
 #: No cost model of `difflib` holds, so this caps the input. A model that
@@ -173,27 +135,45 @@ _REPAIR_WIDTH_SLACK = 2
 MAX_REPAIR_QUOTE_CHARS = 400
 
 
-#: **A bound on the operands does not price the comparison.**
-#: `difflib` recurses on the matching blocks it finds, so its cost is not a
-#: function of the operands: 156,976 matching character pairs ran in 0.015 s
-#: while 332,002 ran in 6.5 s, a 200x spread on the only cheap statistic that
-#: looked promising. Word counts, character products, prune-aware budgets and a
-#: junk heuristic each misprice it too.
+#: How much work one repair scan may do before it stops, in the units that
+#: :data:`_PRUNE_COST` and :data:`_COMPARE_COST` weigh.
 #:
-#: :data:`MAX_REPAIR_QUOTE_CHARS` is what actually bounds a single comparison,
-#: by capping what goes into one. This budget bounds the *number* of them, which
-#: is a count rather than a prediction, and the deadline below catches whatever
-#: both of those still misprice. Three bounds, because each one alone misses a
-#: case the others catch.
+#: The scan charges each window as it goes. It charges every window for its
+#: join and its ``quick_ratio`` prune, by its characters, because on ordinary
+#: prose the prune refuses every window and is the whole cost. It also charges
+#: a window that the prune keeps for its ``ratio``, by its length times the
+#: quote's length. Measured with ``autojunk`` off, on the shapes below:
 #:
-#: The weights are the measured ratio between a character of pruning and a unit
-#: of comparison. They are re-derived whenever the comparison changes shape.
+#: ===============================  ==============================
+#: work                             rate
+#: ===============================  ==============================
+#: prune                            7.7 to 11 million characters/s
+#: comparison, legitimate cases     68 to 103 million units/s
+#: comparison, anagram windows      3.9 million units/s
+#: comparison, inverted phase       0.36 million units/s
+#: ===============================  ==============================
+#:
+#: The budget bounds the documented legitimate cases and the prune. The two
+#: slowest of those scans, a typo in a 16-word quote early or late in a source
+#: at the 102,400-byte ceiling, take about 2 s, charge at most 181,000,000 and
+#: complete. A 398-character quote that the prune refuses at every window
+#: stops after about 1.8 s.
+#:
+#: The budget does not bound a shape where every window passes the prune and
+#: `difflib` recurses on the blocks it finds. A comparison of an inverted
+#: phase costs 200 to 300 times what a legitimate comparison of the same
+#: charge costs, and the budget admits about 11 minutes of it. A quote whose
+#: windows are anagrams of it costs 18 to 27 times, and the budget admits
+#: about 1 minute of it. :data:`_REPAIR_DEADLINE_SECONDS` is the bound for
+#: these shapes, and :data:`MAX_REPAIR_QUOTE_CHARS` bounds one comparison. No
+#: pair of weights bounds the legitimate cases and the inverted phase: in 4 s
+#: the inverted phase does less of each kind of work than the slowest
+#: legitimate scan does.
+#:
 #: `autojunk` stays off: it drops 12.4% of the repairs a stripped-punctuation
-#: quote needs, while the transposition the test uses loses 0.0%.
+#: quote needs.
 MAX_REPAIR_WORK = 250_000_000
 
-#: What one pruned window costs, per character of the window. Pruning is the
-#: cheaper work and every window pays it.
 #: A ratio at or above this is the span itself; nothing later can beat it,
 #: so the scan stops rather than ranking the rest of the document.
 _CERTAIN = 0.9999
@@ -204,12 +184,12 @@ _CERTAIN = 0.9999
 #: a full pool: one busy caller would truncate another job's repairs and the
 #: report would become a function of unrelated traffic.
 #:
-#: Four seconds, because legitimate work measured 1.98 s and a backstop that
-#: legitimate work brushes against is not a backstop -- at 2.0 s a slower
+#: Four seconds, because legitimate work measures up to 2.1 s and a backstop
+#: that legitimate work brushes against is not a backstop -- at 2.0 s a slower
 #: machine would silently truncate a repair that should be made. It has to
-#: stay finite: the shape that beats the budget, a small alphabet where every
-#: window survives the prune, runs 56.72 s with the budget alone, because the
-#: budget prices each of its comparisons at a hundredth of what they cost.
+#: stay finite: on the shapes that beat the budget, the budget alone lets an
+#: inverted phase run about 11 minutes and anagram windows about 1 minute; see
+#: :data:`MAX_REPAIR_WORK`.
 _REPAIR_DEADLINE_SECONDS = 4.0
 
 #: What every repair in one node body may spend together, in thread CPU
@@ -221,16 +201,22 @@ _REPAIR_DEADLINE_SECONDS = 4.0
 #: names this bound as the reason that is harmless.
 #:
 #: A cost that turns on how many inputs survive a filter is bounded where the
-#: work happens, not per input. Thirty seconds is fifteen scans at the slowest
-#: legitimate single scan measured (1.98 s) and three thousand at the corpus's
+#: work happens, not per input. Thirty seconds is fourteen scans at the slowest
+#: legitimate single scan measured (2.1 s) and three thousand at the corpus's
 #: own 0.01 s; a corpus job repairs under five. Measured against the shape that
 #: reaches every scan's deadline, a body of nine such quotes stops at 30.0 s
 #: where it ran 39 s unbounded, and the overshoot is one comparison.
 MAX_REPAIR_SECONDS_PER_BODY = 30.0
+
+#: The charge for each character of a window. The scan charges it on every
+#: window.
 _PRUNE_COST = 13
 
-#: What one full comparison costs, per character-pair. Five to three, because
-#: that is the measured spread between the two rates; see MAX_REPAIR_WORK.
+#: The charge for each pair of a window character and a quote character in a
+#: comparison. With :data:`_PRUNE_COST` at 13, a second of pruning and a second
+#: of comparison on a legitimate shape each charge about 70 to 140 million
+#: units. No pair of weights also prices the inverted phase; see
+#: :data:`MAX_REPAIR_WORK`.
 _COMPARE_COST = 1
 
 #: Characters a model routinely substitutes for their ASCII originals when it
