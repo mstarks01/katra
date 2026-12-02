@@ -142,21 +142,20 @@ MAX_REPAIR_QUOTE_CHARS = 400
 #: join and its ``quick_ratio`` prune, by its characters, because on ordinary
 #: prose the prune refuses every window and is the whole cost. It also charges
 #: a window that the prune keeps for its ``ratio``, by its length times the
-#: quote's length. Measured with ``autojunk`` off, on the documented repair
-#: shapes:
+#: quote's length. Measured with ``autojunk`` off, on the shapes below:
 #:
 #: ===============================  ==============================
 #: work                             rate
 #: ===============================  ==============================
 #: prune                            7.7 to 11 million characters/s
-#: comparison, legitimate shapes    68 to 103 million units/s
+#: comparison, legitimate cases     68 to 103 million units/s
 #: comparison, anagram windows      3.9 million units/s
 #: comparison, inverted phase       0.36 million units/s
 #: ===============================  ==============================
 #:
-#: The budget bounds the legitimate shapes and the prune. The two slowest
-#: legitimate scans, a typo in a 16-word quote early or late in a source at
-#: the 102,400-byte ceiling, take about 2 s, charge at most 181,000,000 and
+#: The budget bounds the documented legitimate cases and the prune. The two
+#: slowest of those scans, a typo in a 16-word quote early or late in a source
+#: at the 102,400-byte ceiling, take about 2 s, charge at most 181,000,000 and
 #: complete. A 398-character quote that the prune refuses at every window
 #: stops after about 1.8 s.
 #:
@@ -167,8 +166,9 @@ MAX_REPAIR_QUOTE_CHARS = 400
 #: windows are anagrams of it costs 18 to 27 times, and the budget admits
 #: about 1 minute of it. :data:`_REPAIR_DEADLINE_SECONDS` is the bound for
 #: these shapes, and :data:`MAX_REPAIR_QUOTE_CHARS` bounds one comparison. No
-#: pair of weights bounds both: in 4 s the inverted phase does less of each
-#: kind of work than the slowest legitimate scan does.
+#: pair of weights bounds the legitimate cases and the inverted phase: in 4 s
+#: the inverted phase does less of each kind of work than the slowest
+#: legitimate scan does.
 #:
 #: `autojunk` stays off: it drops 12.4% of the repairs a stripped-punctuation
 #: quote needs.
