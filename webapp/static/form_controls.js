@@ -170,7 +170,16 @@ const formControls = (() => {
   el("controls-find")?.addEventListener("input", drawChecklist);
   // The dialog sits in the form, so Enter in the find box must not submit it.
   el("controls-find")?.addEventListener("keydown", (event) => { if (event.key === "Enter") event.preventDefault(); });
-  // Every Control is ticked when the page first lists it.
+  // The ticks of a form that the page kept at the end of a Session (ADR
+  // 0139), or null. Without them, every Control is ticked when the page
+  // first lists it.
+  let restored = null;
+  const restore = (ids) => { restored = ids; };
+  // The ticks a kept form holds: the ticked Controls after a read succeeds
+  // or after the person chooses to continue without Controls, and null
+  // before, so a form kept before its Controls are known comes back with
+  // every Control ticked.
+  const ticks = () => (state === "loaded" || declined ? [...ticked] : null);
   const load = async () => {
     const read = ++reads;
     if (state !== "loaded") state = "loading";
@@ -184,7 +193,7 @@ const formControls = (() => {
     }
     if (read !== reads) return;
     if (Array.isArray(body)) {
-      if (state !== "loaded") body.forEach((control) => ticked.add(control.id));
+      if (state !== "loaded") (restored ?? body.map((control) => control.id)).forEach((id) => ticked.add(id));
       held = body;
       state = "loaded";
       declined = false;
@@ -396,5 +405,5 @@ const formControls = (() => {
   // While the page starts or follows a run, the Controls of the form take no
   // input, so the job copies the Controls that the page shows.
   const hold = (on) => { el("controls-offer").inert = on; };
-  return { load, ready, onChange, chosen, drawOffer, accepted, drawUsed, hold };
+  return { load, ready, onChange, chosen, ticks, restore, drawOffer, accepted, drawUsed, hold };
 })();

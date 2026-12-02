@@ -15,40 +15,6 @@
     status.hidden = true;
   };
 
-  // The typed form outlives the end of a Session in this tab, with the
-  // account that typed it, and comes back only after a new login of the same
-  // account (ADR 0139). A login of another account drops it unread.
-  const keptKey = "katra-kept-form";
-  const accountIsland = document.getElementById("account");
-  const account = accountIsland ? JSON.parse(accountIsland.textContent) : null;
-  const nameBox = document.getElementById("analysis-name");
-  const keepForm = () => {
-    try {
-      sessionStorage.setItem(keptKey, JSON.stringify({
-        account, name: nameBox.value, description: box.value,
-      }));
-    } catch {
-      // A tab with no storage keeps nothing; the login still goes on.
-    }
-  };
-  const toLogin = () => {
-    keepForm();
-    location.assign("/login");
-  };
-  try {
-    const kept = JSON.parse(sessionStorage.getItem(keptKey) || "null");
-    sessionStorage.removeItem(keptKey);
-    if (kept && kept.account === account) {
-      nameBox.value = kept.name;
-      box.value = kept.description;
-      // This page kept the form when the earlier session ended, so it says so.
-      problem.textContent = "Your session ended, and this page kept your form. Start the analysis again.";
-      problem.hidden = false;
-    }
-  } catch {
-    // Nothing kept, or no storage.
-  }
-
   // The picker. A checkbox reaches its own option controls through the row
   // that contains them, never through a selector built from its value: the
   // DOM already says which controls belong to which framework, and reading
@@ -1854,6 +1820,102 @@
       fail(JSON.parse(event.data).message);
     });
   };
+
+  // The typed form outlives the end of a Session in this tab, with the
+  // account that typed it, and comes back only after a new login of the same
+  // account (ADR 0139). A login of another account drops it and restores
+  // nothing. The page keeps the text of an upload and its file name, never
+  // the file. Where the tab storage has no room for an upload, the page keeps
+  // the rest of the form and says which upload to add again.
+  const keptKey = "katra-kept-form";
+  const accountIsland = document.getElementById("account");
+  const account = accountIsland ? JSON.parse(accountIsland.textContent) : null;
+  const nameBox = document.getElementById("analysis-name");
+  const answersFrom = document.getElementById("answers-from");
+  const keepForm = () => {
+    const entry = {
+      account,
+      name: nameBox.value,
+      description: box.value,
+      frameworks: boxes.map((checkbox) => ({
+        name: checkbox.value,
+        on: checkbox.checked,
+        options: Object.fromEntries(optionsOf(checkbox).map((s) => [s.dataset.option, s.value])),
+      })),
+      ask: ask.checked,
+      answersFrom: answersFrom?.value || "",
+      ownerFiles: [...chosen],
+      controls: formControls.ticks(),
+      uploads: {},
+      dropped: [],
+    };
+    const put = () => sessionStorage.setItem(keptKey, JSON.stringify(entry));
+    try {
+      put();
+      for (const [kind, upload] of held()) {
+        entry.uploads[kind] = { text: upload.text, name: document.getElementById(`${kind}-name`).textContent };
+        try {
+          put();
+        } catch {
+          delete entry.uploads[kind];
+          entry.dropped.push(upload.label);
+          put();
+        }
+      }
+    } catch {
+      // A tab with no storage keeps nothing; the login still goes on.
+    }
+  };
+  const toLogin = () => {
+    keepForm();
+    location.assign("/login");
+  };
+  try {
+    const kept = JSON.parse(sessionStorage.getItem(keptKey) || "null");
+    sessionStorage.removeItem(keptKey);
+    // An entry of another shape is dropped whole, so no part of it comes back.
+    const text = (value) => typeof value === "string";
+    const whole = kept && text(kept.name) && text(kept.description)
+      && Array.isArray(kept.frameworks) && kept.frameworks.every((pick) => text(pick?.name)
+        && typeof pick.on === "boolean" && pick.options && typeof pick.options === "object")
+      && typeof kept.ask === "boolean" && text(kept.answersFrom)
+      && Array.isArray(kept.ownerFiles) && kept.ownerFiles.every(text)
+      && (kept.controls === null || (Array.isArray(kept.controls) && kept.controls.every(text)))
+      && kept.uploads && typeof kept.uploads === "object"
+      && Object.values(kept.uploads).every((upload) => text(upload?.text) && text(upload.name))
+      && Array.isArray(kept.dropped) && kept.dropped.every(text);
+    if (whole && kept.account === account) {
+      nameBox.value = kept.name;
+      box.value = kept.description;
+      for (const pick of kept.frameworks) {
+        const checkbox = boxes.find((each) => each.value === pick.name);
+        if (!checkbox) continue;
+        checkbox.checked = pick.on;
+        for (const select of optionsOf(checkbox)) {
+          const value = pick.options[select.dataset.option];
+          if ([...select.options].some((option) => option.value === value)) select.value = value;
+        }
+        sync(checkbox);
+      }
+      showFrameworks();
+      ask.checked = kept.ask;
+      // workspace.js lists the earlier analyses, and selects this one if it
+      // lists it.
+      if (answersFrom) answersFrom.dataset.kept = kept.answersFrom;
+      for (const [kind, upload] of Object.entries(kept.uploads)) {
+        if (Object.hasOwn(UPLOADS, kind)) hold(kind, upload.text, upload.name);
+      }
+      for (const id of kept.ownerFiles) chosen.add(id);
+      if (chosen.size) loadFiles();
+      formControls.restore(kept.controls);
+      // This page kept the form when the earlier session ended, so it says so.
+      const dropped = kept.dropped.map((label) => ` It could not keep the ${label.toLowerCase()}. Add it again.`);
+      problem.textContent = `Your session ended, and this page kept your form.${dropped.join("")} Start the analysis again.`;
+      problem.hidden = false;
+    }
+  } catch {
+    // Nothing kept, or no storage.
+  }
 
   formControls.load();
 
