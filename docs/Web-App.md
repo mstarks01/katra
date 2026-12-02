@@ -1884,7 +1884,8 @@ another correction moved the revision.
 Keep untrusted names, descriptions, question text and messages in text nodes.
 The workspace uses native DOM construction, no HTML-string rendering or
 external scripts. Keep nonce-based CSP, frame protection, no-store responses,
-host validation and same-origin checks on each write route of a page. These follow the
+host validation and same-origin checks on each write route of the web app.
+These follow the
 [OWASP XSS prevention](https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html),
 [CSP](https://cheatsheetseries.owasp.org/cheatsheets/Content_Security_Policy_Cheat_Sheet.html)
 and [CSRF prevention](https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html)

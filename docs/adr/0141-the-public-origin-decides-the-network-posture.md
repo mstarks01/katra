@@ -124,11 +124,11 @@ neither the check nor a row in that table.
 > **Amended by the maintainer's ruling on [#2464](https://github.com/mstarks01/katra/issues/2464) (2026-12-01).**
 > The table also exempts each `/v1` write, and names its credentials: the
 > bearer token, and the `/v1` token that links a Principal to a Machine
-> Account. A browser does not
-> attach a bearer token to a request by itself, so another site cannot send
-> one for the person. A machine client does not send `Sec-Fetch-Site`. The
-> guard of each app reads the table, and a test holds each `/v1` write to the
-> exemption and each other write, except the back-channel logout, to the check.
+> Account. A browser does not attach a bearer token to a request by itself,
+> so another site cannot send one for the person. A machine client does not
+> send `Sec-Fetch-Site`. The guard of each app reads the table, and a test
+> holds each `/v1` write to the exemption and each other write, except the
+> back-channel logout, to the check.
 
 **HSTS follows the confirmation.** On a confirmed `https` origin, each response
 carries `Strict-Transport-Security: max-age=31536000; includeSubDomains`. A
