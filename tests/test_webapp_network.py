@@ -135,6 +135,16 @@ class TestThePagesRefuseAFrame:
         assert answer.status_code == 200
         assert "frame-ancestors 'none'" in answer.headers["Content-Security-Policy"]
 
+    @pytest.mark.parametrize(
+        ("path", "status"), [("/login/callback", 400), ("/logged-out", 200)]
+    )
+    def test_each_oidc_page_sends_frame_ancestors_none(self, started, path, status):
+        client, _ = started(KATRA_SETUP_CODE=CODE)
+        set_up(client)
+        answer = client.get(path, headers={"Accept": "text/html"})
+        assert answer.status_code == status
+        assert "frame-ancestors 'none'" in answer.headers["Content-Security-Policy"]
+
 
 class TestTheClientAddress:
     """The rate limit counts the client behind a listed proxy, not the proxy."""

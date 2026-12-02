@@ -123,8 +123,9 @@ UNIONS = (UnionType, Union)
 #: :func:`test_no_declaration_outlives_its_subset` checks.
 PARTIAL: dict[tuple[str, str], str] = {
     ("katra.authorization", "SAME_ORIGIN_EXEMPT"): (
-        "the credentials whose writes a provider sends and not a page, which"
-        " leaves out each credential that a browser page presents"
+        "the credentials that a provider or a machine client sends and that"
+        " a browser does not attach by itself, which leaves out each"
+        " credential that a browser page presents"
     ),
     ("webapp.oidc_login", "OIDC_PURPOSES"): (
         "the login purposes that end at the OIDC callback, which leaves out"

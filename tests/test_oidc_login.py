@@ -19,7 +19,6 @@ from sqlalchemy import delete, select, update
 import webapp.oidc_login
 from katra.account_model import Actor, NewPasskey, SourceSettings
 from katra.accounts import AccountStore
-from katra.authorization import SAME_ORIGIN_EXEMPT
 from katra.rate_limit import LIMITS
 from katra.sql_store import (
     accounts,
@@ -40,7 +39,7 @@ from tests.test_identity_sources import add_source, listed, oidc_rows, source_bo
 from tests.test_login import log_in, rows, write
 from tests.test_machine_accounts import SAME_ORIGIN
 from tests.test_webapp import tiers  # noqa: F401
-from webapp.login import ROUTES, SESSION_COOKIE
+from webapp.login import SESSION_COOKIE
 
 #: The fixtures of the Identity sources tests: the local provider, a
 #: settings directory of the test's own, and the web app over both.
@@ -1170,17 +1169,6 @@ class TestTheBackChannelLogout:
         assert rows(
             store, select(sessions).where(sessions.c.owner_id == alice.owner_id)
         )
-
-    def test_it_is_the_one_row_of_the_same_origin_exemption(self):
-        from katra import api
-
-        exempt = {
-            key
-            for table in (ROUTES, api.ROUTES)
-            for key, row in table.items()
-            if row.credential in SAME_ORIGIN_EXEMPT
-        }
-        assert exempt == {("POST", "/logout/backchannel/{source_id}")}
 
 
 class TestThePasskeyAdministrator:
