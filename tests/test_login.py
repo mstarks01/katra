@@ -14,7 +14,6 @@ import hashlib
 import logging
 import os
 import re
-import time
 from contextlib import ExitStack
 from datetime import UTC, datetime, timedelta
 
@@ -25,7 +24,7 @@ from sqlalchemy import select, update
 from katra.account_model import digest
 from katra.jobs import StreamClose
 from katra.sql_store import accounts, audit_records, install, jobs, passkeys, sessions
-from tests.factories import memory_store
+from tests.factories import GatedRunner, memory_store
 from tests.passkeys import Authenticator, bytes64
 from tests.test_webapp import posted, startup_for, tiers  # noqa: F401
 from webapp.login import LOGIN_COOKIE, SESSION_COOKIE
@@ -502,9 +501,7 @@ class TestTheRateLimit:
 
 class TestAnEndedSession:
     def test_the_job_runs_on(self, tiers):  # noqa: F811
-        from tests.test_webapp import HoldingRunner
-
-        runner = HoldingRunner()
+        runner = GatedRunner()
         store = memory_store()
         workspace = Workspace(store=store)
         app = create_app(
@@ -520,11 +517,8 @@ class TestAnEndedSession:
             assert started.status_code == 200, started.text
             run = started.json()["run"]
             assert client.post("/logout", headers=SAME_ORIGIN).status_code == 200
-            deadline = time.monotonic() + 10
-            while runner._gate is None:
-                assert time.monotonic() < deadline, "the run never started"
-                time.sleep(0.01)
-            runner.release()
+            # The gate holds the run until the session has ended.
+            runner.gate.set()
             assert client.portal is not None
             client.portal.call(workspace.settled, run)
         [(status,)] = rows(store, select(jobs.c.status))
