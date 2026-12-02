@@ -226,27 +226,28 @@ def encrypting_key(stored_key_id: str | None, keys: LoadedKeys) -> SecretKey | N
     the store holds. The save of a vendor key and the save of a client
     secret both read it.
 
-    Where the process loaded no key, :func:`_generated_now` gives the key of
+    Where the process loaded no key, :func:`_read_or_make_generated` gives the key of
     ``secret.key``. A file that fails the rules of :func:`load_keys` raises
     :class:`SecretKeyError`.
     """
     current = keys.current
     if current is None and keys.generated is not None:
-        current = _generated_now(stored_key_id, keys.generated)
+        current = _read_or_make_generated(stored_key_id, keys.generated)
     if current is None or stored_key_id not in (None, current.key_id):
         return None
     return current
 
 
-def _generated_now(stored_key_id: str | None, path: Path) -> SecretKey | None:
+def _read_or_make_generated(stored_key_id: str | None, path: Path) -> SecretKey | None:
     """The key of ``secret.key`` at ``path``, for a process that loaded no key.
 
     With no stored key ID, it makes the file (:func:`generate_key`). Where
     the file exists, it reads the file under the rules of :func:`load_keys`
     and never replaces it: a save whose transaction failed, or another
     instance, made it. A file that another writer has not finished fails the
-    length rule, so that save refuses and the next save reads the file. With
-    a stored key ID and no file, it gives ``None``.
+    length rule, so that save refuses. The next save reads the file when the
+    writer finishes it. A short file that no writer finishes stays until an
+    operator removes it. With a stored key ID and no file, it gives ``None``.
     """
     if stored_key_id is None:
         try:

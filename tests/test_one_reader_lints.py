@@ -2573,16 +2573,33 @@ def test_the_client_and_token_lints_read_each_spelling(expression, found):
     assert any(match(node) for node in ast.walk(tree) for match in matches) is found
 
 
-def test_secret_key_has_one_reader():
-    """Only ``_read_generated`` reads ``secret.key`` under the rules of the
-    file that ``KATRA_SECRET_KEY_FILE`` names, so the start and a save read
-    the file one way."""
-    assert _sites(
-        lambda node: (
+def _names_the_generated_key(node: ast.AST) -> bool:
+    """A spelling of the path of ``secret.key``, or a read of a key file
+    under a hand-made environment."""
+    return (
+        _is_name(node, "GENERATED_KEY_NAME")
+        or (isinstance(node, ast.Constant) and node.value == "secret.key")
+        or (
             _calls(node, "read_secret_file")
             and any(isinstance(arg, ast.Dict) for arg in node.args)
         )
-    ) == [("src/katra/secret_key.py", "_read_generated")]
+    )
+
+
+def test_secret_key_has_one_reader():
+    """Only ``load_keys`` finds ``secret.key`` and only ``_read_generated``
+    reads it under the rules of the file that ``KATRA_SECRET_KEY_FILE``
+    names, so the start and a save read the file one way."""
+    found = [
+        site
+        for site in _sites(_names_the_generated_key)
+        if not site[0].startswith("tests/")
+    ]
+    assert found == [
+        ("src/katra/secret_key.py", MODULE_OWNER),
+        ("src/katra/secret_key.py", "_read_generated"),
+        ("src/katra/secret_key.py", "load_keys"),
+    ]
 
 
 def test_only_the_secret_key_module_holds_the_cipher():
