@@ -69,6 +69,7 @@ from tests.factories import (
     A_FACT_ANSWER,
     TEST_TIER_ENV,
     WEB_OWNER,
+    GatedRunner,
     LookupSpy,
     admit,
     assert_each_route_checks_the_job_id,
@@ -561,30 +562,11 @@ def test_the_stream_of_a_run_ends_on_its_terminal_status(client):
     assert '"status":"completed"' in events, "the stream ends on the terminal status"
 
 
-class HoldingRunner(StubPipelineRunner):
-    """Holds every run until the test releases it, so a job stays in flight."""
-
-    def __init__(self) -> None:
-        super().__init__()
-        self._gate: asyncio.Event | None = None
-        self._loop: asyncio.AbstractEventLoop | None = None
-
-    async def run(self, job, on_node):
-        self._loop = asyncio.get_running_loop()
-        self._gate = asyncio.Event()
-        await self._gate.wait()
-        return await super().run(job, on_node)
-
-    def release(self) -> None:
-        assert self._gate is not None and self._loop is not None, "no run is held"
-        self._loop.call_soon_threadsafe(self._gate.set)
-
-
 def test_the_run_gate_admits_one_at_a_time(tiers):
     """The account limit holds one job (LLM10): a second submission of the
     account is refused with a message rather than queued, and admitted once
     the first run ends."""
-    runner = HoldingRunner()
+    runner = GatedRunner()
     with TestClient(
         create_app(startup_for(tiers, runner)), base_url=LOOPBACK
     ) as client:
@@ -593,7 +575,7 @@ def test_the_run_gate_admits_one_at_a_time(tiers):
         second = client.post("/analyze", json=posted("B"), headers=SAME_ORIGIN)
         assert second.status_code == 409
         assert "as many analyses as its limit allows" in second.json()["message"]
-        runner.release()
+        runner.gate.set()
         events = client.get(f"/events/{first.json()['run']}").text
         assert '"status":"completed"' in events, events
         third = client.post("/analyze", json=posted("C"), headers=SAME_ORIGIN)
