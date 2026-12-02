@@ -324,8 +324,8 @@ def _actor(actor: Actor) -> dict[str, Any]:
 def _src_endpoint(actor: Actor) -> dict[str, Any]:
     """The ``src_endpoint`` of an event: the address of the client, and the
     service for :data:`SERVICE`. A client with no address, such as one on a
-    Unix socket, has no endpoint that OCSF can state, so the event has
-    none."""
+    Unix socket, has no endpoint that OCSF can state, so the line has none,
+    and an API Activity line then lacks its required ``src_endpoint``."""
     if actor.client_address is not None:
         return {"src_endpoint": {"ip": actor.client_address}}
     if actor == SERVICE:

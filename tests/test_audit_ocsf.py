@@ -201,13 +201,14 @@ def test_an_account_with_no_client_address_is_not_the_service():
     actor = Actor(owner_id="a1", request_id="r1")
     line = _line(_entry("settings_changed", actor, changes=[]))
     assert line["actor"] == {"user": {"uid": "a1"}}
-    assert "src_endpoint" not in line
+    assert ocsf_faults(line) == ["settings_changed.src_endpoint is missing"]
 
 
 def test_a_client_with_no_address_is_not_the_service():
     line = _line(_entry("rate_limited", Actor(request_id="r1"), outcome="refused"))
     assert "actor" not in line
     assert "src_endpoint" not in line
+    assert ocsf_faults(line) == []
 
 
 def test_the_service_is_the_actor_and_the_source_of_its_own_events():
