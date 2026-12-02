@@ -14,7 +14,9 @@
   [ADR 0146](0146-v1-serves-only-machine-accounts.md),
   [ADR 0147](0147-a-link-replaces-a-principal-on-the-same-source-and-a-removal-keeps-a-mark.md)
 - **Amended by**: [ADR 0153](0153-each-instance-reads-the-deployment-settings-from-the-job-store.md),
-  [ADR 0154](0154-the-first-release-builds-one-source-one-instance-and-no-live-network-change.md)
+  [ADR 0154](0154-the-first-release-builds-one-source-one-instance-and-no-live-network-change.md),
+  the maintainer's ruling on
+  [#2464](https://github.com/mstarks01/katra/issues/2464) (2026-12-01)
 
 ## Context
 
@@ -93,6 +95,16 @@ administrator page then shows a banner that states this, gives the number of
 accounts with no Principal on the OIDC source, and links to the turn-off of
 the passkey source. An install with the passkey source serves a program
 through an API Key (ADR 0146).
+
+> **Amended by the maintainer's ruling on [#2464](https://github.com/mstarks01/katra/issues/2464) (2026-12-01).**
+> A passkey belongs only to a Principal on the passkey source. The service
+> refuses a passkey registration for a Principal on an OIDC source, and a
+> passkey whose Principal is on an OIDC source does not log in. This holds for
+> each OIDC account, with or without a group mapping. So a person who logs in
+> through an OIDC source registers no passkey on that account in the first
+> release (ADR 0154), and a passkey login cannot skip the provider's check of
+> that person. A passkey that an OIDC Principal registered before this ruling
+> stays in the store and logs in nobody.
 
 > **Amended by [ADR 0154](0154-the-first-release-builds-one-source-one-instance-and-no-live-network-change.md).**
 > An install has one identity source for people. The passkeys of an
