@@ -9,6 +9,8 @@ contains.
 
 import random
 import time
+from collections import Counter
+from difflib import SequenceMatcher
 from typing import Self
 
 import pytest
@@ -16,7 +18,6 @@ import pytest
 from katra import grounding
 from katra.grounding import (
     MAX_REPAIR_QUOTE_CHARS,
-    MAX_REPAIR_WORK,
     REPAIR_THRESHOLD,
     fragments,
     index_source,
@@ -122,6 +123,30 @@ def test_normalization_is_applied_to_both_sides():
     assert normalize("  The   `LEDGER`  service ") == "the ledger service"
 
 
+@pytest.fixture
+def scan_work(monkeypatch):
+    """The windows the repair scan checks and the comparisons it makes.
+
+    The scan calls ``quick_ratio`` once for each window that it checks and
+    ``ratio`` once for each window that the prune keeps. The window that makes
+    the budget negative stops the scan before its check, so ``windows`` counts
+    the checked windows. Neither count depends on the speed of the machine.
+    """
+    work = Counter()
+
+    class CountedMatcher(SequenceMatcher):
+        def quick_ratio(self):
+            work["windows"] += 1
+            return super().quick_ratio()
+
+        def ratio(self):
+            work["comparisons"] += 1
+            return super().ratio()
+
+    monkeypatch.setattr(grounding, "SequenceMatcher", CountedMatcher)
+    return work
+
+
 class TestTheRepairRung:
     """Runs after the ladder refused; hands back the source's own words."""
 
@@ -200,7 +225,9 @@ class TestTheRepairRung:
             is None
         )
 
-    def test_a_scan_over_the_bound_stops_rather_than_running(self):
+    def test_a_scan_over_the_bound_stops_rather_than_running(
+        self, monkeypatch, scan_work
+    ):
         """Both terms come from the submitted text, so the rung's cost is the
         submitter's to set unless something bounds it.
 
@@ -208,7 +235,9 @@ class TestTheRepairRung:
         none of them, so `quick_ratio` prunes nothing and each window pays the
         full comparison. Nothing reaches the threshold, so the answer is the
         one the threshold already gives and the caller leaves the quote
-        unverified.
+        unverified. The budget here buys exactly five windows, so the scan
+        checks and compares five windows and stops before the sixth. A scan
+        that charges no comparison compares many more windows.
 
         The quote must not be a span of the source. The source's own words
         reversed are, for a repeated word, the source's own text, so the scan
@@ -216,17 +245,22 @@ class TestTheRepairRung:
         budget throws that match away.
         """
         width = 40
-        words = ["word"] * (MAX_REPAIR_WORK // (width * width) + 1)
+        span = " ".join(["word"] * width)
         quote = " ".join(["dorw"] * width)
+        window = grounding._PRUNE_COST * len(span) + grounding._COMPARE_COST * len(
+            span
+        ) * len(normalize(quote))
+        monkeypatch.setattr(grounding, "MAX_REPAIR_WORK", 5 * window)
 
-        started = time.process_time()
         assert (
             repair_prepared(
-                quote, prepare_source(" ".join(words)), deadline=repair_deadline()
+                quote,
+                prepare_source(" ".join(["word"] * 1000)),
+                deadline=repair_deadline(),
             )
             is None
         )
-        assert time.process_time() - started < 5.0
+        assert scan_work == {"windows": 5, "comparisons": 5}
 
     def test_the_bound_leaves_a_median_quote_on_the_largest_source(self):
         """100 KiB of ordinary prose is around 15,000 words, and the corpus
@@ -250,30 +284,6 @@ class TestTheRepairRung:
             )
             is not None
         )
-
-    def test_an_inverted_phase_does_not_run_for_half_a_minute(self):
-        """`difflib` recursion, not window count, and on a 1 KiB source.
-
-        With `autojunk` off, `SequenceMatcher` recurses on every match it finds,
-        and a quote whose phase is inverted against the source makes that cubic.
-        One comparison of 998 characters against 998 took 6.5 seconds, and the
-        rung took 38 seconds on a source a hundredth of the size ceiling -- so
-        no bound that counts comparisons could have helped, because the first
-        comparison already exceeded it.
-
-        `MAX_GROUNDS_PER_CLAIM` is 60, and `graph.py` names this rung's bound as
-        the reason a node body stays short enough for a cancelled offload to be
-        harmless.
-        """
-        quote = " ".join(["ab"] * 333)
-        source = " ".join(["ba"] * 341)
-
-        started = time.process_time()
-        assert (
-            repair_prepared(quote, prepare_source(source), deadline=repair_deadline())
-            is None
-        )
-        assert time.process_time() - started < 3.0
 
     @pytest.mark.parametrize(
         "kind", ["transposition", "dropped word", "removed punctuation"]
@@ -310,14 +320,23 @@ class TestTheRepairRung:
         assert repair is not None
         assert repair[1] >= REPAIR_THRESHOLD
 
-    def test_a_quote_too_long_to_bound_is_refused_rather_than_run(self):
+    def test_a_quote_too_long_to_bound_is_refused_rather_than_run(self, scan_work):
         """The bound that works: a cap on the input.
 
+        With `autojunk` off, `SequenceMatcher` recurses on every match it finds,
+        and a quote whose phase is inverted against the source makes that cubic.
         A single `difflib` comparison of two 1,000-character strings measured
-        6.44 seconds on an inverted phase, and no statistic computable from the
-        inputs predicts that -- the closest candidate was wrong by 200x. So the
-        input is capped instead, and the worst single call is measured: 0.166 s
-        at 300 characters, 0.400 s at 400.
+        6.44 seconds on an inverted phase, and the rung ran 38 seconds on a
+        source a hundredth of the size ceiling. No statistic computable from the
+        inputs predicts that: the closest candidate was wrong by 200x. A bound
+        that counts comparisons does not help either, because the first
+        comparison already goes over it. So the input is capped instead, and
+        the worst single call is measured: 0.166 s at 300 characters, 0.400 s
+        at 400. The quote below is refused before the scan checks one window.
+
+        `MAX_GROUNDS_PER_CLAIM` is 60, and `graph.py` names
+        `MAX_REPAIR_SECONDS_PER_BODY` as the reason that a node body stays
+        short.
 
         It costs nothing real. Across 784 spans of all 13 corpus sources the
         normalized quote length runs to a maximum of 305.
@@ -326,14 +345,15 @@ class TestTheRepairRung:
         source = " ".join(["ba"] * 341)
 
         assert len(quote) > MAX_REPAIR_QUOTE_CHARS
-        started = time.process_time()
         assert (
             repair_prepared(quote, prepare_source(source), deadline=repair_deadline())
             is None
         )
-        assert time.process_time() - started < 0.5
+        assert scan_work == {}
 
-    def test_a_pruned_window_is_charged_for_the_work_it_took_to_prune(self):
+    def test_a_pruned_window_is_charged_for_the_work_it_took_to_prune(
+        self, monkeypatch, scan_work
+    ):
         """The input that reads zero on a budget charging only survivors.
 
         `quick_ratio` prunes every window of ordinary English, so a budget that
@@ -342,21 +362,26 @@ class TestTheRepairRung:
         window, so a 333-word quote against a source at the shipped size
         ceiling ran 8.4 seconds having spent 0 of 50,000,000 units.
 
-        The ceiling here is generous on purpose: the measured time is about
-        0.7 s, and the defect this pins ran twelve times that.
+        The prune refuses each window below, and the budget here buys exactly
+        seven of them. The scan prunes seven windows and stops before the
+        eighth. A scan that charges only survivors prunes every window of the
+        source.
         """
-        source = " ".join(
-            f"the {n} quick brown foxes jumped over a lazy dog near"
-            for n in range(6000)
-        )[:102_400]
-        quote = " ".join(["ab"] * 333)
+        quote = " ".join(["ab"] * 133)
+        span = " ".join(["lazy"] * 133)
+        monkeypatch.setattr(
+            grounding, "MAX_REPAIR_WORK", 7 * grounding._PRUNE_COST * len(span)
+        )
 
-        started = time.process_time()
         assert (
-            repair_prepared(quote, prepare_source(source), deadline=repair_deadline())
+            repair_prepared(
+                quote,
+                prepare_source(" ".join(["lazy"] * 1000)),
+                deadline=repair_deadline(),
+            )
             is None
         )
-        assert time.process_time() - started < 3.0
+        assert scan_work == {"windows": 7}
 
     def test_a_truncated_scan_returns_the_match_it_already_found(self):
         """The budget bounds the time; it does not throw away the answer.
