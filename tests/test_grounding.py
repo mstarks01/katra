@@ -128,8 +128,8 @@ def scan_work(monkeypatch):
     """The windows the repair scan checks and the comparisons it makes.
 
     The scan calls ``quick_ratio`` once for each window that it checks and
-    ``ratio`` once for each window that the prune keeps. The window that
-    spends the budget stops the scan before its check, so ``windows`` counts
+    ``ratio`` once for each window that the prune keeps. The window that makes
+    the budget negative stops the scan before its check, so ``windows`` counts
     the checked windows. Neither count depends on the speed of the machine.
     """
     work = Counter()
