@@ -26,6 +26,7 @@ import inspect
 import json
 import shutil
 import tempfile
+import threading
 import time
 from collections.abc import AsyncGenerator, Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
@@ -90,7 +91,7 @@ from katra.graph import (
     build_pipeline,
 )
 from katra.identity import build_identity, execution_fingerprint
-from katra.jobs import Checkpoint, PipelineRunner
+from katra.jobs import Checkpoint, PipelineRunner, StubPipelineRunner
 from katra.links import LinkAnswer
 from katra.markdown_loader import MarkdownLoader
 from katra.model_tiers import (
@@ -1747,3 +1748,17 @@ def in_thread(work: Any) -> Any:
 
     with ThreadPoolExecutor(max_workers=1) as pool:
         return pool.submit(asyncio.run, work).result()
+
+
+class GatedRunner(StubPipelineRunner):
+    """A stub runner whose runs wait until the test opens the gate. The test
+    can open it before the run starts, so the open never races the start."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.gate = threading.Event()
+
+    async def run(self, job, on_node):
+        while not self.gate.is_set():
+            await asyncio.sleep(0.01)
+        return await super().run(job, on_node)

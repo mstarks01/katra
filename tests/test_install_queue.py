@@ -9,7 +9,6 @@ a free place to the oldest waiting job at its start, every
 from __future__ import annotations
 
 import asyncio
-import threading
 from collections import defaultdict
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
@@ -22,11 +21,17 @@ from sqlalchemy import update
 from katra import job_answers
 from katra.account_model import Actor
 from katra.budgets import LimitOverride
-from katra.jobs import ACCOUNT_DISABLED_MESSAGE, StubPipelineRunner
+from katra.jobs import ACCOUNT_DISABLED_MESSAGE
 from katra.sql_store import accounts, controls, jobs, owner_files
 from katra.store_backends import expire_jobs
 from tests import test_machine_accounts
-from tests.factories import admit, in_thread, memory_store, wait_until_ended
+from tests.factories import (
+    GatedRunner,
+    admit,
+    in_thread,
+    memory_store,
+    wait_until_ended,
+)
 from tests.test_administration import act_as
 from tests.test_api import auth, make_client, submission
 from tests.test_job_store import new_record
@@ -38,19 +43,6 @@ from webapp.main import Workspace, create_app
 
 #: The web app over a new store, logged in as the administrator ``operator``.
 web = test_machine_accounts.web
-
-
-class GatedRunner(StubPipelineRunner):
-    """A stub runner whose runs wait until the test opens the gate."""
-
-    def __init__(self) -> None:
-        super().__init__()
-        self.gate = threading.Event()
-
-    async def run(self, job, on_node):
-        while not self.gate.is_set():
-            await asyncio.sleep(0.01)
-        return await super().run(job, on_node)
 
 
 def web_app(tiers, store, runner=None, places: int = 1) -> TestClient:  # noqa: F811
