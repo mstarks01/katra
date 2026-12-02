@@ -44,7 +44,6 @@ from pydantic import (
 from katra.account_model import (
     MAX_GROUP_ROLES,
     MAX_MFA_VALUES,
-    Actor,
     Admits,
     LoginClaims,
     MfaClaim,
@@ -56,7 +55,7 @@ from katra.account_model import (
     mfa_met,
 )
 from katra.accounts import AccountStore, OidcStart, SourceRefusal
-from katra.audit import AuditEntry, emit
+from katra.audit import SERVICE, AuditEntry, emit
 from katra.authorization import Caller
 from katra.secret_key import (
     CLIENT_SECRET_FIELD,
@@ -554,7 +553,7 @@ async def report_unreadable_secrets(accounts: AccountStore, keys: LoadedKeys) ->
                 AuditEntry(
                     event=event,
                     outcome="refused",
-                    actor=Actor(),
+                    actor=SERVICE,
                     detail={"source_id": row.id},
                 )
             )

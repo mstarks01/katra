@@ -1,34 +1,30 @@
 """Each OCSF event of an Audit Record holds the attributes that its class
-requires in the pinned OCSF 1.10.0 schema (ADR 0145).
-
-``tests/fixtures/ocsf-1.10.0-required.json`` is a copy of the required
-attributes and the ``at_least_one`` constraints of each class and object
-that the encoder writes, from the schema that its ``source`` field names.
+requires in the pinned OCSF 1.10.0 schema (ADR 0145), as
+:func:`tests.ocsf_schema.ocsf_faults` checks it. ``tests/conftest.py``
+checks each line that the rest of the suite writes too.
 """
 
 from __future__ import annotations
 
 import json
 from datetime import UTC, datetime
-from pathlib import Path
 from typing import Any, get_args
 
 import pytest
 
 from katra.account_model import Actor
 from katra.audit import (
+    OCSF_CLASS_ATTRIBUTES,
     OCSF_CLASSES,
-    OCSF_SUBJECTS,
+    SERVICE,
     AuditEntry,
     AuditEvent,
+    AuditOutcome,
     AuditRow,
     OcsfClass,
     ocsf,
 )
-
-SCHEMA = json.loads(
-    (Path(__file__).parent / "fixtures" / "ocsf-1.10.0-required.json").read_text()
-)
+from tests.ocsf_schema import SCHEMA, ocsf_faults
 
 #: An account that acts from a browser.
 PERSON = Actor(
@@ -38,8 +34,6 @@ PERSON = Actor(
     client_address="127.0.0.1",
     request_id="r1",
 )
-#: The service itself: a sweep, a start check or a command.
-SERVICE = Actor()
 #: A client that no account names.
 CLIENT = Actor(client_address="127.0.0.1", request_id="r1")
 
@@ -48,12 +42,12 @@ def _entry(
     event: AuditEvent,
     actor: Actor = PERSON,
     target: str | None = None,
-    outcome: str = "allowed",
+    outcome: AuditOutcome = "allowed",
     **detail: Any,
 ) -> AuditEntry:
     return AuditEntry(
         event=event,
-        outcome=outcome,  # type: ignore[arg-type]
+        outcome=outcome,
         actor=actor,
         target_kind=None if target is None else "account",
         target_id=target,
@@ -156,28 +150,6 @@ def _line(entry: AuditEntry) -> dict[str, Any]:
     return json.loads(json.dumps(ocsf(row)))
 
 
-def _faults(value: dict[str, Any], rules: dict[str, Any], path: str) -> list[str]:
-    """Each required attribute and ``at_least_one`` set that ``value`` lacks,
-    and the faults of each typed object that it holds."""
-    held = {key for key, item in value.items() if item is not None}
-    faults = [
-        f"{path}.{key} is missing" for key in rules["required"] if key not in held
-    ]
-    faults += [
-        f"{path} has none of {names}"
-        for names in rules["at_least_one"]
-        if held.isdisjoint(names)
-    ]
-    for key in sorted(held & SCHEMA["types"].keys()):
-        kind = SCHEMA["types"][key]
-        if kind not in SCHEMA["objects"]:
-            continue
-        items = value[key] if isinstance(value[key], list) else [value[key]]
-        for item in items:
-            faults += _faults(item, SCHEMA["objects"][kind], f"{path}.{key}")
-    return faults
-
-
 def test_each_event_has_an_example():
     assert set(EXAMPLES) == set(get_args(AuditEvent))
 
@@ -188,8 +160,8 @@ def test_the_copy_is_of_the_version_that_the_encoder_writes():
     assert SCHEMA["source"].endswith(f"/v{SCHEMA['version']}")
 
 
-def test_each_class_has_one_row_of_subjects():
-    assert set(OCSF_SUBJECTS) == set(get_args(OcsfClass))
+def test_each_class_has_one_row_of_attributes():
+    assert set(OCSF_CLASS_ATTRIBUTES) == set(get_args(OcsfClass))
 
 
 def test_each_class_of_the_table_is_in_the_schema_copy():
@@ -201,12 +173,10 @@ def test_each_class_of_the_table_is_in_the_schema_copy():
 
 @pytest.mark.parametrize("event", sorted(EXAMPLES))
 def test_the_event_holds_each_attribute_its_class_requires(event):
-    line = _line(EXAMPLES[event])
-    rules = SCHEMA["classes"][str(line["class_uid"])]
-    assert _faults(line, rules, event) == []
+    assert ocsf_faults(_line(EXAMPLES[event])) == []
 
 
-def test_the_subject_of_an_account_change_is_the_target_not_the_actor():
+def test_the_user_of_an_account_change_is_the_target_not_the_actor():
     line = _line(EXAMPLES["role_changed"])
     assert line["user"]["uid"] == "b2"
     assert line["actor"]["user"]["uid"] == "a1"
@@ -221,3 +191,26 @@ def test_a_team_member_event_names_the_team_and_the_member():
     line = _line(EXAMPLES["team_member_added"])
     assert line["group"]["uid"] == "t1"
     assert line["user"]["uid"] == "b2"
+
+
+def test_a_renamed_team_has_its_new_name():
+    assert _line(EXAMPLES["team_renamed"])["group"]["name"] == "Blue"
+
+
+def test_an_account_with_no_client_address_is_not_the_service():
+    actor = Actor(owner_id="a1", request_id="r1")
+    line = _line(_entry("settings_changed", actor, changes=[]))
+    assert line["actor"] == {"user": {"uid": "a1"}}
+    assert "src_endpoint" not in line
+
+
+def test_a_client_with_no_address_is_not_the_service():
+    line = _line(_entry("rate_limited", Actor(request_id="r1"), outcome="refused"))
+    assert "actor" not in line
+    assert "src_endpoint" not in line
+
+
+def test_the_service_is_the_actor_and_the_source_of_its_own_events():
+    line = _line(EXAMPLES["audit_swept"])
+    assert line["actor"] == {"app_name": "Katra"}
+    assert line["src_endpoint"] == {"svc_name": "Katra"}

@@ -6,13 +6,16 @@ selects no vendor: see :data:`tests.factories.TEST_TIER_ENV`.
 
 from __future__ import annotations
 
+import json
 import os
 from collections.abc import Iterator
+from typing import Any
 
 import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 
+from katra.audit import ENCODERS, AuditRow
 from katra.config_files import SETTINGS_DIR_VAR, refused_var, retired_settings
 from katra.offline import OFFLINE_ENV
 from katra.vendors import VENDORS
@@ -22,6 +25,7 @@ from katra.vendors import VENDORS
 pytest.register_assert_rewrite("tests.factories")
 
 from tests.factories import TEST_CREDENTIAL_ENV, TEST_TIER_ENV
+from tests.ocsf_schema import ocsf_faults
 
 
 @pytest.fixture(autouse=True)
@@ -163,6 +167,23 @@ def _offline(monkeypatch: pytest.MonkeyPatch) -> None:
     test alone.
     """
     monkeypatch.setenv(OFFLINE_ENV, "1")
+
+
+@pytest.fixture(autouse=True)
+def _ocsf_lines_conform(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """Check each audit line that a test writes or exports against the pinned
+    OCSF schema, so each real writer meets the class that its event names."""
+    encode = ENCODERS["ocsf"]
+    faults: list[str] = []
+
+    def checked(row: AuditRow) -> dict[str, Any]:
+        line = encode(row)
+        faults.extend(ocsf_faults(json.loads(json.dumps(line))))
+        return line
+
+    monkeypatch.setitem(ENCODERS, "ocsf", checked)
+    yield
+    assert faults == []
 
 
 @pytest.fixture(autouse=True)
