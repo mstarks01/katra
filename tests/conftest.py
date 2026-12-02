@@ -6,6 +6,7 @@ selects no vendor: see :data:`tests.factories.TEST_TIER_ENV`.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 from collections.abc import Iterator
@@ -26,6 +27,39 @@ pytest.register_assert_rewrite("tests.factories")
 
 from tests.factories import TEST_CREDENTIAL_ENV, TEST_TIER_ENV
 from tests.ocsf_schema import ocsf_faults
+
+#: ``k/n`` runs only part ``k`` (from 0) of ``n`` parts of the collected
+#: tests. CI's offline suite runs in parts (.github/workflows/ci.yml).
+SHARD_VAR = "KATRA_TEST_SHARD"
+#: Where one worker writes the collected and the kept test IDs of its part,
+#: which .github/scripts/suite_parts.py compares across the parts.
+SHARD_IDS_VAR = "KATRA_TEST_SHARD_IDS"
+
+
+def shard_of(test_id: str, parts: int) -> int:
+    """The part of ``test_id``: a hash, so it is the same in each process."""
+    digest = hashlib.sha256(test_id.encode()).digest()
+    return int.from_bytes(digest[:8], "big") % parts
+
+
+def pytest_collection_modifyitems(config: pytest.Config, items: list[Any]) -> None:
+    """Keep only the tests of the part that ``KATRA_TEST_SHARD`` names."""
+    shard = os.environ.get(SHARD_VAR)
+    if not shard:
+        return
+    part, parts = (int(number) for number in shard.split("/"))
+    collected = [item.nodeid for item in items]
+    kept: list[Any] = []
+    dropped: list[Any] = []
+    for item in items:
+        (kept if shard_of(item.nodeid, parts) == part else dropped).append(item)
+    config.hook.pytest_deselected(items=dropped)
+    items[:] = kept
+    path = os.environ.get(SHARD_IDS_VAR)
+    # Each xdist worker collects the same tests, so one worker writes them.
+    if path and os.environ.get("PYTEST_XDIST_WORKER", "gw0") == "gw0":
+        with open(path, "w", encoding="utf-8") as ids:
+            json.dump({"collected": collected, "kept": [i.nodeid for i in kept]}, ids)
 
 
 @pytest.fixture(autouse=True)
