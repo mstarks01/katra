@@ -2582,6 +2582,76 @@ def test_only_the_secret_key_module_holds_the_cipher():
     ]
 
 
+def _builds_an_html_response(node: ast.AST) -> bool:
+    """Whether ``node`` builds an ``HTMLResponse``, or a response whose
+    ``media_type`` names ``text/html``."""
+    return _calls(node, "HTMLResponse") or (
+        isinstance(node, ast.Call)
+        and any(
+            keyword.arg == "media_type"
+            and isinstance(keyword.value, ast.Constant)
+            and "text/html" in str(keyword.value.value)
+            for keyword in node.keywords
+        )
+    )
+
+
+@pytest.mark.parametrize(
+    ("expression", "found"),
+    [
+        ("HTMLResponse(page)", True),
+        ("fastapi.responses.HTMLResponse(page, status_code=400)", True),
+        ("Response(page, media_type='text/html; charset=utf-8')", True),
+        ("Response(rows, media_type='text/csv')", False),
+        ("JSONResponse(body)", False),
+    ],
+)
+def test_the_html_response_lint_reads_each_spelling(expression, found):
+    tree = ast.parse(expression)
+    assert any(_builds_an_html_response(node) for node in ast.walk(tree)) is found
+
+
+def test_only_the_page_response_builds_an_html_response():
+    """``webapp.page.response`` adds the Content-Security-Policy with
+    ``frame-ancestors 'none'`` (ADR 0141), so no other site builds an HTML
+    response and serves a page without it."""
+    assert _sites(_builds_an_html_response) == [("webapp/page.py", "response")]
+
+
+def _reads_the_same_origin_rule(node: ast.AST) -> bool:
+    """Whether ``node`` loads ``SAME_ORIGIN_EXEMPT`` or ``WRITE_METHODS``, by
+    its bare name or as an attribute of a module."""
+    names = ("SAME_ORIGIN_EXEMPT", "WRITE_METHODS")
+    named = _is_name(node, *names) or (
+        isinstance(node, ast.Attribute) and node.attr in names
+    )
+    return named and isinstance(getattr(node, "ctx", None), ast.Load)
+
+
+@pytest.mark.parametrize(
+    ("expression", "found"),
+    [
+        ("method in WRITE_METHODS", True),
+        ("row.credential in SAME_ORIGIN_EXEMPT", True),
+        ("method in authorization.WRITE_METHODS", True),
+        ("row.credential in authorization.SAME_ORIGIN_EXEMPT", True),
+        ("row.needs_same_origin(method)", False),
+    ],
+)
+def test_the_same_origin_lint_reads_each_spelling(expression, found):
+    tree = ast.parse(expression)
+    assert any(_reads_the_same_origin_rule(node) for node in ast.walk(tree)) is found
+
+
+def test_only_needs_same_origin_reads_the_same_origin_rule():
+    """``RouteRow.needs_same_origin`` is the one reader of which request needs
+    ``Sec-Fetch-Site: same-origin`` (ADR 0141), so no guard rebuilds the rule
+    from the write methods and the exemption table."""
+    assert _sites(_reads_the_same_origin_rule) == [
+        ("src/katra/authorization.py", "needs_same_origin")
+    ]
+
+
 #: Each rule a docstring calls "the one reader" of, by the rule's name.
 ONE_READERS: dict[str, _OneReader] = {
     "the recent-login window (ADR 0139)": _OneReader(
