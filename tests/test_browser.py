@@ -5869,6 +5869,22 @@ TYPED_FORM = {
 }
 
 
+#: A kept entry of the shape that the form page writes, for the account of
+#: the seeded Session.
+KEPT_ENTRY = {
+    "account": "operator",
+    "name": "Kept analysis",
+    "description": "A web app talks to a database.",
+    "frameworks": [],
+    "ask": True,
+    "answersFrom": "",
+    "ownerFiles": [],
+    "controls": None,
+    "uploads": {},
+    "dropped": [],
+}
+
+
 def typed_form(page) -> dict:
     """Each part of the form as the page shows it."""
     chosen = page.locator("#chosen-files li")
@@ -6023,6 +6039,34 @@ def test_a_session_end_keeps_the_choice_to_continue_without_controls(
     assert errors == []
     assert summary == "None ticked."
     assert "controls" not in sent
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        {"account": "operator", "name": "Old", "description": "Old text."},
+        {**KEPT_ENTRY, "uploads": {"transcript": {"text": 1, "name": "call.txt"}}},
+    ],
+)
+def test_a_kept_entry_of_another_shape_restores_nothing(browser, served_app, entry):
+    """ADR 0139: the page drops a kept entry of another shape whole. No part
+    of it comes back, and the page does not say that it kept the form."""
+    _, url = served_app
+    context = _new_context(browser, url)
+    context.add_init_script(
+        f"sessionStorage.setItem('katra-kept-form', {json.dumps(json.dumps(entry))});"
+    )
+    page = context.new_page()
+    errors: list[str] = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.goto("/")
+    page.wait_for_selector("#go:enabled")
+    name = page.input_value("#analysis-name")
+    note = page.text_content("#problem") or ""
+    context.close()
+    assert errors == []
+    assert name == ""
+    assert "kept your form" not in note
 
 
 def test_a_session_end_keeps_the_form_without_an_upload_the_tab_has_no_room_for(

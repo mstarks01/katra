@@ -1824,10 +1824,9 @@
   // The typed form outlives the end of a Session in this tab, with the
   // account that typed it, and comes back only after a new login of the same
   // account (ADR 0139). A login of another account drops it and restores
-  // nothing. The page
-  // keeps the text of an upload and its file name, never the file. Where the
-  // tab storage has no room for an upload, the page keeps the rest of the
-  // form and says which upload to add again.
+  // nothing. The page keeps the text of an upload and its file name, never
+  // the file. Where the tab storage has no room for an upload, the page keeps
+  // the rest of the form and says which upload to add again.
   const keptKey = "katra-kept-form";
   const accountIsland = document.getElementById("account");
   const account = accountIsland ? JSON.parse(accountIsland.textContent) : null;
@@ -1875,10 +1874,16 @@
     const kept = JSON.parse(sessionStorage.getItem(keptKey) || "null");
     sessionStorage.removeItem(keptKey);
     // An entry of another shape is dropped whole, so no part of it comes back.
-    const whole = kept && typeof kept.name === "string" && typeof kept.description === "string"
-      && Array.isArray(kept.frameworks) && typeof kept.ask === "boolean" && typeof kept.answersFrom === "string"
-      && Array.isArray(kept.ownerFiles) && (kept.controls === null || Array.isArray(kept.controls))
-      && kept.uploads && typeof kept.uploads === "object" && Array.isArray(kept.dropped);
+    const text = (value) => typeof value === "string";
+    const whole = kept && text(kept.name) && text(kept.description)
+      && Array.isArray(kept.frameworks) && kept.frameworks.every((pick) => text(pick?.name)
+        && typeof pick.on === "boolean" && pick.options && typeof pick.options === "object")
+      && typeof kept.ask === "boolean" && text(kept.answersFrom)
+      && Array.isArray(kept.ownerFiles) && kept.ownerFiles.every(text)
+      && (kept.controls === null || (Array.isArray(kept.controls) && kept.controls.every(text)))
+      && kept.uploads && typeof kept.uploads === "object"
+      && Object.values(kept.uploads).every((upload) => text(upload?.text) && text(upload.name))
+      && Array.isArray(kept.dropped) && kept.dropped.every(text);
     if (whole && kept.account === account) {
       nameBox.value = kept.name;
       box.value = kept.description;
