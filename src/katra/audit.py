@@ -200,12 +200,17 @@ def chain_hash(prev_hash: str, fields: Mapping[str, Any]) -> str:
     return text_digest(f"{prev_hash}\n{body}")
 
 
+#: Each OCSF class that the ``ocsf`` encoder writes: Account Change,
+#: Authentication, Group Management, HTTP Activity and API Activity.
+OcsfClass = Literal[3001, 3002, 3006, 4002, 6003]
+
 #: How the ``ocsf`` encoder classes each event: the class, its category and
 #: the activity. The table answers for every name of :data:`AuditEvent`.
-OCSF_CLASSES: dict[AuditEvent, tuple[int, int, int]] = {
+OCSF_CLASSES: dict[AuditEvent, tuple[OcsfClass, int, int]] = {
     # Account Change (3001): create.
     "setup_completed": (3001, 3, 1),
-    "recovery_started": (3001, 3, 99),
+    # API Activity (6003): other. A recovery names no account.
+    "recovery_started": (6003, 6, 99),
     # Authentication (3002): logon, logoff.
     "login": (3002, 3, 1),
     "login_refused": (3002, 3, 1),
@@ -214,7 +219,8 @@ OCSF_CLASSES: dict[AuditEvent, tuple[int, int, int]] = {
     # API Activity (6003): read or update of another account's object.
     "access_any": (6003, 6, 99),
     "access_refused": (6003, 6, 99),
-    "rate_limited": (3002, 3, 1),
+    # HTTP Activity (4002): other. The refused calls name no account.
+    "rate_limited": (4002, 4, 99),
     # Account Change (3001): other.
     "passkey_added": (3001, 3, 99),
     "passkey_removed": (3001, 3, 99),
@@ -231,10 +237,11 @@ OCSF_CLASSES: dict[AuditEvent, tuple[int, int, int]] = {
     "credential_refused": (3002, 3, 1),
     # API Activity (6003): delete.
     "secrets_reset": (6003, 6, 4),
+    # API Activity (6003): create and delete. An invitation names no account.
+    "invitation_created": (6003, 6, 1),
+    "invitation_revoked": (6003, 6, 4),
     # Account Change (3001): other, for a way in and a role; enable; disable;
     # delete.
-    "invitation_created": (3001, 3, 99),
-    "invitation_revoked": (3001, 3, 99),
     "link_code_created": (3001, 3, 99),
     "link_code_revoked": (3001, 3, 99),
     "link_code_used": (3001, 3, 99),
@@ -277,11 +284,98 @@ OCSF_CLASSES: dict[AuditEvent, tuple[int, int, int]] = {
 def _severity(entry: AuditEntry) -> int:
     """The OCSF severity of ``entry``: High (4) for an event that its detail
     marks for an alert, such as a login to a passkey administrator account
-    while an OIDC source logs people in (ADR 0151); Low (3) for a refusal;
+    while an OIDC source logs people in (ADR 0151); Medium (3) for a refusal;
     Informational (1) otherwise."""
     if entry.detail.get("alert"):
         return 4
     return 1 if entry.outcome == "allowed" else 3
+
+
+#: The product name of each event, and the name of the service that a login
+#: or an event of the service itself names.
+PRODUCT = "Katra"
+
+
+def _present(**fields: Any) -> dict[str, Any]:
+    """The fields of an OCSF object that have a value."""
+    return {name: value for name, value in fields.items() if value is not None}
+
+
+def _user(actor: Actor) -> dict[str, Any]:
+    """The OCSF ``user`` of the account that acted."""
+    return _present(uid=actor.owner_id, name=actor.name, email_addr=actor.email)
+
+
+def _actor(actor: Actor) -> dict[str, Any]:
+    """The ``actor`` of an event: the account where the row names one, and
+    the service where the row names no client. A client that no account
+    names is not an actor that OCSF can state, so the event has none."""
+    if actor.owner_id is not None:
+        return {"actor": {"user": _user(actor)}}
+    if actor.client_address is None:
+        return {"actor": {"app_name": PRODUCT}}
+    return {}
+
+
+def _src_endpoint(actor: Actor) -> dict[str, Any]:
+    """The address of the client, or the service where the row names no
+    client."""
+    if actor.client_address is None:
+        return {"svc_name": PRODUCT}
+    return {"ip": actor.client_address}
+
+
+def _account_change(entry: AuditEntry) -> dict[str, Any]:
+    """The account that the change is about: the target, never the actor.
+    Each writer of an Account Change event names an account target."""
+    return {"user": {"uid": entry.target_id}}
+
+
+def _authentication(entry: AuditEntry) -> dict[str, Any]:
+    """The account that logs in or out, and the service it logs in to. The
+    target account where the row names one, as when an administrator ends
+    a session; the actor otherwise, as at a login."""
+    if entry.target_kind == "account":
+        user = {"uid": entry.target_id}
+    else:
+        user = _user(entry.actor)
+    return {"user": user, "service": {"name": PRODUCT}}
+
+
+def _group_management(entry: AuditEntry) -> dict[str, Any]:
+    """The Team, and the member that the event adds or removes."""
+    detail = entry.detail
+    subject: dict[str, Any] = {
+        "group": _present(uid=detail["team_id"], name=detail.get("name"))
+    }
+    if "owner_id" in detail:
+        subject["user"] = {"uid": detail["owner_id"]}
+    return subject
+
+
+def _http_activity(entry: AuditEntry) -> dict[str, Any]:
+    """The request that the event counts."""
+    return {"http_request": _present(uid=entry.actor.request_id)}
+
+
+def _api_activity(entry: AuditEntry) -> dict[str, Any]:
+    """The event as the operation, and the target as the resource."""
+    subject: dict[str, Any] = {"api": {"operation": entry.event}}
+    if entry.target_id is not None:
+        subject["resources"] = [_present(uid=entry.target_id, type=entry.target_kind)]
+    return subject
+
+
+#: The class-specific attributes of an event, by its class: the subject or
+#: resource that the class requires. The table answers for every name of
+#: :data:`OcsfClass`.
+OCSF_SUBJECTS: dict[OcsfClass, Callable[[AuditEntry], dict[str, Any]]] = {
+    3001: _account_change,
+    3002: _authentication,
+    3006: _group_management,
+    4002: _http_activity,
+    6003: _api_activity,
+}
 
 
 def ocsf(row: AuditRow) -> dict[str, Any]:
@@ -289,15 +383,6 @@ def ocsf(row: AuditRow) -> dict[str, Any]:
     class_uid, category_uid, activity_id = OCSF_CLASSES[row.entry.event]
     actor = row.entry.actor
     allowed = row.entry.outcome == "allowed"
-    user = {
-        name: value
-        for name, value in (
-            ("uid", actor.owner_id),
-            ("name", actor.name),
-            ("email_addr", actor.email),
-        )
-        if value is not None
-    }
     return {
         "time_dt": row.time.astimezone(UTC).isoformat(),
         "time": int(row.time.timestamp() * 1000),
@@ -311,13 +396,14 @@ def ocsf(row: AuditRow) -> dict[str, Any]:
         "message": row.entry.event,
         "metadata": {
             "version": "1.10.0",
-            "product": {"name": "Katra", "vendor_name": "Katra"},
+            "product": {"name": PRODUCT, "vendor_name": PRODUCT},
             "profiles": ["datetime"],
             "uid": str(row.seq),
             "correlation_uid": actor.request_id,
         },
-        "actor": {"user": user},
-        "src_endpoint": {"ip": actor.client_address},
+        **_actor(actor),
+        "src_endpoint": _src_endpoint(actor),
+        **OCSF_SUBJECTS[class_uid](row.entry),
         "unmapped": {
             "seq": row.seq,
             "prev_hash": row.prev_hash,
