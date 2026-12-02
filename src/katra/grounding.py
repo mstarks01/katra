@@ -138,30 +138,35 @@ MAX_REPAIR_QUOTE_CHARS = 400
 #: How much work one repair scan may do before it stops, in the units that
 #: :data:`_PRUNE_COST` and :data:`_COMPARE_COST` weigh.
 #:
-#: The scan charges each window as it goes. Every window pays for its join and
-#: its ``quick_ratio`` prune, by its characters, because on ordinary prose the
-#: prune refuses every window and is the whole cost. A window that the prune
-#: keeps also pays for its ``ratio``, by its length times the quote's length.
-#: Measured with ``autojunk`` off, on sources at the 102,400-byte ceiling:
+#: The scan charges each window as it goes. It charges every window for its
+#: join and its ``quick_ratio`` prune, by its characters, because on ordinary
+#: prose the prune refuses every window and is the whole cost. It also charges
+#: a window that the prune keeps for its ``ratio``, by its length times the
+#: quote's length. Measured with ``autojunk`` off, on the documented repair
+#: shapes:
 #:
 #: ===============================  ==============================
 #: work                             rate
 #: ===============================  ==============================
-#: prune                            8 to 11 million characters/s
+#: prune                            7.7 to 11 million characters/s
 #: comparison, legitimate shapes    68 to 103 million units/s
+#: comparison, anagram windows      3.9 million units/s
 #: comparison, inverted phase       0.36 million units/s
 #: ===============================  ==============================
 #:
 #: The budget bounds the legitimate shapes and the prune. The two slowest
-#: legitimate scans, a typo in a 16-word quote early or late in the source,
-#: take about 2 s, charge at most 181,000,000 and complete. A 398-character
-#: quote that the prune refuses at every window stops after about 1.8 s.
+#: legitimate scans, a typo in a 16-word quote early or late in a source at
+#: the 102,400-byte ceiling, take about 2 s, charge at most 181,000,000 and
+#: complete. A 398-character quote that the prune refuses at every window
+#: stops after about 1.8 s.
 #:
-#: The budget does not bound the inverted phase. `difflib` recurses on the
-#: blocks it finds, so one comparison of that shape costs 200 to 300 times
-#: what a legitimate comparison of the same charge costs, and the budget buys
-#: about 11 minutes of it. :data:`_REPAIR_DEADLINE_SECONDS` is the bound for
-#: that shape, and :data:`MAX_REPAIR_QUOTE_CHARS` bounds one comparison. No
+#: The budget does not bound a shape where every window passes the prune and
+#: `difflib` recurses on the blocks it finds. A comparison of an inverted
+#: phase costs 200 to 300 times what a legitimate comparison of the same
+#: charge costs, and the budget admits about 11 minutes of it. A quote whose
+#: windows are anagrams of it costs 18 to 27 times, and the budget admits
+#: about 1 minute of it. :data:`_REPAIR_DEADLINE_SECONDS` is the bound for
+#: these shapes, and :data:`MAX_REPAIR_QUOTE_CHARS` bounds one comparison. No
 #: pair of weights bounds both: in 4 s the inverted phase does less of each
 #: kind of work than the slowest legitimate scan does.
 #:
@@ -179,13 +184,12 @@ _CERTAIN = 0.9999
 #: a full pool: one busy caller would truncate another job's repairs and the
 #: report would become a function of unrelated traffic.
 #:
-#: Four seconds, because legitimate work measured 1.98 s and a backstop that
-#: legitimate work brushes against is not a backstop -- at 2.0 s a slower
+#: Four seconds, because legitimate work measures up to 2.1 s and a backstop
+#: that legitimate work brushes against is not a backstop -- at 2.0 s a slower
 #: machine would silently truncate a repair that should be made. It has to
-#: stay finite: the shape that beats the budget, an inverted phase where every
-#: window survives the prune, runs about 11 minutes with the budget alone,
-#: because the budget prices each of its comparisons at 1/300 to 1/200 of what
-#: they cost.
+#: stay finite: on the shapes that beat the budget, the budget alone lets an
+#: inverted phase run about 11 minutes and anagram windows about 1 minute; see
+#: :data:`MAX_REPAIR_WORK`.
 _REPAIR_DEADLINE_SECONDS = 4.0
 
 #: What every repair in one node body may spend together, in thread CPU
@@ -197,20 +201,21 @@ _REPAIR_DEADLINE_SECONDS = 4.0
 #: names this bound as the reason that is harmless.
 #:
 #: A cost that turns on how many inputs survive a filter is bounded where the
-#: work happens, not per input. Thirty seconds is fifteen scans at the slowest
-#: legitimate single scan measured (1.98 s) and three thousand at the corpus's
+#: work happens, not per input. Thirty seconds is fourteen scans at the slowest
+#: legitimate single scan measured (2.1 s) and three thousand at the corpus's
 #: own 0.01 s; a corpus job repairs under five. Measured against the shape that
 #: reaches every scan's deadline, a body of nine such quotes stops at 30.0 s
 #: where it ran 39 s unbounded, and the overshoot is one comparison.
 MAX_REPAIR_SECONDS_PER_BODY = 30.0
 
-#: What a window costs, per character of the window. Every window pays it.
+#: The charge for each character of a window. The scan charges it on every
+#: window.
 _PRUNE_COST = 13
 
-#: What a comparison costs, per pair of a window character and a quote
-#: character. With these weights, a second of pruning and a second of
-#: comparison on a legitimate shape each charge about 70 to 140 million units.
-#: They stay, because no pair of weights also prices the inverted phase; see
+#: The charge for each pair of a window character and a quote character in a
+#: comparison. With :data:`_PRUNE_COST` at 13, a second of pruning and a second
+#: of comparison on a legitimate shape each charge about 70 to 140 million
+#: units. No pair of weights also prices the inverted phase; see
 #: :data:`MAX_REPAIR_WORK`.
 _COMPARE_COST = 1
 
