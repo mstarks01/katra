@@ -1004,6 +1004,20 @@ def _event_rows(job_id: str, events: Sequence[JobEvent]) -> list[dict[str, Any]]
 _WRITES = "analysis_writes"
 
 
+def _stop_worker(dbapi_connection: Any) -> None:
+    """End a broken ``aiosqlite`` connection with ``stop()`` alone.
+
+    SQLAlchemy's own terminate runs a graceful close and, when a second
+    cancel reaches it, a force close of the same connection. In
+    ``aiosqlite`` 0.22.1 the force close stops the worker thread, and the
+    graceful close then waits for ever for a stop that no thread runs. A
+    Starlette stream whose client leaves gives that second cancel. ``stop()``
+    closes the SQLite connection on the worker thread after the work that
+    thread holds, and waits for nothing.
+    """
+    dbapi_connection.driver_connection.stop()
+
+
 def _prepare_sqlite(engine: AsyncEngine) -> None:
     """Open each SQLite write transaction with ``BEGIN IMMEDIATE``.
 
@@ -1012,7 +1026,12 @@ def _prepare_sqlite(engine: AsyncEngine) -> None:
     it the global lock of admission, and a write never starts as a read
     that SQLite then refuses to upgrade. Foreign keys are on for each
     connection, because SQLite leaves them off.
+
+    A terminate of a connection, which the pool runs when a cancel or an
+    error breaks it, only stops the ``aiosqlite`` worker thread
+    (:func:`_stop_worker`).
     """
+    engine.dialect.do_terminate = _stop_worker  # type: ignore[method-assign]
 
     @event.listens_for(engine.sync_engine, "connect")
     def _connect(dbapi_connection: Any, _record: Any) -> None:

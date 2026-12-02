@@ -10,12 +10,15 @@ migration against the tables the store reads.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import hashlib
 import json
 import logging
 import os
 import re
 import stat
+import threading
+import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import get_args
@@ -24,7 +27,7 @@ import pytest
 from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine, Select, create_engine, event
+from sqlalchemy import Engine, Select, create_engine, event, text
 from sqlalchemy.dialects import postgresql
 
 from katra import jobs as jobs_module
@@ -1346,3 +1349,47 @@ def test_the_record_object_fields_name_fields_of_a_record():
 
 async def go_on() -> None:
     """The check of a stream whose caller may read on."""
+
+
+def test_a_cancel_inside_a_sqlite_query_leaves_no_close_waiting(env):
+    """A cancel inside an ``aiosqlite`` query never leaves a close that waits
+    for ever. With SQLAlchemy's terminate, the pool runs a graceful close and
+    a force close of one connection; in ``aiosqlite`` 0.22.1 the force close
+    stops the worker thread, and the graceful close then waits for a stop
+    that no thread runs. ``asyncio.run`` hangs on that task (the CI hang of
+    ``tests/test_pause.py``)."""
+    engine = engine_for(env)
+    running, finished = threading.Event(), threading.Event()
+
+    def wait() -> None:
+        running.set()
+        time.sleep(0.5)
+        finished.set()
+
+    @event.listens_for(engine.sync_engine, "connect")
+    def _slow(dbapi_connection, _record):
+        dbapi_connection.create_function("katra_wait", 0, wait)
+
+    async def scenario():
+        async def query():
+            async with engine.connect() as connection:
+                await connection.execute(text("SELECT katra_wait()"))
+
+        task = asyncio.create_task(query())
+        assert await asyncio.to_thread(running.wait, 5)
+        task.cancel()
+        # anyio cancels again at each await of a cancelled scope, as a
+        # Starlette stream does when its client leaves: the second cancel
+        # lands while the close waits for the worker thread.
+        await asyncio.sleep(0.05)
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
+        await engine.dispose()
+        # The worker thread ends its query before the loop closes.
+        assert await asyncio.to_thread(finished.wait, 5)
+
+    runner = threading.Thread(target=asyncio.run, args=(scenario(),), daemon=True)
+    runner.start()
+    runner.join(10)
+    assert not runner.is_alive(), "asyncio.run waits on a close that never ends"
