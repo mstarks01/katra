@@ -110,8 +110,9 @@ def test_only_the_stop_of_a_job_stays_open_while_the_cell_is_empty():
 
 class TestTheSameOriginExemption:
     """Each write of a browser page needs ``Sec-Fetch-Site: same-origin``. A
-    bearer token is not ambient, and a machine client sends no such header,
-    so no ``/v1`` write needs it (ADR 0141)."""
+    browser does not attach a bearer token to a request by itself, and a
+    machine client sends no such header, so no ``/v1`` write needs it
+    (ADR 0141)."""
 
     def test_each_v1_write_is_exempt(self):
         writes = [
@@ -120,13 +121,16 @@ class TestTheSameOriginExemption:
             if method in authorization.WRITE_METHODS
         ]
         assert len(writes) == 3
-        assert all(row.same_origin_exempt for row in writes)
+        assert not any(
+            row.needs_same_origin(method) for (method, _), row in api.ROUTES.items()
+        )
 
     def test_each_web_write_but_the_back_channel_logout_needs_the_header(self):
         exempt = {
-            key
-            for key, row in login.ROUTES.items()
-            if key[0] in authorization.WRITE_METHODS and row.same_origin_exempt
+            (method, path)
+            for (method, path), row in login.ROUTES.items()
+            if method in authorization.WRITE_METHODS
+            and not row.needs_same_origin(method)
         }
         assert exempt == {("POST", "/logout/backchannel/{source_id}")}
 

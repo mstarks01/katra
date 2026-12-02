@@ -62,7 +62,7 @@ The security posture is deliberate throughout:
   Server-side, the two f-string pages escape through
   :func:`~webapp.page.escape`, which is quote-safe, so where a value lands is
   not part of whether the escape is adequate.
-* CSRF: each ``POST``, ``PUT`` and ``DELETE`` route requires
+* CSRF: each write route, except the back-channel logout, requires
   ``Sec-Fetch-Site: same-origin`` through :func:`~webapp.login.guard`. The header
   is browser-set and unspoofable from script, and it is checked before anything
   else, so a cross-origin caller cannot even start a run. The check is

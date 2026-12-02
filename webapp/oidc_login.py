@@ -27,7 +27,7 @@ that is absent or more than 60 seconds earlier than the login record.
 
 **The back-channel logout** of each source ends only that source's sessions
 that match the token's ``sid``, or its ``sub``. It is the one route of the
-exemption from the ``Sec-Fetch-Site`` check (ADR 0141).
+web app in the exemption from the ``Sec-Fetch-Site`` check (ADR 0141).
 """
 
 from __future__ import annotations

@@ -571,9 +571,9 @@ Credential = Literal[
 
 #: The credentials whose writes need no ``Sec-Fetch-Site: same-origin``
 #: (ADR 0141). A provider, not a browser page, sends a back-channel logout. A
-#: ``/v1`` bearer token is not ambient: a browser does not attach it to a
-#: request of another site, and a machine client sends no ``Sec-Fetch-Site``.
-#: :attr:`RouteRow.same_origin_exempt` reads it.
+#: browser does not attach a ``/v1`` bearer token to a request by itself, and
+#: a machine client sends no ``Sec-Fetch-Site``.
+#: :meth:`RouteRow.needs_same_origin` reads it.
 SAME_ORIGIN_EXEMPT: frozenset[Credential] = frozenset(
     {"logout_token", "token", "link_token"}
 )
@@ -641,17 +641,11 @@ class RouteRow:
             return Target(kind="account", id=account)
         return Target(kind=self.kind, id=path_params.get(self.target, ""))
 
-    @property
-    def same_origin_exempt(self) -> bool:
-        """Whether a write of this route needs no ``Sec-Fetch-Site:
-        same-origin`` (:data:`SAME_ORIGIN_EXEMPT`)."""
-        return self.credential in SAME_ORIGIN_EXEMPT
-
     def needs_same_origin(self, method: str) -> bool:
         """Whether a request of ``method`` on this route needs
-        ``Sec-Fetch-Site: same-origin``: a write of a route that is not
-        :attr:`same_origin_exempt`. The guard of each app reads it."""
-        return method in WRITE_METHODS and not self.same_origin_exempt
+        ``Sec-Fetch-Site: same-origin``: a write whose credential is not in
+        :data:`SAME_ORIGIN_EXEMPT`. The guard of each app reads it."""
+        return method in WRITE_METHODS and self.credential not in SAME_ORIGIN_EXEMPT
 
     @property
     def is_probe(self) -> bool:

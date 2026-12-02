@@ -407,8 +407,7 @@ def test_every_write_route_refuses_a_request_that_is_not_same_origin(client):
         )
         for route in client.app.routes
         for method in sorted(getattr(route, "methods", None) or ())
-        if method in {"POST", "PUT", "DELETE"}
-        and not ROUTES[(method, route.path)].same_origin_exempt
+        if method != "HEAD" and ROUTES[(method, route.path)].needs_same_origin(method)
     ]
     assert len(writes) == 59, writes
     for method, path in writes:
