@@ -6042,15 +6042,22 @@ def test_a_session_end_keeps_the_choice_to_continue_without_controls(
 
 
 @pytest.mark.parametrize(
-    "entry",
+    ("entry", "restored"),
     [
-        {"account": "operator", "name": "Old", "description": "Old text."},
-        {**KEPT_ENTRY, "uploads": {"transcript": {"text": 1, "name": "call.txt"}}},
+        (KEPT_ENTRY, True),
+        ({"account": "operator", "name": "Old", "description": "Old text."}, False),
+        (
+            {**KEPT_ENTRY, "uploads": {"transcript": {"text": 1, "name": "call.txt"}}},
+            False,
+        ),
     ],
 )
-def test_a_kept_entry_of_another_shape_restores_nothing(browser, served_app, entry):
-    """ADR 0139: the page drops a kept entry of another shape whole. No part
-    of it comes back, and the page does not say that it kept the form."""
+def test_a_kept_entry_restores_only_in_the_shape_the_page_writes(
+    browser, served_app, entry, restored
+):
+    """ADR 0139: the page restores a kept entry of the shape that it writes,
+    and drops an entry of another shape whole. No part of a dropped entry
+    comes back, and the page does not say that it kept the form."""
     _, url = served_app
     context = _new_context(browser, url)
     context.add_init_script(
@@ -6065,8 +6072,8 @@ def test_a_kept_entry_of_another_shape_restores_nothing(browser, served_app, ent
     note = page.text_content("#problem") or ""
     context.close()
     assert errors == []
-    assert name == ""
-    assert "kept your form" not in note
+    assert name == (KEPT_ENTRY["name"] if restored else "")
+    assert ("kept your form" in note) is restored
 
 
 def test_a_session_end_keeps_the_form_without_an_upload_the_tab_has_no_room_for(
