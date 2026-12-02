@@ -1,0 +1,243 @@
+{
+  "version": "1.10.0",
+  "source": "https://github.com/ocsf/ocsf-schema/tree/v1.10.0",
+  "classes": {
+    "3001": {
+      "name": "account_change",
+      "category_uid": 3,
+      "required": [
+        "activity_id",
+        "category_uid",
+        "class_uid",
+        "metadata",
+        "severity_id",
+        "time",
+        "type_uid",
+        "user"
+      ],
+      "at_least_one": []
+    },
+    "3002": {
+      "name": "authentication",
+      "category_uid": 3,
+      "required": [
+        "activity_id",
+        "category_uid",
+        "class_uid",
+        "metadata",
+        "severity_id",
+        "time",
+        "type_uid",
+        "user"
+      ],
+      "at_least_one": [
+        [
+          "service",
+          "dst_endpoint"
+        ]
+      ]
+    },
+    "3006": {
+      "name": "group_management",
+      "category_uid": 3,
+      "required": [
+        "activity_id",
+        "category_uid",
+        "class_uid",
+        "group",
+        "metadata",
+        "severity_id",
+        "time",
+        "type_uid"
+      ],
+      "at_least_one": []
+    },
+    "3007": {
+      "name": "user_management",
+      "category_uid": 3,
+      "required": [
+        "activity_id",
+        "category_uid",
+        "class_uid",
+        "metadata",
+        "severity_id",
+        "time",
+        "type_uid",
+        "user"
+      ],
+      "at_least_one": []
+    },
+    "4002": {
+      "name": "http_activity",
+      "category_uid": 4,
+      "required": [
+        "activity_id",
+        "category_uid",
+        "class_uid",
+        "metadata",
+        "severity_id",
+        "time",
+        "type_uid"
+      ],
+      "at_least_one": [
+        [
+          "http_request",
+          "http_response"
+        ]
+      ]
+    },
+    "6003": {
+      "name": "api_activity",
+      "category_uid": 6,
+      "required": [
+        "activity_id",
+        "actor",
+        "api",
+        "category_uid",
+        "class_uid",
+        "metadata",
+        "severity_id",
+        "src_endpoint",
+        "time",
+        "type_uid"
+      ],
+      "at_least_one": []
+    }
+  },
+  "objects": {
+    "actor": {
+      "required": [],
+      "at_least_one": [
+        [
+          "process",
+          "user",
+          "iam_role",
+          "invoked_by",
+          "session",
+          "application",
+          "app_name",
+          "app_uid"
+        ]
+      ]
+    },
+    "user": {
+      "required": [],
+      "at_least_one": [
+        [
+          "account",
+          "name",
+          "uid"
+        ]
+      ]
+    },
+    "group": {
+      "required": [],
+      "at_least_one": [
+        [
+          "name",
+          "uid"
+        ]
+      ]
+    },
+    "api": {
+      "required": [
+        "operation"
+      ],
+      "at_least_one": []
+    },
+    "service": {
+      "required": [],
+      "at_least_one": [
+        [
+          "name",
+          "uid"
+        ]
+      ]
+    },
+    "network_endpoint": {
+      "required": [],
+      "at_least_one": [
+        [
+          "ip",
+          "mac",
+          "uid",
+          "name",
+          "hostname",
+          "svc_name",
+          "instance_uid",
+          "interface_uid",
+          "interface_name",
+          "domain"
+        ]
+      ]
+    },
+    "http_request": {
+      "required": [],
+      "at_least_one": []
+    },
+    "metadata": {
+      "required": [
+        "product",
+        "version"
+      ],
+      "at_least_one": []
+    },
+    "product": {
+      "required": [],
+      "at_least_one": [
+        [
+          "name",
+          "uid"
+        ]
+      ]
+    },
+    "resource_details": {
+      "required": [],
+      "at_least_one": [
+        [
+          "name",
+          "uid"
+        ]
+      ]
+    }
+  },
+  "types": {
+    "accessor": "user",
+    "accessors": "user",
+    "actor": "actor",
+    "api": "api",
+    "app": "product",
+    "assignee": "user",
+    "assignee_group": "group",
+    "creator": "user",
+    "dst_endpoint": "network_endpoint",
+    "group": "group",
+    "groups": "group",
+    "http_request": "http_request",
+    "manager": "user",
+    "metadata": "metadata",
+    "modifier": "user",
+    "network_endpoint": "network_endpoint",
+    "network_observation_point": "network_endpoint",
+    "owner": "user",
+    "pool": "group",
+    "product": "product",
+    "proxy_http_request": "http_request",
+    "resource": "resource_details",
+    "resources": "resource_details",
+    "resources_result": "resource_details",
+    "service": "service",
+    "src_endpoint": "network_endpoint",
+    "subgroup": "group",
+    "unmanned_system_operator": "user",
+    "updated_group": "group",
+    "updated_resources": "resource_details",
+    "updated_user": "user",
+    "user": "user",
+    "user_result": "user",
+    "users": "user"
+  },
+  "activity_name_required_for": [
+    99
+  ]
+}

@@ -31,7 +31,7 @@ from sqlalchemy import delete, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from katra.accounts import append
-from katra.audit import Actor, AuditEntry, AuditRow
+from katra.audit import SERVICE, Actor, AuditEntry, AuditRow
 from katra.secret_key import (
     CIPHERTEXT_FIELD,
     CLIENT_SECRET_FIELD,
@@ -224,7 +224,7 @@ class SettingsRows:
                     AuditEntry(
                         event="secret_key_rotated",
                         outcome="allowed",
-                        actor=Actor(),
+                        actor=SERVICE,
                         detail={"count": len(rows) + len(secrets)},
                     ),
                 )

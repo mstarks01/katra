@@ -26,7 +26,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Literal, get_args
 
 from katra.account_model import Actor
-from katra.audit import emit
+from katra.audit import SERVICE, emit
 from katra.jobs import DeleteRefusal, JobStore, Surface, WorkStore
 from katra.objects import (
     OBJECT_ADDRESSING_VAR,
@@ -381,7 +381,7 @@ async def expire_audit(accounts: AccountStore, days: int) -> None:
     each row below it. The check runs first, so a break in a row that the
     pass deletes is still found. The check of the sweep only sets a break,
     and never clears it."""
-    _, written = await accounts.check_audit(Actor(), "sweep")
+    _, written = await accounts.check_audit(SERVICE, "sweep")
     emit(written)
     emit(await accounts.sweep_audit(datetime.now(UTC) - timedelta(days=days)))
 

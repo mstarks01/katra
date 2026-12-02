@@ -299,7 +299,8 @@ class Actor:
     email: str | None = None
     client_address: str | None = None
     request_id: str | None = None
-    #: The issuer and ``sub`` of a refused identity with no account.
+    #: The issuer and ``sub`` of the identity that a ``principal_linked``
+    #: record adds to the account.
     issuer: str | None = None
     sub: str | None = None
 

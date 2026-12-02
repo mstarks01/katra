@@ -101,6 +101,7 @@ from katra.account_model import (
 )
 from katra.audit import (
     CHAIN_START,
+    SERVICE,
     Actor,
     AuditEntry,
     AuditFilter,
@@ -399,7 +400,7 @@ class AccountStore:
             swept = AuditEntry(
                 event="audit_swept",
                 outcome="allowed",
-                actor=Actor(),
+                actor=SERVICE,
                 detail={
                     "deleted": deleted.rowcount,
                     "last_seq": last.seq,
@@ -528,7 +529,7 @@ class AccountStore:
                     AuditEntry(
                         event="recovery_started",
                         outcome="allowed",
-                        actor=Actor(),
+                        actor=SERVICE,
                         detail={"recovery_number": recovery_number},
                     ),
                 )
