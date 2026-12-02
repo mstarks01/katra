@@ -125,7 +125,7 @@ def test_normalization_is_applied_to_both_sides():
 
 @pytest.fixture
 def scan_work(monkeypatch):
-    """The windows the repair scan prunes and the comparisons it makes.
+    """The windows the repair scan checks and the comparisons it makes.
 
     The scan calls ``quick_ratio`` once for each window that it checks and
     ``ratio`` once for each window that the prune keeps. The window that
@@ -334,8 +334,9 @@ class TestTheRepairRung:
         the worst single call is measured: 0.166 s at 300 characters, 0.400 s
         at 400. The quote below is refused before the scan checks one window.
 
-        `MAX_GROUNDS_PER_CLAIM` is 60, and `graph.py` names the bound of this
-        rung as the reason that a node body stays short.
+        `MAX_GROUNDS_PER_CLAIM` is 60, and `graph.py` names
+        `MAX_REPAIR_SECONDS_PER_BODY` as the reason that a node body stays
+        short.
 
         It costs nothing real. Across 784 spans of all 13 corpus sources the
         normalized quote length runs to a maximum of 305.
