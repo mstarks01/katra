@@ -110,6 +110,7 @@ import json
 import logging
 import logging.config
 import os
+from collections import defaultdict
 from collections.abc import (
     AsyncIterator,
     Awaitable,
@@ -537,6 +538,9 @@ class Workspace:
         self._max_jobs = max_jobs
         self._runs: dict[str, tuple[asyncio.Task[None], StopSignal]] = {}
         self._claims: Claims | None = None
+        #: The lock of each account, by owner ID: one submission of an
+        #: account at a time counts, admits and deletes (:meth:`make_room`).
+        self._account_locks: defaultdict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
 
     def start(self, deadline_seconds: float, answers: JobAnswers) -> Start:
         """What runs an admitted job on this process's event loop, under
@@ -726,9 +730,17 @@ class Workspace:
         account's Limit Override can replace ``max_jobs`` (ADR 0142). A job of
         ``/v1`` neither counts nor goes to make room.
 
+        One submission of an account at a time holds the lock of the account,
+        from the count to the last delete. So a second submission counts the
+        job of the first, and two submissions cannot both take one free place.
+        The lock is of this process, and the web app runs as one instance
+        (ADR 0154).
+
         The jobs are chosen on entry and deleted on a clean exit, so a
-        submission the body refuses deletes nothing. Each delete goes through
-        :func:`~katra.store_backends.audited_delete` with the cause
+        submission the body refuses deletes nothing. A body that refuses its
+        job after the admission leaves a failed job, and the workspace can then
+        hold one job over its bound until the next submission. Each delete
+        goes through :func:`~katra.store_backends.audited_delete` with the cause
         ``workspace`` and the time of the choice, so a chosen job that changes
         before the delete stays, and the workspace then holds one job over its
         bound. A job that answers the job ``answering``, paused or finished,
@@ -737,29 +749,34 @@ class Workspace:
         room for its own answer. Raises :class:`WorkspaceFull` where every
         held job runs or waits.
         """
-        kept = (await self.store.accounts.limits(owner_id)).kept(self._max_jobs)
-        limit = kept + (answering is not None)
-        chosen_at = datetime.now(UTC)
-        held = [job for job in await self.jobs(owner_id) if job.surface == "web"]
-        removable = [
-            job
-            for job in held
-            if ended(job)
-            and job.id != answering
-            and not await waits_for_answers(self.store, job)
-        ]
-        excess = len(held) - limit + 1
-        if excess > len(removable):
-            raise WorkspaceFull(
-                f"{len(held)} analyses run or wait for answers, so none can"
-                " make room. Answer or continue one of them before you start"
-                " another."
-            )
-        yield
-        for job in removable[: max(excess, 0)]:
-            await audited_delete(
-                self.store, job.id, job.owner_id, "workspace", updated_before=chosen_at
-            )
+        async with self._account_locks[owner_id]:
+            kept = (await self.store.accounts.limits(owner_id)).kept(self._max_jobs)
+            limit = kept + (answering is not None)
+            chosen_at = datetime.now(UTC)
+            held = [job for job in await self.jobs(owner_id) if job.surface == "web"]
+            removable = [
+                job
+                for job in held
+                if ended(job)
+                and job.id != answering
+                and not await waits_for_answers(self.store, job)
+            ]
+            excess = len(held) - limit + 1
+            if excess > len(removable):
+                raise WorkspaceFull(
+                    f"{len(held)} analyses run or wait for answers, so none can"
+                    " make room. Answer or continue one of them before you start"
+                    " another."
+                )
+            yield
+            for job in removable[: max(excess, 0)]:
+                await audited_delete(
+                    self.store,
+                    job.id,
+                    job.owner_id,
+                    "workspace",
+                    updated_before=chosen_at,
+                )
 
     async def parent_of(self, record: Envelope) -> str | None:
         """The job this one resumes or amends: :func:`parent_of` over the

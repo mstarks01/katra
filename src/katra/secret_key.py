@@ -191,13 +191,18 @@ def load_keys(env: Mapping[str, str]) -> LoadedKeys:
     path = settings_dir(env) / GENERATED_KEY_NAME
     if not path.exists():
         return LoadedKeys(None, old, path)
+    return LoadedKeys(_read_generated(path), old, path)
+
+
+def _read_generated(path: Path) -> SecretKey:
+    """The key in ``secret.key`` at ``path``, under the rules of the file that
+    ``KATRA_SECRET_KEY_FILE`` names, or :class:`SecretKeyError`."""
     with private_fd(path.parent, SecretKeyError):
         pass
-    # The generated key passes the rules of the file that the setting names.
     data = read_secret_file(
         {SECRET_KEY_FILE_VAR: str(path)}, SECRET_KEY_FILE_VAR, SecretKeyError
     )
-    return LoadedKeys(_key(data or b"", str(path)), old, path)
+    return _key(data or b"", str(path))
 
 
 def generate_key(path: Path) -> SecretKey:
@@ -216,15 +221,39 @@ def generate_key(path: Path) -> SecretKey:
 
 
 def encrypting_key(stored_key_id: str | None, keys: LoadedKeys) -> SecretKey | None:
-    """The key that encrypts a new secret, or ``None`` where no loaded key
-    matches ``stored_key_id``, the key ID that the store holds. With no
-    stored key ID and no loaded key, it makes ``secret.key``
-    (:func:`generate_key`). The save of a vendor key and the save of a
-    client secret both read it."""
-    if keys.current is None:
-        if stored_key_id is not None or keys.generated is None:
-            return None
-        return generate_key(keys.generated)
-    if stored_key_id not in (None, keys.current.key_id):
+    """The key that encrypts a new secret, or ``None`` where neither the
+    loaded key nor ``secret.key`` matches ``stored_key_id``, the key ID that
+    the store holds. The save of a vendor key and the save of a client
+    secret both read it.
+
+    Where the process loaded no key, :func:`_read_or_make_generated` gives
+    the key of ``secret.key``. A file that fails the rules of
+    :func:`load_keys` raises :class:`SecretKeyError`.
+    """
+    current = keys.current
+    if current is None and keys.generated is not None:
+        current = _read_or_make_generated(stored_key_id, keys.generated)
+    if current is None or stored_key_id not in (None, current.key_id):
         return None
-    return keys.current
+    return current
+
+
+def _read_or_make_generated(stored_key_id: str | None, path: Path) -> SecretKey | None:
+    """The key of ``secret.key`` at ``path``, for a process that loaded no key.
+
+    With no stored key ID, it makes the file (:func:`generate_key`). Where
+    the file exists, it reads the file under the rules of :func:`load_keys`
+    and never replaces it: a save whose transaction failed, or another
+    instance, made it. A file that another writer has not finished fails the
+    length rule, so that save refuses. The next save reads the file when the
+    writer finishes it. A short file that no writer finishes stays until an
+    operator removes it. With a stored key ID and no file, it gives ``None``.
+    """
+    if stored_key_id is None:
+        try:
+            return generate_key(path)
+        except FileExistsError:
+            pass
+    elif not path.exists():
+        return None
+    return _read_generated(path)
