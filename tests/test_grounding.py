@@ -262,6 +262,31 @@ class TestTheRepairRung:
         )
         assert scan_work == {"windows": 5, "comparisons": 5}
 
+    def test_the_budget_buys_minutes_of_an_inverted_phase(self, monkeypatch, scan_work):
+        """The deadline, not the budget, stops a scan of an inverted phase.
+
+        Every window of the shape below passes the prune, and `difflib`
+        recurses on each comparison: one comparison costs about 0.45 s of CPU,
+        and the budget charges it like a legitimate comparison of the same size
+        that costs about 1.5 ms. The comparisons here return at once, and the
+        scan has no deadline, so the count is what the shipped budget buys:
+        1,528 comparisons, about 11 minutes of the real shape. A change of the
+        weights or the budget that lets the budget stop this shape first
+        changes the count, and the comments on those constants must change too.
+        """
+        monkeypatch.setattr(SequenceMatcher, "ratio", lambda self: 0.0)
+        monkeypatch.setattr(grounding, "_REPAIR_DEADLINE_SECONDS", 3600.0)
+
+        assert (
+            repair_prepared(
+                " ".join(["ab"] * 133),
+                prepare_source(" ".join(["ba"] * 2000)),
+                deadline=time.thread_time() + 3600,
+            )
+            is None
+        )
+        assert scan_work == {"windows": 1529, "comparisons": 1528}
+
     def test_the_bound_leaves_a_median_quote_on_the_largest_source(self):
         """100 KiB of ordinary prose is around 15,000 words, and the corpus
         median quote is 80 characters. The bound has to clear that pair and
