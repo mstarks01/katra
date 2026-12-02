@@ -251,12 +251,13 @@ jobs:
           uv run --group browser playwright install --with-deps chromium
 
       # One worker per CPU. The flag is here and not in `addopts`, because
-      # worker start-up makes a small local run twice as slow. Each part runs the tests whose ID hashes to it (tests/conftest.py),
-      # and writes the IDs it collected and kept for the job below.
+      # worker start-up makes a small local run twice as slow. Each part runs
+      # the tests whose ID hashes to it (tests/conftest.py), and writes the
+      # IDs it collected and kept for the job below.
       - name: Test suite
         env:
           REQUIRE_BROWSER: "1"
-          KATRA_TEST_SHARD: ${{ matrix.part }}/3
+          KATRA_TEST_SHARD: ${{ matrix.part }}/${{ strategy.job-total }}
           KATRA_TEST_SHARD_IDS: ${{ runner.temp }}/suite-part-${{ matrix.part }}.json
         run: uv run --group browser pytest -q -n auto
 
@@ -304,8 +305,11 @@ jobs:
           path: ${{ runner.temp }}/parts
           merge-multiple: true
 
+      # With no file, the glob is empty and the script names that fault.
       - name: Check that the parts ran each collected test once
-        run: python3 .github/scripts/suite_parts.py "$RUNNER_TEMP"/parts/suite-part-*.json
+        run: |
+          shopt -s nullglob
+          python3 .github/scripts/suite_parts.py "$RUNNER_TEMP"/parts/suite-part-*.json
 
   # The server lane: the tests marked `postgres` or `gcs`, against throwaway
   # servers that live for this job only. The `postgres` server has TLS, and

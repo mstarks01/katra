@@ -42,8 +42,10 @@ def shard_of(test_id: str, parts: int) -> int:
     return int.from_bytes(digest[:8], "big") % parts
 
 
+@pytest.hookimpl(trylast=True)
 def pytest_collection_modifyitems(config: pytest.Config, items: list[Any]) -> None:
-    """Keep only the tests of the part that ``KATRA_TEST_SHARD`` names."""
+    """Keep only the tests of the part that ``KATRA_TEST_SHARD`` names. It
+    runs last, so it sees the tests that ``-m`` and ``-k`` leave."""
     shard = os.environ.get(SHARD_VAR)
     if not shard:
         return

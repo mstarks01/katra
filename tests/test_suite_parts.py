@@ -34,7 +34,7 @@ def test_each_test_id_has_one_part_and_each_part_gets_some():
 
 
 def test_a_part_is_the_same_in_each_process():
-    assert [shard_of(i, 3) for i in IDS] == [shard_of(i, 3) for i in IDS]
+    # A sha256 of the ID, not Python's salted hash(): the value is fixed.
     assert shard_of("tests/test_x.py::test_0", 3) == 1
 
 
