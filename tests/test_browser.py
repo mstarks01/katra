@@ -6270,17 +6270,17 @@ def test_a_member_s_hostile_fields_run_no_script_on_an_administrator_s_pages(
         page.wait_for_selector("#report-view")
         page.wait_for_load_state("networkidle")
         # The page text of this report holds no account name and no answer:
-        # the value shows only in the three parts that the check below names.
+        # the value shows only in the parts that ``parts`` names.
+        parts = {
+            "#sysname": "the analysis name on the report",
+            "#controls-section td.name": "the Control name on the report",
+            "#report-facts": "the Owner File name on the report",
+        }
         shown = page.locator("body").text_content() or ""
-        assert shown.count(HOSTILE) == 3, "the report shows another stored string"
-        shows_as_text(
-            page,
-            {
-                "#sysname": "the analysis name on the report",
-                "#controls-section td.name": "the Control name on the report",
-                "#report-facts": "the Owner File name on the report",
-            },
+        assert shown.count(HOSTILE) == len(parts), (
+            "the report shows a stored string outside the named parts"
         )
+        shows_as_text(page, parts)
     finally:
         context.close()
         next(served, None)
