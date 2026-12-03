@@ -58,6 +58,7 @@ def carry(store, earlier: str, owner: str = OWNER) -> str:
             owner,
             seam_submission(questions=True, answers_from=earlier),
             start=Starts(),
+            caller_role="member",
         )
     )
     return started.job_id

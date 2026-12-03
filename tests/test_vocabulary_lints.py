@@ -138,6 +138,22 @@ PARTIAL: dict[tuple[str, str], str] = {
     ("katra.authorization", "_ADMIN"): (
         "the roles that hold an administrative permission, which leaves out member"
     ),
+    ("katra.authorization", "PASSKEY_SOURCE_OFF_ROLES"): (
+        "the roles that hold identity_sources.change, which leaves out each"
+        " role that cannot change an identity source"
+    ),
+    ("katra.authorization", "UNRESTRICTED_ROLES"): (
+        "the roles that hold framework_restrictions.change, which leaves out"
+        " each role that a restriction applies to"
+    ),
+    ("katra.authorization", "GUARDED_ROLES"): (
+        "the roles that hold accounts.role.change, which leaves out each role"
+        " that cannot change the role of an account"
+    ),
+    ("katra.api", "_LINK_ROUTES"): (
+        "the limiter rows of a refused token and a refused Link Code, which"
+        " leaves out the rows of a login start and of an access refusal"
+    ),
     ("katra.authorization", "DEPLOYMENT_FAMILIES"): (
         "the families whose routes need the Deployment, which leaves out each"
         " family whose routes read only the store"

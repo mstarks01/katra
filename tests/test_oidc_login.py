@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import time
 from datetime import UTC, datetime
+from typing import get_args
 
 import pytest
 from cryptography.hazmat.primitives.asymmetric import ec, ed25519, rsa
@@ -17,8 +18,8 @@ from jwt.algorithms import ECAlgorithm, OKPAlgorithm, RSAAlgorithm
 from sqlalchemy import delete, select, update
 
 import webapp.oidc_login
-from katra.account_model import Actor, NewPasskey, SourceSettings
-from katra.accounts import AccountStore
+from katra.account_model import Actor, NewPasskey, Role, SourceSettings
+from katra.accounts import AccountStore, _passkey_accepts, can_log_in
 from katra.rate_limit import LIMITS
 from katra.sql_store import (
     accounts,
@@ -31,10 +32,17 @@ from katra.sql_store import (
     sessions,
 )
 from tests import test_identity_sources
-from tests.factories import in_thread, seed_login
+from tests.factories import in_thread, memory_store, seed_login
 from tests.oidc_provider import ISSUER, FakeProvider
 from tests.passkeys import Authenticator
 from tests.test_administration import options, register
+from tests.test_framework_restrictions import (
+    OPEN,
+    RESTRICTED,
+    analyze,
+    picked,
+    restrict,
+)
 from tests.test_identity_sources import add_source, listed, oidc_rows, source_body
 from tests.test_login import log_in, rows, write
 from tests.test_machine_accounts import SAME_ORIGIN
@@ -841,6 +849,35 @@ class TestTheMfaRule:
         assert (page.status_code, page.headers["location"]) == (303, "/login")
         assert client.get("/workspace/runs").status_code == 200
 
+    def test_a_session_that_fails_a_stricter_rule_runs_no_restricted_framework(
+        self, web, provider
+    ):
+        """An administrator session that fails the MFA rule acts as a member,
+        so a Framework Restriction applies to it: the picker leaves the
+        framework out and a submission of it gets the 422 (ADRs 0139, 0148)."""
+        client, store = web
+        source_id = add_source(client).json()["id"]
+        run_test_login(client, provider, source_id)
+        assert self.rule(client, source_id).status_code == 200
+        set_enabled(client, passkey_source_id(store), False)
+        set_enabled(client, source_id, True)
+        operator = client.cookies[SESSION_COOKIE]
+        person_login(client, provider, source_id, "root", groups=["katra-admins"])
+        root = client.cookies[SESSION_COOKIE]
+        client.cookies.set(SESSION_COOKIE, operator)
+        restrict(client)
+        write(
+            store,
+            update(identity_sources)
+            .where(identity_sources.c.id == source_id)
+            .values(mfa_rule=json.dumps({"claim": "amr", "values": ["hwk"]})),
+        )
+        client.cookies.set(SESSION_COOKIE, root)
+        assert RESTRICTED not in picked(client)
+        assert OPEN in picked(client)
+        refused = analyze(client, [RESTRICTED])
+        assert refused.status_code == 422, refused.text
+
     def test_a_promotion_does_not_raise_a_session_that_failed_the_rule(
         self, web, provider
     ):
@@ -1169,6 +1206,33 @@ class TestTheBackChannelLogout:
         assert rows(
             store, select(sessions).where(sessions.c.owner_id == alice.owner_id)
         )
+
+
+class TestThePasskeySourceOffRule:
+    """The rule of an Invitation and the SQL rule of a way in answer one
+    question: which roles log in through the passkey source while it is off
+    (ADR 0151). The test asks both for each role."""
+
+    @pytest.mark.parametrize("role", get_args(Role))
+    def test_the_invitation_rule_and_the_way_in_agree(self, role):
+        store = memory_store()
+        in_thread(seed_login(store, "person", role=role))
+        write(
+            store,
+            update(identity_sources)
+            .where(identity_sources.c.kind == "passkey")
+            .values(enabled=False),
+        )
+        [source] = [
+            row
+            for row in in_thread(store.accounts.identity_sources())
+            if row.kind == "passkey"
+        ]
+        [(logs_in,)] = rows(
+            store,
+            select(can_log_in("localhost")).where(accounts.c.owner_id == "person"),
+        )
+        assert _passkey_accepts(source, role) is bool(logs_in)
 
 
 class TestThePasskeyAdministrator:

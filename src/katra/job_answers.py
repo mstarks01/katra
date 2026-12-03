@@ -38,6 +38,7 @@ import anyio.to_thread
 from pydantic import ValidationError
 
 from katra import budgets
+from katra.account_model import Role
 from katra.answer_sets import NO_ANSWERS, AnswerSet, within_held_limits
 from katra.answer_state import (
     ANSWER_LIMITS,
@@ -594,14 +595,21 @@ class JobAnswers:
     #: The app that submits each new job through these operations.
     surface: Surface
 
-    async def runnable(self, owner_id: str) -> tuple[FrameworkName, ...]:
+    async def runnable(
+        self, owner_id: str, *, caller_role: Role | None
+    ) -> tuple[FrameworkName, ...]:
         """The carried frameworks that the account ``owner_id`` can run, by
         :func:`~katra.authorization.runnable_frameworks`."""
         return await runnable_frameworks(
-            self.audiences, owner_id, self.carried_frameworks
+            self.audiences,
+            owner_id,
+            self.carried_frameworks,
+            caller_role=caller_role,
         )
 
-    async def refuse_unrunnable(self, record: JobRecord) -> None:
+    async def refuse_unrunnable(
+        self, record: JobRecord, *, caller_role: Role | None
+    ) -> None:
         """Refuse a run of ``record`` where its Owner cannot run one of its
         frameworks: a run from a paused job, before its slow steps, and the
         start of each job in :meth:`admit` (ADR 0148). The refusal is the one
@@ -610,7 +618,9 @@ class JobAnswers:
         tell the two apart."""
         names = [selection.name for selection in record.whole_frameworks()]
         try:
-            resolve_names(await self.runnable(record.owner_id), names)
+            resolve_names(
+                await self.runnable(record.owner_id, caller_role=caller_role), names
+            )
         except NotCarried as exc:
             logger.warning("job %s refused: %s", record.id, exc)
             raise FrameworkNotCarried(str(exc)) from None
@@ -759,7 +769,12 @@ class JobAnswers:
         return await anyio.to_thread.run_sync(answerable.payload)
 
     async def submit(
-        self, owner_id: str, submission: Submission, *, start: Start
+        self,
+        owner_id: str,
+        submission: Submission,
+        *,
+        start: Start,
+        caller_role: Role,
     ) -> Started:
         """Create the job ``submission`` describes, admit it and start it.
 
@@ -792,7 +807,8 @@ class JobAnswers:
         model.
         """
         selection = resolve_selection(
-            await self.runnable(owner_id), submission.frameworks
+            await self.runnable(owner_id, caller_role=caller_role),
+            submission.frameworks,
         )
         sources = list(submission.sources)
         self._refusing(refuse_owner_file_sources, sources)
@@ -821,7 +837,7 @@ class JobAnswers:
             assertion_pass=self.carries_catalog,
             reserved_tokens=budgets.estimate(sources, selection),
         )
-        return await self.admit(record, start=start)
+        return await self.admit(record, start=start, caller_role=caller_role)
 
     async def owner_file_sources(
         self, owner_id: str, file_ids: Sequence[str]
@@ -901,6 +917,7 @@ class JobAnswers:
         answers: Answers,
         *,
         start: Start,
+        caller_role: Role | None,
         control_scopes: Sequence[ControlScopeEntry] | None = None,
     ) -> DraftSaved | AnswersSaved | Started:
         """Keep the answers or a draft, or start the Resumed Job the answers start.
@@ -958,7 +975,7 @@ class JobAnswers:
                 )
             # A save never starts the analysis: a continue does.
             return AnswersSaved(job_id=parent.id)
-        await self.refuse_unrunnable(parent)
+        await self.refuse_unrunnable(parent, caller_role=caller_role)
         record = JobRecord.create(
             owner_id=owner_id,
             sources=outcome.sources,
@@ -986,7 +1003,7 @@ class JobAnswers:
                 outcome.sources, parent.whole_frameworks()
             ),
         )
-        return await self.admit(record, start=start)
+        return await self.admit(record, start=start, caller_role=caller_role)
 
     async def continue_at_pause(
         self, job_id: str, owner_id: str, *, start: Start
@@ -1002,7 +1019,11 @@ class JobAnswers:
         record = await self.envelope(job_id, owner_id)
         if record.waits_to_continue():
             await self.answer(
-                job_id, owner_id, Answers(revision=record.revision), start=start
+                job_id,
+                owner_id,
+                Answers(revision=record.revision),
+                start=start,
+                caller_role=None,
             )
 
     async def amend(
@@ -1013,6 +1034,7 @@ class JobAnswers:
         *,
         revision: int | None,
         start: Start,
+        caller_role: Role,
     ) -> Started:
         """Start the job that extracts a paused job's description again (ADR 0072).
 
@@ -1024,7 +1046,7 @@ class JobAnswers:
         """
         answerable = await self.answerable(job_id, owner_id)
         parent = answerable.record
-        await self.refuse_unrunnable(parent)
+        await self.refuse_unrunnable(parent, caller_role=caller_role)
         state = answerable.state()
         amended = await anyio.to_thread.run_sync(
             partial(
@@ -1047,7 +1069,7 @@ class JobAnswers:
                 amended.sources, parent.whole_frameworks()
             ),
         )
-        return await self.admit(record, start=start)
+        return await self.admit(record, start=start, caller_role=caller_role)
 
     async def carried_from(
         self, job_id: str | None, owner_id: str, *, asks: bool
@@ -1124,6 +1146,7 @@ class JobAnswers:
         record: JobRecord,
         *,
         start: Start,
+        caller_role: Role | None,
         claimed: bool = False,
     ) -> Started:
         """Admit one new job against the ceiling and the budget, and start it.
@@ -1150,7 +1173,10 @@ class JobAnswers:
         check refuses fails with :data:`~katra.jobs.NEVER_STARTED_MESSAGE` and
         settles to zero, so it holds no place and does not lock its parent. A
         store error or a cancellation in the check fails the job too. The
-        claim fails a claimed job that the check refuses.
+        claim fails a claimed job that the check refuses. The check reads
+        ``caller_role`` as :func:`~katra.authorization.runnable_frameworks`
+        does: the role of the request that makes the job, or ``None`` for a
+        claim and a continue at a pause, which no request starts.
 
         A selection that names a framework the Deployment no longer carries
         passes :class:`~katra.deployment.FrameworkNotCarried`
@@ -1187,7 +1213,7 @@ class JobAnswers:
                 logger.info("job %s waits for a free place", record.id)
                 return Started(job_id=record.id, status=record.status)
         try:
-            await self.refuse_unrunnable(record)
+            await self.refuse_unrunnable(record, caller_role=caller_role)
         except BaseException:
             # A refusal, a store error or a cancellation: the job never runs,
             # so it must not keep its place either. For a claimed job,
@@ -1274,7 +1300,7 @@ class JobAnswers:
             reason = reason or "this service cannot read the job"
         else:
             try:
-                await self.admit(record, start=start, claimed=True)
+                await self.admit(record, start=start, caller_role=None, claimed=True)
             except (FrameworkNotCarried, RunnerUnavailable) as exc:
                 reason = str(exc)
         if reason is None:
