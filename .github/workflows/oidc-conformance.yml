@@ -33,6 +33,7 @@ on:
       - src/katra/account_model.py
       - webapp/login.py
       - webapp/main.py
+      - webapp/cell.py
       - webapp/page.py
       - src/katra/sql_store.py
       - src/katra/secret_key.py
@@ -64,6 +65,7 @@ on:
       - src/katra/account_model.py
       - webapp/login.py
       - webapp/main.py
+      - webapp/cell.py
       - webapp/page.py
       - src/katra/sql_store.py
       - src/katra/secret_key.py

@@ -1244,8 +1244,8 @@ as a pasted description, so no route parses a file, a file name or a content
 type. The server renders the words of each refusal that it also makes into the
 page, so the page and the server word a refusal in one way.
 
-**Each write route reads its body through one reader,** `_json_body` in
-`webapp/main.py`. It refuses a media type other than `application/json` with
+**Each write route reads its body through one reader,** `json_body` in
+`webapp/page.py`. It refuses a media type other than `application/json` with
 `415`. It refuses a body over the route's limit with `413`, and it stops the
 read at the first byte over the limit. The limit is `MAX_SAVE_BYTES` for the
 two Settings routes. The two Control save routes use `max_control_body_bytes`.

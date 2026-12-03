@@ -85,7 +85,7 @@ from webapp.files_page import (
 )
 from webapp.identity_sources import MAX_SOURCE_BODY_BYTES
 from webapp.login import MAX_LOGIN_BODY_BYTES, ROUTES
-from webapp.main import Workspace, create_app, render_report
+from webapp.main import Workspace, create_app
 from webapp.oidc_login import MAX_START_BODY_BYTES
 from webapp.report_page import render_report
 from webapp.settings_save import MAX_SAVE_BYTES
@@ -1861,8 +1861,6 @@ PAGE_SCRIPTS = {
         "form_controls.js",
         "first_run.js",
         "settings.js",
-        "files.js",
-        "controls.js",
         "accounts.js",
         "account.js",
         "passkey.js",
@@ -1873,6 +1871,18 @@ PAGE_SCRIPTS = {
         "teams.js",
         "framework_access.js",
         "identity_sources.js",
+    ),
+    "webapp/files_page.py": (
+        "sidebar.js",
+        "text_file.js",
+        "service_answer.js",
+        "files.js",
+    ),
+    "webapp/controls_page.py": (
+        "sidebar.js",
+        "text_file.js",
+        "service_answer.js",
+        "controls.js",
     ),
     "webapp/report_page.py": (
         "sidebar.js",
@@ -1901,7 +1911,17 @@ def test_each_workspace_script_reads_a_refusal_through_message_of():
         r"\.json\(\)\)\??\.message"
         r"|\.json\(\)\.catch\(\(\) => \(\{\}\)\)\)\??\.message"
     )
-    served = {*PAGE_SCRIPTS["webapp/main.py"], *PAGE_SCRIPTS["webapp/report_view.html"]}
+    served = {
+        name
+        for page in (
+            "webapp/main.py",
+            "webapp/files_page.py",
+            "webapp/controls_page.py",
+            "webapp/report_page.py",
+            "webapp/report_view.html",
+        )
+        for name in PAGE_SCRIPTS[page]
+    }
     found = {name: unguarded.findall(page_javascript(name)) for name in served}
     assert {name: hits for name, hits in found.items() if hits} == {}
 
@@ -2675,7 +2695,7 @@ def test_the_page_and_the_server_refuse_one_control_class():
 
 def test_no_page_script_words_a_refusal_the_server_words():
     """The server renders each refusal that the page's own checks of a file
-    show (:func:`~webapp.main.file_refusals`), so the two cannot word one
+    show (:func:`~webapp.files_page.file_refusals`), so the two cannot word one
     refusal two ways. A script that spells one again fails here."""
     sentences = [too_large(7), NOT_UTF_8, NOT_PLAIN_TEXT, NO_TEXT, over_limit(7)]
     fragments = [
@@ -2693,7 +2713,7 @@ def test_no_page_script_words_a_refusal_the_server_words():
 
 def test_the_file_scripts_read_only_a_file_refusal():
     """``text_file.js`` and ``files.js`` read each
-    :data:`~webapp.main.FileRefusal` that :func:`~webapp.main.file_refusals`
+    :data:`~webapp.files_page.FileRefusal` that :func:`~webapp.files_page.file_refusals`
     sends, and no other key. A key the server does not send shows nothing."""
     read = {
         key
@@ -2705,7 +2725,7 @@ def test_the_file_scripts_read_only_a_file_refusal():
 
 
 def test_the_files_page_reads_only_a_files_limit():
-    """``files.js`` reads each :class:`~webapp.main.FilesLimits` key and no
+    """``files.js`` reads each :class:`~webapp.files_page.FilesLimits` key and no
     other. A key the server does not send reads as ``undefined``."""
     read = set(re.findall(r"\blimits\.(\w+)", page_javascript("files.js")))
     assert read == FilesLimits.__required_keys__

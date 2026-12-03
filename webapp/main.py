@@ -422,7 +422,7 @@ class Workspace:
     of ``memory``.
 
     The workspace holds nothing of the Deployment, so it outlives a swap of
-    the :class:`Cell`. Each read through the job operations takes the
+    the :class:`~webapp.cell.Cell`. Each read through the job operations takes the
     :class:`~katra.job_answers.JobAnswers` that the route read
     from the cell.
     """
@@ -995,7 +995,7 @@ def _refused_save(found: Sequence[Refusal]) -> JSONResponse:
 
 
 async def _job_body(request: Request, answers: JobAnswers) -> object:
-    """A job route's body, read by :func:`json_body` under :func:`_job_limit`."""
+    """A job route's body, read by :func:`json_body` under :func:`~webapp.cell.job_body_limit`."""
     return await json_body(request, job_body_limit(answers))
 
 
@@ -1041,7 +1041,7 @@ def create_app(
     without credentials: ``startup`` supplies a stub runner, ``workspace``
     lets a test bound the jobs held or hand the app a store of its own, and
     ``env`` replaces the process environment, ``build`` replaces
-    :func:`build_startup` for the startup and for each save, and ``sources``
+    :func:`~webapp.cell.build_startup` for the startup and for each save, and ``sources``
     replaces the request function of the Identity Sources (ADR 0140).
 
     The process environment gives the store settings, the secret key files
@@ -1070,7 +1070,7 @@ def create_app(
     claims a free place every 5 seconds and at once when one of its jobs ends
     (ADR 0153).
 
-    The app holds what the routes run on in one :class:`Cell`, as
+    The app holds what the routes run on in one :class:`~webapp.cell.Cell`, as
     ``app.state.cell``. Each request with a Session reads the settings
     revision, and a newer revision builds the cell again, once. A save on the
     Settings page that passes replaces it (ADRs 0093, 0153).
