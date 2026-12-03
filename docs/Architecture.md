@@ -546,7 +546,7 @@ whole graph runs offline against scripted models:
 
 | Seam | Interface | Default | Status |
 | --- | --- | --- | --- |
-| Pipeline execution | `PipelineRunner` | `AdkPipelineRunner` (real graph) / `StubPipelineRunner` (tests) | Complete |
+| Pipeline execution | `PipelineRunner` | `AdkPipelineRunner` (real graph); `tests.factories.StubPipelineRunner` in the tests | Complete |
 | Job persistence | `JobStore` | none: `KATRA_JOB_STORE` is required | Two backends, each a row of `JOB_STORES`: the non-durable `memory` store, and the `sql` store, which keeps jobs across a restart. The `sql` store runs on SQLite or PostgreSQL, with a filesystem or `s3` object store. See [Job storage](HTTP-API.md#job-storage) |
 | ADK sessions | `BaseSessionService` | `InMemorySessionService` | In-memory only; a `session_service_uri` backend is unwired |
 

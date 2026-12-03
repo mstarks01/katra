@@ -2873,10 +2873,10 @@ class FrameworkAnalysis(BaseModel):
         lanes: Sequence[str],
         claims: Sequence[RuledClaim],
         options: Mapping[str, Any],
-        refusal: Refusal | None = None,
-        deferred: Mapping[str, str] = MappingProxyType({}),
-        ruled_out: Mapping[str, str] = MappingProxyType({}),
-        ruled_in: Mapping[str, str] = MappingProxyType({}),
+        refusal: Refusal | None,
+        deferred: Mapping[str, str],
+        ruled_out: Mapping[str, str],
+        ruled_in: Mapping[str, str],
     ) -> list[ScopeEntry]:
         """What this framework raised no claim about.
 

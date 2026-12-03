@@ -72,7 +72,7 @@ from katra.sources import plain_name
 from webapp import oidc
 from webapp.accounts_page import answer_change
 from webapp.login import access, recent_login_fields, set_login_cookie
-from webapp.page import json_body, json_message
+from webapp.page import json_message, model_body
 
 logger = logging.getLogger(__name__)
 
@@ -235,12 +235,9 @@ _NEEDS_SECRET = "A source with a client ID needs its secret."
 _UNREADABLE = "The client secret of this source cannot be read. Give the secret again."
 
 
-async def _read(request: Request, model: type[BaseModel]) -> Any:
-    try:
-        return model.model_validate(await json_body(request, MAX_SOURCE_BODY_BYTES))
-    except ValidationError as refused:
-        first = refused.errors()[0]
-        raise _Refused(400, f"The source is not valid: {first['msg']}.") from None
+def _source_refusal(_raw: object, refused: ValidationError) -> str:
+    """The words of a refused source: the rule of its first refused place."""
+    return f"The source is not valid: {refused.errors()[0]['msg']}."
 
 
 class _Refused(Exception):
@@ -360,7 +357,9 @@ def add_identity_source_routes(app: FastAPI) -> None:
     async def add_source(request: Request) -> Response:
         """Check a new OIDC source and keep it, off and unconfirmed where it
         logs people in (ADR 0144)."""
-        body: _NewSource = await _read(request, _NewSource)
+        body: _NewSource = await model_body(
+            request, _NewSource, MAX_SOURCE_BODY_BYTES, _source_refusal
+        )
         if body.mfa_rule is not None:
             return json_message(
                 409, "Add the MFA rule after a test login that passes it."
@@ -401,7 +400,9 @@ def add_identity_source_routes(app: FastAPI) -> None:
     async def change_source(source_id: str, request: Request) -> Response:
         """Change an OIDC source. The checks of the save run again, and an
         empty secret field keeps the stored secret."""
-        body: _SourceBody = await _read(request, _SourceBody)
+        body: _SourceBody = await model_body(
+            request, _SourceBody, MAX_SOURCE_BODY_BYTES, _source_refusal
+        )
         gate = access(request)
         row = await gate.accounts.identity_source(source_id)
         if row is None or row.kind != "oidc" or row.issuer is None:
@@ -462,7 +463,9 @@ def add_identity_source_routes(app: FastAPI) -> None:
     @app.put("/identity-sources/{source_id}/status")
     async def set_status(source_id: str, request: Request) -> Response:
         """Turn a source on or off (ADRs 0139, 0154)."""
-        body: _Status = await _read(request, _Status)
+        body: _Status = await model_body(
+            request, _Status, MAX_SOURCE_BODY_BYTES, _source_refusal
+        )
         gate = access(request)
         row = await gate.accounts.identity_source(source_id)
         if row is None:

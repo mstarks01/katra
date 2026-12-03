@@ -13,7 +13,6 @@ from katra.frameworks import PACKAGES
 from katra.jobs import (
     DEADLINE_FAILURE_MESSAGE,
     GENERIC_FAILURE_MESSAGE,
-    InMemoryJobStore,
     InvalidTransitionError,
     JobRecord,
     NodeCallback,
@@ -21,7 +20,6 @@ from katra.jobs import (
     PipelineOutcome,
     PipelineRejected,
     StopSignal,
-    StubPipelineRunner,
     execute_job,
 )
 from katra.report import (
@@ -37,9 +35,11 @@ from katra.store_backends import build_store
 from katra.store_settings import StoreConfigError
 from katra.validation import ValidationIssue
 from tests.factories import (
+    StubPipelineRunner,
     admit,
     sample_selection,
 )
+from tests.memory_job_store import InMemoryJobStore
 from tests.test_webapp import COMPLETE_OPTIONS
 
 

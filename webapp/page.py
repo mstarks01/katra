@@ -45,14 +45,15 @@ import html
 import json
 import re
 import secrets
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, TypeVar
 from urllib.parse import parse_qsl
 
 from fastapi import HTTPException
 from fastapi.responses import HTMLResponse, JSONResponse
+from pydantic import BaseModel, ValidationError
 from starlette.datastructures import MutableHeaders
 from starlette.requests import Request
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
@@ -336,7 +337,8 @@ class SecurityHeaders:
 
 
 class BodyUnread(Exception):
-    """A write route's body that :func:`json_body` does not read."""
+    """A write route's body that the app does not read: a body that
+    :func:`read_body` or :func:`model_body` refuses."""
 
     def __init__(self, status: int, message: str) -> None:
         super().__init__(message)
@@ -379,6 +381,35 @@ async def json_body(request: Request, limit: int) -> object:
         return json.loads(data)
     except (ValueError, RecursionError):
         return None
+
+
+#: The words of a refused body on a route whose page states no rule of its
+#: own.
+NOT_VALID = "The request is not valid."
+
+#: What a refused body model says: one sentence, or a rule over the parsed
+#: body and the refusal.
+BodyRefusal = str | Callable[[object, ValidationError], str]
+
+_Model = TypeVar("_Model", bound=BaseModel)
+
+
+async def model_body(
+    request: Request, model: type[_Model], limit: int, refusal: BodyRefusal
+) -> _Model:
+    """The request's JSON body (:func:`json_body`) as ``model``.
+
+    **The one reader of a route's body model.** A body that ``model`` refuses
+    raises :class:`BodyUnread` with a 400 and the words of ``refusal``. The
+    app answers it as ``{"message": ...}``, as it answers each other body that
+    it does not read.
+    """
+    raw = await json_body(request, limit)
+    try:
+        return model.model_validate(raw)
+    except ValidationError as refused:
+        words = refusal if isinstance(refusal, str) else refusal(raw, refused)
+        raise BodyUnread(400, words) from None
 
 
 #: The most fields of a form body that :func:`form_body` reads.

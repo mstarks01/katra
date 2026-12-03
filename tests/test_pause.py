@@ -24,7 +24,6 @@ from katra.frameworks import PACKAGES
 from katra.jobs import (
     TERMINAL_STATUSES,
     Checkpoint,
-    InMemoryJobStore,
     JobRecord,
     PipelineAwaiting,
     Resumption,
@@ -42,6 +41,7 @@ from tests.factories import (
     scripted_pipeline,
     valid_model,
 )
+from tests.memory_job_store import InMemoryJobStore
 from tests.test_api import admit, auth, submission
 from tests.test_links import catalog_client
 from tests.test_resume import (

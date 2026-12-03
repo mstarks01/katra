@@ -16,9 +16,10 @@ from katra.deployment import Deployment, FrameworkNotCarried
 from katra.errors import ConfigError
 from katra.fact_answers import FactAnswer
 from katra.framework_config import CARRIED_VAR
-from katra.jobs import InMemoryJobStore, JobRecord
+from katra.jobs import JobRecord
 from tests import test_webapp
 from tests.factories import WEB_OWNER, sample_selection
+from tests.memory_job_store import InMemoryJobStore
 from tests.test_answer_admission import _known_answer
 from tests.test_corrections import ASKED, correct, finished
 from tests.test_deployment import VERTEX_TIERS

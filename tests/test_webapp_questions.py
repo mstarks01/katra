@@ -20,7 +20,6 @@ from types import MappingProxyType
 import pytest
 from fastapi.testclient import TestClient
 
-from katra import StubPipelineRunner
 from katra.answer_bodies import BodyRefused, read_answers
 from katra.answer_sets import AnswerSet, SentAnswers
 from katra.answer_shares import SharedAnswer
@@ -49,6 +48,7 @@ from katra.system_model import ABSENT_WORD, ELEMENT_TYPE_NOUNS
 from tests import test_open_facts, test_questions, test_webapp
 from tests.factories import (
     WEB_OWNER,
+    StubPipelineRunner,
     asking_threat,
     memory_store,
     sample_analysis,

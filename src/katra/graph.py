@@ -312,30 +312,30 @@ NodeStep = Literal[SharedNode, NodeRole, "analyze"]
 # The shared half of the topology: one extraction, one validity gate, one
 # preparation, one assembly. #162 ruled that one **Valid System Model** serves
 # every framework a job selects, so nothing here is per-framework.
-EXTRACT_NODE = "extract"
-ASSERT_NODE = "assert"
+EXTRACT_NODE: SharedNode = "extract"
+ASSERT_NODE: SharedNode = "assert"
 #: The capability reader: the sources and the capability table in, the
 #: capabilities the text states out (ADR 0086).
-CAPABILITIES_NODE = "capabilities"
+CAPABILITIES_NODE: SharedNode = "capabilities"
 #: Writes the reader's checked rows into the **Valid System Model**.
-STATED_NODE = "stated"
+STATED_NODE: SharedNode = "stated"
 #: The head-only entry's terminal node: resolve the catalog this head produced
 #: and stop, so the catalog is scored without paying for the lanes.
-CATALOG_NODE = "catalog"
+CATALOG_NODE: SharedNode = "catalog"
 #: The head-only entry's terminal node on a graph that builds no catalog: the
 #: validity gate has put the model in state, so a paused job stops here.
-PAUSE_NODE = "pause"
-READ_MODEL_NODE = "read"
-VALIDATE_NODE = "validate"
-REPAIR_NODE = "repair"
-REVALIDATE_NODE = "revalidate"
-REJECT_NODE = "reject"
-PREPARE_NODE = "prepare"
-ASSEMBLE_NODE = "assemble"
+PAUSE_NODE: SharedNode = "pause"
+READ_MODEL_NODE: SharedNode = "read"
+VALIDATE_NODE: SharedNode = "validate"
+REPAIR_NODE: SharedNode = "repair"
+REVALIDATE_NODE: SharedNode = "revalidate"
+REJECT_NODE: SharedNode = "reject"
+PREPARE_NODE: SharedNode = "prepare"
+ASSEMBLE_NODE: SharedNode = "assemble"
 
 #: The shared half's LLM nodes, each against the tier node the tier config keys
 #: on. :func:`tier_node_by_graph_node` and each node's builder read it.
-_SHARED_TIER_NODES: Mapping[str, str] = MappingProxyType(
+_SHARED_TIER_NODES: Mapping[SharedNode, str] = MappingProxyType(
     {
         EXTRACT_NODE: "extract",
         REPAIR_NODE: "repair",
@@ -551,13 +551,11 @@ def tier_node_by_graph_node(
     exist is a function of which frameworks the graph was built for. **The
     only place that correspondence lives.**
     """
-    return {
-        **_SHARED_TIER_NODES,
-        **{
-            node: tier
-            for name in frameworks
-            for node, tier in FrameworkNodes(name).tier_nodes.items()
-        },
+    shared: dict[str, str] = dict(_SHARED_TIER_NODES.items())
+    return shared | {
+        node: tier
+        for name in frameworks
+        for node, tier in FrameworkNodes(name).tier_nodes.items()
     }
 
 
@@ -2914,7 +2912,7 @@ def append_to_user_turn(text: str) -> Callable[..., None]:
 #: than a branch, so a third transport is a row here and a row in
 #: ``prompts.compose_extract_prompt``, and ``tests/test_compact.py`` holds this
 #: one against :data:`~katra.compact.EXTRACTION_FORMATS`.
-EXTRACTION_SCHEMAS: dict[str, type[BaseModel]] = {
+EXTRACTION_SCHEMAS: dict[ExtractionFormat, type[BaseModel]] = {
     FULL_FORMAT: EmittedSystemModel,
     COMPACT_FORMAT: CompactSystemModel,
 }
@@ -2924,7 +2922,7 @@ def _extract_node(
     prompt_loader: MarkdownLoader,
     resolve_model: ModelResolver,
     resolve_sampling: SamplingResolver,
-    extraction_format: str,
+    extraction_format: ExtractionFormat,
 ) -> LlmAgent:
     """The extraction node, shared by the production graph and eval mode 1.
 

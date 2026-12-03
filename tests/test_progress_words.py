@@ -22,7 +22,7 @@ from typing import NamedTuple, get_args
 import pytest
 from fastapi.testclient import TestClient
 
-from katra import StubPipelineRunner, graph
+from katra import graph
 from katra.claims import FrameworkName
 from katra.frameworks import PACKAGES, reads_capabilities
 from katra.job_state import (
@@ -33,24 +33,20 @@ from katra.job_state import (
     run_origin,
     run_start_of,
 )
-from katra.jobs import (
-    Checkpoint,
-    InMemoryJobStore,
-    JobEvent,
-    JobRecord,
-    Resumption,
-)
+from katra.jobs import Checkpoint, JobEvent, JobRecord, Resumption
 from katra.pipeline import entry_of
 from katra.sources import Source
 from tests import test_webapp
 from tests.factories import (
     DESCRIPTION_TEXT,
+    StubPipelineRunner,
     admit,
     memory_store,
     sample_report,
     sample_selection,
     scripted_pipeline,
 )
+from tests.memory_job_store import InMemoryJobStore
 from tests.test_page_words import _copies
 from tests.test_webapp import (
     LOOPBACK,

@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response
-from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic import BaseModel, ConfigDict
 
 from katra.account_model import MAX_PASSKEY_NAME_CHARS, MAX_PASSKEYS, PasskeyName
 from katra.accounts import SessionEnd
@@ -21,7 +21,7 @@ from katra.audit import emit
 from katra.authorization import Caller, granted_owner, held
 from webapp.accounts_page import MAX_ACCOUNTS_BODY_BYTES
 from webapp.login import access, recent_login_fields
-from webapp.page import json_body, json_message
+from webapp.page import json_message, model_body
 
 
 class _NewName(BaseModel):
@@ -91,15 +91,12 @@ def add_own_account_routes(app: FastAPI) -> None:
     @app.put("/account/passkeys/{passkey_id}")
     async def rename_passkey(passkey_id: str, request: Request) -> Response:
         """Give one of the caller's passkeys a new name (#2425 D3)."""
-        try:
-            body = _NewName.model_validate(
-                await json_body(request, MAX_ACCOUNTS_BODY_BYTES)
-            )
-        except ValidationError:
-            return json_message(
-                400,
-                f"Send a name of 1 to {MAX_PASSKEY_NAME_CHARS} characters on one line.",
-            )
+        body = await model_body(
+            request,
+            _NewName,
+            MAX_ACCOUNTS_BODY_BYTES,
+            f"Send a name of 1 to {MAX_PASSKEY_NAME_CHARS} characters on one line.",
+        )
         caller: Caller = request.state.caller
         rows = await access(request).accounts.rename_passkey(
             granted_owner(request), passkey_id, body.name, caller.actor

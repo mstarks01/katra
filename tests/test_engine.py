@@ -27,13 +27,7 @@ from katra.execution import GraphFailed
 from katra.framework_config import CARRIED_VAR
 from katra.frameworks import PACKAGES
 from katra.graph import ENTRY_EXTRACT
-from katra.jobs import (
-    JobRecord,
-    PipelineCompleted,
-    PipelineOutcome,
-    PipelineRejected,
-    StubPipelineRunner,
-)
+from katra.jobs import JobRecord, PipelineCompleted, PipelineOutcome, PipelineRejected
 from katra.pipeline import AdkPipelineRunner
 from katra.principals import LOCAL_ISSUER
 from katra.report import FrameworkSelection
@@ -43,6 +37,7 @@ from tests.factories import (
     DEFAULT_FRAMEWORKS,
     DESCRIPTION_TEXT,
     SCRIPTED_FRAMEWORKS,
+    StubPipelineRunner,
     adk_runner,
     sample_selection,
     stand_in_engine,

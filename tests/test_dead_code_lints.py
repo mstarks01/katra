@@ -26,12 +26,12 @@ STRIDE override lost their one caller and passed both earlier lints.
 **Subpackages are in scope.** The scan reads the package recursively, because
 ``frameworks/`` is where a package's own helpers live.
 
-**Public names are in scope.** The service's API is what its package root
-exports: ``src/katra/__init__.py`` imports each name in its
-``__all__``, and that import is a use, so an exported name is never reported.
-Every other public name is judged like a private one, in the service as in
-``evals/`` and ``webapp/``. A public name in a submodule that only a test
-reaches is not API, because no integrator imports it from the package root.
+**Public names are in scope, exported ones too.** ``src/katra/__init__.py``
+imports each name in its ``__all__``, and the scan does not read that file, so
+an export is not a use. A name that only the export and a test reach ships
+nothing, and an export would otherwise hide it from both lints. Every public
+name is judged like a private one, in the service as in ``evals/`` and
+``webapp/``.
 :data:`NAMED_BY_A_LIBRARY` holds the files whose names a library reads by name.
 
 **A local is not a use.** A parameter, a local variable or a comprehension
@@ -71,12 +71,21 @@ from tests.source_tree import (
     TESTS,
     parse,
     source_files,
+    without,
 )
 
 pytestmark = pytest.mark.lint
 
+#: The package root, whose imports re-export names and read none.
+_EXPORTS = {
+    "src/katra/__init__.py": (
+        "the package root only imports each name of its __all__, and an export"
+        " is not a use"
+    ),
+}
+
 #: Every file that may legitimately reach a name, including the tests.
-SEARCHED = source_files(*PYTHON, *TESTS)
+SEARCHED = without(source_files(*PYTHON, *TESTS), _EXPORTS)
 
 #: Where definitions are looked for: the Python the project runs.
 SCOPES = source_files(*PYTHON)
@@ -92,7 +101,7 @@ NAMED_BY_A_LIBRARY: dict[str, str] = {
 }
 
 #: Where a use counts for the second lint: every searched file but the tests.
-PRODUCTION = SCOPES
+PRODUCTION = without(SCOPES, _EXPORTS)
 
 _PINNED = (
     "a measurement the tests pin, so the figure in the module docstring is"
@@ -422,9 +431,8 @@ def test_no_module_level_name_is_unreachable():
         "these names have no caller anywhere in the repository: "
         f"{[f'{location} {name}' for name, location in dead.items()]}. A name"
         " nothing reaches is dead -- delete it. If it is a seam something"
-        " reaches by string, give it a caller a reader can follow. If it is"
-        " API, export it from the package root's __all__. If a library reads"
-        " it by name, add its directory to NAMED_BY_A_LIBRARY."
+        " reaches by string, give it a caller a reader can follow. If a library"
+        " reads it by name, add its directory to NAMED_BY_A_LIBRARY."
     )
 
 
@@ -455,12 +463,22 @@ def test_no_kept_name_outlives_its_reason():
 
 
 def test_a_public_service_name_only_a_test_reaches_is_reported():
-    """Positive check on the scope: a public name in the service that the
-    package root does not export is judged, and one it exports is not."""
+    """Positive check on the scope: a public name in the service that only a
+    test reaches is judged, and one that the service reads is not."""
     reported = only_a_test_reaches()
 
     assert reported["PROMPT_SECTION_HEADINGS"].startswith("src/katra/prompts.py:")
     assert "Deployment" in _definitions() and "Deployment" not in reported
+
+
+def test_an_export_is_not_a_use():
+    """Positive check on the roots, on the shape that got through: the package
+    root exported a store that only the tests ran, and that import kept the
+    store out of both lints."""
+    root = REPO_ROOT / "src/katra/__init__.py"
+
+    assert "Deployment" in _names_read(parse(root))
+    assert root not in SEARCHED and root not in PRODUCTION
 
 
 def test_a_use_in_a_test_is_not_a_production_use():

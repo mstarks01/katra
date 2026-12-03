@@ -16,9 +16,8 @@ from datetime import UTC, datetime
 import pytest
 from fastapi.testclient import TestClient
 
-from katra.jobs import StubPipelineRunner
 from katra.log_lines import LOG_CONFIG, JsonLines
-from tests.factories import TOKENS, memory_store
+from tests.factories import TOKENS, StubPipelineRunner, memory_store
 from tests.source_tree import REPO_ROOT
 from tests.test_api import IssuerVerifier, auth, make_client, submission
 from tests.test_webapp import (  # noqa: F401

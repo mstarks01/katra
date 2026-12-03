@@ -24,9 +24,9 @@ from katra.audiences import AudienceRefusal
 from katra.audit import emit
 from katra.authorization import Caller
 from katra.claims import FrameworkName
-from webapp.accounts_page import answer_change, read_body
+from webapp.accounts_page import MAX_ACCOUNTS_BODY_BYTES, answer_change
 from webapp.login import access
-from webapp.page import json_message
+from webapp.page import json_message, model_body
 
 #: The most entries of one kind that an audience holds.
 MAX_AUDIENCE_ENTRIES = 500
@@ -104,9 +104,7 @@ def add_audience_routes(
     @app.post("/teams")
     async def make_team(request: Request) -> Response:
         """Make a Team with no member."""
-        body = await read_body(request, _TeamBody)
-        if not isinstance(body, _TeamBody):
-            return json_message(400, _NAME_RULE)
+        body = await model_body(request, _TeamBody, MAX_ACCOUNTS_BODY_BYTES, _NAME_RULE)
         caller: Caller = request.state.caller
         made = await access(request).audiences.make_team(body.name, caller.actor)
         if not isinstance(made, tuple):
@@ -119,9 +117,7 @@ def add_audience_routes(
     @app.put("/teams/{team_id}/name")
     async def rename_team(team_id: str, request: Request) -> Response:
         """Rename a Team."""
-        body = await read_body(request, _TeamBody)
-        if not isinstance(body, _TeamBody):
-            return json_message(400, _NAME_RULE)
+        body = await model_body(request, _TeamBody, MAX_ACCOUNTS_BODY_BYTES, _NAME_RULE)
         caller: Caller = request.state.caller
         return answer_change(
             await access(request).audiences.rename_team(
@@ -197,13 +193,13 @@ def add_audience_routes(
     async def set_audience(framework: str, request: Request) -> Response:
         """Restrict a carried framework to an audience, or change its
         audience. An empty audience leaves it to administrators (ADR 0148)."""
-        body = await read_body(request, _AudienceBody)
-        if not isinstance(body, _AudienceBody):
-            return json_message(
-                400,
-                "Send a 'teams' list of Team IDs and an 'accounts' list of"
-                f" account IDs, each of at most {MAX_AUDIENCE_ENTRIES} entries.",
-            )
+        body = await model_body(
+            request,
+            _AudienceBody,
+            MAX_ACCOUNTS_BODY_BYTES,
+            "Send a 'teams' list of Team IDs and an 'accounts' list of"
+            f" account IDs, each of at most {MAX_AUDIENCE_ENTRIES} entries.",
+        )
         if framework not in carried():
             return json_message(404, "This install does not carry the framework.")
         caller: Caller = request.state.caller

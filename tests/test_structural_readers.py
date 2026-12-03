@@ -110,7 +110,13 @@ def _asvs_block() -> FrameworkAnalysis:
         level=1,
         claims=[claim],
         scope=AsvsAnalysis.scope_entries(
-            lanes=ASVS.lanes, claims=[claim], options={"level": 1}
+            lanes=ASVS.lanes,
+            claims=[claim],
+            options={"level": 1},
+            refusal=None,
+            deferred={},
+            ruled_out={},
+            ruled_in={},
         ),
         summary=AsvsAnalysis.summarize([claim], []),
     )

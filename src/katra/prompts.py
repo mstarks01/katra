@@ -41,7 +41,7 @@ from typing import Literal
 from katra.assertions import EXTRACTED, Predicate, referent_type
 from katra.capabilities import CAPABILITIES
 from katra.claims import FrameworkName
-from katra.compact import COMPACT_FORMAT, FULL_FORMAT
+from katra.compact import COMPACT_FORMAT, FULL_FORMAT, ExtractionFormat
 from katra.frameworks import LANE_CLOSING_DOC, OUTPUT_DOC
 from katra.markdown_loader import MarkdownLoader
 from katra.question_kinds import QUESTION_KINDS
@@ -85,7 +85,7 @@ PROMPT_DELTA_NAMES: tuple[str, ...] = (EXTRACT_COMPACT_PROMPT_NAME,)
 #: :data:`~katra.graph.EXTRACTION_SCHEMAS`: a transport is a schema
 #: and the text that describes it, and a missing key raises here rather than
 #: quietly composing the prompt for the other route.
-EXTRACTION_DELTAS: dict[str, tuple[str, ...]] = {
+EXTRACTION_DELTAS: dict[ExtractionFormat, tuple[str, ...]] = {
     FULL_FORMAT: (),
     COMPACT_FORMAT: (EXTRACT_COMPACT_PROMPT_NAME,),
 }

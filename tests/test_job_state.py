@@ -27,7 +27,6 @@ from katra.job_state import (
 from katra.jobs import (
     Checkpoint,
     Envelope,
-    InMemoryJobStore,
     JobRecord,
     JobStatus,
     Resumption,
@@ -36,6 +35,7 @@ from katra.jobs import (
 )
 from katra.sources import Source
 from tests.factories import DESCRIPTION_TEXT, admit, sample_report, sample_selection
+from tests.memory_job_store import InMemoryJobStore
 
 
 def _job(**fields: Any) -> JobRecord:

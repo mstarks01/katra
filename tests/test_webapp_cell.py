@@ -27,7 +27,6 @@ from katra.jobs import (
     JobStore,
     NodeCallback,
     PipelineOutcome,
-    StubPipelineRunner,
 )
 from katra.sources import Source
 from katra.sql_store import SqlJobStore
@@ -37,6 +36,7 @@ from tests import test_webapp
 from tests.factories import (
     SEEDING_BUDGET,
     WEB_OWNER,
+    StubPipelineRunner,
     memory_store,
     sample_selection,
     seed_account,

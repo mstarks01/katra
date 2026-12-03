@@ -17,7 +17,7 @@ from typing import get_args
 
 import pytest
 
-from katra import sampling
+from katra import network, sampling, store_backends
 from katra.account_model import session_timeouts
 from katra.deployment import (
     BLESSED_FINGERPRINTS_VAR,
@@ -32,6 +32,7 @@ from katra.sampling import SamplingConfigError
 from katra.settings_variables import deployment_variables, secret_vars
 from katra.sql_store import DATABASE_CREDENTIALS, DATABASES
 from katra.store_backends import (
+    CLOSED_SETTINGS,
     RETENTION_DAYS_VAR,
     retention_days,
 )
@@ -128,6 +129,15 @@ class TestThePageModule:
         )
         assert set(named) == set(deployment_variables())
         assert max(named.values()) == 1
+
+    def test_each_network_variable_has_one_label(self):
+        """The label table answers for each variable that the network loader
+        reads, and for no other."""
+        assert set(settings_page._NETWORK_LABELS) == set(network.env_variables())
+
+    def test_each_closed_store_setting_is_a_store_setting(self):
+        """The page offers a choice only for a variable that a store reads."""
+        assert set(CLOSED_SETTINGS) <= set(store_backends.env_variables())
 
     def test_an_entry_with_no_variable_is_shown_only(self):
         """A TOML key that no variable overrides cannot change on the page."""

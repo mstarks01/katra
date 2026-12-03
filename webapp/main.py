@@ -378,6 +378,7 @@ from webapp.oidc_login import add_oidc_login_routes
 from webapp.own_account import add_own_account_routes
 from webapp.page import (
     WORKSPACE_STYLE,
+    BodyRefusal,
     BodyUnread,
     Grants,
     RenderedPage,
@@ -388,6 +389,7 @@ from webapp.page import (
     escape,
     json_body,
     json_message,
+    model_body,
     render,
     response,
     script_json,
@@ -1095,27 +1097,26 @@ _CONTROL_ALIAS_IN_USE = (
 _CONTROL_BODY = "Expected a JSON object with a name, a scope, facts, rows and evidence."
 
 
-class _UnknownKey(Exception):
-    """A body carries a key its route does not read."""
+def _fields_refusal(
+    model: type[BaseModel], shape: str, rule: Callable[[ValueError], str]
+) -> BodyRefusal:
+    """The words of a refused body of ``model``: ``shape`` for a body that is
+    not a JSON object, the keys the route takes for a body with another key,
+    and ``rule`` for each other refusal.
 
-
-def _body_of(raw: object, model: type[BaseModel]) -> dict[str, object]:
-    """``raw`` as a JSON object that holds only the keys ``model`` declares.
-
-    Each route names the model of its body, and each such model refuses any
-    other key (``extra="forbid"``). The refusal names the keys the route
-    takes, never the one sent.
-    Raises ``TypeError`` for a body that is not an object.
+    Each such model refuses any other key (``extra="forbid"``). The refusal
+    names the keys the route takes, never the one sent.
     """
-    if not isinstance(raw, dict):
-        raise TypeError
-    if not raw.keys() <= model.model_fields.keys():
-        raise _UnknownKey(
-            "This request takes only these fields: "
-            + ", ".join(model.model_fields)
-            + "."
-        )
-    return raw
+
+    def refusal(raw: object, refused: ValidationError) -> str:
+        if not isinstance(raw, dict):
+            return shape
+        if not raw.keys() <= model.model_fields.keys():
+            taken = ", ".join(model.model_fields)
+            return f"This request takes only these fields: {taken}."
+        return rule(refused)
+
+    return refusal
 
 
 def _name_of(record: Envelope) -> str:
@@ -1739,10 +1740,15 @@ def _refused_save(found: Sequence[Refusal]) -> JSONResponse:
     )
 
 
+def _job_limit(answers: JobAnswers) -> int:
+    """The most bytes of a job route's body: the deployment's raw-body guard,
+    :func:`~katra.api.max_body_bytes`."""
+    return max_body_bytes(answers.limits)
+
+
 async def _job_body(request: Request, answers: JobAnswers) -> object:
-    """A job route's body, read by :func:`json_body` under the deployment's
-    raw-body guard, :func:`~katra.api.max_body_bytes`."""
-    return await json_body(request, max_body_bytes(answers.limits))
+    """A job route's body, read by :func:`json_body` under :func:`_job_limit`."""
+    return await json_body(request, _job_limit(answers))
 
 
 _RELOAD_MESSAGE = (
@@ -2357,18 +2363,16 @@ def create_app(
     async def upload_file(request: Request) -> Response:
         """Keep an uploaded file in the caller's Files."""
         current = cell.read()
-        raw = await _job_body(request, current.answers)
-        try:
-            body = _body_of(raw, _FileUpload)
-            upload = _FileUpload.model_validate(body)
-        except _UnknownKey as exc:
-            return json_message(400, str(exc))
-        except TypeError:
-            return json_message(
-                400, "Expected a JSON object with a name, a kind, a format and a text."
-            )
-        except ValueError as exc:
-            return json_message(400, refusal_text(exc))
+        upload = await model_body(
+            request,
+            _FileUpload,
+            _job_limit(current.answers),
+            _fields_refusal(
+                _FileUpload,
+                "Expected a JSON object with a name, a kind, a format and a text.",
+                refusal_text,
+            ),
+        )
         refusal = upload_refusal(
             upload.name,
             upload.kind,
@@ -2442,25 +2446,20 @@ def create_app(
 
     async def control_body(
         request: Request, current: Current, model: type[_ControlBodyT]
-    ) -> _ControlBodyT | JSONResponse:
-        """The body of a Control save, or the ``400`` that refuses it."""
-        raw = await json_body(request, max_control_body_bytes(current.control_limits))
-        try:
-            return model.model_validate(_body_of(raw, model))
-        except _UnknownKey as exc:
-            return json_message(400, str(exc))
-        except TypeError:
-            return json_message(400, _CONTROL_BODY)
-        except ValueError as exc:
-            return json_message(400, save_refusal(exc))
+    ) -> _ControlBodyT:
+        """The body of a Control save (:func:`~webapp.page.model_body`)."""
+        return await model_body(
+            request,
+            model,
+            max_control_body_bytes(current.control_limits),
+            _fields_refusal(model, _CONTROL_BODY, save_refusal),
+        )
 
     @app.post("/workspace/controls")
     async def add_control(request: Request) -> Response:
         """Keep a new Control of the caller."""
         current = cell.read()
         save = await control_body(request, current, ControlSave)
-        if isinstance(save, JSONResponse):
-            return save
         try:
             control, texts = saved_control(save, owner_id=granted_owner(request))
         except ValueError as exc:
@@ -2496,8 +2495,6 @@ def create_app(
         version. The edit names the ``updated_at`` it read (ADR 0127)."""
         current = cell.read()
         edit = await control_body(request, current, ControlEdit)
-        if isinstance(edit, JSONResponse):
-            return edit
         stored = await workspace.store.get_control(control_id, granted_owner(request))
         if stored is None:
             return json_message(404, _NO_SUCH_CONTROL)
@@ -2577,15 +2574,15 @@ def create_app(
         "keep this name" (ADR 0124). Only the owner's click writes an alias;
         the service never writes one of its own."""
         current = cell.read()
-        raw = await _job_body(request, current.answers)
-        try:
-            alias = _AliasBody.model_validate(_body_of(raw, _AliasBody)).alias
-        except _UnknownKey as exc:
-            return json_message(400, str(exc))
-        except TypeError:
-            return json_message(400, "Expected a JSON object with an alias.")
-        except ValueError as exc:
-            return json_message(400, save_refusal(exc))
+        sent = await model_body(
+            request,
+            _AliasBody,
+            _job_limit(current.answers),
+            _fields_refusal(
+                _AliasBody, "Expected a JSON object with an alias.", save_refusal
+            ),
+        )
+        alias = sent.alias
         control = await workspace.store.get_control(control_id, granted_owner(request))
         if control is None:
             return json_message(404, _NO_SUCH_CONTROL)
@@ -2789,23 +2786,19 @@ def create_app(
     async def analyze(request: Request) -> Response:
         current = cell.read()
         answers = current.answers
-        raw = await _job_body(request, answers)
-        try:
-            body = _body_of(raw, _Submission)
-        except _UnknownKey as exc:
-            return json_message(400, str(exc))
-        except TypeError:
-            return json_message(
-                400,
+        # A schema refusal says the sentence /v1 answers with: each field and
+        # rule it names, and never a value the submitter sent.
+        submission = await model_body(
+            request,
+            _Submission,
+            _job_limit(answers),
+            _fields_refusal(
+                _Submission,
                 "Expected a JSON body with a 'sources' list and a 'frameworks'"
                 " list naming frameworks this install carries.",
-            )
-        try:
-            submission = _Submission.model_validate(body)
-        except ValueError as exc:
-            # The sentence /v1 answers with: each field and rule a schema
-            # refusal names, and never a value the submitter sent.
-            return json_message(400, refusal_text(exc))
+                refusal_text,
+            ),
+        )
         try:
             name = clean_system_name(submission.name)
         except ValueError:

@@ -33,7 +33,6 @@ from __future__ import annotations
 
 from collections.abc import Collection, Mapping, Sequence
 from functools import cache
-from types import MappingProxyType
 from typing import Annotated, Any, Literal, cast
 
 from pydantic import (
@@ -719,10 +718,10 @@ class AsvsAnalysis(FrameworkAnalysis):
         lanes: Sequence[str],
         claims: Sequence[RuledClaim],
         options: Mapping[str, Any],
-        refusal: Refusal | None = None,
-        deferred: Mapping[str, str] = MappingProxyType({}),
-        ruled_out: Mapping[str, str] = MappingProxyType({}),
-        ruled_in: Mapping[str, str] = MappingProxyType({}),
+        refusal: Refusal | None,
+        deferred: Mapping[str, str],
+        ruled_out: Mapping[str, str],
+        ruled_in: Mapping[str, str],
     ) -> list[ScopeEntry]:
         """Every requirement in the selected level this block raised no claim about.
 

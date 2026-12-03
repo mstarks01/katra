@@ -2,12 +2,12 @@
 
 ## The pair this reads
 
-A module declares a closed set twice. Once as a ``Literal``, which is what the
-type checker reads, and once as a constant the code iterates, because a type is
-not a value. ``Outcome`` and ``OUTCOMES``, ``Cause`` and ``CAUSES``,
-``VerificationOutcome`` and the exit codes keyed by it. The second spelling is
-annotated with the first, which is the author saying *this enumerates that*, and
-this lint compares them.
+A module declares a closed set twice. Once as a ``Literal`` or an ``Enum``,
+which is what the type checker reads, and once as a constant the code
+iterates, because a type is not a value. ``Outcome`` and ``OUTCOMES``,
+``Cause`` and ``CAUSES``, ``VerificationOutcome`` and the exit codes keyed by
+it. The second spelling is annotated with the first, which is the author
+saying *this enumerates that*, and this lint compares them.
 
 A member added to the type and not to the constant is silent. Whatever iterates
 the constant then answers for fewer members, and every test of that constant
@@ -42,12 +42,12 @@ a table that code reads by a key that is not a literal, is a closed set when
 its value has one of these shapes. The list is complete: :func:`_shape` counts
 these shapes and no other.
 
-- a tuple or set display of string literals and values unpacked with ``*``,
-  which holds a string literal or unpacks a counted value: ``("a", "b")``,
-  ``{"a", *OTHER}``, ``(*COUNTED,)``;
-- a dict display whose keys are string literals and values unpacked with
-  ``**``, which holds a string literal key or unpacks a counted value:
-  ``{"a": 1, **OTHER}``, ``{**COUNTED}``;
+- a tuple or set display of members and values unpacked with ``*``, which
+  holds a member or unpacks a counted value: ``("a", "b")``,
+  ``{"a", *OTHER}``, ``(*COUNTED,)``, ``(A_VAR, module.B_VAR)``;
+- a dict display whose keys are members and values unpacked with ``**``,
+  which holds a member key or unpacks a counted value: ``{"a": 1, **OTHER}``,
+  ``{**COUNTED}``, ``{module.A_VAR: 1, Mode.IAM: 2}``;
 - a set comprehension or a dict comprehension;
 - ``|``, ``-``, ``&``, ``^`` or ``+`` with a counted operand;
 - ``get_args(Kind)``;
@@ -57,14 +57,15 @@ these shapes and no other.
   and ``keys()`` of a counted table;
 - ``frozenset``, ``set``, ``tuple`` or ``sorted``, with one argument and no
   keyword, around a counted value, a
-  list comprehension, a generator expression or a list display of string
-  literals;
+  list comprehension, a generator expression or a list display of members;
 - ``dict`` or ``MappingProxyType``, with one argument and no keyword, around
   a counted value, a list
   comprehension or a generator expression.
 
-A counted operand, receiver, argument or value is one of these shapes, or a
-name that reads a constant of one, in its own module or through an import.
+A member is a string literal, or a name or an attribute such as
+``module.A_VAR`` or ``Mode.IAM``, which reads a constant. A counted operand,
+receiver, argument or value is one of these shapes, or a name that reads a
+constant of one, in its own module or through an import.
 
 :func:`test_a_closed_set_states_its_literal` asks each closed set for the
 annotation that names its ``Literal``, and the pair check above then holds the
@@ -86,6 +87,7 @@ import importlib
 import importlib.util
 import re
 from collections.abc import Callable, Container, Iterable, Mapping, Sequence
+from enum import Enum
 from pathlib import Path
 from types import ModuleType, UnionType
 from typing import Literal, Union, get_args, get_origin
@@ -122,6 +124,10 @@ UNIONS = (UnionType, Union)
 #: suppression: the constant still has to stay a subset, which
 #: :func:`test_no_declaration_outlives_its_subset` checks.
 PARTIAL: dict[tuple[str, str], str] = {
+    ("katra.graph", "_SHARED_TIER_NODES"): (
+        "the shared nodes that call a model; every other shared node runs code"
+        " only and has no tier"
+    ),
     ("katra.authorization", "SAME_ORIGIN_EXEMPT"): (
         "the credentials that a provider or a machine client sends and that"
         " a browser does not attach by itself, which leaves out each"
@@ -502,10 +508,13 @@ def _module(path: Path) -> ModuleType:
 
 
 def _literal_members(vocabulary: object) -> tuple[object, ...] | None:
-    """The members a ``Literal``, or a union of ``Literal`` types, declares.
+    """The members a ``Literal``, a union of ``Literal`` types, or an ``Enum``
+    declares.
 
     None for any other type.
     """
+    if isinstance(vocabulary, type) and issubclass(vocabulary, Enum):
+        return tuple(vocabulary)
     if get_origin(vocabulary) is Literal:
         return get_args(vocabulary)
     parts = get_args(vocabulary) if get_origin(vocabulary) in UNIONS else ()
@@ -578,6 +587,19 @@ def test_a_constant_enumerates_the_type_it_is_annotated_with(
         f" constant with get_args({type_name}), or declare the subset in"
         " tests/test_vocabulary_lints.py PARTIAL with the reason it is one."
     )
+
+
+def test_an_enum_declares_its_members():
+    """Positive check on the types, on the shape that got through: a table
+    keyed by an ``Enum``, such as ``CREDENTIALS`` by ``CredentialMode``, is
+    held to the members of the ``Enum``."""
+
+    class Mode(Enum):
+        A = "a"
+        B = "b"
+
+    assert _literal_members(Mode) == (Mode.A, Mode.B)
+    assert ("katra.gcs_objects", "CREDENTIALS") in ANNOTATED
 
 
 def test_no_declaration_outlives_its_subset():
@@ -695,6 +717,33 @@ OPEN: dict[tuple[str, str], str] = {
         "setting keys that hold one entry for each tier in the registry, so a"
         " new tier adds a member"
     ),
+    ("katra.assertions", "UNIVERSAL_TERMS"): (
+        "the spellings of an absent or unknown value that filter each value a"
+        " model writes into an assertion row"
+    ),
+    ("katra.system_model", "NO_ASSET_TAG"): (
+        "the spellings of no tag that filter each asset tag a model writes"
+    ),
+    ("katra.account_model", "TIMEOUT_RANGES"): (
+        "variable names, which the lint of one spelling keeps out of a"
+        " Literal; the table is the registry that"
+        " account_model.env_variables reads"
+    ),
+    ("katra.deployment", "PASS_FLAGS"): (
+        "variable names, which the lint of one spelling keeps out of a"
+        " Literal; the table is the registry that"
+        " deployment.env_variables reads"
+    ),
+    ("katra.store_backends", "CLOSED_SETTINGS"): (
+        "variable names, which the lint of one spelling keeps out of a"
+        " Literal; a settings page test holds the keys to the variables"
+        " that the stores read"
+    ),
+    ("webapp.settings_page", "_NETWORK_LABELS"): (
+        "variable names, which the lint of one spelling keeps out of a"
+        " Literal; a settings page test holds the keys to the variables"
+        " that network_settings reads"
+    ),
     ("katra.grounding", "_NEGATIONS"): (
         "a list of words that filters the tokens of a quoted span of free text"
     ),
@@ -746,20 +795,26 @@ def _string(node: ast.expr | None) -> bool:
     return isinstance(node, ast.Constant) and isinstance(node.value, str)
 
 
-def _strings(nodes: Sequence[ast.expr | None]) -> bool:
-    """Whether ``nodes`` is one string literal or more."""
-    return bool(nodes) and all(_string(node) for node in nodes)
+def _member(node: ast.expr | None) -> bool:
+    """Whether ``node`` is a member of a display: a string literal, or a name
+    or an attribute that reads a constant."""
+    return _string(node) or isinstance(node, ast.Name | ast.Attribute)
+
+
+def _members(nodes: Sequence[ast.expr | None]) -> bool:
+    """Whether ``nodes`` is one member or more."""
+    return bool(nodes) and all(_member(node) for node in nodes)
 
 
 def _is_counted_display(
     members: Sequence[ast.expr], known: Callable[[ast.expr], Shape | None]
 ) -> bool:
-    """Whether ``members`` are the members of a counted display: each a string
-    literal or an unpacked value, and one at least a string literal or an
-    unpacked counted value."""
+    """Whether ``members`` are the members of a counted display: each a member
+    or an unpacked value, and one at least a member or an unpacked counted
+    value."""
     unpacked = [member.value for member in members if isinstance(member, ast.Starred)]
     literal = [member for member in members if not isinstance(member, ast.Starred)]
-    return all(_string(member) for member in literal) and (
+    return all(_member(member) for member in literal) and (
         bool(literal) or any(_operand_shape(one, known) for one in unpacked)
     )
 
@@ -812,7 +867,7 @@ def _shape(value: ast.expr, known: Callable[[ast.expr], Shape | None]) -> Shape 
                 isinstance(member, ast.ListComp | ast.GeneratorExp)
                 or call in _SET_CALLS
                 and isinstance(member, ast.List)
-                and _strings(member.elts)
+                and _members(member.elts)
             )
             if built:
                 return "set" if call in _SET_CALLS else "table"
@@ -1060,6 +1115,10 @@ TABLE_OF_A_GENERATOR = dict((kind, 1) for kind in get_args(Kind))
 SORTED_WITH_A_KEYWORD = sorted(BASE, reverse=True)
 MIXED_LITERALS = ("a", 1)
 NAME_KEYED = {NAME: 1}
+ATTRIBUTE_KEYED = {module.A_VAR: 1, Mode.IAM: 2}
+NAME_SET = (A_VAR, module.B_VAR)
+NAME_LIST = sorted([A_VAR, "b"])
+CALL_KEYED = {load(): 1}
 EMPTY = ()
 KEYS_OF_A_SET = frozenset(BASE.keys())
 UNION_OF_AN_UNKNOWN = load().union(BASE)
@@ -1071,8 +1130,9 @@ def test_the_sweep_counts_every_listed_shape_and_no_other():
     """Each shape the module docstring lists is found, with its shape. An
     integer or type operator, a bare name, a call or a display around an
     unknown value, ``dict`` around a list display, a call with a keyword, a
-    display with a literal that is no string or a key that is no literal, an
-    empty display and ``keys()`` of a set are not. ``shapes`` comes first, so a
+    display with a literal that is no string or a key that is a call, an
+    empty display and ``keys()`` of a set are not. A name or an attribute
+    member counts, as a string literal does. ``shapes`` comes first, so a
     name it imports is found on the second pass."""
     trees = [("shapes", ast.parse(_SHAPES)), ("control", ast.parse(_CONTROL))]
     found = {
@@ -1084,12 +1144,13 @@ def test_the_sweep_counts_every_listed_shape_and_no_other():
     tables = {"TABLE", "DICT_COMPREHENSION", "PROXY", "PROXY_OF_A_COMPREHENSION"}
     tables |= {"TABLE_COPY", "UNPACKED", "FROM_KEYS", "UNPACKED_TABLE_ONLY"}
     tables |= {"TABLE_OF_A_LIST_COMPREHENSION", "TABLE_OF_A_GENERATOR"}
+    tables |= {"NAME_KEYED", "ATTRIBUTE_KEYED"}
     sets = {"BASE", "SET_COMPREHENSION", "FROM_A_LIST", "FROM_A_GENERATOR"}
     sets |= {"UNION", "DIFFERENCE", "INTERSECTION", "SYMMETRIC", "JOINED"}
     sets |= {"IMPORTED_COPY", "ARGS", "SET_OF_ARGS", "METHOD", "COPY", "KEYS"}
     sets |= {"STARRED", "SORTED", "LITERAL_AND_CALL", "UNPACKED_ONLY", "SET_CALL"}
     sets |= {"DIFFERENCE_METHOD", "INTERSECTION_METHOD", "SYMMETRIC_METHOD"}
-    sets |= {"SORTED_LIST", "UNION_OF_AN_UNKNOWN"}
+    sets |= {"SORTED_LIST", "UNION_OF_AN_UNKNOWN", "NAME_SET", "NAME_LIST"}
     assert found == dict.fromkeys(tables, "table") | dict.fromkeys(sets, "set")
 
 

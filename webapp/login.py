@@ -42,7 +42,7 @@ from typing import Annotated, Any, Literal
 import webauthn
 from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.types import ASGIApp, Receive, Scope, Send
 from webauthn.helpers import parse_authentication_credential_json
@@ -97,10 +97,11 @@ from katra.log_lines import REQUEST_ID
 from katra.network import NetworkSettings
 from katra.rate_limit import RateLimiter, client_address
 from webapp.page import (
+    NOT_VALID,
     Grants,
     client_scripts,
     is_same_origin,
-    json_body,
+    model_body,
     render,
     response,
 )
@@ -918,16 +919,6 @@ async def refused_attempt_counted(request: Request, message: str) -> Response:
 MAX_LOGIN_BODY_BYTES = 64 * 1024
 
 
-async def _body(request: Request, model: type[BaseModel]) -> Any:
-    """The body of a login route, by the app's one body reader."""
-    try:
-        return model.model_validate(await json_body(request, MAX_LOGIN_BODY_BYTES))
-    except ValidationError:
-        raise Answer(
-            JSONResponse({"message": "The request is not valid."}, status_code=400)
-        ) from None
-
-
 def add_login_routes(app: FastAPI) -> None:
     """Add the setup, login, logout and passkey routes to ``app``."""
 
@@ -943,7 +934,7 @@ def add_login_routes(app: FastAPI) -> None:
     @app.post("/setup/options")
     async def setup_options(request: Request) -> Response:
         await limited(request)
-        start = await _body(request, _SetupStart)
+        start = await model_body(request, _SetupStart, MAX_LOGIN_BODY_BYTES, NOT_VALID)
         gate = access(request)
         state = await gate.accounts.install()
         held_digest = state.setup_code_sha256
@@ -968,7 +959,7 @@ def add_login_routes(app: FastAPI) -> None:
     @app.post("/setup/passkey")
     async def setup_passkey(request: Request) -> Response:
         await limited(request)
-        body = await _body(request, _SetupFinish)
+        body = await model_body(request, _SetupFinish, MAX_LOGIN_BODY_BYTES, NOT_VALID)
         gate = access(request)
         token = request.cookies.get(LOGIN_COOKIE, "")
         record = await gate.accounts.take_login_record(token, "setup")
@@ -1013,7 +1004,7 @@ def add_login_routes(app: FastAPI) -> None:
         """The options of the passkey registration that an Invitation opens
         (ADR 0137). A refused code counts on the login row of the limiter."""
         await limited(request)
-        start = await _body(request, _SetupStart)
+        start = await model_body(request, _SetupStart, MAX_LOGIN_BODY_BYTES, NOT_VALID)
         gate = access(request)
         invitation = await gate.accounts.open_invitation(start.code)
         if invitation is None:
@@ -1041,7 +1032,7 @@ def add_login_routes(app: FastAPI) -> None:
         """Make the account of an Invitation with the new passkey, and log
         the person in."""
         await limited(request)
-        body = await _body(request, _Credential)
+        body = await model_body(request, _Credential, MAX_LOGIN_BODY_BYTES, NOT_VALID)
         gate = access(request)
         record = await gate.accounts.take_login_record(
             request.cookies.get(LOGIN_COOKIE, ""), "invitation"
@@ -1098,7 +1089,7 @@ def add_login_routes(app: FastAPI) -> None:
         stays.
         """
         await limited(request)
-        start = await _body(request, _LinkStart)
+        start = await model_body(request, _LinkStart, MAX_LOGIN_BODY_BYTES, NOT_VALID)
         gate = access(request)
         opened = await gate.accounts.open_link_code(start.code)
         if opened is None:
@@ -1143,7 +1134,7 @@ def add_login_routes(app: FastAPI) -> None:
         """Register the passkey of a Link Code, remove each checked passkey,
         and log the person in."""
         await limited(request)
-        body = await _body(request, _LinkFinish)
+        body = await model_body(request, _LinkFinish, MAX_LOGIN_BODY_BYTES, NOT_VALID)
         gate = access(request)
         record = await gate.accounts.take_login_record(
             request.cookies.get(LOGIN_COOKIE, ""), "link_code"
@@ -1209,7 +1200,7 @@ def add_login_routes(app: FastAPI) -> None:
     @app.post("/login")
     async def login(request: Request) -> Response:
         await limited(request)
-        body = await _body(request, _Credential)
+        body = await model_body(request, _Credential, MAX_LOGIN_BODY_BYTES, NOT_VALID)
         gate = access(request)
         record = await gate.accounts.take_login_record(
             request.cookies.get(LOGIN_COOKIE, ""), "login"
@@ -1270,7 +1261,7 @@ def add_login_routes(app: FastAPI) -> None:
 
     @app.post("/account/passkeys")
     async def add_passkey(request: Request) -> Response:
-        body = await _body(request, _Credential)
+        body = await model_body(request, _Credential, MAX_LOGIN_BODY_BYTES, NOT_VALID)
         gate = access(request)
         record = await gate.accounts.take_login_record(
             request.cookies.get(LOGIN_COOKIE, ""), "passkey"
