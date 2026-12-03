@@ -45,14 +45,10 @@ from katra.account_rows import (
     lock_install,
     passkey_of_host,
     passkey_principals,
-    tables,
+    sql_tables,
     way_in,
 )
-from katra.audit import (
-    Actor,
-    AuditEntry,
-    AuditRow,
-)
+from katra.audit import Actor, AuditEntry, AuditRow
 from katra.audit_records import append
 from katra.sessions import end_sessions, new_session
 
@@ -70,7 +66,7 @@ class Passkeys:
     ) -> PasskeyHolder | None:
         """The passkey of ``credential_id`` on the host ``rp_id``, with its
         Principal and Account, or ``None``."""
-        t = tables()
+        t = sql_tables()
         query = _passkey_holders(rp_id).where(
             t.passkeys.c.credential_id == credential_id
         )
@@ -102,7 +98,7 @@ class Passkeys:
         earlier session, which this login ends: each login makes a new
         session ID.
         """
-        t = tables()
+        t = sql_tables()
         now = datetime.now(UTC)
         async with self._transaction(writes=True) as connection:
             await lock_install(connection)
@@ -166,7 +162,7 @@ class Passkeys:
         The count and the insert share one transaction, under a lock of the
         Principal's row. It locks the ``install`` row before the Principal's
         row, as a login does (:func:`lock_install`)."""
-        t = tables()
+        t = sql_tables()
         try:
             async with self._transaction(writes=True) as connection:
                 await lock_install(connection)
@@ -201,7 +197,7 @@ class Passkeys:
         (:func:`can_log_in`). Each removal runs under the guard of an
         administrator who can log in (ADR 0143).
         """
-        t = tables()
+        t = sql_tables()
         which = (t.passkeys.c.id == passkey_id) & t.passkeys.c.principal_id.in_(
             select(t.principals.c.id).where(t.principals.c.owner_id == owner_id)
         )
@@ -228,7 +224,7 @@ class Passkeys:
         """Give the passkey ``passkey_id`` of the account ``owner_id`` the
         name ``name``, with its Audit Record, or ``None`` where the account
         holds no such passkey."""
-        t = tables()
+        t = sql_tables()
         which = (t.passkeys.c.id == passkey_id) & t.passkeys.c.principal_id.in_(
             select(t.principals.c.id).where(t.principals.c.owner_id == owner_id)
         )
@@ -257,7 +253,7 @@ class Passkeys:
         """The WebAuthn user handle of the passkey Principal ``principal_id``,
         which is its ``sub``, and the credential ID of each of its passkeys,
         or ``None`` for a Principal that is not on the passkey source."""
-        t = tables()
+        t = sql_tables()
         async with self._transaction() as connection:
             sub = await connection.scalar(
                 select(t.principals.c.sub).where(
@@ -274,7 +270,7 @@ class Passkeys:
     async def passkey_credentials(self, owner_id: str) -> list[bytes]:
         """The credential ID of each passkey of the account ``owner_id``,
         which a confirm of a recent login allows (ADR 0139)."""
-        t = tables()
+        t = sql_tables()
         async with self._transaction() as connection:
             return await credential_ids(
                 connection,
@@ -285,7 +281,7 @@ class Passkeys:
 
     async def passkey_owners(self) -> frozenset[str]:
         """The owner ID of each account that holds a passkey Principal."""
-        t = tables()
+        t = sql_tables()
         async with self._transaction() as connection:
             found = await connection.scalars(
                 select(t.principals.c.owner_id).where(
@@ -336,7 +332,7 @@ def _passkey_holders(rp_id: str) -> Select[Any]:
     (:func:`_passkey_logs_in`). :func:`_passkey_holder_of` reads each column
     except ``passkey_logs_in``, which the login write reads. The holder read and the
     login write each read this query."""
-    t = tables()
+    t = sql_tables()
     return (
         select(
             t.passkeys.c.id.label("passkey_id"),
@@ -396,7 +392,7 @@ async def insert_person(
     """Insert a ``person`` account, its passkey Principal on ``source_id``
     and its first passkey. Return the account, the Principal ID and the
     passkey ID."""
-    t = tables()
+    t = sql_tables()
     now = datetime.now(UTC)
     account = Account(
         owner_id=str(uuid4()),
@@ -449,7 +445,7 @@ async def credential_ids(
 ) -> list[bytes]:
     """The credential ID of each passkey that ``which`` selects, oldest
     first."""
-    t = tables()
+    t = sql_tables()
     key = t.passkeys.c
     held = await connection.execute(
         select(key.credential_id).where(which).order_by(key.created_at, key.id)
@@ -461,7 +457,7 @@ async def passkeys_of(
     connection: AsyncConnection, principal_id: str
 ) -> tuple[PasskeyView, ...]:
     """Each passkey of the Principal ``principal_id``, oldest first."""
-    t = tables()
+    t = sql_tables()
     key = t.passkeys.c
     held = await connection.execute(
         select(key.id, key.name, key.created_at, key.last_used_at)
@@ -479,7 +475,7 @@ async def keep_new_passkey(
     Principal already holds :data:`MAX_PASSKEYS` (ADR 0151). The count and the
     insert share the caller's transaction, under a lock of the Principal's
     row."""
-    t = tables()
+    t = sql_tables()
     owner_id = await connection.scalar(
         select(t.principals.c.owner_id)
         .where(t.principals.c.id == principal_id)
@@ -512,7 +508,7 @@ async def remove_passkeys(
 ) -> list[AuditRow]:
     """Delete the passkeys that ``which`` selects. Each session that names one
     ends first, and each removal writes its Audit Record (ADR 0151)."""
-    t = tables()
+    t = sql_tables()
     removed = await connection.execute(
         select(t.passkeys.c.id, t.principals.c.owner_id)
         .join(t.principals, t.principals.c.id == t.passkeys.c.principal_id)
@@ -545,7 +541,7 @@ async def remove_passkeys(
 async def _insert_passkey(
     connection: AsyncConnection, principal_id: str, passkey: NewPasskey
 ) -> str:
-    t = tables()
+    t = sql_tables()
     passkey_id = str(uuid4())
     await connection.execute(
         insert(t.passkeys).values(

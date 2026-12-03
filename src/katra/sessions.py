@@ -15,15 +15,7 @@ from collections.abc import Mapping
 from datetime import UTC, datetime
 from typing import Any, Literal
 
-from sqlalchemy import (
-    ColumnElement,
-    Row,
-    Select,
-    delete,
-    insert,
-    select,
-    update,
-)
+from sqlalchemy import ColumnElement, Row, Select, delete, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from katra.account_model import (
@@ -44,14 +36,10 @@ from katra.account_rows import (
     is_passkey_source,
     lock_install,
     principals_of,
-    tables,
+    sql_tables,
     way_in,
 )
-from katra.audit import (
-    Actor,
-    AuditEntry,
-    AuditRow,
-)
+from katra.audit import Actor, AuditEntry, AuditRow
 from katra.audit_records import append
 
 
@@ -78,7 +66,7 @@ class Sessions:
         ``touch`` gives a live one a new last-use time; an event stream reads
         with ``touch=False``, so its reads do not keep the session alive.
         """
-        t = tables()
+        t = sql_tables()
         key = t.sessions.c.id_sha256 == id_sha256
         now = datetime.now(UTC)
         revision = (
@@ -140,7 +128,7 @@ class Sessions:
         """Each live Session of the account ``owner_id``, newest login first,
         and the audit rows of the sessions that the read ended: a session
         that :meth:`session` would end ends here too."""
-        t = tables()
+        t = sql_tables()
         now = datetime.now(UTC)
         query = (
             _sessions(rp_id)
@@ -185,7 +173,7 @@ class Sessions:
         """End the sessions of the account ``owner_id``, or of the install
         where it is ``None``, except the session ``keep``: the caller's own.
         A ``session_id`` ends only that session of the account (ADR 0139)."""
-        t = tables()
+        t = sql_tables()
         which = t.sessions.c.id_sha256 != keep
         if owner_id is not None:
             which &= t.sessions.c.owner_id == owner_id
@@ -199,7 +187,7 @@ class Sessions:
         """End the Session of ``id_sha256`` at its logout. It locks the
         ``install`` row before the session row, as a disable does
         (:func:`lock_install`)."""
-        t = tables()
+        t = sql_tables()
         async with self._transaction(writes=True) as connection:
             await lock_install(connection)
             return await end_sessions(
@@ -214,7 +202,7 @@ class Sessions:
         a ``sub`` too, only the sessions of that ``sub``; with no ``sid``,
         each session of the ``sub`` (ADR 0139). A ``sid`` of another source
         never ends a session."""
-        t = tables()
+        t = sql_tables()
         which = t.sessions.c.principal_id.in_(principals_of(source_id))
         if sid is not None:
             which &= t.sessions.c.provider_sid == sid
@@ -242,7 +230,7 @@ async def new_session(
     end the oldest sessions past :data:`MAX_SESSIONS`. The session of an
     OIDC ``login`` keeps its ``amr``, ``acr``, ``sid`` and ``sub``
     (ADR 0139). ``detail`` goes to the Audit Record of the login."""
-    t = tables()
+    t = sql_tables()
     now = datetime.now(UTC)
     token = new_token()
     await connection.execute(
@@ -310,7 +298,7 @@ def _sessions(rp_id: str, *columns: Any) -> Select[Any]:
     """Each session with its Account, whether its Principal logs in
     (:func:`way_in`) and ``columns``: the rows that :func:`_end_cause`
     reads."""
-    t = tables()
+    t = sql_tables()
     return select(
         t.sessions, *t.accounts.c, way_in(rp_id).label("logs_in"), *columns
     ).select_from(
@@ -372,7 +360,7 @@ async def end_sessions(
     """Delete the sessions that ``which`` selects, with one Audit Record for
     each that names the session's account as its target (ADR 0139). The one
     writer of a session end."""
-    t = tables()
+    t = sql_tables()
     ended = await connection.execute(
         select(t.sessions.c.id_sha256, t.sessions.c.owner_id).where(which)
     )

@@ -6,13 +6,7 @@ from collections.abc import Collection
 from datetime import UTC, datetime
 from typing import Literal
 
-from sqlalchemy import (
-    delete,
-    exists,
-    insert,
-    select,
-    update,
-)
+from sqlalchemy import delete, exists, insert, select, update
 
 from katra.account_model import (
     LINK_CODE_LIFE,
@@ -31,14 +25,10 @@ from katra.account_rows import (
     lock_install,
     logs_in,
     passkey_principals,
-    tables,
+    sql_tables,
 )
 from katra.accounts import AccountRefusal
-from katra.audit import (
-    Actor,
-    AuditEntry,
-    AuditRow,
-)
+from katra.audit import Actor, AuditEntry, AuditRow
 from katra.audit_records import append
 from katra.passkeys import (
     NoWayIn,
@@ -70,7 +60,7 @@ class LinkCodes:
         source gets no code. A disabled account deletes its codes, so it gets
         none either.
         """
-        t = tables()
+        t = sql_tables()
         now = datetime.now(UTC)
         code = new_token()
         view = LinkCodeView(
@@ -121,7 +111,7 @@ class LinkCodes:
         """Delete the Link Code ``code_digest`` of ``owner_id``, with its Audit
         Record, or ``None`` where the account holds no such code. The delete
         also removes each registration that uses it."""
-        t = tables()
+        t = sql_tables()
         which = (t.link_codes.c.digest == code_digest) & (
             t.link_codes.c.owner_id == owner_id
         )
@@ -146,7 +136,7 @@ class LinkCodes:
     async def open_link_code(self, code: str) -> LinkStart | None:
         """What the page of the Link Code ``code`` shows, where the code has
         not expired and its account has a passkey Principal, or ``None``."""
-        t = tables()
+        t = sql_tables()
         async with self._transaction() as connection:
             row = (
                 await connection.execute(
@@ -201,7 +191,7 @@ class LinkCodes:
         passkeys left after the removal. ``ends`` is the digest of the
         caller's earlier session, which this login ends.
         """
-        t = tables()
+        t = sql_tables()
         which = t.link_codes.c.digest == code_digest
         try:
             async with self._transaction(writes=True) as connection:

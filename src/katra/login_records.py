@@ -15,10 +15,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import overload
 
-from sqlalchemy import (
-    delete,
-    insert,
-)
+from sqlalchemy import delete, insert
 from sqlalchemy.exc import IntegrityError
 
 from katra.account_model import (
@@ -28,7 +25,7 @@ from katra.account_model import (
     digest,
     new_token,
 )
-from katra.account_rows import Transaction, tables
+from katra.account_rows import Transaction, sql_tables
 
 
 @dataclass(frozen=True)
@@ -110,7 +107,7 @@ class LoginRecords:
         (:func:`~katra.account_rows.lock_install`), with each record that
         names it. With the delete and the insert in one transaction, the two
         writers can wait on each other in a cycle on PostgreSQL."""
-        t = tables()
+        t = sql_tables()
         token = new_token()
         async with self._transaction(writes=True) as connection:
             await connection.execute(
@@ -149,7 +146,7 @@ class LoginRecords:
         challenge is accepted once. ``None`` for an unknown, expired or other
         record. Only the delete that removes the row returns it, so of two
         takes at once, one gets the record."""
-        t = tables()
+        t = sql_tables()
         key = t.login_records.c.id_sha256 == digest(token)
         async with self._transaction(writes=True) as connection:
             row = (

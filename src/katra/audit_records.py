@@ -16,16 +16,10 @@ from contextlib import AbstractAsyncContextManager, nullcontext
 from datetime import UTC, datetime
 from typing import Any, NamedTuple
 
-from sqlalchemy import (
-    ColumnElement,
-    delete,
-    insert,
-    select,
-    update,
-)
+from sqlalchemy import ColumnElement, delete, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncConnection
 
-from katra.account_rows import Transaction, lock_install, tables
+from katra.account_rows import Transaction, lock_install, sql_tables
 from katra.audit import (
     CHAIN_START,
     SERVICE,
@@ -50,7 +44,7 @@ async def append(connection: AsyncConnection, entry: AuditEntry) -> AuditRow:
     chain. On SQLite the write transaction already holds the database's
     write lock.
     """
-    t = tables()
+    t = sql_tables()
     head = (
         await connection.execute(
             select(t.install.c.audit_seq, t.install.c.audit_hash)
@@ -112,7 +106,7 @@ async def _first_break(read: Reader) -> _ChainRead:
     the stored break and the anchor; each next one reads at most
     :data:`CHECK_BATCH` rows.
     """
-    t = tables()
+    t = sql_tables()
     records = t.audit_records
     async with read() as connection:
         head = (
@@ -203,7 +197,7 @@ class AuditRecords:
     async def audit_rows(self, where: AuditFilter, limit: int) -> list[AuditRow]:
         """The newest ``limit`` rows of ``audit_records`` that ``where``
         selects, in the order of the chain."""
-        records = tables().audit_records
+        records = sql_tables().audit_records
         query = (
             select(records)
             .where(*_filtered(records, where))
@@ -216,7 +210,7 @@ class AuditRecords:
 
     async def audit_head(self) -> int:
         """The sequence number of the newest row of ``audit_records``."""
-        t = tables()
+        t = sql_tables()
         async with self._transaction() as connection:
             head = await connection.execute(select(t.install.c.audit_seq))
         return int(head.scalar_one())
@@ -227,7 +221,7 @@ class AuditRecords:
         """The first ``limit`` rows that ``where`` selects with a sequence
         number above ``after`` and at most ``through``, in the order of the
         chain, in one short read."""
-        records = tables().audit_records
+        records = sql_tables().audit_records
         query = (
             select(records)
             .where(
@@ -250,7 +244,7 @@ class AuditRecords:
         A sweep with no row to delete writes nothing. The lock on the
         ``install`` row keeps each writer out until the sweep row commits.
         """
-        t = tables()
+        t = sql_tables()
         records = t.audit_records
         async with self._transaction(writes=True) as connection:
             await lock_install(connection)
@@ -305,7 +299,7 @@ class AuditRecords:
         broken = first.broken
         if broken is None and by == "sweep":
             return None, []
-        t = tables()
+        t = sql_tables()
         async with self._transaction(writes=True) as connection:
             stored = await connection.scalar(
                 select(t.install.c.audit_break_seq)
@@ -352,6 +346,6 @@ class AuditRecords:
 
     async def audit_break(self) -> int | None:
         """The first row that the last chain check found broken, or ``None``."""
-        t = tables()
+        t = sql_tables()
         async with self._transaction() as connection:
             return await connection.scalar(select(t.install.c.audit_break_seq))

@@ -45,13 +45,9 @@ from katra.account_rows import (
     account_of,
     link_code_open,
     lock_install,
-    tables,
+    sql_tables,
 )
-from katra.audit import (
-    Actor,
-    AuditEntry,
-    AuditRow,
-)
+from katra.audit import Actor, AuditEntry, AuditRow
 from katra.audit_records import append
 from katra.auth import OidcSettings
 from katra.errors import refusal_line
@@ -68,7 +64,7 @@ class MachineAccounts:
     async def principal_credential(self, issuer: str, sub: str) -> Credential | None:
         """The Principal of ``sub`` on the enabled OIDC source of ``issuer``,
         with its Account, or ``None``. It makes nothing (ADR 0146)."""
-        t = tables()
+        t = sql_tables()
         query = _principal_credentials().where(
             t.identity_sources.c.issuer == issuer, t.principals.c.sub == sub
         )
@@ -84,7 +80,7 @@ class MachineAccounts:
         """Each OIDC source that has an API audience (ADR 0146), on or off, so
         that the refusal of a valid token of a source that is off names the
         cause."""
-        t = tables()
+        t = sql_tables()
         source = t.identity_sources.c
         async with self._transaction() as connection:
             rows = (
@@ -127,7 +123,7 @@ class MachineAccounts:
 
     async def api_keys(self) -> list[KeyView]:
         """Each API Key of the install, with no key and no digest."""
-        t = tables()
+        t = sql_tables()
         key = t.api_keys.c
         async with self._transaction() as connection:
             found = await connection.execute(
@@ -145,7 +141,7 @@ class MachineAccounts:
     async def make_machine(self, name: str, actor: Actor) -> tuple[str, list[AuditRow]]:
         """Make a Machine Account with the ``member`` role and no Principal, so
         that no web login names it (ADR 0146). Return its owner ID."""
-        t = tables()
+        t = sql_tables()
         owner_id = str(uuid4())
         async with self._transaction(writes=True) as connection:
             await lock_install(connection)
@@ -184,7 +180,7 @@ class MachineAccounts:
         :data:`~katra.account_model.MAX_API_KEYS`. It locks the ``install``
         row before the account row, as a disable does (:func:`lock_install`).
         """
-        t = tables()
+        t = sql_tables()
         now = datetime.now(UTC)
         async with self._transaction(writes=True) as connection:
             await lock_install(connection)
@@ -238,7 +234,7 @@ class MachineAccounts:
         """Delete the API Key ``key_id`` of ``owner_id``, with its Audit Record,
         or ``None`` where the account holds no such key. A revoked key is then
         an unknown key."""
-        t = tables()
+        t = sql_tables()
         which = (t.api_keys.c.id == key_id) & (t.api_keys.c.owner_id == owner_id)
         async with self._transaction(writes=True) as connection:
             await lock_install(connection)
@@ -265,7 +261,7 @@ class MachineAccounts:
         and Account, found by the SHA-256 of the key. It writes nothing."""
         if not API_KEY_SHAPE.fullmatch(presented):
             return KeyCheck(credential=None, expired=False)
-        t = tables()
+        t = sql_tables()
         async with self._transaction() as connection:
             return await _key_check(
                 connection, t.api_keys.c.digest == digest(presented)
@@ -276,7 +272,7 @@ class MachineAccounts:
         ``None`` where the key or the Principal is gone, the key expired or
         the Principal's source is off (:func:`_principal_credentials`). An
         event stream reads it before each batch."""
-        t = tables()
+        t = sql_tables()
         async with self._transaction() as connection:
             if credential.kind == "api_key":
                 check = await _key_check(connection, t.api_keys.c.id == credential.id)
@@ -299,7 +295,7 @@ class MachineAccounts:
         locks the ``install`` row before that ``UPDATE``; a later use takes
         no ``install`` lock (:func:`lock_install`).
         """
-        t = tables()
+        t = sql_tables()
         table_name, column_name = _LAST_USE[credential.kind]
         table = getattr(t, table_name)
         which = table.c.id == credential.id
@@ -336,7 +332,7 @@ class MachineAccounts:
         transaction (ADR 0146). The identity's source is the enabled source of
         ``issuer`` that checks ``/v1`` tokens. A Machine Account holds one
         OIDC Principal, and an identity belongs to one account."""
-        t = tables()
+        t = sql_tables()
         now = datetime.now(UTC)
         which = t.link_codes.c.digest == digest(code)
         async with self._transaction(writes=True) as connection:
@@ -441,7 +437,7 @@ def _principal_credentials() -> Select[Any]:
     is off (ADR 0154). So a new request
     (:meth:`MachineAccounts.principal_credential`) and an open event stream
     (:meth:`MachineAccounts.credential_now`) each read this one query."""
-    t = tables()
+    t = sql_tables()
     return (
         select(t.principals.c.id.label("credential_id"), *t.accounts.c)
         .select_from(
@@ -470,7 +466,7 @@ async def _key_check(
 ) -> KeyCheck:
     """The API Key row that ``which`` selects, with its Account, and whether
     it expired (:func:`~katra.account_model.key_expired`)."""
-    t = tables()
+    t = sql_tables()
     row = (
         await connection.execute(
             select(

@@ -11,24 +11,17 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import uuid4
 
-from sqlalchemy import (
-    insert,
-    select,
-    update,
-)
+from sqlalchemy import insert, select, update
 from sqlalchemy.ext.asyncio import AsyncConnection
 
-from katra.account_model import (
-    InstallState,
-    NewPasskey,
+from katra.account_model import InstallState, NewPasskey
+from katra.account_rows import (
+    Transaction,
+    administrators,
+    is_passkey_source,
+    sql_tables,
 )
-from katra.account_rows import Transaction, administrators, is_passkey_source, tables
-from katra.audit import (
-    SERVICE,
-    Actor,
-    AuditEntry,
-    AuditRow,
-)
+from katra.audit import SERVICE, Actor, AuditEntry, AuditRow
 from katra.audit_records import append
 from katra.passkeys import insert_person
 from katra.sessions import new_session
@@ -41,7 +34,7 @@ class Setup:
         self._transaction = transaction
 
     async def install(self) -> InstallState:
-        t = tables()
+        t = sql_tables()
         async with self._transaction() as connection:
             row = (
                 await connection.execute(
@@ -65,7 +58,7 @@ class Setup:
     ) -> list[AuditRow]:
         """Store the digest of a new Setup Code, and with a recovery its number,
         in one transaction (ADR 0138)."""
-        t = tables()
+        t = sql_tables()
         values: dict[str, Any] = {
             "setup_code_sha256": code_sha256,
             "setup_by_recovery": recovery_number is not None,
@@ -108,7 +101,7 @@ class Setup:
         setup used the code first. An account that a recovery made carries
         ``made_by_recovery``.
         """
-        t = tables()
+        t = sql_tables()
         async with self._transaction(writes=True) as connection:
             held = await connection.scalar(
                 select(t.install.c.setup_code_sha256).with_for_update()
@@ -155,7 +148,7 @@ class Setup:
 
 async def _passkey_source(connection: AsyncConnection) -> str:
     """The ID of the one ``passkey`` source row, made at its first use."""
-    t = tables()
+    t = sql_tables()
     held = await connection.scalar(
         select(t.identity_sources.c.id).where(is_passkey_source())
     )

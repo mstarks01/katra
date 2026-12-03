@@ -12,13 +12,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, Literal
 
-from sqlalchemy import (
-    Row,
-    delete,
-    func,
-    select,
-    update,
-)
+from sqlalchemy import Row, delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from katra.account_model import (
@@ -37,13 +31,9 @@ from katra.account_rows import (
     link_code_open,
     link_code_serves,
     lock_install,
-    tables,
+    sql_tables,
 )
-from katra.audit import (
-    Actor,
-    AuditEntry,
-    AuditRow,
-)
+from katra.audit import Actor, AuditEntry, AuditRow
 from katra.audit_records import append
 from katra.budgets import NO_OVERRIDE, LimitOverride
 from katra.passkeys import passkeys_of
@@ -72,7 +62,7 @@ class Accounts:
         **Only** :func:`katra.authorization._decide`, the decision of
         :func:`~katra.authorization.authorize`, **calls it** (ADR 0149).
         """
-        t = tables()
+        t = sql_tables()
         table_name, key_name = OWNER_TABLES[kind]
         table = getattr(t, table_name)
         key = table.c[key_name]
@@ -84,7 +74,7 @@ class Accounts:
 
     async def all_accounts(self) -> list[Account]:
         """Each Account of the install, by name."""
-        t = tables()
+        t = sql_tables()
         async with self._transaction() as connection:
             found = await connection.execute(
                 select(t.accounts).order_by(t.accounts.c.name, t.accounts.c.owner_id)
@@ -93,7 +83,7 @@ class Accounts:
 
     async def account_detail(self, owner_id: str) -> AccountDetail | None:
         """The account ``owner_id`` as its page shows it, or ``None``."""
-        t = tables()
+        t = sql_tables()
         async with self._transaction() as connection:
             row = (
                 await connection.execute(
@@ -155,7 +145,7 @@ class Accounts:
     async def limits(self, owner_id: str) -> LimitOverride:
         """The Limit Override of the account ``owner_id``. An ID that names no
         account has none."""
-        t = tables()
+        t = sql_tables()
         async with self._transaction() as connection:
             row = (
                 await connection.execute(
@@ -173,7 +163,7 @@ class Accounts:
         an Audit Record with the replaced values and the new values. The next
         admission of the account's work reads it. It locks the ``install``
         row before the account row, as a disable does (:func:`lock_install`)."""
-        t = tables()
+        t = sql_tables()
         which = t.accounts.c.owner_id == owner_id
         async with self._transaction(writes=True) as connection:
             await lock_install(connection)
@@ -209,7 +199,7 @@ class Accounts:
         an administrator who can log in (ADR 0143). A Machine Account keeps
         the ``member`` role (ADR 0146). Each request reads the account again,
         so the change applies at the next request."""
-        t = tables()
+        t = sql_tables()
         which = t.accounts.c.owner_id == owner_id
         try:
             async with self._transaction(writes=True) as connection:
@@ -253,7 +243,7 @@ class Accounts:
         of the account; the store touches no job. A re-enable restores the
         logins only.
         """
-        t = tables()
+        t = sql_tables()
         which = t.accounts.c.owner_id == owner_id
         try:
             async with self._transaction(writes=True) as connection:
@@ -328,7 +318,7 @@ AccountRefusal = Literal[
 
 def _override_columns() -> list[Any]:
     """The columns of ``accounts`` that hold the Limit Override."""
-    t = tables()
+    t = sql_tables()
     return [t.accounts.c[name] for name in LimitOverride.model_fields]
 
 
@@ -344,7 +334,7 @@ async def job_count(connection: AsyncConnection, owner_id: str) -> int:
     """How many jobs the account ``owner_id`` holds, of both apps: the typed
     job count of an account delete (ADR 0143). The account page shows it, and
     the delete compares the typed count with it."""
-    t = tables()
+    t = sql_tables()
     count = await connection.scalar(
         select(func.count()).select_from(t.jobs).where(t.jobs.c.owner_id == owner_id)
     )
@@ -364,7 +354,7 @@ async def remove_account(
     transaction of the account delete, after it locks the ``install`` row
     (:func:`lock_install`), and the guard of ADR 0143 then raises
     :class:`NoAdministrator` where no administrator can log in after it."""
-    t = tables()
+    t = sql_tables()
     ended = await end_sessions(
         connection, t.sessions.c.owner_id == owner_id, actor, "account-deleted"
     )

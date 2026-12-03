@@ -30,7 +30,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from katra.account_model import Audience, FrameworkAccess, TeamView
-from katra.account_rows import Transaction, lock_install, tables
+from katra.account_rows import Transaction, lock_install, sql_tables
 from katra.audit import Actor, AuditEntry, AuditEvent, AuditRow
 from katra.audit_records import append
 
@@ -40,7 +40,7 @@ AudienceRefusal = Literal["no-team", "no-account", "name-in-use"]
 
 async def _restrictions(connection: AsyncConnection) -> dict[str, Audience]:
     """Each Framework Restriction, by its framework name."""
-    t = tables()
+    t = sql_tables()
     names = await connection.scalars(select(t.framework_restrictions.c.framework))
     teams: dict[str, set[str]] = {name: set() for name in names}
     accounts: dict[str, set[str]] = {name: set() for name in teams}
@@ -80,7 +80,7 @@ class AudienceStore:
         """The role and the Teams of the account ``owner_id`` and each
         restriction, read in one transaction, or ``None`` where the store
         holds no such account."""
-        t = tables()
+        t = sql_tables()
         async with self._transaction() as connection:
             role = await connection.scalar(
                 select(t.accounts.c.role).where(t.accounts.c.owner_id == owner_id)
@@ -105,7 +105,7 @@ class AudienceStore:
 
     async def teams(self) -> list[TeamView]:
         """Each Team with its members, by name."""
-        t = tables()
+        t = sql_tables()
         async with self._transaction() as connection:
             found = (
                 await connection.execute(
@@ -136,7 +136,7 @@ class AudienceStore:
         where the framework has none. An empty audience leaves the framework
         to administrators. A change that leaves the audience as it is writes
         nothing."""
-        t = tables()
+        t = sql_tables()
         async with self._transaction(writes=True) as connection:
             await lock_install(connection)
             if await _missing(connection, t.teams.c.id, audience.teams):
@@ -188,7 +188,7 @@ class AudienceStore:
     ) -> list[AuditRow] | None:
         """Remove the restriction of ``framework``, which opens it to every
         account again, or give ``None`` where it has none."""
-        t = tables()
+        t = sql_tables()
         async with self._transaction(writes=True) as connection:
             await lock_install(connection)
             before = (await _restrictions(connection)).get(framework)
@@ -213,7 +213,7 @@ class AudienceStore:
         self, name: str, actor: Actor
     ) -> tuple[str, list[AuditRow]] | AudienceRefusal:
         """Make a Team with no member, and give its ID."""
-        t = tables()
+        t = sql_tables()
         team_id = str(uuid4())
         try:
             async with self._transaction(writes=True) as connection:
@@ -234,7 +234,7 @@ class AudienceStore:
         self, team_id: str, name: str, actor: Actor
     ) -> list[AuditRow] | AudienceRefusal:
         """Give the Team ``team_id`` the name ``name``."""
-        t = tables()
+        t = sql_tables()
         which = t.teams.c.id == team_id
         try:
             async with self._transaction(writes=True) as connection:
@@ -263,7 +263,7 @@ class AudienceStore:
     ) -> list[AuditRow] | AudienceRefusal:
         """Put the account ``owner_id``, a person or a Machine Account, in the
         Team ``team_id``."""
-        t = tables()
+        t = sql_tables()
         async with self._transaction(writes=True) as connection:
             await lock_install(connection)
             if await _missing(connection, t.teams.c.id, {team_id}):
@@ -296,7 +296,7 @@ class AudienceStore:
     ) -> list[AuditRow] | None:
         """Take the account ``owner_id`` out of the Team ``team_id``, or give
         ``None`` where the Team does not hold it."""
-        t = tables()
+        t = sql_tables()
         async with self._transaction(writes=True) as connection:
             await lock_install(connection)
             removed = await connection.execute(
@@ -322,7 +322,7 @@ class AudienceStore:
         ``None`` where no Team has the ID. Each restriction stays, also one
         whose audience the delete leaves empty. The Audit Record names each
         framework whose audience the delete changes."""
-        t = tables()
+        t = sql_tables()
         async with self._transaction(writes=True) as connection:
             await lock_install(connection)
             name = await connection.scalar(

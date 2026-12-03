@@ -11,14 +11,7 @@ from datetime import UTC, datetime
 from typing import Any, Literal
 from uuid import uuid4
 
-from sqlalchemy import (
-    ColumnElement,
-    delete,
-    exists,
-    insert,
-    select,
-    update,
-)
+from sqlalchemy import ColumnElement, delete, exists, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from katra.account_model import (
@@ -44,14 +37,10 @@ from katra.account_rows import (
     lock_install,
     logs_in,
     principals_of,
-    tables,
+    sql_tables,
     way_in,
 )
-from katra.audit import (
-    Actor,
-    AuditEntry,
-    AuditRow,
-)
+from katra.audit import Actor, AuditEntry, AuditRow
 from katra.audit_records import append
 from katra.secret_key import key_id_of
 from katra.sessions import end_sessions, new_session
@@ -67,7 +56,7 @@ class IdentitySources:
 
     async def secret_key_id(self) -> str | None:
         """The ID of the secret key that the store holds (ADR 0153)."""
-        t = tables()
+        t = sql_tables()
         async with self._transaction() as connection:
             held = await connection.scalar(select(t.install.c.secret_key_id))
         return None if held is None else str(held)
@@ -80,7 +69,7 @@ class IdentitySources:
 
     async def identity_source(self, source_id: str) -> SourceRow | None:
         """The Identity Source ``source_id``, or ``None``."""
-        t = tables()
+        t = sql_tables()
         async with self._transaction() as connection:
             found = await source_rows(connection, t.identity_sources.c.id == source_id)
         return found[0] if found else None
@@ -88,7 +77,7 @@ class IdentitySources:
     async def test_claims(self, session_id: str) -> tuple[str, LoginClaims] | None:
         """The source and the claims of the last test login of the session
         ``session_id``, or ``None`` (ADR 0137)."""
-        t = tables()
+        t = sql_tables()
         async with self._transaction() as connection:
             held = await connection.scalar(
                 select(t.sessions.c.test_login_claims).where(
@@ -113,7 +102,7 @@ class IdentitySources:
         0137, 0154). It makes no account. The store refuses a test login of
         a source row that changed after the read (:func:`_source_changed`), so
         it confirms only the client that the test login used."""
-        t = tables()
+        t = sql_tables()
         source_id = source.id
         which = t.identity_sources.c.id == source_id
         async with self._transaction(writes=True) as connection:
@@ -159,7 +148,7 @@ class IdentitySources:
     ) -> OidcHolder | None:
         """The Principal of ``sub`` on the OIDC source ``source_id``, with its
         Account and whether it logs in (:func:`way_in`), or ``None``."""
-        t = tables()
+        t = sql_tables()
         query = (
             select(
                 t.principals.c.id.label("principal_id"),
@@ -209,7 +198,7 @@ class IdentitySources:
         of ADR 0143 does not run: a change that leaves no ``administrator``
         who can log in is marked for an alert, with a ``WARNING`` line.
         ``ends`` is the digest of the caller's earlier session."""
-        t = tables()
+        t = sql_tables()
         now = datetime.now(UTC)
         account = holder.account
         async with self._transaction(writes=True) as connection:
@@ -334,7 +323,7 @@ class IdentitySources:
         label: str,
         ends: str | None,
     ) -> tuple[str, list[AuditRow]] | OidcAccountRefusal:
-        t = tables()
+        t = sql_tables()
         now = datetime.now(UTC)
         link_method: LinkMethod = "open_source"
         source_id = source.id
@@ -452,7 +441,7 @@ class IdentitySources:
         web login to test, so a turn-on alone puts it in use. The ciphertext of ``client_secret`` must carry the key ID that
         the store holds, and the first ciphertext writes it.
         """
-        t = tables()
+        t = sql_tables()
         now = datetime.now(UTC)
         async with self._transaction(writes=True) as connection:
             await lock_install(connection)
@@ -514,7 +503,7 @@ class IdentitySources:
         source ends, because no back-channel logout reaches it; the source
         stays on and checks /v1 tokens. The guard of ADR 0143 runs after the
         change."""
-        t = tables()
+        t = sql_tables()
         which = t.identity_sources.c.id == source_id
         try:
             async with self._transaction(writes=True) as connection:
@@ -594,7 +583,7 @@ class IdentitySources:
         the sessions of a passkey ``administrator`` account stay, because its
         passkeys log in also while the passkey source is off (ADR 0151).
         """
-        t = tables()
+        t = sql_tables()
         which = t.identity_sources.c.id == source_id
         try:
             async with self._transaction(writes=True) as connection:
@@ -646,7 +635,7 @@ class IdentitySources:
         ends first, under the guard of ADR 0143. An account that it bound
         becomes unbound and keeps its role (ADR 0144). The passkey source
         stays."""
-        t = tables()
+        t = sql_tables()
         which = t.identity_sources.c.id == source_id
         try:
             async with self._transaction(writes=True) as connection:
@@ -735,7 +724,7 @@ async def _source_changed(connection: AsyncConnection, source: SourceRow) -> boo
     provider. A turn-off, an edit or a removal can commit between the read
     and the write (ADRs 0139, 0154). The caller locks the ``install`` row
     first, and refuses the login."""
-    t = tables()
+    t = sql_tables()
     stored = await source_rows(connection, t.identity_sources.c.id == source.id)
     return stored != [source]
 
@@ -746,7 +735,7 @@ async def _key_matches(connection: AsyncConnection, ciphertext: bytes | None) ->
     ``install`` row first."""
     if ciphertext is None:
         return True
-    t = tables()
+    t = sql_tables()
     held = await connection.scalar(select(t.install.c.secret_key_id))
     key_id = key_id_of(ciphertext)
     if held is None:
@@ -800,7 +789,7 @@ async def _write_group_roles(
     connection: AsyncConnection, source_id: str, group_roles: Mapping[str, Role]
 ) -> None:
     """Replace the group mapping of ``source_id`` with ``group_roles``."""
-    t = tables()
+    t = sql_tables()
     await connection.execute(
         delete(t.group_roles).where(t.group_roles.c.source_id == source_id)
     )
@@ -819,7 +808,7 @@ async def source_rows(
 ) -> list[SourceRow]:
     """Each ``identity_sources`` row that ``which`` selects, with its group
     mapping: the passkey source first, then by name."""
-    t = tables()
+    t = sql_tables()
     source = t.identity_sources.c
     query = select(t.identity_sources).order_by(
         ~is_passkey_source(), source.name, source.id

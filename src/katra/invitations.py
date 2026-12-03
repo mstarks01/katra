@@ -5,13 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Any, Literal
 
-from sqlalchemy import (
-    Row,
-    delete,
-    exists,
-    insert,
-    select,
-)
+from sqlalchemy import Row, delete, exists, insert, select
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from katra.account_model import (
@@ -24,12 +18,8 @@ from katra.account_model import (
     digest,
     new_token,
 )
-from katra.account_rows import Transaction, invitation_open, lock_install, tables
-from katra.audit import (
-    Actor,
-    AuditEntry,
-    AuditRow,
-)
+from katra.account_rows import Transaction, invitation_open, lock_install, sql_tables
+from katra.audit import Actor, AuditEntry, AuditRow
 from katra.audit_records import append
 from katra.authorization import PASSKEY_SOURCE_OFF_ROLES
 from katra.identity_sources import source_rows
@@ -59,7 +49,7 @@ class Invitations:
         The code is 256 random bits, and the store keeps only its digest. The
         Invitation expires after :data:`INVITATION_LIFE`.
         """
-        t = tables()
+        t = sql_tables()
         now = datetime.now(UTC)
         code = new_token()
         view = InvitationView(
@@ -99,7 +89,7 @@ class Invitations:
 
     async def invitations(self) -> list[InvitationView]:
         """Each Invitation that has not expired, oldest first."""
-        t = tables()
+        t = sql_tables()
         held = t.invitations.c
         async with self._transaction() as connection:
             found = await connection.execute(
@@ -114,7 +104,7 @@ class Invitations:
     async def open_invitation(self, code: str) -> str | None:
         """The digest of the Invitation of ``code``, where it has not expired
         and a passkey may accept it (:func:`_passkey_accepts`), or ``None``."""
-        t = tables()
+        t = sql_tables()
         async with self._transaction() as connection:
             held = (
                 await connection.execute(
@@ -134,7 +124,7 @@ class Invitations:
         """Delete the Invitation ``invitation_digest``, with its Audit Record,
         or ``None`` where no Invitation has the digest. The delete also
         removes each login record that uses it."""
-        t = tables()
+        t = sql_tables()
         which = t.invitations.c.digest == invitation_digest
         async with self._transaction(writes=True) as connection:
             await lock_install(connection)
@@ -172,7 +162,7 @@ class Invitations:
         passkey may not accept (:func:`_passkey_accepts`), and a passkey
         whose Principal already has an account.
         """
-        t = tables()
+        t = sql_tables()
         now = datetime.now(UTC)
         which = t.invitations.c.digest == invitation_digest
         async with self._transaction(writes=True) as connection:
@@ -226,7 +216,7 @@ class Invitations:
     async def invitation_source(self, code: str) -> tuple[str, SourceRow] | None:
         """The digest and the source of the open Invitation of ``code``, or
         ``None``."""
-        t = tables()
+        t = sql_tables()
         async with self._transaction() as connection:
             row = (
                 await connection.execute(
@@ -299,6 +289,6 @@ async def _passkey_accepts_row(
 ) -> bool:
     """:func:`_passkey_accepts` for a stored ``invitations`` row."""
     [source] = await source_rows(
-        connection, tables().identity_sources.c.id == invitation.source_id
+        connection, sql_tables().identity_sources.c.id == invitation.source_id
     )
     return _passkey_accepts(source, invitation.role)

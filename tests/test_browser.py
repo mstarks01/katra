@@ -6308,7 +6308,7 @@ def test_the_audit_page_lists_filters_and_checks_the_chain(browser, tiers):
     )
     # A record of a linked identity names its issuer and its sub.
     in_thread(
-        accounts.audit(
+        app.state.access.tables.audit_records.audit(
             AuditEntry(
                 event="principal_linked",
                 outcome="allowed",
