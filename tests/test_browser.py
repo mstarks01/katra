@@ -6125,6 +6125,20 @@ def test_a_session_end_keeps_the_form_without_an_upload_the_tab_has_no_room_for(
 #: A value that a member controls, which spells markup, a script and a
 #: ``javascript:`` link. Each administrator page shows it as text.
 HOSTILE = '<img src=x onerror="window.ran=1"><a href="javascript:window.ran=1">x</a>'
+#: The most hostile issuer that an administrator can store: the Identity
+#: sources page admits an ``https`` URL with no query and no fragment.
+HOSTILE_ISSUER = f"https://{HOSTILE}"
+
+
+def shows_as_text(page, where: str, pair: str) -> None:
+    """Assert that :data:`HOSTILE` shows as text in ``where`` on ``page``:
+    ``where`` holds no markup of it, and no script of it ran on the page.
+    ``pair`` names the field and the page for the failure message."""
+    shown = page.locator(where)
+    assert HOSTILE in shown.inner_text(), f"{pair}: the text is not shown"
+    assert shown.locator("img[src=x]").count() == 0, f"{pair}: an img element"
+    assert shown.locator("a[href^='javascript:']").count() == 0, f"{pair}: a link"
+    assert page.evaluate("window.ran") is None, f"{pair}: a script ran on the page"
 
 
 def test_a_member_s_hostile_fields_run_no_script_on_an_administrator_s_pages(
@@ -6132,7 +6146,10 @@ def test_a_member_s_hostile_fields_run_no_script_on_an_administrator_s_pages(
 ):
     """ADR 0149: an administrator opens a member's work. Each field that the
     member controls stays text: the account name, the analysis name, an
-    Owner File name, a Control name and an answer."""
+    Owner File name, a Control name and an answer, on each page and on the
+    report."""
+    from urllib.parse import urlsplit
+
     from sqlalchemy import update
 
     from katra.sql_store import accounts
@@ -6143,7 +6160,8 @@ def test_a_member_s_hostile_fields_run_no_script_on_an_administrator_s_pages(
     url = next(served)
     gate = app.state.access
     admin = in_thread(seed_login(gate.accounts, "operator"))
-    app.state.test_session = in_thread(seed_login(gate.accounts, "bob", role="member"))
+    member = in_thread(seed_login(gate.accounts, "bob", role="member"))
+    app.state.test_session = member
 
     async def rename():
         async with gate.accounts._transaction(writes=True) as connection:
@@ -6230,10 +6248,25 @@ def test_a_member_s_hostile_fields_run_no_script_on_an_administrator_s_pages(
             page.goto(path)
             page.wait_for_selector(ready)
             page.wait_for_load_state("networkidle")
-            assert page.locator("img[src=x]").count() == 0, path
-            assert page.locator("a[href^='javascript:']").count() == 0, path
-            assert page.evaluate("window.ran") is None, path
-        assert HOSTILE in page.inner_text("main")
+            shows_as_text(page, "main", f"the member's fields on {path}")
+
+        # The member starts the analysis, and the administrator opens the report.
+        app.state.test_session = member
+        page.goto(f"/?run={run}")
+        page.click("#continue")
+        page.wait_for_url("**/report/**")
+        report = urlsplit(page.url).path
+        app.state.test_session = admin
+        page.goto(report)
+        page.wait_for_selector("#report-view")
+        page.wait_for_load_state("networkidle")
+        # The report shows no account name and no answer text.
+        for pair, where in (
+            ("the analysis name on the report", "#sysname"),
+            ("the Control name on the report", "#controls-section td.name"),
+            ("the Owner File name on the report", "#report-facts"),
+        ):
+            shows_as_text(page, where, pair)
     finally:
         context.close()
         next(served, None)
@@ -6262,13 +6295,26 @@ def test_the_audit_page_lists_filters_and_checks_the_chain(browser, tiers):
             )
         )
     )
+    # A record of a linked identity names its issuer and its sub.
+    in_thread(
+        accounts.audit(
+            AuditEntry(
+                event="principal_linked",
+                outcome="allowed",
+                actor=Actor(issuer=HOSTILE_ISSUER, sub=HOSTILE),
+            )
+        )
+    )
     page, errors = opened(browser, url + "/audit")
     try:
         page.wait_for_selector("#audit-list tr td")
         page.wait_for_load_state("networkidle")
-        assert HOSTILE in page.inner_text("#audit-list")
-        assert page.locator("main img[src=x]").count() == 0
-        assert page.evaluate("window.ran") is None
+        record = '#audit-list tr:has(td:text-is("{}"))'.format
+        shows_as_text(
+            page, record("login_refused"), "an actor name and a reason on /audit"
+        )
+        shows_as_text(page, record("principal_linked"), "an issuer and a sub on /audit")
+        assert HOSTILE_ISSUER in page.inner_text(record("principal_linked"))
         assert page.input_value("#filter-since"), "the list opens on a start time"
 
         page.select_option("#filter-event", "login_refused")
@@ -6371,8 +6417,7 @@ def test_the_own_account_page_renames_a_passkey_as_text(account_pages):
     page.wait_for_function(
         "() => document.querySelector('#passkeys strong')?.textContent.includes('<img')"
     )
-    assert page.locator("img[src=x]").count() == 0
-    assert page.evaluate("window.ran") is None
+    shows_as_text(page, "#passkeys", "the passkey name on /account")
 
 
 @pytest.mark.parametrize(("minutes", "asks"), [(9, False), (12, True)])
@@ -6467,11 +6512,14 @@ def test_an_administrator_deletes_an_account_after_the_typed_job_count(
 
 
 def test_the_link_code_page_lists_the_old_passkeys_checked(account_pages):
-    """#2425 D5: the Link Code page lists the account's passkeys, checked."""
+    """#2425 D5: the Link Code page lists the account's passkeys, checked.
+    An account name and a passkey name that spell markup stay text there and
+    on the account's page."""
     page, _, accounts = account_pages
-    from sqlalchemy import update
+    from sqlalchemy import select, update
 
-    from katra.sql_store import principals
+    from katra.sql_store import accounts as account_rows
+    from katra.sql_store import passkeys, principals
     from tests.factories import in_thread, seed_login
 
     in_thread(seed_login(accounts, "bob", role="member"))
@@ -6484,6 +6532,20 @@ def test_the_link_code_page_lists_the_old_passkeys_checked(account_pages):
                 .where(principals.c.owner_id == "bob")
                 .values(sub="ab" * 32)
             )
+            await connection.execute(
+                update(account_rows)
+                .where(account_rows.c.owner_id == "bob")
+                .values(name=HOSTILE)
+            )
+            await connection.execute(
+                update(passkeys)
+                .where(
+                    passkeys.c.principal_id.in_(
+                        select(principals.c.id).where(principals.c.owner_id == "bob")
+                    )
+                )
+                .values(name=HOSTILE)
+            )
 
     in_thread(hex_handle())
     made = page.request.post(
@@ -6494,9 +6556,13 @@ def test_the_link_code_page_lists_the_old_passkeys_checked(account_pages):
     page.goto(link[link.index("/link") :])
     page.wait_for_selector("#link-passkeys input")
     assert page.is_checked("#link-passkeys input")
-    assert "the account bob" in page.inner_text("#link-account")
+    shows_as_text(page, "#link-account", "the account name on the Link Code page")
+    shows_as_text(page, "#link-passkeys", "the passkey name on the Link Code page")
     assert page.is_enabled("#link button[type=submit]")
     assert "code=" not in page.url
+    page.goto("/accounts/bob")
+    page.wait_for_selector("#ways .row + .row")
+    shows_as_text(page, "#ways", "the passkey name on /accounts/bob")
 
 
 def _virtual_authenticator(page) -> None:
@@ -6840,33 +6906,44 @@ def test_a_member_with_no_framework_open_gets_no_submit_and_no_new_row(browser, 
 # ---- The Identity sources page (#2441) ---------------------------------------
 
 
-def _source_row(app, name: str) -> None:
-    """Write an OIDC source row named ``name`` into the store of ``app``."""
+def _source_row(
+    app, name: str, *, group_roles: dict[str, str] | None = None, **changes
+) -> None:
+    """Write an OIDC source row named ``name`` into the store of ``app``,
+    with the column values of ``changes`` and the group mapping
+    ``group_roles``."""
     from datetime import UTC, datetime
 
     from sqlalchemy import insert
 
+    from katra.sql_store import group_roles as group_rows
     from katra.sql_store import identity_sources
     from tests.oidc_provider import ENDPOINTS
+
+    row = {
+        "id": "source-hostile",
+        "kind": "oidc",
+        "admits": "invitation",
+        "enabled": False,
+        "name": name,
+        "issuer": "https://idp.test",
+        "client_id": name,
+        "token_endpoint_auth_method": "client_secret_basic",
+        "endpoints": ENDPOINTS,
+        "jwks_url": "https://idp.test/jwks",
+        "created_at": datetime.now(UTC),
+    } | changes
 
     async def run():
         accounts = app.state.access.accounts
         async with accounts._transaction(writes=True) as connection:
-            await connection.execute(
-                insert(identity_sources).values(
-                    id="source-hostile",
-                    kind="oidc",
-                    admits="invitation",
-                    enabled=False,
-                    name=name,
-                    issuer="https://idp.test",
-                    client_id=name,
-                    token_endpoint_auth_method="client_secret_basic",
-                    endpoints=ENDPOINTS,
-                    jwks_url="https://idp.test/jwks",
-                    created_at=datetime.now(UTC),
+            await connection.execute(insert(identity_sources).values(**row))
+            for group, role in (group_roles or {}).items():
+                await connection.execute(
+                    insert(group_rows).values(
+                        source_id=row["id"], group_value=group, role=role
+                    )
                 )
-            )
 
     with ThreadPoolExecutor(max_workers=1) as pool:
         pool.submit(asyncio.run, run()).result()
@@ -6892,10 +6969,29 @@ def _passkey_source_off(app) -> None:
         pool.submit(asyncio.run, run()).result()
 
 
-def test_the_identity_sources_page_draws_each_source_as_text(browser, tiers):
-    """A source name and a client ID that spell markup stay text, and the
-    page shows the source as waiting for its test login. While the passkey
-    source is off, the Accounts list marks the passkey administrator."""
+def test_the_identity_sources_page_draws_each_source_as_text(
+    browser, tiers, monkeypatch
+):
+    """A source name, a client ID, an issuer and a group mapping that spell
+    markup stay text, and the page shows the source as waiting for its test
+    login. The name of a source that logs people in stays text on the login
+    page, the Invitation page and the logged-out page, and an Invitation note
+    stays text on the Accounts page. While the passkey source is off, the
+    Accounts list marks the passkey administrator."""
+    from datetime import UTC, datetime
+
+    import webapp.oidc_login
+    from webapp.identity_sources import _https_url
+    from webapp.oidc import Client, Endpoints
+
+    assert _https_url(HOSTILE_ISSUER) == HOSTILE_ISSUER
+    # The test app loads no secret key, so no stored client secret decrypts.
+    # A login of the source starts with a client that holds no secret.
+    monkeypatch.setattr(
+        webapp.oidc_login,
+        "source_client",
+        lambda source, keys: Client(client_id=source.client_id),
+    )
     app = web.app_for(tiers, web.PausingRunner(catalog=False), catalog=False)
     served = serve(app)
     base = next(served)
@@ -6904,20 +7000,69 @@ def test_the_identity_sources_page_draws_each_source_as_text(browser, tiers):
     errors: list[str] = []
     opened.on("pageerror", lambda error: errors.append(str(error)))
     try:
-        _source_row(app, HOSTILE)
+        _source_row(
+            app,
+            HOSTILE,
+            issuer=HOSTILE_ISSUER,
+            admits="open",
+            group_claim=HOSTILE,
+            group_roles={HOSTILE: "member"},
+        )
+        _source_row(
+            app,
+            HOSTILE,
+            id="source-people",
+            enabled=True,
+            client_id="katra-web",
+            confirmed_at=datetime.now(UTC),
+            endpoints=Endpoints(
+                authorization="https://idp.test/authorize",
+                token="https://idp.test/token",
+                end_session="https://idp.test/logout",
+                par=None,
+                userinfo=None,
+                iss_parameter=False,
+            ).model_dump_json(),
+        )
         opened.goto("/identity-sources")
         opened.wait_for_selector("#sources li#source-hostile")
         opened.wait_for_load_state("networkidle")
-        assert opened.locator("img[src=x]").count() == 0
-        assert opened.locator("a[href^='javascript:']").count() == 0
-        assert opened.evaluate("window.ran") is None
-        card = opened.inner_text("#source-hostile")
-        assert HOSTILE in card
-        assert "waits for a test login" in card
+        fact = '#source-hostile dt:text-is("{}") + dd'.format
+        for pair, where in (
+            ("the issuer on /identity-sources", fact("Issuer")),
+            ("the group mapping on /identity-sources", fact("Group mapping")),
+            ("a source name and a client ID on /identity-sources", "#source-hostile"),
+        ):
+            shows_as_text(opened, where, pair)
+        assert opened.inner_text(fact("Issuer")) == HOSTILE_ISSUER
+        assert opened.inner_text(fact("Group mapping")) == f"{HOSTILE} = member"
+        assert "waits for a test login" in opened.inner_text("#source-hostile")
         assert (
             "New identity sources that wait for a test login: 1."
             in opened.inner_text("main")
         )
+
+        made = opened.request.post(
+            "/accounts/invitations",
+            data={"role": "member", "note": HOSTILE, "source_id": "source-people"},
+            headers={"Sec-Fetch-Site": "same-origin"},
+        )
+        assert made.status == 201, made.text()
+        opened.goto("/accounts")
+        opened.wait_for_selector("#invitations button")
+        shows_as_text(opened, "#invitations", "an Invitation note on /accounts")
+        link = made.json()["link"]
+        opened.goto(link[link.index("/invitation") :])
+        opened.wait_for_selector("#invitation-provider:not([hidden])")
+        shows_as_text(
+            opened, "#invitation-provider", "a source name on the Invitation page"
+        )
+        opened.goto("/login")
+        opened.wait_for_selector("#providers button")
+        shows_as_text(opened, "#providers", "a source name on the login page")
+        opened.goto("/logged-out?source=source-people")
+        shows_as_text(opened, "main", "a source name on the logged-out page")
+
         _passkey_source_off(app)
         opened.goto("/accounts")
         opened.wait_for_selector("#accounts-list tr")
