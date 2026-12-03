@@ -216,8 +216,10 @@ def _shadows(node: ast.ImportFrom | ast.Import) -> list[str]:
 
 
 def test_no_import_binds_a_katra_module_name_to_another_value():
-    """A name that reads as a katra module holds that module. A table of
-    ``katra.sql_store`` takes the name ``<table>_table``."""
+    """An import of a table of ``katra.sql_store``, or an import with an
+    alias, binds no katra module name. A table takes the name
+    ``<table>_table``. A plain import from another module is out of scope:
+    it binds the name that the other module defines."""
     found = [
         f"{path.relative_to(REPO_ROOT)}:{node.lineno} {name}"
         for path in source_files(*PYTHON, *TESTS)
