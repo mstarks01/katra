@@ -29,7 +29,7 @@ from katra.report_changes import Change, FindingChange
 from tests.factories import report_state, sample_report
 from tests.test_webapp import PROJECT_ROOT, _island, page_javascript
 from webapp import page_words, review, settings_view
-from webapp.main import render_report
+from webapp.report_page import render_report
 
 FORM_TABLES = {
     "PAGE_STATUS_LABELS": PageStatus,

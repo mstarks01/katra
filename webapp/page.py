@@ -199,6 +199,15 @@ def client_scripts(*names: str) -> str:
     return "\n".join(client_script(name) for name in names)
 
 
+#: The sidebar of every page of the first-run app's workspace. Static markup,
+#: so it takes no escape.
+SIDEBAR = (Path(__file__).resolve().parent / "sidebar.html").read_text(encoding="utf-8")
+
+#: The script that each sidebar page runs in its head, to set the theme that
+#: the reader chose before the page draws.
+THEME_SCRIPT = client_script("theme.js")
+
+
 def render(
     template: str, grants: Grants, *, script: str = "", **fields: str
 ) -> RenderedPage:

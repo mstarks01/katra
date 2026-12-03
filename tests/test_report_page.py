@@ -24,7 +24,7 @@ from tests.factories import (
     sample_threat,
     valid_model,
 )
-from webapp.main import render_report
+from webapp.report_page import render_report
 
 _SHIM = r"""
 class Node {

@@ -1242,7 +1242,7 @@ def _report_payloads(payloads: dict) -> dict:
     """``payloads`` over a sample report page's, each as the JSON text served."""
     from tests import test_report_page
     from tests.factories import report_state, sample_report
-    from webapp.main import render_report
+    from webapp.report_page import render_report
 
     sample = sample_report()
     served = test_report_page.payloads_of(
@@ -1507,7 +1507,7 @@ await button.listeners.click();
 def test_the_served_draft_keys_each_link_by_its_fold():
     from tests import test_report_page
     from tests.factories import report_state
-    from webapp.main import render_report
+    from webapp.report_page import render_report
 
     report = sample_report()
     link = LinkAnswer(principal="Customer Account", element="entity:customer")
@@ -3633,7 +3633,7 @@ class TestEarlierAnswers:
 
 
 def test_a_fact_the_follow_up_still_asks_is_not_an_earlier_answer():
-    from webapp.main import _earlier_payload
+    from webapp.report_page import _earlier_payload
 
     report = sample_report([])
     answer = FactAnswer(key=FACT["key"], value="TLS")
@@ -3735,7 +3735,7 @@ class TestCompoundAnswers:
         }
 
     def payloads(self, answer, *, asked):
-        from webapp.main import _earlier_payload
+        from webapp.report_page import _earlier_payload
 
         earlier = _earlier_payload(
             self.report, [answer], [], {self.key} if asked else set()
@@ -3902,7 +3902,7 @@ await send.listeners.click();
 
 
 def test_the_follow_up_starts_a_question_from_its_retained_answer():
-    from webapp.main import _earlier_payload
+    from webapp.report_page import _earlier_payload
 
     key = TestCompoundAnswers.key
     answer = FactAnswer.model_validate({"key": key, "facets": {"records-actor": "yes"}})

@@ -89,7 +89,7 @@ def replace_roster(skill: str, block: str) -> str:
     Bounded by the heading and the next ``##`` rather than by a line count, so
     the hand-written sections after it are untouched however they grow. Raising
     on a missing heading is the same fail-loud
-    :func:`~webapp.main.render_report` takes for its injection point: a skill
+    :func:`~webapp.report_page.render_report` takes for its injection point: a skill
     this cannot find its way into is a skill that would silently keep a stale
     roster.
     """

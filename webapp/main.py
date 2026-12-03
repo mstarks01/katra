@@ -47,7 +47,7 @@ The security posture is deliberate throughout:
   submitter's own prose, so every ``<`` is escaped to ``\u003c`` before the JSON
   enters the viewer's ``<script>`` block. Otherwise a description containing
   ``</script>`` closes it, and the rest parses as HTML (A05, LLM05). See
-  :func:`render_report`.
+  :func:`~webapp.report_page.render_report`.
 * Untrusted text never reaches ``innerHTML`` on any page. It renders as
   ``textContent``, or as constructed DOM nodes, so there is no escape helper to
   forget to call. An escape that a caller forgets fails silently, so no page
@@ -165,12 +165,9 @@ from katra.answer_bodies import (
     read_answers,
     read_corrections,
 )
-from katra.answer_forms import answer_form
-from katra.answer_shares import SharedAnswer
 from katra.answer_state import (
     ANSWER_LIMITS,
     AlreadyResumed,
-    AnswerState,
     SourcesOverLimit,
     StaleRevision,
 )
@@ -191,12 +188,6 @@ from katra.authorization import (
 )
 from katra.budgets import BudgetPolicy
 from katra.certification import CertificationGate
-from katra.claims import (
-    SETTLED_UNRECONCILED_KINDS,
-    UNIT_VERDICT_WORDS,
-    VERDICT_LABELS,
-    UnknownKey,
-)
 from katra.config_files import stored_secret
 from katra.controls import (
     CONTROL_ID,
@@ -210,21 +201,10 @@ from katra.controls import (
     RowOffer,
     evidence_too_large,
 )
-from katra.critic import SEVERITY_ORDER
 from katra.deployment import Deployment
 from katra.diagrams import install_reader, reader_fault
-from katra.element_hues import element_hues
 from katra.errors import refusal_text
-from katra.fact_answers import (
-    FactAnswer,
-    SkipKey,
-    asked_facets,
-    attribute_place,
-    fact_label,
-    merged_facts,
-)
-from katra.fixes import fixes_by_framework
-from katra.frameworks import PACKAGES, package_for
+from katra.frameworks import package_for
 from katra.job_answers import (
     Answerable,
     Claims,
@@ -244,13 +224,8 @@ from katra.job_answers import (
     owned_job,
 )
 from katra.job_controls import (
-    RULING_LISTS,
     ControlScopeEntry,
-    SectionEntry,
-    control_lines,
-    controls_section,
     controls_used,
-    section_summary,
 )
 from katra.job_state import (
     JobState,
@@ -279,20 +254,9 @@ from katra.jobs import (
     parent_of,
     readable,
 )
-from katra.links import (
-    ControlLines,
-    LinkAnswer,
-    components,
-    fold_principal,
-)
 from katra.log_lines import LOG_CONFIG, RequestIds
-from katra.mermaid import styled_mermaid
 from katra.model_tiers import ModelTierConfig
 from katra.network import HSTS, NetworkSettings, network_settings
-from katra.open_facts import (
-    gaps,
-    reference_labels,
-)
 from katra.owner_files import (
     NO_TEXT,
     NOT_PLAIN_TEXT,
@@ -303,10 +267,7 @@ from katra.owner_files import (
     too_large,
     upload_refusal,
 )
-from katra.questions import question_fallback
 from katra.rate_limit import RateLimiter
-from katra.report_changes import report_changes
-from katra.report_conditions import conditions, corrected_findings
 from katra.secret_key import (
     SECRET_OLD_KEY_FILE_VAR,
     LoadedKeys,
@@ -377,6 +338,8 @@ from webapp.oidc import SourceKeys
 from webapp.oidc_login import add_oidc_login_routes
 from webapp.own_account import add_own_account_routes
 from webapp.page import (
+    SIDEBAR,
+    THEME_SCRIPT,
     WORKSPACE_STYLE,
     BodyRefusal,
     BodyUnread,
@@ -384,7 +347,6 @@ from webapp.page import (
     RenderedPage,
     SecurityHeaders,
     body_unread,
-    client_script,
     client_scripts,
     escape,
     json_body,
@@ -396,12 +358,11 @@ from webapp.page import (
 )
 from webapp.page_words import (
     FORM_WORDS,
-    REPORT_WORDS,
-    change_line,
     island_tables,
 )
 from webapp.progress import progress_line
 from webapp.report_export import report_csv, report_markdown
+from webapp.report_page import controls_section_of, render_report
 from webapp.settings_save import (
     MAX_SAVE_BYTES,
     Refusal,
@@ -424,7 +385,6 @@ if TYPE_CHECKING:
 logger = logging.getLogger("webapp")
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-VIEWER = Path(__file__).resolve().parent / "report_view.html"
 SAMPLE = REPO_ROOT / "examples" / "orders.md"
 
 #: The most jobs that the app holds for each account. :class:`Workspace` says
@@ -438,10 +398,6 @@ _NOT_RUNNING = "This analysis is not running."
 #: How long the stop route waits for a stopped run to end. A run ends when
 #: its graph's cancellation finishes, so the wait is short.
 STOP_WAIT_SECONDS = 10.0
-
-#: The report page loads nothing external. It reaches its own origin to post
-#: answers to ``/answer/{run}`` and corrections to ``/correct/{run}``.
-_REPORT_GRANTS = Grants(script=True, style=True, connect=True)
 
 #: The form page calls ``/example``, ``/analyze``, ``/answer/{run}``,
 #: ``/amend/{run}``, ``/events/{run}`` and ``/workspace/runs``, so it needs its
@@ -1231,337 +1187,6 @@ def build_startup(env: Mapping[str, str]) -> Startup:
     )
 
 
-def _unit_order(unit: str) -> tuple[int | str, ...]:
-    """A unit identifier as a sort key, so ``V6.2.10`` follows ``V6.2.9``.
-
-    Numeric where a part is a number and textual where it is not, because the
-    shape of a unit belongs to the framework rather than to this page: ASVS's
-    ``V<chapter>.<section>.<requirement>`` sorts into the standard's own order,
-    and a package numbering its units another way still sorts stably.
-
-    ``isdecimal`` rather than ``isdigit``: ``int`` accepts exactly the decimal
-    digits, and ``isdigit`` also says yes to a superscript, which ``int``
-    refuses. A unit read from a file is the shape nobody listed.
-    """
-    return tuple(
-        int(part) if part.isdecimal() else part for part in unit.lstrip("Vv").split(".")
-    )
-
-
-def unit_rows(report: Report) -> dict[str, list[dict[str, str]]]:
-    """Per framework, the units its block answers for, with each one's own text.
-
-    **The join is here because the knowledge is here.** Which claim rules on
-    which unit is a package's answer (the record hook ``unit_of``) and what a
-    unit says is a package's answer (``text_of_unit``); the report page holds
-    neither and must not learn them. So the server pairs them and the page renders what it is
-    handed.
-
-    A framework whose claims are an open set contributes an empty list: no
-    claim names a unit and no unit has text, so the page renders no table for
-    it rather than a table of nothing.
-
-    The rows carry the unit, its text and the claim ruling on it. Everything
-    else a row shows — the state, the reason, the evidence a unit still needs —
-    the page reads off ``scope`` and the claim, which it already holds.
-    """
-    rows: dict[str, list[dict[str, str]]] = {}
-    for block in report.analyses:
-        record = package_for(block.framework).record
-        by_unit = {
-            unit: claim.id
-            for claim in block.all_claims()
-            if (unit := record.unit_of(claim))
-        }
-        units = sorted(
-            {entry.unit for entry in block.scope} | set(by_unit), key=_unit_order
-        )
-        rows[block.framework] = [
-            {
-                "unit": unit,
-                "text": record.text_of_unit(unit),
-                "claim_id": by_unit.get(unit, ""),
-            }
-            for unit in units
-            if record.text_of_unit(unit) or unit in by_unit
-        ]
-    return rows
-
-
-def render_report(
-    report: Report,
-    state: AnswerState,
-    previous: Report | None,
-    parent: str | None,
-    controls: Sequence[SectionEntry],
-) -> RenderedPage:
-    """``report_view.html``, carrying this run's report.
-
-    ``previous`` is the report a follow-up's answers came from. The page then
-    shows how each finding moved since it. ``parent`` is the ID of the run
-    whose answers started this one, or ``None``.
-
-    ``state`` is the run's :class:`~katra.answer_state.AnswerState`:
-    its answers, whether a follow-up wrote its report, what the pause showed,
-    what its owner corrected since and the run its follow-up started. It
-    decides what the page still asks and how it labels each question, from
-    the same Question Set the answer route admits against.
-
-    The template is a self-contained renderer for the report schema — no build
-    step, no framework, its own inline CSS and JS. It sits in the workspace
-    layout, so it carries the workspace styles and the sidebar script too. This
-    fills its payload placeholders and its per-response CSP nonce, and serves
-    the result.
-
-    **The escape is the contract.** The report carries the submitter's own
-    prose, so a description containing ``</script>`` would close the JSON block
-    and everything after it would parse as HTML — a stored-input XSS on the one
-    page the first-run route sends people to. The payload goes through
-    :func:`~webapp.page.script_json`, the same function every other value
-    landing in a script block goes through, rather than through a rule this
-    file keeps for itself.
-
-    A viewer that lost its payload placeholder raises at
-    :func:`~webapp.page.render` rather than serving a report of nothing.
-    """
-    asked = state.questions.to_json()
-    return render(
-        VIEWER.read_text(encoding="utf-8"),
-        _REPORT_GRANTS,
-        script=client_scripts(
-            "sidebar.js",
-            "service_answer.js",
-            "answer_editor.js",
-            "question_list.js",
-            "report_view.js",
-        ),
-        workspace_style=WORKSPACE_STYLE,
-        sidebar=_SIDEBAR,
-        theme=_THEME,
-        answer_limits=script_json(dict(ANSWER_LIMITS)),
-        facet_answers=script_json(list(FACET_ANSWERS)),
-        report=script_json(report.model_dump(mode="json")),
-        controls=script_json([entry.model_dump(mode="json") for entry in controls]),
-        controls_summary=script_json(section_summary(controls)),
-        ruling_lists=script_json(dict(RULING_LISTS)),
-        units=script_json(unit_rows(report)),
-        fixes=script_json(
-            fixes_by_framework(
-                report.analyses,
-                report.system_model,
-                report.assertion_catalog,
-            )
-        ),
-        fact_questions=script_json(asked["fact_questions"]),
-        question_fallback=script_json(question_fallback(report.analyses).to_json()),
-        link_questions=script_json(asked["link_questions"]),
-        final=script_json(asked["final"]),
-        settled_kinds=script_json(sorted(SETTLED_UNRECONCILED_KINDS)),
-        asks=script_json(state.asks),
-        resumed_by=script_json(asked["resumed_by"]),
-        parent_run=script_json(parent),
-        corrections=script_json(
-            _corrections_payload(
-                report,
-                state.answers.facts,
-                state.corrections,
-                state.revision,
-                state.answers.shares,
-                control_lines(state.control_facts),
-            )
-            if state.final
-            else {}
-        ),
-        earlier=script_json(
-            _earlier_payload(
-                report, state.answers.facts, state.answers.links, state.questions.asked
-            )
-            | _draft_payload(state)
-            if not state.final and state.resumed_by is None
-            else {}
-        ),
-        provenance=script_json(
-            _provenance_payload(report, state.answers.facts, state.shown, state.skipped)
-        ),
-        changes=script_json(
-            {
-                "findings": [
-                    change.to_json() | {"line": change_line(change)}
-                    for change in report_changes(previous, report)
-                ]
-            }
-            if previous is not None
-            else {}
-        ),
-        severity_order=script_json(list(SEVERITY_ORDER)),
-        verdict_labels=script_json(dict(VERDICT_LABELS)),
-        unit_verdict_words=script_json(dict(UNIT_VERDICT_WORDS)),
-        report_words=script_json(island_tables(REPORT_WORDS)),
-        element_type_nouns=script_json(dict(ELEMENT_TYPE_NOUNS)),
-        assumed_zones=script_json(sorted(report.system_model.assumed_zone_elements())),
-        mermaid=script_json(styled_mermaid(report.system_model)),
-        element_hues=script_json(element_hues(report.system_model)),
-        lanes=script_json(
-            {name: package.id_rule.lane_field for name, package in PACKAGES.items()}
-        ),
-        gaps=script_json(
-            [
-                gap.to_json()
-                for gap in gaps(report.system_model, report.assertion_catalog)
-            ]
-        ),
-        names=script_json(
-            reference_labels(
-                report.system_model,
-                report.assertion_catalog,
-            )
-        ),
-    )
-
-
-def _provenance_payload(
-    report: Report,
-    answered: Sequence[FactAnswer],
-    shown: Sequence[UnknownKey],
-    skipped: Sequence[SkipKey],
-) -> dict[str, object]:
-    """What the page needs to tell the owner's answers from the sources, and to
-    say why each conditional finding is still open (#1289, PR 4)."""
-    return {
-        "answers_label": ANSWERS_LABEL,
-        "answered_attributes": [
-            list(attribute_place(answer.key))
-            for answer in answered
-            if answer.kind == "attribute" and answer.known
-        ],
-        "conditions": {
-            finding: [
-                {"key": list(key), "label": label, "status": status}
-                for key, label, status in rows
-            ]
-            for finding, rows in conditions(
-                report.analyses,
-                report.system_model,
-                answered,
-                shown,
-                skipped,
-                report.assertion_catalog,
-            ).items()
-        },
-    }
-
-
-def _answer_payloads(
-    report: Report, answers: Sequence[FactAnswer]
-) -> list[dict[str, object]]:
-    """Each answer with its label and the form, choices and limit it is changed in.
-
-    Read by the same helpers that build a question.
-    """
-    model = report.system_model
-    catalog = report.assertion_catalog
-    return [
-        {
-            "key": list(answer.key),
-            "label": fact_label(answer.key, model, catalog),
-            **answer_form(answer.key, model, catalog).to_json(),
-            "asks": list(asked_facets(answer.key)),
-            "answer": answer.model_dump(mode="json"),
-        }
-        for answer in answers
-    ]
-
-
-def _corrections_payload(
-    report: Report,
-    answered: Sequence[FactAnswer],
-    corrections: Sequence[FactAnswer],
-    revision: int,
-    shares: Sequence[SharedAnswer],
-    controls: ControlLines,
-) -> dict[str, object]:
-    """A final report's answers as it is corrected in, what corrections reach,
-    the shares its run read, and the revision a correction names (ADR 0090,
-    ADR 0114).
-
-    Each answer carries its current value with every correction in. A
-    corrected answer is its element's own, whatever share covered the element.
-    """
-    corrected = {fact.key for fact in corrections}
-    answers = merged_facts(answered, corrections)
-    payloads = _answer_payloads(report, answers)
-    return {
-        "answers": [
-            payload | {"corrected": answer.key in corrected}
-            for payload, answer in zip(payloads, answers, strict=True)
-        ],
-        "findings": list(
-            corrected_findings(
-                report.analyses,
-                answered,
-                corrections,
-                report.system_model,
-                report.assertion_catalog,
-                controls,
-            )
-        ),
-        "shares": [share.model_dump(mode="json") for share in shares],
-        "revision": revision,
-    }
-
-
-def _draft_payload(state: AnswerState) -> dict[str, object]:
-    """A report's follow-up draft and the revision a save names (ADR 0070)."""
-    return {
-        "draft": {
-            "links": [
-                link.model_dump(mode="json") | {"key": fold_principal(link.principal)}
-                for link in state.draft.links
-            ],
-            "facts": [fact.model_dump(mode="json") for fact in state.draft.facts],
-            "shares": [share.model_dump(mode="json") for share in state.draft.shares],
-        },
-        # The shares the report's run read, which a follow-up share of the
-        # same question replaces (ADR 0114).
-        "shares": [share.model_dump(mode="json") for share in state.answers.shares],
-        "revision": state.revision,
-    }
-
-
-def _earlier_payload(
-    report: Report,
-    answered: Sequence[FactAnswer],
-    links: Sequence[LinkAnswer],
-    asked: Collection[UnknownKey],
-) -> dict[str, object]:
-    """The answers a first report read, so its follow-up can take new ones.
-
-    The follow-up admits a new answer to an earlier fact or link
-    (:func:`~katra.links.check_answers`), so the page offers it.
-    A fact the follow-up still ``asked``, such as a facet answer with facets
-    left out, is left to its question, because one submission answers a fact
-    once. Its answer is ``retained``, so that question starts from it.
-    """
-    options = list(components(report.system_model))
-    return {
-        "answers": _answer_payloads(
-            report, [answer for answer in answered if answer.key not in asked]
-        ),
-        "retained": [
-            answer.model_dump(mode="json") for answer in answered if answer.key in asked
-        ],
-        "links": [
-            {
-                "key": fold_principal(link.principal),
-                "principal": link.principal,
-                "options": options,
-                "answer": link.model_dump(mode="json"),
-            }
-            for link in links
-        ],
-    }
-
-
 #: Each typed refusal of the job operations and of the answer rules, with the
 #: status the page is answered under: the ``/v1`` table, and the refusals that
 #: only this app answers by a table. The message is the refusal's own, which
@@ -1641,19 +1266,6 @@ def evidence_refusals(limits: ControlLimits) -> dict[FileRefusal, str]:
         "no_text": NO_TEXT,
         "at_limit": controls_full(limits),
     }
-
-
-def _section_of(record: JobRecord, report: Report) -> list[SectionEntry]:
-    """The report's Controls section, from the job's copy and the report's
-    rulings (ADR 0127). ``record`` holds the copy that
-    :meth:`~katra.job_answers.JobAnswers.answerable` read."""
-    return controls_section(
-        record.controls,
-        record.control_scopes,
-        record.control_facts,
-        report.system_model,
-        report.analyses,
-    )
 
 
 def _name_taken(name: str) -> str:
@@ -1929,8 +1541,8 @@ def create_app(
                     _NOT_READY_GRANTS,
                     script=client_scripts("sidebar.js"),
                     workspace_style=WORKSPACE_STYLE,
-                    sidebar=_SIDEBAR,
-                    theme=_THEME,
+                    sidebar=SIDEBAR,
+                    theme=THEME_SCRIPT,
                 )
             )
             return response(shown(page, request), status_code=503)
@@ -2047,8 +1659,8 @@ def create_app(
                     facet_answers=script_json(list(FACET_ANSWERS)),
                     form_words=script_json(island_tables(FORM_WORDS)),
                     workspace_style=WORKSPACE_STYLE,
-                    sidebar=_SIDEBAR,
-                    theme=_THEME,
+                    sidebar=SIDEBAR,
+                    theme=THEME_SCRIPT,
                     frameworks=_framework_fields(runnable),
                     no_framework="" if runnable else _NO_FRAMEWORK,
                     go_state="" if runnable else _SUBMIT_OFF,
@@ -2094,8 +1706,8 @@ def create_app(
                         pending_sources=await pending_sources(),
                     ),
                     workspace_style=WORKSPACE_STYLE,
-                    sidebar=_SIDEBAR,
-                    theme=_THEME,
+                    sidebar=SIDEBAR,
+                    theme=THEME_SCRIPT,
                 ),
                 request,
             )
@@ -2205,8 +1817,8 @@ def create_app(
                 pending_sources=await pending_sources(),
             ),
             workspace_style=WORKSPACE_STYLE,
-            sidebar=_SIDEBAR,
-            theme=_THEME,
+            sidebar=SIDEBAR,
+            theme=THEME_SCRIPT,
             **fields,
         )
 
@@ -2288,8 +1900,8 @@ def create_app(
                             script,
                         ),
                         workspace_style=WORKSPACE_STYLE,
-                        sidebar=_SIDEBAR,
-                        theme=_THEME,
+                        sidebar=SIDEBAR,
+                        theme=THEME_SCRIPT,
                     ),
                     request,
                 )
@@ -2338,8 +1950,8 @@ def create_app(
                         "sidebar.js", "text_file.js", "service_answer.js", "files.js"
                     ),
                     workspace_style=WORKSPACE_STYLE,
-                    sidebar=_SIDEBAR,
-                    theme=_THEME,
+                    sidebar=SIDEBAR,
+                    theme=THEME_SCRIPT,
                     source_formats=_SOURCE_FORMATS,
                     file_refusals=script_json(
                         file_refusals(limits["max_bytes"], limits["max_owner_files"])
@@ -2431,8 +2043,8 @@ def create_app(
                         "sidebar.js", "text_file.js", "service_answer.js", "controls.js"
                     ),
                     workspace_style=WORKSPACE_STYLE,
-                    sidebar=_SIDEBAR,
-                    theme=_THEME,
+                    sidebar=SIDEBAR,
+                    theme=THEME_SCRIPT,
                     source_formats=_SOURCE_FORMATS,
                     file_refusals=script_json(evidence_refusals(limits)),
                     controls_page=script_json(page_data(limits, runnable, rows)),
@@ -2994,7 +2606,7 @@ def create_app(
                     answerable.state(),
                     previous,
                     None if resumption is None else resumption.parent_id,
-                    _section_of(answerable.record, report),
+                    controls_section_of(answerable.record, report),
                 ),
                 request,
             )
@@ -3010,7 +2622,7 @@ def create_app(
         text = report_markdown(
             _name_of(answerable.record),
             report,
-            _section_of(answerable.record, report),
+            controls_section_of(answerable.record, report),
         )
         return PlainTextResponse(
             text,
@@ -3025,7 +2637,7 @@ def create_app(
         if served_report is None:
             return PlainTextResponse("no such report", status_code=404)
         answerable, report = served_report
-        section = _section_of(answerable.record, report)
+        section = controls_section_of(answerable.record, report)
         return JSONResponse(
             {
                 "report": report.model_dump(mode="json"),
@@ -3041,7 +2653,7 @@ def create_app(
         if served_report is None:
             return PlainTextResponse("no such report", status_code=404)
         answerable, report = served_report
-        text = report_csv(report, _section_of(answerable.record, report))
+        text = report_csv(report, controls_section_of(answerable.record, report))
         # The byte order mark tells a spreadsheet that the file is UTF-8.
         return Response(
             "\ufeff" + text,
@@ -3128,7 +2740,8 @@ def _option_control(name: FrameworkName, field: str, annotation: object) -> str:
     choices offered and the choices accepted are one source rather than two
     that drift. A field annotated as anything but a ``Literal`` raises rather
     than rendering a control that cannot be filled in — the same fail-loud
-    :func:`render_report` takes when its template has no block to inject into.
+    :func:`~webapp.report_page.render_report` takes when its template has no
+    block to inject into.
 
     Each choice carries its **JSON** in ``value``, and the page parses it back
     before posting. A level is ``Literal[1, 2, 3]``, so a control posting the
@@ -3355,7 +2968,7 @@ def shown(page: RenderedPage, request: Request) -> RenderedPage:
     caller's role holds the permission of the route that it opens (ADR 0149)."""
     role = caller_of(request).role
     return RenderedPage(
-        html=page.html.replace(_SIDEBAR, sidebar_for(_SIDEBAR, role)),
+        html=page.html.replace(SIDEBAR, sidebar_for(SIDEBAR, role)),
         csp=page.csp,
     )
 
@@ -3521,12 +3134,6 @@ _SOURCE_FORMATS = script_json({name: asdict(row) for name, row in FORMATS.items(
 _UPLOAD_ACCEPT = escape(
     ",".join(extension for row in FORMATS.values() for extension in row.extensions)
 )
-#: The sidebar of every workspace page: the form, Settings and the report.
-#: Static markup, so it takes no escape.
-_SIDEBAR = (Path(__file__).parent / "sidebar.html").read_text(encoding="utf-8")
-#: The script each sidebar page runs in its head, to set the theme the reader
-#: chose before the page draws.
-_THEME = client_script("theme.js")
 
 #: The question toggle. Every install can pause: one with no catalog asks its
 #: early questions and no link question.
