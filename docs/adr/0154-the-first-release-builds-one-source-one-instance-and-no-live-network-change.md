@@ -4,13 +4,15 @@
 - **Date**: 2026-11-29
 - **Effort**: the spec [#2432](https://github.com/mstarks01/katra/issues/2432)
   of the multi-user accounts map [#2404](https://github.com/mstarks01/katra/issues/2404)
-- **Amends**: [ADR 0139](0139-a-web-app-session-is-a-server-side-record.md),
+- **Amends**: [ADR 0138](0138-the-first-administrator-presents-a-setup-code.md),
+  [ADR 0139](0139-a-web-app-session-is-a-server-side-record.md),
   [ADR 0141](0141-the-public-origin-decides-the-network-posture.md),
   [ADR 0143](0143-an-accounts-work-outlives-each-administrative-change.md),
   [ADR 0144](0144-a-change-of-identity-provider-links-each-account-and-moves-no-work.md),
   [ADR 0145](0145-an-audit-record-is-a-chained-row-and-a-json-log-line.md),
   [ADR 0147](0147-a-link-replaces-a-principal-on-the-same-source-and-a-removal-keeps-a-mark.md),
   [ADR 0151](0151-a-person-logs-in-with-a-passkey-and-a-program-with-an-api-key.md),
+  [ADR 0152](0152-katra-starts-when-an-administrator-can-log-in-to-repair-a-setting.md),
   [ADR 0153](0153-each-instance-reads-the-deployment-settings-from-the-job-store.md)
 - **Amended by**: the maintainer's two rulings on
   [#2436](https://github.com/mstarks01/katra/issues/2436) (2026-11-30),

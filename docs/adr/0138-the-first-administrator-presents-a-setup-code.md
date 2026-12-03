@@ -4,7 +4,8 @@
 - **Date**: 2026-11-27
 - **Effort**: [#2406](https://github.com/mstarks01/katra/issues/2406), on the
   multi-user accounts map [#2404](https://github.com/mstarks01/katra/issues/2404)
-- **Amended by**: [ADR 0153](0153-each-instance-reads-the-deployment-settings-from-the-job-store.md)
+- **Amended by**: [ADR 0153](0153-each-instance-reads-the-deployment-settings-from-the-job-store.md),
+  [ADR 0154](0154-the-first-release-builds-one-source-one-instance-and-no-live-network-change.md)
 
 ## Context
 
@@ -46,6 +47,11 @@ starts with no value, never opens a second recovery.
 > accepts it. An instance that finds a digest makes no new code. A start with
 > a new `KATRA_RECOVERY` number, or a start that finds no live instance,
 > replaces the digest.
+
+> **Amended by [ADR 0154](0154-the-first-release-builds-one-source-one-instance-and-no-live-network-change.md).**
+> The first release runs one instance and keeps no instance rows. So each
+> start that finds no administrator makes a new Setup Code and replaces the
+> stored digest, whether or not the store holds a digest.
 
 ## Considered options
 

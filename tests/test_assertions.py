@@ -47,7 +47,7 @@ from katra.assertions import (
     QuoteProposal,
     Subject,
     SubjectType,
-    _named,
+    _element_id_by_name,
     admissible,
     answer,
     answered,
@@ -1883,8 +1883,8 @@ class TestWhatTheFirstLiveRunFound:
     def test_an_ambiguous_name_resolves_to_nothing(self):
         """Guessing which element a word meant is the thing this must not do."""
         labels = {"a:one": "shopper", "b:two": "Shopper"}
-        assert _named("shopper", labels, {"a", "b"}) == ""
-        assert _named("!!!", {"a:one": "shopper"}, {"a"}) == ""
+        assert _element_id_by_name("shopper", labels, {"a", "b"}) == ""
+        assert _element_id_by_name("!!!", {"a:one": "shopper"}, {"a"}) == ""
 
     def test_a_name_is_ambiguous_only_among_the_types_asked_for(self):
         """A zone named after the entity inside it is ordinary (#961).
@@ -1897,10 +1897,12 @@ class TestWhatTheFirstLiveRunFound:
             "entity:card-processor": "card processor",
             "boundary:card-processor": "card processor",
         }
-        assert _named("card processor", labels, {"boundary"}) == (
+        assert _element_id_by_name("card processor", labels, {"boundary"}) == (
             "boundary:card-processor"
         )
-        assert _named("card processor", labels, {"entity", "boundary"}) == ""
+        assert (
+            _element_id_by_name("card processor", labels, {"entity", "boundary"}) == ""
+        )
 
     def test_a_credential_reference_projects_its_label(self):
         """``authentication`` holds prose, so an ID there is a value nobody writes."""

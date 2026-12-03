@@ -6,7 +6,8 @@
 - **Supersedes**: [ADR 0101](0101-a-lane-may-run-on-its-own-tier.md), whose
   lane key names a tier
 - **Amends**: [ADR 0132](0132-independence-compares-the-source-vendor-of-each-model.md),
-  which compares the models of two tiers
+  which compares the models of two tiers, and
+  [ADR 0134](0134-a-control-carries-its-state.md), whose report schema is 4.0
 
 ## Context
 

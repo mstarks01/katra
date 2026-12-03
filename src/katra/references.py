@@ -62,9 +62,9 @@ reason each one states.
   ``normalize_name``. A lane or critic reference does not take it, because the
   lane and critic prompts spell every element as its ID. The assertion pass
   takes it for a graph-bound subject, through
-  :func:`~katra.assertions._named`. There the model writes a subject
+  :func:`~katra.assertions._element_id_by_name`. There the model writes a subject
   as a name, such as ``core services`` for ``boundary:core-services``, and an
-  **Element ID** is the slug of the element's name. ``_named`` reads only the
+  **Element ID** is the slug of the element's name. ``_element_id_by_name`` reads only the
   element types that the subject type accepts, and it refuses a slug that two
   such elements share.
 """

@@ -33,8 +33,10 @@ pull request body. CI requires that section too.
 A round starts from `git tag -l 'reviewed/*' --sort=-creatordate | head -1` and
 ends in a new annotated `reviewed/<date>` tag. Read that tag's message before
 you report a finding: it lists what was left open by decision. Sweep the whole
-tree for each finding, however small, and fix each instance. See
-`docs/agents/code-review.md`.
+tree for each finding, however small, and fix each instance. A seam smell goes
+to the architecture review, not to the fix. Before an architecture review, read
+the section "For the architecture review" of that tag's message, and start from
+those modules. See `docs/agents/code-review.md`.
 
 ### Triage labels
 

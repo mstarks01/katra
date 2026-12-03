@@ -173,7 +173,6 @@ from katra.api import (
     JobSubmission,
 )
 from katra.assertions import FACET_ANSWERS
-from katra.audiences import AudienceStore
 from katra.audit import AuditEvent, emit
 from katra.authorization import (
     Caller,
@@ -261,7 +260,6 @@ from katra.store_backends import (
     requested_cause,
     store_lifespan,
 )
-from katra.store_settings import StoreConfigError
 from katra.system_model import ELEMENT_TYPE_NOUNS
 from katra.vendors import (
     CREDENTIAL_MODE_NOTES,
@@ -1082,13 +1080,9 @@ def create_app(
         store = build_app_store(process_env)
         logger.info("job store: %s", type(store).__name__)
         workspace = Workspace(store=store)
-    tables = getattr(workspace.store, "account_tables", None)
-    audiences: AudienceStore | None = getattr(workspace.store, "audiences", None)
-    settings: SettingsRows | None = getattr(workspace.store, "settings", None)
-    if tables is None or audiences is None or settings is None:
-        raise StoreConfigError(
-            "the web app needs a job store that keeps accounts: sql or memory"
-        )
+    tables = workspace.store.account_tables
+    audiences = workspace.store.audiences
+    settings = workspace.store.settings
     cell = Cell(
         None if startup is None else startup.current(workspace.store, audiences),
         not_built(None) if startup is None else startup,

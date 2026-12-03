@@ -1586,7 +1586,7 @@ def _reads_an_object_digest_off_a_row(node: ast.AST) -> bool:
 
 
 def test_an_object_digest_is_read_through_its_column_table():
-    """The object reader and ``_names`` read the digest of an object through
+    """The object reader and ``_row_names_object`` read the digest of an object through
     ``DIGEST_COLUMNS``. A save hands ``check_save`` the report digest it
     compares the stored digest with. Other models hold a field of the same
     name, so the lint reads the store's module."""
@@ -3143,6 +3143,11 @@ ONE_READERS: dict[str, _OneReader] = {
             ("src/katra/system_model.py", "_control_field"): (
                 "the context a model's output passes, under which a control"
                 " field refuses a string; it says nothing of a read-back"
+            ),
+            ("src/katra/controls.py", "_a_carried_unit"): (
+                "the context a Controls save passes, under which a new row"
+                " names a framework that the caller can run; it says nothing"
+                " of a read-back, and the row asks read_back first"
             ),
         },
         "",

@@ -88,7 +88,8 @@ startup.
 **Four permissions guard the records.** `framework_restrictions.read` and
 `framework_restrictions.change` read and change a restriction and its
 audience. `teams.read` and `teams.change` read and change a Team and its
-members. All four have the `install` scope (ADR 0149). Each change writes an **Audit Record**
+members. Each of the four is a bare name with no `_own` or `_any` form, so it
+acts on the whole install (ADR 0149). Each change writes an **Audit Record**
 (ADR 0145).
 
 ## Considered options

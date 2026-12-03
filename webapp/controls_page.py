@@ -9,7 +9,7 @@ Control the store keeps.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from datetime import datetime
 from pathlib import Path
 from types import MappingProxyType
@@ -48,6 +48,7 @@ from katra.controls import (
     ControlScope,
     EvidenceFile,
     EvidenceRefusal,
+    RowOffer,
     ScopeType,
     evidence_full,
     evidence_too_large,
@@ -216,9 +217,17 @@ def _names_an_element(package: FrameworkPackage) -> bool:
     return any(getattr(bound, "min_length", 0) > 0 for bound in metadata)
 
 
-def units() -> dict[str, dict[str, object]]:
-    """Each package's version and units, with the label its catalog gives
-    each unit at run time, and whether each finding names an element."""
+def units(
+    runnable: Collection[FrameworkName], rows: Iterable[ControlRow]
+) -> dict[str, dict[str, object]]:
+    """The version and units of each package, with the label its catalog
+    gives each unit at run time, and whether each finding names an element.
+    It holds each unit of a framework of ``runnable``, and of each other
+    package only the units that ``rows`` name, so a member never sees a unit
+    of a framework that the member cannot run and has no row of (ADR 0148)."""
+    held: dict[str, set[str]] = {}
+    for row in rows:
+        held.setdefault(row.framework, set()).add(row.unit)
     return {
         name: {
             "version": package.version,
@@ -231,9 +240,11 @@ def units() -> dict[str, dict[str, object]]:
                     "label": package.record.text_of_unit(unit.id),
                 }
                 for unit in package.units
+                if name in runnable or unit.id in held[name]
             ],
         }
         for name, package in PACKAGES.items()
+        if name in runnable or name in held
     }
 
 
@@ -247,14 +258,17 @@ def controls_full(limits: ControlLimits) -> str:
 
 
 def page_data(
-    limits: ControlLimits, runnable: Sequence[FrameworkName]
+    limits: ControlLimits,
+    runnable: Sequence[FrameworkName],
+    rows: Iterable[ControlRow],
 ) -> dict[str, object]:
     """Everything the Controls page reads of the service. ``units`` holds
-    each package, so an old row of a framework that the owner lost keeps its
-    labels; a new row offers only the units of ``runnable``, the frameworks
-    that the owner can run (ADR 0148)."""
+    the units of ``runnable``, the frameworks that the owner can run, which a
+    new row offers, and each unit that ``rows``, the rows of the owner's
+    Controls, name, so an old row of a framework that the owner lost keeps
+    its labels (ADR 0148)."""
     return {
-        "units": units(),
+        "units": units(runnable, rows),
         "runnable": list(runnable),
         "scope_types": scope_types(),
         "evidence_classes": [
@@ -477,9 +491,15 @@ def add_control_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
         (ADR 0148)."""
         current = cell.read()
         limits = current.control_limits
+        owner_id = granted_owner(request)
         runnable = await current.answers.runnable(
-            granted_owner(request), caller_role=caller_of(request).role
+            owner_id, caller_role=caller_of(request).role
         )
+        rows = [
+            row
+            for control in await store.list_controls(owner_id)
+            for row in control.document.rows
+        ]
         return response(
             shown(
                 render(
@@ -493,7 +513,7 @@ def add_control_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
                     theme=THEME_SCRIPT,
                     source_formats=SOURCE_FORMATS,
                     file_refusals=script_json(evidence_refusals(limits)),
-                    controls_page=script_json(page_data(limits, runnable)),
+                    controls_page=script_json(page_data(limits, runnable, rows)),
                 ),
                 request,
             )
@@ -507,21 +527,30 @@ def add_control_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
         return JSONResponse([control_view(control) for control in controls])
 
     async def control_body(
-        request: Request, current: Current, model: type[_ControlBodyT]
+        request: Request,
+        current: Current,
+        model: type[_ControlBodyT],
+        held: Sequence[ControlRow],
     ) -> _ControlBodyT:
-        """The body of a Control save (:func:`~webapp.page.model_body`)."""
+        """The body of a Control save (:func:`~webapp.page.model_body`). A
+        row of ``held``, the rows of the edited Control, stays, and each other
+        row names a framework that the caller can run (ADR 0148)."""
+        runnable = await current.answers.runnable(
+            granted_owner(request), caller_role=caller_of(request).role
+        )
         return await model_body(
             request,
             model,
             max_control_body_bytes(current.control_limits),
             fields_refusal(model, _CONTROL_BODY, save_refusal),
+            RowOffer(runnable=runnable, held=frozenset(held)).context(),
         )
 
     @app.post("/workspace/controls")
     async def add_control(request: Request) -> Response:
         """Keep a new Control of the caller."""
         current = cell.read()
-        save = await control_body(request, current, ControlSave)
+        save = await control_body(request, current, ControlSave, held=())
         try:
             control, texts = saved_control(save, owner_id=granted_owner(request))
         except ValueError as exc:
@@ -556,10 +585,12 @@ def add_control_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
         """Replace the Control in place, and keep no earlier
         version. The edit names the ``updated_at`` it read (ADR 0127)."""
         current = cell.read()
-        edit = await control_body(request, current, ControlEdit)
         stored = await store.get_control(control_id, granted_owner(request))
         if stored is None:
             return json_message(404, _NO_SUCH_CONTROL)
+        edit = await control_body(
+            request, current, ControlEdit, held=stored.document.rows
+        )
         if stored.updated_at != edit.updated_at:
             return stale_control(stored)
         try:

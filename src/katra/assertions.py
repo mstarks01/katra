@@ -3091,7 +3091,9 @@ def _subject(
     """
     prefixes = SUBJECT_PREFIXES[subject_type]
     if subject_type in GRAPH_BOUND:
-        found = canonical(written, element_ids) or _named(written, labels, prefixes)
+        found = canonical(written, element_ids) or _element_id_by_name(
+            written, labels, prefixes
+        )
         if not found or found.split(":", 1)[0] not in prefixes:
             return None
         return Subject(id=found, type=subject_type, label=labels[found])
@@ -3156,7 +3158,9 @@ def snap_subject(
     return None if subject is None else subject.id
 
 
-def _named(written: str, labels: Mapping[str, str], prefixes: Collection[str]) -> str:
+def _element_id_by_name(
+    written: str, labels: Mapping[str, str], prefixes: Collection[str]
+) -> str:
     """The element of an accepted type whose *name* ``written`` is, or ``""``.
 
     The second way a model names an element, and a real one: asked for the zone

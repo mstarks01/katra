@@ -126,9 +126,7 @@ def pack_evidence(model: SystemModel) -> dict[str, int]:
         for pack, pattern in _TERM_PATTERNS.items()
     }
     tenant_boundaries = sum(
-        1
-        for boundary in model.trust_boundaries
-        if getattr(boundary, "kind", "") == "tenant"
+        1 for boundary in model.trust_boundaries if boundary.kind == "tenant"
     )
     # A ``kind: tenant`` boundary is the model *stating* multi-tenancy in its
     # own vocabulary rather than mentioning the word, so it counts like an

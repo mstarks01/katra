@@ -404,9 +404,14 @@ _Model = TypeVar("_Model", bound=BaseModel)
 
 
 async def model_body(
-    request: Request, model: type[_Model], limit: int, refusal: BodyRefusal
+    request: Request,
+    model: type[_Model],
+    limit: int,
+    refusal: BodyRefusal,
+    context: Mapping[str, object] | None = None,
 ) -> _Model:
-    """The request's JSON body (:func:`json_body`) as ``model``.
+    """The request's JSON body (:func:`json_body`) as ``model``, validated
+    under ``context``.
 
     **The one reader of a route's body model.** A body that ``model`` refuses
     raises :class:`BodyUnread` with a 400 and the words of ``refusal``. The
@@ -415,7 +420,7 @@ async def model_body(
     """
     raw = await json_body(request, limit)
     try:
-        return model.model_validate(raw)
+        return model.model_validate(raw, context=context)
     except ValidationError as refused:
         words = refusal if isinstance(refusal, str) else refusal(raw, refused)
         raise BodyUnread(400, words) from None

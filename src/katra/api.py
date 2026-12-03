@@ -143,7 +143,6 @@ from katra.sources import (
     clean_system_name,
 )
 from katra.store_backends import (
-    JOB_STORE_VAR,
     audited_delete,
     build_store,
     requested_cause,
@@ -1183,14 +1182,9 @@ def create_app(
         lifespan=lifespan,
         dependencies=[Depends(_guard)],
     )
-    app.state.store = store if store is not None else build_store()
-    tables = getattr(app.state.store, "account_tables", None)
-    if tables is None:
-        raise ConfigError(
-            f"/v1 needs a job store that keeps accounts: set {JOB_STORE_VAR} to"
-            " sql or memory"
-        )
-    app.state.account_tables = tables
+    store = store if store is not None else build_store()
+    app.state.store = store
+    app.state.account_tables = store.account_tables
     app.state.limiter = RateLimiter()
     # A trusted proxy list that the check refuses stops the start (ADR 0141).
     app.state.proxies = trusted_proxies(os.environ)

@@ -1740,7 +1740,7 @@ def _completed(client) -> str:
     return run
 
 
-def _listed(client) -> set[str]:
+def _listed_run_ids(client) -> set[str]:
     return {row["run"] for row in client.get("/workspace/runs").json()}
 
 
@@ -1750,7 +1750,7 @@ def test_the_workspace_deletes_a_run_that_waits_for_answers_last(tiers):
         paused = _paused(client)
         finished = [_completed(client) for _ in range(3)]
 
-        assert _listed(client) == {paused, finished[-1]}
+        assert _listed_run_ids(client) == {paused, finished[-1]}
 
 
 def test_a_full_workspace_of_waiting_runs_refuses_a_new_one(tiers):
@@ -1765,7 +1765,7 @@ def test_a_full_workspace_of_waiting_runs_refuses_a_new_one(tiers):
         )
         assert refused.status_code == 409
         assert "wait for answers" in refused.json()["message"]
-        assert _listed(client) == set(held)
+        assert _listed_run_ids(client) == set(held)
 
         resumed = client.post(
             f"/answer/{held[1]}", json={"links": [], "revision": 0}, headers=SAME_ORIGIN
@@ -1838,7 +1838,9 @@ def test_a_paused_run_goes_once_its_resumed_run_has_a_report(tiers):
 
         another = _completed(client)
 
-        assert _listed(client) == {child, another}, "the answered run went first"
+        assert _listed_run_ids(client) == {child, another}, (
+            "the answered run went first"
+        )
 
 
 def test_an_amended_run_that_pauses_again_frees_the_run_it_replaced(tiers):
@@ -1858,7 +1860,9 @@ def test_an_amended_run_that_pauses_again_frees_the_run_it_replaced(tiers):
 
         another = _completed(client)
 
-        assert _listed(client) == {child, another}, "the replaced run went first"
+        assert _listed_run_ids(client) == {child, another}, (
+            "the replaced run went first"
+        )
 
 
 def test_the_run_an_answer_continues_is_never_deleted_for_it(tiers):
@@ -1886,7 +1890,7 @@ def test_the_run_an_answer_continues_is_never_deleted_for_it(tiers):
 
         asyncio.run(answer_the_oldest())
 
-        assert _listed(client) == {oldest, child}
+        assert _listed_run_ids(client) == {oldest, child}
 
 
 CONTROL = {

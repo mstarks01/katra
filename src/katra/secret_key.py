@@ -170,7 +170,7 @@ def _key(data: bytes, where: str) -> SecretKey:
     return SecretKey(data)
 
 
-def _named(env: Mapping[str, str], var: str) -> SecretKey | None:
+def _key_from_file(env: Mapping[str, str], var: str) -> SecretKey | None:
     data = read_secret_file(env, var, SecretKeyError)
     return None if data is None else _key(data, f"the file that {var} names")
 
@@ -184,8 +184,8 @@ def load_keys(env: Mapping[str, str]) -> LoadedKeys:
     ``KATRA_SECRET_KEY_FILE``, the current key is ``secret.key`` in the
     settings directory where it exists.
     """
-    old = _named(env, SECRET_OLD_KEY_FILE_VAR)
-    current = _named(env, SECRET_KEY_FILE_VAR)
+    old = _key_from_file(env, SECRET_OLD_KEY_FILE_VAR)
+    current = _key_from_file(env, SECRET_KEY_FILE_VAR)
     if current is not None:
         return LoadedKeys(current, old, None)
     path = settings_dir(env) / GENERATED_KEY_NAME

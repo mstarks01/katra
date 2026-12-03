@@ -1418,17 +1418,13 @@ def command_promote(args: argparse.Namespace) -> int:
     return 0
 
 
-def _print_question_fallback(runs: Mapping[str, Any]) -> None:
+def _print_question_fallback(runs: Mapping[str, modes.AnalysisRun]) -> None:
     """How often the critic fell back to free text for a question with no place.
 
     Printed only, so the scored artifact keeps its version: it is read off the
     reports, which carry every verdict already.
     """
-    counts = [
-        question_fallback(run.report.analyses)
-        for run in runs.values()
-        if getattr(run, "report", None) is not None
-    ]
+    counts = [question_fallback(run.report.analyses) for run in runs.values()]
     typed = sum(count.typed for count in counts)
     free = sum(count.free_text for count in counts)
     total = typed + free

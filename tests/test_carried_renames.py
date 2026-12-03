@@ -202,7 +202,7 @@ class TestADependentAnswer:
         )
 
     @staticmethod
-    def _names(answers: AnswerSet) -> list[str]:
+    def _capability_names(answers: AnswerSet) -> list[str]:
         return sorted(key_ref(a.key).capability for a in answers.facts)
 
     def test_an_owner_s_no_takes_back_the_sign_in_parts(self):
@@ -212,8 +212,8 @@ class TestADependentAnswer:
             carried_in=self._carried(),
             answers=AnswerSet(facts=(_capability("authentication", "no"),)),
         )
-        assert self._names(state.carried.taken) == ["file-upload"]
-        assert self._names(state.carried.dropped) == [
+        assert self._capability_names(state.carried.taken) == ["file-upload"]
+        assert self._capability_names(state.carried.dropped) == [
             "multi-factor-authentication",
             "password-authentication",
         ]
@@ -227,7 +227,7 @@ class TestADependentAnswer:
             paused_state(stated, {"asvs": {"level": 2}}, (), ()),
             carried_in=self._carried(),
         )
-        assert self._names(state.carried.taken) == ["file-upload"]
+        assert self._capability_names(state.carried.taken) == ["file-upload"]
         reasons = {
             e["reason"] for e in state.carried.to_json(stated)["carried_dropped"]
         }

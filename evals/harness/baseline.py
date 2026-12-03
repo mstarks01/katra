@@ -872,7 +872,7 @@ _OPTIONAL_RATES = frozenset(
 )
 
 
-def _rates(entry: object) -> bool:
+def _is_price_entry(entry: object) -> bool:
     """Whether one ``unit_prices`` entry names a model and states numbers."""
     return (
         isinstance(entry, Mapping)
@@ -911,7 +911,9 @@ def manifest_problems(manifest: object) -> list[str]:
         if not strings(cost.get("unpriced", [])):
             problems.append(f"{where}: cost.unpriced is not a list of strings")
         prices = cost.get("unit_prices", [])
-        if not isinstance(prices, list) or not all(_rates(row) for row in prices):
+        if not isinstance(prices, list) or not all(
+            _is_price_entry(row) for row in prices
+        ):
             problems.append(
                 f"{where}: cost.unit_prices is not a list of a model and its rates"
             )

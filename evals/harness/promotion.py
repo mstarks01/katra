@@ -223,7 +223,9 @@ def _unread_here(artifact: Mapping[str, Any], report: Mapping[str, Any]) -> None
     return
 
 
-def _backed(artifact: Mapping[str, Any], report: Mapping[str, Any]) -> float | None:
+def _assertion_backed_matched(
+    artifact: Mapping[str, Any], report: Mapping[str, Any]
+) -> float | None:
     backed = (artifact.get("losses_aggregate") or {}).get("assertion_backed")
     return None if backed is None else backed["matched"]
 
@@ -435,7 +437,7 @@ GATES: Mapping[GateName, Gate] = MappingProxyType(
         ),
         "backs-claims": Gate(
             question="does the layer put a stated fact under a real claim?",
-            read=_backed,
+            read=_assertion_backed_matched,
             unit="count",
             limit=1,
             direction="at-least",

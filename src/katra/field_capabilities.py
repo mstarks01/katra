@@ -165,7 +165,7 @@ def _to_system(index: _ModelIndex) -> Iterator[DataFlow]:
             yield flow
 
 
-def _named(
+def _flows_naming(
     names: tuple[str, ...], ends: Callable[[_ModelIndex, DataFlow], bool]
 ) -> Callable[[_ModelIndex], Iterator[DataFlow]]:
     """Stated flows that name one of ``names``, where ``ends`` holds."""
@@ -274,7 +274,7 @@ FIELD_CAPABILITIES: tuple[FieldCapability, ...] = (
     ),
     FieldCapability(
         "sensitive-http-requests",
-        _named(HTTP_FAMILY, _sensitive_own_end),
+        _flows_naming(HTTP_FAMILY, _sensitive_own_end),
         "an HTTP-family flow of the application carries data tagged as sensitive",
     ),
     FieldCapability(
@@ -284,22 +284,22 @@ FIELD_CAPABILITIES: tuple[FieldCapability, ...] = (
     ),
     FieldCapability(
         "websocket",
-        _named(WEBSOCKET_NAMES, _own_end),
+        _flows_naming(WEBSOCKET_NAMES, _own_end),
         "a flow of the application states WebSocket",
     ),
     FieldCapability(
         "xml-parsing",
-        _named(XML_NAMES, _process_end),
+        _flows_naming(XML_NAMES, _process_end),
         "a process speaks a protocol whose messages are XML",
     ),
     FieldCapability(
         "http2-messages",
-        _named(HTTP2_NAMES, _own_end),
+        _flows_naming(HTTP2_NAMES, _own_end),
         "a flow of the application states HTTP/2, or gRPC, which runs over it",
     ),
     FieldCapability(
         "http2-request-reception",
-        _named(HTTP2_NAMES, _process_destination),
+        _flows_naming(HTTP2_NAMES, _process_destination),
         "a process receives HTTP/2, or gRPC, which runs over it",
     ),
     FieldCapability(

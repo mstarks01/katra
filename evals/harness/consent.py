@@ -253,7 +253,9 @@ def replay_estimate(
     for route in sorted({selection.route for selection in selections}):
         prices = unit_prices(route)
         lines.append(
-            f"no price for {route}" if prices is None else f"{route}: {_rates(prices)}"
+            f"no price for {route}"
+            if prices is None
+            else f"{route}: {_rates_text(prices)}"
         )
     if any(unit_prices(selection.route) is None for selection in selections):
         return charged(
@@ -395,13 +397,13 @@ def _price_drift(manifest: dict[str, Any]) -> tuple[str, ...]:
         if current is None or _same_rates(recorded, current):
             continue
         lines.append(
-            f"{model}: this Baseline recorded {_rates(recorded)}; the price map"
-            f" now says {_rates(current)}, per million tokens"
+            f"{model}: this Baseline recorded {_rates_text(recorded)}; the price map"
+            f" now says {_rates_text(current)}, per million tokens"
         )
     return tuple(lines)
 
 
-def _rates(prices: UnitPrices) -> str:
+def _rates_text(prices: UnitPrices) -> str:
     """Every rate :func:`_same_rates` compares, so a line never shows two equal pairs."""
     cached = (
         "no cache rate"
