@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 import re
 from collections.abc import Sequence
 from dataclasses import replace
@@ -38,6 +39,7 @@ from katra.controls import (
     EvidenceRefusal,
 )
 from katra.fact_answers import FactAnswer
+from katra.file_writes import is_partial
 from katra.job_controls import (
     ControlFact,
     ControlFacts,
@@ -70,6 +72,7 @@ from katra.jobs import (
 )
 from katra.objects import (
     CorruptObject,
+    FilesystemObjectStore,
     ObjectStore,
     build_object_store,
     evidence_key,
@@ -1816,6 +1819,10 @@ class TestARepeatedSave:
         assert asyncio.run(store.get(record.id)).report == record.report
 
 
+async def listed(objects: ObjectStore) -> list[tuple[str, datetime]]:
+    return [entry async for entry in objects.list()]
+
+
 class TestTheOrphanSweep:
     """#1673: the sweep deletes each old object that no row names, and only those."""
 
@@ -1830,6 +1837,29 @@ class TestTheOrphanSweep:
         asyncio.run(objects.put(key, b"[]"))
         assert asyncio.run(store.sweep_orphans(later(), asyncio.Event())) == 1
         assert asyncio.run(objects.get(key)) is None
+
+    def test_it_deletes_an_old_partial_file_that_a_stopped_put_left(
+        self, held, monkeypatch
+    ):
+        """ADR 0155: a process that stops between the write and the link leaves
+        a partial file, and no row can name it."""
+        store, objects = held
+        if not isinstance(objects._objects, FilesystemObjectStore):
+            pytest.skip("only the filesystem store writes a partial file")
+        key = object_key("alice", new_record().id, "sources.json")
+
+        def stopped(*_, **__):
+            raise KeyboardInterrupt
+
+        with monkeypatch.context() as patch, pytest.raises(KeyboardInterrupt):
+            patch.setattr(os, "link", stopped)
+            patch.setattr(os, "unlink", lambda *_, **__: None)
+            asyncio.run(objects.put(key, b"[]"))
+        [(partial, _)] = asyncio.run(listed(objects))
+        assert is_partial(partial.rpartition("/")[2])
+
+        assert asyncio.run(store.sweep_orphans(later(), asyncio.Event())) == 1
+        assert asyncio.run(listed(objects)) == []
 
     def test_a_set_stop_ends_the_sweep_after_the_delete_that_runs(self, held):
         store, objects = held

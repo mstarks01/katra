@@ -19,6 +19,7 @@ from __future__ import annotations
 from collections import Counter
 from pathlib import Path
 
+from katra.file_writes import replace_file
 from katra.frameworks import LANE_SKILL_DOC
 from katra.frameworks.asvs.catalog import CHAPTERS, REQUIREMENTS
 
@@ -112,7 +113,7 @@ def write_rosters(lanes_dir: Path) -> list[str]:
         before = path.read_text(encoding="utf-8")
         after = replace_roster(before, roster_block(chapter.lane))
         if after != before:
-            path.write_text(after, encoding="utf-8")
+            replace_file(path, after.encode("utf-8"))
             changed.append(chapter.lane)
     return changed
 

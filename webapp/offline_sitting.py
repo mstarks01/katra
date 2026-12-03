@@ -65,6 +65,7 @@ from evals.harness.reference import (
     ANONYMOUS,
     is_submitted_for,
 )
+from katra.file_writes import replace_file
 from webapp.page import WORKSPACE_STYLE, client_script, script_json
 from webapp.sitting import REVIEW_LABELS
 
@@ -236,7 +237,7 @@ def main(argv: list[str] | None = None) -> int:
         return refuse_entry(exc)
 
     out = Path(args.out)
-    out.write_text(page, encoding="utf-8")
+    replace_file(out, page.encode("utf-8"))
     size = out.stat().st_size
     print(f"wrote {out} ({size // 1024} KB)")
     print(f"read by {submitted_for}, submitted by {submitted_by}")
