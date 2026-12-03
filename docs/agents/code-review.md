@@ -136,20 +136,29 @@ same pull request.
 **The smell list.** Each smell is a judgement call, and a rule in these guides
 overrides it:
 
-| Smell | What the reader looks for |
-|---|---|
-| Mysterious Name | a name that does not say what the value holds or what the function does |
-| Duplicated Code | the same steps in two hunks or two files |
-| Feature Envy | a function that reads another object's fields more than its own |
-| Data Clumps | the same few parameters or fields that always go together |
-| Primitive Obsession | a bare string, number or bool that stands for a domain concept |
-| Repeated Switches | the same branch on the same value in more than one place |
-| Shotgun Surgery | one change that needs edits in many files |
-| Divergent Change | one module that changes for unrelated reasons |
-| Speculative Generality | a parameter, hook or layer that no caller needs |
-| Message Chains | a caller that walks a long chain of attributes |
-| Middle Man | a function or class that only passes a call on |
-| Refused Bequest | a subclass that does not fit what its base says |
+| Smell | Kind | What the reader looks for |
+|---|---|---|
+| Mysterious Name | local | a name that does not say what the value holds or what the function does |
+| Duplicated Code | local | the same steps in two hunks or two files |
+| Feature Envy | seam | a function that reads another object's fields more than its own |
+| Data Clumps | local | the same few parameters or fields that always go together |
+| Primitive Obsession | local | a bare string, number or bool that stands for a domain concept |
+| Repeated Switches | local | the same branch on the same value in more than one place |
+| Shotgun Surgery | seam | one change that needs edits in many files |
+| Divergent Change | seam | one module that changes for unrelated reasons |
+| Speculative Generality | local | a parameter, hook or layer that no caller needs |
+| Message Chains | local | a caller that walks a long chain of attributes |
+| Middle Man | local | a function or class that only passes a call on |
+| Refused Bequest | seam | a subclass that does not fit what its base says |
+
+**Each smell has one owner.** The review fix owns a local smell: fix it and
+sweep for it like any other finding. The architecture review
+(`improve-codebase-architecture`) owns a seam smell, because its fix decides
+where one module ends and the next begins, and the maintainer makes that
+decision there. Record each seam smell, with its facts, in the section "For the
+architecture review" of the round's tag message, and leave the code as it is.
+The kind follows the fix, not the name: a local smell whose fix moves code to
+another module or divides a module is a seam smell.
 
 **The classes that come back in fixes.** The review of 2026-11-02 found these
 in the fix pull requests of the review before it. The author asks each
@@ -212,6 +221,8 @@ in a ledger row.
   refuses the shape, or a search that proves one site. Put the reason in the
   report.
 - Fix each instance that the sweep finds, in the same way as the finding.
+  A seam smell is the one exception: record each instance for the
+  architecture review, as the smell list says.
 - When a mechanism comes back in a later round, add a lint that refuses it.
   Then it cannot come back again.
 - Count the findings in three groups:
@@ -327,6 +338,8 @@ The message carries what a later reader cannot recover from the diff:
   stops the next review re-reporting a settled question as a new finding.
   Held wording in model text goes in `.github/scripts/held_wording.toml`, and
   the message points to that table instead of listing the rows
+- **For the architecture review**: each seam smell, with the module, its size,
+  how many commits in the range changed it, and the unrelated areas it holds
 
 ## Why a tag
 
