@@ -141,6 +141,7 @@ from katra.controls import (
     names_another_scope,
 )
 from katra.fact_answers import STORED, FactAnswer, SkipKey
+from katra.file_writes import is_partial
 from katra.job_controls import (
     ControlFacts,
     ControlResolution,
@@ -2554,7 +2555,9 @@ class SqlJobStore:
         """Delete each object last written before ``before`` that no job row
         keeps, and return how many the store removed.
 
-        The sweep lists every key first. A key that no builder of
+        The sweep lists every key first. A key whose last part is a partial
+        file (:func:`~katra.file_writes.is_partial`) goes, because a process
+        that stopped during a put left it. Each other key that no builder of
         :func:`key_parts` can give stays, because the service never writes
         one. Then it finds the keys that the rows of the listed job IDs keep
         (:meth:`_kept_keys`), the keys that the rows of the listed Owner File
@@ -2564,10 +2567,15 @@ class SqlJobStore:
         key, one at a time, until ``stop`` is set.
         """
         listed = []
+        partials = []
         async for key, modified in self._objects.list():
             parts = key_parts(key)
-            if parts is not None and modified < before:
+            if modified >= before:
+                continue
+            if parts is not None:
                 listed.append((key, parts))
+            elif is_partial(key.rpartition("/")[2]):
+                partials.append(key)
         job_ids = {parts.job_id for _, parts in listed if isinstance(parts, JobKey)}
         file_ids = {parts.file_id for _, parts in listed if isinstance(parts, FileKey)}
         control_ids = {
@@ -2577,9 +2585,7 @@ class SqlJobStore:
         kept |= await self._kept_file_keys(sorted(file_ids))
         kept |= await self._kept_evidence_keys(sorted(control_ids))
         removed = 0
-        for key, _ in listed:
-            if key in kept:
-                continue
+        for key in [*partials, *(key for key, _ in listed if key not in kept)]:
             if stop.is_set():
                 break
             removed += await self._remove([key])

@@ -28,6 +28,7 @@ from pathlib import Path
 from typing import Literal, Protocol, cast, get_args
 
 from katra.controls import CONTROL_ID_PATTERN, EVIDENCE_ID_PATTERN
+from katra.file_writes import create_file
 from katra.jobs import JOB_ID_PATTERN
 from katra.owner_files import OWNER_FILE_ID_PATTERN
 from katra.store_settings import (
@@ -211,7 +212,9 @@ class FilesystemObjectStore:
 
     ``KATRA_OBJECT_ROOT`` names the directory. Each directory this store
     makes is ``0700`` and each file ``0600``. A put creates its file
-    exclusively. No put, read or delete passes through a symbolic link in any
+    exclusively, through :func:`~katra.file_writes.create_file`, so a read
+    gets no object or all of it, and the object is on the disk before the
+    row that names it (ADR 0155). No put, read or delete passes through a symbolic link in any
     part of a key (:func:`_folder`), so each one stays under the root. The
     listing enters no symbolic link.
     Only the service user can make an entry under the root, which
@@ -315,11 +318,8 @@ def _folder(root: Path, folders: Sequence[str], *, create: bool) -> Iterator[int
 
 def _write(root: Path, parts: list[str], data: bytes) -> None:
     *folders, name = parts
-    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
     with _folder(root, folders, create=True) as folder:
-        file = os.open(name, flags, 0o600, dir_fd=folder)
-    with os.fdopen(file, "wb") as opened:
-        opened.write(data)
+        create_file(folder, name, data)
 
 
 def _read(root: Path, parts: list[str]) -> bytes:

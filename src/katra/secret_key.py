@@ -244,10 +244,9 @@ def _read_or_make_generated(stored_key_id: str | None, path: Path) -> SecretKey 
     With no stored key ID, it makes the file (:func:`generate_key`). Where
     the file exists, it reads the file under the rules of :func:`load_keys`
     and never replaces it: a save whose transaction failed, or another
-    instance, made it. A file that another writer has not finished fails the
-    length rule, so that save refuses. The next save reads the file when the
-    writer finishes it. A short file that no writer finishes stays until an
-    operator removes it. With a stored key ID and no file, it gives ``None``.
+    instance, made it. The file appears with all 32 bytes or not at all
+    (:func:`~katra.file_writes.create_file`). With a stored key ID and no
+    file, it gives ``None``.
     """
     if stored_key_id is None:
         try:

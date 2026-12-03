@@ -55,6 +55,7 @@ from katra.config_files import read_secret
 from katra.deployment import Deployment
 from katra.engine import Engine
 from katra.errors import ConfigError
+from katra.file_writes import replace_file
 from katra.frameworks import selectable_without_options
 from katra.graph import (
     CRITIC_ROLE,
@@ -825,9 +826,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     result = asyncio.run(run_smoke())
     print(render_markdown(result))
     if args.out:
-        args.out.write_text(
-            json.dumps(result.to_json(), indent=2) + "\n", encoding="utf-8"
-        )
+        text = json.dumps(result.to_json(), indent=2) + "\n"
+        replace_file(args.out, text.encode("utf-8"))
     return 1 if result.failed else 0
 
 

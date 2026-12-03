@@ -33,6 +33,7 @@ from typing import Any, Literal, NamedTuple
 from pydantic import ValidationError
 
 from katra.errors import ConfigError
+from katra.file_writes import create_file
 
 logger = logging.getLogger(__name__)
 
@@ -232,17 +233,12 @@ def create_private(path: Path, data: bytes) -> None:
     :class:`FileExistsError` where ``path`` exists.
 
     The first write makes the directory with mode ``0700``, and the directory
-    must then pass :func:`private_fd`. The file is made with ``O_EXCL`` and
-    mode ``0600``, and ``fsync`` runs on the file and the directory. Where the
-    ``fsync`` on the directory fails, it deletes the file and raises.
+    must then pass :func:`private_fd`. :func:`~katra.file_writes.create_file`
+    makes the file with mode ``0600``, so a reader sees no file or all of
+    ``data`` (ADR 0155).
     """
     with _private_directory(path.parent) as directory:
-        _create(path, data)
-        try:
-            os.fsync(directory)
-        except BaseException:
-            path.unlink(missing_ok=True)
-            raise
+        create_file(directory, path.name, data)
 
 
 @contextmanager
@@ -250,18 +246,6 @@ def _private_directory(path: Path) -> Iterator[int]:
     os.makedirs(path, mode=0o700, exist_ok=True)
     with private_fd(path, SettingsFileError) as directory:
         yield directory
-
-
-def _create(path: Path, data: bytes) -> None:
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
-    try:
-        with open(fd, "wb") as file:
-            file.write(data)
-            file.flush()
-            os.fsync(file.fileno())
-    except BaseException:
-        path.unlink(missing_ok=True)
-        raise
 
 
 def value_refusal(value: str) -> str | None:
