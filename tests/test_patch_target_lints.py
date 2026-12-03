@@ -31,6 +31,8 @@ def _owner(call: ast.Call, bound: Mapping[str, str]) -> str | None:
     target = call.args[0]
     if isinstance(target, ast.Constant) and isinstance(target.value, str):
         return target.value.rpartition(".")[0] or None
+    if isinstance(target, ast.Name) and target.id in bound:
+        return bound[target.id]
     if (
         isinstance(target, ast.Attribute)
         and isinstance(target.value, ast.Name)
@@ -76,6 +78,7 @@ def test_each_patch_names_the_module_it_changes():
         ("from katra import config_files\nm.setattr(config_files.os, 'open', f)", True),
         ('monkeypatch.setattr("os.fsync", f)', False),
         ('monkeypatch.setattr("os.path.exists", f)', False),
+        ("from katra.objects import os\nm.setattr(os, 'fsync', f)", True),
         ("import os\nmonkeypatch.setattr(os, 'fsync', f)", False),
         ("from katra import objects\nmonkeypatch.setattr(objects, 'os', f)", False),
         ("monkeypatch.setattr(store.os, 'open', f)", False),
