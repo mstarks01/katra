@@ -25,7 +25,8 @@ from tests.oidc_provider import CLIENT_ID, CLIENT_SECRET, ISSUER, FakeProvider
 from tests.test_login import rows, write
 from tests.test_machine_accounts import SAME_ORIGIN, SECURE, events
 from tests.test_webapp import startup_for, tiers  # noqa: F401
-from webapp.main import Workspace, create_app
+from webapp.main import create_app
+from webapp.workspace import Workspace
 
 
 @pytest.fixture

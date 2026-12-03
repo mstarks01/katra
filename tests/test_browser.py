@@ -4506,7 +4506,8 @@ def test_two_controls_with_two_values_are_refused_until_one_is_unticked(zoned_pa
 def test_a_job_the_app_did_not_continue_waits_for_the_owner(zoned_page, monkeypatch):
     """A job that waits to continue, with no task and no stored refusal,
     shows why, and the page does not continue it by itself (ADR 0125)."""
-    from webapp.main import _NOT_CONTINUED, Workspace
+    from webapp.job_refusals import _NOT_CONTINUED
+    from webapp.workspace import Workspace
 
     async def ended_first(*_):
         """The process ends after the pause and before the continue."""
@@ -7115,7 +7116,8 @@ def test_the_setup_asks_which_source_logs_other_people_in(browser, tiers, second
     from tests.factories import in_thread, memory_store
     from tests.test_login import CODE
     from tests.test_webapp import startup_for
-    from webapp.main import Workspace, create_app
+    from webapp.main import create_app
+    from webapp.workspace import Workspace
 
     store = memory_store()
     app = create_app(

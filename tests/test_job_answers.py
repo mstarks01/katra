@@ -1230,10 +1230,10 @@ class TestAContradictionIsNamed:
 
     def test_both_drivers_add_the_same_field_to_the_body(self):
         from katra import api
-        from webapp import main
+        from webapp import job_refusals
 
         refused = Refused("refused", (self.PART, self.ANCESTOR))
-        page = asyncio.run(main._refused(400, None, refused))
+        page = asyncio.run(job_refusals._refused(400, None, refused))
         problem = asyncio.run(api._refusal_response(400, None, refused))
         named = {"part": list(self.PART), "ancestor": list(self.ANCESTOR)}
         assert json.loads(page.body) == {"message": "refused", "contradiction": named}

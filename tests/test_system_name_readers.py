@@ -37,7 +37,8 @@ from tests.test_webapp import (
     run_to_completion,
     startup_for,
 )
-from webapp.main import Workspace, create_app
+from webapp.main import create_app
+from webapp.workspace import Workspace
 
 # Written as escapes rather than as themselves: every one of these is invisible
 # or reorders the line around it, which is the property that makes it worth

@@ -59,13 +59,13 @@ from tests.test_webapp import LOOPBACK, SAME_ORIGIN, WEBAPP_LIMITS
 from tests.test_webapp_controls import BOB, ORDERS_DB, Owner, ZonedRunner
 from tests.test_webapp_questions import app_for, ran
 from webapp.controls_page import ControlSave
-from webapp.main import Workspace
 from webapp.report_export import (
     CSV_COLUMNS,
     JUDGEMENT_CELLS,
     judgement_cells,
     report_csv,
 )
+from webapp.workspace import Workspace
 
 tiers = test_webapp.tiers
 

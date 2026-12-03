@@ -621,7 +621,8 @@ def test_a_start_fails_the_queued_jobs_of_a_disabled_account(tiers):  # noqa: F8
     from tests.factories import admit, memory_store
     from tests.test_job_store import new_record
     from tests.test_webapp import startup_for
-    from webapp.main import Workspace, create_app
+    from webapp.main import create_app
+    from webapp.workspace import Workspace
 
     store = memory_store()
     record = new_record("bob")

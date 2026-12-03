@@ -11,11 +11,20 @@ from __future__ import annotations
 from collections.abc import Collection, Sequence
 from pathlib import Path
 
+from fastapi import FastAPI, Request
+from fastapi.responses import (
+    HTMLResponse,
+    JSONResponse,
+    PlainTextResponse,
+    Response,
+)
+
 from katra import Report
 from katra.answer_forms import answer_form
 from katra.answer_shares import SharedAnswer
 from katra.answer_state import ANSWER_LIMITS, AnswerState
 from katra.assertions import FACET_ANSWERS
+from katra.authorization import granted_owner
 from katra.claims import (
     SETTLED_UNRECONCILED_KINDS,
     UNIT_VERDICT_WORDS,
@@ -34,6 +43,7 @@ from katra.fact_answers import (
 )
 from katra.fixes import fixes_by_framework
 from katra.frameworks import PACKAGES, package_for
+from katra.job_answers import Answerable, NoSuchJob, NotCompleted, Withheld
 from katra.job_controls import (
     RULING_LISTS,
     SectionEntry,
@@ -50,6 +60,8 @@ from katra.report_changes import report_changes
 from katra.report_conditions import conditions, corrected_findings
 from katra.sources import ANSWERS_LABEL
 from katra.system_model import ELEMENT_TYPE_NOUNS
+from webapp.cell import Cell
+from webapp.login import shown
 from webapp.page import (
     SIDEBAR,
     THEME_SCRIPT,
@@ -58,9 +70,12 @@ from webapp.page import (
     RenderedPage,
     client_scripts,
     render,
+    response,
     script_json,
 )
 from webapp.page_words import REPORT_WORDS, change_line, island_tables
+from webapp.report_export import report_csv, report_markdown
+from webapp.workspace import Workspace, name_of, served
 
 VIEWER = Path(__file__).resolve().parent / "report_view.html"
 
@@ -411,3 +426,103 @@ def controls_section_of(record: JobRecord, report: Report) -> list[SectionEntry]
         report.system_model,
         report.analyses,
     )
+
+
+def add_report_routes(app: FastAPI, cell: Cell, workspace: Workspace) -> None:
+    """Add the report page and its three exports to ``app``."""
+
+    async def report_of(run_id: str, owner_id: str) -> tuple[Answerable, Report] | None:
+        """The run's answerable state and its report, or ``None`` where the
+        app serves no report of it."""
+        current = cell.read()
+        answers = current.answers
+        try:
+            answerable = await answers.answerable(run_id, owner_id)
+        except (NoSuchJob, NotCompleted, Withheld):
+            return None
+        if answerable.report is None:
+            return None
+        return answerable, answerable.report
+
+    @app.get("/report/{run_id}", response_class=HTMLResponse)
+    async def report_page(run_id: str, request: Request) -> Response:
+        served_report = await report_of(run_id, granted_owner(request))
+        if served_report is None:
+            return PlainTextResponse("no such report", status_code=404)
+        answerable, report = served_report
+        answers = cell.read().answers
+        owner_id = answerable.record.owner_id
+        # The page compares with the report before it where the store holds
+        # that report under this service's schema version and
+        # :meth:`~katra.job_answers.JobAnswers.servable` lets it be served,
+        # and else shows none, as for a parent that is gone.
+        resumption = answerable.record.resumption
+        parent = (
+            None
+            if resumption is None
+            else await workspace.owned(answers, resumption.parent_id, owner_id)
+        )
+        previous = None
+        if parent is not None and served(answers, parent):
+            previous = await workspace.store.report(parent.id, owner_id)
+        return response(
+            shown(
+                render_report(
+                    report,
+                    answerable.state(),
+                    previous,
+                    None if resumption is None else resumption.parent_id,
+                    controls_section_of(answerable.record, report),
+                ),
+                request,
+            )
+        )
+
+    @app.get("/report/{run_id}/export.md")
+    async def report_markdown_export(run_id: str, request: Request) -> Response:
+        """The report as one Markdown file, with its Controls section."""
+        served_report = await report_of(run_id, granted_owner(request))
+        if served_report is None:
+            return PlainTextResponse("no such report", status_code=404)
+        answerable, report = served_report
+        text = report_markdown(
+            name_of(answerable.record),
+            report,
+            controls_section_of(answerable.record, report),
+        )
+        return PlainTextResponse(
+            text,
+            media_type="text/markdown; charset=utf-8",
+            headers={"Content-Disposition": 'attachment; filename="report.md"'},
+        )
+
+    @app.get("/report/{run_id}/export.json")
+    async def report_json_export(run_id: str, request: Request) -> Response:
+        """The report and its Controls section as one JSON object."""
+        served_report = await report_of(run_id, granted_owner(request))
+        if served_report is None:
+            return PlainTextResponse("no such report", status_code=404)
+        answerable, report = served_report
+        section = controls_section_of(answerable.record, report)
+        return JSONResponse(
+            {
+                "report": report.model_dump(mode="json"),
+                "controls": [entry.model_dump(mode="json") for entry in section],
+            },
+            headers={"Content-Disposition": 'attachment; filename="report.json"'},
+        )
+
+    @app.get("/report/{run_id}/export.csv")
+    async def report_csv_export(run_id: str, request: Request) -> Response:
+        """The report's findings as one CSV file, a row for each."""
+        served_report = await report_of(run_id, granted_owner(request))
+        if served_report is None:
+            return PlainTextResponse("no such report", status_code=404)
+        answerable, report = served_report
+        text = report_csv(report, controls_section_of(answerable.record, report))
+        # The byte order mark tells a spreadsheet that the file is UTF-8.
+        return Response(
+            "\ufeff" + text,
+            media_type="text/csv; charset=utf-8",
+            headers={"Content-Disposition": 'attachment; filename="report.csv"'},
+        )

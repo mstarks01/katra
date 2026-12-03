@@ -831,7 +831,7 @@ def test_the_cell_has_one_reader():
         ("webapp/cell.py", "empty"),
         ("webapp/cell.py", "error"),
         ("webapp/cell.py", "read"),
-        ("webapp/main.py", "claim"),
+        ("webapp/workspace.py", "claim"),
     ]
 
 
@@ -865,8 +865,8 @@ def test_a_served_report_has_one_reader():
     """
     sites = _sites(lambda node: _calls(node, "servable"))
     assert [site for site in sites if site[0].startswith("webapp/")] == [
-        ("webapp/main.py", "_stream"),
-        ("webapp/main.py", "served"),
+        ("webapp/runs.py", "_stream"),
+        ("webapp/workspace.py", "served"),
     ]
 
 

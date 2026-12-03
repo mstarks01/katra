@@ -40,8 +40,9 @@ from katra.settings_variables import SettingsRowError, overridden, settings_env
 from tests.factories import TEST_CREDENTIAL_ENV, TEST_TIER_ENV, in_thread, memory_store
 from tests.test_webapp import LOOPBACK
 from webapp.cell import Startup, build_startup
-from webapp.main import Workspace, create_app
+from webapp.main import create_app
 from webapp.settings_page import SETTINGS
+from webapp.workspace import Workspace
 
 #: A model that no fixture sets and that the model list suggests, so a page
 #: that names it read the file, and a save of it builds.

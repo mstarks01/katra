@@ -31,7 +31,8 @@ from tests.test_login import (  # noqa: F401
 )
 from tests.test_webapp import tiers  # noqa: F401
 from webapp.login import SESSION_COOKIE
-from webapp.main import Workspace, admin_banners, create_app
+from webapp.main import admin_banners, create_app
+from webapp.workspace import Workspace
 
 pytestmark = pytest.mark.no_login
 

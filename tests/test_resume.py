@@ -46,7 +46,8 @@ from tests.factories import (
 )
 from tests.test_api import admit, seed
 from tests.test_webapp import LOOPBACK, SAME_ORIGIN, startup_for
-from webapp.main import Workspace, create_app
+from webapp.main import create_app
+from webapp.workspace import Workspace
 
 #: The shipped tier config, as the webapp tests build it.
 tiers = test_webapp.tiers

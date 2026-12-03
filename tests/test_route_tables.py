@@ -26,7 +26,8 @@ from tests.factories import memory_store, seed_account
 from tests.test_api import auth, make_client, submission
 from tests.test_webapp import startup_for, tiers  # noqa: F401
 from webapp import login
-from webapp.main import Workspace, create_app
+from webapp.main import create_app
+from webapp.workspace import Workspace
 
 #: The permissions that need a recent login (#2432): the ten of ticket 1 and
 #: the reset of the lost secrets (ADR 0153).

@@ -96,9 +96,9 @@ from tests.test_resume import LINK
 from tests.test_reuse_answers import carry
 from tests.test_webapp import LOOPBACK, SAME_ORIGIN, startup_for
 from tests.test_webapp_questions import PausingRunner, ran, tiers  # noqa: F401
-from webapp.main import Workspace
 from webapp.main import create_app as create_web_app
 from webapp.settings_view import _withheld
+from webapp.workspace import Workspace
 
 #: A fact key the store keeps without reading it.
 KEY = ("df-1", "encryption_in_transit", "", "", "", "")

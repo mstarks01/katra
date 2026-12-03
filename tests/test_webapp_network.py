@@ -32,7 +32,8 @@ from tests.test_api import auth, make_client
 from tests.test_login import CODE, SAME_ORIGIN, log_in, set_up
 from tests.test_network import tls_files
 from tests.test_webapp import startup_for, tiers  # noqa: F401
-from webapp.main import Workspace, create_app, server_config
+from webapp.main import create_app, server_config
+from webapp.workspace import Workspace
 
 pytestmark = pytest.mark.no_login
 
