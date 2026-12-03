@@ -95,6 +95,7 @@ from katra.account_model import (
     TargetKind,
     digest,
     key_expired,
+    login_role,
     mfa_met,
     new_api_key,
     new_token,
@@ -2269,7 +2270,7 @@ class AccountStore:
                     return "no-invitation"
                 await connection.execute(delete(t.invitations).where(which))
                 role, link_method = invitation.role, "invitation"
-            if role == "administrator" and not mfa_ok:
+            if login_role(role, mfa_ok) != role:
                 # The delete of the Invitation rolls back with the refusal.
                 raise _MfaRefused
             held = await connection.scalar(

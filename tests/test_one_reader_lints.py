@@ -3744,6 +3744,15 @@ ONE_READERS: dict[str, _OneReader] = {
         {},
         "src/katra/",
     ),
+    "the role of a login that fails the MFA rule (ADR 0139)": _OneReader(
+        lambda node: (
+            _is_name(node, "ROLE_WITHOUT_MFA")
+            and isinstance(getattr(node, "ctx", None), ast.Load)
+        ),
+        ("src/katra/account_model.py", "login_role"),
+        {},
+        "",
+    ),
     "the frameworks that an account can run": _OneReader(
         lambda node: _calls(node, "framework_access") or _calls(node, "opens_to"),
         ("src/katra/authorization.py", "runnable_frameworks"),

@@ -212,6 +212,22 @@ def mfa_met(rule: MfaRule | None, amr: Sequence[str], acr: str | None) -> bool:
     return acr is not None and acr in rule.values
 
 
+#: The role whose permissions a login of each role holds where the login did
+#: not meet the MFA rule of its source (ADR 0139). The table answers for
+#: every name of :data:`Role`.
+ROLE_WITHOUT_MFA: dict[Role, Role] = {"administrator": "member", "member": "member"}
+
+
+def login_role(role: Role, met: bool) -> Role:
+    """The role whose permissions a login of an account of ``role`` holds:
+    ``role`` where the login met the MFA rule of its source (``met``), else
+    the row of :data:`ROLE_WITHOUT_MFA` (ADR 0139). **The one reader of the
+    MFA rule of a role**: the check of a session acts with this role, and an
+    OIDC login whose role this changes is refused.
+    ``tests/test_one_reader_lints.py`` holds this rule."""
+    return role if met else ROLE_WITHOUT_MFA[role]
+
+
 @dataclass(frozen=True)
 class LoginClaims:
     """The claims of an OIDC login that a mapping and an MFA rule read, which

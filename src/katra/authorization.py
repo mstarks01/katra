@@ -37,6 +37,7 @@ from katra.account_model import (
     FrameworkAccess,
     Role,
     TargetKind,
+    login_role,
 )
 from katra.audit import Actor, AuditEntry, AuditRow
 from katra.claims import FrameworkName
@@ -246,10 +247,9 @@ class Caller:
         """The role whose permissions the caller holds: the account's role,
         except that a session of an ``administrator`` account whose login did
         not meet the current MFA rule of its source acts as a ``member``
-        (ADR 0139). The check and the pages read it."""
-        if self.account.role == "administrator" and not self.mfa_met:
-            return "member"
-        return self.account.role
+        (ADR 0139), by :func:`~katra.account_model.login_role`. The check
+        and the pages read it."""
+        return login_role(self.account.role, self.mfa_met)
 
     @property
     def needs_mfa_login(self) -> bool:

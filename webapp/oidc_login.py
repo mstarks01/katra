@@ -52,6 +52,7 @@ from katra.account_model import (
     Role,
     SourceRow,
     digest,
+    login_role,
     mfa_met,
 )
 from katra.accounts import OidcAccountRefusal, OidcLoginWriteRefusal, OidcStart
@@ -600,11 +601,13 @@ async def _person_login(
     earlier = request.cookies.get(SESSION_COOKIE)
     ends = digest(earlier) if earlier else None
     holder = await gate.accounts.oidc_holder(source.id, login.sub, gate.rp_id)
+    met = mfa_met(source.mfa_rule, login.amr, login.acr)
     if _other_userinfo_sub(claims, info):
         owner = None if holder is None else holder.account
         return await _refuse_login(request, "userinfo-sub", owner)
     if holder is not None:
         account = holder.account
+        account_role = role or account.role
         reason: OidcLoginRefusal | None = None
         if account.disabled_at is not None:
             reason = "account-disabled"
@@ -612,9 +615,7 @@ async def _person_login(
             reason = "no-web-login"
         elif not holder.logs_in:
             reason = "no-way-in"
-        elif (role or account.role) == "administrator" and not mfa_met(
-            source.mfa_rule, login.amr, login.acr
-        ):
+        elif login_role(account_role, met) != account_role:
             reason = "mfa"
         if reason is not None:
             return await _refuse_login(request, reason, account)
@@ -643,7 +644,7 @@ async def _person_login(
             role=role or "member",
             bind=role is not None,
             invitation_digest=invitation,
-            mfa_ok=mfa_met(source.mfa_rule, login.amr, login.acr),
+            mfa_ok=met,
             actor=actor,
             label=label,
             ends=ends,
