@@ -127,6 +127,12 @@ pushed, so it runs while CI runs. The author fixes each finding, or answers it
 with evidence in the pull request body. A fix makes a new head, and a new head
 needs a new read.
 
+The reader sweeps the whole tree for each finding, as
+[Sweep the tree for each finding](#sweep-the-tree-for-each-finding) says.
+Each finding in the report gives the search that the reader ran and each site
+outside the diff, or the reason for no sweep. The author fixes each site in the
+same pull request.
+
 **The smell list.** Each smell is a judgement call, and a rule in these guides
 overrides it:
 
