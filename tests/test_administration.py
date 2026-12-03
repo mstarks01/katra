@@ -318,8 +318,8 @@ class TestAnInvitation:
     def test_a_passkey_logs_in_while_the_source_is_off_only_for_an_administrator(
         self, web, role, status
     ):
-        """The passkey login reads :func:`katra.accounts.way_in`, the rule
-        that :func:`katra.accounts.can_log_in` and the guard of ADR 0143
+        """The passkey login reads :func:`katra.account_rows.way_in`, the rule
+        that :func:`katra.account_rows.can_log_in` and the guard of ADR 0143
         read. A refusal names ``no-way-in``, not the word of a Machine
         Account."""
         client, store = web

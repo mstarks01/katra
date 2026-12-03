@@ -95,6 +95,7 @@ on:
       - "diagram_reader/**"
       - "src/katra/**"
       - "!src/katra/account_model.py"
+      - "!src/katra/account_rows.py"
       - "!src/katra/accounts.py"
       - "!src/katra/answer_bodies.py"
       - "!src/katra/api.py"

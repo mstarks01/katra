@@ -18,9 +18,9 @@ The rules this module keeps:
 * **An account holds at most** :data:`MAX_SESSIONS` **sessions**: the login
   that makes one more ends the oldest.
 * **One guard keeps an administrator who can log in** (ADR 0143). Each
-  change that can take away the last one runs :func:`_keep_an_administrator`
+  change that can take away the last one runs :func:`~katra.account_rows.keep_an_administrator`
   in its transaction, after it locks the ``install`` row, and the guard
-  counts the accounts of :func:`can_log_in`.
+  counts the accounts of :func:`~katra.account_rows.can_log_in`.
 """
 
 from __future__ import annotations
@@ -44,7 +44,6 @@ from sqlalchemy import (
     exists,
     func,
     insert,
-    or_,
     select,
     update,
 )
@@ -100,6 +99,25 @@ from katra.account_model import (
     new_api_key,
     new_token,
 )
+from katra.account_rows import (
+    NoAdministrator,
+    Transaction,
+    account_of,
+    administrators,
+    can_log_in,
+    invitation_open,
+    is_passkey_source,
+    keep_an_administrator,
+    link_code_open,
+    link_code_serves,
+    lock_install,
+    logs_in,
+    passkey_of_host,
+    passkey_principals,
+    principals_of,
+    tables,
+    way_in,
+)
 from katra.audit import (
     CHAIN_START,
     SERVICE,
@@ -114,12 +132,13 @@ from katra.audit import (
     stored_row,
 )
 from katra.auth import OidcSettings
-from katra.authorization import GUARDED_ROLES, PASSKEY_SOURCE_OFF_ROLES
+from katra.authorization import PASSKEY_SOURCE_OFF_ROLES
 from katra.budgets import NO_OVERRIDE, LimitOverride
 from katra.errors import refusal_line
 from katra.secret_key import key_id_of
 
 logger = logging.getLogger(__name__)
+
 
 #: The table and the key column of each kind of target, which
 #: :meth:`AccountStore.owner_of` reads. The table answers for every name of
@@ -131,27 +150,6 @@ OWNER_TABLES: dict[TargetKind, tuple[str, str]] = {
     "account": ("accounts", "owner_id"),
 }
 
-Transaction = Callable[..., AbstractAsyncContextManager[AsyncConnection]]
-
-
-def _account(row: Row[Any]) -> Account:
-    return Account(
-        owner_id=row.owner_id,
-        kind=row.kind,
-        role=row.role,
-        name=row.name,
-        email=row.email,
-        disabled_at=row.disabled_at,
-        made_by_recovery=row.made_by_recovery,
-    )
-
-
-def _tables() -> Any:
-    """The tables of :mod:`katra.sql_store`, which imports this module."""
-    from katra import sql_store
-
-    return sql_store
-
 
 async def append(connection: AsyncConnection, entry: AuditEntry) -> AuditRow:
     """Add ``entry`` to the chain, in the caller's write transaction.
@@ -160,7 +158,7 @@ async def append(connection: AsyncConnection, entry: AuditEntry) -> AuditRow:
     chain. On SQLite the write transaction already holds the database's
     write lock.
     """
-    t = _tables()
+    t = tables()
     head = (
         await connection.execute(
             select(t.install.c.audit_seq, t.install.c.audit_hash)
@@ -189,6 +187,7 @@ async def append(connection: AsyncConnection, entry: AuditEntry) -> AuditRow:
 
 #: The most rows of ``audit_records`` that one read of the chain check reads.
 CHECK_BATCH = 1000
+
 
 #: Opens one transaction that only reads.
 Reader = Callable[[], AbstractAsyncContextManager[AsyncConnection]]
@@ -221,7 +220,7 @@ async def _first_break(read: Reader) -> _ChainRead:
     the stored break and the anchor; each next one reads at most
     :data:`CHECK_BATCH` rows.
     """
-    t = _tables()
+    t = tables()
     records = t.audit_records
     async with read() as connection:
         head = (
@@ -335,7 +334,7 @@ class AccountStore:
     async def audit_rows(self, where: AuditFilter, limit: int) -> list[AuditRow]:
         """The newest ``limit`` rows of ``audit_records`` that ``where``
         selects, in the order of the chain."""
-        records = _tables().audit_records
+        records = tables().audit_records
         query = (
             select(records)
             .where(*_filtered(records, where))
@@ -348,7 +347,7 @@ class AccountStore:
 
     async def audit_head(self) -> int:
         """The sequence number of the newest row of ``audit_records``."""
-        t = _tables()
+        t = tables()
         async with self._transaction() as connection:
             head = await connection.execute(select(t.install.c.audit_seq))
         return int(head.scalar_one())
@@ -359,7 +358,7 @@ class AccountStore:
         """The first ``limit`` rows that ``where`` selects with a sequence
         number above ``after`` and at most ``through``, in the order of the
         chain, in one short read."""
-        records = _tables().audit_records
+        records = tables().audit_records
         query = (
             select(records)
             .where(
@@ -382,7 +381,7 @@ class AccountStore:
         A sweep with no row to delete writes nothing. The lock on the
         ``install`` row keeps each writer out until the sweep row commits.
         """
-        t = _tables()
+        t = tables()
         records = t.audit_records
         async with self._transaction(writes=True) as connection:
             await lock_install(connection)
@@ -437,7 +436,7 @@ class AccountStore:
         broken = first.broken
         if broken is None and by == "sweep":
             return None, []
-        t = _tables()
+        t = tables()
         async with self._transaction(writes=True) as connection:
             stored = await connection.scalar(
                 select(t.install.c.audit_break_seq)
@@ -484,12 +483,12 @@ class AccountStore:
 
     async def audit_break(self) -> int | None:
         """The first row that the last chain check found broken, or ``None``."""
-        t = _tables()
+        t = tables()
         async with self._transaction() as connection:
             return await connection.scalar(select(t.install.c.audit_break_seq))
 
     async def install(self) -> InstallState:
-        t = _tables()
+        t = tables()
         async with self._transaction() as connection:
             row = (
                 await connection.execute(
@@ -504,16 +503,16 @@ class AccountStore:
     async def has_administrator(self, rp_id: str) -> bool:
         """Whether an account of a role of
         :data:`~katra.authorization.GUARDED_ROLES` can log in on the host
-        ``rp_id`` (:func:`can_log_in`)."""
+        ``rp_id`` (:func:`~katra.account_rows.can_log_in`)."""
         async with self._transaction() as connection:
-            return await _administrators(connection, rp_id) > 0
+            return await administrators(connection, rp_id) > 0
 
     async def open_setup(
         self, code_sha256: str, recovery_number: int | None
     ) -> list[AuditRow]:
         """Store the digest of a new Setup Code, and with a recovery its number,
         in one transaction (ADR 0138)."""
-        t = _tables()
+        t = tables()
         values: dict[str, Any] = {
             "setup_code_sha256": code_sha256,
             "setup_by_recovery": recovery_number is not None,
@@ -585,10 +584,10 @@ class AccountStore:
         The delete of the expired records commits before the insert. The
         insert takes a share lock on the Invitation that it names, and a
         revoke or an accept deletes that Invitation under the ``install`` row
-        (:func:`lock_install`), with each record that names it. With the
+        (:func:`~katra.account_rows.lock_install`), with each record that names it. With the
         delete and the insert in one transaction, the two writers can wait
         on each other in a cycle on PostgreSQL."""
-        t = _tables()
+        t = tables()
         token = new_token()
         async with self._transaction(writes=True) as connection:
             await connection.execute(
@@ -627,7 +626,7 @@ class AccountStore:
         challenge is accepted once. ``None`` for an unknown, expired or other
         record. Only the delete that removes the row returns it, so of two
         takes at once, one gets the record."""
-        t = _tables()
+        t = tables()
         key = t.login_records.c.id_sha256 == digest(token)
         async with self._transaction(writes=True) as connection:
             row = (
@@ -674,7 +673,7 @@ class AccountStore:
         setup used the code first. An account that a recovery made carries
         ``made_by_recovery``.
         """
-        t = _tables()
+        t = tables()
         async with self._transaction(writes=True) as connection:
             held = await connection.scalar(
                 select(t.install.c.setup_code_sha256).with_for_update()
@@ -684,7 +683,7 @@ class AccountStore:
             recovery = bool(
                 await connection.scalar(select(t.install.c.setup_by_recovery))
             )
-            account, principal_id, passkey_id = await _insert_person(
+            account, principal_id, passkey_id = await insert_person(
                 connection,
                 source_id=await _passkey_source(connection),
                 role="administrator",
@@ -713,7 +712,7 @@ class AccountStore:
                     ),
                 )
             ]
-            token, more = await _new_session(
+            token, more = await new_session(
                 connection, account, principal_id, passkey_id, label, who
             )
         return token, rows + more
@@ -723,7 +722,7 @@ class AccountStore:
     ) -> PasskeyHolder | None:
         """The passkey of ``credential_id`` on the host ``rp_id``, with its
         Principal and Account, or ``None``."""
-        t = _tables()
+        t = tables()
         query = _passkey_holders(rp_id).where(
             t.passkeys.c.credential_id == credential_id
         )
@@ -745,7 +744,7 @@ class AccountStore:
         in one transaction.
 
         It locks the ``install`` row before each other row, as a disable does
-        (:func:`lock_install`), and then reads the passkey again. The store
+        (:func:`~katra.account_rows.lock_install`), and then reads the passkey again. The store
         refuses a disabled account with ``account-disabled``, as the session
         reader names it (:func:`_end_cause`). It refuses with ``no-way-in`` a
         passkey that cannot log in now (:func:`_passkey_logs_in`) or that is
@@ -755,7 +754,7 @@ class AccountStore:
         earlier session, which this login ends: each login makes a new
         session ID.
         """
-        t = _tables()
+        t = tables()
         now = datetime.now(UTC)
         async with self._transaction(writes=True) as connection:
             await lock_install(connection)
@@ -783,7 +782,7 @@ class AccountStore:
             )
             rows = []
             if ends is not None:
-                rows += await _end_sessions(
+                rows += await end_sessions(
                     connection, t.sessions.c.id_sha256 == ends, actor, "new-login"
                 )
             alert = not holder.source_enabled
@@ -796,7 +795,7 @@ class AccountStore:
                     " while the passkey source is off",
                     holder.account.owner_id,
                 )
-            token, more = await _new_session(
+            token, more = await new_session(
                 connection,
                 holder.account,
                 holder.principal_id,
@@ -818,8 +817,8 @@ class AccountStore:
         refuses a Principal that already holds :data:`MAX_PASSKEYS`.
         The count and the insert share one transaction, under a lock of the
         Principal's row. It locks the ``install`` row before the Principal's
-        row, as a login does (:func:`lock_install`)."""
-        t = _tables()
+        row, as a login does (:func:`~katra.account_rows.lock_install`)."""
+        t = tables()
         try:
             async with self._transaction(writes=True) as connection:
                 await lock_install(connection)
@@ -827,14 +826,14 @@ class AccountStore:
                     select(
                         exists().where(
                             t.principals.c.id == principal_id,
-                            t.principals.c.id.in_(_passkey_principals()),
+                            t.principals.c.id.in_(passkey_principals()),
                         )
                     )
                 )
                 if not on_passkey_source:
                     return "not-passkey-principal"
-                return await _add_passkey(connection, principal_id, passkey, actor)
-        except _PasskeyLimit:
+                return await keep_new_passkey(connection, principal_id, passkey, actor)
+        except PasskeyLimit:
             return "passkey-limit"
 
     async def remove_passkey(
@@ -851,26 +850,26 @@ class AccountStore:
 
         With ``keep_a_way_in``, the removal of a person's own passkey, the
         store refuses a removal after which the account cannot log in
-        (:func:`can_log_in`). Each removal runs under the guard of an
+        (:func:`~katra.account_rows.can_log_in`). Each removal runs under the guard of an
         administrator who can log in (ADR 0143).
         """
-        t = _tables()
+        t = tables()
         which = (t.passkeys.c.id == passkey_id) & t.passkeys.c.principal_id.in_(
             select(t.principals.c.id).where(t.principals.c.owner_id == owner_id)
         )
         try:
             async with self._transaction(writes=True) as connection:
                 await lock_install(connection)
-                rows = await _remove_passkeys(connection, which, actor)
+                rows = await remove_passkeys(connection, which, actor)
                 if not rows:
                     return "no-passkey"
                 if keep_a_way_in and not await connection.scalar(
                     select(can_log_in(rp_id)).where(t.accounts.c.owner_id == owner_id)
                 ):
-                    raise _NoWayIn
-                await _keep_an_administrator(connection, rp_id)
+                    raise NoWayIn
+                await keep_an_administrator(connection, rp_id)
                 return rows
-        except _NoWayIn:
+        except NoWayIn:
             return "last-way-in"
         except NoAdministrator:
             return "no-administrator"
@@ -881,7 +880,7 @@ class AccountStore:
         """Give the passkey ``passkey_id`` of the account ``owner_id`` the
         name ``name``, with its Audit Record, or ``None`` where the account
         holds no such passkey."""
-        t = _tables()
+        t = tables()
         which = (t.passkeys.c.id == passkey_id) & t.passkeys.c.principal_id.in_(
             select(t.principals.c.id).where(t.principals.c.owner_id == owner_id)
         )
@@ -910,26 +909,26 @@ class AccountStore:
         """The WebAuthn user handle of the passkey Principal ``principal_id``,
         which is its ``sub``, and the credential ID of each of its passkeys,
         or ``None`` for a Principal that is not on the passkey source."""
-        t = _tables()
+        t = tables()
         async with self._transaction() as connection:
             sub = await connection.scalar(
                 select(t.principals.c.sub).where(
                     t.principals.c.id == principal_id,
-                    t.principals.c.id.in_(_passkey_principals()),
+                    t.principals.c.id.in_(passkey_principals()),
                 )
             )
             if sub is None:
                 return None
-            return _user_handle(str(sub)), await _credential_ids(
+            return user_handle(str(sub)), await credential_ids(
                 connection, t.passkeys.c.principal_id == principal_id
             )
 
     async def passkey_credentials(self, owner_id: str) -> list[bytes]:
         """The credential ID of each passkey of the account ``owner_id``,
         which a confirm of a recent login allows (ADR 0139)."""
-        t = _tables()
+        t = tables()
         async with self._transaction() as connection:
-            return await _credential_ids(
+            return await credential_ids(
                 connection,
                 t.passkeys.c.principal_id.in_(
                     select(t.principals.c.id).where(t.principals.c.owner_id == owner_id)
@@ -953,7 +952,7 @@ class AccountStore:
         ``touch`` gives a live one a new last-use time; an event stream reads
         with ``touch=False``, so its reads do not keep the session alive.
         """
-        t = _tables()
+        t = tables()
         key = t.sessions.c.id_sha256 == id_sha256
         now = datetime.now(UTC)
         revision = (
@@ -966,20 +965,20 @@ class AccountStore:
             rp_id,
             revision,
             t.principals.c.source_id,
-            _is_passkey_source().label("on_passkey_source"),
+            is_passkey_source().label("on_passkey_source"),
             t.identity_sources.c.mfa_rule,
         ).where(key)
         async with self._transaction(writes=True) as connection:
             row = (await connection.execute(query)).one_or_none()
             if row is None:
                 return None, []
-            account = _account(row)
+            account = account_of(row)
             cause = _end_cause(row, account, timeouts, now)
             if cause is not None:
                 # The read took no row lock, so the ``install`` row comes
                 # before the session row, as in a disable.
                 await lock_install(connection)
-                rows = await _end_sessions(
+                rows = await end_sessions(
                     connection, key, account.actor(None, None), cause
                 )
                 return None, rows
@@ -1015,7 +1014,7 @@ class AccountStore:
         """Each live Session of the account ``owner_id``, newest login first,
         and the audit rows of the sessions that the read ended: a session
         that :meth:`session` would end ends here too."""
-        t = _tables()
+        t = tables()
         now = datetime.now(UTC)
         query = (
             _sessions(rp_id)
@@ -1025,7 +1024,7 @@ class AccountStore:
         live, ended = [], []
         async with self._transaction(writes=True) as connection:
             for row in (await connection.execute(query)).all():
-                account = _account(row)
+                account = account_of(row)
                 cause = _end_cause(row, account, timeouts, now)
                 if cause is None:
                     live.append(
@@ -1040,7 +1039,7 @@ class AccountStore:
                 # The read took no row lock, so the ``install`` row comes
                 # before the session row, as in :meth:`session`.
                 await lock_install(connection)
-                ended += await _end_sessions(
+                ended += await end_sessions(
                     connection,
                     t.sessions.c.id_sha256 == row.id_sha256,
                     account.actor(None, None),
@@ -1060,7 +1059,7 @@ class AccountStore:
         """End the sessions of the account ``owner_id``, or of the install
         where it is ``None``, except the session ``keep``: the caller's own.
         A ``session_id`` ends only that session of the account (ADR 0139)."""
-        t = _tables()
+        t = tables()
         which = t.sessions.c.id_sha256 != keep
         if owner_id is not None:
             which &= t.sessions.c.owner_id == owner_id
@@ -1068,16 +1067,16 @@ class AccountStore:
             which &= t.sessions.c.id_sha256 == session_id
         async with self._transaction(writes=True) as connection:
             await lock_install(connection)
-            return await _end_sessions(connection, which, actor, cause)
+            return await end_sessions(connection, which, actor, cause)
 
     async def end_session(self, id_sha256: str, actor: Actor) -> list[AuditRow]:
         """End the Session of ``id_sha256`` at its logout. It locks the
         ``install`` row before the session row, as a disable does
-        (:func:`lock_install`)."""
-        t = _tables()
+        (:func:`~katra.account_rows.lock_install`)."""
+        t = tables()
         async with self._transaction(writes=True) as connection:
             await lock_install(connection)
-            return await _end_sessions(
+            return await end_sessions(
                 connection, t.sessions.c.id_sha256 == id_sha256, actor, "logout"
             )
 
@@ -1087,7 +1086,7 @@ class AccountStore:
         **Only** :func:`katra.authorization._decide`, the decision of
         :func:`~katra.authorization.authorize`, **calls it** (ADR 0149).
         """
-        t = _tables()
+        t = tables()
         table_name, key_name = OWNER_TABLES[kind]
         table = getattr(t, table_name)
         key = table.c[key_name]
@@ -1100,7 +1099,7 @@ class AccountStore:
     async def principal_credential(self, issuer: str, sub: str) -> Credential | None:
         """The Principal of ``sub`` on the enabled OIDC source of ``issuer``,
         with its Account, or ``None``. It makes nothing (ADR 0146)."""
-        t = _tables()
+        t = tables()
         query = _principal_credentials().where(
             t.identity_sources.c.issuer == issuer, t.principals.c.sub == sub
         )
@@ -1108,13 +1107,15 @@ class AccountStore:
             row = (await connection.execute(query)).one_or_none()
         if row is None:
             return None
-        return Credential(kind="principal", id=row.credential_id, account=_account(row))
+        return Credential(
+            kind="principal", id=row.credential_id, account=account_of(row)
+        )
 
     async def api_sources(self) -> list[ApiSource]:
         """Each OIDC source that has an API audience (ADR 0146), on or off, so
         that the refusal of a valid token of a source that is off names the
         cause."""
-        t = _tables()
+        t = tables()
         source = t.identity_sources.c
         async with self._transaction() as connection:
             rows = (
@@ -1157,16 +1158,16 @@ class AccountStore:
 
     async def all_accounts(self) -> list[Account]:
         """Each Account of the install, by name."""
-        t = _tables()
+        t = tables()
         async with self._transaction() as connection:
             found = await connection.execute(
                 select(t.accounts).order_by(t.accounts.c.name, t.accounts.c.owner_id)
             )
-            return [_account(row) for row in found]
+            return [account_of(row) for row in found]
 
     async def account_detail(self, owner_id: str) -> AccountDetail | None:
         """The account ``owner_id`` as its page shows it, or ``None``."""
-        t = _tables()
+        t = tables()
         async with self._transaction() as connection:
             row = (
                 await connection.execute(
@@ -1196,7 +1197,7 @@ class AccountStore:
                         link_method=principal.link_method,
                         linked_at=principal.linked_at,
                         last_login_at=principal.last_login_at,
-                        passkeys=await _passkeys_of(connection, principal.id),
+                        passkeys=await passkeys_of(connection, principal.id),
                     )
                 )
             count = await connection.scalar(
@@ -1207,16 +1208,16 @@ class AccountStore:
             code = t.link_codes.c
             open_codes = await connection.execute(
                 select(code.digest, code.created_at, code.expires_at)
-                .where(code.owner_id == owner_id, _link_code_open(datetime.now(UTC)))
+                .where(code.owner_id == owner_id, link_code_open(datetime.now(UTC)))
                 .order_by(code.created_at, code.digest)
             )
             codes = tuple(LinkCodeView(**held._mapping) for held in open_codes)
             takes_link_code = await connection.scalar(
-                select(_link_code_serves(owner_id))
+                select(link_code_serves(owner_id))
             )
             jobs = await job_count(connection, owner_id)
         return AccountDetail(
-            account=_account(row),
+            account=account_of(row),
             created_at=row.created_at,
             principals=tuple(views),
             sessions=count or 0,
@@ -1228,7 +1229,7 @@ class AccountStore:
     async def limits(self, owner_id: str) -> LimitOverride:
         """The Limit Override of the account ``owner_id``. An ID that names no
         account has none."""
-        t = _tables()
+        t = tables()
         async with self._transaction() as connection:
             row = (
                 await connection.execute(
@@ -1245,8 +1246,8 @@ class AccountStore:
         """Replace the Limit Override of the account ``owner_id``, and write
         an Audit Record with the replaced values and the new values. The next
         admission of the account's work reads it. It locks the ``install``
-        row before the account row, as a disable does (:func:`lock_install`)."""
-        t = _tables()
+        row before the account row, as a disable does (:func:`~katra.account_rows.lock_install`)."""
+        t = tables()
         which = t.accounts.c.owner_id == owner_id
         async with self._transaction(writes=True) as connection:
             await lock_install(connection)
@@ -1282,7 +1283,7 @@ class AccountStore:
         an administrator who can log in (ADR 0143). A Machine Account keeps
         the ``member`` role (ADR 0146). Each request reads the account again,
         so the change applies at the next request."""
-        t = _tables()
+        t = tables()
         which = t.accounts.c.owner_id == owner_id
         try:
             async with self._transaction(writes=True) as connection:
@@ -1292,14 +1293,14 @@ class AccountStore:
                 ).one_or_none()
                 if row is None:
                     return "no-account"
-                if not _account(row).web_login:
+                if not account_of(row).web_login:
                     return "machine-account"
                 if row.role == role:
                     return []
                 await connection.execute(
                     update(t.accounts).where(which).values(role=role)
                 )
-                await _keep_an_administrator(connection, rp_id)
+                await keep_an_administrator(connection, rp_id)
                 return [
                     await append(
                         connection,
@@ -1326,7 +1327,7 @@ class AccountStore:
         of the account; the store touches no job. A re-enable restores the
         logins only.
         """
-        t = _tables()
+        t = tables()
         which = t.accounts.c.owner_id == owner_id
         try:
             async with self._transaction(writes=True) as connection:
@@ -1345,7 +1346,7 @@ class AccountStore:
                 )
                 ended: list[AuditRow] = []
                 if not enabled:
-                    ended = await _end_sessions(
+                    ended = await end_sessions(
                         connection,
                         t.sessions.c.owner_id == owner_id,
                         actor,
@@ -1355,7 +1356,7 @@ class AccountStore:
                     await connection.execute(
                         delete(t.link_codes).where(t.link_codes.c.owner_id == owner_id)
                     )
-                    await _keep_an_administrator(connection, rp_id)
+                    await keep_an_administrator(connection, rp_id)
                 change = await append(
                     connection,
                     AuditEntry(
@@ -1387,7 +1388,7 @@ class AccountStore:
         The code is 256 random bits, and the store keeps only its digest. The
         Invitation expires after :data:`INVITATION_LIFE`.
         """
-        t = _tables()
+        t = tables()
         now = datetime.now(UTC)
         code = new_token()
         view = InvitationView(
@@ -1402,9 +1403,7 @@ class AccountStore:
             target = await _invitation_target(connection, source_id, role)
             if not isinstance(target, SourceRow):
                 return target
-            await connection.execute(
-                delete(t.invitations).where(~_invitation_open(now))
-            )
+            await connection.execute(delete(t.invitations).where(~invitation_open(now)))
             await connection.execute(
                 insert(t.invitations).values(
                     digest=view.digest,
@@ -1429,14 +1428,14 @@ class AccountStore:
 
     async def invitations(self) -> list[InvitationView]:
         """Each Invitation that has not expired, oldest first."""
-        t = _tables()
+        t = tables()
         held = t.invitations.c
         async with self._transaction() as connection:
             found = await connection.execute(
                 select(
                     held.digest, held.role, held.note, held.created_at, held.expires_at
                 )
-                .where(_invitation_open(datetime.now(UTC)))
+                .where(invitation_open(datetime.now(UTC)))
                 .order_by(held.created_at, held.digest)
             )
             return [InvitationView(**row._mapping) for row in found]
@@ -1444,13 +1443,13 @@ class AccountStore:
     async def open_invitation(self, code: str) -> str | None:
         """The digest of the Invitation of ``code``, where it has not expired
         and a passkey may accept it (:func:`_passkey_accepts`), or ``None``."""
-        t = _tables()
+        t = tables()
         async with self._transaction() as connection:
             held = (
                 await connection.execute(
                     select(t.invitations).where(
                         t.invitations.c.digest == digest(code),
-                        _invitation_open(datetime.now(UTC)),
+                        invitation_open(datetime.now(UTC)),
                     )
                 )
             ).one_or_none()
@@ -1464,7 +1463,7 @@ class AccountStore:
         """Delete the Invitation ``invitation_digest``, with its Audit Record,
         or ``None`` where no Invitation has the digest. The delete also
         removes each login record that uses it."""
-        t = _tables()
+        t = tables()
         which = t.invitations.c.digest == invitation_digest
         async with self._transaction(writes=True) as connection:
             await lock_install(connection)
@@ -1492,11 +1491,11 @@ class AccountStore:
         The code is 256 random bits, and the store keeps only its digest. It
         expires after :data:`LINK_CODE_LIFE`. A code registers a passkey on
         the account's passkey Principal, or binds the OIDC identity of a
-        Machine Account (:func:`_link_code_serves`), so a person of another
+        Machine Account (:func:`~katra.account_rows.link_code_serves`), so a person of another
         source gets no code. A disabled account deletes its codes, so it gets
         none either.
         """
-        t = _tables()
+        t = tables()
         now = datetime.now(UTC)
         code = new_token()
         view = LinkCodeView(
@@ -1513,11 +1512,11 @@ class AccountStore:
             ).one_or_none()
             if row is None:
                 return "no-account"
-            if not await connection.scalar(select(_link_code_serves(owner_id))):
+            if not await connection.scalar(select(link_code_serves(owner_id))):
                 return "no-passkey-account"
             if row.disabled_at is not None:
                 return "account-disabled"
-            await connection.execute(delete(t.link_codes).where(~_link_code_open(now)))
+            await connection.execute(delete(t.link_codes).where(~link_code_open(now)))
             await connection.execute(
                 insert(t.link_codes).values(
                     digest=view.digest,
@@ -1538,7 +1537,7 @@ class AccountStore:
                     detail={"expires_at": view.expires_at.isoformat()},
                 ),
             )
-        machine = not _account(row).web_login
+        machine = not account_of(row).web_login
         return IssuedLinkCode(code=code, view=view, machine=machine), [made]
 
     async def revoke_link_code(
@@ -1547,7 +1546,7 @@ class AccountStore:
         """Delete the Link Code ``code_digest`` of ``owner_id``, with its Audit
         Record, or ``None`` where the account holds no such code. The delete
         also removes each registration that uses it."""
-        t = _tables()
+        t = tables()
         which = (t.link_codes.c.digest == code_digest) & (
             t.link_codes.c.owner_id == owner_id
         )
@@ -1572,7 +1571,7 @@ class AccountStore:
     async def open_link_code(self, code: str) -> LinkStart | None:
         """What the page of the Link Code ``code`` shows, where the code has
         not expired and its account has a passkey Principal, or ``None``."""
-        t = _tables()
+        t = tables()
         async with self._transaction() as connection:
             row = (
                 await connection.execute(
@@ -1588,8 +1587,8 @@ class AccountStore:
                     )
                     .where(
                         t.link_codes.c.digest == digest(code),
-                        _link_code_open(datetime.now(UTC)),
-                        t.principals.c.id.in_(_passkey_principals()),
+                        link_code_open(datetime.now(UTC)),
+                        t.principals.c.id.in_(passkey_principals()),
                     )
                 )
             ).one_or_none()
@@ -1598,13 +1597,13 @@ class AccountStore:
             return LinkStart(
                 digest=row.digest,
                 credential_ids=tuple(
-                    await _credential_ids(
+                    await credential_ids(
                         connection, t.passkeys.c.principal_id == row.id
                     )
                 ),
                 account_name=row.name,
-                user_handle=_user_handle(row.sub),
-                passkeys=await _passkeys_of(connection, row.id),
+                user_handle=user_handle(row.sub),
+                passkeys=await passkeys_of(connection, row.id),
             )
 
     async def use_link_code(
@@ -1627,7 +1626,7 @@ class AccountStore:
         removal. ``ends`` is the digest of the caller's earlier session, which
         this login ends.
         """
-        t = _tables()
+        t = tables()
         which = t.link_codes.c.digest == code_digest
         try:
             async with self._transaction(writes=True) as connection:
@@ -1646,8 +1645,8 @@ class AccountStore:
                         )
                         .where(
                             which,
-                            _link_code_open(datetime.now(UTC)),
-                            t.principals.c.id.in_(_passkey_principals()),
+                            link_code_open(datetime.now(UTC)),
+                            t.principals.c.id.in_(passkey_principals()),
                         )
                         .with_for_update()
                     )
@@ -1663,7 +1662,7 @@ class AccountStore:
                 )
                 if held:
                     return "has-account"
-                account = _account(row)
+                account = account_of(row)
                 who = account.actor(actor.client_address, actor.request_id)
                 await connection.execute(delete(t.link_codes).where(which))
                 rows = [
@@ -1678,33 +1677,33 @@ class AccountStore:
                         ),
                     )
                 ]
-                rows += await _remove_passkeys(
+                rows += await remove_passkeys(
                     connection,
                     (t.passkeys.c.principal_id == row.principal_id)
                     & t.passkeys.c.id.in_(list(remove)),
                     who,
                 )
-                passkey_id, added = await _add_passkey(
+                passkey_id, added = await keep_new_passkey(
                     connection, row.principal_id, passkey, who
                 )
                 rows += added
-                if not await _logs_in(connection, row.principal_id, rp_id):
-                    raise _NoWayIn
+                if not await logs_in(connection, row.principal_id, rp_id):
+                    raise NoWayIn
                 await connection.execute(
                     update(t.principals)
                     .where(t.principals.c.id == row.principal_id)
                     .values(last_login_at=datetime.now(UTC))
                 )
                 if ends is not None:
-                    rows += await _end_sessions(
+                    rows += await end_sessions(
                         connection, t.sessions.c.id_sha256 == ends, who, "new-login"
                     )
-                token, more = await _new_session(
+                token, more = await new_session(
                     connection, account, row.principal_id, passkey_id, label, who
                 )
-        except _PasskeyLimit:
+        except PasskeyLimit:
             return "passkey-limit"
-        except _NoWayIn:
+        except NoWayIn:
             return "no-way-in"
         return token, rows + more
 
@@ -1726,7 +1725,7 @@ class AccountStore:
         passkey may not accept (:func:`_passkey_accepts`), and a passkey
         whose Principal already has an account.
         """
-        t = _tables()
+        t = tables()
         now = datetime.now(UTC)
         which = t.invitations.c.digest == invitation_digest
         async with self._transaction(writes=True) as connection:
@@ -1734,7 +1733,7 @@ class AccountStore:
             invitation = (
                 await connection.execute(
                     select(t.invitations)
-                    .where(which, _invitation_open(now))
+                    .where(which, invitation_open(now))
                     .with_for_update()
                 )
             ).one_or_none()
@@ -1749,7 +1748,7 @@ class AccountStore:
             )
             if held:
                 return "has-account"
-            account, principal_id, passkey_id = await _insert_person(
+            account, principal_id, passkey_id = await insert_person(
                 connection,
                 source_id=invitation.source_id,
                 role=invitation.role,
@@ -1772,14 +1771,14 @@ class AccountStore:
                     detail={"kind": "person", "role": account.role, "invitation": True},
                 ),
             )
-            token, more = await _new_session(
+            token, more = await new_session(
                 connection, account, principal_id, passkey_id, label, who
             )
         return token, [made, *more]
 
     async def api_keys(self) -> list[KeyView]:
         """Each API Key of the install, with no key and no digest."""
-        t = _tables()
+        t = tables()
         key = t.api_keys.c
         async with self._transaction() as connection:
             found = await connection.execute(
@@ -1797,7 +1796,7 @@ class AccountStore:
     async def make_machine(self, name: str, actor: Actor) -> tuple[str, list[AuditRow]]:
         """Make a Machine Account with the ``member`` role and no Principal, so
         that no web login names it (ADR 0146). Return its owner ID."""
-        t = _tables()
+        t = tables()
         owner_id = str(uuid4())
         async with self._transaction(writes=True) as connection:
             await lock_install(connection)
@@ -1834,9 +1833,9 @@ class AccountStore:
         the insert share one transaction, under a lock of the account's row,
         so two creates at once cannot pass
         :data:`~katra.account_model.MAX_API_KEYS`. It locks the ``install``
-        row before the account row, as a disable does (:func:`lock_install`).
+        row before the account row, as a disable does (:func:`~katra.account_rows.lock_install`).
         """
-        t = _tables()
+        t = tables()
         now = datetime.now(UTC)
         async with self._transaction(writes=True) as connection:
             await lock_install(connection)
@@ -1890,7 +1889,7 @@ class AccountStore:
         """Delete the API Key ``key_id`` of ``owner_id``, with its Audit Record,
         or ``None`` where the account holds no such key. A revoked key is then
         an unknown key."""
-        t = _tables()
+        t = tables()
         which = (t.api_keys.c.id == key_id) & (t.api_keys.c.owner_id == owner_id)
         async with self._transaction(writes=True) as connection:
             await lock_install(connection)
@@ -1917,7 +1916,7 @@ class AccountStore:
         and Account, found by the SHA-256 of the key. It writes nothing."""
         if not API_KEY_SHAPE.fullmatch(presented):
             return KeyCheck(credential=None, expired=False)
-        t = _tables()
+        t = tables()
         async with self._transaction() as connection:
             return await _key_check(
                 connection, t.api_keys.c.digest == digest(presented)
@@ -1928,7 +1927,7 @@ class AccountStore:
         ``None`` where the key or the Principal is gone, the key expired or
         the Principal's source is off (:func:`_principal_credentials`). An
         event stream reads it before each batch."""
-        t = _tables()
+        t = tables()
         async with self._transaction() as connection:
             if credential.kind == "api_key":
                 check = await _key_check(connection, t.api_keys.c.id == credential.id)
@@ -1938,7 +1937,7 @@ class AccountStore:
                     _principal_credentials().where(t.principals.c.id == credential.id)
                 )
             ).one_or_none()
-        return None if row is None else replace(credential, account=_account(row))
+        return None if row is None else replace(credential, account=account_of(row))
 
     async def use_credential(
         self, credential: Credential, actor: Actor
@@ -1949,9 +1948,9 @@ class AccountStore:
         One ``UPDATE`` that matches only a row with no last use decides the
         first use, so two first uses at once write one record. A first use
         locks the ``install`` row before that ``UPDATE``; a later use takes
-        no ``install`` lock (:func:`lock_install`).
+        no ``install`` lock (:func:`~katra.account_rows.lock_install`).
         """
-        t = _tables()
+        t = tables()
         table_name, column_name = _LAST_USE[credential.kind]
         table = getattr(t, table_name)
         which = table.c.id == credential.id
@@ -1982,7 +1981,7 @@ class AccountStore:
 
     async def secret_key_id(self) -> str | None:
         """The ID of the secret key that the store holds (ADR 0153)."""
-        t = _tables()
+        t = tables()
         async with self._transaction() as connection:
             held = await connection.scalar(select(t.install.c.secret_key_id))
         return None if held is None else str(held)
@@ -1991,19 +1990,19 @@ class AccountStore:
         """Each Identity Source of the install: the passkey source first,
         then each OIDC source by name."""
         async with self._transaction() as connection:
-            return await _source_rows(connection)
+            return await source_rows(connection)
 
     async def identity_source(self, source_id: str) -> SourceRow | None:
         """The Identity Source ``source_id``, or ``None``."""
-        t = _tables()
+        t = tables()
         async with self._transaction() as connection:
-            found = await _source_rows(connection, t.identity_sources.c.id == source_id)
+            found = await source_rows(connection, t.identity_sources.c.id == source_id)
         return found[0] if found else None
 
     async def test_claims(self, session_id: str) -> tuple[str, LoginClaims] | None:
         """The source and the claims of the last test login of the session
         ``session_id``, or ``None`` (ADR 0137)."""
-        t = _tables()
+        t = tables()
         async with self._transaction() as connection:
             held = await connection.scalar(
                 select(t.sessions.c.test_login_claims).where(
@@ -2028,7 +2027,7 @@ class AccountStore:
         0137, 0154). It makes no account. The store refuses a test login of
         a source row that changed after the read (:func:`_source_changed`), so
         it confirms only the client that the test login used."""
-        t = _tables()
+        t = tables()
         source_id = source.id
         which = t.identity_sources.c.id == source_id
         async with self._transaction(writes=True) as connection:
@@ -2073,8 +2072,8 @@ class AccountStore:
         self, source_id: str, sub: str, rp_id: str
     ) -> OidcHolder | None:
         """The Principal of ``sub`` on the OIDC source ``source_id``, with its
-        Account and whether it logs in (:func:`way_in`), or ``None``."""
-        t = _tables()
+        Account and whether it logs in (:func:`~katra.account_rows.way_in`), or ``None``."""
+        t = tables()
         query = (
             select(
                 t.principals.c.id.label("principal_id"),
@@ -2097,7 +2096,7 @@ class AccountStore:
             return None
         return OidcHolder(
             principal_id=row.principal_id,
-            account=_account(row),
+            account=account_of(row),
             logs_in=bool(row.logs_in),
         )
 
@@ -2118,13 +2117,13 @@ class AccountStore:
 
         The store refuses a login whose source row changed after the read
         (:func:`_source_changed`), and a Principal that cannot log in now
-        (:func:`way_in`). ``mapped_role`` is the role that the group mapping of
+        (:func:`~katra.account_rows.way_in`). ``mapped_role`` is the role that the group mapping of
         ``source`` gives: the login sets the role and binds the account to
         ``source`` (ADR 0137). The directory decides the role, so the guard
         of ADR 0143 does not run: a change that leaves no ``administrator``
         who can log in is marked for an alert, with a ``WARNING`` line.
         ``ends`` is the digest of the caller's earlier session."""
-        t = _tables()
+        t = tables()
         now = datetime.now(UTC)
         account = holder.account
         async with self._transaction(writes=True) as connection:
@@ -2138,7 +2137,7 @@ class AccountStore:
             )
             if disabled_at is not None:
                 return "account-disabled"
-            if not await _logs_in(connection, holder.principal_id, rp_id):
+            if not await logs_in(connection, holder.principal_id, rp_id):
                 return "no-way-in"
             rows: list[AuditRow] = []
             if mapped_role is not None:
@@ -2153,7 +2152,7 @@ class AccountStore:
                         "to": mapped_role,
                         "by": "group-mapping",
                     }
-                    if await _administrators(connection, rp_id) == 0:
+                    if await administrators(connection, rp_id) == 0:
                         detail["alert"] = "last-administrator"
                         logger.warning(
                             "alert: a group mapping took the administrator role"
@@ -2180,10 +2179,10 @@ class AccountStore:
                 .values(last_login_at=now, last_email=login.email, last_name=login.name)
             )
             if ends is not None:
-                rows += await _end_sessions(
+                rows += await end_sessions(
                     connection, t.sessions.c.id_sha256 == ends, actor, "new-login"
                 )
-            token, more = await _new_session(
+            token, more = await new_session(
                 connection,
                 account,
                 holder.principal_id,
@@ -2249,7 +2248,7 @@ class AccountStore:
         label: str,
         ends: str | None,
     ) -> tuple[str, list[AuditRow]] | OidcAccountRefusal:
-        t = _tables()
+        t = tables()
         now = datetime.now(UTC)
         link_method: LinkMethod = "open_source"
         source_id = source.id
@@ -2264,7 +2263,7 @@ class AccountStore:
                 invitation = (
                     await connection.execute(
                         select(t.invitations)
-                        .where(which, _invitation_open(now))
+                        .where(which, invitation_open(now))
                         .with_for_update()
                     )
                 ).one_or_none()
@@ -2340,10 +2339,10 @@ class AccountStore:
                 )
             ]
             if ends is not None:
-                rows += await _end_sessions(
+                rows += await end_sessions(
                     connection, t.sessions.c.id_sha256 == ends, who, "new-login"
                 )
-            token, more = await _new_session(
+            token, more = await new_session(
                 connection, account, principal_id, None, label, who, login=login
             )
         return token, rows + more
@@ -2351,19 +2350,19 @@ class AccountStore:
     async def invitation_source(self, code: str) -> tuple[str, SourceRow] | None:
         """The digest and the source of the open Invitation of ``code``, or
         ``None``."""
-        t = _tables()
+        t = tables()
         async with self._transaction() as connection:
             row = (
                 await connection.execute(
                     select(t.invitations.c.digest, t.invitations.c.source_id).where(
                         t.invitations.c.digest == digest(code),
-                        _invitation_open(datetime.now(UTC)),
+                        invitation_open(datetime.now(UTC)),
                     )
                 )
             ).one_or_none()
             if row is None:
                 return None
-            [source] = await _source_rows(
+            [source] = await source_rows(
                 connection, t.identity_sources.c.id == row.source_id
             )
         return row.digest, source
@@ -2376,8 +2375,8 @@ class AccountStore:
         a ``sub`` too, only the sessions of that ``sub``; with no ``sid``,
         each session of the ``sub`` (ADR 0139). A ``sid`` of another source
         never ends a session."""
-        t = _tables()
-        which = t.sessions.c.principal_id.in_(_principals_of(source_id))
+        t = tables()
+        which = t.sessions.c.principal_id.in_(principals_of(source_id))
         if sid is not None:
             which &= t.sessions.c.provider_sid == sid
         if sub is not None:
@@ -2386,15 +2385,15 @@ class AccountStore:
             return []
         async with self._transaction(writes=True) as connection:
             await lock_install(connection)
-            return await _end_sessions(connection, which, actor, "provider-logout")
+            return await end_sessions(connection, which, actor, "provider-logout")
 
     async def passkey_owners(self) -> frozenset[str]:
         """The owner ID of each account that holds a passkey Principal."""
-        t = _tables()
+        t = tables()
         async with self._transaction() as connection:
             found = await connection.scalars(
                 select(t.principals.c.owner_id).where(
-                    t.principals.c.id.in_(_passkey_principals())
+                    t.principals.c.id.in_(passkey_principals())
                 )
             )
             return frozenset(found)
@@ -2407,7 +2406,7 @@ class AccountStore:
         transaction (ADR 0146). The identity's source is the enabled source of
         ``issuer`` that checks ``/v1`` tokens. A Machine Account holds one
         OIDC Principal, and an identity belongs to one account."""
-        t = _tables()
+        t = tables()
         now = datetime.now(UTC)
         which = t.link_codes.c.digest == digest(code)
         async with self._transaction(writes=True) as connection:
@@ -2423,7 +2422,7 @@ class AccountStore:
                     )
                     .where(
                         which,
-                        _link_code_open(now),
+                        link_code_open(now),
                         t.accounts.c.kind == "machine",
                         t.accounts.c.disabled_at.is_(None),
                     )
@@ -2469,7 +2468,7 @@ class AccountStore:
                     link_method="link_code",
                 )
             )
-            account = _account(row)
+            account = account_of(row)
             who = account.actor(actor.client_address, actor.request_id)
             return [
                 await append(
@@ -2514,7 +2513,7 @@ class AccountStore:
         web login to test, so a turn-on alone puts it in use. The ciphertext of ``client_secret`` must carry the key ID that
         the store holds, and the first ciphertext writes it.
         """
-        t = _tables()
+        t = tables()
         now = datetime.now(UTC)
         async with self._transaction(writes=True) as connection:
             await lock_install(connection)
@@ -2576,12 +2575,12 @@ class AccountStore:
         source ends, because no back-channel logout reaches it; the source
         stays on and checks /v1 tokens. The guard of ADR 0143 runs after the
         change."""
-        t = _tables()
+        t = tables()
         which = t.identity_sources.c.id == source_id
         try:
             async with self._transaction(writes=True) as connection:
                 await lock_install(connection)
-                held = await _source_rows(connection)
+                held = await source_rows(connection)
                 row = next((item for item in held if item.id == source_id), None)
                 if row is None or row.kind != "oidc":
                     return "no-source"
@@ -2605,24 +2604,24 @@ class AccountStore:
                 await _write_group_roles(connection, source_id, settings.group_roles)
                 ended: list[AuditRow] = []
                 if new_client and row.enabled:
-                    ended = await _end_sessions(
+                    ended = await end_sessions(
                         connection,
                         t.sessions.c.principal_id.in_(
-                            _principals_of(source_id, ~way_in(rp_id))
+                            principals_of(source_id, ~way_in(rp_id))
                         ),
                         actor,
                         "no-way-in",
                     )
                 elif settings.client_id is None and row.client_id is not None:
-                    ended = await _end_sessions(
+                    ended = await end_sessions(
                         connection,
                         t.sessions.c.principal_id.in_(
-                            _principals_of(source_id, ~way_in(rp_id))
+                            principals_of(source_id, ~way_in(rp_id))
                         ),
                         actor,
                         "no-web-client",
                     )
-                await _keep_an_administrator(connection, rp_id)
+                await keep_an_administrator(connection, rp_id)
                 return [
                     *ended,
                     await append(
@@ -2652,16 +2651,16 @@ class AccountStore:
         An OIDC source for people turns on only after its test login, and a
         source for people turns on only while no other one is on. A turn-off
         ends each session that came through the source and whose Principal
-        then logs in no more (:func:`way_in`), under the guard of ADR 0143:
+        then logs in no more (:func:`~katra.account_rows.way_in`), under the guard of ADR 0143:
         the sessions of a passkey ``administrator`` account stay, because its
         passkeys log in also while the passkey source is off (ADR 0151).
         """
-        t = _tables()
+        t = tables()
         which = t.identity_sources.c.id == source_id
         try:
             async with self._transaction(writes=True) as connection:
                 await lock_install(connection)
-                held = await _source_rows(connection)
+                held = await source_rows(connection)
                 row = next((item for item in held if item.id == source_id), None)
                 if row is None:
                     return "no-source"
@@ -2676,15 +2675,15 @@ class AccountStore:
                 )
                 ended: list[AuditRow] = []
                 if not enabled:
-                    ended = await _end_sessions(
+                    ended = await end_sessions(
                         connection,
                         t.sessions.c.principal_id.in_(
-                            _principals_of(source_id, ~way_in(rp_id))
+                            principals_of(source_id, ~way_in(rp_id))
                         ),
                         actor,
                         "no-way-in",
                     )
-                    await _keep_an_administrator(connection, rp_id)
+                    await keep_an_administrator(connection, rp_id)
                 change = await append(
                     connection,
                     AuditEntry(
@@ -2708,7 +2707,7 @@ class AccountStore:
         ends first, under the guard of ADR 0143. An account that it bound
         becomes unbound and keeps its role (ADR 0144). The passkey source
         stays."""
-        t = _tables()
+        t = tables()
         which = t.identity_sources.c.id == source_id
         try:
             async with self._transaction(writes=True) as connection:
@@ -2720,14 +2719,14 @@ class AccountStore:
                     return "no-source"
                 if kind != "oidc":
                     return "passkey-source"
-                ended = await _end_sessions(
+                ended = await end_sessions(
                     connection,
-                    t.sessions.c.principal_id.in_(_principals_of(source_id)),
+                    t.sessions.c.principal_id.in_(principals_of(source_id)),
                     actor,
                     "source-removed",
                 )
                 await connection.execute(delete(t.identity_sources).where(which))
-                await _keep_an_administrator(connection, rp_id)
+                await keep_an_administrator(connection, rp_id)
                 gone = await append(
                     connection,
                     AuditEntry(
@@ -2758,7 +2757,7 @@ class AccountDeletion:
 #: Why the store refuses a change of an account: ``no-administrator`` is the
 #: refusal of the guard of ADR 0143.
 #: ``no-passkey-account`` names a person account with no passkey Principal,
-#: which a Link Code cannot serve (:func:`_link_code_serves`).
+#: which a Link Code cannot serve (:func:`~katra.account_rows.link_code_serves`).
 #: ``jobs-in-flight`` and ``job-count`` refuse an account delete: a job of
 #: the account runs or is queued, or the typed job count is not the
 #: account's job count.
@@ -2772,31 +2771,38 @@ AccountRefusal = Literal[
     "job-count",
 ]
 
+
 #: Why the store refuses the link of a Machine Account's OIDC identity
 #: (ADR 0146): ``has-principal`` names a Machine Account that holds its one
 #: OIDC Principal.
 MachineLinkRefusal = Literal["no-link-code", "has-account", "has-principal"]
+
 
 #: Why the store refuses to make an Invitation on a source (ADR 0137):
 #: ``mapped-source`` is a source with a group mapping, and ``source-off`` a
 #: ``member`` Invitation of the passkey source while it is off.
 InvitationTargetRefusal = Literal["no-source", "mapped-source", "source-off"]
 
+
 #: Why the store refuses the use of an Invitation (ADR 0137).
 InvitationRefusal = Literal["no-invitation", "has-account"]
+
 
 #: Why an OIDC login write refuses after it reads the source row again:
 #: ``source-changed`` is a source row that changed after the login read it,
 #: and ``no-way-in`` a Principal or a source through which nobody logs in now.
 OidcRereadRefusal = Literal["source-changed", "no-way-in"]
 
+
 #: Why the store refuses the login of a known OIDC identity: each
 #: :data:`OidcRereadRefusal`, and ``account-disabled`` for a disabled account,
 #: with the word of :data:`SessionEnd`.
 OidcLoginWriteRefusal = Literal["account-disabled", OidcRereadRefusal]
 
+
 #: Why the store refuses a test login: its source row changed after the read.
 SourceTestRefusal = Literal["source-changed"]
+
 
 #: Why the store refuses the account of a first OIDC login: ``mfa`` is an
 #: ``administrator`` login that did not meet the MFA rule (ADR 0137), and
@@ -2810,17 +2816,20 @@ class _MfaRefused(Exception):
 
 
 #: Why the store refuses the use of a Link Code (ADR 0144). ``no-way-in``
-#: names an account whose passkey Principal :func:`way_in` refuses.
+#: names an account whose passkey Principal :func:`~katra.account_rows.way_in` refuses.
 LinkCodeRefusal = Literal["no-link-code", "has-account", "passkey-limit", "no-way-in"]
+
 
 #: Why the store refuses the removal of a passkey (ADR 0151): ``last-way-in``
 #: is a person's removal after which the account cannot log in, and
 #: ``no-administrator`` the refusal of the guard of ADR 0143.
 PasskeyRefusal = Literal["no-passkey", "last-way-in", "no-administrator"]
 
+
 #: Why the store refuses a passkey login. ``account-disabled`` takes the word
 #: of :data:`SessionEnd`.
 PasskeyLoginRefusal = Literal["sign-count", "account-disabled", "no-way-in"]
+
 
 #: Why the store refuses to keep a new passkey of a Principal.
 PasskeyAddRefusal = Literal["not-passkey-principal", "passkey-limit"]
@@ -2854,7 +2863,7 @@ def _principal_credentials() -> Select[Any]:
     is off (ADR 0154). So a new request
     (:meth:`AccountStore.principal_credential`) and an open event stream
     (:meth:`AccountStore.credential_now`) each read this one query."""
-    t = _tables()
+    t = tables()
     return (
         select(t.principals.c.id.label("credential_id"), *t.accounts.c)
         .select_from(
@@ -2875,28 +2884,9 @@ async def _source_changed(connection: AsyncConnection, source: SourceRow) -> boo
     provider. A turn-off, an edit or a removal can commit between the read
     and the write (ADRs 0139, 0154). The caller locks the ``install`` row
     first, and refuses the login."""
-    t = _tables()
-    stored = await _source_rows(connection, t.identity_sources.c.id == source.id)
+    t = tables()
+    stored = await source_rows(connection, t.identity_sources.c.id == source.id)
     return stored != [source]
-
-
-def _principals_of(source_id: str, condition: ColumnElement[bool] | None = None) -> Any:
-    """The IDs of the Principals of ``source_id`` for which ``condition``
-    holds, as a subquery over each Principal with its source and account."""
-    t = _tables()
-    query = (
-        select(t.principals.c.id)
-        .select_from(
-            t.principals.join(
-                t.accounts, t.accounts.c.owner_id == t.principals.c.owner_id
-            ).join(
-                t.identity_sources,
-                t.identity_sources.c.id == t.principals.c.source_id,
-            )
-        )
-        .where(t.principals.c.source_id == source_id)
-    )
-    return query if condition is None else query.where(condition)
 
 
 async def _key_matches(connection: AsyncConnection, ciphertext: bytes | None) -> bool:
@@ -2905,7 +2895,7 @@ async def _key_matches(connection: AsyncConnection, ciphertext: bytes | None) ->
     ``install`` row first."""
     if ciphertext is None:
         return True
-    t = _tables()
+    t = tables()
     held = await connection.scalar(select(t.install.c.secret_key_id))
     key_id = key_id_of(ciphertext)
     if held is None:
@@ -2959,7 +2949,7 @@ async def _write_group_roles(
     connection: AsyncConnection, source_id: str, group_roles: Mapping[str, Role]
 ) -> None:
     """Replace the group mapping of ``source_id`` with ``group_roles``."""
-    t = _tables()
+    t = tables()
     await connection.execute(
         delete(t.group_roles).where(t.group_roles.c.source_id == source_id)
     )
@@ -2973,15 +2963,15 @@ async def _write_group_roles(
         )
 
 
-async def _source_rows(
+async def source_rows(
     connection: AsyncConnection, which: ColumnElement[bool] | None = None
 ) -> list[SourceRow]:
     """Each ``identity_sources`` row that ``which`` selects, with its group
     mapping: the passkey source first, then by name."""
-    t = _tables()
+    t = tables()
     source = t.identity_sources.c
     query = select(t.identity_sources).order_by(
-        ~_is_passkey_source(), source.name, source.id
+        ~is_passkey_source(), source.name, source.id
     )
     if which is not None:
         query = query.where(which)
@@ -3024,7 +3014,7 @@ async def _invitation_target(
     Invitation would override it). A ``member`` Invitation of the passkey
     source while it is off is refused: then only a passkey ``administrator``
     logs in through it (ADR 0151)."""
-    held = await _source_rows(connection)
+    held = await source_rows(connection)
     if source_id is None:
         on = [
             row for row in held if row.kind == "oidc" and row.for_people and row.enabled
@@ -3058,137 +3048,39 @@ async def _passkey_accepts_row(
     connection: AsyncConnection, invitation: Row[Any]
 ) -> bool:
     """:func:`_passkey_accepts` for a stored ``invitations`` row."""
-    [source] = await _source_rows(
-        connection, _tables().identity_sources.c.id == invitation.source_id
+    [source] = await source_rows(
+        connection, tables().identity_sources.c.id == invitation.source_id
     )
     return _passkey_accepts(source, invitation.role)
 
 
-class _PasskeyLimit(Exception):
+class PasskeyLimit(Exception):
     """The Principal already holds :data:`MAX_PASSKEYS`. It rolls back the
     transaction of the change."""
 
 
-class _NoWayIn(Exception):
-    """After the change, the account cannot log in (:func:`way_in`). It
+class NoWayIn(Exception):
+    """After the change, the account cannot log in (:func:`~katra.account_rows.way_in`). It
     rolls back the transaction of the change."""
-
-
-def _invitation_open(now: datetime) -> ColumnElement[bool]:
-    """Whether an ``invitations`` row has not expired at ``now`` (ADR 0137).
-    Each store read of an Invitation calls it, and the expiry lint of
-    ``tests/test_one_reader_lints.py`` lists each compare of an expiry."""
-    return _tables().invitations.c.expires_at > now
-
-
-def _link_code_open(now: datetime) -> ColumnElement[bool]:
-    """Whether a ``link_codes`` row has not expired at ``now`` (ADR 0144).
-    Each store read of a Link Code calls it, and the expiry lint of
-    ``tests/test_one_reader_lints.py`` lists each compare of an expiry."""
-    return _tables().link_codes.c.expires_at > now
-
-
-class NoAdministrator(Exception):
-    """The guard refused a change: after it, no administrator could log in.
-    It rolls back the transaction of the change."""
-
-
-def passkey_of_host(rp_id: str) -> ColumnElement[bool]:
-    """Whether a ``passkeys`` row belongs to the host ``rp_id``: only such a
-    passkey logs in or counts for the guard (ADR 0154). It is the one reader
-    of the host of a stored passkey, as
-    ``tests/test_one_reader_lints.py`` holds."""
-    return _tables().passkeys.c.rp_id == rp_id
-
-
-def can_log_in(rp_id: str) -> ColumnElement[bool]:
-    """Whether an account can log in (ADR 0143), as a condition on an
-    ``accounts`` row: a Principal of the account is a way in
-    (:func:`way_in`). The guard of ADR 0143 counts the accounts of
-    :data:`~katra.authorization.GUARDED_ROLES` that it holds for."""
-    t = _tables()
-    principal = t.principals.c
-    return (
-        exists()
-        .select_from(
-            t.principals.join(
-                t.identity_sources, t.identity_sources.c.id == principal.source_id
-            )
-        )
-        .where(principal.owner_id == t.accounts.c.owner_id, way_in(rp_id))
-    )
-
-
-def way_in(rp_id: str) -> ColumnElement[bool]:
-    """Whether a Principal logs in to its account (ADR 0143), as a condition
-    on a ``principals`` row with its ``identity_sources`` row and the
-    ``accounts`` row of its owner.
-
-    It holds where the account is enabled and the Principal is on an enabled
-    OIDC source with a client ID (the rule of
-    :attr:`~katra.account_model.SourceRow.for_people`), or is a passkey
-    Principal with at least one passkey of the host ``rp_id``
-    (:func:`passkey_of_host`). The passkeys of an account of a role of
-    :data:`~katra.authorization.PASSKEY_SOURCE_OFF_ROLES` count also while
-    the passkey source is off.
-    For a bound account, only the Principal on the binding source counts.
-    """
-    t = _tables()
-    account, principal, source = t.accounts.c, t.principals.c, t.identity_sources.c
-    held = (
-        exists()
-        .where(t.passkeys.c.principal_id == principal.id, passkey_of_host(rp_id))
-        .correlate_except(t.passkeys)
-    )
-    return and_(
-        account.disabled_at.is_(None),
-        or_(
-            account.bound_source_id.is_(None),
-            principal.source_id == account.bound_source_id,
-        ),
-        or_(
-            and_(
-                source.kind == "oidc",
-                source.enabled.is_(True),
-                source.client_id.is_not(None),
-            ),
-            and_(
-                _is_passkey_source(),
-                or_(
-                    source.enabled.is_(True),
-                    account.role.in_(sorted(PASSKEY_SOURCE_OFF_ROLES)),
-                ),
-                held,
-            ),
-        ),
-    )
-
-
-def _is_passkey_source() -> ColumnElement[bool]:
-    """Whether an ``identity_sources`` row is the passkey source (ADR 0151).
-    Each SQL read of the rule calls it, and
-    ``test_sql_reads_the_passkey_source_rule_through_one_helper`` refuses
-    another compare of a source kind with ``"passkey"``."""
-    return _tables().identity_sources.c.kind == "passkey"
 
 
 def _passkey_logs_in(rp_id: str) -> ColumnElement[bool]:
     """Whether a passkey logs in (ADR 0151), as a condition on a
     ``principals`` row with its ``identity_sources`` row and the ``accounts``
     row of its owner: its Principal is on the passkey source and is a way in
-    (:func:`way_in`). A passkey of a Principal on an OIDC source does not log
+    (:func:`~katra.account_rows.way_in`). A passkey of a Principal on an OIDC source does not log
     in: a passkey login does not go through the provider, so a disable at
     the provider would not reach it (ADRs 0151, 0154)."""
-    return and_(_is_passkey_source(), way_in(rp_id))
+    return and_(is_passkey_source(), way_in(rp_id))
 
 
 def _passkey_holders(rp_id: str) -> Select[Any]:
-    """Each passkey of the host ``rp_id`` (:func:`passkey_of_host`) with its
+    """Each passkey of the host ``rp_id`` (:func:`~katra.account_rows.passkey_of_host`) with its
     Principal, its Account, whether its source is on and whether it logs in
     (:func:`_passkey_logs_in`). :func:`_passkey_holder_of` reads each column
     except ``passkey_logs_in``, which the login write reads. The holder read and the
     login write each read this query."""
-    t = _tables()
+    t = tables()
     return (
         select(
             t.passkeys.c.id.label("passkey_id"),
@@ -3219,7 +3111,7 @@ def _passkey_holder_of(row: Row[Any]) -> PasskeyHolder:
         public_key=row.public_key,
         sign_count=row.sign_count,
         principal_id=row.principal_id,
-        account=_account(row),
+        account=account_of(row),
         source_enabled=bool(row.source_enabled),
     )
 
@@ -3234,22 +3126,9 @@ def _sign_count_refused(stored: int, new: int) -> bool:
     return (stored > 0 or new > 0) and new <= stored
 
 
-async def _administrators(connection: AsyncConnection, rp_id: str) -> int:
-    """How many accounts of a role of
-    :data:`~katra.authorization.GUARDED_ROLES` can log in
-    (:func:`can_log_in`)."""
-    t = _tables()
-    count = await connection.scalar(
-        select(func.count())
-        .select_from(t.accounts)
-        .where(t.accounts.c.role.in_(sorted(GUARDED_ROLES)), can_log_in(rp_id))
-    )
-    return count or 0
-
-
 def _override_columns() -> list[Any]:
     """The columns of ``accounts`` that hold the Limit Override."""
-    t = _tables()
+    t = tables()
     return [t.accounts.c[name] for name in LimitOverride.model_fields]
 
 
@@ -3261,34 +3140,11 @@ def limit_override(row: Row[Any]) -> LimitOverride:
     )
 
 
-async def lock_install(connection: AsyncConnection) -> None:
-    """Lock the one ``install`` row, so two changes under the guard take
-    turns (ADR 0143), and so do two changes of the Teams and the Framework
-    Restrictions (ADR 0149). A claim of a free place reads each disable that
-    committed before it (ADR 0153). On SQLite the write transaction already
-    holds the database's write lock.
-
-    **The lock order.** Each audited write locks the ``install`` row first,
-    so no two writers wait on each other in a cycle on PostgreSQL. A write
-    that takes a row lock before the ``install`` row can close a cycle: an
-    insert takes a share lock on each row that its foreign keys name, and a
-    writer under the ``install`` row can lock or insert the same row. A claim
-    locks the ``install`` row before the admission lock.
-
-    A later use of a credential (``use_credential`` after the first use)
-    writes no Audit Record and takes no ``install`` lock, because it runs on
-    each ``/v1`` request."""
-    t = _tables()
-    await connection.execute(
-        select(t.install.c.id).where(t.install.c.id == 1).with_for_update()
-    )
-
-
 async def job_count(connection: AsyncConnection, owner_id: str) -> int:
     """How many jobs the account ``owner_id`` holds, of both apps: the typed
     job count of an account delete (ADR 0143). The account page shows it, and
     the delete compares the typed count with it."""
-    t = _tables()
+    t = tables()
     count = await connection.scalar(
         select(func.count()).select_from(t.jobs).where(t.jobs.c.owner_id == owner_id)
     )
@@ -3306,16 +3162,16 @@ async def remove_account(
     foreign key goes with it, and ``usage_rows`` and ``audit_records`` keep
     the owner ID, because they have no foreign key. The caller runs it in the
     transaction of the account delete, after it locks the ``install`` row
-    (:func:`lock_install`), and the guard of ADR 0143 then raises
-    :class:`NoAdministrator` where no administrator can log in after it."""
-    t = _tables()
-    ended = await _end_sessions(
+    (:func:`~katra.account_rows.lock_install`), and the guard of ADR 0143 then raises
+    :class:`~katra.account_rows.NoAdministrator` where no administrator can log in after it."""
+    t = tables()
+    ended = await end_sessions(
         connection, t.sessions.c.owner_id == owner_id, actor, "account-deleted"
     )
     await connection.execute(
         delete(t.accounts).where(t.accounts.c.owner_id == owner_id)
     )
-    await _keep_an_administrator(connection, rp_id)
+    await keep_an_administrator(connection, rp_id)
     change = await append(
         connection,
         AuditEntry(
@@ -3328,16 +3184,6 @@ async def remove_account(
         ),
     )
     return [*ended, change]
-
-
-async def _keep_an_administrator(connection: AsyncConnection, rp_id: str) -> None:
-    """**The guard of ADR 0143**: raise :class:`NoAdministrator`, which rolls
-    back the change, where no account of a role of
-    :data:`~katra.authorization.GUARDED_ROLES` can log in after it.
-    The caller locks the ``install`` row (:func:`lock_install`) before its
-    first read."""
-    if await _administrators(connection, rp_id) == 0:
-        raise NoAdministrator
 
 
 #: The table and the last-use column of each kind of ``/v1`` credential. The
@@ -3354,7 +3200,7 @@ async def _key_check(
 ) -> KeyCheck:
     """The API Key row that ``which`` selects, with its Account, and whether
     it expired (:func:`~katra.account_model.key_expired`)."""
-    t = _tables()
+    t = tables()
     row = (
         await connection.execute(
             select(
@@ -3374,7 +3220,7 @@ async def _key_check(
         return KeyCheck(credential=None, expired=False)
     return KeyCheck(
         credential=Credential(
-            kind="api_key", id=row.credential_id, account=_account(row)
+            kind="api_key", id=row.credential_id, account=account_of(row)
         ),
         expired=key_expired(row.expires_at, datetime.now(UTC)),
     )
@@ -3382,9 +3228,9 @@ async def _key_check(
 
 async def _passkey_source(connection: AsyncConnection) -> str:
     """The ID of the one ``passkey`` source row, made at its first use."""
-    t = _tables()
+    t = tables()
     held = await connection.scalar(
-        select(t.identity_sources.c.id).where(_is_passkey_source())
+        select(t.identity_sources.c.id).where(is_passkey_source())
     )
     if held is not None:
         return str(held)
@@ -3402,7 +3248,7 @@ async def _passkey_source(connection: AsyncConnection) -> str:
     return source_id
 
 
-async def _insert_person(
+async def insert_person(
     connection: AsyncConnection,
     *,
     source_id: str,
@@ -3416,7 +3262,7 @@ async def _insert_person(
     """Insert a ``person`` account, its passkey Principal on ``source_id``
     and its first passkey. Return the account, the Principal ID and the
     passkey ID."""
-    t = _tables()
+    t = tables()
     now = datetime.now(UTC)
     account = Account(
         owner_id=str(uuid4()),
@@ -3457,46 +3303,19 @@ async def _insert_person(
     )
 
 
-def _passkey_principals() -> Any:
-    """The IDs of the Principals of the passkey source, as a subquery."""
-    t = _tables()
-    return (
-        select(t.principals.c.id)
-        .join(t.identity_sources, t.identity_sources.c.id == t.principals.c.source_id)
-        .where(_is_passkey_source())
-    )
-
-
-def _link_code_serves(owner_id: str) -> ColumnElement[bool]:
-    """Whether a Link Code can serve the account ``owner_id``: a person
-    account that holds a Principal of the passkey source, whose code opens a
-    passkey registration (ADR 0151), or a Machine Account, whose code binds an
-    OIDC identity through ``POST /v1/account/link`` (ADR 0146). It is the one
-    rule of which account a Link Code serves."""
-    t = _tables()
-    passkey_principal = exists().where(
-        t.principals.c.owner_id == owner_id,
-        t.principals.c.id.in_(_passkey_principals()),
-    )
-    machine = exists().where(
-        t.accounts.c.owner_id == owner_id, t.accounts.c.kind == "machine"
-    )
-    return or_(passkey_principal, machine)
-
-
-def _user_handle(sub: str) -> bytes:
+def user_handle(sub: str) -> bytes:
     """The WebAuthn user handle of a passkey Principal, whose ``sub`` holds it
-    as hex (:func:`_insert_person` writes it). Each reader of the handle
+    as hex (:func:`insert_person` writes it). Each reader of the handle
     calls it."""
     return bytes.fromhex(sub)
 
 
-async def _credential_ids(
+async def credential_ids(
     connection: AsyncConnection, which: ColumnElement[bool]
 ) -> list[bytes]:
     """The credential ID of each passkey that ``which`` selects, oldest
     first."""
-    t = _tables()
+    t = tables()
     key = t.passkeys.c
     held = await connection.execute(
         select(key.credential_id).where(which).order_by(key.created_at, key.id)
@@ -3504,11 +3323,11 @@ async def _credential_ids(
     return list(held.scalars())
 
 
-async def _passkeys_of(
+async def passkeys_of(
     connection: AsyncConnection, principal_id: str
 ) -> tuple[PasskeyView, ...]:
     """Each passkey of the Principal ``principal_id``, oldest first."""
-    t = _tables()
+    t = tables()
     key = t.passkeys.c
     held = await connection.execute(
         select(key.id, key.name, key.created_at, key.last_used_at)
@@ -3518,35 +3337,15 @@ async def _passkeys_of(
     return tuple(PasskeyView(**row._mapping) for row in held)
 
 
-async def _logs_in(connection: AsyncConnection, principal_id: str, rp_id: str) -> bool:
-    """Whether the Principal ``principal_id`` logs in to its account
-    (:func:`way_in`)."""
-    t = _tables()
-    return bool(
-        await connection.scalar(
-            select(way_in(rp_id))
-            .select_from(
-                t.principals.join(
-                    t.accounts, t.accounts.c.owner_id == t.principals.c.owner_id
-                ).join(
-                    t.identity_sources,
-                    t.identity_sources.c.id == t.principals.c.source_id,
-                )
-            )
-            .where(t.principals.c.id == principal_id)
-        )
-    )
-
-
-async def _add_passkey(
+async def keep_new_passkey(
     connection: AsyncConnection, principal_id: str, passkey: NewPasskey, actor: Actor
 ) -> tuple[str, list[AuditRow]]:
     """Keep a new passkey of the Principal ``principal_id`` with its Audit
-    Record, and return its ID. It raises :class:`_PasskeyLimit` where the
+    Record, and return its ID. It raises :class:`PasskeyLimit` where the
     Principal already holds :data:`MAX_PASSKEYS` (ADR 0151). The count and the
     insert share the caller's transaction, under a lock of the Principal's
     row."""
-    t = _tables()
+    t = tables()
     owner_id = await connection.scalar(
         select(t.principals.c.owner_id)
         .where(t.principals.c.id == principal_id)
@@ -3558,7 +3357,7 @@ async def _add_passkey(
         .where(t.passkeys.c.principal_id == principal_id)
     )
     if (count or 0) >= MAX_PASSKEYS:
-        raise _PasskeyLimit
+        raise PasskeyLimit
     passkey_id = await _insert_passkey(connection, principal_id, passkey)
     row = await append(
         connection,
@@ -3574,12 +3373,12 @@ async def _add_passkey(
     return passkey_id, [row]
 
 
-async def _remove_passkeys(
+async def remove_passkeys(
     connection: AsyncConnection, which: ColumnElement[bool], actor: Actor
 ) -> list[AuditRow]:
     """Delete the passkeys that ``which`` selects. Each session that names one
     ends first, and each removal writes its Audit Record (ADR 0151)."""
-    t = _tables()
+    t = tables()
     removed = await connection.execute(
         select(t.passkeys.c.id, t.principals.c.owner_id)
         .join(t.principals, t.principals.c.id == t.passkeys.c.principal_id)
@@ -3587,7 +3386,7 @@ async def _remove_passkeys(
     )
     rows = []
     for passkey_id, owner_id in removed.all():
-        rows += await _end_sessions(
+        rows += await end_sessions(
             connection, t.sessions.c.passkey_id == passkey_id, actor, "passkey-removed"
         )
         await connection.execute(
@@ -3612,7 +3411,7 @@ async def _remove_passkeys(
 async def _insert_passkey(
     connection: AsyncConnection, principal_id: str, passkey: NewPasskey
 ) -> str:
-    t = _tables()
+    t = tables()
     passkey_id = str(uuid4())
     await connection.execute(
         insert(t.passkeys).values(
@@ -3630,7 +3429,7 @@ async def _insert_passkey(
     return passkey_id
 
 
-async def _new_session(
+async def new_session(
     connection: AsyncConnection,
     account: Account,
     principal_id: str,
@@ -3645,7 +3444,7 @@ async def _new_session(
     end the oldest sessions past :data:`MAX_SESSIONS`. The session of an
     OIDC ``login`` keeps its ``amr``, ``acr``, ``sid`` and ``sub``
     (ADR 0139). ``detail`` goes to the Audit Record of the login."""
-    t = _tables()
+    t = tables()
     now = datetime.now(UTC)
     token = new_token()
     await connection.execute(
@@ -3686,7 +3485,7 @@ async def _new_session(
         )
     ]
     for old in held[MAX_SESSIONS:]:
-        rows += await _end_sessions(
+        rows += await end_sessions(
             connection,
             t.sessions.c.id_sha256 == old.id_sha256,
             actor,
@@ -3711,9 +3510,9 @@ def recent_login_at(
 
 def _sessions(rp_id: str, *columns: Any) -> Select[Any]:
     """Each session with its Account, whether its Principal logs in
-    (:func:`way_in`) and ``columns``: the rows that :func:`_end_cause`
+    (:func:`~katra.account_rows.way_in`) and ``columns``: the rows that :func:`_end_cause`
     reads."""
-    t = _tables()
+    t = tables()
     return select(
         t.sessions, *t.accounts.c, way_in(rp_id).label("logs_in"), *columns
     ).select_from(
@@ -3730,7 +3529,7 @@ def _end_cause(
     ``None`` for a live one. **The one reader of "the session is live"**
     (ADR 0139): a session past the idle timeout or the lifetime of
     ``timeouts``, of a disabled account, of an account with no web login, or
-    whose Principal cannot log in now (:func:`way_in`), ends. So a session
+    whose Principal cannot log in now (:func:`~katra.account_rows.way_in`), ends. So a session
     ends at its next read after any change that removes the way in of its
     Principal, for example a move of its passkey to another host."""
     if now - row.last_used_at > timeouts.idle:
@@ -3766,7 +3565,7 @@ SessionEnd = Literal[
 ]
 
 
-async def _end_sessions(
+async def end_sessions(
     connection: AsyncConnection,
     which: ColumnElement[bool],
     actor: Actor,
@@ -3775,7 +3574,7 @@ async def _end_sessions(
     """Delete the sessions that ``which`` selects, with one Audit Record for
     each that names the session's account as its target (ADR 0139). The one
     writer of a session end."""
-    t = _tables()
+    t = tables()
     ended = await connection.execute(
         select(t.sessions.c.id_sha256, t.sessions.c.owner_id).where(which)
     )

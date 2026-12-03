@@ -30,6 +30,7 @@ from typing import Any
 from sqlalchemy import delete, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncConnection
 
+from katra.account_rows import tables
 from katra.accounts import append
 from katra.audit import SERVICE, Actor, AuditEntry, AuditRow
 from katra.secret_key import (
@@ -65,15 +66,8 @@ class StoredSettings:
     key_id: str | None
 
 
-def _tables() -> Any:
-    """The tables of :mod:`katra.sql_store`, which imports this module."""
-    from katra import sql_store
-
-    return sql_store
-
-
 async def _locked_install(connection: AsyncConnection) -> Any:
-    t = _tables()
+    t = tables()
     return (
         await connection.execute(
             select(t.install.c.settings_revision, t.install.c.secret_key_id)
@@ -90,7 +84,7 @@ class SettingsRows:
         self._transaction = transaction
 
     async def revision(self) -> int:
-        t = _tables()
+        t = tables()
         async with self._transaction() as connection:
             revision = await connection.scalar(select(t.install.c.settings_revision))
         if revision is None:
@@ -99,7 +93,7 @@ class SettingsRows:
 
     async def read(self) -> StoredSettings:
         """The rows, the revision and the key ID, from one transaction."""
-        t = _tables()
+        t = tables()
         async with self._transaction() as connection:
             head = (
                 await connection.execute(
@@ -133,7 +127,7 @@ class SettingsRows:
         the stored one, or the ciphertexts carry more than one key ID. The
         first ciphertext writes the key ID that it carries.
         """
-        t = _tables()
+        t = tables()
         table = t.deployment_settings
         key_ids = {
             key_id_of(value) for value in changes.values() if isinstance(value, bytes)
@@ -175,7 +169,7 @@ class SettingsRows:
         new key ID, in one transaction with one Audit Record (ADR 0150). A
         store whose key ID is not the ID of ``old`` changes nothing. The
         settings revision stays."""
-        t = _tables()
+        t = tables()
         settings, sources = t.deployment_settings, t.identity_sources
         async with self._transaction(writes=True) as connection:
             head = await _locked_install(connection)
@@ -235,7 +229,7 @@ class SettingsRows:
         increase the revision, in one transaction with one Audit Record
         (ADR 0153). The record names each cleared setting and holds no
         value."""
-        t = _tables()
+        t = tables()
         settings, sources = t.deployment_settings, t.identity_sources
         async with self._transaction(writes=True) as connection:
             head = await _locked_install(connection)

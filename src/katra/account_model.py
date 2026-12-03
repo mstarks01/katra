@@ -451,7 +451,7 @@ class PasskeyHolder:
 @dataclass(frozen=True)
 class OidcHolder:
     """The Principal of an OIDC identity, with its Account and whether it
-    logs in (:func:`katra.accounts.way_in`)."""
+    logs in (:func:`katra.account_rows.way_in`)."""
 
     principal_id: str
     account: Account

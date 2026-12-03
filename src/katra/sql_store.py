@@ -110,16 +110,8 @@ from katra.account_model import (
     Role,
     TokenAuthMethod,
 )
-from katra.accounts import (
-    AccountDeletion,
-    AccountRefusal,
-    AccountStore,
-    NoAdministrator,
-    job_count,
-    limit_override,
-    lock_install,
-    remove_account,
-)
+from katra.account_rows import NoAdministrator, lock_install
+from katra.accounts import AccountDeletion, AccountRefusal, AccountStore, job_count, limit_override, remove_account
 from katra.answer_sets import AnswerSet, SentAnswers
 from katra.audiences import AudienceStore
 from katra.audit import Actor, AuditEvent, AuditOutcome
@@ -1866,7 +1858,7 @@ class SqlJobStore:
         Each account write that locks an account row takes the ``install``
         row first and never the admission lock, and a claim takes the
         ``install`` row, then the admission lock
-        (:func:`~katra.accounts.lock_install`). So no two of them wait on each
+        (:func:`~katra.account_rows.lock_install`). So no two of them wait on each
         other in a cycle. On SQLite the write transaction already holds the
         database's write lock.
         """
@@ -2722,7 +2714,7 @@ class SqlJobStore:
         fail of ADR 0143. An admission takes the admission lock, then the
         account row, and takes no ``install`` row. Each account write that
         locks an account row takes the ``install`` row first and no admission
-        lock (:func:`~katra.accounts.lock_install`). So no two of them wait on
+        lock (:func:`~katra.account_rows.lock_install`). So no two of them wait on
         each other in a cycle."""
         async with self._transaction(writes=True) as connection:
             await lock_install(connection)

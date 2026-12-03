@@ -744,7 +744,7 @@ class TestTwoChangesAtOnce:
 class TestTheInstallRowComesFirst:
     """Each audited write locks the ``install`` row before its first write,
     so no two writers wait on each other in a cycle on PostgreSQL
-    (:func:`~katra.accounts.lock_install`). A claim locks it before the
+    (:func:`~katra.account_rows.lock_install`). A claim locks it before the
     admission lock (ADR 0153). A later use of a credential writes no Audit
     Record and takes no ``install`` lock, because it runs on each ``/v1``
     request.

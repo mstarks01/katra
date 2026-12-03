@@ -19,6 +19,7 @@ on:
       - src/katra/auth.py
       - src/katra/source_requests.py
       - src/katra/accounts.py
+      - src/katra/account_rows.py
       - src/katra/account_model.py
       - webapp/login.py
       - webapp/main.py
@@ -39,6 +40,7 @@ on:
       - src/katra/auth.py
       - src/katra/source_requests.py
       - src/katra/accounts.py
+      - src/katra/account_rows.py
       - src/katra/account_model.py
       - webapp/login.py
       - webapp/main.py

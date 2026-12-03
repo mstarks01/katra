@@ -6,7 +6,7 @@ minutes; Katra does not use ``request.session``. The callback checks the
 ``state``, the RFC 9207 ``iss``, the code exchange and the ID Token, then:
 
 * a known identity logs in where its Principal is a way in
-  (:func:`katra.accounts.way_in`);
+  (:func:`katra.account_rows.way_in`);
 * an unknown identity gets a ``member`` account on an open source, the role of
   its group on a mapped source, and the role of its Invitation through an
   Invitation; an invitation-only source refuses it with the plain page and

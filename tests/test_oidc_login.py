@@ -19,7 +19,8 @@ from sqlalchemy import delete, select, update
 
 import webapp.oidc_login
 from katra.account_model import Actor, NewPasskey, Role, SourceSettings
-from katra.accounts import AccountStore, _passkey_accepts, can_log_in
+from katra.account_rows import can_log_in
+from katra.accounts import AccountStore, _passkey_accepts
 from katra.rate_limit import LIMITS
 from katra.sql_store import (
     accounts,
@@ -1616,7 +1617,7 @@ class TestATurnOffDuringALogin:
     ):
         """A session whose Principal cannot log in now ends at its next
         request, whatever change took the way in: the session reader reads
-        :func:`~katra.accounts.way_in` (ADR 0139). The test turns the source
+        :func:`~katra.account_rows.way_in` (ADR 0139). The test turns the source
         off with no end of its sessions."""
         client, store = web
         source_id = source_for_people(client, store, provider, admits="open")
