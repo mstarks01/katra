@@ -881,63 +881,63 @@ class TestTheInstallRowComesFirst:
         )
 
     @staticmethod
-    async def nothing(store, machine):
+    async def nothing(tables, machine):
         return None
 
     @staticmethod
-    async def an_invitation(store, machine) -> str:
-        issued, _ = await store.invitations.invite("member", None, Actor(), None)
+    async def an_invitation(tables, machine) -> str:
+        issued, _ = await tables.invitations.invite("member", None, Actor(), None)
         return issued.view.digest
 
     @staticmethod
-    async def a_key(store, machine) -> str:
-        issued, _ = await store.machine_accounts.issue_api_key(
+    async def a_key(tables, machine) -> str:
+        issued, _ = await tables.machine_accounts.issue_api_key(
             machine, days=30, actor=Actor()
         )
         return issued.id
 
     @staticmethod
-    async def a_credential(store, machine):
-        issued, _ = await store.machine_accounts.issue_api_key(
+    async def a_credential(tables, machine):
+        issued, _ = await tables.machine_accounts.issue_api_key(
             machine, days=30, actor=Actor()
         )
-        check = await store.machine_accounts.api_key(issued.key)
+        check = await tables.machine_accounts.api_key(issued.key)
         return check.credential
 
     @staticmethod
-    async def a_used_credential(store, machine):
-        credential = await TestTheInstallRowComesFirst.a_credential(store, machine)
-        assert await store.machine_accounts.use_credential(credential, Actor())
+    async def a_used_credential(tables, machine):
+        credential = await TestTheInstallRowComesFirst.a_credential(tables, machine)
+        assert await tables.machine_accounts.use_credential(credential, Actor())
         return credential
 
     @staticmethod
-    async def a_link_code(store, machine) -> str:
-        issued, _ = await store.link_codes.make_link_code(MEMBER, Actor())
+    async def a_link_code(tables, machine) -> str:
+        issued, _ = await tables.link_codes.make_link_code(MEMBER, Actor())
         return issued.view.digest
 
     @staticmethod
-    async def a_passkey(store, machine) -> str:
-        holder = await store.passkeys.passkey_holder(MEMBER.encode(), "localhost")
+    async def a_passkey(tables, machine) -> str:
+        holder = await tables.passkeys.passkey_holder(MEMBER.encode(), "localhost")
         return holder.passkey_id
 
     @staticmethod
-    async def a_second_passkey(store, machine) -> str:
-        await seed_login(store.accounts, "operator")
-        await TestTheInstallRowComesFirst.add_a_passkey(store, None, machine, None)
-        return await TestTheInstallRowComesFirst.a_passkey(store, machine)
+    async def a_second_passkey(tables, machine) -> str:
+        await seed_login(tables.accounts, "operator")
+        await TestTheInstallRowComesFirst.add_a_passkey(tables, None, machine, None)
+        return await TestTheInstallRowComesFirst.a_passkey(tables, machine)
 
     @staticmethod
-    async def make_a_link_code(store, session_id, machine, ready):
+    async def make_a_link_code(tables, session_id, machine, ready):
         assert not isinstance(
-            await store.link_codes.make_link_code(MEMBER, Actor()), str
+            await tables.link_codes.make_link_code(MEMBER, Actor()), str
         )
 
     @staticmethod
-    async def revoke_the_link_code(store, session_id, machine, code_digest):
-        assert await store.link_codes.revoke_link_code(MEMBER, code_digest, Actor())
+    async def revoke_the_link_code(tables, session_id, machine, code_digest):
+        assert await tables.link_codes.revoke_link_code(MEMBER, code_digest, Actor())
 
     @staticmethod
-    async def use_the_link_code(store, session_id, machine, code_digest):
+    async def use_the_link_code(tables, session_id, machine, code_digest):
         passkey = NewPasskey(
             credential_id=b"linked",
             public_key=b"key",
@@ -946,7 +946,7 @@ class TestTheInstallRowComesFirst:
             name="Linked",
             rp_id="localhost",
         )
-        used = await store.link_codes.use_link_code(
+        used = await tables.link_codes.use_link_code(
             code_digest,
             passkey=passkey,
             remove=(),
@@ -958,55 +958,55 @@ class TestTheInstallRowComesFirst:
         assert not isinstance(used, str), used
 
     @staticmethod
-    async def rename_the_passkey(store, session_id, machine, passkey_id):
-        assert await store.passkeys.rename_passkey(
+    async def rename_the_passkey(tables, session_id, machine, passkey_id):
+        assert await tables.passkeys.rename_passkey(
             MEMBER, passkey_id, "Renamed", Actor()
         )
 
     @staticmethod
-    async def remove_the_passkey(store, session_id, machine, passkey_id):
-        removed = await store.passkeys.remove_passkey(
+    async def remove_the_passkey(tables, session_id, machine, passkey_id):
+        removed = await tables.passkeys.remove_passkey(
             MEMBER, passkey_id, keep_a_way_in=True, actor=Actor(), rp_id="localhost"
         )
         assert isinstance(removed, list), removed
 
     @staticmethod
-    async def end_the_sessions_of(store, session_id, machine, ready):
-        await store.sessions.end_sessions_of(
+    async def end_the_sessions_of(tables, session_id, machine, ready):
+        await tables.sessions.end_sessions_of(
             MEMBER, keep="", cause="administrator-ended", actor=Actor()
         )
 
     @staticmethod
-    async def list_the_ended_sessions(store, session_id, machine, ready):
+    async def list_the_ended_sessions(tables, session_id, machine, ready):
         ended = SessionTimeouts(idle=timedelta(0), lifetime=timedelta(0), refused=())
-        _, rows = await store.sessions.sessions_of(MEMBER, ended, rp_id="localhost")
+        _, rows = await tables.sessions.sessions_of(MEMBER, ended, rp_id="localhost")
         assert rows
 
     @staticmethod
-    async def use_the_credential(store, session_id, machine, credential):
-        await store.machine_accounts.use_credential(credential, Actor())
+    async def use_the_credential(tables, session_id, machine, credential):
+        await tables.machine_accounts.use_credential(credential, Actor())
 
     @staticmethod
-    async def issue_a_key(store, session_id, machine, ready):
-        await store.machine_accounts.issue_api_key(machine, days=30, actor=Actor())
+    async def issue_a_key(tables, session_id, machine, ready):
+        await tables.machine_accounts.issue_api_key(machine, days=30, actor=Actor())
 
     @staticmethod
-    async def set_the_limits(store, session_id, machine, ready):
+    async def set_the_limits(tables, session_id, machine, ready):
         from katra.budgets import LimitOverride
 
-        changed = await store.accounts.set_limits(
+        changed = await tables.accounts.set_limits(
             MEMBER, LimitOverride(max_running_jobs=2), actor=Actor()
         )
         assert changed, changed
 
     @staticmethod
-    async def end_a_session_by_id(store, session_id, machine, ready):
-        await store.sessions.end_session(session_id, Actor())
+    async def end_a_session_by_id(tables, session_id, machine, ready):
+        await tables.sessions.end_session(session_id, Actor())
 
     @staticmethod
-    async def log_in(store, session_id, machine, ready):
-        holder = await store.passkeys.passkey_holder(MEMBER.encode(), "localhost")
-        logged_in = await store.passkeys.log_in(
+    async def log_in(tables, session_id, machine, ready):
+        holder = await tables.passkeys.passkey_holder(MEMBER.encode(), "localhost")
+        logged_in = await tables.passkeys.log_in(
             holder.passkey_id,
             1,
             actor=Actor(),
@@ -1017,12 +1017,12 @@ class TestTheInstallRowComesFirst:
         assert isinstance(logged_in, tuple), logged_in
 
     @staticmethod
-    async def end_a_session(store, session_id, machine, ready):
+    async def end_a_session(tables, session_id, machine, ready):
         ended = SessionTimeouts(idle=timedelta(0), lifetime=timedelta(0), refused=())
-        await store.sessions.session(session_id, ended, rp_id="localhost")
+        await tables.sessions.session(session_id, ended, rp_id="localhost")
 
     @staticmethod
-    async def add_a_passkey(store, session_id, machine, ready):
+    async def add_a_passkey(tables, session_id, machine, ready):
         passkey = NewPasskey(
             credential_id=b"second",
             public_key=b"key",
@@ -1031,21 +1031,21 @@ class TestTheInstallRowComesFirst:
             name="Second",
             rp_id="localhost",
         )
-        added = await store.passkeys.add_passkey(
+        added = await tables.passkeys.add_passkey(
             f"principal-{MEMBER}", passkey, Actor()
         )
         assert isinstance(added, tuple), added
 
     @staticmethod
-    async def make_a_machine(store, session_id, machine, ready):
-        await store.machine_accounts.make_machine("deploy", Actor())
+    async def make_a_machine(tables, session_id, machine, ready):
+        await tables.machine_accounts.make_machine("deploy", Actor())
 
     @staticmethod
-    async def invite(store, session_id, machine, ready):
-        await store.invitations.invite("member", None, Actor(), None)
+    async def invite(tables, session_id, machine, ready):
+        await tables.invitations.invite("member", None, Actor(), None)
 
     @staticmethod
-    async def accept_the_invitation(store, session_id, machine, invitation):
+    async def accept_the_invitation(tables, session_id, machine, invitation):
         passkey = NewPasskey(
             credential_id=b"invited",
             public_key=b"key",
@@ -1054,7 +1054,7 @@ class TestTheInstallRowComesFirst:
             name="Invited",
             rp_id="localhost",
         )
-        accepted = await store.invitations.accept_invitation(
+        accepted = await tables.invitations.accept_invitation(
             invitation,
             name="Invited",
             user_handle=b"invited",
@@ -1065,12 +1065,12 @@ class TestTheInstallRowComesFirst:
         assert not isinstance(accepted, str), accepted
 
     @staticmethod
-    async def revoke_the_invitation(store, session_id, machine, invitation):
-        assert await store.invitations.revoke_invitation(invitation, Actor())
+    async def revoke_the_invitation(tables, session_id, machine, invitation):
+        assert await tables.invitations.revoke_invitation(invitation, Actor())
 
     @staticmethod
-    async def revoke_the_key(store, session_id, machine, key_id):
-        assert await store.machine_accounts.revoke_api_key(machine, key_id, Actor())
+    async def revoke_the_key(tables, session_id, machine, key_id):
+        assert await tables.machine_accounts.revoke_api_key(machine, key_id, Actor())
 
     @staticmethod
     async def an_administrator(tables, machine):
@@ -1078,7 +1078,7 @@ class TestTheInstallRowComesFirst:
         await seed_login(tables.accounts, "operator")
 
     @staticmethod
-    async def add_a_source(store, source_id, *, client_id, issuer):
+    async def add_a_source(tables, source_id, *, client_id, issuer):
         settings = SourceSettings(
             name=source_id,
             client_id=client_id,
@@ -1091,7 +1091,7 @@ class TestTheInstallRowComesFirst:
             group_roles={},
             mfa_rule=None,
         )
-        added = await store.identity_sources.add_source(
+        added = await tables.identity_sources.add_source(
             source_id,
             issuer=issuer,
             settings=settings,
@@ -1126,49 +1126,49 @@ class TestTheInstallRowComesFirst:
         return "tokens"
 
     @staticmethod
-    async def a_source_in_use(store, machine) -> str:
+    async def a_source_in_use(tables, machine) -> str:
         """A source for people that a test login confirmed, turned on in
         place of the passkey source."""
-        source_id = await TestTheInstallRowComesFirst.a_source(store, machine)
+        source_id = await TestTheInstallRowComesFirst.a_source(tables, machine)
         await TestTheInstallRowComesFirst.confirm_the_source(
-            store, "", machine, source_id
+            tables, "", machine, source_id
         )
         [passkey_source] = [
             row.id
-            for row in await store.identity_sources.identity_sources()
+            for row in await tables.identity_sources.identity_sources()
             if row.kind == "passkey"
         ]
         for which, enabled in ((passkey_source, False), (source_id, True)):
-            turned = await store.identity_sources.set_source_enabled(
+            turned = await tables.identity_sources.set_source_enabled(
                 which, enabled, actor=Actor(), rp_id="localhost"
             )
             assert isinstance(turned, list) and turned, turned
         return source_id
 
     @staticmethod
-    async def a_principal(store, machine) -> str:
+    async def a_principal(tables, machine) -> str:
         """A source for people in use, with a Principal and a Session on it."""
-        source_id = await TestTheInstallRowComesFirst.a_source_in_use(store, machine)
+        source_id = await TestTheInstallRowComesFirst.a_source_in_use(tables, machine)
         await TestTheInstallRowComesFirst.open_an_oidc_account(
-            store, None, machine, source_id
+            tables, None, machine, source_id
         )
         return source_id
 
     @staticmethod
-    async def a_machine_link_code(store, machine) -> str:
-        await TestTheInstallRowComesFirst.an_api_source(store, machine)
-        made = await store.link_codes.make_link_code(machine, Actor())
+    async def a_machine_link_code(tables, machine) -> str:
+        await TestTheInstallRowComesFirst.an_api_source(tables, machine)
+        made = await tables.link_codes.make_link_code(machine, Actor())
         assert isinstance(made, tuple), made
         return made[0].code
 
     @staticmethod
-    async def add_the_source(store, session_id, machine, ready):
+    async def add_the_source(tables, session_id, machine, ready):
         await TestTheInstallRowComesFirst.add_a_source(
-            store, "added", client_id="katra", issuer="https://other.test"
+            tables, "added", client_id="katra", issuer="https://other.test"
         )
 
     @staticmethod
-    async def change_the_source(store, session_id, machine, source_id):
+    async def change_the_source(tables, session_id, machine, source_id):
         settings = SourceSettings(
             name="Renamed",
             client_id="katra",
@@ -1179,7 +1179,7 @@ class TestTheInstallRowComesFirst:
             group_roles={},
             mfa_rule=None,
         )
-        changed = await store.identity_sources.change_source(
+        changed = await tables.identity_sources.change_source(
             source_id,
             settings,
             client_secret=None,
@@ -1191,32 +1191,32 @@ class TestTheInstallRowComesFirst:
         assert isinstance(changed, list), changed
 
     @staticmethod
-    async def turn_off_the_source(store, session_id, machine, source_id):
-        turned = await store.identity_sources.set_source_enabled(
+    async def turn_off_the_source(tables, session_id, machine, source_id):
+        turned = await tables.identity_sources.set_source_enabled(
             source_id, False, actor=Actor(), rp_id="localhost"
         )
         assert turned, turned
 
     @staticmethod
-    async def remove_the_source(store, session_id, machine, source_id):
-        removed = await store.identity_sources.remove_source(
+    async def remove_the_source(tables, session_id, machine, source_id):
+        removed = await tables.identity_sources.remove_source(
             source_id, actor=Actor(), rp_id="localhost"
         )
         assert isinstance(removed, list), removed
 
     @staticmethod
-    async def confirm_the_source(store, session_id, machine, source_id):
+    async def confirm_the_source(tables, session_id, machine, source_id):
         claims = LoginClaims(groups=(), amr=(), acr=None)
-        source = await store.identity_sources.identity_source(source_id)
-        confirmed = await store.identity_sources.confirm_source(
+        source = await tables.identity_sources.identity_source(source_id)
+        confirmed = await tables.identity_sources.confirm_source(
             source, session_id, claims, Actor()
         )
         assert isinstance(confirmed, list), confirmed
 
     @staticmethod
-    async def open_an_oidc_account(store, session_id, machine, source_id):
-        opened = await store.identity_sources.open_oidc_account(
-            await store.identity_sources.identity_source(source_id),
+    async def open_an_oidc_account(tables, session_id, machine, source_id):
+        opened = await tables.identity_sources.open_oidc_account(
+            await tables.identity_sources.identity_source(source_id),
             OIDC_LOGIN,
             role="member",
             bind=False,
@@ -1229,14 +1229,14 @@ class TestTheInstallRowComesFirst:
         assert isinstance(opened, tuple), opened
 
     @staticmethod
-    async def log_in_through_the_source(store, session_id, machine, source_id):
-        holder = await store.identity_sources.oidc_holder(
+    async def log_in_through_the_source(tables, session_id, machine, source_id):
+        holder = await tables.identity_sources.oidc_holder(
             source_id, OIDC_LOGIN.sub, "localhost"
         )
-        logged_in = await store.identity_sources.log_in_oidc(
+        logged_in = await tables.identity_sources.log_in_oidc(
             holder,
             OIDC_LOGIN,
-            source=await store.identity_sources.identity_source(source_id),
+            source=await tables.identity_sources.identity_source(source_id),
             mapped_role=None,
             actor=Actor(),
             label="A client",
@@ -1246,36 +1246,36 @@ class TestTheInstallRowComesFirst:
         assert isinstance(logged_in, tuple), logged_in
 
     @staticmethod
-    async def end_the_provider_sessions(store, session_id, machine, source_id):
-        ended = await store.sessions.end_provider_sessions(
+    async def end_the_provider_sessions(tables, session_id, machine, source_id):
+        ended = await tables.sessions.end_provider_sessions(
             source_id, sid=OIDC_LOGIN.sid, sub=None, actor=Actor()
         )
         assert ended
 
     @staticmethod
-    async def link_the_machine(store, session_id, machine, code):
-        linked = await store.machine_accounts.link_machine(
+    async def link_the_machine(tables, session_id, machine, code):
+        linked = await tables.machine_accounts.link_machine(
             code, ISSUER, "ci-client", Actor()
         )
         assert isinstance(linked, list), linked
 
     @staticmethod
-    async def change_the_role(store, session_id, machine, ready):
-        changed = await store.accounts.change_role(
+    async def change_the_role(tables, session_id, machine, ready):
+        changed = await tables.accounts.change_role(
             MEMBER, "administrator", actor=Actor(), rp_id="localhost"
         )
         assert changed, changed
 
     @staticmethod
-    async def disable_the_account(store, session_id, machine, ready):
-        disabled = await store.accounts.set_enabled(
+    async def disable_the_account(tables, session_id, machine, ready):
+        disabled = await tables.accounts.set_enabled(
             MEMBER, False, actor=Actor(), rp_id="localhost"
         )
         assert disabled, disabled
 
     @staticmethod
-    async def sweep_the_audit(store, session_id, machine, ready):
-        assert await store.audit_records.sweep_audit(
+    async def sweep_the_audit(tables, session_id, machine, ready):
+        assert await tables.audit_records.sweep_audit(
             datetime.now(UTC) + timedelta(days=1)
         )
 
@@ -1361,8 +1361,8 @@ class TestTheInstallRowComesFirst:
         assert self.first(self.LOCK, run) == len(run), run
 
     @staticmethod
-    async def start_a_login(store, session_id, machine, ready):
-        await store.login_records.add_login_record("login", challenge=b"challenge")
+    async def start_a_login(tables, session_id, machine, ready):
+        await tables.login_records.add_login_record("login", challenge=b"challenge")
 
     def test_a_login_start_deletes_the_expired_records_in_a_transaction_of_its_own(
         self, tmp_path
