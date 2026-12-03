@@ -87,9 +87,9 @@ from webapp.main import (
     Workspace,
     create_app,
     file_refusals,
-    render_report,
 )
 from webapp.oidc_login import MAX_START_BODY_BYTES
+from webapp.report_page import render_report
 from webapp.settings_save import MAX_SAVE_BYTES
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -1854,7 +1854,6 @@ PAGE_SCRIPTS = {
     "webapp/sitting.py": ("service_answer.js", "sitting.js"),
     "webapp/review.py": ("service_answer.js", "review_queue.js", "review_finding.js"),
     "webapp/main.py": (
-        "theme.js",
         "sidebar.js",
         "service_answer.js",
         "workspace.js",
@@ -1884,6 +1883,7 @@ PAGE_SCRIPTS = {
         "question_list.js",
         "report_view.js",
     ),
+    "webapp/page.py": "theme.js",
     "webapp/offline_sitting.py": "offline_sitting.js",
     "webapp/report_view.html": (
         "sidebar.js",

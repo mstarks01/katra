@@ -2727,7 +2727,8 @@ def _option_control(name: FrameworkName, field: str, annotation: object) -> str:
     choices offered and the choices accepted are one source rather than two
     that drift. A field annotated as anything but a ``Literal`` raises rather
     than rendering a control that cannot be filled in — the same fail-loud
-    :func:`~webapp.report_page.render_report` takes when its template has no block to inject into.
+    :func:`~webapp.report_page.render_report` takes when its template has no
+    block to inject into.
 
     Each choice carries its **JSON** in ``value``, and the page parses it back
     before posting. A level is ``Literal[1, 2, 3]``, so a control posting the
