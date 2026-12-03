@@ -426,6 +426,28 @@ async def model_body(
         raise BodyUnread(400, words) from None
 
 
+def fields_refusal(
+    model: type[BaseModel], shape: str, rule: Callable[[ValueError], str]
+) -> BodyRefusal:
+    """The words of a refused body of ``model``: ``shape`` for a body that is
+    not a JSON object, the keys the route takes for a body with another key,
+    and ``rule`` for each other refusal.
+
+    Each such model refuses any other key (``extra="forbid"``). The refusal
+    names the keys the route takes, never the one sent.
+    """
+
+    def refusal(raw: object, refused: ValidationError) -> str:
+        if not isinstance(raw, dict):
+            return shape
+        if not raw.keys() <= model.model_fields.keys():
+            taken = ", ".join(model.model_fields)
+            return f"This request takes only these fields: {taken}."
+        return rule(refused)
+
+    return refusal
+
+
 #: The most fields of a form body that :func:`form_body` reads.
 MAX_FORM_FIELDS = 8
 

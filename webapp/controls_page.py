@@ -11,17 +11,29 @@ from __future__ import annotations
 
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from datetime import datetime
+from pathlib import Path
 from types import MappingProxyType
-from typing import get_args
+from typing import TypeVar, get_args
+from urllib.parse import quote
 from uuid import uuid4
 
+from fastapi import FastAPI, Request
+from fastapi.responses import (
+    HTMLResponse,
+    JSONResponse,
+    PlainTextResponse,
+    Response,
+)
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from katra.api import max_control_body_bytes
+from katra.authorization import granted_owner
 from katra.claims import FrameworkName, UnknownRef
 from katra.controls import (
     ALIASES_FULL,
     ATTRIBUTE_STATEMENTS,
     EVIDENCE_ID,
+    EVIDENCE_ID_PATTERN,
     MAX_CONTROL_ALIASES,
     MAX_CONTROL_EVIDENCE_CEILING,
     MAX_CONTROL_ROWS,
@@ -35,15 +47,19 @@ from katra.controls import (
     ControlRow,
     ControlScope,
     EvidenceFile,
+    EvidenceRefusal,
+    RowOffer,
     ScopeType,
     evidence_full,
+    evidence_too_large,
     scope_phrase,
 )
 from katra.errors import refusal_text
 from katra.fact_answers import FactAnswer
 from katra.frameworks import PACKAGES, FrameworkPackage
 from katra.job_controls import current_row
-from katra.owner_files import NOT_UTF_8
+from katra.jobs import WorkStore
+from katra.owner_files import NO_TEXT, NOT_PLAIN_TEXT, NOT_UTF_8
 from katra.question_kinds import QUESTION_KINDS
 from katra.sources import MAX_LABEL_CHARS, EvidenceClass, text_digest
 from katra.system_model import (
@@ -52,6 +68,22 @@ from katra.system_model import (
     ZonedElement,
     attribute_names,
 )
+from webapp.cell import Cell, Current
+from webapp.login import caller_of, shown
+from webapp.page import (
+    SIDEBAR,
+    THEME_SCRIPT,
+    WORKSPACE_STYLE,
+    Grants,
+    client_scripts,
+    fields_refusal,
+    json_message,
+    model_body,
+    render,
+    response,
+    script_json,
+)
+from webapp.uploads import SOURCE_FORMATS, FileRefusal
 
 #: How the page names each evidence class.
 EVIDENCE_LABELS: Mapping[EvidenceClass, str] = MappingProxyType(
@@ -384,3 +416,300 @@ def control_view(control: Control) -> dict[str, object]:
         "scope_phrase": scope_phrase(control.document.scope),
         "current_rows": [current_row(row) for row in control.document.rows],
     }
+
+
+class _AliasBody(BaseModel):
+    """The body of ``POST /workspace/controls/{id}/aliases``: the element
+    name that "keep this name" appends to the Control's scope (ADR 0124)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    alias: str
+
+
+_NO_SUCH_CONTROL = "This Control is no longer in Controls."
+
+
+_NO_SUCH_EVIDENCE = "This evidence file is no longer in the Control."
+
+
+_CONTROL_STALE = "This Control changed in another tab or window after you opened it."
+
+
+_CONTROL_ALIAS_IN_USE = (
+    "Another Control protects a scope with one of these names. Remove the alias,"
+    " or change the name."
+)
+
+
+_CONTROL_BODY = "Expected a JSON object with a name, a scope, facts, rows and evidence."
+
+
+#: The model of a Control save's body.
+_ControlBodyT = TypeVar("_ControlBodyT", bound=ControlBody)
+
+
+def evidence_refusals(limits: ControlLimits) -> dict[FileRefusal, str]:
+    """Each :data:`FileRefusal` of the Controls page. The file refusals are
+    those of an evidence file, in the words of
+    :func:`~katra.controls.control_refusal`, and ``at_limit`` is
+    the refusal of a new Control where the owner holds the most Controls."""
+    return {
+        "too_large": evidence_too_large(limits.max_evidence_bytes),
+        "not_utf_8": NOT_UTF_8,
+        "not_plain_text": NOT_PLAIN_TEXT,
+        "no_text": NO_TEXT,
+        "at_limit": controls_full(limits),
+    }
+
+
+def _name_taken(name: str) -> str:
+    """The refusal of a Control save whose name the owner already uses."""
+    return (
+        f"You already have a Control named “{name}”. Give this Control a"
+        " different name."
+    )
+
+
+#: The Controls page calls ``/workspace/controls`` to list, add, replace and
+#: delete Controls.
+_CONTROLS_GRANTS = Grants(script=True, style=True, connect=True)
+
+
+_CONTROLS_PAGE = (Path(__file__).parent / "controls.html").read_text(encoding="utf-8")
+
+
+def add_control_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
+    """Add the Controls page and its JSON routes to ``app``. A route that
+    needs the Deployment reads it from ``cell``. The list, the delete and the
+    evidence read only ``store``, so they answer while the cell is empty."""
+
+    @app.get("/controls", response_class=HTMLResponse)
+    async def controls_page(request: Request) -> Response:
+        """The Controls page: the Controls of the caller's account (ADR 0127).
+        A new row offers only the frameworks that the caller can run
+        (ADR 0148)."""
+        current = cell.read()
+        limits = current.control_limits
+        owner_id = granted_owner(request)
+        runnable = await current.answers.runnable(
+            owner_id, caller_role=caller_of(request).role
+        )
+        rows = [
+            row
+            for control in await store.list_controls(owner_id)
+            for row in control.document.rows
+        ]
+        return response(
+            shown(
+                render(
+                    _CONTROLS_PAGE,
+                    _CONTROLS_GRANTS,
+                    script=client_scripts(
+                        "sidebar.js", "text_file.js", "service_answer.js", "controls.js"
+                    ),
+                    workspace_style=WORKSPACE_STYLE,
+                    sidebar=SIDEBAR,
+                    theme=THEME_SCRIPT,
+                    source_formats=SOURCE_FORMATS,
+                    file_refusals=script_json(evidence_refusals(limits)),
+                    controls_page=script_json(page_data(limits, runnable, rows)),
+                ),
+                request,
+            )
+        )
+
+    @app.get("/workspace/controls")
+    async def workspace_controls(request: Request) -> Response:
+        """The caller's Controls, the latest save first, with no evidence
+        text."""
+        controls = await store.list_controls(granted_owner(request))
+        return JSONResponse([control_view(control) for control in controls])
+
+    async def control_body(
+        request: Request,
+        current: Current,
+        model: type[_ControlBodyT],
+        held: Sequence[ControlRow],
+    ) -> _ControlBodyT:
+        """The body of a Control save (:func:`~webapp.page.model_body`). A
+        row of ``held``, the rows of the edited Control, stays, and each other
+        row names a framework that the caller can run (ADR 0148)."""
+        runnable = await current.answers.runnable(
+            granted_owner(request), caller_role=caller_of(request).role
+        )
+        return await model_body(
+            request,
+            model,
+            max_control_body_bytes(current.control_limits),
+            fields_refusal(model, _CONTROL_BODY, save_refusal),
+            RowOffer(runnable=runnable, held=frozenset(held)).context(),
+        )
+
+    @app.post("/workspace/controls")
+    async def add_control(request: Request) -> Response:
+        """Keep a new Control of the caller."""
+        current = cell.read()
+        save = await control_body(request, current, ControlSave, held=())
+        try:
+            control, texts = saved_control(save, owner_id=granted_owner(request))
+        except ValueError as exc:
+            return json_message(400, save_refusal(exc))
+        limits = current.control_limits
+        outcome = await store.add_control(control, texts, limits=limits)
+        match outcome:
+            case "added":
+                return JSONResponse(control_view(control), status_code=201)
+            case EvidenceRefusal(message=message):
+                return json_message(400, message)
+            case "name_in_use":
+                return json_message(409, _name_taken(save.name))
+            case "alias_in_use":
+                return json_message(409, _CONTROL_ALIAS_IN_USE)
+            case "over_limit":
+                return json_message(409, controls_full(limits))
+
+    def stale_control(latest: Control) -> JSONResponse:
+        """The ``409`` of an edit that read an older version. It carries the
+        version the store holds now, so the page can show what changed and
+        keep the owner's draft. The route checks the version before the
+        evidence list, because a stale draft can name a file that the newer
+        version removed; the store checks it again under its lock."""
+        return JSONResponse(
+            {"message": _CONTROL_STALE, "current": control_view(latest)},
+            status_code=409,
+        )
+
+    @app.put("/workspace/controls/{control_id}")
+    async def replace_control(control_id: str, request: Request) -> Response:
+        """Replace the Control in place, and keep no earlier
+        version. The edit names the ``updated_at`` it read (ADR 0127)."""
+        current = cell.read()
+        stored = await store.get_control(control_id, granted_owner(request))
+        if stored is None:
+            return json_message(404, _NO_SUCH_CONTROL)
+        edit = await control_body(
+            request, current, ControlEdit, held=stored.document.rows
+        )
+        if stored.updated_at != edit.updated_at:
+            return stale_control(stored)
+        try:
+            control, texts = saved_control(
+                edit,
+                owner_id=stored.owner_id,
+                control_id=control_id,
+                held=stored.document.evidence,
+            )
+        except ValueError as exc:
+            return json_message(400, save_refusal(exc))
+        outcome = await store.replace_control(
+            control,
+            texts,
+            limits=current.control_limits,
+            expected_updated_at=edit.updated_at,
+        )
+        match outcome:
+            case "replaced":
+                return JSONResponse(control_view(control))
+            case EvidenceRefusal(message=message):
+                return json_message(400, message)
+            case "absent":
+                return json_message(404, _NO_SUCH_CONTROL)
+            case "stale":
+                latest = await store.get_control(control_id, stored.owner_id)
+                if latest is None:
+                    return json_message(404, _NO_SUCH_CONTROL)
+                return stale_control(latest)
+            case "name_in_use":
+                return json_message(409, _name_taken(edit.name))
+            case "alias_in_use":
+                return json_message(409, _CONTROL_ALIAS_IN_USE)
+
+    @app.delete("/workspace/controls/{control_id}")
+    async def delete_control(control_id: str, request: Request) -> Response:
+        """Delete the Control and its evidence, and keep nothing.
+        Each job that applied it keeps its own copy (ADR 0127)."""
+        if not await store.delete_control(control_id, granted_owner(request)):
+            return json_message(404, _NO_SUCH_CONTROL)
+        return Response(status_code=204)
+
+    @app.get("/workspace/controls/{control_id}/evidence/{evidence_id}")
+    async def control_evidence(
+        control_id: str, evidence_id: str, request: Request
+    ) -> Response:
+        """The text of one evidence file of the Control, as an
+        attachment under the file's own name: only a text that matches the
+        digest the Control lists."""
+        if not EVIDENCE_ID_PATTERN.fullmatch(evidence_id):
+            return json_message(404, _NO_SUCH_EVIDENCE)
+        owner_id = granted_owner(request)
+        stored = await store.get_control(control_id, owner_id)
+        # read_evidence answers the text only, so the name comes from the
+        # document of the same Control.
+        file = None if stored is None else stored.document.file(evidence_id)
+        if file is None:
+            return json_message(404, _NO_SUCH_EVIDENCE)
+        text = await store.read_evidence(control_id, evidence_id, owner_id)
+        if text is None:
+            return json_message(404, _NO_SUCH_EVIDENCE)
+        # RFC 6266: the plain name is a fixed fallback, and filename* carries
+        # the owner's name percent-encoded, so only letters, digits and
+        # "_.-~" reach the header as themselves.
+        disposition = (
+            'attachment; filename="evidence.txt";'
+            f" filename*=UTF-8''{quote(file.name, safe='')}"
+        )
+        return PlainTextResponse(text, headers={"Content-Disposition": disposition})
+
+    @app.post("/workspace/controls/{control_id}/aliases")
+    async def keep_this_name(control_id: str, request: Request) -> Response:
+        """Append a name to the scope of the Control as an alias:
+        "keep this name" (ADR 0124). Only the owner's click writes an alias;
+        the service never writes one of its own."""
+        current = cell.read()
+        sent = await model_body(
+            request,
+            _AliasBody,
+            current.body_limit(),
+            fields_refusal(
+                _AliasBody, "Expected a JSON object with an alias.", save_refusal
+            ),
+        )
+        alias = sent.alias
+        control = await store.get_control(control_id, granted_owner(request))
+        if control is None:
+            return json_message(404, _NO_SUCH_CONTROL)
+        document = control.document
+        scope = document.scope
+        try:
+            widened = ControlScope.model_validate(
+                scope.model_dump() | {"aliases": [*scope.aliases, alias]}
+            )
+        except ValueError as exc:
+            return json_message(400, save_refusal(exc))
+        outcome = await store.replace_control(
+            Control.create(
+                owner_id=control.owner_id,
+                document=document.model_copy(update={"scope": widened}),
+            ),
+            {},
+            limits=current.control_limits,
+            expected_updated_at=control.updated_at,
+        )
+        match outcome:
+            case "replaced":
+                return JSONResponse({"aliases": widened.aliases})
+            case "absent":
+                return json_message(404, _NO_SUCH_CONTROL)
+            case "stale":
+                return json_message(
+                    409, "This Control changed at the same time. Try again."
+                )
+            case "alias_in_use":
+                return json_message(
+                    409, f"Another Control's scope already holds “{alias}”."
+                )
+            case "name_in_use":
+                return json_message(409, "Another Control took this name. Try again.")
+            case EvidenceRefusal(message=message):
+                return json_message(409, message)

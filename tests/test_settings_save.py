@@ -46,7 +46,8 @@ from tests.test_webapp_cell import Recording
 from tests.test_webapp_questions import PausingRunner, shown_list, start
 from tests.test_webapp_settings import page_data, rows_of
 from webapp import settings_save
-from webapp.main import Startup, Workspace, build_startup, create_app
+from webapp.cell import Startup, build_startup
+from webapp.main import Workspace, create_app
 from webapp.settings_save import MAX_SAVE_BYTES
 from webapp.settings_view import RESET_WORDS
 
