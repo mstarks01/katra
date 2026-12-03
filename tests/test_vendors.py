@@ -108,7 +108,7 @@ class TestVendorSdks:
         by making the probe answer the way it would on an image without it,
         which is the same call the gate makes.
         """
-        monkeypatch.setattr("katra.vendors.importlib.util.find_spec", lambda name: None)
+        monkeypatch.setattr("importlib.util.find_spec", lambda name: None)
         with pytest.raises(VendorSdkError) as raised:
             require_sdk("bedrock")
         message = str(raised.value)

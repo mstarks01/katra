@@ -64,9 +64,7 @@ def test_a_missing_resilience_file_ends_in_one_line(
 ):
     missing = tmp_path / "missing.toml"
     monkeypatch.setenv(RESILIENCE_VAR, str(missing))
-    monkeypatch.setattr(
-        "webapp.offline_sitting.submit_spine.gh_login", lambda root: "sam"
-    )
+    monkeypatch.setattr("evals.harness.submit.gh_login", lambda root: "sam")
 
     assert CORPUS_READERS[name](tmp_path) == 1
     printed = capsys.readouterr().err

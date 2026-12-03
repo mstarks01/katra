@@ -16,7 +16,6 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from katra import config_files
 from katra.api import create_app as create_v1_app
 from katra.config_files import (
     MAX_VALUE_CHARS,
@@ -86,7 +85,7 @@ class TestThePermissionRule:
     def test_a_file_of_another_owner_is_refused(self, tmp_path, monkeypatch):
         path = private_file(tmp_path / "private", "")
         other = os.geteuid() + 1
-        monkeypatch.setattr(config_files.os, "geteuid", lambda: other)
+        monkeypatch.setattr("os.geteuid", lambda: other)
         with pytest.raises(SettingsFileError, match="is not the process user"):
             read_private(path, SettingsFileError)
 
@@ -101,7 +100,7 @@ class TestThePermissionRule:
             os.replace(good, path)
             return fd
 
-        monkeypatch.setattr(config_files.os, "open", open_then_swap)
+        monkeypatch.setattr("os.open", open_then_swap)
         with pytest.raises(ProviderAuthError, match="mode 0604"):
             read_secret(key_env(path), KEY_VAR, ProviderAuthError)
         assert path.stat().st_mode & 0o777 == 0o600

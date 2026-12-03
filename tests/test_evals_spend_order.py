@@ -93,7 +93,7 @@ def _reports_holds_an_earlier_report(tmp_path):
 def test_a_sweep_refuses_a_bad_path_before_the_consent_gate(
     given, tmp_path, monkeypatch, capsys
 ):
-    monkeypatch.setattr(run.consent, "gate", _spend_point)
+    monkeypatch.setattr("evals.harness.consent.gate", _spend_point)
     monkeypatch.setattr(run, "_run_mode", _spend_point)
 
     code = run.main(
@@ -117,7 +117,7 @@ def test_a_sweep_names_the_reports_folder_that_is_not_empty(
     tmp_path, monkeypatch, capsys
 ):
     """A report an earlier sweep left would read as this sweep's result."""
-    monkeypatch.setattr(run.consent, "gate", _spend_point)
+    monkeypatch.setattr("evals.harness.consent.gate", _spend_point)
     monkeypatch.setattr(run, "_run_mode", _spend_point)
 
     code = run.main(

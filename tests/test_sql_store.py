@@ -390,7 +390,7 @@ class TestTheStartupRefusals:
             start(env)
 
     def test_a_root_another_user_owns(self, env, monkeypatch):
-        monkeypatch.setattr("katra.objects.os.geteuid", lambda: os.getuid() + 1)
+        monkeypatch.setattr("os.geteuid", lambda: os.getuid() + 1)
         with pytest.raises(StoreConfigError, match="another user owns"):
             start(env)
 
