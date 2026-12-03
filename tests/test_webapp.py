@@ -1858,6 +1858,10 @@ PAGE_SCRIPTS = {
         "form_controls.js",
         "first_run.js",
         "settings.js",
+    ),
+    "webapp/admin_pages.py": (
+        "sidebar.js",
+        "service_answer.js",
         "accounts.js",
         "account.js",
         "passkey.js",
