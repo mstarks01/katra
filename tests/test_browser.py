@@ -6125,20 +6125,27 @@ def test_a_session_end_keeps_the_form_without_an_upload_the_tab_has_no_room_for(
 #: A value that a member controls, which spells markup, a script and a
 #: ``javascript:`` link. Each administrator page shows it as text.
 HOSTILE = '<img src=x onerror="window.ran=1"><a href="javascript:window.ran=1">x</a>'
-#: The most hostile issuer that an administrator can store: the Identity
-#: sources page admits an ``https`` URL with no query and no fragment.
+#: An issuer that spells markup and that the Identity sources page admits:
+#: an ``https`` URL with no query and no fragment.
 HOSTILE_ISSUER = f"https://{HOSTILE}"
 
 
-def shows_as_text(page, where: str, pair: str) -> None:
-    """Assert that :data:`HOSTILE` shows as text in ``where`` on ``page``:
-    ``where`` holds no markup of it, and no script of it ran on the page.
-    ``pair`` names the field and the page for the failure message."""
-    shown = page.locator(where)
-    assert HOSTILE in shown.inner_text(), f"{pair}: the text is not shown"
-    assert shown.locator("img[src=x]").count() == 0, f"{pair}: an img element"
-    assert shown.locator("a[href^='javascript:']").count() == 0, f"{pair}: a link"
-    assert page.evaluate("window.ran") is None, f"{pair}: a script ran on the page"
+def shows_as_text(page, pairs: dict[str, str]) -> None:
+    """Assert that :data:`HOSTILE` shows as text on ``page``. ``pairs`` maps
+    each locator that shows it to the name of its field and page. Each
+    locator shows the text and holds no markup of it, then the whole page
+    holds no markup of it and ran no script of it."""
+    for where, pair in pairs.items():
+        shown = page.locator(where)
+        assert HOSTILE in shown.inner_text(), f"{pair}: the text is not shown"
+        assert shown.locator("img[src=x]").count() == 0, f"{pair}: an img element"
+        assert shown.locator("a[href^='javascript:']").count() == 0, f"{pair}: a link"
+    named = "; ".join(pairs.values())
+    assert page.locator("img[src=x]").count() == 0, f"{named}: an img in the page"
+    assert page.locator("a[href^='javascript:']").count() == 0, (
+        f"{named}: a link in the page"
+    )
+    assert page.evaluate("window.ran") is None, f"{named}: a script ran"
 
 
 def test_a_member_s_hostile_fields_run_no_script_on_an_administrator_s_pages(
@@ -6248,7 +6255,7 @@ def test_a_member_s_hostile_fields_run_no_script_on_an_administrator_s_pages(
             page.goto(path)
             page.wait_for_selector(ready)
             page.wait_for_load_state("networkidle")
-            shows_as_text(page, "main", f"the member's fields on {path}")
+            shows_as_text(page, {"main": f"the member's fields on {path}"})
 
         # The member starts the analysis, and the administrator opens the report.
         app.state.test_session = member
@@ -6260,13 +6267,15 @@ def test_a_member_s_hostile_fields_run_no_script_on_an_administrator_s_pages(
         page.goto(report)
         page.wait_for_selector("#report-view")
         page.wait_for_load_state("networkidle")
-        # The report shows no account name and no answer text.
-        for pair, where in (
-            ("the analysis name on the report", "#sysname"),
-            ("the Control name on the report", "#controls-section td.name"),
-            ("the Owner File name on the report", "#report-facts"),
-        ):
-            shows_as_text(page, where, pair)
+        # The page text of this report holds no account name and no answer.
+        shows_as_text(
+            page,
+            {
+                "#sysname": "the analysis name on the report",
+                "#controls-section td.name": "the Control name on the report",
+                "#report-facts": "the Owner File name on the report",
+            },
+        )
     finally:
         context.close()
         next(served, None)
@@ -6309,12 +6318,16 @@ def test_the_audit_page_lists_filters_and_checks_the_chain(browser, tiers):
     try:
         page.wait_for_selector("#audit-list tr td")
         page.wait_for_load_state("networkidle")
-        record = '#audit-list tr:has(td:text-is("{}"))'.format
+        refused = '#audit-list tr:has(td:text-is("login_refused"))'
+        linked = '#audit-list tr:has(td:text-is("principal_linked"))'
         shows_as_text(
-            page, record("login_refused"), "an actor name and a reason on /audit"
+            page,
+            {
+                refused: "an actor name and a reason on /audit",
+                linked: "an issuer and a sub on /audit",
+            },
         )
-        shows_as_text(page, record("principal_linked"), "an issuer and a sub on /audit")
-        assert HOSTILE_ISSUER in page.inner_text(record("principal_linked"))
+        assert HOSTILE_ISSUER in page.inner_text(linked)
         assert page.input_value("#filter-since"), "the list opens on a start time"
 
         page.select_option("#filter-event", "login_refused")
@@ -6417,7 +6430,7 @@ def test_the_own_account_page_renames_a_passkey_as_text(account_pages):
     page.wait_for_function(
         "() => document.querySelector('#passkeys strong')?.textContent.includes('<img')"
     )
-    shows_as_text(page, "#passkeys", "the passkey name on /account")
+    shows_as_text(page, {"#passkeys": "the passkey name on /account"})
 
 
 @pytest.mark.parametrize(("minutes", "asks"), [(9, False), (12, True)])
@@ -6556,13 +6569,18 @@ def test_the_link_code_page_lists_the_old_passkeys_checked(account_pages):
     page.goto(link[link.index("/link") :])
     page.wait_for_selector("#link-passkeys input")
     assert page.is_checked("#link-passkeys input")
-    shows_as_text(page, "#link-account", "the account name on the Link Code page")
-    shows_as_text(page, "#link-passkeys", "the passkey name on the Link Code page")
+    shows_as_text(
+        page,
+        {
+            "#link-account": "the account name on the Link Code page",
+            "#link-passkeys": "the passkey name on the Link Code page",
+        },
+    )
     assert page.is_enabled("#link button[type=submit]")
     assert "code=" not in page.url
     page.goto("/accounts/bob")
     page.wait_for_selector("#ways .row + .row")
-    shows_as_text(page, "#ways", "the passkey name on /accounts/bob")
+    shows_as_text(page, {"#ways": "the passkey name on /accounts/bob"})
 
 
 def _virtual_authenticator(page) -> None:
@@ -6981,12 +6999,13 @@ def test_the_identity_sources_page_draws_each_source_as_text(
     from datetime import UTC, datetime
 
     import webapp.oidc_login
+    from tests.oidc_provider import ENDPOINTS
     from webapp.identity_sources import _https_url
     from webapp.oidc import Client, Endpoints
 
     assert _https_url(HOSTILE_ISSUER) == HOSTILE_ISSUER
-    # The test app loads no secret key, so no stored client secret decrypts.
-    # A login of the source starts with a client that holds no secret.
+    # The source rows store no client secret, so ``source_client`` gives
+    # ``None``. A login of the source starts with a client that holds no secret.
     monkeypatch.setattr(
         webapp.oidc_login,
         "source_client",
@@ -7015,27 +7034,25 @@ def test_the_identity_sources_page_draws_each_source_as_text(
             enabled=True,
             client_id="katra-web",
             confirmed_at=datetime.now(UTC),
-            endpoints=Endpoints(
-                authorization="https://idp.test/authorize",
-                token="https://idp.test/token",
-                end_session="https://idp.test/logout",
-                par=None,
-                userinfo=None,
-                iss_parameter=False,
-            ).model_dump_json(),
+            endpoints=Endpoints.model_validate_json(ENDPOINTS)
+            .model_copy(update={"end_session": "https://idp.test/logout"})
+            .model_dump_json(),
         )
         opened.goto("/identity-sources")
         opened.wait_for_selector("#sources li#source-hostile")
         opened.wait_for_load_state("networkidle")
-        fact = '#source-hostile dt:text-is("{}") + dd'.format
-        for pair, where in (
-            ("the issuer on /identity-sources", fact("Issuer")),
-            ("the group mapping on /identity-sources", fact("Group mapping")),
-            ("a source name and a client ID on /identity-sources", "#source-hostile"),
-        ):
-            shows_as_text(opened, where, pair)
-        assert opened.inner_text(fact("Issuer")) == HOSTILE_ISSUER
-        assert opened.inner_text(fact("Group mapping")) == f"{HOSTILE} = member"
+        issuer = '#source-hostile dt:text-is("Issuer") + dd'
+        mapping = '#source-hostile dt:text-is("Group mapping") + dd'
+        shows_as_text(
+            opened,
+            {
+                issuer: "the issuer on /identity-sources",
+                mapping: "the group mapping on /identity-sources",
+                "#source-hostile": "a source name and a client ID on /identity-sources",
+            },
+        )
+        assert opened.inner_text(issuer) == HOSTILE_ISSUER
+        assert opened.inner_text(mapping) == f"{HOSTILE} = member"
         assert "waits for a test login" in opened.inner_text("#source-hostile")
         assert (
             "New identity sources that wait for a test login: 1."
@@ -7050,18 +7067,18 @@ def test_the_identity_sources_page_draws_each_source_as_text(
         assert made.status == 201, made.text()
         opened.goto("/accounts")
         opened.wait_for_selector("#invitations button")
-        shows_as_text(opened, "#invitations", "an Invitation note on /accounts")
+        shows_as_text(opened, {"#invitations": "an Invitation note on /accounts"})
         link = made.json()["link"]
         opened.goto(link[link.index("/invitation") :])
         opened.wait_for_selector("#invitation-provider:not([hidden])")
         shows_as_text(
-            opened, "#invitation-provider", "a source name on the Invitation page"
+            opened, {"#invitation-provider": "a source name on the Invitation page"}
         )
         opened.goto("/login")
         opened.wait_for_selector("#providers button")
-        shows_as_text(opened, "#providers", "a source name on the login page")
+        shows_as_text(opened, {"#providers": "a source name on the login page"})
         opened.goto("/logged-out?source=source-people")
-        shows_as_text(opened, "main", "a source name on the logged-out page")
+        shows_as_text(opened, {"main": "a source name on the logged-out page"})
 
         _passkey_source_off(app)
         opened.goto("/accounts")
