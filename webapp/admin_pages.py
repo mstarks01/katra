@@ -34,6 +34,21 @@ from webapp.page import (
 #: ``/accounts/list`` and the routes that make a Machine Account.
 _ACCOUNTS_GRANTS = Grants(script=True, style=True, connect=True)
 
+_ACCOUNTS_PAGE = (Path(__file__).parent / "accounts.html").read_text(encoding="utf-8")
+_IDENTITY_SOURCES_PAGE = (Path(__file__).parent / "identity_sources.html").read_text(
+    encoding="utf-8"
+)
+_ACCOUNT_PAGE = (Path(__file__).parent / "account.html").read_text(encoding="utf-8")
+_AUDIT_PAGE = (Path(__file__).parent / "audit.html").read_text(encoding="utf-8")
+_TEAMS_PAGE = (Path(__file__).parent / "teams.html").read_text(encoding="utf-8")
+_FRAMEWORK_ACCESS_PAGE = (Path(__file__).parent / "framework_access.html").read_text(
+    encoding="utf-8"
+)
+_OWN_ACCOUNT_PAGE = (Path(__file__).parent / "own_account.html").read_text(
+    encoding="utf-8"
+)
+_SESSIONS_PAGE = (Path(__file__).parent / "sessions.html").read_text(encoding="utf-8")
+
 
 def admin_banners(
     timeouts: SessionTimeouts,
@@ -89,41 +104,10 @@ def _minutes(span: timedelta) -> int:
     return int(span.total_seconds()) // 60
 
 
-_ACCOUNTS_PAGE = (Path(__file__).parent / "accounts.html").read_text(encoding="utf-8")
-
-
-_IDENTITY_SOURCES_PAGE = (Path(__file__).parent / "identity_sources.html").read_text(
-    encoding="utf-8"
-)
-
-
-_ACCOUNT_PAGE = (Path(__file__).parent / "account.html").read_text(encoding="utf-8")
-
-
-_AUDIT_PAGE = (Path(__file__).parent / "audit.html").read_text(encoding="utf-8")
-
-
-_TEAMS_PAGE = (Path(__file__).parent / "teams.html").read_text(encoding="utf-8")
-
-
-_FRAMEWORK_ACCESS_PAGE = (Path(__file__).parent / "framework_access.html").read_text(
-    encoding="utf-8"
-)
-
-
-_OWN_ACCOUNT_PAGE = (Path(__file__).parent / "own_account.html").read_text(
-    encoding="utf-8"
-)
-
-
-_SESSIONS_PAGE = (Path(__file__).parent / "sessions.html").read_text(encoding="utf-8")
-
-
 async def page_banners(gate: Access, *, cell_empty: bool) -> str:
     """The banners of an administration page (:func:`admin_banners`), from the
     session timeouts, the last audit chain check and the identity sources that
-    the guard reads. The Settings page gives ``cell_empty=False``, because it
-    shows the error of the Deployment in its own banner."""
+    the guard reads."""
     return admin_banners(
         gate.timeouts,
         cell_empty=cell_empty,

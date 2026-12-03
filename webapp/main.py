@@ -277,7 +277,6 @@ _DIAGNOSTIC_GRANTS = Grants(style=True)
 #: save to ``/settings``.
 _SETTINGS_GRANTS = Grants(script=True, style=True, connect=True)
 
-
 #: The plain page of a ``member`` while the cell is empty runs only the
 #: sidebar script, for "Log out".
 _NOT_READY_GRANTS = Grants(script=True, style=True, connect=True)
