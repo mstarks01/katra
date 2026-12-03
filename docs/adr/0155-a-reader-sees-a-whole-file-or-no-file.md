@@ -28,9 +28,8 @@ module that writes a named file. Each write puts the bytes in a partial file
 in the directory of the target, with mode `0600`, and calls `fsync` on it.
 Then one step gives the bytes the target name, and `fsync` runs on the
 directory. Each folder that a write needs gets `fsync` on its parent, also
-where another writer made it. The
-partial file is in the same directory, because a link or a rename is one step
-only inside one filesystem.
+where another writer made it. The partial file is in the same directory,
+because a link or a rename is one step only inside one filesystem.
 
 - **`create_file`** gives the name by `os.link`. A link never replaces an
   entry, so the first writer of a name wins, and a second writer gets
