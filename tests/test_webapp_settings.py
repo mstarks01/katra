@@ -38,13 +38,14 @@ from tests.test_settings_env import (
     settings_client,
 )
 from tests.test_webapp import LOOPBACK, SAME_ORIGIN, _island
-from webapp.main import Workspace, create_app
+from webapp.main import create_app
 from webapp.settings_page import (
     CHANGED_SAMPLING,
     SETTINGS,
     sampling_key,
     tier_setting_key,
 )
+from webapp.workspace import Workspace
 
 #: A key that no fixture holds, so a page that carries it leaked the file.
 KEY = "sk-ant-page-must-never-show-this"

@@ -57,7 +57,6 @@ from tests.test_webapp import (
     posted,
 )
 from tests.test_webapp_questions import HeldAfterExtract, app_for, client_for
-from webapp.main import Workspace
 from webapp.progress import (
     INITIAL_PROGRESS_WORDS,
     STEP_STAGES,
@@ -67,6 +66,7 @@ from webapp.progress import (
     progress_line,
     run_stages,
 )
+from webapp.workspace import Workspace
 
 tiers = test_webapp.tiers
 

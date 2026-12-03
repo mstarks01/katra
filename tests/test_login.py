@@ -33,7 +33,8 @@ from tests.factories import GatedRunner, memory_store
 from tests.passkeys import Authenticator, bytes64
 from tests.test_webapp import posted, startup_for, tiers  # noqa: F401
 from webapp.login import LOGIN_COOKIE, SESSION_COOKIE
-from webapp.main import Workspace, create_app
+from webapp.main import create_app
+from webapp.workspace import Workspace
 
 pytestmark = pytest.mark.no_login
 

@@ -80,11 +80,12 @@ from webapp.cell import Settings, Startup
 from webapp.files_page import FilesLimits, file_refusals
 from webapp.identity_sources import MAX_SOURCE_BODY_BYTES
 from webapp.login import MAX_LOGIN_BODY_BYTES, ROUTES
-from webapp.main import Workspace, create_app
+from webapp.main import create_app
 from webapp.oidc_login import MAX_START_BODY_BYTES
 from webapp.report_page import render_report
 from webapp.settings_save import MAX_SAVE_BYTES
 from webapp.uploads import PAGE_SOURCE_LABELS, FileRefusal
+from webapp.workspace import Workspace
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
@@ -898,7 +899,7 @@ def test_answers_from_reads_a_malformed_id_as_a_missing_run_before_the_store(tie
 def test_the_admission_messages_and_the_literal_agree():
     """Every outcome the store can answer has a page message, or is a defect
     a page cannot cause."""
-    from webapp.main import _ADMISSION_MESSAGES
+    from webapp.job_refusals import _ADMISSION_MESSAGES
 
     assert set(_ADMISSION_MESSAGES) == set(get_args(RefusalOutcome))
 
@@ -1194,11 +1195,11 @@ def _compared(page: str, field: str) -> set[str]:
 
 
 def test_the_first_run_page_listens_for_each_end_of_a_stream():
-    """``first_run.js`` listens for each :data:`~webapp.main.EndFrame`, for
+    """``first_run.js`` listens for each :data:`~webapp.runs.EndFrame`, for
     the node event, and for the connection's own ``error``. A frame it does
     not listen for leaves the page waiting."""
     from katra.jobs import EventKind
-    from webapp.main import EndFrame
+    from webapp.runs import EndFrame
 
     listened = set(
         re.findall(

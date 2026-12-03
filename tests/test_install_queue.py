@@ -42,7 +42,8 @@ from tests.test_login import write
 from tests.test_machine_accounts import SAME_ORIGIN, SECURE, events
 from tests.test_webapp import posted, startup_for, tiers  # noqa: F401
 from webapp.login import SESSION_COOKIE
-from webapp.main import Workspace, create_app
+from webapp.main import create_app
+from webapp.workspace import Workspace
 
 #: The web app over a new store, logged in as the administrator ``operator``.
 web = test_machine_accounts.web

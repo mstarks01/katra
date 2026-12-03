@@ -105,30 +105,22 @@ The security posture is deliberate throughout:
 
 from __future__ import annotations
 
-import asyncio
 import json
 import logging
 import logging.config
 import os
-from collections import defaultdict
 from collections.abc import (
     AsyncIterator,
     Awaitable,
     Callable,
-    Collection,
-    Iterable,
     Mapping,
     Sequence,
 )
-from contextlib import asynccontextmanager, nullcontext, suppress
-from datetime import UTC, datetime, timedelta
-from functools import partial
+from contextlib import asynccontextmanager
+from datetime import timedelta
 from pathlib import Path
 from typing import (
     TYPE_CHECKING,
-    Annotated,
-    Any,
-    Literal,
     get_args,
 )
 
@@ -138,16 +130,11 @@ from fastapi.responses import (
     JSONResponse,
     PlainTextResponse,
     Response,
-    StreamingResponse,
 )
-from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 
 from katra import (
     ConfigError,
     FrameworkName,
-    FrameworkSelection,
-    Report,
-    Source,
 )
 from katra.account_model import (
     SESSION_IDLE_VAR,
@@ -155,86 +142,18 @@ from katra.account_model import (
     SessionTimeouts,
     session_timeouts,
 )
-from katra.answer_bodies import (
-    BodyRefused,
-    read_amendment,
-    read_answers,
-    read_corrections,
-)
 from katra.answer_state import (
     ANSWER_LIMITS,
-    AlreadyResumed,
-    SourcesOverLimit,
-    StaleRevision,
-)
-from katra.api import (
-    JOB_REFUSAL_STATUS,
-    FrameworkRequest,
-    JobSubmission,
 )
 from katra.assertions import FACET_ANSWERS
 from katra.audit import AuditEvent, emit
 from katra.authorization import (
-    Caller,
     granted_owner,
     held,
 )
 from katra.config_files import stored_secret
-from katra.controls import (
-    CONTROL_ID,
-    MAX_CONTROLS_CEILING,
-)
 from katra.diagrams import install_reader, reader_fault
-from katra.errors import refusal_text
 from katra.frameworks import package_for
-from katra.job_answers import (
-    Answerable,
-    Claims,
-    ClaimYield,
-    DraftSaved,
-    JobAnswers,
-    NoSuchJob,
-    NotAdmitted,
-    NotCompleted,
-    Refused,
-    Start,
-    Started,
-    Submission,
-    UnreadableSchema,
-    Withheld,
-    owned_job,
-)
-from katra.job_controls import (
-    ControlScopeEntry,
-    controls_used,
-)
-from katra.job_state import (
-    JobState,
-    NotContinuedReason,
-    StoredRefusal,
-    continues,
-    job_state,
-    run_origin,
-    waits_for_answers,
-    why_not_continued,
-)
-from katra.jobs import (
-    ACCOUNT_DISABLED_MESSAGE,
-    DeleteRefusal,
-    Envelope,
-    JobEvent,
-    JobRecord,
-    PipelineRunner,
-    RefusalOutcome,
-    StopSignal,
-    StreamClose,
-    WorkStore,
-    ended,
-    event_frames,
-    execute_job,
-    parent_of,
-    readable,
-)
 from katra.log_lines import LOG_CONFIG, RequestIds
 from katra.model_tiers import ModelTierConfig
 from katra.network import HSTS, NetworkSettings, network_settings
@@ -245,19 +164,13 @@ from katra.secret_key import (
     SecretUnreadable,
     load_keys,
 )
-from katra.selection import SelectionError
 from katra.settings_rows import SettingsRows
 from katra.settings_variables import build_revision, overridden
 from katra.source_requests import SourceRequests
 from katra.sources import (
-    MAX_SOURCES_CEILING,
     MAX_SYSTEM_NAME_CHARS,
-    OWNER_FILE_ID,
-    clean_system_name,
 )
 from katra.store_backends import (
-    audited_delete,
-    requested_cause,
     store_lifespan,
 )
 from katra.system_model import ELEMENT_TYPE_NOUNS
@@ -273,7 +186,6 @@ from webapp.audit_page import add_audit_routes, record_read
 from webapp.cell import (
     Cell,
     CellEmpty,
-    Current,
     Startup,
     build_startup,
     not_built,
@@ -285,6 +197,7 @@ from webapp.identity_sources import (
     add_identity_source_routes,
     report_unreadable_secrets,
 )
+from webapp.job_refusals import add_refusal_handlers
 from webapp.login import (
     Access,
     Answer,
@@ -292,7 +205,6 @@ from webapp.login import (
     add_login_routes,
     answered,
     caller_of,
-    check_stream,
     guard,
     open_setup_at_start,
     recovery_number,
@@ -314,10 +226,8 @@ from webapp.page import (
     body_unread,
     client_scripts,
     escape,
-    fields_refusal,
     json_body,
     json_message,
-    model_body,
     render,
     response,
     script_json,
@@ -326,9 +236,8 @@ from webapp.page_words import (
     FORM_WORDS,
     island_tables,
 )
-from webapp.progress import progress_line
-from webapp.report_export import report_csv, report_markdown
-from webapp.report_page import controls_section_of, render_report
+from webapp.report_page import add_report_routes
+from webapp.runs import add_run_routes
 from webapp.settings_save import (
     MAX_SAVE_BYTES,
     Refusal,
@@ -345,6 +254,7 @@ from webapp.settings_view import (
     settings_view,
 )
 from webapp.uploads import PAGE_SOURCE_LABELS, SOURCE_FORMATS, UPLOAD_ACCEPT
+from webapp.workspace import Workspace
 
 if TYPE_CHECKING:
     from uvicorn import Config
@@ -354,17 +264,6 @@ logger = logging.getLogger("webapp")
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SAMPLE = REPO_ROOT / "examples" / "orders.md"
 
-#: The most jobs that the app holds for each account. :class:`Workspace` says
-#: which job it deletes to stay inside the bound.
-MAX_RUNS = 20
-
-_STILL_RUNNING = "This analysis is still running. Stop it, then delete it."
-
-_NOT_RUNNING = "This analysis is not running."
-
-#: How long the stop route waits for a stopped run to end. A run ends when
-#: its graph's cancellation finishes, so the wait is short.
-STOP_WAIT_SECONDS = 10.0
 
 #: The form page calls ``/example``, ``/analyze``, ``/answer/{run}``,
 #: ``/amend/{run}``, ``/events/{run}`` and ``/workspace/runs``, so it needs its
@@ -394,585 +293,12 @@ _NOT_READY_GRANTS = Grants(script=True, style=True, connect=True)
 _NOT_READY_WORDS = "Katra is not ready. Ask an administrator."
 
 
-class WorkspaceFull(Exception):
-    """Every job the workspace holds runs or waits for answers, so none can make
-    room."""
-
-
-class Workspace:
-    """The jobs this process holds: the store, the tasks that run them, and
-    the cap on them.
-
-    The jobs live in a job store, capped at ``max_jobs`` for each account.
-    The oldest job of the account that waits for no answers is deleted first,
-    and a job that waits for answers is never deleted: where every job of the
-    account waits, a new one is refused instead. The store's admission
-    refuses a job over the account's running-job limit (LLM10), and keeps a
-    job over the install limit ``queued`` until a claim gives it a free place
-    (ADR 0142). A restart keeps the jobs of a durable store and loses those
-    of ``memory``.
-
-    The workspace holds nothing of the Deployment, so it outlives a swap of
-    the :class:`~webapp.cell.Cell`. Each read through the job operations takes the
-    :class:`~katra.job_answers.JobAnswers` that the route read
-    from the cell.
-    """
-
-    def __init__(self, *, store: WorkStore, max_jobs: int = MAX_RUNS) -> None:
-        self.store = store
-        self._max_jobs = max_jobs
-        self._runs: dict[str, tuple[asyncio.Task[None], StopSignal]] = {}
-        self._claims: Claims | None = None
-        #: The lock of each account, by owner ID: one submission of an
-        #: account at a time counts, admits and deletes (:meth:`make_room`).
-        self._account_locks: defaultdict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
-
-    def start(self, deadline_seconds: float, answers: JobAnswers) -> Start:
-        """What runs an admitted job on this process's event loop, under
-        ``deadline_seconds``. A job keeps the runner, the deadline and the job
-        operations that it got at admission, whatever the cell holds later."""
-
-        def run(record: JobRecord, runner: PipelineRunner) -> None:
-            stop = StopSignal()
-            task = asyncio.create_task(
-                self._run(answers, record, runner, deadline_seconds, stop)
-            )
-            # Held so the task is not garbage-collected mid-flight, and so
-            # :meth:`stop` can reach it.
-            self._runs[record.id] = (task, stop)
-            task.add_done_callback(lambda _: self._runs.pop(record.id, None))
-
-        return run
-
-    async def _run(
-        self,
-        answers: JobAnswers,
-        record: JobRecord,
-        runner: PipelineRunner,
-        deadline_seconds: float,
-        stop: StopSignal,
-    ) -> None:
-        """Run the job, then continue it where it pauses for its Controls
-        alone (ADR 0125). The continue runs in the job's own task, so a read
-        of the job can wait for it with :meth:`settled`."""
-        try:
-            await execute_job(
-                self.store,
-                runner,
-                record.id,
-                deadline_seconds=deadline_seconds,
-                stop=stop,
-            )
-            if record.continues_at_pause and not stop.requested:
-                await self._continue(answers, record, deadline_seconds)
-        finally:
-            if self._claims is not None:
-                self._claims.wake()
-
-    async def _continue(
-        self, answers: JobAnswers, record: JobRecord, deadline_seconds: float
-    ) -> None:
-        """Continue the paused job ``record`` with no own answers, and store
-        the page's words for a refusal, which leaves the job paused."""
-        try:
-            async with self.make_room(answers, record.owner_id, answering=record.id):
-                await answers.continue_at_pause(
-                    record.id,
-                    record.owner_id,
-                    start=self.start(deadline_seconds, answers),
-                )
-        except Exception as refusal:
-            words = _refusal_message(refusal)
-            if words is None:
-                logger.exception("job %s did not continue at its pause", record.id)
-                words = _NOT_STARTED
-            try:
-                kept = await self.store.set_continue_refusal(
-                    record.id, record.owner_id, words
-                )
-            except Exception:
-                logger.exception("job %s did not store its refusal", record.id)
-            else:
-                if not kept:
-                    logger.warning(
-                        "job %s left the store before its refusal", record.id
-                    )
-
-    async def claim(self, cell: Cell, yields: ClaimYield) -> bool:
-        """Give a free place to the oldest queued job, and start it on the
-        Deployment of ``cell`` (:meth:`~katra.job_answers.JobAnswers.claim`).
-        With an empty cell, each job stays queued."""
-        current = cell.current
-        if current is None:
-            return False
-        return await current.answers.claim(
-            start=self.start(current.deadline_seconds, current.answers),
-            yields=yields,
-        )
-
-    def claims(self, cell: Cell) -> Claims:
-        """The claims of free places on the Deployment of ``cell``. The end of
-        each job of this process wakes them (ADR 0153)."""
-        self._claims = Claims(partial(self.claim, cell))
-        return self._claims
-
-    async def fail_queued_of(self, owner_ids: Collection[str]) -> None:
-        """Fail each queued job of the accounts ``owner_ids`` with
-        :data:`~katra.jobs.ACCOUNT_DISABLED_MESSAGE`: the disable of
-        ADR 0143. A disable calls it, and the start calls it for each disabled
-        account before it starts the queued jobs."""
-        for job_id, owner_id in await self.store.queued():
-            if owner_id in owner_ids and await self.store.fail_queued(
-                job_id, ACCOUNT_DISABLED_MESSAGE
-            ):
-                logger.warning("queued job %s failed: account-disabled", job_id)
-
-    async def settled(self, job_id: str) -> None:
-        """Wait for the task of ``job_id`` to end, where this process runs
-        one. The task of a job that pauses for its Controls alone ends after
-        the continue."""
-        if (held := self._runs.get(job_id)) is not None:
-            await asyncio.wait([held[0]])
-
-    async def state(self, record: Envelope) -> JobState:
-        """The Job State of ``record``. The task of a job of this process
-        continues it at its pause (ADR 0125)."""
-        return await job_state(self.store, record, runs_here=self.runs_here(record.id))
-
-    def continues(self, record: JobRecord) -> bool:
-        """Whether this process continues ``record`` at its pause
-        (:func:`continues`)."""
-        return continues(record, runs_here=self.runs_here(record.id))
-
-    async def why_not_continued(self, record: JobRecord) -> NotContinuedReason | None:
-        """Why the continue at the pause of ``record`` did not happen
-        (:func:`why_not_continued`)."""
-        return await why_not_continued(
-            self.store, record, runs_here=self.runs_here(record.id)
-        )
-
-    def runs_here(self, job_id: str) -> bool:
-        """Whether this process runs the task of ``job_id``."""
-        return job_id in self._runs
-
-    async def stop(self, job_ids: Iterable[str]) -> bool:
-        """Stop each run of ``job_ids`` that this process runs, and wait up to
-        :data:`STOP_WAIT_SECONDS` for them to end. False where it runs none
-        of them (ADR 0109)."""
-        tasks = []
-        for job_id in job_ids:
-            if (held := self._runs.get(job_id)) is not None:
-                task, stop = held
-                stop.request()
-                tasks.append(task)
-        if tasks:
-            await asyncio.wait(tasks, timeout=STOP_WAIT_SECONDS)
-        return bool(tasks)
-
-    async def owned(
-        self, answers: JobAnswers, job_id: str, owner_id: str
-    ) -> Envelope | None:
-        """The job ``job_id`` of ``owner_id``, as an envelope, or ``None``.
-        ``owner_id`` comes from the request's grant."""
-        try:
-            return await answers.owned(job_id, owner_id)
-        except NoSuchJob:
-            return None
-
-    async def envelope(
-        self, answers: JobAnswers, job_id: str, owner_id: str
-    ) -> JobRecord | None:
-        """The job ``job_id`` of ``owner_id``, as an envelope that parses, or
-        ``None``. Raises :class:`UnreadableSchema` where it does not parse."""
-        try:
-            return await answers.envelope(job_id, owner_id)
-        except NoSuchJob:
-            return None
-
-    async def parsable(
-        self, answers: JobAnswers, job_id: str, owner_id: str
-    ) -> JobRecord | None:
-        """The job ``job_id`` of ``owner_id``, as an envelope, or ``None``.
-        Raises :class:`UnreadableSchema` where this app cannot parse the
-        record."""
-        try:
-            return await answers.parsable(job_id, owner_id)
-        except NoSuchJob:
-            return None
-
-    async def jobs(self, owner_id: str) -> list[Envelope]:
-        """Every job of ``owner_id``, as envelopes, oldest first."""
-        return await self.store.owned_jobs(owner_id)
-
-    @asynccontextmanager
-    async def make_room(
-        self, answers: JobAnswers, owner_id: str, *, answering: str | None = None
-    ) -> AsyncIterator[None]:
-        """Delete the oldest jobs that wait for nothing, once the body admits a
-        new job, until that job fits.
-
-        The bound counts only the jobs that the web app submitted, and the
-        account's Limit Override can replace ``max_jobs`` (ADR 0142). A job of
-        ``/v1`` neither counts nor goes to make room.
-
-        One submission of an account at a time holds the lock of the account,
-        from the count to the last delete. So a second submission counts the
-        job of the first, and two submissions cannot both take one free place.
-        The lock is of this process, and the web app runs as one instance
-        (ADR 0154).
-
-        The jobs are chosen on entry and deleted on a clean exit, so a
-        submission the body refuses deletes nothing. A body that refuses its
-        job after the admission leaves a failed job, and the workspace can then
-        hold one job over its bound until the next submission. Each delete
-        goes through :func:`~katra.store_backends.audited_delete` with the cause
-        ``workspace`` and the time of the choice, so a chosen job that changes
-        before the delete stays, and the workspace then holds one job over its
-        bound. A job that answers the job ``answering``, paused or finished,
-        may hold one place over the bound: that job stays the place to retry
-        from until its answer has a report, and it is never deleted to make
-        room for its own answer. Raises :class:`WorkspaceFull` where every
-        held job runs or waits.
-        """
-        async with self._account_locks[owner_id]:
-            kept = (await self.store.account_tables.accounts.limits(owner_id)).kept(
-                self._max_jobs
-            )
-            limit = kept + (answering is not None)
-            chosen_at = datetime.now(UTC)
-            held = [job for job in await self.jobs(owner_id) if job.surface == "web"]
-            removable = [
-                job
-                for job in held
-                if ended(job)
-                and job.id != answering
-                and not await waits_for_answers(self.store, job)
-            ]
-            excess = len(held) - limit + 1
-            if excess > len(removable):
-                raise WorkspaceFull(
-                    f"{len(held)} analyses run or wait for answers, so none can"
-                    " make room. Answer or continue one of them before you start"
-                    " another."
-                )
-            yield
-            for job in removable[: max(excess, 0)]:
-                await audited_delete(
-                    self.store,
-                    job.id,
-                    job.owner_id,
-                    "workspace",
-                    updated_before=chosen_at,
-                )
-
-    async def parent_of(self, record: Envelope) -> str | None:
-        """The job this one resumes or amends: :func:`parent_of` over the
-        record with its resumption, which an envelope leaves out.
-
-        The resumption is read only where :func:`readable` accepts the
-        record. A record of another schema version names only the job it
-        amends, and a record whose envelope does not parse names none.
-        """
-        if readable(record):
-            resumption = await self.store.resumption(record.id, record.owner_id)
-            return parent_of(record.model_copy(update={"resumption": resumption}))
-        return parent_of(record) if isinstance(record, JobRecord) else None
-
-    async def workspace_id(self, record: Envelope) -> str:
-        """The analysis this job belongs to: the root of its parent chain.
-
-        A parent deleted since still names the root, so the group holds.
-        """
-        current = record
-        while (parent := await self.parent_of(current)) is not None:
-            above = await self.store.owned(parent, current.owner_id)
-            if above is None:
-                return parent
-            current = above
-        return current.id
-
-    async def analysis(self, job_id: str, owner_id: str) -> list[Envelope]:
-        """Every job of the analysis that holds ``job_id``, oldest first, or
-        none where ``owner_id`` holds no job ``job_id``. The group comes from
-        the jobs of the job's owner. It reads only the store."""
-        try:
-            record = await owned_job(self.store, job_id, owner_id)
-        except NoSuchJob:
-            return []
-        group = await self.workspace_id(record)
-        return [
-            item
-            for item in await self.jobs(record.owner_id)
-            if await self.workspace_id(item) == group
-        ]
-
-    async def snapshots(
-        self, answers: JobAnswers, owner_id: str
-    ) -> list[dict[str, object]]:
-        """Latest retained job per analysis of ``owner_id``, with its retained
-        reports, newest first."""
-        grouped: dict[str, list[Envelope]] = {}
-        for record in await self.jobs(owner_id):
-            grouped.setdefault(await self.workspace_id(record), []).append(record)
-        snapshots = []
-        for records in reversed(list(grouped.values())):
-            shown = records[-1]
-            for record in reversed(records):
-                if await waits_for_answers(self.store, record):
-                    shown = record
-                    break
-            state = await self.state(shown)
-            snapshots.append(await self.snapshot(answers, shown, state, records))
-        return snapshots
-
-    async def snapshot(
-        self,
-        answers: JobAnswers,
-        record: Envelope,
-        state: JobState,
-        related: list[Envelope] | None = None,
-    ) -> dict[str, object]:
-        """Public workspace metadata; descriptions only on the detail route.
-        ``state`` is the Job State of ``record``."""
-        if related is None:
-            group = await self.workspace_id(record)
-            related = [
-                item
-                for item in await self.jobs(record.owner_id)
-                if await self.workspace_id(item) == group
-            ]
-        return {
-            "run": record.id,
-            "name": _name_of(record),
-            "title": record.title,
-            "system_name": record.system_name,
-            "created_at": min(
-                (item.created_at for item in related), default=record.created_at
-            ).isoformat(),
-            "status": state.page_status,
-            # Whether the run stops to ask a person, so the page shows its
-            # progress under the Questions tab rather than Reports.
-            "pauses": state.asks,
-            "frameworks": [selection.name for selection in _selection_of(record)],
-            "reports": [
-                {
-                    "run": item.id,
-                    "name": _name_of(item),
-                    "generated_at": item.updated_at.isoformat(),
-                }
-                for item in related
-                if served(answers, item)
-            ],
-        }
-
-
-def served(answers: JobAnswers, record: Envelope) -> bool:
-    """True where this app can read the job's record and
-    :meth:`JobAnswers.servable` lets its report be served. Each view that
-    links to a report or shows one asks it. The report page refuses a record
-    that :func:`readable` refuses, so no view links to its report."""
-    if not readable(record):
-        return False
-    try:
-        answers.servable(record)
-    except (NotCompleted, Withheld):
-        return False
-    return True
-
-
-DEFAULT_NAME = "Your system"
-
 #: The form page's note for a store that a restart clears. A durable store
 #: shows no note.
 _MEMORY_STORE_NOTE = (
     "This app keeps your runs in memory, so a restart clears them."
     " To keep them, reset the job store on the Settings page."
 )
-
-#: The page's statement of :func:`~katra.sources.clean_system_name`.
-#: A fixed sentence, so a refusal never echoes the name it refused.
-_NAME_REFUSED = (
-    f"Use an analysis name of at most {MAX_SYSTEM_NAME_CHARS} characters, on one"
-    " line, with no control or formatting characters."
-)
-
-
-def _as_v1(field: str) -> Any:
-    """The field ``POST /v1/jobs`` declares, its bounds and strictness with it.
-
-    Typed ``Any`` as :func:`pydantic.Field` is, so a model can take it as a
-    default.
-    """
-    return JobSubmission.model_fields[field]
-
-
-class _Submission(BaseModel):
-    """The body of ``POST /analyze``, and the one statement of the keys it takes.
-
-    Each field that ``POST /v1/jobs`` also takes is the field
-    :class:`~katra.api.JobSubmission` declares, so a malformed value of
-    such a field gets one sentence on both routes. ``POST /v1/jobs`` also
-    refuses ``questions: true``, any ``answers_from`` and a ``links`` list
-    that is not empty (ADR 0146). ``name`` is the form's ``system_name``;
-    the route reads it with :func:`~katra.sources.clean_system_name`.
-    """
-
-    model_config = ConfigDict(extra="forbid")
-
-    sources: list[Source] = _as_v1("sources")
-    frameworks: list[FrameworkRequest] = _as_v1("frameworks")
-    questions: bool = _as_v1("questions")
-    answers_from: str | None = _as_v1("answers_from")
-    name: str | None = None
-    #: The Owner Files whose text the new job copies (ADR 0119). Only this
-    #: route takes them: ``POST /v1/jobs`` has no Files.
-    #: :meth:`~katra.job_answers.JobAnswers.owner_file_sources`
-    #: refuses more of them than the deployment's source limit.
-    owner_files: list[Annotated[str, Field(pattern=OWNER_FILE_ID)]] = Field(
-        default_factory=list, max_length=MAX_SOURCES_CEILING
-    )
-    #: The Controls the new job copies (ADR 0127). Only this route takes
-    #: them: ``POST /v1/jobs`` has no Controls.
-    controls: list[Annotated[str, Field(pattern=CONTROL_ID)]] = Field(
-        default_factory=list, max_length=MAX_CONTROLS_CEILING
-    )
-
-
-#: The ``control_scopes`` key of an ``/answer`` body (ADR 0124). Only this
-#: route takes it: :class:`~katra.answer_bodies.AnswersSubmission` does not
-#: declare the key.
-_CONTROL_SCOPES: TypeAdapter[list[ControlScopeEntry]] = TypeAdapter(
-    list[ControlScopeEntry]
-)
-
-
-def _control_scopes(raw: object) -> list[ControlScopeEntry] | None:
-    """Take ``control_scopes`` out of an ``/answer`` body, so the rest of the
-    body is the one :func:`read_answers` reads. ``None`` where the body does
-    not carry the key. Raises :class:`ValidationError` for a value of the
-    wrong shape."""
-    if not isinstance(raw, dict) or "control_scopes" not in raw:
-        return None
-    return _CONTROL_SCOPES.validate_python(raw.pop("control_scopes"))
-
-
-def _name_of(record: Envelope) -> str:
-    """The name each workspace view shows. The report shows its own
-    ``system_name`` and never the title (ADR 0106)."""
-    return record.title or record.system_name or DEFAULT_NAME
-
-
-def _selection_of(record: Envelope) -> list[FrameworkSelection]:
-    """The selection the record holds: none on an envelope that leaves it out."""
-    if isinstance(record, JobRecord) and record.frameworks is not None:
-        return record.frameworks
-    return []
-
-
-#: Each typed refusal of the job operations and of the answer rules, with the
-#: status the page is answered under: the ``/v1`` table, and the refusals that
-#: only this app answers by a table. The message is the refusal's own, which
-#: names the submitter's choices and the frameworks the form offers, and never a
-#: setting of this deployment.
-_REFUSAL_STATUS: dict[type[Exception], int] = {
-    **JOB_REFUSAL_STATUS,
-    Withheld: 409,
-    WorkspaceFull: 409,
-}
-
-#: What the page says where a save in another tab moved the answers first.
-_STALE_MESSAGE = (
-    "Your saved answers changed in another tab or window. Reload this page to see them."
-)
-
-#: What the page is told for each admission refusal, keyed by outcome. An
-#: outcome missing here is this app's defect: ``duplicate`` cannot follow from
-#: a page, because ``JobRecord.create`` mints the ID.
-_ADMISSION_MESSAGES: dict[RefusalOutcome, str] = {
-    "at_ceiling": (
-        "This account runs or queues as many analyses as its limit allows."
-        " Wait for one to finish."
-    ),
-    "over_rate": "This workspace started too many analyses in the current"
-    " window. Wait for the window to roll past the earlier ones.",
-    "over_owner_budget": "This workspace has reached its consumption limit"
-    " for the current window. Retry later, or submit less text.",
-    "over_global_budget": "This workspace has reached its consumption limit"
-    " for the current window. Retry later, or submit less text.",
-    "resumed_already": "These answers already started an analysis. Open its"
-    " report, or answer again only if it fails.",
-    "parent_stale": _STALE_MESSAGE,
-    "parent_missing": "This analysis was deleted.",
-    "account_disabled": "This account is disabled.",
-}
-
-
-async def _refused(status: int, request: Request, exc: Exception) -> JSONResponse:
-    fields = exc.fields() if isinstance(exc, Refused) else {}
-    words = _refusal_message(exc) or _NOT_STARTED
-    return JSONResponse({"message": words, **fields}, status_code=status)
-
-
-#: What the page says where this app cannot start a job and the reason is in
-#: the server log only.
-_NOT_STARTED = "The analysis could not be started. Check the server log."
-
-#: What the page says for a job that waits to continue at its pause where no
-#: task of this process continues it, no refusal is stored and no Resumed Job
-#: exists (ADR 0125): the app restarted, a stop came after the pause, or the
-#: last continue ended without a report.
-_NOT_CONTINUED = (
-    "The app did not continue this job, for example after a restart or a stop."
-    " Continue it."
-)
-
-
-def _refusal_key(refusal: NotContinuedReason | None) -> dict[str, str]:
-    """The ``refusal`` key of the questions of a job: why the continue at its
-    pause did not happen. Empty where :func:`why_not_continued` gives
-    ``None``."""
-    match refusal:
-        case StoredRefusal(words=words):
-            return {"refusal": words}
-        case "not-continued":
-            return {"refusal": _NOT_CONTINUED}
-        case None:
-            return {}
-
-
-def _refusal_message(refusal: Exception) -> str | None:
-    """What the page says for a typed refusal of the job operations, or
-    ``None`` for any other exception. Each handler of these refusals and the
-    continue at a pause (ADR 0125) take the words from here."""
-    if isinstance(refusal, NotAdmitted):
-        # An outcome missing from the table gets no words: it is this app's
-        # defect, and the server log names it.
-        outcome = refusal.admission.outcome
-        if outcome not in _ADMISSION_MESSAGES:
-            return None
-        return _ADMISSION_MESSAGES[outcome]
-    if isinstance(refusal, AlreadyResumed):
-        return _ADMISSION_MESSAGES["resumed_already"]
-    if isinstance(refusal, StaleRevision):
-        return _STALE_MESSAGE
-    if isinstance(refusal, SourcesOverLimit):
-        return refusal.breach.message
-    if isinstance(refusal, tuple(_REFUSAL_STATUS)):
-        return str(refusal)
-    return None
-
-
-async def _not_admitted(request: Request, exc: NotAdmitted) -> JSONResponse:
-    words = _refusal_message(exc)
-    if words is not None:
-        return json_message(409, words)
-    logger.error("job was not admitted: %s", exc.admission.outcome)
-    return json_message(500, _NOT_STARTED)
-
-
-async def _worded(status: int, request: Request, exc: Exception) -> JSONResponse:
-    """The page's words for ``exc``, under ``status``."""
-    return json_message(status, _refusal_message(exc) or _NOT_STARTED)
 
 
 def _refused_save(found: Sequence[Refusal]) -> JSONResponse:
@@ -983,12 +309,6 @@ def _refused_save(found: Sequence[Refusal]) -> JSONResponse:
         },
         status_code=422,
     )
-
-
-async def _job_body(request: Request, current: Current) -> object:
-    """A job route's body, read by :func:`json_body` under
-    :meth:`~webapp.cell.Current.body_limit`."""
-    return await json_body(request, current.body_limit())
 
 
 _RELOAD_MESSAGE = (
@@ -1233,17 +553,9 @@ def create_app(
     app.add_middleware(HostCheck, host=network.allowed_host)
     app.add_middleware(SecurityHeaders, hsts=HSTS if network.hsts else None)
     app.add_middleware(RequestIds)
-    for refusal, status in _REFUSAL_STATUS.items():
-        app.add_exception_handler(refusal, partial(_refused, status))
-    app.exception_handler(NotAdmitted)(_not_admitted)
-    app.add_exception_handler(AlreadyResumed, partial(_worded, 409))
-    app.add_exception_handler(StaleRevision, partial(_worded, 409))
-    app.add_exception_handler(SourcesOverLimit, partial(_worded, 400))
+    add_refusal_handlers(app)
     app.exception_handler(CellEmpty)(not_ready)
     app.exception_handler(BodyUnread)(body_unread)
-
-    def no_such_run() -> JSONResponse:
-        return json_message(404, "This analysis is no longer available.")
 
     @app.get("/healthz")
     async def healthz() -> dict[str, str]:
@@ -1557,438 +869,8 @@ def create_app(
     add_file_routes(app, cell, workspace.store)
     add_control_routes(app, cell, workspace.store)
 
-    @app.get("/workspace/runs")
-    async def workspace_runs(request: Request) -> Response:
-        current = cell.read()
-        return JSONResponse(
-            await workspace.snapshots(current.answers, granted_owner(request))
-        )
-
-    @app.get("/workspace/runs/{run_id}")
-    async def workspace_run(run_id: str, request: Request) -> Response:
-        """One analysis as the page reopens it: its latest job, with its
-        questions where it waits, and its failure where it stopped."""
-        current = cell.read()
-        answers = current.answers
-        store = workspace.store
-        record = await workspace.owned(answers, run_id, granted_owner(request))
-        if record is None:
-            return no_such_run()
-        owner_id = record.owner_id
-        while (locker := await store.resumed_by(record.id, owner_id)) is not None:
-            locked = await store.owned(locker, owner_id)
-            if locked is None:
-                break
-            record = locked
-        record = await workspace.parsable(answers, record.id, owner_id)
-        if record is None:
-            return no_such_run()
-        state = await workspace.state(record)
-        payload = await workspace.snapshot(answers, record, state)
-        if state.page_status == "running":
-            # A job that runs is a job of this process, so each node of its
-            # events is a node of a graph of its selection.
-            origin = await run_origin(
-                workspace.store, record, continuing=state.continuing
-            )
-            payload["progress"] = progress_line(record, state, origin)(record.events)
-        payload["selection"] = [
-            {"name": selection.name, "options": dict(selection.options)}
-            for selection in record.whole_frameworks()
-        ]
-        sources = await store.sources(record.id, owner_id)
-        if sources is None:
-            await answers.missing(record, "sources")
-        # The text of an Owner File's copy stays out of the description; the
-        # page lists each copy under "Files used" (ADR 0119).
-        payload["description"] = "\n\n".join(
-            source.text
-            for source in sources
-            if source.kind != "answers" and source.owner_file_id is None
-        )
-        payload["owner_files"] = [
-            {"id": source.owner_file_id, "label": source.label, "kind": source.kind}
-            for source in sources
-            if source.owner_file_id is not None
-        ]
-        # Read from the job's copy, so a later edit or delete of a Control
-        # changes nothing here (ADR 0127).
-        copies = await store.controls(record.id, owner_id)
-        if copies is None:
-            await answers.missing(record, "controls")
-        # A waiting job's questions and its Controls' model come from one
-        # read. A job that serves no model leaves its Controls pending.
-        asked = None
-        if record.status == "awaiting-answers":
-            asked = await answers.answerable(
-                record.id, owner_id, sources=sources, controls=copies
-            )
-        elif copies:
-            with suppress(NotCompleted, Withheld):
-                asked = await answers.answerable(
-                    record.id, owner_id, sources=sources, controls=copies
-                )
-        payload["controls_used"] = controls_used(
-            copies, record.control_scopes, None if asked is None else asked.model
-        )
-        # While the service continues a job at its pause, the page shows the
-        # continue rather than the questions (ADR 0125).
-        payload["continuing"] = state.continuing
-        if payload["continuing"]:
-            asked = None
-        payload["error"] = record.error
-        payload["issues"] = [
-            {"code": issue.code, "message": issue.message}
-            for issue in record.validation_issues
-        ]
-        if asked is not None and record.status == "awaiting-answers":
-            payload["questions"] = (
-                {"run": record.id}
-                | await answers.payload_of(asked)
-                | _refusal_key(await workspace.why_not_continued(record))
-            )
-        return JSONResponse(payload)
-
-    @app.delete("/workspace/runs/{run_id}")
-    async def delete_analysis(run_id: str, request: Request) -> Response:
-        """Delete every job of the analysis, the newest first, and keep each
-        job's usage row (ADR 0066). Refused while a job of it has not ended.
-        Where the store keeps a job partway, the ``409`` lists in ``deleted``
-        the IDs of the jobs that the route deleted first (ADR 0107)."""
-        group = await workspace.analysis(run_id, granted_owner(request))
-        if not group:
-            return no_such_run()
-        if not all(ended(job) for job in group):
-            return json_message(409, _STILL_RUNNING)
-        deleted: list[str] = []
-        caller: Caller = request.state.caller
-        for job in reversed(group):
-            removed = await audited_delete(
-                workspace.store,
-                job.id,
-                job.owner_id,
-                requested_cause(job.owner_id, caller.account.owner_id),
-            )
-            if not isinstance(removed, DeleteRefusal):
-                deleted.append(job.id)
-            elif removed.reason != "absent":
-                # A job of the group started after the check above. The jobs
-                # deleted before it stay deleted (ADR 0107).
-                message = _STILL_RUNNING
-                if deleted:
-                    message += f" The app deleted {len(deleted)} of its jobs first."
-                return JSONResponse(
-                    {"message": message, "deleted": deleted}, status_code=409
-                )
-        return Response(status_code=204)
-
-    @app.post("/workspace/runs/{run_id}/stop")
-    async def stop_analysis(run_id: str, request: Request) -> Response:
-        """Stop the run of the analysis that has not ended (ADR 0109). The
-        route answers ``204`` once the run ended, ``202`` where it still
-        ends, and ``409`` where no run of the analysis runs. It needs no
-        Deployment, so it stops a run while the cell is empty (ADR 0152)."""
-        group = await workspace.analysis(run_id, granted_owner(request))
-        if not group:
-            return no_such_run()
-        if not await workspace.stop(job.id for job in group if not ended(job)):
-            return json_message(409, _NOT_RUNNING)
-        group = await workspace.analysis(run_id, granted_owner(request))
-        return Response(status_code=204 if all(map(ended, group)) else 202)
-
-    @app.put("/workspace/runs/{run_id}/title")
-    async def rename_analysis(run_id: str, request: Request) -> Response:
-        """Write the title on every job of the analysis (ADR 0106). A blank
-        title removes it, and the list shows the system name again."""
-        current = cell.read()
-        body = await _job_body(request, current)
-        sent = body.get("title") if isinstance(body, dict) else None
-        if not isinstance(sent, str):
-            return json_message(400, _NAME_REFUSED)
-        try:
-            title = clean_system_name(sent)
-        except ValueError as refused:
-            # The reasons of the rule name a bound or a character class, never
-            # the text it refused.
-            return json_message(422, f"The title {refused}.")
-        group = await workspace.analysis(run_id, granted_owner(request))
-        if not group:
-            return no_such_run()
-        for job in group:
-            await workspace.store.set_title(job.id, job.owner_id, title)
-        return JSONResponse({"title": title})
-
-    @app.post("/analyze")
-    async def analyze(request: Request) -> Response:
-        current = cell.read()
-        answers = current.answers
-        # A schema refusal says the sentence /v1 answers with: each field and
-        # rule it names, and never a value the submitter sent.
-        submission = await model_body(
-            request,
-            _Submission,
-            current.body_limit(),
-            fields_refusal(
-                _Submission,
-                "Expected a JSON body with a 'sources' list and a 'frameworks'"
-                " list naming frameworks this install carries.",
-                refusal_text,
-            ),
-        )
-        try:
-            name = clean_system_name(submission.name)
-        except ValueError:
-            return json_message(400, _NAME_REFUSED)
-        # The steps are the one submission's (:meth:`JobAnswers.submit`); this
-        # route maps a selection refusal to the page's status, and a handler
-        # answers each other refusal. The room is made around the whole
-        # submission, so a refused body deletes nothing.
-        try:
-            owner_id = granted_owner(request)
-            async with workspace.make_room(answers, owner_id):
-                started = await answers.submit(
-                    owner_id,
-                    Submission(
-                        sources=submission.sources,
-                        frameworks=submission.frameworks,
-                        system_name=name,
-                        questions=submission.questions,
-                        answers_from=submission.answers_from,
-                        owner_files=submission.owner_files,
-                        controls=submission.controls,
-                    ),
-                    start=workspace.start(current.deadline_seconds, answers),
-                    caller_role=caller_of(request).role,
-                )
-        except SelectionError as exc:
-            # The framework or option the refusal names, never a value sent.
-            # A restricted framework and one that the install does not carry
-            # get this one 422 (ADR 0148).
-            return json_message(422, refusal_text(exc))
-        return JSONResponse({"run": started.job_id})
-
-    @app.post("/answer/{run_id}")
-    async def answer(run_id: str, request: Request) -> Response:
-        """Answer a run's questions, and start the run that resumes from it.
-
-        The run answered is a paused one or a finished one. The new run starts
-        at ``prepare`` from what that run reached, so nothing is extracted
-        again. An empty answer list continues a paused run without answers; a
-        finished run has nothing to continue. A save answers with the
-        new revision. ``control_scopes`` states the resolution of each Control
-        a paused run copied (ADR 0124).
-        """
-        current = cell.read()
-        answers = current.answers
-        raw = await _job_body(request, current)
-        try:
-            control_scopes = _control_scopes(raw)
-        except ValidationError as refused:
-            return json_message(400, refusal_text(refused))
-        try:
-            submitted = read_answers(raw)
-        except BodyRefused as refused:
-            message = await _refusal_words(
-                refused, answers, run_id, granted_owner(request)
-            )
-            if refused.over_a_bound:
-                message += ". Save your answers in parts, then run the follow-up."
-            return json_message(400, message)
-        owner_id = granted_owner(request)
-        # A save starts no job, so it needs no room.
-        room = (
-            nullcontext()
-            if submitted.save
-            else workspace.make_room(answers, owner_id, answering=run_id)
-        )
-        async with room:
-            outcome = await answers.answer(
-                run_id,
-                owner_id,
-                submitted,
-                start=workspace.start(current.deadline_seconds, answers),
-                caller_role=caller_of(request).role,
-                control_scopes=control_scopes,
-            )
-        if isinstance(outcome, Started):
-            return JSONResponse({"run": outcome.job_id})
-        if isinstance(outcome, DraftSaved):
-            # A draft runs nothing and uses no follow-up (ADR 0070).
-            return JSONResponse({"saved": True, "revision": outcome.revision})
-        # A save runs no model: the answers go onto the paused run, and the
-        # list is read again off the model with them in.
-        return JSONResponse({"run": run_id} | await answers.questions(run_id, owner_id))
-
-    @app.post("/amend/{run_id}")
-    async def amend(run_id: str, request: Request) -> Response:
-        """Extract a paused run's description again with an amendment (ADR 0072).
-
-        The new run reads the paused run's sources with the amendment added,
-        pauses again, and carries the paused run's answers.
-        """
-        current = cell.read()
-        answers = current.answers
-        try:
-            amendment = read_amendment(await _job_body(request, current))
-        except BodyRefused as refused:
-            return json_message(400, str(refused))
-        owner_id = granted_owner(request)
-        async with workspace.make_room(answers, owner_id, answering=run_id):
-            started = await answers.amend(
-                run_id,
-                owner_id,
-                amendment.text,
-                revision=amendment.revision,
-                start=workspace.start(current.deadline_seconds, answers),
-                caller_role=caller_of(request).role,
-            )
-        return JSONResponse({"run": started.job_id})
-
-    @app.get("/events/{run_id}")
-    async def events(run_id: str, request: Request) -> Response:
-        """The job's status events, as the store records them, until the job
-        reaches a terminal status, with the progress line after each node
-        event of a job that has not ended."""
-
-        def no_stream() -> Response:
-            return PlainTextResponse("no such run", status_code=404)
-
-        current = cell.read()
-        record = await workspace.envelope(
-            current.answers, run_id, granted_owner(request)
-        )
-        if record is None:
-            return no_stream()
-        return StreamingResponse(
-            _stream(
-                workspace,
-                current.answers,
-                run_id,
-                # A job that ended before this request can be a record of an
-                # earlier build, with node names that no graph holds.
-                None if ended(record) else await _running_line(workspace, record),
-                owner_id=record.owner_id,
-                check=partial(check_stream, request, run_id),
-            ),
-            media_type="text/event-stream",
-            headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
-        )
-
-    async def report_of(run_id: str, owner_id: str) -> tuple[Answerable, Report] | None:
-        """The run's answerable state and its report, or ``None`` where the
-        app serves no report of it."""
-        current = cell.read()
-        answers = current.answers
-        try:
-            answerable = await answers.answerable(run_id, owner_id)
-        except (NoSuchJob, NotCompleted, Withheld):
-            return None
-        if answerable.report is None:
-            return None
-        return answerable, answerable.report
-
-    @app.get("/report/{run_id}", response_class=HTMLResponse)
-    async def report_page(run_id: str, request: Request) -> Response:
-        served_report = await report_of(run_id, granted_owner(request))
-        if served_report is None:
-            return PlainTextResponse("no such report", status_code=404)
-        answerable, report = served_report
-        answers = cell.read().answers
-        owner_id = answerable.record.owner_id
-        # The page compares with the report before it where the store holds
-        # that report under this service's schema version and
-        # :meth:`JobAnswers.servable` lets it be served, and else shows none,
-        # as for a parent that is gone.
-        resumption = answerable.record.resumption
-        parent = (
-            None
-            if resumption is None
-            else await workspace.owned(answers, resumption.parent_id, owner_id)
-        )
-        previous = None
-        if parent is not None and served(answers, parent):
-            previous = await workspace.store.report(parent.id, owner_id)
-        return response(
-            shown(
-                render_report(
-                    report,
-                    answerable.state(),
-                    previous,
-                    None if resumption is None else resumption.parent_id,
-                    controls_section_of(answerable.record, report),
-                ),
-                request,
-            )
-        )
-
-    @app.get("/report/{run_id}/export.md")
-    async def report_markdown_export(run_id: str, request: Request) -> Response:
-        """The report as one Markdown file, with its Controls section."""
-        served_report = await report_of(run_id, granted_owner(request))
-        if served_report is None:
-            return PlainTextResponse("no such report", status_code=404)
-        answerable, report = served_report
-        text = report_markdown(
-            _name_of(answerable.record),
-            report,
-            controls_section_of(answerable.record, report),
-        )
-        return PlainTextResponse(
-            text,
-            media_type="text/markdown; charset=utf-8",
-            headers={"Content-Disposition": 'attachment; filename="report.md"'},
-        )
-
-    @app.get("/report/{run_id}/export.json")
-    async def report_json_export(run_id: str, request: Request) -> Response:
-        """The report and its Controls section as one JSON object."""
-        served_report = await report_of(run_id, granted_owner(request))
-        if served_report is None:
-            return PlainTextResponse("no such report", status_code=404)
-        answerable, report = served_report
-        section = controls_section_of(answerable.record, report)
-        return JSONResponse(
-            {
-                "report": report.model_dump(mode="json"),
-                "controls": [entry.model_dump(mode="json") for entry in section],
-            },
-            headers={"Content-Disposition": 'attachment; filename="report.json"'},
-        )
-
-    @app.get("/report/{run_id}/export.csv")
-    async def report_csv_export(run_id: str, request: Request) -> Response:
-        """The report's findings as one CSV file, a row for each."""
-        served_report = await report_of(run_id, granted_owner(request))
-        if served_report is None:
-            return PlainTextResponse("no such report", status_code=404)
-        answerable, report = served_report
-        text = report_csv(report, controls_section_of(answerable.record, report))
-        # The byte order mark tells a spreadsheet that the file is UTF-8.
-        return Response(
-            "\ufeff" + text,
-            media_type="text/csv; charset=utf-8",
-            headers={"Content-Disposition": 'attachment; filename="report.csv"'},
-        )
-
-    @app.post("/correct/{run_id}")
-    async def correct(run_id: str, request: Request) -> Response:
-        """Correct a final report's answers, and run nothing (ADR 0054)."""
-        current = cell.read()
-        answers = current.answers
-        try:
-            corrections = read_corrections(await _job_body(request, current))
-        except BodyRefused as refused:
-            return json_message(
-                400,
-                await _refusal_words(refused, answers, run_id, granted_owner(request)),
-            )
-        corrected = await answers.correct(
-            run_id,
-            granted_owner(request),
-            corrections.facts,
-            revision=corrections.revision,
-        )
-        return JSONResponse({"run": corrected.job_id})
+    add_run_routes(app, cell, workspace)
+    add_report_routes(app, cell, workspace)
 
     return app
 
@@ -2071,145 +953,6 @@ def _option_control(name: FrameworkName, field: str, annotation: object) -> str:
         f'<label> {escape(field)} <select data-framework="{escape(name)}"'
         f' data-option="{escape(field)}">{rendered}</select></label>'
     )
-
-
-async def _refusal_words(
-    refused: BodyRefused, answers: JobAnswers, run_id: str, owner_id: str
-) -> str:
-    """The page's words for a refused body.
-
-    A refusal that names a question of the run names it by its label, which
-    means something on a page where its six-part key does not; the words
-    are the rule's own, which name the submitter's choices, so they are safe
-    to show. The run is read only for that label. Every other refusal is the
-    reader's own sentence.
-    """
-    if refused.question is None:
-        return str(refused)
-    try:
-        answerable = await answers.answerable(run_id, owner_id)
-    except (NoSuchJob, NotCompleted, Withheld):
-        return str(refused)
-    label = answerable.state().questions.label(refused.question)
-    if label is None:
-        return str(refused)
-    return f'The answer to "{label}" was refused: {refused.reason}'
-
-
-#: How a run's stream ends: the event of its last frame. ``first_run.js``
-#: listens for each one.
-EndFrame = Literal[
-    "failed", "questions", "done", "rejected", "stopped", "continuing", "continued"
-]
-
-
-def _frame(event: EndFrame, data: dict[str, object]) -> str:
-    return f"event: {event}\ndata: {json.dumps(data)}\n\n"
-
-
-async def _running_line(
-    workspace: Workspace, record: JobRecord
-) -> Callable[[Sequence[JobEvent]], dict[str, object]]:
-    """The progress line reader of ``record``, a job whose page status is
-    ``running``."""
-    state = await workspace.state(record)
-    origin = await run_origin(workspace.store, record, continuing=state.continuing)
-    return progress_line(record, state, origin)
-
-
-async def _stream(
-    workspace: Workspace,
-    answers: JobAnswers,
-    run_id: str,
-    progress: Callable[[Sequence[JobEvent]], dict[str, object]] | None,
-    *,
-    owner_id: str,
-    check: Callable[[], Awaitable[StreamClose | None]],
-) -> AsyncIterator[str]:
-    """Every status event the store records for the job, as it records them,
-    then one frame for how it ended. Where ``progress`` is given, each node
-    event gets a frame too: the progress line after that node, and no node
-    name. The first frame is then the progress line before any node, so the
-    bar of a Resumed Job starts at the stage where its parent stopped
-    (:func:`webapp.progress.progress_line`).
-
-    The store's event log is the one record of the run. The page acts on its
-    end, so the last frame carries what the page shows for it: the questions
-    a pause asks, where a report is, why a report is withheld, why a
-    description was refused, or why a run failed.
-    """
-
-    def frame(event: JobEvent) -> str | None:
-        if event.node is None:
-            return event.sse_frame()
-        if progress is None:
-            return None
-        return event.framed(json.dumps(progress([event])))
-
-    if progress is not None:
-        yield f"event: node\ndata: {json.dumps(progress([]))}\n\n"
-    refused = False
-
-    async def checked() -> StreamClose | None:
-        nonlocal refused
-        last = await check()
-        refused = last is not None
-        return last
-
-    async for written in event_frames(
-        workspace.store, run_id, frame=frame, check=checked
-    ):
-        yield written
-    if refused:
-        return
-    try:
-        record = await workspace.envelope(answers, run_id, owner_id)
-    except UnreadableSchema as refusal:
-        yield _frame("failed", {"message": str(refusal)})
-        return
-    if record is None:
-        return
-    if record.waits_to_continue():
-        # The service continues the job at once (ADR 0125). The page follows
-        # the Resumed Job, or shows the pause with the refusal. A job that no
-        # task of this process continues stays paused.
-        if workspace.continues(record):
-            line = await _running_line(workspace, record)
-            yield _frame("continuing", line(record.events))
-            await workspace.settled(run_id)
-        child = await workspace.store.resumed_by(run_id, record.owner_id)
-        if child is not None:
-            yield _frame("continued", {"run": child})
-            return
-    status = record.status
-    if status == "awaiting-answers":
-        try:
-            payload = await answers.questions(run_id, record.owner_id)
-        except tuple(_REFUSAL_STATUS) as refusal:
-            # The response has started, so a refusal is a frame, never a status.
-            yield _frame("failed", {"message": str(refusal)})
-            return
-        refusal_key = _refusal_key(await workspace.why_not_continued(record))
-        yield _frame("questions", {"run": run_id} | payload | refusal_key)
-    elif status == "completed":
-        # The envelope read above refuses an unreadable record. The frame
-        # names why a report is withheld, which :func:`served` does not give.
-        try:
-            answers.servable(record)
-        except Withheld as refusal:
-            yield _frame("failed", {"message": str(refusal)})
-            return
-        yield _frame("done", {})
-    elif status == "rejected":
-        issues = [
-            {"code": issue.code, "message": issue.message}
-            for issue in record.validation_issues
-        ]
-        yield _frame("rejected", {"issues": issues})
-    elif status == "stopped":
-        yield _frame("stopped", {})
-    else:
-        yield _frame("failed", {"message": record.error or "The analysis failed."})
 
 
 def admin_banners(

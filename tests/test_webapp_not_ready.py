@@ -22,7 +22,8 @@ from tests.test_webapp import LOOPBACK, startup_for, tiers  # noqa: F401
 from tests.test_webapp_cell import broken
 from tests.test_webapp_questions import app_for, start
 from webapp.login import SESSION_COOKIE
-from webapp.main import Workspace, create_app
+from webapp.main import create_app
+from webapp.workspace import Workspace
 
 #: The words of the plain page and of each refusal of a work route.
 NOT_READY = "Katra is not ready"

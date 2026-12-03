@@ -64,7 +64,8 @@ from tests.test_webapp import (  # noqa: F401
 from tests.test_webapp_controls_page import body as control_body
 from tests.test_webapp_questions import PausingRunner, shown_list
 from webapp.login import ROUTES, SESSION_COOKIE
-from webapp.main import Workspace, create_app
+from webapp.main import create_app
+from webapp.workspace import Workspace
 
 #: The framework that the tests restrict, and the one that stays open.
 RESTRICTED = CARRIED[-1]

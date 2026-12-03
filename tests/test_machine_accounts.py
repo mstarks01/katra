@@ -31,7 +31,8 @@ from tests.test_api import auth, make_client, seed, submission, submit
 from tests.test_login import CODE, log_in, rows, set_up, started, write  # noqa: F401
 from tests.test_webapp import startup_for, tiers  # noqa: F401
 from webapp.login import SESSION_COOKIE, LoginRefusal
-from webapp.main import Workspace, create_app
+from webapp.main import create_app
+from webapp.workspace import Workspace
 
 SECURE = "https://localhost"
 SAME_ORIGIN = {"Sec-Fetch-Site": "same-origin"}

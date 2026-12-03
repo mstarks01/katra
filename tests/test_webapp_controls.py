@@ -60,8 +60,9 @@ from tests.test_webapp_questions import (
     app_for,
     ran,
 )
-from webapp.main import _NOT_CONTINUED, Workspace
+from webapp.job_refusals import _NOT_CONTINUED
 from webapp.progress import INITIAL_PROGRESS_WORDS, run_stages
+from webapp.workspace import Workspace
 
 tiers = test_webapp.tiers
 

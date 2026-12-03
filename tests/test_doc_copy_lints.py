@@ -94,7 +94,7 @@ from katra.vendors import VENDORS, CredentialMode
 from tests.factories import valid_model
 from tests.source_tree import REPO_ROOT, guide_files
 from tests.test_api import make_client
-from webapp.main import MAX_RUNS
+from webapp.workspace import MAX_RUNS
 
 pytestmark = pytest.mark.lint
 

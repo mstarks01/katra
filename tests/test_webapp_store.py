@@ -55,7 +55,8 @@ from tests.test_webapp import (
     startup_for,
 )
 from tests.test_webapp_questions import FACT, PausingRunner, ran, shown_list
-from webapp.main import Workspace, create_app
+from webapp.main import create_app
+from webapp.workspace import Workspace
 
 #: The shipped tier config, as the webapp tests build it: one fixture, used here.
 tiers = test_webapp.tiers

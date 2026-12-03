@@ -11,8 +11,8 @@ from katra.sources import MAX_SYSTEM_NAME_CHARS
 from tests import test_webapp_questions as web
 from tests.factories import memory_store
 from tests.test_webapp import BREAKOUT, LOOPBACK, SAME_ORIGIN, posted
-from webapp.main import DEFAULT_NAME
 from webapp.progress import STEP_WORDS, run_stages
+from webapp.workspace import DEFAULT_NAME
 
 tiers = web.tiers
 
@@ -123,7 +123,7 @@ TITLE = "My orders board"
 
 
 def _workspace_client(tiers, runner=None):
-    from webapp.main import Workspace
+    from webapp.workspace import Workspace
 
     workspace = Workspace(store=memory_store())
     runner = web.PausingRunner() if runner is None else runner
@@ -442,7 +442,7 @@ class AdmitsAChildOnDelete:
 def test_a_child_started_during_the_delete_keeps_the_analysis(tiers):
     """The store keeps a parent whose child is in flight (ADR 0107), so the
     route answers 409 and the analysis stays whole."""
-    from webapp.main import Workspace
+    from webapp.workspace import Workspace
 
     store = AdmitsAChildOnDelete(memory_store())
     client = TestClient(
@@ -481,7 +481,7 @@ class RefusesTheSecondDelete:
 
 def test_a_refusal_partway_names_the_jobs_the_route_deleted(tiers):
     """The jobs deleted before a refusal stay deleted, and the 409 names them."""
-    from webapp.main import Workspace
+    from webapp.workspace import Workspace
 
     store = RefusesTheSecondDelete(memory_store())
     client = TestClient(

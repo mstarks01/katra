@@ -42,7 +42,8 @@ from tests.factories import memory_store
 from tests.test_login import rows, write
 from tests.test_machine_accounts import SAME_ORIGIN, SECURE
 from tests.test_webapp import startup_for, tiers  # noqa: F401
-from webapp.main import Workspace, create_app
+from webapp.main import create_app
+from webapp.workspace import Workspace
 
 SERVER = os.environ.get("KATRA_CONFORMANCE_SERVER", "")
 PLAN = "oidcc-client-basic-certification-test-plan"

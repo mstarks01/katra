@@ -164,7 +164,7 @@ def seeded_client(tiers, runner=None, catalog=True):
 
     A job the test seeds reads as the caller's own where ``WEB_OWNER`` owns it.
     """
-    from webapp.main import Workspace
+    from webapp.workspace import Workspace
 
     store = memory_store()
     runner = PausingRunner(catalog) if runner is None else runner
@@ -1720,7 +1720,7 @@ calls.push(...document.getElementById("question-refs").all("div").map(d => d.tex
 
 def _bounded(tiers, runner, max_jobs: int) -> TestClient:
     """A client over a workspace that holds at most ``max_jobs`` jobs."""
-    from webapp.main import Workspace
+    from webapp.workspace import Workspace
 
     workspace = Workspace(store=memory_store(), max_jobs=max_jobs)
     return TestClient(
@@ -1868,7 +1868,7 @@ def test_an_amended_run_that_pauses_again_frees_the_run_it_replaced(tiers):
 def test_the_run_an_answer_continues_is_never_deleted_for_it(tiers):
     """Room for an answer's run comes from other finished runs, never from
     the run the answer continues, however old."""
-    from webapp.main import Workspace
+    from webapp.workspace import Workspace
 
     runner = PausingRunner(catalog=False)
     workspace = Workspace(store=memory_store(), max_jobs=2)
@@ -5046,7 +5046,7 @@ def test_a_withheld_pause_ends_its_stream_with_a_frame_the_page_reads(
     """A pause the deployment's gate withholds tells the page why, rather than
     breaking the stream the page reads as an interrupted connection."""
     from katra.job_answers import JobAnswers
-    from webapp.main import Workspace
+    from webapp.workspace import Workspace
 
     runner = PausingRunner(catalog=False)
     workspace = Workspace(store=memory_store())
@@ -5068,7 +5068,7 @@ def test_a_held_run_without_its_sources_reads_as_this_service_s_defect(
 ):
     """``JobAnswers.missing`` says why a part is missing, so a held run whose
     sources are gone is a logged 500, never a 404 that reads as a deleted run."""
-    from webapp.main import Workspace
+    from webapp.workspace import Workspace
 
     workspace = Workspace(store=memory_store())
     with TestClient(
