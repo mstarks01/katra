@@ -181,7 +181,7 @@ def test_show_files_is_the_exact_single_json_contribution(tmp_path: Path, monkey
     tree = tree_for(tmp_path)
     client, _ = client_for(tree)
     record_one(client)
-    monkeypatch.setattr(sitting.submit_spine, "gh_login", lambda root: "")
+    monkeypatch.setattr("evals.harness.submit.gh_login", lambda root: "")
 
     preview = client.post(
         "/api/contribution-preview",
@@ -205,7 +205,7 @@ def test_browser_contribution_returns_the_same_json_without_mutating_local_files
     tree = tree_for(tmp_path)
     client, _ = client_for(tree)
     record_one(client)
-    monkeypatch.setattr(sitting.submit_spine, "gh_login", lambda root: "")
+    monkeypatch.setattr("evals.harness.submit.gh_login", lambda root: "")
     case_before = (tree / "evals" / "corpus" / CASE / "case.json").read_bytes()
     list_before = (tree / "tests" / "test_case_review.py").read_bytes()
 
@@ -235,7 +235,7 @@ def test_a_review_too_long_for_the_editor_link_takes_the_upload_door(
     tree = tree_for(tmp_path)
     client, _ = client_for(tree)
     record_one(client)
-    monkeypatch.setattr(sitting.submit_spine, "gh_login", lambda root: "")
+    monkeypatch.setattr("evals.harness.submit.gh_login", lambda root: "")
     monkeypatch.setattr(review_submissions, "EDITOR_URL_LIMIT", 100)
 
     body = client.post(
@@ -281,7 +281,7 @@ def test_direct_contribution_opens_one_json_pr_and_cleans_local_record(
     tree = tree_for(tmp_path)
     client, session = client_for(tree)
     record_one(client)
-    monkeypatch.setattr(sitting.submit_spine, "gh_login", lambda root: "ada")
+    monkeypatch.setattr("evals.harness.submit.gh_login", lambda root: "ada")
     captured = {}
 
     def open_pr(root, envelope):
@@ -289,7 +289,7 @@ def test_direct_contribution_opens_one_json_pr_and_cleans_local_record(
         captured["envelope"] = envelope
         return "https://github.com/mstarks01/katra/pull/999"
 
-    monkeypatch.setattr(sitting.review_submissions, "open_pull_request", open_pr)
+    monkeypatch.setattr("evals.review_submission.open_pull_request", open_pr)
     response = client.post("/api/contribute", json={"reviewer": "anonymous"})
     assert response.status_code == 200
     assert response.json()["mode"] == "direct"
@@ -305,12 +305,12 @@ def test_direct_failure_preserves_local_review(tmp_path: Path, monkeypatch):
     tree = tree_for(tmp_path)
     client, session = client_for(tree)
     record_one(client)
-    monkeypatch.setattr(sitting.submit_spine, "gh_login", lambda root: "ada")
+    monkeypatch.setattr("evals.harness.submit.gh_login", lambda root: "ada")
 
     def fail(root, envelope):
         raise review_submissions.ReviewSubmissionError("push failed")
 
-    monkeypatch.setattr(sitting.review_submissions, "open_pull_request", fail)
+    monkeypatch.setattr("evals.review_submission.open_pull_request", fail)
     response = client.post("/api/contribute", json={"reviewer": "anonymous"})
     assert response.status_code == 409
     assert "push failed" in response.json()["detail"]
@@ -375,15 +375,15 @@ def test_a_draft_that_will_not_delete_is_named_in_the_answer(
     tree = tree_for(tmp_path)
     client, _ = client_for(tree)
     record_one(client)
-    monkeypatch.setattr(sitting.submit_spine, "gh_login", lambda root: "ada")
+    monkeypatch.setattr("evals.harness.submit.gh_login", lambda root: "ada")
     monkeypatch.setattr(
-        sitting.review_submissions, "open_pull_request", lambda root, env: "url"
+        "evals.review_submission.open_pull_request", lambda root, env: "url"
     )
 
     def stuck(drafts, login, case):
         raise sittings.DraftError(f"{case}: the store is read-only")
 
-    monkeypatch.setattr(sitting.sittings, "discard_draft", stuck)
+    monkeypatch.setattr("evals.harness.sitting.discard_draft", stuck)
     response = client.post("/api/contribute", json={"reviewer": "anonymous"})
 
     assert response.status_code == 200
@@ -419,7 +419,7 @@ def test_contribution_status_needs_the_page_token(tmp_path: Path, monkeypatch):
     """
     tree = tree_for(tmp_path)
     client, _ = client_for(tree)
-    monkeypatch.setattr(sitting.submit_spine, "gh_login", lambda root: "ada")
+    monkeypatch.setattr("evals.harness.submit.gh_login", lambda root: "ada")
 
     bare = TestClient(client.app, base_url=str(client.base_url))
     assert bare.get("/api/contribution-status").status_code == 403
@@ -446,7 +446,7 @@ def test_a_record_whose_set_moved_is_sent_back_to_the_case(tmp_path: Path, monke
     tree = tree_for(tmp_path)
     client, session = client_for(tree)
     record_one(client)
-    monkeypatch.setattr(sitting.submit_spine, "gh_login", lambda root: "ada")
+    monkeypatch.setattr("evals.harness.submit.gh_login", lambda root: "ada")
     path = tree / "evals" / "corpus" / CASE / "claims" / "stride.json"
     claims = json.loads(path.read_text("utf-8"))
     claims[unruled(tree, CASE)]["verb"] = "replay"
@@ -491,7 +491,7 @@ def test_a_hand_edited_draft_is_refused_by_name(tmp_path: Path, monkeypatch, rou
     tree = tree_for(tmp_path)
     client, session = client_for(tree)
     record_one(client)
-    monkeypatch.setattr(sitting.submit_spine, "gh_login", lambda root: "ada")
+    monkeypatch.setattr("evals.harness.submit.gh_login", lambda root: "ada")
     path = sittings.draft_path(session.drafts, session.submitted_by, CASE)
     raw = json.loads(path.read_text(encoding="utf-8"))
     raw["own_list"] = ["first line # a heading"]

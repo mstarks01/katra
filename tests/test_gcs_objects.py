@@ -280,7 +280,7 @@ class TestTheApiKeyMode:
         def too_deep(*_, **__):
             raise RecursionError
 
-        monkeypatch.setattr("katra.gcs_objects.json.loads", too_deep)
+        monkeypatch.setattr("json.loads", too_deep)
         with pytest.raises(StoreConfigError, match="is not UTF-8 JSON"):
             build_object_store(key_env(tmp_path, json.dumps(key_info)))
 

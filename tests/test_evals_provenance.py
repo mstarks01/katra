@@ -764,7 +764,7 @@ def test_the_record_and_the_stop_read_one_checkout(tmp_path, monkeypatch):
         return subprocess.CompletedProcess(args, 0, stdout=out, stderr="")
 
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr(provenance.subprocess, "run", scripted)
+    monkeypatch.setattr("subprocess.run", scripted)
 
     assert provenance.tree_identity() == "f" * 40 + "-dirty"
     assert artifact.repo_commit() == artifact.RepoCommit(commit="f" * 40, clean=False)

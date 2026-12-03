@@ -212,9 +212,7 @@ class TestACorpusThatDoesNotLoad:
             raise CorpusError("03-batch-data-pipeline: case.json: 1 validation error")
 
         monkeypatch.setattr("webapp.offline_sitting.build", refuse)
-        monkeypatch.setattr(
-            "webapp.offline_sitting.submit_spine.gh_login", lambda root: "sam"
-        )
+        monkeypatch.setattr("evals.harness.submit.gh_login", lambda root: "sam")
         out = tmp_path / "sitting.html"
         assert offline_main(["--out", str(out)]) == 1
         assert not out.exists()

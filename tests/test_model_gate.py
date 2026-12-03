@@ -84,12 +84,11 @@ class TestValueConstraintsAreCaught:
         """Only ``UnsupportedParamsError`` is a refusal. Any other error
         propagates, so the conformance matrix never reads a fault as
         ``UNSUPPORTED`` and its sweep test sees a new type."""
-        from katra.model_gate import _litellm
 
         def broken(**params):
             raise RuntimeError("internal litellm fault")
 
-        monkeypatch.setattr(_litellm.utils, "get_optional_params", broken)
+        monkeypatch.setattr("litellm.utils.get_optional_params", broken)
 
         with pytest.raises(RuntimeError, match="internal litellm fault"):
             gate("openai", "o3", temperature=1.0)
@@ -477,7 +476,7 @@ class TestOutputCeiling:
         def broken(*args, **kwargs):
             raise RuntimeError("corrupt map entry")
 
-        monkeypatch.setattr(_litellm.utils, "_get_model_cost_key", broken)
+        monkeypatch.setattr("litellm.utils._get_model_cost_key", broken)
         # litellm caches each answer, so an earlier lookup of this model
         # would answer without reaching the patched helper.
         _litellm.utils._cached_get_model_info.cache_clear()

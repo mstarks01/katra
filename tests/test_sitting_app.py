@@ -1718,7 +1718,9 @@ class TestTheTextMovedUnderTheRead:
                 self.move(tree)
             return blocks
 
-        monkeypatch.setattr(sittings.docs, "part_one_blocks", edited_after_the_build)
+        monkeypatch.setattr(
+            "evals.build_review_docs.part_one_blocks", edited_after_the_build
+        )
 
         first = app.get(f"/api/part-one?case={CASE}")
         served = (
@@ -2299,9 +2301,9 @@ class TestACorpusThatDoesNotLoad:
     ):
         self.stale(tree)
         monkeypatch.setattr("webapp.sitting.REPO_ROOT", tree)
-        monkeypatch.setattr("webapp.sitting.submit_spine.gh_login", lambda root: "sam")
+        monkeypatch.setattr("evals.harness.submit.gh_login", lambda root: "sam")
         monkeypatch.setattr(
-            "webapp.sitting.sittings.draft_root", lambda: drafts_root(tree)
+            "evals.harness.sitting.draft_root", lambda: drafts_root(tree)
         )
         assert app_main(["--submitted-by", "sam"]) == 1
         printed = capsys.readouterr()
