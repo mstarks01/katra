@@ -1357,6 +1357,7 @@ def create_app(
         # is a shape fault, so it takes the status the input ladder answers
         # shape faults with. Each other refusal is answered by a handler:
         # the source limits by rung, the typed refusals by the table.
+        caller: Caller = request.state.caller
         try:
             started = await _answers(request).submit(
                 owner_id,
@@ -1368,6 +1369,7 @@ def create_app(
                     answers_from=submission.answers_from,
                 ),
                 start=_starter(request, background_tasks),
+                caller_role=caller.role,
             )
         except SelectionError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from None

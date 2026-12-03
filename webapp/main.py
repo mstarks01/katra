@@ -2016,7 +2016,9 @@ def create_app(
         With none, the page says so and its submit is disabled, so the Enter
         key submits nothing either."""
         current = cell.read()
-        runnable = await current.answers.runnable(granted_owner(request))
+        runnable = await current.answers.runnable(
+            granted_owner(request), caller_role=caller_of(request).role
+        )
         return response(
             shown(
                 render(
@@ -2405,7 +2407,9 @@ def create_app(
         (ADR 0148)."""
         current = cell.read()
         limits = current.control_limits
-        runnable = await current.answers.runnable(granted_owner(request))
+        runnable = await current.answers.runnable(
+            granted_owner(request), caller_role=caller_of(request).role
+        )
         return response(
             shown(
                 render(
@@ -2821,6 +2825,7 @@ def create_app(
                         controls=submission.controls,
                     ),
                     start=workspace.start(current.deadline_seconds, answers),
+                    caller_role=caller_of(request).role,
                 )
         except SelectionError as exc:
             # The framework or option the refusal names, never a value sent.
@@ -2869,6 +2874,7 @@ def create_app(
                 owner_id,
                 submitted,
                 start=workspace.start(current.deadline_seconds, answers),
+                caller_role=caller_of(request).role,
                 control_scopes=control_scopes,
             )
         if isinstance(outcome, Started):
@@ -2901,6 +2907,7 @@ def create_app(
                 amendment.text,
                 revision=amendment.revision,
                 start=workspace.start(current.deadline_seconds, answers),
+                caller_role=caller_of(request).role,
             )
         return JSONResponse({"run": started.job_id})
 

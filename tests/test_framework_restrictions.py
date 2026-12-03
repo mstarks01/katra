@@ -22,14 +22,16 @@ from sqlalchemy import delete, select
 from katra.account_model import (
     Actor,
     Audience,
+    FrameworkAccess,
     LoginClaims,
     NewPasskey,
     OidcLogin,
+    Role,
     SessionTimeouts,
     SourceSettings,
     digest,
 )
-from katra.authorization import PERMISSIONS, Permission
+from katra.authorization import PERMISSIONS, Permission, runnable_frameworks
 from katra.jobs import NEVER_STARTED_MESSAGE, JobRecord, Surface
 from katra.sources import Source
 from katra.sql_store import SqlJobStore, accounts, audit_records
@@ -343,6 +345,47 @@ class TestTheSubmissionCheck:
         assert analyze(client, [RESTRICTED]).status_code == 200
         as_member(client, store, "dana")
         assert picked(client) == [OPEN]
+
+
+class _StoredRole:
+    """A store that holds one account of ``role``, outside the audience of
+    the one restriction, which closes :data:`RESTRICTED`."""
+
+    def __init__(self, role: Role) -> None:
+        self.role = role
+
+    async def framework_access(self, owner_id: str) -> FrameworkAccess:
+        closed = Audience(teams=frozenset(), accounts=frozenset())
+        return FrameworkAccess(
+            role=self.role, teams=frozenset(), restrictions={RESTRICTED: closed}
+        )
+
+
+class TestTheRoleThatDecides:
+    """The stored role and the caller's role both decide (ADRs 0139, 0148)."""
+
+    @pytest.mark.parametrize(
+        ("stored", "caller", "runs_it"),
+        [
+            # A session that acts as a member gets a member's restrictions.
+            ("administrator", "member", False),
+            ("administrator", "administrator", True),
+            # An administrator who continues a member's job: the Owner decides.
+            ("member", "administrator", False),
+            ("member", "member", False),
+            # No request: the stored role decides.
+            ("administrator", None, True),
+            ("member", None, False),
+        ],
+    )
+    def test_each_pair(self, stored: Role, caller: Role | None, runs_it: bool):
+        runnable = asyncio.run(
+            runnable_frameworks(
+                _StoredRole(stored), "someone", CARRIED, caller_role=caller
+            )
+        )
+        assert (RESTRICTED in runnable) is runs_it
+        assert OPEN in runnable
 
 
 class TestThePicker:

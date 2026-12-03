@@ -179,6 +179,7 @@ class TestAnsweringAWaitingJob:
                     revision=0,
                 ),
                 start=starts,
+                caller_role="member",
             )
         )
         assert outcome == AnswersSaved(job_id=job)
@@ -199,6 +200,7 @@ class TestAnsweringAWaitingJob:
                 OWNER,
                 Answers(given=SentAnswers(), save=False, skips=(), revision=0),
                 start=starts,
+                caller_role="member",
             )
         )
         assert isinstance(outcome, Started)
@@ -222,6 +224,7 @@ class TestAnsweringAWaitingJob:
                     OWNER,
                     Answers(given=given, save=False, skips=(), revision=0),
                     start=Starts(),
+                    caller_role="member",
                 )
             )
 
@@ -235,6 +238,7 @@ class TestAnsweringAWaitingJob:
                     OWNER,
                     Answers(given=SentAnswers(), save=True, skips=(), revision=0),
                     start=Starts(),
+                    caller_role="member",
                 )
             )
 
@@ -249,7 +253,9 @@ class TestAnsweringAWaitingJob:
             skips=(),
             revision=0,
         )
-        asyncio.run(answers.answer(job, OWNER, saved, start=Starts()))
+        asyncio.run(
+            answers.answer(job, OWNER, saved, start=Starts(), caller_role="member")
+        )
         starts = Starts()
         with pytest.raises(StaleRevision):
             asyncio.run(
@@ -258,6 +264,7 @@ class TestAnsweringAWaitingJob:
                     OWNER,
                     Answers(given=SentAnswers(), save=False, skips=(), revision=0),
                     start=starts,
+                    caller_role="member",
                 )
             )
         assert starts.started == []
@@ -280,6 +287,7 @@ class TestAnsweringAWaitingJob:
                     revision=0,
                 ),
                 start=Starts(),
+                caller_role="member",
             )
         )
         assert outcome == AnswersSaved(job_id=job)
@@ -298,6 +306,7 @@ class TestAnsweringAWaitingJob:
                 OWNER,
                 Answers(given=SentAnswers(), save=False, skips=(), revision=0),
                 start=Starts(),
+                caller_role="member",
             )
         )
         with pytest.raises(AlreadyResumed):
@@ -313,6 +322,7 @@ class TestAnsweringAWaitingJob:
                         revision=0,
                     ),
                     start=Starts(),
+                    caller_role="member",
                 )
             )
 
@@ -338,6 +348,7 @@ class TestAnsweringAWaitingJob:
                         revision=0,
                     ),
                     start=starts,
+                    caller_role="member",
                 )
             )
         assert starts.started == []
@@ -359,6 +370,7 @@ class TestAnsweringAReport:
                     revision=None,
                 ),
                 start=starts,
+                caller_role="member",
             )
         )
         assert isinstance(outcome, Started)
@@ -379,6 +391,7 @@ class TestAnsweringAReport:
                     revision=0,
                 ),
                 start=Starts(),
+                caller_role="member",
             )
         )
         assert outcome == DraftSaved(job_id=job, revision=1)
@@ -414,6 +427,7 @@ class TestAnsweringAReport:
                         revision=None,
                     ),
                     start=Starts(),
+                    caller_role="member",
                 )
             )
 
@@ -437,6 +451,7 @@ class TestAmending:
                     revision=0,
                 ),
                 start=Starts(),
+                caller_role="member",
             )
         )
         starts = Starts()
@@ -447,6 +462,7 @@ class TestAmending:
                 "The web app also calls a payment gateway.",
                 revision=1,
                 start=starts,
+                caller_role="member",
             )
         )
         assert isinstance(outcome, Started)
@@ -473,12 +489,20 @@ class TestAmending:
                     revision=0,
                 ),
                 start=Starts(),
+                caller_role="member",
             )
         )
         starts = Starts()
         with pytest.raises(StaleRevision):
             asyncio.run(
-                answers.amend(job, OWNER, "More text.", revision=0, start=starts)
+                answers.amend(
+                    job,
+                    OWNER,
+                    "More text.",
+                    revision=0,
+                    start=starts,
+                    caller_role="member",
+                )
             )
         assert starts.started == []
 
@@ -496,7 +520,9 @@ class TestSubmitting:
     def submit(self, answers: JobAnswers, submission: Submission) -> JobRecord:
         starts = Starts()
         asyncio.run(seed_account(answers.store, OWNER))
-        started = asyncio.run(answers.submit(OWNER, submission, start=starts))
+        started = asyncio.run(
+            answers.submit(OWNER, submission, start=starts, caller_role="member")
+        )
         assert isinstance(started, Started)
         assert [record.id for record, _ in starts.started] == [started.job_id]
         record = asyncio.run(answers.store.get(started.job_id))
@@ -983,7 +1009,9 @@ class TestARestrictionBeforeTheRunStarts:
         starts = Starts()
         with pytest.raises(FrameworkNotCarried):
             asyncio.run(
-                self.restricted_late(store).submit(OWNER, submission(), start=starts)
+                self.restricted_late(store).submit(
+                    OWNER, submission(), start=starts, caller_role="member"
+                )
             )
         assert starts.started == []
         self.assert_never_started(store)
@@ -995,7 +1023,7 @@ class TestARestrictionBeforeTheRunStarts:
         with pytest.raises(FrameworkNotCarried):
             asyncio.run(
                 self.restricted_late(store).answer(
-                    job, OWNER, Answers(revision=0), start=starts
+                    job, OWNER, Answers(revision=0), start=starts, caller_role="member"
                 )
             )
         assert starts.started == []
@@ -1009,7 +1037,12 @@ class TestARestrictionBeforeTheRunStarts:
         with pytest.raises(FrameworkNotCarried):
             asyncio.run(
                 self.restricted_late(store).amend(
-                    job, OWNER, "More text.", revision=0, start=starts
+                    job,
+                    OWNER,
+                    "More text.",
+                    revision=0,
+                    start=starts,
+                    caller_role="member",
                 )
             )
         assert starts.started == []
@@ -1025,7 +1058,9 @@ class TestARestrictionBeforeTheRunStarts:
         answers = replace(operations(store), audiences=FailsAfterTheFirstRead(error))
         starts = Starts()
         with pytest.raises(type(error)):
-            asyncio.run(answers.submit(OWNER, submission(), start=starts))
+            asyncio.run(
+                answers.submit(OWNER, submission(), start=starts, caller_role="member")
+            )
         assert starts.started == []
         self.assert_never_started(store)
 
@@ -1044,7 +1079,11 @@ class TestARestrictionBeforeTheRunStarts:
             caplog.at_level(logging.ERROR, logger="katra.job_answers"),
             pytest.raises(OSError, match="gone"),
         ):
-            asyncio.run(answers.submit(OWNER, submission(), start=Starts()))
+            asyncio.run(
+                answers.submit(
+                    OWNER, submission(), start=Starts(), caller_role="member"
+                )
+            )
         [job] = asyncio.run(store.owned_jobs(OWNER))
         assert [entry.message for entry in caplog.records] == [
             f"job {job.id} cannot start and did not fail (RuntimeError)"
@@ -1059,7 +1098,11 @@ class TestARestrictionBeforeTheRunStarts:
             caplog.at_level(logging.ERROR, logger="katra.job_answers"),
             pytest.raises(OSError),
         ):
-            asyncio.run(answers.submit(OWNER, submission(), start=Starts()))
+            asyncio.run(
+                answers.submit(
+                    OWNER, submission(), start=Starts(), caller_role="member"
+                )
+            )
         [job] = asyncio.run(store.owned_jobs(OWNER))
         record = asyncio.run(store.get(job.id))
         assert record is not None
@@ -1234,7 +1277,12 @@ class TestOwnerFileSources:
         starts = Starts()
         asyncio.run(
             operations(store).amend(
-                job, OWNER, "Also a gateway.", revision=0, start=starts
+                job,
+                OWNER,
+                "Also a gateway.",
+                revision=0,
+                start=starts,
+                caller_role="member",
             )
         )
         [(amended, _)] = starts.started

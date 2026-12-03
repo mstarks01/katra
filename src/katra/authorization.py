@@ -523,7 +523,11 @@ class Restrictions(Protocol):
 
 
 async def runnable_frameworks(
-    store: Restrictions, owner_id: str, carried: Sequence[FrameworkName]
+    store: Restrictions,
+    owner_id: str,
+    carried: Sequence[FrameworkName],
+    *,
+    caller_role: Role | None,
 ) -> tuple[FrameworkName, ...]:
     """The frameworks that the account ``owner_id`` can run, in the order of
     ``carried`` (ADR 0148). **The one reader of a Framework Restriction**:
@@ -532,15 +536,26 @@ async def runnable_frameworks(
     it.
     ``tests/test_one_reader_lints.py`` holds this rule.
 
-    An administrator can run each carried framework. For another account it
-    is the carried set, less each framework whose restriction has an
-    audience that holds neither the account nor one of its Teams. An account
-    that the store does not hold can run none.
+    A role that can change a restriction runs each carried framework, because
+    a restriction controls nothing for it. That holds where the stored role
+    of the account holds ``framework_restrictions.change``, and where the
+    caller's role (:attr:`Caller.role`) holds it too. So a session that acts
+    with the ``member`` permissions (ADR 0139) gets the restrictions of a
+    member. ``caller_role`` is ``None`` only for a run that no request
+    starts: the start of a queued job and the continue of a job at its
+    pause. There the stored role decides. The request that made the job
+    checked its frameworks with the caller's role before, so the run gets no
+    framework that the caller could not run.
+
+    For another account it is the carried set, less each framework whose
+    restriction has an audience that holds neither the account nor one of
+    its Teams. An account that the store does not hold can run none.
     """
     access = await store.framework_access(owner_id)
     if access is None:
         return ()
-    if access.role == "administrator":
+    unrestricted = PERMISSIONS["framework_restrictions.change"].roles
+    if access.role in unrestricted and caller_role in (None, *unrestricted):
         return tuple(carried)
     return tuple(
         name

@@ -35,6 +35,13 @@ from tests.factories import in_thread, seed_login
 from tests.oidc_provider import ISSUER, FakeProvider
 from tests.passkeys import Authenticator
 from tests.test_administration import options, register
+from tests.test_framework_restrictions import (
+    OPEN,
+    RESTRICTED,
+    analyze,
+    picked,
+    restrict,
+)
 from tests.test_identity_sources import add_source, listed, oidc_rows, source_body
 from tests.test_login import log_in, rows, write
 from tests.test_machine_accounts import SAME_ORIGIN
@@ -840,6 +847,35 @@ class TestTheMfaRule:
         )
         assert (page.status_code, page.headers["location"]) == (303, "/login")
         assert client.get("/workspace/runs").status_code == 200
+
+    def test_a_session_that_fails_a_stricter_rule_runs_no_restricted_framework(
+        self, web, provider
+    ):
+        """An administrator session that fails the MFA rule acts as a member,
+        so a Framework Restriction applies to it: the picker leaves the
+        framework out and a submission of it gets the 422 (ADRs 0139, 0148)."""
+        client, store = web
+        source_id = add_source(client).json()["id"]
+        run_test_login(client, provider, source_id)
+        assert self.rule(client, source_id).status_code == 200
+        set_enabled(client, passkey_source_id(store), False)
+        set_enabled(client, source_id, True)
+        operator = client.cookies[SESSION_COOKIE]
+        person_login(client, provider, source_id, "root", groups=["katra-admins"])
+        root = client.cookies[SESSION_COOKIE]
+        client.cookies.set(SESSION_COOKIE, operator)
+        restrict(client)
+        write(
+            store,
+            update(identity_sources)
+            .where(identity_sources.c.id == source_id)
+            .values(mfa_rule=json.dumps({"claim": "amr", "values": ["hwk"]})),
+        )
+        client.cookies.set(SESSION_COOKIE, root)
+        assert RESTRICTED not in picked(client)
+        assert OPEN in picked(client)
+        refused = analyze(client, [RESTRICTED])
+        assert refused.status_code == 422, refused.text
 
     def test_a_promotion_does_not_raise_a_session_that_failed_the_rule(
         self, web, provider
