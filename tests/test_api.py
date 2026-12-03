@@ -1583,7 +1583,7 @@ def test_a_source_row_the_verifier_refuses_takes_only_itself_out(bad, caplog):
 
     asyncio.run(add_bad())
     with caplog.at_level(logging.ERROR):
-        sources = asyncio.run(store.account_tables.accounts.api_sources())
+        sources = asyncio.run(store.account_tables.machine_accounts.api_sources())
     assert [source.issuer for source in sources] == ["https://issuer.example"]
     assert "https://plain.example" in caplog.text
     client, _ = make_client(store=store)

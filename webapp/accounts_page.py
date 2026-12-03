@@ -243,7 +243,7 @@ def add_account_routes(
                         "expired": key.expired(now),
                         "expiring": key.expiring(now),
                     }
-                    for key in await tables.accounts.api_keys()
+                    for key in await tables.machine_accounts.api_keys()
                 ],
                 "key_days": list(get_args(KeyDays)),
                 "default_key_days": DEFAULT_KEY_DAYS,
@@ -268,7 +268,7 @@ def add_account_routes(
             " on one line.",
         )
         caller: Caller = request.state.caller
-        owner_id, rows = await access(request).tables.accounts.make_machine(
+        owner_id, rows = await access(request).tables.machine_accounts.make_machine(
             body.name, caller.actor
         )
         emit(rows)
@@ -285,7 +285,7 @@ def add_account_routes(
             f"A key expires after {', '.join(first)} or {last} days.",
         )
         caller: Caller = request.state.caller
-        made = await access(request).tables.accounts.issue_api_key(
+        made = await access(request).tables.machine_accounts.issue_api_key(
             owner_id, days=body.days, actor=caller.actor
         )
         match made:
@@ -315,7 +315,7 @@ def add_account_routes(
         """Revoke an API Key. The next request with it gets the refusal of an
         unknown key."""
         caller: Caller = request.state.caller
-        rows = await access(request).tables.accounts.revoke_api_key(
+        rows = await access(request).tables.machine_accounts.revoke_api_key(
             owner_id, key_id, caller.actor
         )
         if rows is None:

@@ -17,6 +17,7 @@ from katra.install_setup import Setup
 from katra.invitations import Invitations
 from katra.link_codes import LinkCodes
 from katra.login_records import LoginRecords
+from katra.machine_accounts import MachineAccounts
 from katra.passkeys import Passkeys
 from katra.sessions import Sessions
 
@@ -38,6 +39,7 @@ class AccountTables:
     sessions: Sessions
     invitations: Invitations
     link_codes: LinkCodes
+    machine_accounts: MachineAccounts
     identity_sources: IdentitySources
     accounts: AccountStore
 
@@ -52,6 +54,7 @@ class AccountTables:
             sessions=Sessions(transaction),
             invitations=Invitations(transaction),
             link_codes=LinkCodes(transaction),
+            machine_accounts=MachineAccounts(transaction),
             identity_sources=IdentitySources(transaction),
             accounts=AccountStore(transaction),
         )

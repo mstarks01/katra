@@ -526,7 +526,7 @@ class TestADisable:
         owner_id = make_machine(client)
         key = issued(store, owner_id)
         assert _status(client, owner_id, enabled=False).status_code == 200
-        check = asyncio.run(store.account_tables.accounts.api_key(key))
+        check = asyncio.run(store.account_tables.machine_accounts.api_key(key))
         assert check.credential is not None
         assert check.credential.account.disabled_at is not None
 

@@ -718,7 +718,10 @@ class TestTwoChangesAtOnce:
                 for round_ in range(5):
                     # A new account in each round keeps each issue under
                     # MAX_API_KEYS.
-                    machine, _ = await store.account_tables.accounts.make_machine(
+                    (
+                        machine,
+                        _,
+                    ) = await store.account_tables.machine_accounts.make_machine(
                         f"ci-{round_}", Actor()
                     )
                     team_id, _ = await store.audiences.make_team(
@@ -726,7 +729,7 @@ class TestTwoChangesAtOnce:
                     )
                     landed.append(
                         await asyncio.gather(
-                            store.account_tables.accounts.issue_api_key(
+                            store.account_tables.machine_accounts.issue_api_key(
                                 machine, days=30, actor=Actor()
                             ),
                             store.audiences.add_member(team_id, machine, Actor()),
@@ -776,7 +779,7 @@ class TestTheInstallRowComesFirst:
             try:
                 token = await seed_login(store, MEMBER, role="member")
                 acting = store if whole else store.account_tables
-                machine, _ = await store.account_tables.accounts.make_machine(
+                machine, _ = await store.account_tables.machine_accounts.make_machine(
                     "ci", Actor()
                 )
                 ready = await prepare(acting, machine)
@@ -805,19 +808,23 @@ class TestTheInstallRowComesFirst:
 
     @staticmethod
     async def a_key(store, machine) -> str:
-        issued, _ = await store.accounts.issue_api_key(machine, days=30, actor=Actor())
+        issued, _ = await store.machine_accounts.issue_api_key(
+            machine, days=30, actor=Actor()
+        )
         return issued.id
 
     @staticmethod
     async def a_credential(store, machine):
-        issued, _ = await store.accounts.issue_api_key(machine, days=30, actor=Actor())
-        check = await store.accounts.api_key(issued.key)
+        issued, _ = await store.machine_accounts.issue_api_key(
+            machine, days=30, actor=Actor()
+        )
+        check = await store.machine_accounts.api_key(issued.key)
         return check.credential
 
     @staticmethod
     async def a_used_credential(store, machine):
         credential = await TestTheInstallRowComesFirst.a_credential(store, machine)
-        assert await store.accounts.use_credential(credential, Actor())
+        assert await store.machine_accounts.use_credential(credential, Actor())
         return credential
 
     @staticmethod
@@ -894,11 +901,11 @@ class TestTheInstallRowComesFirst:
 
     @staticmethod
     async def use_the_credential(store, session_id, machine, credential):
-        await store.accounts.use_credential(credential, Actor())
+        await store.machine_accounts.use_credential(credential, Actor())
 
     @staticmethod
     async def issue_a_key(store, session_id, machine, ready):
-        await store.accounts.issue_api_key(machine, days=30, actor=Actor())
+        await store.machine_accounts.issue_api_key(machine, days=30, actor=Actor())
 
     @staticmethod
     async def set_the_limits(store, session_id, machine, ready):
@@ -948,7 +955,7 @@ class TestTheInstallRowComesFirst:
 
     @staticmethod
     async def make_a_machine(store, session_id, machine, ready):
-        await store.accounts.make_machine("deploy", Actor())
+        await store.machine_accounts.make_machine("deploy", Actor())
 
     @staticmethod
     async def invite(store, session_id, machine, ready):
@@ -980,7 +987,7 @@ class TestTheInstallRowComesFirst:
 
     @staticmethod
     async def revoke_the_key(store, session_id, machine, key_id):
-        assert await store.accounts.revoke_api_key(machine, key_id, Actor())
+        assert await store.machine_accounts.revoke_api_key(machine, key_id, Actor())
 
     @staticmethod
     async def an_administrator(store, machine):
@@ -1165,7 +1172,9 @@ class TestTheInstallRowComesFirst:
 
     @staticmethod
     async def link_the_machine(store, session_id, machine, code):
-        linked = await store.accounts.link_machine(code, ISSUER, "ci-client", Actor())
+        linked = await store.machine_accounts.link_machine(
+            code, ISSUER, "ci-client", Actor()
+        )
         assert isinstance(linked, list), linked
 
     @staticmethod

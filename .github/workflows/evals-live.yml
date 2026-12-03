@@ -121,6 +121,7 @@ on:
       - "!src/katra/link_codes.py"
       - "!src/katra/log_lines.py"
       - "!src/katra/login_records.py"
+      - "!src/katra/machine_accounts.py"
       - "!src/katra/network.py"
       - "!src/katra/objects.py"
       - "!src/katra/passkeys.py"

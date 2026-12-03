@@ -3879,7 +3879,7 @@ ONE_READERS: dict[str, _OneReader] = {
         _compares_an_account_kind,
         ("src/katra/account_model.py", "web_login"),
         {
-            ("src/katra/accounts.py", "issue_api_key"): (
+            ("src/katra/machine_accounts.py", "issue_api_key"): (
                 "it reads the kind column under the row lock of the issuer's"
                 " transaction, where no Account exists yet, to refuse a key"
                 " to a person"
@@ -3888,7 +3888,7 @@ ONE_READERS: dict[str, _OneReader] = {
                 "it is a SQL condition on the accounts row, where no Account"
                 " exists, that lets a Link Code serve a Machine Account"
             ),
-            ("src/katra/accounts.py", "link_machine"): (
+            ("src/katra/machine_accounts.py", "link_machine"): (
                 "it reads the kind column in the query that locks the Link"
                 " Code's row, where no Account exists yet, to bind only a"
                 " Machine Account"
@@ -4326,8 +4326,8 @@ def test_an_enabled_source_has_three_sql_readers():
     (ADR 0146)."""
     assert _sites(_filters_an_enabled_source) == [
         ("src/katra/account_rows.py", "way_in"),
-        ("src/katra/accounts.py", "_principal_credentials"),
-        ("src/katra/accounts.py", "link_machine"),
+        ("src/katra/machine_accounts.py", "_principal_credentials"),
+        ("src/katra/machine_accounts.py", "link_machine"),
     ]
 
 
@@ -4370,7 +4370,7 @@ def test_only_the_issuer_makes_an_api_key():
     """Only ``issue_api_key`` calls ``new_api_key``, so each key gets its
     digest, its hint and its bound in one transaction (ADR 0151)."""
     assert _sites(lambda node: _calls(node, "new_api_key")) == [
-        ("src/katra/accounts.py", "issue_api_key")
+        ("src/katra/machine_accounts.py", "issue_api_key")
     ]
 
 

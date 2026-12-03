@@ -302,7 +302,9 @@ class TestAnOidcAccountDelete:
         assert test_machine_link.link(client, bearer, code).status_code == 201
         test_machine_link.code_for(store)
         issued = in_thread(
-            store.account_tables.accounts.issue_api_key("ci", days=30, actor=Actor())
+            store.account_tables.machine_accounts.issue_api_key(
+                "ci", days=30, actor=Actor()
+            )
         )
         assert isinstance(issued, tuple), issued
         assert owned_by(store, api_keys, "ci")

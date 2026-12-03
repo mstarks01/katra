@@ -85,7 +85,7 @@ def broken_store():
     async def down():
         raise RuntimeError("the store\nis down")
 
-    store.account_tables.accounts.api_sources = down
+    store.account_tables.machine_accounts.api_sources = down
     return store
 
 

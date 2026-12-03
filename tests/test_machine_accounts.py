@@ -48,7 +48,9 @@ def issued(store, owner_id: str, days: int = 90) -> str:
     """A new API Key of the Machine Account ``owner_id``, through the store's
     one issuer."""
     made = asyncio.run(
-        store.account_tables.accounts.issue_api_key(owner_id, days=days, actor=Actor())
+        store.account_tables.machine_accounts.issue_api_key(
+            owner_id, days=days, actor=Actor()
+        )
     )
     assert isinstance(made, tuple), made
     return made[0].key
@@ -328,7 +330,9 @@ class TestV1WithAnApiKey:
         key = issued(store, "alice")
         [row] = rows(store, select(api_keys.c.id))
         asyncio.run(
-            store.account_tables.accounts.revoke_api_key("alice", row.id, Actor())
+            store.account_tables.machine_accounts.revoke_api_key(
+                "alice", row.id, Actor()
+            )
         )
         revoked = client.get("/v1/jobs/job-x", headers=auth(key))
         unknown = client.get("/v1/jobs/job-x", headers=auth("katra_api_" + "a" * 52))
@@ -452,7 +456,9 @@ class TestTheCheckOfAnOpenStream:
     batch (ADR 0149), so a revoke or an expiry reaches it."""
 
     def held(self, store, key: str):
-        credential = asyncio.run(store.account_tables.accounts.api_key(key)).credential
+        credential = asyncio.run(
+            store.account_tables.machine_accounts.api_key(key)
+        ).credential
         assert credential is not None
         return credential
 
@@ -460,12 +466,16 @@ class TestTheCheckOfAnOpenStream:
         store = memory_store("alice")
         credential = self.held(store, issued(store, "alice"))
         assert (
-            asyncio.run(store.account_tables.accounts.credential_now(credential))
+            asyncio.run(
+                store.account_tables.machine_accounts.credential_now(credential)
+            )
             == credential
         )
         write(store, update(api_keys).values(expires_at=datetime.now(UTC)))
         assert (
-            asyncio.run(store.account_tables.accounts.credential_now(credential))
+            asyncio.run(
+                store.account_tables.machine_accounts.credential_now(credential)
+            )
             is None
         )
 
@@ -473,23 +483,29 @@ class TestTheCheckOfAnOpenStream:
         store = memory_store("alice")
         credential = self.held(store, issued(store, "alice"))
         asyncio.run(
-            store.account_tables.accounts.revoke_api_key(
+            store.account_tables.machine_accounts.revoke_api_key(
                 "alice", credential.id, Actor()
             )
         )
         assert (
-            asyncio.run(store.account_tables.accounts.credential_now(credential))
+            asyncio.run(
+                store.account_tables.machine_accounts.credential_now(credential)
+            )
             is None
         )
 
     def test_a_principal_keeps_its_account_as_it_is_now(self):
         store = memory_store("alice")
         credential = asyncio.run(
-            store.account_tables.accounts.principal_credential(TEST_ISSUER, "alice")
+            store.account_tables.machine_accounts.principal_credential(
+                TEST_ISSUER, "alice"
+            )
         )
         assert credential is not None
         write(store, update(accounts).values(disabled_at=datetime.now(UTC)))
-        now = asyncio.run(store.account_tables.accounts.credential_now(credential))
+        now = asyncio.run(
+            store.account_tables.machine_accounts.credential_now(credential)
+        )
         assert now is not None and now.account.disabled_at is not None
 
     def test_a_turn_off_of_its_source_refuses_a_principal(self):
@@ -497,12 +513,16 @@ class TestTheCheckOfAnOpenStream:
         ``/v1`` refuses a new request with ``source-off`` (ADR 0154)."""
         store = memory_store("alice")
         credential = asyncio.run(
-            store.account_tables.accounts.principal_credential(TEST_ISSUER, "alice")
+            store.account_tables.machine_accounts.principal_credential(
+                TEST_ISSUER, "alice"
+            )
         )
         assert credential is not None
         write(store, update(identity_sources).values(enabled=False))
         assert (
-            asyncio.run(store.account_tables.accounts.credential_now(credential))
+            asyncio.run(
+                store.account_tables.machine_accounts.credential_now(credential)
+            )
             is None
         )
 
@@ -559,12 +579,18 @@ class TestTheFirstUseIsRecordedOnce:
     def test_two_first_uses_at_once_write_one_record(self):
         store = memory_store("alice")
         key = issued(store, "alice")
-        credential = asyncio.run(store.account_tables.accounts.api_key(key)).credential
+        credential = asyncio.run(
+            store.account_tables.machine_accounts.api_key(key)
+        ).credential
 
         async def both():
             return await asyncio.gather(
-                store.account_tables.accounts.use_credential(credential, Actor()),
-                store.account_tables.accounts.use_credential(credential, Actor()),
+                store.account_tables.machine_accounts.use_credential(
+                    credential, Actor()
+                ),
+                store.account_tables.machine_accounts.use_credential(
+                    credential, Actor()
+                ),
             )
 
         written = asyncio.run(both())
@@ -595,7 +621,7 @@ class TestAnOpenV1Stream:
             reads.append(seen)
             if len(reads) == 1:
                 if end == "revoke":
-                    await store.account_tables.accounts.revoke_api_key(
+                    await store.account_tables.machine_accounts.revoke_api_key(
                         "alice", key_row.id, Actor()
                     )
                 else:

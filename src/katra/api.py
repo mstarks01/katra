@@ -733,7 +733,7 @@ async def _caller(request: Request, token: str | None) -> Caller:
     if token is None:
         raise await refused()
     if is_api_key(token):
-        check = await tables.accounts.api_key(token)
+        check = await tables.machine_accounts.api_key(token)
         credential = check.credential
         if credential is None:
             # The log line names no part of the key (ADR 0151).
@@ -762,7 +762,7 @@ async def _caller(request: Request, token: str | None) -> Caller:
         client_address=actor.client_address,
         request_id=actor.request_id,
     )
-    emit(await tables.accounts.use_credential(credential, caller.actor))
+    emit(await tables.machine_accounts.use_credential(credential, caller.actor))
     # ADR 0146: an accepted request writes a log line, not an Audit Record.
     logger.info(
         "accepted the %s of Machine Account %s",
@@ -780,9 +780,11 @@ async def _principal(request: Request, token: str) -> Credential | None:
     verify."""
     tables = _account_tables(request)
     verifier: TokenVerifier = request.app.state.verifier
-    sources = await tables.accounts.api_sources()
+    sources = await tables.machine_accounts.api_sources()
     identity = await anyio.to_thread.run_sync(verifier.verify, token, sources)
-    return await tables.accounts.principal_credential(identity.issuer, identity.sub)
+    return await tables.machine_accounts.principal_credential(
+        identity.issuer, identity.sub
+    )
 
 
 #: Why ``/v1`` refuses a known caller, as its Audit Record names it.
@@ -1310,7 +1312,7 @@ def create_app(
                 raise AuthenticationError("an OIDC token is required")
             verifier: TokenVerifier = request.app.state.verifier
             identity = await anyio.to_thread.run_sync(
-                verifier.verify, bearer, await tables.accounts.api_sources()
+                verifier.verify, bearer, await tables.machine_accounts.api_sources()
             )
         except SourceOff:
             emit(await refused_attempt(tables, limiter, "v1", actor))
@@ -1318,7 +1320,7 @@ def create_app(
         except AuthenticationError:
             emit(await refused_attempt(tables, limiter, "v1", actor))
             raise _unauthorized() from None
-        made = await tables.accounts.link_machine(
+        made = await tables.machine_accounts.link_machine(
             body.code, identity.issuer, identity.sub, actor
         )
         if made == "no-link-code":
@@ -1459,7 +1461,7 @@ def create_app(
             """The credential and the Machine Account as the store holds them
             now: a revoke, an expiry, a disable, a role change or a delete
             reaches the open stream."""
-            held = await tables.accounts.credential_now(credential)
+            held = await tables.machine_accounts.credential_now(credential)
             if held is None or not serves(held.account):
                 return None
             return replace(caller, account=held.account)
