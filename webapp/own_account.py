@@ -16,9 +16,9 @@ from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, ConfigDict
 
 from katra.account_model import MAX_PASSKEY_NAME_CHARS, MAX_PASSKEYS, PasskeyName
-from katra.accounts import SessionEnd
 from katra.audit import emit
 from katra.authorization import Caller, granted_owner, held
+from katra.sessions import SessionEnd
 from webapp.accounts_page import MAX_ACCOUNTS_BODY_BYTES
 from webapp.login import access, recent_login_fields
 from webapp.page import json_message, model_body
@@ -52,7 +52,7 @@ def add_own_account_routes(app: FastAPI) -> None:
         detail = await gate.tables.accounts.account_detail(caller.account.owner_id)
         if detail is None:
             return json_message(404, "No account has this ID.")
-        live, ended = await gate.tables.accounts.sessions_of(
+        live, ended = await gate.tables.sessions.sessions_of(
             caller.account.owner_id, gate.timeouts, rp_id=gate.rp_id
         )
         emit(ended)
@@ -112,7 +112,7 @@ def add_own_account_routes(app: FastAPI) -> None:
         which one is the caller's."""
         caller: Caller = request.state.caller
         gate = access(request)
-        live, ended = await gate.tables.accounts.sessions_of(
+        live, ended = await gate.tables.sessions.sessions_of(
             caller.account.owner_id, gate.timeouts, rp_id=gate.rp_id
         )
         emit(ended)
@@ -142,7 +142,7 @@ def add_own_account_routes(app: FastAPI) -> None:
         """End one session of the caller's account."""
         caller: Caller = request.state.caller
         owner = granted_owner(request)
-        rows = await access(request).tables.accounts.end_sessions_of(
+        rows = await access(request).tables.sessions.end_sessions_of(
             owner,
             keep=request.state.session.id_sha256,
             cause=_ended_by(request, owner),
@@ -167,7 +167,7 @@ def add_own_account_routes(app: FastAPI) -> None:
 
 async def _end(request: Request, owner_id: str | None) -> Response:
     caller: Caller = request.state.caller
-    rows = await access(request).tables.accounts.end_sessions_of(
+    rows = await access(request).tables.sessions.end_sessions_of(
         owner_id,
         keep=request.state.session.id_sha256,
         cause=_ended_by(request, owner_id),

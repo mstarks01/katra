@@ -4210,7 +4210,7 @@ def test_the_session_end_rules_have_one_reader():
     guard, the event stream of both apps and the Sessions page end a Session
     by one rule (ADR 0139)."""
     assert _sites(_reads_a_session_end_rule) == [
-        ("src/katra/accounts.py", "_end_cause")
+        ("src/katra/sessions.py", "_end_cause")
     ]
 
 

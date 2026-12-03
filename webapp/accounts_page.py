@@ -430,7 +430,7 @@ def add_account_routes(
             status, message = _PASSKEY_REFUSED[made]
             return json_message(status, message)
         emit(made)
-        live, ended = await gate.tables.accounts.sessions_of(
+        live, ended = await gate.tables.sessions.sessions_of(
             owner, gate.timeouts, rp_id=gate.rp_id
         )
         emit(ended)

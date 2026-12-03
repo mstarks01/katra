@@ -124,6 +124,7 @@ on:
       - "!src/katra/report_conditions.py"
       - "!src/katra/s3_objects.py"
       - "!src/katra/secret_key.py"
+      - "!src/katra/sessions.py"
       - "!src/katra/settings_rows.py"
       - "!src/katra/settings_variables.py"
       - "!src/katra/smoke.py"

@@ -880,14 +880,14 @@ class TestTheInstallRowComesFirst:
 
     @staticmethod
     async def end_the_sessions_of(store, session_id, machine, ready):
-        await store.accounts.end_sessions_of(
+        await store.sessions.end_sessions_of(
             MEMBER, keep="", cause="administrator-ended", actor=Actor()
         )
 
     @staticmethod
     async def list_the_ended_sessions(store, session_id, machine, ready):
         ended = SessionTimeouts(idle=timedelta(0), lifetime=timedelta(0), refused=())
-        _, rows = await store.accounts.sessions_of(MEMBER, ended, rp_id="localhost")
+        _, rows = await store.sessions.sessions_of(MEMBER, ended, rp_id="localhost")
         assert rows
 
     @staticmethod
@@ -909,7 +909,7 @@ class TestTheInstallRowComesFirst:
 
     @staticmethod
     async def end_a_session_by_id(store, session_id, machine, ready):
-        await store.accounts.end_session(session_id, Actor())
+        await store.sessions.end_session(session_id, Actor())
 
     @staticmethod
     async def log_in(store, session_id, machine, ready):
@@ -927,7 +927,7 @@ class TestTheInstallRowComesFirst:
     @staticmethod
     async def end_a_session(store, session_id, machine, ready):
         ended = SessionTimeouts(idle=timedelta(0), lifetime=timedelta(0), refused=())
-        await store.accounts.session(session_id, ended, rp_id="localhost")
+        await store.sessions.session(session_id, ended, rp_id="localhost")
 
     @staticmethod
     async def add_a_passkey(store, session_id, machine, ready):
@@ -1156,7 +1156,7 @@ class TestTheInstallRowComesFirst:
 
     @staticmethod
     async def end_the_provider_sessions(store, session_id, machine, source_id):
-        ended = await store.accounts.end_provider_sessions(
+        ended = await store.sessions.end_provider_sessions(
             source_id, sid=OIDC_LOGIN.sid, sub=None, actor=Actor()
         )
         assert ended

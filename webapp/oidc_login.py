@@ -392,7 +392,7 @@ def add_oidc_login_routes(app: FastAPI) -> None:
             await refused_attempt_counted(request, "")
             return _no_store(400, {"error": "invalid_request"})
         emit(
-            await gate.tables.accounts.end_provider_sessions(
+            await gate.tables.sessions.end_provider_sessions(
                 source_id,
                 sid=claims.get("sid") if isinstance(claims.get("sid"), str) else None,
                 sub=claims.get("sub") if isinstance(claims.get("sub"), str) else None,
@@ -501,7 +501,7 @@ async def _test_login(
     gate = access(request)
     if record.link_session is None:
         return _refusal_page()
-    session, ended = await gate.tables.accounts.session(
+    session, ended = await gate.tables.sessions.session(
         record.link_session, gate.timeouts, rp_id=gate.rp_id, touch=False
     )
     emit(ended)

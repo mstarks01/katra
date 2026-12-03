@@ -10,12 +10,12 @@ The rules this module keeps:
 
 * **The store holds a secret as its SHA-256 digest.** A Setup Code, a session ID, a
   login record ID and an API Key go to the browser or the log once; the store
-  holds only :func:`digest` of each.
+  holds only :func:`~katra.account_model.digest` of each.
 * **A login record is accepted once.** :meth:`AccountStore.take_login_record`
   deletes the row that it returns, in one transaction.
 * **The sign count never goes down** (ADR 0151): :meth:`AccountStore.log_in`
   keeps the larger of the stored and the new count.
-* **An account holds at most** :data:`MAX_SESSIONS` **sessions**: the login
+* **An account holds at most** :data:`~katra.account_model.MAX_SESSIONS` **sessions**: the login
   that makes one more ends the oldest.
 * **One guard keeps an administrator who can log in** (ADR 0143). Each
   change that can take away the last one runs :func:`~katra.account_rows.keep_an_administrator`
@@ -57,7 +57,6 @@ from katra.account_model import (
     LOGIN_RECORD_LIFE,
     MAX_API_KEYS,
     MAX_PASSKEYS,
-    MAX_SESSIONS,
     Account,
     AccountDetail,
     ApiSource,
@@ -85,16 +84,12 @@ from katra.account_model import (
     PasskeyView,
     PrincipalView,
     Role,
-    SessionRow,
-    SessionTimeouts,
-    SessionView,
     SourceRow,
     SourceSettings,
     TargetKind,
     digest,
     key_expired,
     mfa_lowers,
-    mfa_met,
     new_api_key,
     new_token,
 )
@@ -129,6 +124,7 @@ from katra.authorization import PASSKEY_SOURCE_OFF_ROLES
 from katra.budgets import NO_OVERRIDE, LimitOverride
 from katra.errors import refusal_line
 from katra.secret_key import key_id_of
+from katra.sessions import end_sessions, new_session
 
 logger = logging.getLogger(__name__)
 
@@ -432,7 +428,7 @@ class AccountStore:
         It locks the ``install`` row before each other row, as a disable does
         (:func:`~katra.account_rows.lock_install`), and then reads the passkey again. The store
         refuses a disabled account with ``account-disabled``, as the session
-        reader names it (:func:`_end_cause`). It refuses with ``no-way-in`` a
+        reader names it (:func:`~katra.sessions._end_cause`). It refuses with ``no-way-in`` a
         passkey that cannot log in now (:func:`_passkey_logs_in`) or that is
         gone at the write. It refuses with ``sign-count`` a new count that
         :func:`_sign_count_refused` refuses against the stored count. A
@@ -500,7 +496,7 @@ class AccountStore:
         Principal that is not on the passkey source. A passkey login does not
         go through the provider, so a disable, a group mapping or an MFA rule
         of the provider does not reach it (ADRs 0151, 0154). The store also
-        refuses a Principal that already holds :data:`MAX_PASSKEYS`.
+        refuses a Principal that already holds :data:`~katra.account_model.MAX_PASSKEYS`.
         The count and the insert share one transaction, under a lock of the
         Principal's row. It locks the ``install`` row before the Principal's
         row, as a login does (:func:`~katra.account_rows.lock_install`)."""
@@ -619,151 +615,6 @@ class AccountStore:
                 t.passkeys.c.principal_id.in_(
                     select(t.principals.c.id).where(t.principals.c.owner_id == owner_id)
                 ),
-            )
-
-    async def session(
-        self,
-        id_sha256: str,
-        timeouts: SessionTimeouts,
-        *,
-        rp_id: str,
-        touch: bool = True,
-    ) -> tuple[SessionView | None, list[AuditRow]]:
-        """The live Session of ``id_sha256``, with its Account as it is now
-        and the settings revision, or ``None``, and the audit rows that the
-        read wrote.
-
-        A session that :func:`_end_cause` ends, ends here, with an Audit
-        Record.
-        ``touch`` gives a live one a new last-use time; an event stream reads
-        with ``touch=False``, so its reads do not keep the session alive.
-        """
-        t = tables()
-        key = t.sessions.c.id_sha256 == id_sha256
-        now = datetime.now(UTC)
-        revision = (
-            select(t.install.c.settings_revision)
-            .where(t.install.c.id == 1)
-            .scalar_subquery()
-            .label("settings_revision")
-        )
-        query = _sessions(
-            rp_id,
-            revision,
-            t.principals.c.source_id,
-            is_passkey_source().label("on_passkey_source"),
-            t.identity_sources.c.mfa_rule,
-        ).where(key)
-        async with self._transaction(writes=True) as connection:
-            row = (await connection.execute(query)).one_or_none()
-            if row is None:
-                return None, []
-            account = account_of(row)
-            cause = _end_cause(row, account, timeouts, now)
-            if cause is not None:
-                # The read took no row lock, so the ``install`` row comes
-                # before the session row, as in a disable.
-                await lock_install(connection)
-                rows = await end_sessions(
-                    connection, key, account.actor(None, None), cause
-                )
-                return None, rows
-            if touch:
-                await connection.execute(
-                    update(t.sessions).where(key).values(last_used_at=now)
-                )
-        view = SessionView(
-            id_sha256=id_sha256,
-            account=account,
-            principal_id=row.principal_id,
-            passkey_id=row.passkey_id,
-            login_at=row.login_at,
-            recent_login_at=recent_login_at(
-                row.login_at, row.auth_time, oidc=not row.on_passkey_source
-            ),
-            last_used_at=now if touch else row.last_used_at,
-            settings_revision=row.settings_revision,
-            on_passkey_source=bool(row.on_passkey_source),
-            source_id=row.source_id,
-            mfa_met=bool(row.on_passkey_source)
-            or mfa_met(
-                None if row.mfa_rule is None else MfaRule.from_json(row.mfa_rule),
-                json.loads(row.amr) if row.amr else (),
-                row.acr,
-            ),
-        )
-        return view, []
-
-    async def sessions_of(
-        self, owner_id: str, timeouts: SessionTimeouts, *, rp_id: str
-    ) -> tuple[list[SessionRow], list[AuditRow]]:
-        """Each live Session of the account ``owner_id``, newest login first,
-        and the audit rows of the sessions that the read ended: a session
-        that :meth:`session` would end ends here too."""
-        t = tables()
-        now = datetime.now(UTC)
-        query = (
-            _sessions(rp_id)
-            .where(t.sessions.c.owner_id == owner_id)
-            .order_by(t.sessions.c.login_at.desc(), t.sessions.c.id_sha256)
-        )
-        live, ended = [], []
-        async with self._transaction(writes=True) as connection:
-            for row in (await connection.execute(query)).all():
-                account = account_of(row)
-                cause = _end_cause(row, account, timeouts, now)
-                if cause is None:
-                    live.append(
-                        SessionRow(
-                            id_sha256=row.id_sha256,
-                            browser_label=row.browser_label,
-                            login_at=row.login_at,
-                            last_used_at=row.last_used_at,
-                        )
-                    )
-                    continue
-                # The read took no row lock, so the ``install`` row comes
-                # before the session row, as in :meth:`session`.
-                await lock_install(connection)
-                ended += await end_sessions(
-                    connection,
-                    t.sessions.c.id_sha256 == row.id_sha256,
-                    account.actor(None, None),
-                    cause,
-                )
-        return live, ended
-
-    async def end_sessions_of(
-        self,
-        owner_id: str | None,
-        *,
-        keep: str,
-        cause: SessionEnd,
-        actor: Actor,
-        session_id: str | None = None,
-    ) -> list[AuditRow]:
-        """End the sessions of the account ``owner_id``, or of the install
-        where it is ``None``, except the session ``keep``: the caller's own.
-        A ``session_id`` ends only that session of the account (ADR 0139)."""
-        t = tables()
-        which = t.sessions.c.id_sha256 != keep
-        if owner_id is not None:
-            which &= t.sessions.c.owner_id == owner_id
-        if session_id is not None:
-            which &= t.sessions.c.id_sha256 == session_id
-        async with self._transaction(writes=True) as connection:
-            await lock_install(connection)
-            return await end_sessions(connection, which, actor, cause)
-
-    async def end_session(self, id_sha256: str, actor: Actor) -> list[AuditRow]:
-        """End the Session of ``id_sha256`` at its logout. It locks the
-        ``install`` row before the session row, as a disable does
-        (:func:`~katra.account_rows.lock_install`)."""
-        t = tables()
-        async with self._transaction(writes=True) as connection:
-            await lock_install(connection)
-            return await end_sessions(
-                connection, t.sessions.c.id_sha256 == id_sha256, actor, "logout"
             )
 
     async def owner_of(self, kind: TargetKind, object_id: str) -> str | None:
@@ -1072,7 +923,7 @@ class AccountStore:
         (:func:`_invitation_target`).
 
         The code is 256 random bits, and the store keeps only its digest. The
-        Invitation expires after :data:`INVITATION_LIFE`.
+        Invitation expires after :data:`~katra.account_model.INVITATION_LIFE`.
         """
         t = tables()
         now = datetime.now(UTC)
@@ -1175,7 +1026,7 @@ class AccountStore:
         """Make a Link Code for the person account ``owner_id`` (ADR 0144).
 
         The code is 256 random bits, and the store keeps only its digest. It
-        expires after :data:`LINK_CODE_LIFE`. A code registers a passkey on
+        expires after :data:`~katra.account_model.LINK_CODE_LIFE`. A code registers a passkey on
         the account's passkey Principal, or binds the OIDC identity of a
         Machine Account (:func:`~katra.account_rows.link_code_serves`), so a person of another
         source gets no code. A disabled account deletes its codes, so it gets
@@ -1308,7 +1159,7 @@ class AccountStore:
         delete the code and make a Session, in one transaction (ADRs 0144,
         0151).
 
-        The bound of :data:`MAX_PASSKEYS` counts the passkeys left after the
+        The bound of :data:`~katra.account_model.MAX_PASSKEYS` counts the passkeys left after the
         removal. ``ends`` is the digest of the caller's earlier session, which
         this login ends.
         """
@@ -2053,26 +1904,6 @@ class AccountStore:
             )
         return row.digest, source
 
-    async def end_provider_sessions(
-        self, source_id: str, *, sid: str | None, sub: str | None, actor: Actor
-    ) -> list[AuditRow]:
-        """End the sessions of the source ``source_id`` that a back-channel
-        logout names: each session with the ``sid``, and where the token holds
-        a ``sub`` too, only the sessions of that ``sub``; with no ``sid``,
-        each session of the ``sub`` (ADR 0139). A ``sid`` of another source
-        never ends a session."""
-        t = tables()
-        which = t.sessions.c.principal_id.in_(principals_of(source_id))
-        if sid is not None:
-            which &= t.sessions.c.provider_sid == sid
-        if sub is not None:
-            which &= t.sessions.c.provider_sub == sub
-        if sid is None and sub is None:
-            return []
-        async with self._transaction(writes=True) as connection:
-            await lock_install(connection)
-            return await end_sessions(connection, which, actor, "provider-logout")
-
     async def passkey_owners(self) -> frozenset[str]:
         """The owner ID of each account that holds a passkey Principal."""
         t = tables()
@@ -2482,7 +2313,7 @@ OidcRereadRefusal = Literal["source-changed", "no-way-in"]
 
 #: Why the store refuses the login of a known OIDC identity: each
 #: :data:`OidcRereadRefusal`, and ``account-disabled`` for a disabled account,
-#: with the word of :data:`SessionEnd`.
+#: with the word of :data:`~katra.sessions.SessionEnd`.
 OidcLoginWriteRefusal = Literal["account-disabled", OidcRereadRefusal]
 
 
@@ -2513,7 +2344,7 @@ PasskeyRefusal = Literal["no-passkey", "last-way-in", "no-administrator"]
 
 
 #: Why the store refuses a passkey login. ``account-disabled`` takes the word
-#: of :data:`SessionEnd`.
+#: of :data:`~katra.sessions.SessionEnd`.
 PasskeyLoginRefusal = Literal["sign-count", "account-disabled", "no-way-in"]
 
 
@@ -2741,7 +2572,7 @@ async def _passkey_accepts_row(
 
 
 class PasskeyLimit(Exception):
-    """The Principal already holds :data:`MAX_PASSKEYS`. It rolls back the
+    """The Principal already holds :data:`~katra.account_model.MAX_PASSKEYS`. It rolls back the
     transaction of the change."""
 
 
@@ -2791,7 +2622,7 @@ def _passkey_holders(rp_id: str) -> Select[Any]:
 
 
 def _passkey_holder_of(row: Row[Any]) -> PasskeyHolder:
-    """The :class:`PasskeyHolder` of a row of :func:`_passkey_holders`."""
+    """The :class:`~katra.account_model.PasskeyHolder` of a row of :func:`_passkey_holders`."""
     return PasskeyHolder(
         passkey_id=row.passkey_id,
         public_key=row.public_key,
@@ -3028,7 +2859,7 @@ async def keep_new_passkey(
 ) -> tuple[str, list[AuditRow]]:
     """Keep a new passkey of the Principal ``principal_id`` with its Audit
     Record, and return its ID. It raises :class:`PasskeyLimit` where the
-    Principal already holds :data:`MAX_PASSKEYS` (ADR 0151). The count and the
+    Principal already holds :data:`~katra.account_model.MAX_PASSKEYS` (ADR 0151). The count and the
     insert share the caller's transaction, under a lock of the Principal's
     row."""
     t = tables()
@@ -3113,173 +2944,3 @@ async def _insert_passkey(
         )
     )
     return passkey_id
-
-
-async def new_session(
-    connection: AsyncConnection,
-    account: Account,
-    principal_id: str,
-    passkey_id: str | None,
-    label: str,
-    actor: Actor,
-    *,
-    login: OidcLogin | None = None,
-    detail: Mapping[str, Any] | None = None,
-) -> tuple[str, list[AuditRow]]:
-    """Make a Session of ``account`` with the Audit Record of the login, and
-    end the oldest sessions past :data:`MAX_SESSIONS`. The session of an
-    OIDC ``login`` keeps its ``amr``, ``acr``, ``sid`` and ``sub``
-    (ADR 0139). ``detail`` goes to the Audit Record of the login."""
-    t = tables()
-    now = datetime.now(UTC)
-    token = new_token()
-    await connection.execute(
-        insert(t.sessions).values(
-            id_sha256=digest(token),
-            owner_id=account.owner_id,
-            principal_id=principal_id,
-            passkey_id=passkey_id,
-            login_at=now,
-            last_used_at=now,
-            browser_label=label,
-            **(
-                {}
-                if login is None
-                else {
-                    "amr": json.dumps(list(login.amr)),
-                    "acr": login.acr,
-                    "provider_sid": login.sid,
-                    "provider_sub": login.sub,
-                    "auth_time": login.auth_time,
-                }
-            ),
-        )
-    )
-    held = (
-        await connection.execute(
-            select(t.sessions.c.id_sha256)
-            .where(t.sessions.c.owner_id == account.owner_id)
-            .order_by(t.sessions.c.login_at.desc(), t.sessions.c.id_sha256)
-        )
-    ).all()
-    rows = [
-        await append(
-            connection,
-            AuditEntry(
-                event="login", outcome="allowed", actor=actor, detail=detail or {}
-            ),
-        )
-    ]
-    for old in held[MAX_SESSIONS:]:
-        rows += await end_sessions(
-            connection,
-            t.sessions.c.id_sha256 == old.id_sha256,
-            actor,
-            "session-limit",
-        )
-    return token, rows
-
-
-def recent_login_at(
-    login_at: datetime, auth_time: datetime | None, *, oidc: bool
-) -> datetime | None:
-    """When the person of a session last gave a credential (ADRs 0139,
-    0140). A passkey login gives one at ``login_at``. An OIDC login can pass
-    with no prompt on a live provider session, so it counts from the ID
-    Token's ``auth_time`` (never later than ``login_at``), and a token with
-    no ``auth_time`` gives no time. The idle and lifetime timeouts read
-    ``login_at``."""
-    if not oidc:
-        return login_at
-    return None if auth_time is None else min(login_at, auth_time)
-
-
-def _sessions(rp_id: str, *columns: Any) -> Select[Any]:
-    """Each session with its Account, whether its Principal logs in
-    (:func:`~katra.account_rows.way_in`) and ``columns``: the rows that :func:`_end_cause`
-    reads."""
-    t = tables()
-    return select(
-        t.sessions, *t.accounts.c, way_in(rp_id).label("logs_in"), *columns
-    ).select_from(
-        t.sessions.join(t.accounts, t.accounts.c.owner_id == t.sessions.c.owner_id)
-        .join(t.principals, t.principals.c.id == t.sessions.c.principal_id)
-        .join(t.identity_sources, t.identity_sources.c.id == t.principals.c.source_id)
-    )
-
-
-def _end_cause(
-    row: Row[Any], account: Account, timeouts: SessionTimeouts, now: datetime
-) -> SessionEnd | None:
-    """Why the session of a row of :func:`_sessions` ends at ``now``, or
-    ``None`` for a live one. **The one reader of "the session is live"**
-    (ADR 0139): a session past the idle timeout or the lifetime of
-    ``timeouts``, of a disabled account, of an account with no web login, or
-    whose Principal cannot log in now (:func:`~katra.account_rows.way_in`), ends. So a session
-    ends at its next read after any change that removes the way in of its
-    Principal, for example a move of its passkey to another host."""
-    if now - row.last_used_at > timeouts.idle:
-        return "idle-timeout"
-    if now - row.login_at > timeouts.lifetime:
-        return "lifetime"
-    if account.disabled_at is not None:
-        return "account-disabled"
-    if not account.web_login:
-        return "no-web-login"
-    if not row.logs_in:
-        return "no-way-in"
-    return None
-
-
-#: Why a Session ends.
-SessionEnd = Literal[
-    "logout",
-    "new-login",
-    "session-limit",
-    "idle-timeout",
-    "lifetime",
-    "account-disabled",
-    "no-web-login",
-    "passkey-removed",
-    "person-ended",
-    "administrator-ended",
-    "no-way-in",
-    "source-removed",
-    "provider-logout",
-    "no-web-client",
-    "account-deleted",
-]
-
-
-async def end_sessions(
-    connection: AsyncConnection,
-    which: ColumnElement[bool],
-    actor: Actor,
-    cause: SessionEnd,
-) -> list[AuditRow]:
-    """Delete the sessions that ``which`` selects, with one Audit Record for
-    each that names the session's account as its target (ADR 0139). The one
-    writer of a session end."""
-    t = tables()
-    ended = await connection.execute(
-        select(t.sessions.c.id_sha256, t.sessions.c.owner_id).where(which)
-    )
-    rows = []
-    for id_sha256, owner_id in ended.all():
-        await connection.execute(
-            delete(t.sessions).where(t.sessions.c.id_sha256 == id_sha256)
-        )
-        rows.append(
-            await append(
-                connection,
-                AuditEntry(
-                    event="logout" if cause == "logout" else "session_ended",
-                    outcome="allowed",
-                    actor=actor,
-                    target_kind="account",
-                    target_id=owner_id,
-                    detail={"cause": cause},
-                ),
-            )
-        )
-    return rows

@@ -372,7 +372,7 @@ class SessionView:
     login_at: datetime
     #: When the person last gave a credential, for the recent-login window
     #: (ADR 0139), or ``None`` where no time is known: see
-    #: :func:`katra.accounts.recent_login_at`.
+    #: :func:`katra.sessions.recent_login_at`.
     recent_login_at: datetime | None
     last_used_at: datetime
     #: The settings revision that the store held at the read (ADR 0153).

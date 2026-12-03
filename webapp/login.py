@@ -140,7 +140,7 @@ Reason = Literal["setup-required", "login-required", "session-ended", "reauth-re
 
 #: Why the web app refuses a passkey login, as its ``login_refused`` Audit
 #: Record states it. An account cause takes its word from
-#: :data:`~katra.accounts.SessionEnd`. The store's login write gives each
+#: :data:`~katra.sessions.SessionEnd`. The store's login write gives each
 #: :data:`~katra.accounts.PasskeyLoginRefusal`: ``no-way-in`` names a passkey
 #: that :func:`katra.accounts._passkey_logs_in` refuses at that write, or that
 #: is gone at that write.
@@ -491,7 +491,7 @@ async def _session_caller(request: Request) -> Caller:
     session = None
     if token:
         gate = access(request)
-        session, ended = await gate.tables.accounts.session(
+        session, ended = await gate.tables.sessions.session(
             digest(token), gate.timeouts, rp_id=gate.rp_id
         )
         emit(ended)
@@ -657,7 +657,7 @@ async def check_stream(request: Request, job_id: str) -> StreamClose | None:
     caller: Caller = request.state.caller
 
     async def caller_now() -> Caller | None:
-        session, ended = await gate.tables.accounts.session(
+        session, ended = await gate.tables.sessions.session(
             request.state.session.id_sha256,
             gate.timeouts,
             rp_id=gate.rp_id,
@@ -1228,7 +1228,7 @@ def add_login_routes(app: FastAPI) -> None:
         session = request.state.session
         caller: Caller = request.state.caller
         emit(
-            await access(request).tables.accounts.end_session(
+            await access(request).tables.sessions.end_session(
                 session.id_sha256, caller.actor
             )
         )

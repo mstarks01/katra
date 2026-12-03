@@ -312,7 +312,7 @@ class TestThePasskeyLogin:
         async def fails(connection, entry):
             raise RuntimeError("the audit table is down")
 
-        monkeypatch.setattr("katra.accounts.append", fails)
+        monkeypatch.setattr("katra.sessions.append", fails)
         with pytest.raises(RuntimeError):
             log_in(client, device)
         assert rows(store, select(sessions.c.id_sha256)) == before
