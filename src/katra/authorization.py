@@ -324,12 +324,26 @@ class ReauthRequired(Refusal):
     reason = "reauth-required"
 
 
-class Checks(Protocol):
-    """What the check reads and writes in the store."""
+class OwnerReads(Protocol):
+    """What the check reads in the store of the Accounts."""
 
     async def owner_of(self, kind: TargetKind, object_id: str) -> str | None: ...
 
+
+class AuditWrites(Protocol):
+    """What the check writes in the store of the Audit Records."""
+
     async def audit(self, entry: AuditEntry) -> list[AuditRow]: ...
+
+
+class Checks(Protocol):
+    """What the check reads and writes in the account tables."""
+
+    @property
+    def accounts(self) -> OwnerReads: ...
+
+    @property
+    def audit_records(self) -> AuditWrites: ...
 
 
 def _permission(
@@ -392,7 +406,7 @@ async def _decide(
         return permission, owner
     if not ID_PATTERNS[target.kind].fullmatch(target.id):
         raise NotFound(target.id)
-    found = await checks.owner_of(target.kind, target.id)
+    found = await checks.accounts.owner_of(target.kind, target.id)
     if found is None:
         raise NotFound(target.id)
     scope: Literal["_own", "_any"] = "_own" if found == owner else "_any"
@@ -423,7 +437,7 @@ async def authorize(
     permission, owner = await _decide(checks, caller, family, verb, target)
     if owner == caller.account.owner_id or target is None:
         return Grant(permission=permission, owner_id=owner)
-    rows = await checks.audit(
+    rows = await checks.audit_records.audit(
         AuditEntry(
             event="access_any",
             outcome="allowed",
@@ -470,7 +484,7 @@ async def refused_attempt(
     ``tests/test_one_reader_lints.py`` holds this rule."""
     if not limiter.refused(route, actor.client_address):
         return []
-    return await checks.audit(
+    return await checks.audit_records.audit(
         AuditEntry(
             event="rate_limited",
             outcome="refused",
@@ -497,7 +511,7 @@ async def bounded_record(
     address = entry.actor.client_address
     if address is not None and limiter.retry_after("access", address) is None:
         limiter.hit("access", address)
-        return await checks.audit(entry)
+        return await checks.audit_records.audit(entry)
     logger.warning(
         "refused %s of account %s: %s",
         "a target"

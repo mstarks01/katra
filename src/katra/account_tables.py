@@ -1,0 +1,36 @@
+"""The account tables of one ``sql`` store, by area.
+
+The account tables exist only in the ``sql`` store (#2428). Each area of them
+has its own store class, and :class:`AccountTables` holds one store of each
+area, all on the transactions of :class:`~katra.sql_store.SqlJobStore`.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from katra.account_rows import Transaction
+from katra.accounts import AccountStore
+from katra.audit_records import AuditRecords
+
+
+@dataclass(frozen=True)
+class AccountTables:
+    """The store of each area of the account tables of one ``sql`` store.
+
+    Each store reads and writes in the transactions of the job store, so a
+    change and its Audit Record commit together (ADR 0145). Each method that
+    writes returns the audit rows that it wrote, and the caller writes their
+    lines with :func:`~katra.audit.emit` after the commit.
+    """
+
+    audit_records: AuditRecords
+    accounts: AccountStore
+
+    @classmethod
+    def of(cls, transaction: Transaction) -> AccountTables:
+        """The store of each area on ``transaction``."""
+        return cls(
+            audit_records=AuditRecords(transaction),
+            accounts=AccountStore(transaction),
+        )

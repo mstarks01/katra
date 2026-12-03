@@ -1226,7 +1226,7 @@ class TestThePasskeySourceOffRule:
         )
         [source] = [
             row
-            for row in in_thread(store.accounts.identity_sources())
+            for row in in_thread(store.account_tables.accounts.identity_sources())
             if row.kind == "passkey"
         ]
         [(logs_in,)] = rows(
@@ -1468,7 +1468,7 @@ def turn_off_after(monkeypatch, target, name: str, store, source_id: str) -> lis
     async def then_turn_off(*args, **kwargs):
         found = await read(*args, **kwargs)
         if not turned:
-            ended = await store.accounts.set_source_enabled(
+            ended = await store.account_tables.accounts.set_source_enabled(
                 source_id, False, actor=Actor(), rp_id="localhost"
             )
             assert isinstance(ended, list), ended
@@ -1648,8 +1648,8 @@ class TestATestLoginOfAChangedSource:
 
         async def then_change(*args, **kwargs):
             found = await read(*args, **kwargs)
-            row = await store.accounts.identity_source(source_id)
-            changed = await store.accounts.change_source(
+            row = await store.account_tables.accounts.identity_source(source_id)
+            changed = await store.account_tables.accounts.change_source(
                 source_id,
                 SourceSettings(
                     name=row.name,
@@ -1707,7 +1707,9 @@ class TestAPasskeyOfAnOidcPrincipal:
             name="Phone",
             rp_id="localhost",
         )
-        added = in_thread(store.accounts.add_passkey(principal.id, passkey, Actor()))
+        added = in_thread(
+            store.account_tables.accounts.add_passkey(principal.id, passkey, Actor())
+        )
         assert added == "not-passkey-principal"
         assert not rows(
             store, select(passkeys).where(passkeys.c.principal_id == principal.id)

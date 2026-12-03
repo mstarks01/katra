@@ -49,10 +49,10 @@ def add_own_account_routes(app: FastAPI) -> None:
         passkey of this session, and the number of other sessions."""
         caller: Caller = request.state.caller
         gate = access(request)
-        detail = await gate.accounts.account_detail(caller.account.owner_id)
+        detail = await gate.tables.accounts.account_detail(caller.account.owner_id)
         if detail is None:
             return json_message(404, "No account has this ID.")
-        live, ended = await gate.accounts.sessions_of(
+        live, ended = await gate.tables.accounts.sessions_of(
             caller.account.owner_id, gate.timeouts, rp_id=gate.rp_id
         )
         emit(ended)
@@ -98,7 +98,7 @@ def add_own_account_routes(app: FastAPI) -> None:
             f"Send a name of 1 to {MAX_PASSKEY_NAME_CHARS} characters on one line.",
         )
         caller: Caller = request.state.caller
-        rows = await access(request).accounts.rename_passkey(
+        rows = await access(request).tables.accounts.rename_passkey(
             granted_owner(request), passkey_id, body.name, caller.actor
         )
         if rows is None:
@@ -112,7 +112,7 @@ def add_own_account_routes(app: FastAPI) -> None:
         which one is the caller's."""
         caller: Caller = request.state.caller
         gate = access(request)
-        live, ended = await gate.accounts.sessions_of(
+        live, ended = await gate.tables.accounts.sessions_of(
             caller.account.owner_id, gate.timeouts, rp_id=gate.rp_id
         )
         emit(ended)
@@ -142,7 +142,7 @@ def add_own_account_routes(app: FastAPI) -> None:
         """End one session of the caller's account."""
         caller: Caller = request.state.caller
         owner = granted_owner(request)
-        rows = await access(request).accounts.end_sessions_of(
+        rows = await access(request).tables.accounts.end_sessions_of(
             owner,
             keep=request.state.session.id_sha256,
             cause=_ended_by(request, owner),
@@ -167,7 +167,7 @@ def add_own_account_routes(app: FastAPI) -> None:
 
 async def _end(request: Request, owner_id: str | None) -> Response:
     caller: Caller = request.state.caller
-    rows = await access(request).accounts.end_sessions_of(
+    rows = await access(request).tables.accounts.end_sessions_of(
         owner_id,
         keep=request.state.session.id_sha256,
         cause=_ended_by(request, owner_id),

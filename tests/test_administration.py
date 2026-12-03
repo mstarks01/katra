@@ -526,7 +526,7 @@ class TestADisable:
         owner_id = make_machine(client)
         key = issued(store, owner_id)
         assert _status(client, owner_id, enabled=False).status_code == 200
-        check = asyncio.run(store.accounts.api_key(key))
+        check = asyncio.run(store.account_tables.accounts.api_key(key))
         assert check.credential is not None
         assert check.credential.account.disabled_at is not None
 
@@ -641,7 +641,7 @@ class TestTheGuardOnTwoConnections:
                     await seed_login(store, owner_id, role="administrator")
                 return await asyncio.gather(
                     *(
-                        store.accounts.change_role(
+                        store.account_tables.accounts.change_role(
                             owner_id, "member", actor=Actor(), rp_id="localhost"
                         )
                         for owner_id in ("ada", "bob")
@@ -692,7 +692,7 @@ class TestTheAdministratorsReads:
         assert [row["run"] for row in listed] == [job]
 
     def test_a_failed_record_refuses_the_read(self, web, monkeypatch):
-        from katra.accounts import AccountStore
+        from katra.audit_records import AuditRecords
 
         client, store = web
         act_as(client, store, "bob")
@@ -702,7 +702,7 @@ class TestTheAdministratorsReads:
         async def broken(self, entry):
             raise OSError("the audit write failed")
 
-        monkeypatch.setattr(AccountStore, "audit", broken)
+        monkeypatch.setattr(AuditRecords, "audit", broken)
         with pytest.raises(OSError):
             client.get("/workspace/runs", params={"account": "bob"})
 

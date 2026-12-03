@@ -620,7 +620,7 @@ A_FACT_ANSWER = FactAnswer(
 
 class LookupSpy:
     """A store that records each argument a caller passes to a method of it
-    or of its account store: a ``memory`` store, which keeps accounts, with
+    or of a store of its account tables: a ``memory`` store, which keeps accounts, with
     a Machine Account for each ``sub`` of ``subs``."""
 
     def __init__(self, *subs: str, wrapped: Any = None, arguments: Any = None) -> None:
@@ -628,8 +628,10 @@ class LookupSpy:
         self.arguments: list[object] = [] if arguments is None else arguments
 
     def __getattr__(self, name: str) -> Any:
+        from katra.account_tables import AccountTables
+
         attribute = getattr(self._wrapped, name)
-        if name == "accounts":
+        if name == "account_tables" or isinstance(self._wrapped, AccountTables):
             return LookupSpy(wrapped=attribute, arguments=self.arguments)
         if not inspect.ismethod(attribute) or name.startswith("_"):
             return attribute

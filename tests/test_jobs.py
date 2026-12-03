@@ -206,7 +206,7 @@ class TestBuildStore:
         which keeps the accounts, and loses all at a restart (#2428)."""
         store = build_store({"KATRA_JOB_STORE": "memory"})
         assert isinstance(store, SqlJobStore)
-        assert store.accounts is not None
+        assert store.account_tables is not None
         assert not store.durable
 
     def test_backend_selection_is_case_insensitive(self):

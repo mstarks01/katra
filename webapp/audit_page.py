@@ -84,7 +84,7 @@ async def record_read(
         actor=caller.actor,
         detail={"route": route, **(detail or {})},
     )
-    emit(await access(request).accounts.audit(entry))
+    emit(await access(request).tables.audit_records.audit(entry))
 
 
 async def _filter(request: Request) -> AuditFilter | None:
@@ -152,7 +152,9 @@ def add_audit_routes(app: FastAPI) -> None:
         where = await _filter(request)
         if where is None:
             return _bad_filter()
-        found = await access(request).accounts.audit_rows(where, MAX_LISTED + 1)
+        found = await access(request).tables.audit_records.audit_rows(
+            where, MAX_LISTED + 1
+        )
         return JSONResponse(
             {
                 "since": where.since.isoformat(),
@@ -171,12 +173,14 @@ def add_audit_routes(app: FastAPI) -> None:
         where = await _filter(request)
         if where is None:
             return _bad_filter()
-        accounts = access(request).accounts
-        head = await accounts.audit_head()
+        tables = access(request).tables
+        head = await tables.audit_records.audit_head()
 
         async def lines() -> AsyncIterator[str]:
             after = 0
-            while batch := await accounts.audit_batch(where, after, head, EXPORT_BATCH):
+            while batch := await tables.audit_records.audit_batch(
+                where, after, head, EXPORT_BATCH
+            ):
                 for row in batch:
                     yield json.dumps(ENCODERS["ocsf"](row)) + "\n"
                 after = batch[-1].seq
@@ -195,7 +199,7 @@ def add_audit_routes(app: FastAPI) -> None:
     async def audit_check(request: Request) -> Response:
         """Check the full chain, and give the first row that breaks it, or
         ``null``. A new break writes its own Audit Record and a security log
-        line (:meth:`~katra.accounts.AccountStore.check_audit`). One check
+        line (:meth:`~katra.audit_records.AuditRecords.check_audit`). One check
         runs at a time in the process: a request while one runs gets 409."""
         if checking.locked():
             await record_read(request, {"reason": "check-running"}, outcome="refused")
@@ -203,7 +207,7 @@ def add_audit_routes(app: FastAPI) -> None:
         async with checking:
             await record_read(request)
             caller: Caller = request.state.caller
-            broken, written = await access(request).accounts.check_audit(
+            broken, written = await access(request).tables.audit_records.check_audit(
                 caller.actor, "page"
             )
         emit(written)

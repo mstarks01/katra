@@ -31,8 +31,8 @@ from sqlalchemy import delete, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from katra.account_rows import tables
-from katra.accounts import append
 from katra.audit import SERVICE, Actor, AuditEntry, AuditRow
+from katra.audit_records import append
 from katra.secret_key import (
     CIPHERTEXT_FIELD,
     CLIENT_SECRET_FIELD,

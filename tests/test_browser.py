@@ -106,7 +106,7 @@ def log_in_as(app, owner_id: str) -> None:
 
     with ThreadPoolExecutor(max_workers=1) as pool:
         app.state.test_session = pool.submit(
-            asyncio.run, seed_login(app.state.access.accounts, owner_id)
+            asyncio.run, seed_login(app.state.access.tables.accounts, owner_id)
         ).result()
 
 
@@ -117,7 +117,9 @@ def end_sessions(app) -> None:
     from katra.sql_store import sessions
 
     async def run():
-        async with app.state.access.accounts._transaction(writes=True) as connection:
+        async with app.state.access.tables.accounts._transaction(
+            writes=True
+        ) as connection:
             await connection.execute(delete(sessions))
 
     with ThreadPoolExecutor(max_workers=1) as pool:
@@ -6142,11 +6144,13 @@ def test_a_member_s_hostile_fields_run_no_script_on_an_administrator_s_pages(
     served = serve(app)
     url = next(served)
     gate = app.state.access
-    admin = in_thread(seed_login(gate.accounts, "operator"))
-    app.state.test_session = in_thread(seed_login(gate.accounts, "bob", role="member"))
+    admin = in_thread(seed_login(gate.tables.accounts, "operator"))
+    app.state.test_session = in_thread(
+        seed_login(gate.tables.accounts, "bob", role="member")
+    )
 
     async def rename():
-        async with gate.accounts._transaction(writes=True) as connection:
+        async with gate.tables.accounts._transaction(writes=True) as connection:
             await connection.execute(
                 update(accounts)
                 .where(accounts.c.owner_id == "bob")
@@ -6251,9 +6255,9 @@ def test_the_audit_page_lists_filters_and_checks_the_chain(browser, tiers):
     app = web.app_for(tiers, web.PausingRunner(catalog=False), catalog=False)
     served = serve(app)
     url = next(served)
-    accounts = app.state.access.accounts
+    accounts = app.state.access.tables.accounts
     [hostile] = in_thread(
-        accounts.audit(
+        app.state.access.tables.audit_records.audit(
             AuditEntry(
                 event="login_refused",
                 outcome="refused",
@@ -6332,7 +6336,7 @@ def account_pages(browser, tiers):
     opened = context.new_page()
     errors: list[str] = []
     opened.on("pageerror", lambda error: errors.append(str(error)))
-    yield opened, app, app.state.access.accounts
+    yield opened, app, app.state.access.tables.accounts
     context.close()
     next(served, None)
     assert errors == [], f"the page raised: {errors}"
@@ -6800,8 +6804,10 @@ def test_a_member_with_no_framework_open_gets_no_submit_and_no_new_row(browser, 
     served = serve(app)
     url = next(served)
     gate = app.state.access
-    in_thread(seed_login(gate.accounts, "operator"))
-    app.state.test_session = in_thread(seed_login(gate.accounts, "bob", role="member"))
+    in_thread(seed_login(gate.tables.accounts, "operator"))
+    app.state.test_session = in_thread(
+        seed_login(gate.tables.accounts, "bob", role="member")
+    )
     empty = Audience(teams=frozenset(), accounts=frozenset())
     for name in CARRIED:
         in_thread(gate.audiences.set_audience(name, empty, Actor()))
@@ -6850,7 +6856,7 @@ def _source_row(app, name: str) -> None:
     from tests.oidc_provider import ENDPOINTS
 
     async def run():
-        accounts = app.state.access.accounts
+        accounts = app.state.access.tables.accounts
         async with accounts._transaction(writes=True) as connection:
             await connection.execute(
                 insert(identity_sources).values(
@@ -6880,7 +6886,7 @@ def _passkey_source_off(app) -> None:
     from katra.sql_store import identity_sources
 
     async def run():
-        accounts = app.state.access.accounts
+        accounts = app.state.access.tables.accounts
         async with accounts._transaction(writes=True) as connection:
             await connection.execute(
                 update(identity_sources)

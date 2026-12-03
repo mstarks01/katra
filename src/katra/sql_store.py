@@ -111,7 +111,14 @@ from katra.account_model import (
     TokenAuthMethod,
 )
 from katra.account_rows import NoAdministrator, lock_install
-from katra.accounts import AccountDeletion, AccountRefusal, AccountStore, job_count, limit_override, remove_account
+from katra.account_tables import AccountTables
+from katra.accounts import (
+    AccountDeletion,
+    AccountRefusal,
+    job_count,
+    limit_override,
+    remove_account,
+)
 from katra.answer_sets import AnswerSet, SentAnswers
 from katra.audiences import AudienceStore
 from katra.audit import Actor, AuditEvent, AuditOutcome
@@ -584,7 +591,7 @@ restriction_accounts = Table(
 )
 
 #: The ``audit_records`` table (ADR 0145): no foreign key, so a row outlives
-#: its account. :func:`katra.accounts.append` is the one writer.
+#: its account. :func:`katra.audit_records.append` is the one writer.
 audit_records = Table(
     "audit_records",
     METADATA,
@@ -1740,7 +1747,7 @@ class SqlJobStore:
         self._admission_lock = _database(engine.url).admission_lock
         self._owner_lock = _database(engine.url).owner_lock
         #: The account tables of this store (#2428).
-        self.accounts = AccountStore(self._transaction)
+        self.account_tables = AccountTables.of(self._transaction)
         #: The Teams and the Framework Restrictions of this store (ADR 0148).
         self.audiences = AudienceStore(self._transaction)
         #: The Deployment Settings of this store (ADR 0153).

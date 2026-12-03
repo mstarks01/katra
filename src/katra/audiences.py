@@ -31,8 +31,8 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 
 from katra.account_model import Audience, FrameworkAccess, TeamView
 from katra.account_rows import Transaction, lock_install, tables
-from katra.accounts import append
 from katra.audit import Actor, AuditEntry, AuditEvent, AuditRow
+from katra.audit_records import append
 
 #: Why the store refuses a change of a Team or an audience.
 AudienceRefusal = Literal["no-team", "no-account", "name-in-use"]

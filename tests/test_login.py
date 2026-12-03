@@ -350,13 +350,15 @@ class TestTwoLoginsAtOnce:
 
         async def run():
             try:
-                token = await store.accounts.add_login_record(
+                token = await store.account_tables.accounts.add_login_record(
                     "passkey", challenge=b"c" * 32
                 )
                 event.listen(
                     store._engine.sync_engine, "before_cursor_execute", take_first
                 )
-                return await store.accounts.take_login_record(token, "passkey")
+                return await store.account_tables.accounts.take_login_record(
+                    token, "passkey"
+                )
             finally:
                 await store.close()
 

@@ -165,10 +165,19 @@ def test_a_route_with_no_row_is_refused(tiers):  # noqa: F811
 
 
 class Checks:
-    """The store reads of the check: two owners, each with one job."""
+    """The store reads of the check: two owners, each with one job. One
+    object stands for the store of the Accounts and of the Audit Records."""
 
     def __init__(self) -> None:
         self.audit_rows: list = []
+
+    @property
+    def accounts(self):
+        return self
+
+    @property
+    def audit_records(self):
+        return self
 
     async def owner_of(self, kind, object_id):
         return {"job-" + "a" * 32: "alice", "job-" + "b" * 32: "bob"}.get(object_id)
@@ -263,8 +272,14 @@ def test_a_recent_login_permission_refuses_an_old_login():
 def test_the_store_reads_each_owner_kind():
     store = memory_store()
     asyncio.run(seed_account(store, "alice"))
-    assert asyncio.run(store.accounts.owner_of("account", "alice")) == "alice"
-    assert asyncio.run(store.accounts.owner_of("job", "job-" + "c" * 32)) is None
+    assert (
+        asyncio.run(store.account_tables.accounts.owner_of("account", "alice"))
+        == "alice"
+    )
+    assert (
+        asyncio.run(store.account_tables.accounts.owner_of("job", "job-" + "c" * 32))
+        is None
+    )
 
 
 def test_an_account_row_with_no_parameter_targets_the_caller():

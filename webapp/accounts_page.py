@@ -190,14 +190,16 @@ def add_account_routes(
         still valid and expires in the next ``KEY_WARNING`` as ``expiring``,
         and a key past its expiry as ``expired``.
         """
-        store = access(request).accounts
+        tables = access(request).tables
         now = datetime.now(UTC)
         passkey_off = not any(
             source.enabled
-            for source in await store.identity_sources()
+            for source in await tables.accounts.identity_sources()
             if source.kind == "passkey"
         )
-        passkey_owners = await store.passkey_owners() if passkey_off else frozenset()
+        passkey_owners = (
+            await tables.accounts.passkey_owners() if passkey_off else frozenset()
+        )
         return JSONResponse(
             {
                 "accounts": [
@@ -214,7 +216,7 @@ def add_account_routes(
                         in PASSKEY_SOURCE_OFF_ROLES
                         and account.owner_id in passkey_owners,
                     }
-                    for account in await store.all_accounts()
+                    for account in await tables.accounts.all_accounts()
                 ],
                 "invitations": [
                     {
@@ -224,7 +226,7 @@ def add_account_routes(
                         "created_at": invitation.created_at.isoformat(),
                         "expires_at": invitation.expires_at.isoformat(),
                     }
-                    for invitation in await store.invitations()
+                    for invitation in await tables.accounts.invitations()
                 ],
                 "keys": [
                     {
@@ -239,7 +241,7 @@ def add_account_routes(
                         "expired": key.expired(now),
                         "expiring": key.expiring(now),
                     }
-                    for key in await store.api_keys()
+                    for key in await tables.accounts.api_keys()
                 ],
                 "key_days": list(get_args(KeyDays)),
                 "default_key_days": DEFAULT_KEY_DAYS,
@@ -264,7 +266,7 @@ def add_account_routes(
             " on one line.",
         )
         caller: Caller = request.state.caller
-        owner_id, rows = await access(request).accounts.make_machine(
+        owner_id, rows = await access(request).tables.accounts.make_machine(
             body.name, caller.actor
         )
         emit(rows)
@@ -281,7 +283,7 @@ def add_account_routes(
             f"A key expires after {', '.join(first)} or {last} days.",
         )
         caller: Caller = request.state.caller
-        made = await access(request).accounts.issue_api_key(
+        made = await access(request).tables.accounts.issue_api_key(
             owner_id, days=body.days, actor=caller.actor
         )
         match made:
@@ -311,7 +313,7 @@ def add_account_routes(
         """Revoke an API Key. The next request with it gets the refusal of an
         unknown key."""
         caller: Caller = request.state.caller
-        rows = await access(request).accounts.revoke_api_key(
+        rows = await access(request).tables.accounts.revoke_api_key(
             owner_id, key_id, caller.actor
         )
         if rows is None:
@@ -331,7 +333,7 @@ def add_account_routes(
         )
         caller: Caller = request.state.caller
         gate = access(request)
-        made = await gate.accounts.invite(
+        made = await gate.tables.accounts.invite(
             body.role, body.note, caller.actor, body.source_id
         )
         if isinstance(made, str):
@@ -352,7 +354,7 @@ def add_account_routes(
     async def revoke_invitation(invitation_id: str, request: Request) -> Response:
         """Revoke an Invitation. Its link then reads as an unknown code."""
         caller: Caller = request.state.caller
-        rows = await access(request).accounts.revoke_invitation(
+        rows = await access(request).tables.accounts.revoke_invitation(
             invitation_id, caller.actor
         )
         if rows is None:
@@ -365,7 +367,7 @@ def add_account_routes(
         """Make a Link Code, and show its link once (ADR 0144)."""
         caller: Caller = request.state.caller
         gate = access(request)
-        made = await gate.accounts.make_link_code(owner_id, caller.actor)
+        made = await gate.tables.accounts.make_link_code(owner_id, caller.actor)
         if not isinstance(made, tuple):
             status, message = _REFUSED[made]
             return json_message(status, message)
@@ -392,7 +394,7 @@ def add_account_routes(
     ) -> Response:
         """Revoke a Link Code. Its link then reads as an unknown code."""
         caller: Caller = request.state.caller
-        rows = await access(request).accounts.revoke_link_code(
+        rows = await access(request).tables.accounts.revoke_link_code(
             owner_id, link_code_id, caller.actor
         )
         if rows is None:
@@ -417,7 +419,7 @@ def add_account_routes(
         caller: Caller = request.state.caller
         owner = granted_owner(request)
         gate = access(request)
-        made = await gate.accounts.remove_passkey(
+        made = await gate.tables.accounts.remove_passkey(
             owner,
             passkey_id,
             keep_a_way_in=owner == caller.account.owner_id,
@@ -428,7 +430,7 @@ def add_account_routes(
             status, message = _PASSKEY_REFUSED[made]
             return json_message(status, message)
         emit(made)
-        live, ended = await gate.accounts.sessions_of(
+        live, ended = await gate.tables.accounts.sessions_of(
             owner, gate.timeouts, rp_id=gate.rp_id
         )
         emit(ended)
@@ -444,11 +446,11 @@ def add_account_routes(
     @app.get("/accounts/{owner_id}/detail")
     async def account_detail(owner_id: str, request: Request) -> Response:
         """One account, as its page shows it: its ways in and its sessions."""
-        detail = await access(request).accounts.account_detail(owner_id)
+        detail = await access(request).tables.accounts.account_detail(owner_id)
         if detail is None:
             return json_message(404, "No account has this ID.")
         account = detail.account
-        limits = await access(request).accounts.limits(owner_id)
+        limits = await access(request).tables.accounts.limits(owner_id)
         return JSONResponse(
             {
                 "owner_id": account.owner_id,
@@ -505,7 +507,7 @@ def add_account_routes(
         caller: Caller = request.state.caller
         gate = access(request)
         return answer_change(
-            await gate.accounts.change_role(
+            await gate.tables.accounts.change_role(
                 owner_id, body.role, actor=caller.actor, rp_id=gate.rp_id
             ),
             _REFUSED,
@@ -520,7 +522,7 @@ def add_account_routes(
         )
         caller: Caller = request.state.caller
         gate = access(request)
-        made = await gate.accounts.set_enabled(
+        made = await gate.tables.accounts.set_enabled(
             owner_id, body.enabled, actor=caller.actor, rp_id=gate.rp_id
         )
         if isinstance(made, list) and not body.enabled:
@@ -567,7 +569,7 @@ def add_account_routes(
         )
         caller: Caller = request.state.caller
         return answer_change(
-            await access(request).accounts.set_limits(
+            await access(request).tables.accounts.set_limits(
                 owner_id, body, actor=caller.actor
             ),
             _REFUSED,

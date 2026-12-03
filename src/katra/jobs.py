@@ -101,7 +101,8 @@ from katra.validation import ValidationIssue
 
 if TYPE_CHECKING:
     # Only a type: the account store reads the job tables of the sql store.
-    from katra.accounts import AccountDeletion, AccountRefusal, AccountStore
+    from katra.account_tables import AccountTables
+    from katra.accounts import AccountDeletion, AccountRefusal
     from katra.audit import Actor
 
 logger = logging.getLogger(__name__)
@@ -1205,7 +1206,7 @@ class WorkStore(JobStore, Protocol):
 
     #: The account tables of the store, which hold each account's Limit
     #: Override (ADR 0142).
-    accounts: AccountStore
+    account_tables: AccountTables
 
     async def add_file(
         self,

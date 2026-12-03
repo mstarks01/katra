@@ -200,7 +200,9 @@ class TestTheStopOfARunningJob:
             self.empty_the_cell(app, workspace, tiers)
             own = client.cookies[SESSION_COOKIE]
             other = in_thread(
-                seed_login(app.state.access.accounts, "someone-else", role="member")
+                seed_login(
+                    app.state.access.tables.accounts, "someone-else", role="member"
+                )
             )
             client.cookies.set(SESSION_COOKIE, other)
             refused = client.post(f"/workspace/runs/{run}/stop", headers=SAME_ORIGIN)
