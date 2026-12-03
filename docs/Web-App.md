@@ -967,8 +967,8 @@ These rules apply:
   submit.
 - The check runs when a run starts. A running analysis finishes, and each
   stored analysis, report and Control stays with its Owner. An answer, a
-  continue or an Amendment that starts a run gets `409` when the Owner of the
-  analysis cannot run one of its frameworks. A save of answers, a draft and a
+  continue or an Amendment that starts a run gets the same `422` as a
+  submission when the Owner of the analysis cannot run one of its frameworks. A save of answers, a draft and a
   correction still work.
 - A restriction outlives its framework. A restriction of a framework that
   the install no longer carries stays, and it applies again when the
@@ -1876,8 +1876,8 @@ another correction moved the revision.
 | `404` | The job is not yours, or does not exist. |
 | `409` | The job is not completed and does not wait on answers. Or its report is withheld, its report carries no catalog, or it is [from another schema version](HTTP-API.md#a-job-from-an-older-schema-version). |
 | `409` | The answers of the job already started a job that is in flight or finished. A job takes one continued job. It takes answers again only where that job failed, was rejected, was stopped, or is unreadable with a stored status other than `completed` or `awaiting-answers`. |
-| `409` | The answers start a job that selects a framework that this deployment does not carry, after a change of `KATRA_FRAMEWORKS_CARRIED`. The message names the framework. A save, a draft and a correction start no job, so they still pass. |
 | `409` | A save moved the revision after this request read it. |
+| `422` | The answers start a job that selects a framework that this deployment does not carry, after a change of `KATRA_FRAMEWORKS_CARRIED`, or that the Owner cannot run (ADR 0148). It is the refusal of a submission that names such a framework. The message names the framework. A save, a draft and a correction start no job, so they still pass. |
 
 ## Frontend security controls
 

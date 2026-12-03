@@ -6,7 +6,8 @@
   ticket [#1765](https://github.com/mstarks01/katra/issues/1765),
   [ADR 0092](0092-the-settings-directory-and-its-strict-env-file.md)
 - **Amended by**: [ADR 0152](0152-katra-starts-when-an-administrator-can-log-in-to-repair-a-setting.md),
-  [ADR 0153](0153-each-instance-reads-the-deployment-settings-from-the-job-store.md)
+  [ADR 0153](0153-each-instance-reads-the-deployment-settings-from-the-job-store.md),
+  the maintainer's ruling on [#2446](https://github.com/mstarks01/katra/issues/2446) (2026-12-03)
 
 ## Context
 
@@ -54,6 +55,11 @@ the framework. `resolve_names` stays the one reader of the rule. A save of
 answers, a draft and a correction start no job, so they stay allowed. The
 page gives no warning when a save removes a framework that a paused job
 selected, because a later save can add the framework again.
+
+> **Amended by the maintainer's ruling on [#2446](https://github.com/mstarks01/katra/issues/2446) (2026-12-03).**
+> The first-run app and `/v1` map the refusal to a 422, the refusal of a
+> submission that names a framework that the Deployment does not carry
+> (ADR 0148). The message names the framework.
 
 **Two saves.** An `asyncio.Lock` holds one save from validation to the swap.
 The page loads with a revision, the SHA-256 of the bytes of `settings.env`,

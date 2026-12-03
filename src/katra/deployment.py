@@ -240,7 +240,8 @@ class FrameworkNotCarried(ConfigError):
     A live swap can remove a framework that a paused job selected, so a
     Resumed Job meets it at admission. The message is the text of the
     :class:`~katra.selection.NotCarried` refusal, which names the
-    framework, and both drivers answer it with a 409 (ADR 0093).
+    framework, and both drivers answer it with the 422 of a submission that
+    names such a framework (ADR 0148).
     """
 
 

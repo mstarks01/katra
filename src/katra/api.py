@@ -966,7 +966,7 @@ JOB_REFUSAL_STATUS: dict[type[Exception], int] = {
     UnreadableSchema: 409,
     JobDataMissing: 500,
     RunnerUnavailable: 503,
-    FrameworkNotCarried: 409,
+    FrameworkNotCarried: 422,
 }
 
 
