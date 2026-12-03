@@ -19,7 +19,7 @@ from katra.audit import (
     emit,
 )
 from katra.log_lines import JsonLines
-from katra.sql_store import audit_records
+from katra.sql_store import audit_records as audit_records_table
 from tests.factories import memory_store
 
 
@@ -34,7 +34,7 @@ def held(store):
     async def read():
         async with store._transaction() as connection:
             return (
-                await connection.execute(select(audit_records).order_by("seq"))
+                await connection.execute(select(audit_records_table).order_by("seq"))
             ).all()
 
     return asyncio.run(read())
@@ -87,7 +87,7 @@ def test_the_writer_hashes_each_column_but_the_two_hashes():
     from katra.audit import audit_fields
 
     hashed = audit_fields(1, datetime.now(UTC), ENTRY)
-    assert set(hashed) == {column.name for column in audit_records.c} - {
+    assert set(hashed) == {column.name for column in audit_records_table.c} - {
         "prev_hash",
         "hash",
     }
@@ -128,14 +128,14 @@ def tampered(store, seq: int, **changes) -> None:
         async with store._transaction(writes=True) as connection:
             row = (
                 await connection.execute(
-                    select(audit_records).where(audit_records.c.seq == seq)
+                    select(audit_records_table).where(audit_records_table.c.seq == seq)
                 )
             ).one()
             await connection.execute(
-                delete(audit_records).where(audit_records.c.seq == seq)
+                delete(audit_records_table).where(audit_records_table.c.seq == seq)
             )
             await connection.execute(
-                insert(audit_records).values({**row._mapping, **changes})
+                insert(audit_records_table).values({**row._mapping, **changes})
             )
 
     asyncio.run(run())
@@ -174,7 +174,7 @@ class TestTheChainCheck:
         async def remove(seq):
             async with store._transaction(writes=True) as connection:
                 await connection.execute(
-                    delete(audit_records).where(audit_records.c.seq == seq)
+                    delete(audit_records_table).where(audit_records_table.c.seq == seq)
                 )
 
         asyncio.run(remove(3))

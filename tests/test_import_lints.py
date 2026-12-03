@@ -7,6 +7,7 @@ added under a subpackage is read like a module at the top of the package.
 from __future__ import annotations
 
 import ast
+import pkgutil
 import re
 import sys
 import tomllib
@@ -14,8 +15,9 @@ from importlib.metadata import packages_distributions
 
 import pytest
 
+import katra
 from katra.frameworks import PACKAGES
-from tests.source_tree import PYTHON, REPO_ROOT, parse, source_files, without
+from tests.source_tree import PYTHON, REPO_ROOT, TESTS, parse, source_files, without
 
 pytestmark = pytest.mark.lint
 
@@ -185,3 +187,42 @@ def test_the_package_imports_without_the_sql_extra():
     )
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip() == "create_app"
+
+
+#: The name of each module and subpackage of ``katra``.
+_KATRA_MODULES = frozenset(
+    module.name for module in pkgutil.iter_modules(katra.__path__)
+)
+
+
+def _shadows(node: ast.ImportFrom | ast.Import) -> list[str]:
+    """Each name that ``node`` binds to a value other than the katra module
+    of that name: a table of ``katra.sql_store``, or an alias."""
+    shadows = []
+    for alias in node.names:
+        bound = alias.asname or alias.name.split(".")[0]
+        if bound not in _KATRA_MODULES:
+            continue
+        if isinstance(node, ast.Import):
+            itself = alias.name == f"katra.{bound}"
+        else:
+            itself = node.module == "katra" and alias.name == bound
+        from_store = isinstance(node, ast.ImportFrom) and node.module == (
+            "katra.sql_store"
+        )
+        if not itself and (from_store or alias.asname is not None):
+            shadows.append(bound)
+    return shadows
+
+
+def test_no_import_binds_a_katra_module_name_to_another_value():
+    """A name that reads as a katra module holds that module. A table of
+    ``katra.sql_store`` takes the name ``<table>_table``."""
+    found = [
+        f"{path.relative_to(REPO_ROOT)}:{node.lineno} {name}"
+        for path in source_files(*PYTHON, *TESTS)
+        for node in ast.walk(parse(path))
+        if isinstance(node, ast.ImportFrom | ast.Import)
+        for name in _shadows(node)
+    ]
+    assert found == []

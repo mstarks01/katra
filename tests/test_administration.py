@@ -22,16 +22,14 @@ from katra.account_model import (
 )
 from katra.invitations import Invitations
 from katra.jobs import ACCOUNT_DISABLED_MESSAGE
-from katra.sql_store import (
-    accounts,
-    audit_records,
-    identity_sources,
-    invitations,
-    login_records,
-    passkeys,
-    principals,
-    sessions,
-)
+from katra.sql_store import accounts as accounts_table
+from katra.sql_store import audit_records as audit_records_table
+from katra.sql_store import identity_sources as identity_sources_table
+from katra.sql_store import invitations as invitations_table
+from katra.sql_store import login_records as login_records_table
+from katra.sql_store import passkeys as passkeys_table
+from katra.sql_store import principals as principals_table
+from katra.sql_store import sessions as sessions_table
 from tests import test_machine_accounts
 from tests.factories import in_thread, seed_login
 from tests.passkeys import Authenticator
@@ -93,7 +91,7 @@ def accept(client, code: str, name: str = "Priya") -> Authenticator:
 
 
 def account_named(store, name: str):
-    [row] = rows(store, select(accounts).where(accounts.c.name == name))
+    [row] = rows(store, select(accounts_table).where(accounts_table.c.name == name))
     return row
 
 
@@ -108,7 +106,7 @@ class TestAnInvitation:
         assert made.status_code == 201, made.text
         assert made.headers["cache-control"] == "no-store"
         code = LINK.fullmatch(made.json()["link"])[1]
-        [row] = rows(store, select(invitations))
+        [row] = rows(store, select(invitations_table))
         assert row.digest == digest(code)
         assert (row.role, row.note, row.created_by) == (
             "member",
@@ -125,20 +123,25 @@ class TestAnInvitation:
     def test_it_expires_after_7_days(self, web):
         client, store = web
         invite(client)
-        [row] = rows(store, select(invitations.c.expires_at, invitations.c.created_at))
+        [row] = rows(
+            store,
+            select(invitations_table.c.expires_at, invitations_table.c.created_at),
+        )
         assert row.expires_at - row.created_at == timedelta(days=7)
 
     def test_it_needs_a_recent_login(self, web):
         client, store = web
         write(
             store,
-            update(sessions).values(login_at=datetime.now(UTC) - timedelta(minutes=20)),
+            update(sessions_table).values(
+                login_at=datetime.now(UTC) - timedelta(minutes=20)
+            ),
         )
         made = client.post(
             "/accounts/invitations", json={"role": "member"}, headers=SAME_ORIGIN
         )
         assert (made.status_code, made.json()["reason"]) == (401, "reauth-required")
-        assert rows(store, select(invitations)) == []
+        assert rows(store, select(invitations_table)) == []
 
     @pytest.mark.parametrize(
         "body", [{}, {"role": "owner"}, {"role": "member", "note": "x" * 201}]
@@ -159,10 +162,13 @@ class TestAnInvitation:
             None,
         )
         [principal] = rows(
-            store, select(principals).where(principals.c.owner_id == made.owner_id)
+            store,
+            select(principals_table).where(
+                principals_table.c.owner_id == made.owner_id
+            ),
         )
         assert principal.link_method == "invitation"
-        assert rows(store, select(invitations)) == []
+        assert rows(store, select(invitations_table)) == []
         assert "account_created" in events(store)
         assert client.get("/accounts/list").status_code == 200
 
@@ -172,7 +178,7 @@ class TestAnInvitation:
         accept(client, code)
         again = options(client, code, "Mallory")
         assert again.status_code == 400
-        assert len(rows(store, select(accounts.c.owner_id))) == 2
+        assert len(rows(store, select(accounts_table.c.owner_id))) == 2
 
     def test_two_registrations_of_one_invitation_make_one_account(self, web):
         """Two registrations start on one Invitation and finish one after
@@ -188,13 +194,13 @@ class TestAnInvitation:
         client.cookies.clear()
         client.cookies.update(first_cookie)
         assert register(client, first).status_code == 400
-        names = sorted(row.name for row in rows(store, select(accounts.c.name)))
+        names = sorted(row.name for row in rows(store, select(accounts_table.c.name)))
         assert names == ["Mallory", "operator"]
 
     def test_a_revoked_invitation_is_refused(self, web):
         client, store = web
         code = invite(client)
-        [row] = rows(store, select(invitations.c.digest))
+        [row] = rows(store, select(invitations_table.c.digest))
         admin = client.cookies[SESSION_COOKIE]
         client.cookies.clear()
         started = options(client, code)
@@ -204,10 +210,10 @@ class TestAnInvitation:
         )
         assert revoked.status_code == 204, revoked.text
         assert "invitation_revoked" in events(store)
-        assert rows(store, select(login_records)) == []
+        assert rows(store, select(login_records_table)) == []
         assert register(client, started).status_code == 400
         assert options(client, code).status_code == 400
-        assert len(rows(store, select(accounts.c.owner_id))) == 1
+        assert len(rows(store, select(accounts_table.c.owner_id))) == 1
 
     def test_a_revoke_before_the_login_record_is_refused(self, web, monkeypatch):
         """A revoke commits after the start reads the Invitation and before
@@ -220,7 +226,7 @@ class TestAnInvitation:
         async def revoked_after_the_read(self, code):
             found = await opened(self, code)
             async with self._transaction(writes=True) as connection:
-                await connection.execute(delete(invitations))
+                await connection.execute(delete(invitations_table))
             return found
 
         monkeypatch.setattr(Invitations, "open_invitation", revoked_after_the_read)
@@ -230,7 +236,7 @@ class TestAnInvitation:
         assert refused.json()["message"] == (
             "The invitation is not valid. Ask an administrator for a new one."
         )
-        assert rows(store, select(login_records)) == []
+        assert rows(store, select(login_records_table)) == []
 
     def test_its_registration_has_its_own_login_purpose(self, web):
         """An Invitation's login record is never a ``passkey`` record, so
@@ -240,7 +246,7 @@ class TestAnInvitation:
         code = invite(client)
         client.cookies.clear()
         started = options(client, code)
-        [record] = rows(store, select(login_records.c.purpose))
+        [record] = rows(store, select(login_records_table.c.purpose))
         assert record.purpose == "invitation"
         client.cookies.set(SESSION_COOKIE, admin)
         added = client.post(
@@ -249,18 +255,18 @@ class TestAnInvitation:
             headers=SAME_ORIGIN,
         )
         assert added.status_code == 400, added.text
-        assert len(rows(store, select(passkeys))) == 1
+        assert len(rows(store, select(passkeys_table))) == 1
 
     def test_a_login_record_with_no_name_is_refused(self, web):
         client, store = web
         code = invite(client)
         client.cookies.clear()
         started = options(client, code)
-        write(store, update(login_records).values(name=None))
+        write(store, update(login_records_table).values(name=None))
         refused = register(client, started)
         assert refused.status_code == 400, refused.text
         assert refused.json()["message"] == "The step expired. Start again."
-        assert len(rows(store, select(accounts.c.owner_id))) == 1
+        assert len(rows(store, select(accounts_table.c.owner_id))) == 1
 
     def test_the_page_reads_its_limits_from_the_list(self, web):
         """The Accounts page names the life of an Invitation and the
@@ -277,7 +283,7 @@ class TestAnInvitation:
         code = invite(client)
         write(
             store,
-            update(invitations).values(
+            update(invitations_table).values(
                 expires_at=datetime.now(UTC) - timedelta(seconds=1)
             ),
         )
@@ -295,8 +301,8 @@ class TestAnInvitation:
         held = Authenticator(credential_id=b"operator")
         refused = register(client, started, held)
         assert refused.status_code == 409, refused.text
-        assert len(rows(store, select(invitations))) == 1
-        assert len(rows(store, select(accounts.c.owner_id))) == 1
+        assert len(rows(store, select(invitations_table))) == 1
+        assert len(rows(store, select(accounts_table.c.owner_id))) == 1
 
     def test_the_invitation_page_opens_a_passkey_registration(self, web):
         client, _ = web
@@ -324,11 +330,13 @@ class TestAnInvitation:
         Account."""
         client, store = web
         device = accept(client, invite(client, role=role))
-        write(store, update(identity_sources).values(enabled=False))
+        write(store, update(identity_sources_table).values(enabled=False))
         client.cookies.clear()
         assert log_in(client, device).status_code == status
         if status == 400:
-            refused = rows(store, select(audit_records.c.event, audit_records.c.detail))
+            refused = rows(
+                store, select(audit_records_table.c.event, audit_records_table.c.detail)
+            )
             assert refused[-1].event == "login_refused"
             assert '"no-way-in"' in refused[-1].detail
 
@@ -395,7 +403,9 @@ class TestARoleChange:
         act_as(client, store, "bob", role="administrator")
         write(
             store,
-            update(sessions).values(login_at=datetime.now(UTC) - timedelta(minutes=20)),
+            update(sessions_table).values(
+                login_at=datetime.now(UTC) - timedelta(minutes=20)
+            ),
         )
         refused = _demote(client, "operator")
         assert (refused.status_code, refused.json()["reason"]) == (
@@ -422,7 +432,7 @@ class TestARoleChange:
         client, store = web
         admin = client.cookies[SESSION_COOKIE]
         act_as(client, store, "ada", role="administrator")
-        write(store, delete(passkeys).where(passkeys.c.id == "passkey-ada"))
+        write(store, delete(passkeys_table).where(passkeys_table.c.id == "passkey-ada"))
         client.cookies.set(SESSION_COOKIE, admin)
         assert _demote(client, "operator").status_code == 409
 
@@ -432,8 +442,8 @@ class TestARoleChange:
         act_as(client, store, "ada", role="administrator")
         write(
             store,
-            update(passkeys)
-            .where(passkeys.c.id == "passkey-ada")
+            update(passkeys_table)
+            .where(passkeys_table.c.id == "passkey-ada")
             .values(rp_id="katra.example.com"),
         )
         client.cookies.set(SESSION_COOKIE, admin)
@@ -445,8 +455,8 @@ class TestARoleChange:
         act_as(client, store, "ada", role="administrator")
         write(
             store,
-            update(accounts)
-            .where(accounts.c.owner_id == "ada")
+            update(accounts_table)
+            .where(accounts_table.c.owner_id == "ada")
             .values(disabled_at=datetime.now(UTC)),
         )
         client.cookies.set(SESSION_COOKIE, admin)
@@ -455,12 +465,12 @@ class TestARoleChange:
     def test_an_administrator_s_passkeys_count_while_the_passkey_source_is_off(
         self, web
     ):
-        from katra.sql_store import identity_sources
+        from katra.sql_store import identity_sources as identity_sources_table
 
         client, store = web
         admin = client.cookies[SESSION_COOKIE]
         act_as(client, store, "ada", role="administrator")
-        write(store, update(identity_sources).values(enabled=False))
+        write(store, update(identity_sources_table).values(enabled=False))
         client.cookies.set(SESSION_COOKIE, admin)
         assert _demote(client, "operator").status_code == 200
 
@@ -483,7 +493,10 @@ class TestARoleChange:
 
 
 def account_role(store, owner_id: str) -> str:
-    [row] = rows(store, select(accounts.c.role).where(accounts.c.owner_id == owner_id))
+    [row] = rows(
+        store,
+        select(accounts_table.c.role).where(accounts_table.c.owner_id == owner_id),
+    )
     return row.role
 
 
@@ -504,7 +517,11 @@ class TestADisable:
         assert _status(client, owner_id, enabled=False).status_code == 200
         assert "account_disabled" in events(store)
         assert (
-            rows(store, select(sessions).where(sessions.c.owner_id == owner_id)) == []
+            rows(
+                store,
+                select(sessions_table).where(sessions_table.c.owner_id == owner_id),
+            )
+            == []
         )
         client.cookies.set(SESSION_COOKIE, priya)
         ended = client.get("/workspace/runs")
@@ -552,15 +569,17 @@ class TestADisable:
         client.cookies.set(SESSION_COOKIE, admin)
         if enabled:
             assert _status(client, "bob", enabled=False).status_code == 200
-        own = sessions.c.id_sha256 == digest(admin)
+        own = sessions_table.c.id_sha256 == digest(admin)
         old = datetime.now(UTC) - timedelta(minutes=20)
-        write(store, update(sessions).where(own).values(login_at=old))
+        write(store, update(sessions_table).where(own).values(login_at=old))
         refused = _status(client, "bob", enabled=enabled)
         assert (refused.status_code, refused.json()["reason"]) == (
             401,
             "reauth-required",
         )
-        write(store, update(sessions).where(own).values(login_at=datetime.now(UTC)))
+        write(
+            store, update(sessions_table).where(own).values(login_at=datetime.now(UTC))
+        )
         assert _status(client, "bob", enabled=enabled).status_code == 200
 
     def test_it_fails_the_queued_jobs_of_the_account(self, web):
@@ -586,10 +605,12 @@ class TestADisable:
         assert refused.status_code == 409
         [row] = rows(
             store,
-            select(accounts.c.disabled_at).where(accounts.c.owner_id == "operator"),
+            select(accounts_table.c.disabled_at).where(
+                accounts_table.c.owner_id == "operator"
+            ),
         )
         assert row.disabled_at is None
-        assert len(rows(store, select(sessions))) == 1
+        assert len(rows(store, select(sessions_table))) == 1
 
 
 def test_a_start_fails_the_queued_jobs_of_a_disabled_account(tiers):  # noqa: F811
@@ -607,8 +628,8 @@ def test_a_start_fails_the_queued_jobs_of_a_disabled_account(tiers):  # noqa: F8
     asyncio.run(admit(store, record))
     write(
         store,
-        update(accounts)
-        .where(accounts.c.owner_id == "bob")
+        update(accounts_table)
+        .where(accounts_table.c.owner_id == "bob")
         .values(disabled_at=datetime.now(UTC)),
     )
     with TestClient(create_app(startup_for(tiers), Workspace(store=store))):
@@ -668,8 +689,8 @@ class TestTheAdministratorsReads:
         assert listed.status_code == 200, listed.text
         [read] = rows(
             store,
-            select(audit_records.c.target_id, audit_records.c.detail).where(
-                audit_records.c.event == "access_any"
+            select(audit_records_table.c.target_id, audit_records_table.c.detail).where(
+                audit_records_table.c.event == "access_any"
             ),
         )
         assert read.target_id == "bob"
@@ -750,8 +771,8 @@ class TestTheAccountPage:
         client, store = web
         write(
             store,
-            update(accounts)
-            .where(accounts.c.owner_id == "operator")
+            update(accounts_table)
+            .where(accounts_table.c.owner_id == "operator")
             .values(made_by_recovery=True),
         )
         page = client.get("/accounts/operator", headers={"Accept": "text/html"})

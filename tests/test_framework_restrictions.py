@@ -34,7 +34,9 @@ from katra.account_model import (
 from katra.authorization import PERMISSIONS, Permission, runnable_frameworks
 from katra.jobs import NEVER_STARTED_MESSAGE, JobRecord, Surface
 from katra.sources import Source
-from katra.sql_store import SqlJobStore, accounts, audit_records
+from katra.sql_store import SqlJobStore
+from katra.sql_store import accounts as accounts_table
+from katra.sql_store import audit_records as audit_records_table
 from tests.factories import (
     SEEDING_BUDGET,
     admit,
@@ -149,7 +151,9 @@ def details(store, event: str) -> list[dict]:
         json.loads(row.detail)
         for row in rows(
             store,
-            select(audit_records.c.detail).where(audit_records.c.event == event),
+            select(audit_records_table.c.detail).where(
+                audit_records_table.c.event == event
+            ),
         )
     ]
 
@@ -240,7 +244,7 @@ class TestARestriction:
         as_member(client, store, "dana")
         as_administrator(client)
         restrict(client, accounts=[MEMBER])
-        write(store, delete(accounts).where(accounts.c.owner_id == MEMBER))
+        write(store, delete(accounts_table).where(accounts_table.c.owner_id == MEMBER))
         assert asyncio.run(store.audiences.restrictions()) == {
             RESTRICTED: Audience(teams=frozenset(), accounts=frozenset())
         }

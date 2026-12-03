@@ -22,7 +22,10 @@ from katra import job_answers
 from katra.account_model import Actor
 from katra.budgets import LimitOverride
 from katra.jobs import ACCOUNT_DISABLED_MESSAGE
-from katra.sql_store import accounts, controls, jobs, owner_files
+from katra.sql_store import accounts as accounts_table
+from katra.sql_store import controls as controls_table
+from katra.sql_store import jobs as jobs_table
+from katra.sql_store import owner_files as owner_files_table
 from katra.store_backends import expire_jobs
 from tests import test_machine_accounts
 from tests.factories import (
@@ -156,8 +159,8 @@ class TestTheWebApp:
             run = analyze(client)
         write(
             store,
-            update(accounts)
-            .where(accounts.c.owner_id == "bob")
+            update(accounts_table)
+            .where(accounts_table.c.owner_id == "bob")
             .values(disabled_at=new_record().created_at),
         )
         end(store, held)
@@ -399,13 +402,13 @@ class TestRetention:
         file, _ = add(store, "bob")
         held, _ = save(store, "bob")
         old = datetime.now(UTC) - timedelta(days=400)
-        write(store, update(owner_files).values(created_at=old))
-        write(store, update(controls).values(updated_at=old))
+        write(store, update(owner_files_table).values(created_at=old))
+        write(store, update(controls_table).values(updated_at=old))
         paused = new_record("bob")
         paused.transition("running")
         paused.transition("awaiting-answers")
         in_thread(admit(store, paused))
-        write(store, update(jobs).values(updated_at=old))
+        write(store, update(jobs_table).values(updated_at=old))
         in_thread(expire_jobs(store, 1, asyncio.Event()))
         assert in_thread(store.get(paused.id)) is None
         assert [item.id for item in in_thread(store.owned_files("bob"))] == [file.id]

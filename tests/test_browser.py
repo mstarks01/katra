@@ -114,13 +114,13 @@ def end_sessions(app) -> None:
     """End each Session of ``app``'s store, as a timeout does."""
     from sqlalchemy import delete
 
-    from katra.sql_store import sessions
+    from katra.sql_store import sessions as sessions_table
 
     async def run():
         async with app.state.access.tables.accounts._transaction(
             writes=True
         ) as connection:
-            await connection.execute(delete(sessions))
+            await connection.execute(delete(sessions_table))
 
     with ThreadPoolExecutor(max_workers=1) as pool:
         pool.submit(asyncio.run, run()).result()
@@ -6161,7 +6161,7 @@ def test_a_member_s_hostile_fields_run_no_script_on_an_administrator_s_pages(
 
     from sqlalchemy import update
 
-    from katra.sql_store import accounts
+    from katra.sql_store import accounts as accounts_table
     from tests.factories import in_thread, seed_login
 
     app = web.app_for(tiers, web.PausingRunner(catalog=False), catalog=False)
@@ -6175,8 +6175,8 @@ def test_a_member_s_hostile_fields_run_no_script_on_an_administrator_s_pages(
     async def rename():
         async with gate.tables.accounts._transaction(writes=True) as connection:
             await connection.execute(
-                update(accounts)
-                .where(accounts.c.owner_id == "bob")
+                update(accounts_table)
+                .where(accounts_table.c.owner_id == "bob")
                 .values(name=HOSTILE)
             )
 
@@ -6404,13 +6404,13 @@ def _logged_in_minutes_ago(accounts, minutes: int) -> None:
 
     from sqlalchemy import update
 
-    from katra.sql_store import sessions
+    from katra.sql_store import sessions as sessions_table
     from tests.factories import in_thread
 
     async def run():
         async with accounts._transaction(writes=True) as connection:
             await connection.execute(
-                update(sessions).values(
+                update(sessions_table).values(
                     login_at=datetime.now(UTC) - timedelta(minutes=minutes)
                 )
             )
@@ -6533,8 +6533,9 @@ def test_the_link_code_page_lists_the_old_passkeys_checked(account_pages):
     page, _, accounts = account_pages
     from sqlalchemy import select, update
 
-    from katra.sql_store import accounts as account_table
-    from katra.sql_store import passkeys, principals
+    from katra.sql_store import accounts as accounts_table
+    from katra.sql_store import passkeys as passkeys_table
+    from katra.sql_store import principals as principals_table
     from tests.factories import in_thread, seed_login
 
     in_thread(seed_login(accounts, "bob", role="member"))
@@ -6543,20 +6544,22 @@ def test_the_link_code_page_lists_the_old_passkeys_checked(account_pages):
         # A registration's Principal holds its user handle as hex.
         async with accounts._transaction(writes=True) as connection:
             await connection.execute(
-                update(principals)
-                .where(principals.c.owner_id == "bob")
+                update(principals_table)
+                .where(principals_table.c.owner_id == "bob")
                 .values(sub="ab" * 32)
             )
             await connection.execute(
-                update(account_table)
-                .where(account_table.c.owner_id == "bob")
+                update(accounts_table)
+                .where(accounts_table.c.owner_id == "bob")
                 .values(name=HOSTILE)
             )
             await connection.execute(
-                update(passkeys)
+                update(passkeys_table)
                 .where(
-                    passkeys.c.principal_id.in_(
-                        select(principals.c.id).where(principals.c.owner_id == "bob")
+                    passkeys_table.c.principal_id.in_(
+                        select(principals_table.c.id).where(
+                            principals_table.c.owner_id == "bob"
+                        )
                     )
                 )
                 .values(name=HOSTILE)
@@ -6610,14 +6613,14 @@ def _hex_handle(accounts, owner_id: str) -> None:
     registration writes it, so a new registration reads its user handle."""
     from sqlalchemy import update
 
-    from katra.sql_store import principals
+    from katra.sql_store import principals as principals_table
     from tests.factories import in_thread
 
     async def run():
         async with accounts._transaction(writes=True) as connection:
             await connection.execute(
-                update(principals)
-                .where(principals.c.owner_id == owner_id)
+                update(principals_table)
+                .where(principals_table.c.owner_id == owner_id)
                 .values(sub=owner_id.encode().hex())
             )
 
@@ -6631,13 +6634,14 @@ def _session_of_a_second_passkey(accounts, owner_id: str) -> None:
 
     from sqlalchemy import insert, update
 
-    from katra.sql_store import passkeys, sessions
+    from katra.sql_store import passkeys as passkeys_table
+    from katra.sql_store import sessions as sessions_table
     from tests.factories import in_thread
 
     async def run():
         async with accounts._transaction(writes=True) as connection:
             await connection.execute(
-                insert(passkeys).values(
+                insert(passkeys_table).values(
                     id=f"passkey-{owner_id}-2",
                     principal_id=f"principal-{owner_id}",
                     credential_id=f"{owner_id}-2".encode(),
@@ -6650,8 +6654,8 @@ def _session_of_a_second_passkey(accounts, owner_id: str) -> None:
                 )
             )
             await connection.execute(
-                update(sessions)
-                .where(sessions.c.owner_id == owner_id)
+                update(sessions_table)
+                .where(sessions_table.c.owner_id == owner_id)
                 .values(passkey_id=f"passkey-{owner_id}")
             )
 
@@ -6939,7 +6943,7 @@ def _source_row(
     from sqlalchemy import insert
 
     from katra.sql_store import group_roles as group_rows
-    from katra.sql_store import identity_sources
+    from katra.sql_store import identity_sources as identity_sources_table
     from tests.oidc_provider import ENDPOINTS
 
     row = {
@@ -6959,7 +6963,7 @@ def _source_row(
     async def run():
         accounts = app.state.access.tables.accounts
         async with accounts._transaction(writes=True) as connection:
-            await connection.execute(insert(identity_sources).values(**row))
+            await connection.execute(insert(identity_sources_table).values(**row))
             for group, role in (group_roles or {}).items():
                 await connection.execute(
                     insert(group_rows).values(
@@ -6976,14 +6980,14 @@ def _passkey_source_off(app) -> None:
     people does."""
     from sqlalchemy import update
 
-    from katra.sql_store import identity_sources
+    from katra.sql_store import identity_sources as identity_sources_table
 
     async def run():
         accounts = app.state.access.tables.accounts
         async with accounts._transaction(writes=True) as connection:
             await connection.execute(
-                update(identity_sources)
-                .where(identity_sources.c.kind == "passkey")
+                update(identity_sources_table)
+                .where(identity_sources_table.c.kind == "passkey")
                 .values(enabled=False)
             )
 
@@ -7104,7 +7108,7 @@ def test_the_setup_asks_which_source_logs_other_people_in(browser, tiers, second
 
     from sqlalchemy import select
 
-    from katra.sql_store import identity_sources
+    from katra.sql_store import identity_sources as identity_sources_table
     from tests.factories import in_thread, memory_store
     from tests.test_login import CODE
     from tests.test_webapp import startup_for
@@ -7131,8 +7135,8 @@ def test_the_setup_asks_which_source_logs_other_people_in(browser, tiers, second
         async with store._transaction() as connection:
             return bool(
                 await connection.scalar(
-                    select(identity_sources.c.enabled).where(
-                        identity_sources.c.kind == "passkey"
+                    select(identity_sources_table.c.enabled).where(
+                        identity_sources_table.c.kind == "passkey"
                     )
                 )
             )

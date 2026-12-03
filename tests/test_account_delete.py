@@ -16,18 +16,15 @@ from sqlalchemy import select, update
 
 from katra.account_model import Actor, digest
 from katra.audit import AuditEntry
-from katra.sql_store import (
-    accounts,
-    api_keys,
-    audit_records,
-    controls,
-    jobs,
-    link_codes,
-    owner_files,
-    principals,
-    sessions,
-    usage_rows,
-)
+from katra.sql_store import accounts as accounts_table
+from katra.sql_store import api_keys, usage_rows
+from katra.sql_store import audit_records as audit_records_table
+from katra.sql_store import controls as controls_table
+from katra.sql_store import jobs as jobs_table
+from katra.sql_store import link_codes as link_codes_table
+from katra.sql_store import owner_files as owner_files_table
+from katra.sql_store import principals as principals_table
+from katra.sql_store import sessions as sessions_table
 from tests import test_identity_sources, test_machine_accounts, test_machine_link
 from tests.factories import admit, in_thread, seed_login
 from tests.test_administration import act_as
@@ -96,7 +93,13 @@ class TestAnAccountDelete:
         deleted = delete_account(client, "bob", 2)
         assert deleted.status_code == 200, deleted.text
         assert deleted.json() == {"session_ended": False}
-        for table in (accounts, jobs, owner_files, controls, sessions):
+        for table in (
+            accounts_table,
+            jobs_table,
+            owner_files_table,
+            controls_table,
+            sessions_table,
+        ):
             assert owned_by(store, table) == [], table.name
         assert sorted(row.job_id for row in owned_by(store, usage_rows)) == sorted(
             job_ids
@@ -119,12 +122,14 @@ class TestAnAccountDelete:
             )
         )
         client.cookies.set(SESSION_COOKIE, admin)
-        before = owned_by(store, audit_records)
+        before = owned_by(store, audit_records_table)
         assert delete_account(client, "bob", 0).status_code == 200
-        assert owned_by(store, audit_records) == before
+        assert owned_by(store, audit_records_table) == before
         [record] = rows(
             store,
-            select(audit_records).where(audit_records.c.event == "account_deleted"),
+            select(audit_records_table).where(
+                audit_records_table.c.event == "account_deleted"
+            ),
         )
         assert (record.owner_id, record.target_id, json.loads(record.detail)) == (
             "operator",
@@ -151,8 +156,8 @@ class TestAnAccountDelete:
         client.cookies.set(SESSION_COOKIE, admin)
         refused = delete_account(client, "bob", typed)
         assert refused.status_code in (400, 409), refused.text
-        assert len(owned_by(store, accounts)) == 1
-        assert len(owned_by(store, jobs)) == 2
+        assert len(owned_by(store, accounts_table)) == 1
+        assert len(owned_by(store, jobs_table)) == 2
         assert "account_deleted" not in events(store)
 
     def test_the_refusal_of_a_wrong_count_names_the_count(self, web):
@@ -185,7 +190,7 @@ class TestAnAccountDelete:
         assert refused.status_code == 409, refused.text
         assert "runs or waits" in refused.json()["message"]
         assert asyncio.run(store.get(record.id)).status == status
-        assert len(owned_by(store, accounts)) == 1
+        assert len(owned_by(store, accounts_table)) == 1
 
     def test_a_paused_job_does_not_stop_it(self, web):
         client, store = web
@@ -204,8 +209,8 @@ class TestAnAccountDelete:
         refused = delete_account(client, "operator", 0)
         assert refused.status_code == 409
         assert "no administrator" in refused.json()["message"]
-        assert len(owned_by(store, accounts, "operator")) == 1
-        assert len(rows(store, select(sessions))) == 1
+        assert len(owned_by(store, accounts_table, "operator")) == 1
+        assert len(rows(store, select(sessions_table))) == 1
 
     def test_an_administrator_can_delete_the_own_account(self, web):
         client, store = web
@@ -213,7 +218,7 @@ class TestAnAccountDelete:
         deleted = delete_account(client, "operator", 0)
         assert deleted.status_code == 200, deleted.text
         assert deleted.json()["session_ended"] is True
-        assert owned_by(store, accounts, "operator") == []
+        assert owned_by(store, accounts_table, "operator") == []
         ended = client.get("/workspace/runs")
         assert ended.status_code == 401
 
@@ -222,15 +227,15 @@ class TestAnAccountDelete:
         admin = client.cookies[SESSION_COOKIE]
         act_as(client, store, "bob")
         client.cookies.set(SESSION_COOKIE, admin)
-        own = sessions.c.id_sha256 == digest(admin)
+        own = sessions_table.c.id_sha256 == digest(admin)
         old = datetime.now(UTC) - timedelta(minutes=20)
-        write(store, update(sessions).where(own).values(login_at=old))
+        write(store, update(sessions_table).where(own).values(login_at=old))
         refused = delete_account(client, "bob", 0)
         assert (refused.status_code, refused.json()["reason"]) == (
             401,
             "reauth-required",
         )
-        assert len(owned_by(store, accounts)) == 1
+        assert len(owned_by(store, accounts_table)) == 1
 
     def test_an_unknown_account_is_not_found(self, web):
         client, _ = web
@@ -240,7 +245,7 @@ class TestAnAccountDelete:
         client, store = web
         act_as(client, store, "bob")
         assert delete_account(client, "operator", 0).status_code == 403
-        assert len(owned_by(store, accounts, "operator")) == 1
+        assert len(owned_by(store, accounts_table, "operator")) == 1
 
     def test_the_account_page_reads_the_job_count(self, web):
         client, store = web
@@ -268,12 +273,12 @@ class TestAnOidcAccountDelete:
         source_id = source_for_people(client, store, provider, admits="open")
         assert person_login(client, provider, source_id, "alice").status_code == 303
         alice = account_of(store, "alice").owner_id
-        assert owned_by(store, sessions, alice)
+        assert owned_by(store, sessions_table, alice)
         client.cookies.clear()
         client.cookies.set(SESSION_COOKIE, operator)
         deleted = delete_account(client, alice, 0)
         assert deleted.status_code == 200, deleted.text
-        for table in (accounts, principals, sessions):
+        for table in (accounts_table, principals_table, sessions_table):
             assert owned_by(store, table, alice) == [], table.name
         assert account_of(store, "alice") is None
 
@@ -287,13 +292,13 @@ class TestAnOidcAccountDelete:
         source_id = source_for_people(client, store, provider, admits="open")
         assert person_login(client, provider, source_id, "alice").status_code == 303
         alice = account_of(store, "alice").owner_id
-        own = accounts.c.owner_id == alice
-        write(store, update(accounts).where(own).values(role="administrator"))
+        own = accounts_table.c.owner_id == alice
+        write(store, update(accounts_table).where(own).values(role="administrator"))
         client.cookies.clear()
         client.cookies.set(SESSION_COOKIE, operator)
         deleted = delete_account(client, "operator", 0)
         assert deleted.status_code == 200, deleted.text
-        assert owned_by(store, accounts, "operator") == []
+        assert owned_by(store, accounts_table, "operator") == []
 
     def test_it_removes_the_oidc_binding_of_a_machine_account(self, linked):
         client, store, provider = linked
@@ -313,7 +318,7 @@ class TestAnOidcAccountDelete:
             store.delete_account("ci", typed_jobs=0, actor=Actor(), rp_id="localhost")
         )
         assert not isinstance(deleted, str), deleted
-        for table in (accounts, principals, link_codes, api_keys):
+        for table in (accounts_table, principals_table, link_codes_table, api_keys):
             assert owned_by(store, table, "ci") == [], table.name
-        bound = select(principals).where(principals.c.sub == "ci-client")
+        bound = select(principals_table).where(principals_table.c.sub == "ci-client")
         assert rows(store, bound) == []

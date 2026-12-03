@@ -767,12 +767,13 @@ async def account_rows(store) -> tuple[int, int]:
     """How many accounts and Principals ``store`` holds."""
     from sqlalchemy import func, select
 
-    from katra.sql_store import accounts, principals
+    from katra.sql_store import accounts as accounts_table
+    from katra.sql_store import principals as principals_table
 
     async with store._transaction() as connection:
         return (
-            await connection.scalar(select(func.count()).select_from(accounts)),
-            await connection.scalar(select(func.count()).select_from(principals)),
+            await connection.scalar(select(func.count()).select_from(accounts_table)),
+            await connection.scalar(select(func.count()).select_from(principals_table)),
         )
 
 
@@ -780,12 +781,12 @@ async def make_person(store, owner_id: str) -> None:
     """Make the Machine Account ``owner_id`` a person's account."""
     from sqlalchemy import update
 
-    from katra.sql_store import accounts
+    from katra.sql_store import accounts as accounts_table
 
     async with store._transaction(writes=True) as connection:
         await connection.execute(
-            update(accounts)
-            .where(accounts.c.owner_id == owner_id)
+            update(accounts_table)
+            .where(accounts_table.c.owner_id == owner_id)
             .values(kind="person")
         )
 
@@ -1567,14 +1568,14 @@ def test_a_source_row_the_verifier_refuses_takes_only_itself_out(bad, caplog):
 
     from sqlalchemy import insert
 
-    from katra.sql_store import identity_sources
+    from katra.sql_store import identity_sources as identity_sources_table
 
     store = memory_store(*TOKENS.values())
 
     async def add_bad():
         async with store._transaction(writes=True) as connection:
             await connection.execute(
-                insert(identity_sources).values(
+                insert(identity_sources_table).values(
                     id="source-bad",
                     kind="oidc",
                     admits="invitation",

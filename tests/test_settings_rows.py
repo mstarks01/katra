@@ -13,7 +13,9 @@ from sqlalchemy import insert, select
 from katra.audit import Actor, AuditEntry
 from katra.secret_key import SecretKey, decrypt, encrypt, key_id_of
 from katra.settings_rows import KeyMismatch, SettingsConflict
-from katra.sql_store import audit_records, identity_sources, install
+from katra.sql_store import audit_records as audit_records_table
+from katra.sql_store import identity_sources as identity_sources_table
+from katra.sql_store import install
 from tests.factories import memory_store
 from tests.oidc_provider import ENDPOINTS
 from tests.test_login import rows
@@ -59,7 +61,9 @@ class TestASave:
         assert stored.values == {"KATRA_TIMEOUT_MS": "1000"}
         assert decrypt(KEY, VAR, "ciphertext", stored.ciphertexts[VAR]) == "sk-1"
         assert [row.entry.event for row in audit] == ["settings_changed"]
-        assert rows(store, select(audit_records.c.event)) == [("settings_changed",)]
+        assert rows(store, select(audit_records_table.c.event)) == [
+            ("settings_changed",)
+        ]
 
     def test_a_none_removes_the_row(self, store):
         settings = store.settings
@@ -79,7 +83,7 @@ class TestASave:
 
         stored = run(settings.read())
         assert (stored.revision, stored.values) == (1, {"KATRA_TIMEOUT_MS": "1000"})
-        assert len(rows(store, select(audit_records))) == 1
+        assert len(rows(store, select(audit_records_table))) == 1
 
 
 class TestTheKeyId:
@@ -128,7 +132,7 @@ def add_source(store, secret: bytes | None) -> None:
     async def add():
         async with store._transaction(writes=True) as connection:
             await connection.execute(
-                insert(identity_sources).values(
+                insert(identity_sources_table).values(
                     id="src-1",
                     kind="oidc",
                     admits="invitation",
@@ -158,7 +162,7 @@ class TestAKeyChange:
         stored = run(settings.read())
         assert (stored.revision, stored.key_id) == (1, NEW.key_id)
         assert decrypt(NEW, VAR, "ciphertext", stored.ciphertexts[VAR]) == "sk-1"
-        [secret] = rows(store, select(identity_sources.c.client_secret))
+        [secret] = rows(store, select(identity_sources_table.c.client_secret))
         assert decrypt(NEW, "src-1", "client_secret", secret[0]) == "cs-1"
         assert [row.entry.event for row in audit] == ["secret_key_rotated"]
         assert audit[0].entry.detail == {"count": 2}
@@ -168,7 +172,7 @@ class TestAKeyChange:
         run(settings.save(0, {VAR: sealed(NEW)}, entry=entry()))
 
         assert run(settings.rotate(KEY, NEW)) == []
-        assert len(rows(store, select(audit_records))) == 1
+        assert len(rows(store, select(audit_records_table))) == 1
 
 
 class TestTheReset:
@@ -188,7 +192,7 @@ class TestTheReset:
         stored = run(settings.read())
         assert (stored.values, stored.ciphertexts) == ({"KATRA_TIMEOUT_MS": "5"}, {})
         assert (stored.key_id, stored.revision) == (None, 2)
-        assert rows(store, select(identity_sources.c.client_secret)) == [(None,)]
+        assert rows(store, select(identity_sources_table.c.client_secret)) == [(None,)]
         [row] = audit
         assert (row.entry.event, row.entry.detail) == (
             "secrets_reset",

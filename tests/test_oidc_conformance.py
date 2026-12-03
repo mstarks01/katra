@@ -36,7 +36,8 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select, update
 
 from katra.source_requests import SourceRequests
-from katra.sql_store import identity_sources, principals
+from katra.sql_store import identity_sources as identity_sources_table
+from katra.sql_store import principals as principals_table
 from tests.factories import memory_store
 from tests.test_login import rows, write
 from tests.test_machine_accounts import SAME_ORIGIN, SECURE
@@ -203,12 +204,12 @@ def _login(client: TestClient, store: Any, issuer: str) -> tuple[int, str]:
     source_id = made.json()["id"]
     # The test login is one more authorization request, which a module of
     # the suite does not expect, so the rows of a confirmed source stand in.
-    write(store, update(identity_sources).values(enabled=False))
+    write(store, update(identity_sources_table).values(enabled=False))
     write(
         store,
-        update(identity_sources)
-        .where(identity_sources.c.id == source_id)
-        .values(enabled=True, confirmed_at=identity_sources.c.created_at),
+        update(identity_sources_table)
+        .where(identity_sources_table.c.id == source_id)
+        .values(enabled=True, confirmed_at=identity_sources_table.c.created_at),
     )
     client.cookies.clear()
     started = client.post(f"/login/sources/{source_id}", headers=SAME_ORIGIN)
@@ -252,7 +253,9 @@ def test_the_login_passes_the_basic_rp_plan(tiers, tmp_path, monkeypatch):  # no
             made_account = bool(
                 rows(
                     store,
-                    select(principals.c.id).where(principals.c.source_id == source_id),
+                    select(principals_table.c.id).where(
+                        principals_table.c.source_id == source_id
+                    ),
                 )
             )
             if refused == logged_in or (refused and made_account):

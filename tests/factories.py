@@ -376,7 +376,7 @@ async def seed_account(
     """
     from sqlalchemy import insert, select
 
-    from katra.sql_store import accounts
+    from katra.sql_store import accounts as accounts_table
 
     # The sql store and each store of its account tables share one
     # transaction helper; the in-memory store has none.
@@ -384,11 +384,13 @@ async def seed_account(
         return
     async with store._transaction(writes=True) as connection:
         held = await connection.scalar(
-            select(accounts.c.owner_id).where(accounts.c.owner_id == owner_id)
+            select(accounts_table.c.owner_id).where(
+                accounts_table.c.owner_id == owner_id
+            )
         )
         if held is None:
             await connection.execute(
-                insert(accounts).values(
+                insert(accounts_table).values(
                     owner_id=owner_id,
                     kind=kind,
                     role=role,
@@ -425,20 +427,21 @@ async def seed_machine(store: Any, sub: str, *, owner_id: str | None = None) -> 
     """
     from sqlalchemy import insert, select
 
-    from katra.sql_store import identity_sources, principals
+    from katra.sql_store import identity_sources as identity_sources_table
+    from katra.sql_store import principals as principals_table
 
     owner_id = sub if owner_id is None else owner_id
     await seed_account(store, owner_id, kind="machine")
     async with store._transaction(writes=True) as connection:
         source_id = await connection.scalar(
-            select(identity_sources.c.id).where(
-                identity_sources.c.issuer == TEST_ISSUER
+            select(identity_sources_table.c.id).where(
+                identity_sources_table.c.issuer == TEST_ISSUER
             )
         )
         if source_id is None:
             source_id = f"source-{TEST_API_AUDIENCE}"
             await connection.execute(
-                insert(identity_sources).values(
+                insert(identity_sources_table).values(
                     id=source_id,
                     kind="oidc",
                     admits="invitation",
@@ -451,13 +454,13 @@ async def seed_machine(store: Any, sub: str, *, owner_id: str | None = None) -> 
                 )
             )
         held = await connection.scalar(
-            select(principals.c.id).where(
-                principals.c.source_id == source_id, principals.c.sub == sub
+            select(principals_table.c.id).where(
+                principals_table.c.source_id == source_id, principals_table.c.sub == sub
             )
         )
         if held is None:
             await connection.execute(
-                insert(principals).values(
+                insert(principals_table).values(
                     id=f"principal-{sub}",
                     owner_id=owner_id,
                     source_id=source_id,
@@ -480,28 +483,30 @@ async def seed_login(
     from sqlalchemy import insert, select, update
 
     from katra.account_model import digest, new_token
-    from katra.sql_store import (
-        accounts,
-        identity_sources,
-        passkeys,
-        principals,
-        sessions,
-    )
+    from katra.sql_store import accounts as accounts_table
+    from katra.sql_store import identity_sources as identity_sources_table
+    from katra.sql_store import passkeys as passkeys_table
+    from katra.sql_store import principals as principals_table
+    from katra.sql_store import sessions as sessions_table
 
     await seed_account(store, owner_id, role=role)
     now = datetime.now(UTC)
     token = new_token()
     async with store._transaction(writes=True) as connection:
         await connection.execute(
-            update(accounts).where(accounts.c.owner_id == owner_id).values(role=role)
+            update(accounts_table)
+            .where(accounts_table.c.owner_id == owner_id)
+            .values(role=role)
         )
         source_id = await connection.scalar(
-            select(identity_sources.c.id).where(identity_sources.c.kind == "passkey")
+            select(identity_sources_table.c.id).where(
+                identity_sources_table.c.kind == "passkey"
+            )
         )
         if source_id is None:
             source_id = "source-passkey"
             await connection.execute(
-                insert(identity_sources).values(
+                insert(identity_sources_table).values(
                     id=source_id,
                     kind="passkey",
                     admits="invitation",
@@ -511,12 +516,12 @@ async def seed_login(
                 )
             )
         principal_id = await connection.scalar(
-            select(principals.c.id).where(principals.c.owner_id == owner_id)
+            select(principals_table.c.id).where(principals_table.c.owner_id == owner_id)
         )
         if principal_id is None:
             principal_id = f"principal-{owner_id}"
             await connection.execute(
-                insert(principals).values(
+                insert(principals_table).values(
                     id=principal_id,
                     owner_id=owner_id,
                     source_id=source_id,
@@ -526,7 +531,7 @@ async def seed_login(
                 )
             )
             await connection.execute(
-                insert(passkeys).values(
+                insert(passkeys_table).values(
                     id=f"passkey-{owner_id}",
                     principal_id=principal_id,
                     credential_id=owner_id.encode(),
@@ -539,7 +544,7 @@ async def seed_login(
                 )
             )
         await connection.execute(
-            insert(sessions).values(
+            insert(sessions_table).values(
                 id_sha256=digest(token),
                 owner_id=owner_id,
                 principal_id=principal_id,

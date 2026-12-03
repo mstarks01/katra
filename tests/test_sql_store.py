@@ -63,10 +63,10 @@ from katra.sql_store import (
     RecordObjectField,
     RevisionNotHeld,
     SqlJobStore,
-    accounts,
     database_url,
     engine_for,
 )
+from katra.sql_store import accounts as accounts_table
 from katra.store_backends import JOB_STORES, build_store
 from katra.store_settings import StoreConfigError, holds_password
 from katra.validation import ValidationIssue
@@ -1342,7 +1342,8 @@ def test_an_admission_reads_the_disable_under_a_share_lock(env):
         for statement in sent
         if isinstance(statement, Select)
         and any(
-            column is accounts.c.disabled_at for column in statement.selected_columns
+            column is accounts_table.c.disabled_at
+            for column in statement.selected_columns
         )
     ]
     assert reads
