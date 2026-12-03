@@ -36,11 +36,12 @@ from katra.account_model import (
     KeyDays,
     Role,
 )
-from katra.accounts import AccountRefusal, InvitationTargetRefusal, PasskeyRefusal
+from katra.accounts import AccountRefusal, InvitationTargetRefusal
 from katra.audit import AuditRow, emit
 from katra.authorization import PASSKEY_SOURCE_OFF_ROLES, Caller, granted_owner
 from katra.budgets import LimitOverride
 from katra.jobs import WorkStore
+from katra.passkeys import PasskeyRefusal
 from katra.sources import plain_name
 from katra.store_backends import audited_account_delete
 from webapp.login import access, recent_login_fields
@@ -198,7 +199,7 @@ def add_account_routes(
             if source.kind == "passkey"
         )
         passkey_owners = (
-            await tables.accounts.passkey_owners() if passkey_off else frozenset()
+            await tables.passkeys.passkey_owners() if passkey_off else frozenset()
         )
         return JSONResponse(
             {
@@ -419,7 +420,7 @@ def add_account_routes(
         caller: Caller = request.state.caller
         owner = granted_owner(request)
         gate = access(request)
-        made = await gate.tables.accounts.remove_passkey(
+        made = await gate.tables.passkeys.remove_passkey(
             owner,
             passkey_id,
             keep_a_way_in=owner == caller.account.owner_id,

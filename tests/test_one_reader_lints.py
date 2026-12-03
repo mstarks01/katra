@@ -4255,7 +4255,7 @@ def test_the_sign_count_rule_has_one_reader():
     ADR 0151, to the count that it reads under the lock of the ``install``
     row. A compare of a count that an earlier read gave passes two logins
     at once (#2464)."""
-    assert _sites(_applies_the_sign_count_rule) == [("src/katra/accounts.py", "log_in")]
+    assert _sites(_applies_the_sign_count_rule) == [("src/katra/passkeys.py", "log_in")]
 
 
 def _compares_a_source_kind_with_passkey(node: ast.AST) -> bool:
@@ -4304,7 +4304,7 @@ def test_the_stored_sign_count_has_one_reader():
     ``passkeys.c`` passes it, and the compare lint of the sign count rule
     then finds each compare."""
     assert _sites(_reads_the_stored_sign_count) == [
-        ("src/katra/accounts.py", "_passkey_holders")
+        ("src/katra/passkeys.py", "_passkey_holders")
     ]
 
 

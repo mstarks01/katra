@@ -371,6 +371,8 @@ def test_each_table_answers_for_its_closed_set(table, closed):
     from typing import get_args
 
     from katra import account_model, accounts, authorization, rate_limit
+    from katra.accounts import AccountRefusal, SourceRefusal
+    from katra.passkeys import PasskeyAddRefusal, PasskeyRefusal
     from webapp import accounts_page, identity_sources
     from webapp import login as web_login
 
@@ -389,10 +391,10 @@ def test_each_table_answers_for_its_closed_set(table, closed):
         "TargetKind": account_model.TargetKind,
         "LimitedRoute": rate_limit.LimitedRoute,
         "Permission": authorization.Permission,
-        "AccountRefusal": accounts.AccountRefusal,
-        "PasskeyRefusal": accounts.PasskeyRefusal,
-        "PasskeyAddRefusal": accounts.PasskeyAddRefusal,
-        "SourceRefusal": accounts.SourceRefusal,
+        "AccountRefusal": AccountRefusal,
+        "PasskeyRefusal": PasskeyRefusal,
+        "PasskeyAddRefusal": PasskeyAddRefusal,
+        "SourceRefusal": SourceRefusal,
     }
     assert set(getattr(homes[table], table)) == set(get_args(sets[closed]))
 

@@ -17,6 +17,7 @@ from sqlalchemy import delete, select, update
 
 from katra.account_model import digest
 from katra.accounts import AccountStore
+from katra.passkeys import Passkeys
 from katra.sql_store import (
     accounts,
     audit_records,
@@ -524,7 +525,7 @@ class TestAnAdministratorRemovesAPasskey:
         client.cookies.clear()
         client.cookies.set(SESSION_COOKIE, admin)
         owner_id = account_named(store, "Priya").owner_id
-        removal = AccountStore.remove_passkey
+        removal = Passkeys.remove_passkey
 
         async def after_a_host_move(self, *args, **kwargs):
             async with store._transaction(writes=True) as connection:
@@ -535,7 +536,7 @@ class TestAnAdministratorRemovesAPasskey:
                 )
             return await removal(self, *args, **kwargs)
 
-        monkeypatch.setattr(AccountStore, "remove_passkey", after_a_host_move)
+        monkeypatch.setattr(Passkeys, "remove_passkey", after_a_host_move)
         [only] = passkey_ids(store, owner_id)
         refused = remove(client, owner_id, only)
         assert refused.status_code == 409, refused.text

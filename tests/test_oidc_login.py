@@ -21,6 +21,7 @@ import webapp.oidc_login
 from katra.account_model import Actor, NewPasskey, Role, SourceSettings
 from katra.account_rows import can_log_in
 from katra.accounts import AccountStore, _passkey_accepts
+from katra.passkeys import Passkeys
 from katra.rate_limit import LIMITS
 from katra.sql_store import (
     accounts,
@@ -1562,7 +1563,7 @@ class TestATurnOffDuringALogin:
             .where(passkeys.c.id == "passkey-priya")
             .values(credential_id=device.credential_id, public_key=device.public_key()),
         )
-        read = AccountStore.passkey_holder
+        read = Passkeys.passkey_holder
 
         async def then_disable(*args, **kwargs):
             found = await read(*args, **kwargs)
@@ -1574,7 +1575,7 @@ class TestATurnOffDuringALogin:
                 )
             return found
 
-        monkeypatch.setattr(AccountStore, "passkey_holder", then_disable)
+        monkeypatch.setattr(Passkeys, "passkey_holder", then_disable)
         write(store, delete(sessions).where(sessions.c.owner_id == "priya"))
         client.cookies.clear()
         assert log_in(client, device).status_code == 400
@@ -1598,7 +1599,7 @@ class TestATurnOffDuringALogin:
             .values(credential_id=device.credential_id, public_key=device.public_key()),
         )
         turned = turn_off_after(
-            monkeypatch, AccountStore, "passkey_holder", store, passkey_source_id(store)
+            monkeypatch, Passkeys, "passkey_holder", store, passkey_source_id(store)
         )
         client.cookies.clear()
         assert log_in(client, device).status_code == 400
@@ -1708,7 +1709,7 @@ class TestAPasskeyOfAnOidcPrincipal:
             rp_id="localhost",
         )
         added = in_thread(
-            store.account_tables.accounts.add_passkey(principal.id, passkey, Actor())
+            store.account_tables.passkeys.add_passkey(principal.id, passkey, Actor())
         )
         assert added == "not-passkey-principal"
         assert not rows(

@@ -118,6 +118,7 @@ on:
       - "!src/katra/log_lines.py"
       - "!src/katra/network.py"
       - "!src/katra/objects.py"
+      - "!src/katra/passkeys.py"
       - "!src/katra/principals.py"
       - "!src/katra/rate_limit.py"
       - "!src/katra/report_changes.py"

@@ -75,7 +75,6 @@ from katra.account_model import (
     digest,
 )
 from katra.account_tables import AccountTables
-from katra.accounts import PasskeyAddRefusal, PasskeyLoginRefusal
 from katra.audiences import AudienceStore
 from katra.audit import AuditEntry, AuditRow, emit
 from katra.authorization import (
@@ -96,6 +95,7 @@ from katra.authorization import (
 from katra.jobs import StreamClose
 from katra.log_lines import REQUEST_ID
 from katra.network import NetworkSettings
+from katra.passkeys import PasskeyAddRefusal, PasskeyLoginRefusal
 from katra.rate_limit import RateLimiter, client_address
 from webapp.page import (
     NOT_VALID,
@@ -141,8 +141,8 @@ Reason = Literal["setup-required", "login-required", "session-ended", "reauth-re
 #: Why the web app refuses a passkey login, as its ``login_refused`` Audit
 #: Record states it. An account cause takes its word from
 #: :data:`~katra.sessions.SessionEnd`. The store's login write gives each
-#: :data:`~katra.accounts.PasskeyLoginRefusal`: ``no-way-in`` names a passkey
-#: that :func:`katra.accounts._passkey_logs_in` refuses at that write, or that
+#: :data:`~katra.passkeys.PasskeyLoginRefusal`: ``no-way-in`` names a passkey
+#: that :func:`katra.passkeys._passkey_logs_in` refuses at that write, or that
 #: is gone at that write.
 LoginRefusal = Literal["no-web-login", PasskeyLoginRefusal]
 
@@ -1214,7 +1214,7 @@ def add_login_routes(app: FastAPI) -> None:
             return await refused_attempt_counted(
                 request, "The passkey was not accepted."
             )
-        holder = await gate.tables.accounts.passkey_holder(parsed.raw_id, gate.rp_id)
+        holder = await gate.tables.passkeys.passkey_holder(parsed.raw_id, gate.rp_id)
         if holder is None:
             # Nothing names the caller yet, so only the log records it.
             logger.info("refused a passkey that no account holds")
@@ -1244,7 +1244,7 @@ def add_login_routes(app: FastAPI) -> None:
         # One WebAuthn user handle for each account: the passkey Principal's
         # ``sub``. Each passkey the account holds is excluded, so one device
         # does not register twice.
-        user = await gate.tables.accounts.passkey_user(
+        user = await gate.tables.passkeys.passkey_user(
             request.state.session.principal_id
         )
         if user is None:
@@ -1281,7 +1281,7 @@ def add_login_routes(app: FastAPI) -> None:
                 {"message": "The passkey was not accepted."}, status_code=400
             )
         caller: Caller = request.state.caller
-        added = await gate.tables.accounts.add_passkey(
+        added = await gate.tables.passkeys.add_passkey(
             request.state.session.principal_id, passkey, caller.actor
         )
         # The bound check of the options step does not stop two registrations
@@ -1305,7 +1305,7 @@ def add_login_routes(app: FastAPI) -> None:
             # An OIDC session confirms through its provider
             # (``POST /account/confirm/oidc``).
             return JSONResponse({"provider": True})
-        allowed = await gate.tables.accounts.passkey_credentials(
+        allowed = await gate.tables.passkeys.passkey_credentials(
             caller.account.owner_id
         )
         if not allowed:
@@ -1396,7 +1396,7 @@ async def _log_in(
     The library gets a stored count of zero, so it never refuses a login for
     its count. The store's login write applies the rule of ADR 0151 against
     the count that it reads under its lock
-    (:meth:`~katra.accounts.AccountStore.log_in`), and decides whether the
+    (:meth:`~katra.passkeys.Passkeys.log_in`), and decides whether the
     passkey logs in. Each refusal writes an Audit Record.
     """
     gate = access(request)
@@ -1419,7 +1419,7 @@ async def _log_in(
     if not holder.account.web_login:
         return await _refuse_passkey(request, holder, actor, "no-web-login")
     earlier = request.cookies.get(SESSION_COOKIE)
-    logged_in = await gate.tables.accounts.log_in(
+    logged_in = await gate.tables.passkeys.log_in(
         holder.passkey_id,
         verified.new_sign_count,
         actor=actor,

@@ -372,11 +372,11 @@ class TestTwoLoginsAtOnce:
         either writes. The store refuses the login whose count is not larger
         than the count that the other stored, and the web app writes an
         Audit Record (ADR 0151)."""
-        from katra.accounts import AccountStore
+        from katra.passkeys import Passkeys
 
         client, store = started(KATRA_SETUP_CODE=CODE)
         device = set_up(client)
-        read = AccountStore.passkey_holder
+        read = Passkeys.passkey_holder
         held = []
 
         async def read_once(self, credential_id, rp_id):
@@ -384,7 +384,7 @@ class TestTwoLoginsAtOnce:
                 held.append(await read(self, credential_id, rp_id))
             return held[0]
 
-        monkeypatch.setattr(AccountStore, "passkey_holder", read_once)
+        monkeypatch.setattr(Passkeys, "passkey_holder", read_once)
         client.cookies.clear()
         device.sign_count = 7
         assert log_in(client, device).status_code == 200

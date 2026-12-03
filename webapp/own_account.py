@@ -98,7 +98,7 @@ def add_own_account_routes(app: FastAPI) -> None:
             f"Send a name of 1 to {MAX_PASSKEY_NAME_CHARS} characters on one line.",
         )
         caller: Caller = request.state.caller
-        rows = await access(request).tables.accounts.rename_passkey(
+        rows = await access(request).tables.passkeys.rename_passkey(
             granted_owner(request), passkey_id, body.name, caller.actor
         )
         if rows is None:

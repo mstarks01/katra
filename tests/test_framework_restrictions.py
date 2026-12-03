@@ -827,7 +827,7 @@ class TestTheInstallRowComesFirst:
 
     @staticmethod
     async def a_passkey(store, machine) -> str:
-        holder = await store.accounts.passkey_holder(MEMBER.encode(), "localhost")
+        holder = await store.passkeys.passkey_holder(MEMBER.encode(), "localhost")
         return holder.passkey_id
 
     @staticmethod
@@ -867,13 +867,13 @@ class TestTheInstallRowComesFirst:
 
     @staticmethod
     async def rename_the_passkey(store, session_id, machine, passkey_id):
-        assert await store.accounts.rename_passkey(
+        assert await store.passkeys.rename_passkey(
             MEMBER, passkey_id, "Renamed", Actor()
         )
 
     @staticmethod
     async def remove_the_passkey(store, session_id, machine, passkey_id):
-        removed = await store.accounts.remove_passkey(
+        removed = await store.passkeys.remove_passkey(
             MEMBER, passkey_id, keep_a_way_in=True, actor=Actor(), rp_id="localhost"
         )
         assert isinstance(removed, list), removed
@@ -913,8 +913,8 @@ class TestTheInstallRowComesFirst:
 
     @staticmethod
     async def log_in(store, session_id, machine, ready):
-        holder = await store.accounts.passkey_holder(MEMBER.encode(), "localhost")
-        logged_in = await store.accounts.log_in(
+        holder = await store.passkeys.passkey_holder(MEMBER.encode(), "localhost")
+        logged_in = await store.passkeys.log_in(
             holder.passkey_id,
             1,
             actor=Actor(),
@@ -939,7 +939,7 @@ class TestTheInstallRowComesFirst:
             name="Second",
             rp_id="localhost",
         )
-        added = await store.accounts.add_passkey(
+        added = await store.passkeys.add_passkey(
             f"principal-{MEMBER}", passkey, Actor()
         )
         assert isinstance(added, tuple), added

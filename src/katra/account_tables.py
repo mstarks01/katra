@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from katra.account_rows import Transaction
 from katra.accounts import AccountStore
 from katra.audit_records import AuditRecords
+from katra.passkeys import Passkeys
 from katra.sessions import Sessions
 
 
@@ -26,6 +27,7 @@ class AccountTables:
     """
 
     audit_records: AuditRecords
+    passkeys: Passkeys
     sessions: Sessions
     accounts: AccountStore
 
@@ -34,6 +36,7 @@ class AccountTables:
         """The store of each area on ``transaction``."""
         return cls(
             audit_records=AuditRecords(transaction),
+            passkeys=Passkeys(transaction),
             sessions=Sessions(transaction),
             accounts=AccountStore(transaction),
         )
