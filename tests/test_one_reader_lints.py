@@ -1805,7 +1805,7 @@ def test_the_raw_body_guard_has_one_reader():
     assert _sites(lambda node: _calls(node, "max_body_bytes")) == [
         ("src/katra/api.py", "create_app"),
         ("src/katra/api.py", "max_control_body_bytes"),
-        ("webapp/main.py", "_job_body"),
+        ("webapp/main.py", "_job_limit"),
     ]
     assert _sites(lambda node: _calls(node, "max_control_body_bytes")) == [
         ("webapp/main.py", "control_body"),
@@ -2687,8 +2687,65 @@ def test_only_needs_same_origin_reads_the_same_origin_rule():
     ]
 
 
+#: The calls that read a request's JSON body.
+_BODY_READS = ("json_body", "_job_body")
+
+#: The calls that validate a pydantic model.
+_MODEL_CHECKS = ("model_validate", "validate_python", "validate_json")
+
+
+def _own_nodes(function: ast.FunctionDef | ast.AsyncFunctionDef) -> Iterator[ast.AST]:
+    """Each node of ``function``'s body, and none of a function inside it."""
+    pending: list[ast.AST] = list(function.body)
+    while pending:
+        node = pending.pop()
+        yield node
+        if not isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.Lambda):
+            pending.extend(ast.iter_child_nodes(node))
+
+
+def _validates_a_body_it_reads(node: ast.AST) -> bool:
+    """Whether ``node`` is a function that reads a request's JSON body and
+    validates a model in its own body."""
+    if not isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+        return False
+    own = list(_own_nodes(node))
+    reads = any(_calls(one, name) for one in own for name in _BODY_READS)
+    checks = any(_calls(one, name) for one in own for name in _MODEL_CHECKS)
+    return reads and checks
+
+
+@pytest.mark.parametrize(
+    ("source", "found"),
+    [
+        ("async def f(r):\n    return M.model_validate(await json_body(r, 1))", True),
+        (
+            "async def f(r):\n    raw = await _job_body(r, a)\n    M.model_validate(raw)",
+            True,
+        ),
+        ("async def f(r):\n    return await model_body(r, M, 1, 'no')", False),
+        (
+            (
+                "async def f(r):\n    raw = await json_body(r, 1)\n"
+                "    def g():\n        M.model_validate(raw)"
+            ),
+            False,
+        ),
+    ],
+)
+def test_the_body_model_lint_reads_each_spelling(source, found):
+    tree = ast.parse(source)
+    assert any(_validates_a_body_it_reads(node) for node in ast.walk(tree)) is found
+
+
 #: Each rule a docstring calls "the one reader" of, by the rule's name.
 ONE_READERS: dict[str, _OneReader] = {
+    "a route's body model": _OneReader(
+        _validates_a_body_it_reads,
+        ("webapp/page.py", "model_body"),
+        {},
+        "webapp/",
+    ),
     "the recent-login window (ADR 0139)": _OneReader(
         lambda node: (
             _is_name(node, "RECENT_LOGIN")

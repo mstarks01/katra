@@ -74,7 +74,15 @@ from webapp.login import (
     set_login_cookie,
     set_session_cookie,
 )
-from webapp.page import Grants, form_body, json_body, json_message, render, response
+from webapp.page import (
+    NOT_VALID,
+    Grants,
+    form_body,
+    json_message,
+    model_body,
+    render,
+    response,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -277,10 +285,7 @@ def add_oidc_login_routes(app: FastAPI) -> None:
         for a name and a passkey."""
         await limited(request)
         count_login_start(request)
-        try:
-            body = _Code.model_validate(await json_body(request, MAX_START_BODY_BYTES))
-        except ValueError:
-            return json_message(400, "The request is not valid.")
+        body = await model_body(request, _Code, MAX_START_BODY_BYTES, NOT_VALID)
         found = await access(request).accounts.invitation_source(body.code)
         if found is None:
             return await refused_attempt_counted(request, NO_INVITATION)
@@ -302,10 +307,7 @@ def add_oidc_login_routes(app: FastAPI) -> None:
         """Start the recent login of an OIDC session through its source, with
         ``prompt=login`` and ``max_age=0`` (ADRs 0139, 0140)."""
         count_login_start(request)
-        try:
-            body = _Page.model_validate(await json_body(request, MAX_START_BODY_BYTES))
-        except ValueError:
-            return json_message(400, "The request is not valid.")
+        body = await model_body(request, _Page, MAX_START_BODY_BYTES, NOT_VALID)
         page = body.page if _RETURN_PAGE.fullmatch(body.page) else "/"
         session = request.state.session
         source = await access(request).accounts.identity_source(session.source_id)

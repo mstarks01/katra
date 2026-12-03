@@ -22,7 +22,7 @@ from typing import Annotated, TypeVar, get_args
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, ValidationError
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
 from katra.account_model import (
     DEFAULT_KEY_DAYS,
@@ -44,7 +44,7 @@ from katra.jobs import WorkStore
 from katra.sources import plain_name
 from katra.store_backends import audited_account_delete
 from webapp.login import access, recent_login_fields
-from webapp.page import json_body, json_message
+from webapp.page import json_message, model_body
 
 #: The most bytes that a body of a route of an administration page holds.
 MAX_ACCOUNTS_BODY_BYTES = 16 * 1024
@@ -173,15 +173,6 @@ def answer_change(
     return json_message(status, message)
 
 
-async def read_body(request: Request, model: type[BaseModel]) -> BaseModel | None:
-    """The body of a route of an administration page, or ``None`` where it
-    is not valid."""
-    try:
-        return model.model_validate(await json_body(request, MAX_ACCOUNTS_BODY_BYTES))
-    except ValidationError:
-        return None
-
-
 def add_account_routes(
     app: FastAPI,
     fail_queued_of: Callable[[Collection[str]], Awaitable[None]],
@@ -264,13 +255,13 @@ def add_account_routes(
     async def make_machine(request: Request) -> Response:
         """Make a Machine Account with the ``member`` role (ADR 0146). One
         message answers each body that the model refuses."""
-        body = await read_body(request, _NewMachine)
-        if not isinstance(body, _NewMachine):
-            return json_message(
-                400,
-                f"Send only a name of 1 to {MAX_ACCOUNT_NAME_CHARS} characters"
-                " on one line.",
-            )
+        body = await model_body(
+            request,
+            _NewMachine,
+            MAX_ACCOUNTS_BODY_BYTES,
+            f"Send only a name of 1 to {MAX_ACCOUNT_NAME_CHARS} characters"
+            " on one line.",
+        )
         caller: Caller = request.state.caller
         owner_id, rows = await access(request).accounts.make_machine(
             body.name, caller.actor
@@ -281,12 +272,13 @@ def add_account_routes(
     @app.post("/accounts/{owner_id}/api-keys")
     async def make_key(owner_id: str, request: Request) -> Response:
         """Issue an API Key, and show it once (ADR 0151)."""
-        body = await read_body(request, _NewKey)
-        if not isinstance(body, _NewKey):
-            *first, last = (str(days) for days in get_args(KeyDays))
-            return json_message(
-                400, f"A key expires after {', '.join(first)} or {last} days."
-            )
+        *first, last = (str(days) for days in get_args(KeyDays))
+        body = await model_body(
+            request,
+            _NewKey,
+            MAX_ACCOUNTS_BODY_BYTES,
+            f"A key expires after {', '.join(first)} or {last} days.",
+        )
         caller: Caller = request.state.caller
         made = await access(request).accounts.issue_api_key(
             owner_id, days=body.days, actor=caller.actor
@@ -329,13 +321,13 @@ def add_account_routes(
     @app.post("/accounts/invitations")
     async def make_invitation(request: Request) -> Response:
         """Make an Invitation, and show its link once (ADR 0137)."""
-        body = await read_body(request, _NewInvitation)
-        if not isinstance(body, _NewInvitation):
-            return json_message(
-                400,
-                "Send a role, administrator or member, and an optional note of"
-                f" at most {MAX_NOTE_CHARS} characters on one line.",
-            )
+        body = await model_body(
+            request,
+            _NewInvitation,
+            MAX_ACCOUNTS_BODY_BYTES,
+            "Send a role, administrator or member, and an optional note of"
+            f" at most {MAX_NOTE_CHARS} characters on one line.",
+        )
         caller: Caller = request.state.caller
         gate = access(request)
         made = await gate.accounts.invite(
@@ -503,9 +495,12 @@ def add_account_routes(
     @app.put("/accounts/{owner_id}/role")
     async def change_role(owner_id: str, request: Request) -> Response:
         """Change the role of an account (ADR 0143)."""
-        body = await read_body(request, _NewRole)
-        if not isinstance(body, _NewRole):
-            return json_message(400, "Send a role: administrator or member.")
+        body = await model_body(
+            request,
+            _NewRole,
+            MAX_ACCOUNTS_BODY_BYTES,
+            "Send a role: administrator or member.",
+        )
         caller: Caller = request.state.caller
         gate = access(request)
         return answer_change(
@@ -519,9 +514,9 @@ def add_account_routes(
     async def change_status(owner_id: str, request: Request) -> Response:
         """Disable or re-enable an account (ADR 0143). A disable fails each
         queued job of the account."""
-        body = await read_body(request, _NewStatus)
-        if not isinstance(body, _NewStatus):
-            return json_message(400, "Send enabled: true or false.")
+        body = await model_body(
+            request, _NewStatus, MAX_ACCOUNTS_BODY_BYTES, "Send enabled: true or false."
+        )
         caller: Caller = request.state.caller
         gate = access(request)
         made = await gate.accounts.set_enabled(
@@ -537,9 +532,12 @@ def add_account_routes(
         the typed job count, and the delete refuses a count that is not the
         account's job count. Each deleted job keeps its usage row. The answer
         states whether the caller's own session ended."""
-        body = await read_body(request, _Delete)
-        if not isinstance(body, _Delete):
-            return json_message(400, "Type the job count of the account.")
+        body = await model_body(
+            request,
+            _Delete,
+            MAX_ACCOUNTS_BODY_BYTES,
+            "Type the job count of the account.",
+        )
         caller: Caller = request.state.caller
         gate = access(request)
         deleted = await audited_account_delete(
@@ -559,13 +557,13 @@ def add_account_routes(
     async def change_limits(owner_id: str, request: Request) -> Response:
         """Replace the Limit Override of an account (ADR 0142). A limit that
         the body leaves out or sends as null uses the install value."""
-        body = await read_body(request, LimitOverride)
-        if not isinstance(body, LimitOverride):
-            return json_message(
-                400,
-                "Send each limit as a whole number in its range, or null for"
-                " the install value.",
-            )
+        body = await model_body(
+            request,
+            LimitOverride,
+            MAX_ACCOUNTS_BODY_BYTES,
+            "Send each limit as a whole number in its range, or null for"
+            " the install value.",
+        )
         caller: Caller = request.state.caller
         return answer_change(
             await access(request).accounts.set_limits(
