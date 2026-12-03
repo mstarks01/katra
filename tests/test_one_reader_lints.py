@@ -2785,11 +2785,11 @@ ONE_READERS: dict[str, _OneReader] = {
         ),
         ("src/katra/account_model.py", "waits_for_test_login"),
         {
-            ("src/katra/accounts.py", "confirm_source"): (
+            ("src/katra/identity_sources.py", "confirm_source"): (
                 "it writes the time of the first test login in SQL and keeps"
                 " that time at a later test login; it decides no wait"
             ),
-            ("src/katra/accounts.py", "source_rows"): (
+            ("src/katra/identity_sources.py", "source_rows"): (
                 "it copies the column into the SourceRow whose property is the"
                 " one reader"
             ),

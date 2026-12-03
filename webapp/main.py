@@ -2191,7 +2191,7 @@ def create_app(
         """How many new identity sources for people wait for a test login."""
         return sum(
             1
-            for source in await tables.accounts.identity_sources()
+            for source in await tables.identity_sources.identity_sources()
             if source.waits_for_test_login
         )
 

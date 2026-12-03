@@ -21,6 +21,7 @@ import webapp.oidc_login
 from katra.account_model import Actor, NewPasskey, Role, SourceSettings
 from katra.account_rows import can_log_in
 from katra.accounts import AccountStore, _passkey_accepts
+from katra.identity_sources import IdentitySources
 from katra.passkeys import Passkeys
 from katra.rate_limit import LIMITS
 from katra.sql_store import (
@@ -1227,7 +1228,9 @@ class TestThePasskeySourceOffRule:
         )
         [source] = [
             row
-            for row in in_thread(store.account_tables.accounts.identity_sources())
+            for row in in_thread(
+                store.account_tables.identity_sources.identity_sources()
+            )
             if row.kind == "passkey"
         ]
         [(logs_in,)] = rows(
@@ -1401,7 +1404,7 @@ class TestTheAdministratorGuard:
             headers=SAME_ORIGIN,
         )
         assert mapped.status_code == 200, mapped.text
-        with caplog.at_level("WARNING", logger="katra.accounts"):
+        with caplog.at_level("WARNING", logger="katra.identity_sources"):
             answer = person_login(
                 client, provider, source_id, "root", groups=["katra-users"]
             )
@@ -1469,7 +1472,7 @@ def turn_off_after(monkeypatch, target, name: str, store, source_id: str) -> lis
     async def then_turn_off(*args, **kwargs):
         found = await read(*args, **kwargs)
         if not turned:
-            ended = await store.account_tables.accounts.set_source_enabled(
+            ended = await store.account_tables.identity_sources.set_source_enabled(
                 source_id, False, actor=Actor(), rp_id="localhost"
             )
             assert isinstance(ended, list), ended
@@ -1505,7 +1508,7 @@ class TestATurnOffDuringALogin:
         assert person_login(client, provider, source_id, "alice").status_code == 303
         alice = account_of(store, "alice")
         turned = turn_off_after(
-            monkeypatch, AccountStore, "oidc_holder", store, source_id
+            monkeypatch, IdentitySources, "oidc_holder", store, source_id
         )
         answer = person_login(client, provider, source_id, "alice")
         assert turned
@@ -1524,7 +1527,7 @@ class TestATurnOffDuringALogin:
         source_id = source_for_people(client, store, provider, admits="open")
         assert person_login(client, provider, source_id, "alice").status_code == 303
         alice = account_of(store, "alice")
-        read = AccountStore.oidc_holder
+        read = IdentitySources.oidc_holder
 
         async def then_disable(*args, **kwargs):
             found = await read(*args, **kwargs)
@@ -1536,7 +1539,7 @@ class TestATurnOffDuringALogin:
                 )
             return found
 
-        monkeypatch.setattr(AccountStore, "oidc_holder", then_disable)
+        monkeypatch.setattr(IdentitySources, "oidc_holder", then_disable)
         write(store, delete(sessions).where(sessions.c.owner_id == alice.owner_id))
         assert person_login(client, provider, source_id, "alice").status_code == 403
         assert not rows(
@@ -1649,8 +1652,8 @@ class TestATestLoginOfAChangedSource:
 
         async def then_change(*args, **kwargs):
             found = await read(*args, **kwargs)
-            row = await store.account_tables.accounts.identity_source(source_id)
-            changed = await store.account_tables.accounts.change_source(
+            row = await store.account_tables.identity_sources.identity_source(source_id)
+            changed = await store.account_tables.identity_sources.change_source(
                 source_id,
                 SourceSettings(
                     name=row.name,

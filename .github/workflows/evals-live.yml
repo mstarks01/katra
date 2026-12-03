@@ -113,6 +113,7 @@ on:
       - "!src/katra/fixes.py"
       - "!src/katra/gcp_identity.py"
       - "!src/katra/gcs_objects.py"
+      - "!src/katra/identity_sources.py"
       - "!src/katra/install_setup.py"
       - "!src/katra/job_answers.py"
       - "!src/katra/job_state.py"

@@ -195,7 +195,7 @@ def add_account_routes(
         now = datetime.now(UTC)
         passkey_off = not any(
             source.enabled
-            for source in await tables.accounts.identity_sources()
+            for source in await tables.identity_sources.identity_sources()
             if source.kind == "passkey"
         )
         passkey_owners = (

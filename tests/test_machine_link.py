@@ -153,7 +153,7 @@ def _turn(store, enabled: bool) -> None:
         write(store, update(identity_sources).values(enabled=False))
         return
     turned = asyncio.run(
-        store.account_tables.accounts.set_source_enabled(
+        store.account_tables.identity_sources.set_source_enabled(
             "api-source", True, actor=Actor(), rp_id="localhost"
         )
     )

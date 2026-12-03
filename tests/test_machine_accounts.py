@@ -16,7 +16,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select, update
 
 from katra.account_model import Actor
-from katra.accounts import OidcLoginWriteRefusal
+from katra.identity_sources import OidcLoginWriteRefusal
 from katra.rate_limit import LIMITS
 from katra.sessions import SessionEnd
 from katra.sql_store import (

@@ -1000,7 +1000,7 @@ class TestTheInstallRowComesFirst:
             group_roles={},
             mfa_rule=None,
         )
-        added = await store.accounts.add_source(
+        added = await store.identity_sources.add_source(
             source_id,
             issuer=issuer,
             settings=settings,
@@ -1028,7 +1028,7 @@ class TestTheInstallRowComesFirst:
         await TestTheInstallRowComesFirst.add_a_source(
             store, "tokens", client_id=None, issuer=ISSUER
         )
-        turned = await store.accounts.set_source_enabled(
+        turned = await store.identity_sources.set_source_enabled(
             "tokens", True, actor=Actor(), rp_id="localhost"
         )
         assert turned, turned
@@ -1044,11 +1044,11 @@ class TestTheInstallRowComesFirst:
         )
         [passkey_source] = [
             row.id
-            for row in await store.accounts.identity_sources()
+            for row in await store.identity_sources.identity_sources()
             if row.kind == "passkey"
         ]
         for which, enabled in ((passkey_source, False), (source_id, True)):
-            turned = await store.accounts.set_source_enabled(
+            turned = await store.identity_sources.set_source_enabled(
                 which, enabled, actor=Actor(), rp_id="localhost"
             )
             assert isinstance(turned, list) and turned, turned
@@ -1088,7 +1088,7 @@ class TestTheInstallRowComesFirst:
             group_roles={},
             mfa_rule=None,
         )
-        changed = await store.accounts.change_source(
+        changed = await store.identity_sources.change_source(
             source_id,
             settings,
             client_secret=None,
@@ -1101,14 +1101,14 @@ class TestTheInstallRowComesFirst:
 
     @staticmethod
     async def turn_off_the_source(store, session_id, machine, source_id):
-        turned = await store.accounts.set_source_enabled(
+        turned = await store.identity_sources.set_source_enabled(
             source_id, False, actor=Actor(), rp_id="localhost"
         )
         assert turned, turned
 
     @staticmethod
     async def remove_the_source(store, session_id, machine, source_id):
-        removed = await store.accounts.remove_source(
+        removed = await store.identity_sources.remove_source(
             source_id, actor=Actor(), rp_id="localhost"
         )
         assert isinstance(removed, list), removed
@@ -1116,16 +1116,16 @@ class TestTheInstallRowComesFirst:
     @staticmethod
     async def confirm_the_source(store, session_id, machine, source_id):
         claims = LoginClaims(groups=(), amr=(), acr=None)
-        source = await store.accounts.identity_source(source_id)
-        confirmed = await store.accounts.confirm_source(
+        source = await store.identity_sources.identity_source(source_id)
+        confirmed = await store.identity_sources.confirm_source(
             source, session_id, claims, Actor()
         )
         assert isinstance(confirmed, list), confirmed
 
     @staticmethod
     async def open_an_oidc_account(store, session_id, machine, source_id):
-        opened = await store.accounts.open_oidc_account(
-            await store.accounts.identity_source(source_id),
+        opened = await store.identity_sources.open_oidc_account(
+            await store.identity_sources.identity_source(source_id),
             OIDC_LOGIN,
             role="member",
             bind=False,
@@ -1139,13 +1139,13 @@ class TestTheInstallRowComesFirst:
 
     @staticmethod
     async def log_in_through_the_source(store, session_id, machine, source_id):
-        holder = await store.accounts.oidc_holder(
+        holder = await store.identity_sources.oidc_holder(
             source_id, OIDC_LOGIN.sub, "localhost"
         )
-        logged_in = await store.accounts.log_in_oidc(
+        logged_in = await store.identity_sources.log_in_oidc(
             holder,
             OIDC_LOGIN,
-            source=await store.accounts.identity_source(source_id),
+            source=await store.identity_sources.identity_source(source_id),
             mapped_role=None,
             actor=Actor(),
             label="A client",
@@ -1384,8 +1384,8 @@ class TestAFirstLoginWrite:
             try:
                 tables = store.account_tables
                 source_id = await TestTheInstallRowComesFirst.a_source(tables, None)
-                opened = await tables.accounts.open_oidc_account(
-                    await tables.accounts.identity_source(source_id),
+                opened = await tables.identity_sources.open_oidc_account(
+                    await tables.identity_sources.identity_source(source_id),
                     OIDC_LOGIN,
                     role="member",
                     bind=False,

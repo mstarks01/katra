@@ -55,9 +55,9 @@ from katra.account_model import (
     mfa_lowers,
     mfa_met,
 )
-from katra.accounts import OidcAccountRefusal, OidcLoginWriteRefusal
 from katra.audit import AuditEntry, emit
 from katra.authorization import Caller, Refusal, authorize, held
+from katra.identity_sources import OidcAccountRefusal, OidcLoginWriteRefusal
 from katra.log_lines import REQUEST_ID
 from katra.login_records import OidcStart
 from katra.sources import plain_name
@@ -265,7 +265,7 @@ def add_oidc_login_routes(app: FastAPI) -> None:
                     }
                     for source in await access(
                         request
-                    ).tables.accounts.identity_sources()
+                    ).tables.identity_sources.identity_sources()
                     if source.logs_people_in
                 ]
             }
@@ -276,7 +276,9 @@ def add_oidc_login_routes(app: FastAPI) -> None:
         """Start a login through an OIDC source that logs people in."""
         await limited(request)
         count_login_start(request)
-        source = await access(request).tables.accounts.identity_source(source_id)
+        source = await access(request).tables.identity_sources.identity_source(
+            source_id
+        )
         if source is None or not source.logs_people_in:
             return json_message(404, "No identity source logs people in here.")
         return await start_login(request, source, "oidc")
@@ -313,7 +315,7 @@ def add_oidc_login_routes(app: FastAPI) -> None:
         body = await model_body(request, _Page, MAX_START_BODY_BYTES, NOT_VALID)
         page = body.page if _RETURN_PAGE.fullmatch(body.page) else "/"
         session = request.state.session
-        source = await access(request).tables.accounts.identity_source(
+        source = await access(request).tables.identity_sources.identity_source(
             session.source_id
         )
         if source is None or source.kind != "oidc" or not source.enabled:
@@ -338,7 +340,7 @@ def add_oidc_login_routes(app: FastAPI) -> None:
         ):
             await refused_attempt_counted(request, "")
             return _refusal_page(400)
-        source = await gate.tables.accounts.identity_source(record.source_id)
+        source = await gate.tables.identity_sources.identity_source(record.source_id)
         # A source that is off gets no code exchange and no UserInfo request.
         # A test login runs on a source that is off.
         off = source is not None and not source.enabled
@@ -367,7 +369,7 @@ def add_oidc_login_routes(app: FastAPI) -> None:
         ``sid``, or its ``sub`` (ADR 0139)."""
         await limited(request)
         gate = access(request)
-        source = await gate.tables.accounts.identity_source(source_id)
+        source = await gate.tables.identity_sources.identity_source(source_id)
         token = (await form_body(request, MAX_LOGOUT_BYTES)).get("logout_token")
         if (
             source is None
@@ -410,7 +412,9 @@ def add_oidc_login_routes(app: FastAPI) -> None:
         link = ""
         source_id = request.query_params.get("source", "")
         source = (
-            await access(request).tables.accounts.identity_source(source_id[:64])
+            await access(request).tables.identity_sources.identity_source(
+                source_id[:64]
+            )
             if source_id
             else None
         )
@@ -519,7 +523,7 @@ async def _test_login(
         await authorize(gate.tables, caller, "identity_sources", "change", None)
     except Refusal:
         return _refusal_page()
-    confirmed = await gate.tables.accounts.confirm_source(
+    confirmed = await gate.tables.identity_sources.confirm_source(
         source, session.id_sha256, _login_claims(source, claims), caller.actor
     )
     if isinstance(confirmed, str):
@@ -606,7 +610,9 @@ async def _person_login(
     label = browser_label(request.headers.get("user-agent", ""))
     earlier = request.cookies.get(SESSION_COOKIE)
     ends = digest(earlier) if earlier else None
-    holder = await gate.tables.accounts.oidc_holder(source.id, login.sub, gate.rp_id)
+    holder = await gate.tables.identity_sources.oidc_holder(
+        source.id, login.sub, gate.rp_id
+    )
     met = mfa_met(source.mfa_rule, login.amr, login.acr)
     if _other_userinfo_sub(claims, info):
         owner = None if holder is None else holder.account
@@ -624,7 +630,7 @@ async def _person_login(
             reason = "mfa"
         if reason is not None:
             return await _refuse_login(request, reason, account)
-        logged_in = await gate.tables.accounts.log_in_oidc(
+        logged_in = await gate.tables.identity_sources.log_in_oidc(
             holder,
             login,
             source=source,
@@ -643,7 +649,7 @@ async def _person_login(
         )
         if invitation is None and source.admits != "open":
             return await _refuse_login(request, "no-invitation")
-        made = await gate.tables.accounts.open_oidc_account(
+        made = await gate.tables.identity_sources.open_oidc_account(
             source,
             login,
             role=role or "member",
