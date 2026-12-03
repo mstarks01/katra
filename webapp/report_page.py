@@ -1,8 +1,9 @@
-"""The report page of the web app: ``report_view.html`` and the payload that
-it draws.
+"""The report page of the web app: ``report_view.html``, the payload that it
+draws, and the report's three exports as Markdown, JSON and CSV.
 
 :func:`render_report` fills the viewer with the report and with what the page
-still asks of its owner. The report carries the submitter's own prose, so each
+still asks of its owner. :func:`add_report_routes` adds the page and the
+exports to the app. The report carries the submitter's own prose, so each
 value goes into the page through :func:`~webapp.page.script_json`.
 """
 
@@ -107,8 +108,8 @@ def unit_rows(report: Report) -> dict[str, list[dict[str, str]]]:
     **The join is here because the knowledge is here.** Which claim rules on
     which unit is a package's answer (the record hook ``unit_of``) and what a
     unit says is a package's answer (``text_of_unit``); the report page holds
-    neither and must not learn them. So the server pairs them and the page renders what it is
-    handed.
+    neither and must not learn them. So the server pairs them and the page
+    renders what it is handed.
 
     A framework whose claims are an open set contributes an empty list: no
     claim names a unit and no unit has text, so the page renders no table for

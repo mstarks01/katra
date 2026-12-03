@@ -25,8 +25,8 @@ writes the whole record back.
 report never reads it.**
 
 - `JobRecord.title` is a nullable field with its own column. The workspace
-  shows `title`, then `system_name`, then the default name. `_name_of` is the
-  one reader of that order.
+  shows `title`, then `system_name`, then the default name.
+  `webapp.workspace.name_of` is the one reader of that order.
 - `JobStore.set_title` is the one writer after admission. It does not change
   the revision or `updated_at`, so a rename makes no saved answer stale. A
   save keeps the stored title, so a runner that read the record before the

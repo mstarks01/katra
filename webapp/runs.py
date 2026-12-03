@@ -1,5 +1,6 @@
-"""The routes of the runs of the workspace: the run list, the submission, the
-answers, the amendment, the correction and the event stream of a run."""
+"""The routes of the runs of the workspace: the run list, the read, the stop,
+the delete and the title of an analysis, the submission, the answers, the
+amendment, the correction and the event stream of a run."""
 
 from __future__ import annotations
 

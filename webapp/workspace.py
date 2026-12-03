@@ -430,8 +430,9 @@ class Workspace:
 def served(answers: JobAnswers, record: Envelope) -> bool:
     """True where this app can read the job's record and
     :meth:`~katra.job_answers.JobAnswers.servable` lets its report be served.
-    Each view that links to a report or shows one asks it. The report page refuses a record
-    that :func:`readable` refuses, so no view links to its report."""
+    Each view that links to a report or shows one asks it. The report page
+    refuses a record that :func:`readable` refuses, so no view links to its
+    report."""
     if not readable(record):
         return False
     try:
