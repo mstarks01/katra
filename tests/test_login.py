@@ -783,6 +783,21 @@ class TestTheBounds:
         ]
         assert refused == ['{"reason": "forbidden"}'] * min(count, 10)
 
+    def test_the_refusals_past_the_bound_write_one_summary_record(self, started):
+        """ADR 0145: past the bound of the ``access`` row, one summary Audit
+        Record records the window, by the rule of the login path."""
+        client, store = started(KATRA_SETUP_CODE=CODE)
+        set_up(client)
+        write(store, update(accounts).values(role="member"))
+        for _ in range(25):
+            assert client.get("/settings").status_code == 403
+        written = [
+            row for row in events(store) if row[0] in {"access_refused", "rate_limited"}
+        ]
+        assert written == [("access_refused", '{"reason": "forbidden"}')] * 10 + [
+            ("rate_limited", '{"route": "access"}')
+        ]
+
 
 class TestAnAdministratorDelete:
     def test_it_logs_the_cause_administrator(self, started, caplog):

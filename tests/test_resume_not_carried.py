@@ -1,7 +1,7 @@
 """A Resumed Job whose selection the Deployment no longer carries (ADR 0093, #1774).
 
 A live swap can remove a framework that a paused job selected. The resume is
-then refused with a 409 that names the framework, and the writes that start
+then refused with the 422 of a submission that names it, and the writes that start
 no job stay allowed.
 """
 
@@ -94,7 +94,7 @@ class TestTheFirstRunApp:
         narrowed(client)
         return client, paused, shown
 
-    def test_a_resume_is_a_409_that_names_the_framework(self, tiers):
+    def test_a_resume_is_a_422_that_names_the_framework(self, tiers):
         client, paused, _ = self.paused_then_narrowed(tiers)
 
         refused = client.post(
@@ -103,7 +103,7 @@ class TestTheFirstRunApp:
             headers=SAME_ORIGIN,
         )
 
-        assert refused.status_code == 409, refused.text
+        assert refused.status_code == 422, refused.text
         assert "does not carry stride" in refused.json()["message"]
 
     def test_a_save_on_the_paused_job_still_passes(self, tiers):
@@ -123,7 +123,7 @@ class TestTheFirstRunApp:
 
         assert saved.status_code == 200, saved.text
 
-    def test_an_amendment_is_a_409_that_names_the_framework(self, tiers):
+    def test_an_amendment_is_a_422_that_names_the_framework(self, tiers):
         client, paused, _ = self.paused_then_narrowed(tiers)
 
         refused = client.post(
@@ -132,7 +132,7 @@ class TestTheFirstRunApp:
             headers=SAME_ORIGIN,
         )
 
-        assert refused.status_code == 409, refused.text
+        assert refused.status_code == 422, refused.text
         assert "does not carry stride" in refused.json()["message"]
 
     def test_a_draft_on_a_report_still_passes(self, tiers):

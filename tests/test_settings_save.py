@@ -214,7 +214,7 @@ class TestASaveThatPasses:
         )
 
         assert saved.status_code == 200, saved.text
-        assert refused.status_code == 409, refused.text
+        assert refused.status_code == 422, refused.text
         assert "does not carry stride" in refused.json()["message"]
 
     def test_require_certified_changes_whether_an_older_report_serves(self, tmp_path):

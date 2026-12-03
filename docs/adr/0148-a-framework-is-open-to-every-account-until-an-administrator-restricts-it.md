@@ -8,7 +8,7 @@
   [ADR 0145](0145-an-audit-record-is-a-chained-row-and-a-json-log-line.md),
   [ADR 0146](0146-v1-serves-only-machine-accounts.md)
 - **Amended by**: the maintainer's ruling on
-  [#2446](https://github.com/mstarks01/katra/issues/2446) (2026-12-01)
+  [#2446](https://github.com/mstarks01/katra/issues/2446) (2026-12-01 and 2026-12-03)
 
 ## Context
 
@@ -55,6 +55,11 @@ framework that the install no longer carries.
 > is a run start too. A queued job with a framework that its Owner can no
 > longer run fails at that start, with the message of a job that never
 > started, and runs no step.
+
+> **Amended by the maintainer's ruling on [#2446](https://github.com/mstarks01/katra/issues/2446) (2026-12-03).**
+> An answer, a continue or an Amendment that this check refuses gets the
+> same 422 as a submission that names such a framework, with the same
+> message.
 
 **A member cannot tell a restricted framework from one that the install does
 not carry.** The picker shows only the frameworks that the account can run,

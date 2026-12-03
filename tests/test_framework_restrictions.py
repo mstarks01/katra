@@ -433,7 +433,7 @@ class TestARunFromAPausedJob:
         refused = client.post(
             f"/answer/{run}", json={"revision": 0}, headers=SAME_ORIGIN
         )
-        assert refused.status_code == 409, refused.text
+        assert refused.status_code == 422, refused.text
         message = refused.json()["message"]
         assert f"does not carry {RESTRICTED}" in message
         assert f"it carries {OPEN}" in message
@@ -443,7 +443,7 @@ class TestARunFromAPausedJob:
         refused = client.post(
             f"/amend/{run}", json={"text": "a CDN", "revision": 0}, headers=SAME_ORIGIN
         )
-        assert refused.status_code == 409, refused.text
+        assert refused.status_code == 422, refused.text
 
     def test_a_save_still_works(self, web):
         client, run = self.paused(web)

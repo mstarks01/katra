@@ -318,7 +318,7 @@ RESTART_ERRORS: dict[JobStatus, str] = {
 }
 
 #: The error of a queued job whose account an administrator disabled
-#: (ADR 0143): the reason ``account-disabled``.
+#: (ADR 0143): the error names the disable. A job holds no error code.
 ACCOUNT_DISABLED_MESSAGE = "the job never started, because its account is disabled"
 
 

@@ -220,7 +220,8 @@ OCSF_CLASSES: dict[AuditEvent, tuple[OcsfClass, int, int]] = {
     # API Activity (6003): read or update of another account's object.
     "access_any": (6003, 6, 99),
     "access_refused": (6003, 6, 99),
-    # HTTP Activity (4002): other. The refused calls name no account.
+    # HTTP Activity (4002): other. A summary of the ``login`` or ``v1`` row
+    # names no account; a summary of the ``access`` row names the caller.
     "rate_limited": (4002, 4, 99),
     # Account Change (3001): other.
     "passkey_added": (3001, 3, 99),

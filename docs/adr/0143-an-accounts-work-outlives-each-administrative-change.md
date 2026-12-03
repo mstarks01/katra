@@ -12,6 +12,7 @@
   [ADR 0142](0142-the-install-limit-queues-a-job-and-the-account-limit-refuses-it.md)
 - **Amended by**: [#2441](https://github.com/mstarks01/katra/issues/2441)
 - **Amended by**: [ADR 0154](0154-the-first-release-builds-one-source-one-instance-and-no-live-network-change.md)
+- **Amended by**: the maintainer's ruling on [#2440](https://github.com/mstarks01/katra/issues/2440) (2026-12-03)
 
 ## Context
 
@@ -27,7 +28,7 @@ not fit.
 
 **A disable stops the person and keeps the work.** It stops the account's
 logins and `/v1` tokens and deletes its session rows (ADR 0139). Each running
-job finishes. Each queued job fails with the reason `account-disabled` and
+job finishes. Each queued job fails with an error that names the disable, and
 settles to zero, as on a restart (ADR 0142). Each record keeps its sources. A
 paused job stays paused, and retention applies as to any other account. A
 login through any identity source does not re-enable the account. A re-enable
