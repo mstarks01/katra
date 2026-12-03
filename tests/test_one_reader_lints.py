@@ -2234,10 +2234,16 @@ def _opens_an_attribute(node: ast.AST) -> bool:
 
 
 def _merges_the_shared_tier_nodes(node: ast.AST) -> bool:
-    return isinstance(node, ast.Dict) and any(
+    """A dict display that unpacks ``_SHARED_TIER_NODES``, or a ``dict`` call
+    that copies it."""
+    unpacked = isinstance(node, ast.Dict) and any(
         key is None and _loads(value, "_SHARED_TIER_NODES")
         for key, value in zip(node.keys, node.values, strict=True)
     )
+    copied = _calls(node, "dict") and any(
+        _loads(inner, "_SHARED_TIER_NODES") for inner in ast.walk(node)
+    )
+    return unpacked or copied
 
 
 def _spells_an_unknown_key(node: ast.AST) -> bool:
