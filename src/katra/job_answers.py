@@ -596,7 +596,7 @@ class JobAnswers:
     surface: Surface
 
     async def runnable(
-        self, owner_id: str, *, caller_role: Role | None
+        self, owner_id: str, *, caller_role: Role
     ) -> tuple[FrameworkName, ...]:
         """The carried frameworks that the account ``owner_id`` can run, by
         :func:`~katra.authorization.runnable_frameworks`."""
@@ -607,9 +607,7 @@ class JobAnswers:
             caller_role=caller_role,
         )
 
-    async def refuse_unrunnable(
-        self, record: JobRecord, *, caller_role: Role | None
-    ) -> None:
+    async def refuse_unrunnable(self, record: JobRecord, *, caller_role: Role) -> None:
         """Refuse a run of ``record`` where its Owner cannot run one of its
         frameworks: a run from a paused job, before its slow steps, and the
         start of each job in :meth:`admit` (ADR 0148). The refusal is the one
@@ -827,6 +825,7 @@ class JobAnswers:
         )
         record = JobRecord.create(
             owner_id=owner_id,
+            caller_role=caller_role,
             sources=sources,
             frameworks=selection,
             system_name=submission.system_name,
@@ -837,7 +836,7 @@ class JobAnswers:
             assertion_pass=self.carries_catalog,
             reserved_tokens=budgets.estimate(sources, selection),
         )
-        return await self.admit(record, start=start, caller_role=caller_role)
+        return await self.admit(record, start=start)
 
     async def owner_file_sources(
         self, owner_id: str, file_ids: Sequence[str]
@@ -917,7 +916,7 @@ class JobAnswers:
         answers: Answers,
         *,
         start: Start,
-        caller_role: Role | None,
+        caller_role: Role,
         control_scopes: Sequence[ControlScopeEntry] | None = None,
     ) -> DraftSaved | AnswersSaved | Started:
         """Keep the answers or a draft, or start the Resumed Job the answers start.
@@ -978,6 +977,7 @@ class JobAnswers:
         await self.refuse_unrunnable(parent, caller_role=caller_role)
         record = JobRecord.create(
             owner_id=owner_id,
+            caller_role=caller_role,
             sources=outcome.sources,
             frameworks=parent.whole_frameworks(),
             system_name=parent.system_name,
@@ -1003,7 +1003,7 @@ class JobAnswers:
                 outcome.sources, parent.whole_frameworks()
             ),
         )
-        return await self.admit(record, start=start, caller_role=caller_role)
+        return await self.admit(record, start=start)
 
     async def continue_at_pause(
         self, job_id: str, owner_id: str, *, start: Start
@@ -1014,7 +1014,8 @@ class JobAnswers:
         Each copied Control takes the resolution the job holds and writes its
         open facts. A job that does not wait at its pause, because its run
         failed, stopped or was rejected, starts nothing. A refusal raises as
-        :meth:`answer` raises it, and the job stays paused.
+        :meth:`answer` raises it, and the job stays paused. No request starts
+        the continue, so it acts with the role that the paused job stores.
         """
         record = await self.envelope(job_id, owner_id)
         if record.waits_to_continue():
@@ -1023,7 +1024,7 @@ class JobAnswers:
                 owner_id,
                 Answers(revision=record.revision),
                 start=start,
-                caller_role=None,
+                caller_role=record.caller_role,
             )
 
     async def amend(
@@ -1055,6 +1056,7 @@ class JobAnswers:
         )
         record = JobRecord.create(
             owner_id=owner_id,
+            caller_role=caller_role,
             sources=amended.sources,
             frameworks=parent.whole_frameworks(),
             system_name=parent.system_name,
@@ -1069,7 +1071,7 @@ class JobAnswers:
                 amended.sources, parent.whole_frameworks()
             ),
         )
-        return await self.admit(record, start=start, caller_role=caller_role)
+        return await self.admit(record, start=start)
 
     async def carried_from(
         self, job_id: str | None, owner_id: str, *, asks: bool
@@ -1146,7 +1148,6 @@ class JobAnswers:
         record: JobRecord,
         *,
         start: Start,
-        caller_role: Role | None,
         claimed: bool = False,
     ) -> Started:
         """Admit one new job against the ceiling and the budget, and start it.
@@ -1173,10 +1174,9 @@ class JobAnswers:
         check refuses fails with :data:`~katra.jobs.NEVER_STARTED_MESSAGE` and
         settles to zero, so it holds no place and does not lock its parent. A
         store error or a cancellation in the check fails the job too. The
-        claim fails a claimed job that the check refuses. The check reads
-        ``caller_role`` as :func:`~katra.authorization.runnable_frameworks`
-        does: the role of the request that makes the job, or ``None`` for a
-        claim and a continue at a pause, which no request starts.
+        claim fails a claimed job that the check refuses. The check reads the
+        role that the job stores (:attr:`~katra.jobs.JobRecord.caller_role`),
+        so a claim reads the role of the caller that made the job.
 
         A selection that names a framework the Deployment no longer carries
         passes :class:`~katra.deployment.FrameworkNotCarried`
@@ -1213,7 +1213,7 @@ class JobAnswers:
                 logger.info("job %s waits for a free place", record.id)
                 return Started(job_id=record.id, status=record.status)
         try:
-            await self.refuse_unrunnable(record, caller_role=caller_role)
+            await self.refuse_unrunnable(record, caller_role=record.caller_role)
         except BaseException:
             # A refusal, a store error or a cancellation: the job never runs,
             # so it must not keep its place either. For a claimed job,
@@ -1300,7 +1300,7 @@ class JobAnswers:
             reason = reason or "this service cannot read the job"
         else:
             try:
-                await self.admit(record, start=start, caller_role=None, claimed=True)
+                await self.admit(record, start=start, claimed=True)
             except (FrameworkNotCarried, RunnerUnavailable) as exc:
                 reason = str(exc)
         if reason is None:

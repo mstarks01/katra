@@ -373,12 +373,9 @@ class TestTheRoleThatDecides:
             # An administrator who continues a member's job: the Owner decides.
             ("member", "administrator", False),
             ("member", "member", False),
-            # No request: the stored role decides.
-            ("administrator", None, True),
-            ("member", None, False),
         ],
     )
-    def test_each_pair(self, stored: Role, caller: Role | None, runs_it: bool):
+    def test_each_pair(self, stored: Role, caller: Role, runs_it: bool):
         runnable = asyncio.run(
             runnable_frameworks(
                 _StoredRole(stored), "someone", CARRIED, caller_role=caller
@@ -469,6 +466,7 @@ def waiting(store, owner_id: str, surface: Surface) -> JobRecord:
     """A job of ``owner_id`` that waits in the queue of the app ``surface``
     for a place, with the framework ``OPEN``."""
     record = JobRecord.create(
+        caller_role="member",
         assertion_pass=True,
         owner_id=owner_id,
         sources=[Source.description("a web app storing orders")],

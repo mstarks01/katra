@@ -179,6 +179,7 @@ def test_the_served_questions_return_the_held_shares(tiers):  # noqa: F811
     held = _save(AnswerSet(), SentAnswers(shares=(_share("mutual TLS", STORE, READ),)))
     client, store = seeded_client(tiers)
     record = JobRecord.create(
+        caller_role="member",
         assertion_pass=True,
         owner_id=WEB_OWNER,
         sources=[DESCRIPTION],
@@ -207,6 +208,7 @@ def test_a_draft_share_reaches_what_a_new_analysis_carries():
     """``held_answers`` writes a draft's shares out, so a job that carries
     this one's answers reads each covered element (ADR 0079)."""
     record = JobRecord.create(
+        caller_role="member",
         assertion_pass=True,
         owner_id="alice",
         sources=[DESCRIPTION],

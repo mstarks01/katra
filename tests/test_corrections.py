@@ -56,6 +56,7 @@ def finished(store, *, final: bool = True, owner: str = "alice") -> str:
 
     report = sample_report([asking_threat(ASKED)])
     parent = JobRecord.create(
+        caller_role="member",
         assertion_pass=True,
         ask_questions=True,
         owner_id=owner,
@@ -67,6 +68,7 @@ def finished(store, *, final: bool = True, owner: str = "alice") -> str:
     parent.transition("completed")
     asyncio.run(admit(store, parent))
     record = JobRecord.create(
+        caller_role="member",
         assertion_pass=True,
         ask_questions=True,
         owner_id=owner,

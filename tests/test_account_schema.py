@@ -300,6 +300,25 @@ def test_each_constraint_refuses_its_row(db, statement, why):
         statement(db)
 
 
+def job(db, caller_role: str) -> None:
+    """A job row of the account ``a1``, with ``caller_role`` and a filler
+    value in each other column that needs one."""
+    needed = {
+        name: "0"
+        for _, name, _, notnull, _, key in db.execute("PRAGMA table_info(jobs)")
+        if notnull or key
+    }
+    insert(db, "jobs", needed | {"owner_id": "a1", "caller_role": caller_role})
+
+
+def test_a_job_row_holds_a_role_of_the_set(db):
+    account(db)
+    job(db, "member")
+    db.execute("DELETE FROM jobs")
+    with pytest.raises(sqlite3.IntegrityError, match="job_caller_role"):
+        job(db, "owner")
+
+
 def test_a_principal_is_unique_on_its_source_and_sub(db):
     source(db)
     account(db)

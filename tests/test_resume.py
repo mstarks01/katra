@@ -115,6 +115,7 @@ class TestTheResumedRun:
     def resumed_job(self) -> JobRecord:
         links = [LINK]
         record = JobRecord.create(
+            caller_role="member",
             assertion_pass=True,
             ask_questions=True,
             owner_id="idp|user-1",
@@ -177,6 +178,7 @@ class TestTheAnswerRoute:
 
     def completed(self, store, subject=WEB_OWNER, assertions=True, links=()):
         record = JobRecord.create(
+            caller_role="member",
             assertion_pass=True,
             ask_questions=True,
             owner_id=subject,
@@ -267,6 +269,7 @@ class TestTheAnswerRoute:
 def test_a_resumption_is_absent_on_an_ordinary_job():
     """The field is optional, so a record with no such field loads."""
     record = JobRecord.create(
+        caller_role="member",
         assertion_pass=True,
         ask_questions=True,
         owner_id="a",

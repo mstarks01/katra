@@ -112,6 +112,7 @@ def queued_job(store: JobStore, ceiling: int = 1) -> str:
     """The ID of a queued job of the operator, put in ``store`` under the
     in-flight ``ceiling``."""
     record = JobRecord.create(
+        caller_role="member",
         assertion_pass=True,
         owner_id=WEB_OWNER,
         sources=[Source.description("a web app storing orders")],

@@ -420,6 +420,7 @@ class TestTheReportPage:
         from tests.test_api import admit
 
         record = JobRecord.create(
+            caller_role="member",
             assertion_pass=True,
             ask_questions=True,
             owner_id=WEB_OWNER,

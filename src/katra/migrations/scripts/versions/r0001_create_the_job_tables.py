@@ -510,6 +510,7 @@ def upgrade() -> None:
         "jobs",
         sa.Column("id", sa.String(64), primary_key=True),
         _account(),
+        sa.Column("caller_role", sa.String(16), nullable=False),
         sa.Column("parent_id", sa.String(64), index=True),
         sa.Column("schema_version", sa.Text(), nullable=False),
         sa.Column("status", sa.String(32), nullable=False),
@@ -534,6 +535,7 @@ def upgrade() -> None:
         sa.Column("report_sha256", sa.String(64)),
         sa.Column("controls_sha256", sa.String(64)),
         sa.CheckConstraint("surface IN ('web', 'v1')", name="job_surface"),
+        sa.CheckConstraint(_one_of("caller_role", ROLES), name="job_caller_role"),
     )
     op.create_table(
         "job_events",

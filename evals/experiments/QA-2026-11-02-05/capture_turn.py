@@ -62,6 +62,7 @@ def captured(case: Path):
     )
     record = JobRecord.create(
         owner_id="alice",
+        caller_role="member",
         sources=sources_of(case),
         frameworks=sample_selection(("asvs",)),
         ask_questions=True,

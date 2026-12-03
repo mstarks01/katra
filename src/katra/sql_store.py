@@ -664,6 +664,7 @@ jobs = Table(
         nullable=False,
         index=True,
     ),
+    Column("caller_role", String(16), nullable=False),
     # What parent_of reads off the record, so admission finds the children of
     # a job with no read inside the JSON.
     Column("parent_id", String(64), index=True),
@@ -707,6 +708,7 @@ jobs = Table(
     Column("report_sha256", String(64)),
     Column("controls_sha256", String(64)),
     CheckConstraint("surface IN ('web', 'v1')", name="job_surface"),
+    CheckConstraint(_one_of("caller_role", get_args(Role)), name="job_caller_role"),
 )
 
 #: The ``job_events`` table: one row for each event, keyed by the job and the

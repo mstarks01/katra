@@ -77,6 +77,7 @@ def a_report(store) -> tuple[str, str]:
 def a_report_that_asks(store) -> tuple[str, str]:
     """A completed job whose report waits on :data:`OPEN`."""
     record = JobRecord.create(
+        caller_role="member",
         assertion_pass=True,
         ask_questions=True,
         owner_id=WEB_OWNER,

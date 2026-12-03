@@ -362,6 +362,10 @@ class Engine:
         name = _engine_system_name(system_name)
         return JobRecord.create(
             owner_id=self._owner_id(caller),
+            # The engine keeps no Account and reads no Framework Restriction,
+            # so its caller acts with the role that holds the fewest
+            # permissions.
+            caller_role="member",
             sources=sources,
             frameworks=self._frameworks,
             system_name=name,
