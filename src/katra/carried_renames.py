@@ -120,7 +120,7 @@ def missing_elements(carried: AnswerSet, model: SystemModel) -> tuple[str, ...]:
     return tuple(dict.fromkeys(e for e in named if e and e not in present))
 
 
-def _named(carried: AnswerSet) -> set[str]:
+def _answered_element_ids(carried: AnswerSet) -> set[str]:
     return {key_ref(fact.key).element_id for fact in carried.facts} - {""}
 
 
@@ -137,7 +137,7 @@ def check_renames(
         raise ValueError(f"a job holds at most {MAX_RENAMES} renames")
     missing = set(missing_elements(carried, model))
     present = {element.id for element in model.elements()}
-    named = _named(carried)
+    named = _answered_element_ids(carried)
     earlier = [rename.earlier for rename in renames]
     elements = [rename.element for rename in renames]
     if len(set(earlier)) < len(earlier) or len(set(elements)) < len(elements):
@@ -165,7 +165,7 @@ def rename_choices(
     and the model does not have, the elements it can map to: those of its
     type that no carried answer names."""
     held = renamed(carried, renames)
-    named = _named(held)
+    named = _answered_element_ids(held)
     return {
         missing: tuple(
             element.id

@@ -16,7 +16,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from types import MappingProxyType
-from typing import Literal, NamedTuple, Self, TypeVar, cast, get_args
+from typing import ClassVar, Literal, NamedTuple, Self, TypeVar, cast, get_args
 
 from pydantic import (
     BaseModel,
@@ -27,6 +27,7 @@ from pydantic import (
     model_validator,
 )
 
+from katra.claims import FrameworkName
 from katra.fact_answers import (
     FactAnswer,
     answered_control,
@@ -38,6 +39,7 @@ from katra.frameworks import check_unit
 from katra.owner_files import text_lines, text_refusal
 from katra.parsing import Sha256Hex
 from katra.question_kinds import QUESTION_KINDS, parse_question_kind
+from katra.selection import resolve_names
 from katra.sources import (
     MAX_LABEL_CHARS,
     EvidenceClass,
@@ -334,10 +336,37 @@ class ControlRow(BaseModel):
     def _a_carried_unit(self, info: ValidationInfo) -> Self:
         """Refuse a unit that the package does not carry. A row read back
         keeps its unit: a later catalog can drop it, and the offer at a
-        submission compares the version."""
-        if not read_back(info):
-            check_unit(self.framework, self.unit)
+        submission compares the version. Under a :class:`RowOffer`, a row
+        that the edited Control holds counts as read back, and each other row
+        names a framework that the caller can run."""
+        if read_back(info):
+            return self
+        offer = (info.context or {}).get(RowOffer.KEY)
+        if isinstance(offer, RowOffer):
+            if self in offer.held:
+                return self
+            # The refusal of a submission that names a framework that the
+            # caller cannot run, whether the install carries it or not.
+            resolve_names(offer.runnable, [self.framework])
+        check_unit(self.framework, self.unit)
         return self
+
+
+@dataclass(frozen=True)
+class RowOffer:
+    """What a row of a Control save may name (ADR 0148): a framework of
+    ``runnable``, the frameworks that the caller can run, or a row of
+    ``held``, the rows that the edited Control holds. A route that reads a
+    save passes it to the validation of the body under :attr:`KEY`."""
+
+    KEY: ClassVar[str] = "row_offer"
+
+    runnable: tuple[FrameworkName, ...]
+    held: frozenset[ControlRow]
+
+    def context(self) -> dict[str, RowOffer]:
+        """The validation context of a save under this offer."""
+        return {self.KEY: self}
 
 
 class EvidenceFile(BaseModel):

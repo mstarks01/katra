@@ -104,7 +104,9 @@ if TYPE_CHECKING:
     # Only a type: the account tables read the job tables of the sql store.
     from katra.account_tables import AccountTables
     from katra.accounts import AccountDeletion, AccountRefusal
+    from katra.audiences import AudienceStore
     from katra.audit import Actor
+    from katra.settings_rows import SettingsRows
 
 logger = logging.getLogger(__name__)
 
@@ -1218,6 +1220,10 @@ class WorkStore(JobStore, Protocol):
     #: The account tables of the store, which hold each account's Limit
     #: Override (ADR 0142).
     account_tables: AccountTables
+    #: The Teams and the Framework Restrictions of the store (ADR 0148).
+    audiences: AudienceStore
+    #: The Deployment Settings of the store (ADR 0153).
+    settings: SettingsRows
 
     async def add_file(
         self,

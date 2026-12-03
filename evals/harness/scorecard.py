@@ -378,7 +378,7 @@ def _change(
     )
 
 
-def _represented(rows: Sequence[ReferenceRow], stage: Stage) -> Rate | None:
+def _stage_capture_rate(rows: Sequence[ReferenceRow], stage: Stage) -> Rate | None:
     captured = [row.stages[stage] for row in rows if row.stages[stage] is not None]
     return (
         Rate(sum(1 for here in captured if here), len(captured)) if captured else None
@@ -396,7 +396,7 @@ def _lane(
         by_status={status: counts[status] for status in STATUSES},
         compatible_matched=Rate(matched, len(compatible)),
         population_matched=Rate(matched, len(rows)),
-        represented={stage: _represented(compatible, stage) for stage in STAGES},
+        represented={stage: _stage_capture_rate(compatible, stage) for stage in STAGES},
         changes=tuple(
             _change(compatible, before, after, node) for before, after, node in CHANGES
         ),

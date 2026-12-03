@@ -327,7 +327,7 @@ def replay_case(
     filed = [*assembled.claims, *outcome.rejected]
     # Only a package whose record grades harm has a severity to compare.
     graded = filed if PACKAGES[framework].carries_severity() else []
-    compared = _severities(block, graded) if oracle == "compared" else {}
+    compared = _severity_agreement(block, graded) if oracle == "compared" else {}
     return replace(
         row,
         severity_differs=tuple(sorted(i for i, same in compared.items() if not same)),
@@ -342,7 +342,9 @@ def replay_case(
     )
 
 
-def _severities(block: FrameworkAnalysis, replayed: Sequence[Claim]) -> dict[str, bool]:
+def _severity_agreement(
+    block: FrameworkAnalysis, replayed: Sequence[Claim]
+) -> dict[str, bool]:
     """Each claim with an oracle for its severity, against whether the report's
     severity is the one assembly gives it.
 

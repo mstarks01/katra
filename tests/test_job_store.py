@@ -15,7 +15,7 @@ import re
 from collections.abc import Sequence
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
-from typing import get_args
+from typing import cast, get_args
 from uuid import uuid4
 
 import pytest
@@ -62,6 +62,7 @@ from katra.jobs import (
     StatusMoved,
     Surface,
     UnreadableRecord,
+    WorkStore,
     Yielded,
     envelope_parts,
     execute_job,
@@ -88,6 +89,7 @@ from tests.factories import (
     SEEDING_BUDGET,
     StubPipelineRunner,
     admit,
+    memory_store,
     sample_report,
     sample_selection,
     seed_account,
@@ -1976,7 +1978,16 @@ class TestTheOrphanSweep:
         assert caplog.messages == ["the orphan sweep removed 1 object(s)"]
 
 
-class SweepSpy(InMemoryJobStore):
+class LifespanStore(InMemoryJobStore):
+    """An in-memory store of jobs with the account tables of a ``memory``
+    store, which the audit sweep of each lifespan reads."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.account_tables = memory_store().account_tables
+
+
+class SweepSpy(LifespanStore):
     """A ``memory`` store that counts the passes of the orphan sweep, and
     whose first ``failures`` passes raise."""
 
@@ -1995,7 +2006,7 @@ class SweepSpy(InMemoryJobStore):
 async def passes_in_lifespan(store: SweepSpy, passes: int) -> None:
     """Start the store's lifespan, and wait until the orphan sweep ran
     ``passes`` times, for five seconds at most."""
-    async with store_backends.store_lifespan(store, {}, "web"):
+    async with store_backends.store_lifespan(cast(WorkStore, store), {}, "web"):
         for _ in range(500):
             if store.passes >= passes:
                 break
@@ -2033,7 +2044,7 @@ class TestTheSweepLoop:
         assert store.passes == 1
 
 
-class CloseSpy(InMemoryJobStore):
+class CloseSpy(LifespanStore):
     """A ``memory`` store that records the tasks still open when it closes."""
 
     def __init__(self) -> None:
@@ -2047,7 +2058,7 @@ class CloseSpy(InMemoryJobStore):
         }
 
 
-class SlowSweep(InMemoryJobStore):
+class SlowSweep(LifespanStore):
     """A ``memory`` store whose orphan sweep yields to the event loop before
     it ends."""
 

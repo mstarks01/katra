@@ -842,7 +842,7 @@ def suggested_name(user_agent: str, transports: Sequence[str]) -> str:
     return browser_label(user_agent)
 
 
-def _registered(
+def _verified_passkey(
     credential: dict[str, Any], challenge: bytes, request: Request
 ) -> NewPasskey | None:
     """The passkey of a registration response, with its suggested name, or
@@ -964,7 +964,7 @@ def add_login_routes(app: FastAPI) -> None:
             return await refused_attempt_counted(
                 request, "The setup step expired. Start again."
             )
-        passkey = _registered(body.credential, record.challenge, request)
+        passkey = _verified_passkey(body.credential, record.challenge, request)
         if passkey is None:
             return await refused_attempt_counted(
                 request, "The passkey was not accepted."
@@ -1044,7 +1044,7 @@ def add_login_routes(app: FastAPI) -> None:
             return await refused_attempt_counted(
                 request, "The step expired. Start again."
             )
-        passkey = _registered(body.credential, record.challenge, request)
+        passkey = _verified_passkey(body.credential, record.challenge, request)
         if passkey is None:
             return await refused_attempt_counted(
                 request, "The passkey was not accepted."
@@ -1144,7 +1144,7 @@ def add_login_routes(app: FastAPI) -> None:
             return await refused_attempt_counted(
                 request, "The step expired. Start again."
             )
-        passkey = _registered(body.credential, record.challenge, request)
+        passkey = _verified_passkey(body.credential, record.challenge, request)
         if passkey is None:
             return await refused_attempt_counted(
                 request, "The passkey was not accepted."
@@ -1275,7 +1275,7 @@ def add_login_routes(app: FastAPI) -> None:
             return JSONResponse(
                 {"message": "The step expired. Try again."}, status_code=400
             )
-        passkey = _registered(body.credential, record.challenge, request)
+        passkey = _verified_passkey(body.credential, record.challenge, request)
         if passkey is None:
             return JSONResponse(
                 {"message": "The passkey was not accepted."}, status_code=400

@@ -6,6 +6,7 @@
 - **Amends**: [ADR 0012](0012-the-catalog-carries-a-stated-absence.md). The
   catalog still carries a stated absence. What changes is where the absence
   is written.
+- **Amended by**: [ADR 0136](0136-a-node-may-name-its-own-model.md)
 
 ## Context
 
@@ -36,6 +37,9 @@ time from the words, and a closed set in the schema can say it once.
   `data_classification`, `protocol` — by its first word.
 - `blank-control` and `ambiguous-control` read only the text attributes.
 - `SCHEMA_VERSION` is 4.0.
+
+> **Amended by [ADR 0136](0136-a-node-may-name-its-own-model.md).** Each `NodeRun` carries its
+> binding, so `SCHEMA_VERSION` is 4.1.
 
 **A model's output refuses the string; recorded data reads through one archive
 reader.**

@@ -119,7 +119,7 @@ def _bad_filter() -> Response:
     )
 
 
-def _listed(row: AuditRow) -> dict[str, Any]:
+def _audit_row_fields(row: AuditRow) -> dict[str, Any]:
     """One row as the list shows it."""
     actor = row.entry.actor
     return {
@@ -158,7 +158,7 @@ def add_audit_routes(app: FastAPI) -> None:
         return JSONResponse(
             {
                 "since": where.since.isoformat(),
-                "records": [_listed(row) for row in found[-MAX_LISTED:]],
+                "records": [_audit_row_fields(row) for row in found[-MAX_LISTED:]],
                 "more": len(found) > MAX_LISTED,
             }
         )

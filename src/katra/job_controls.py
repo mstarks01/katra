@@ -1102,7 +1102,7 @@ FACT_COUNT_WORDS: Mapping[FactState, str] = MappingProxyType(
 _State = TypeVar("_State", bound=str)
 
 
-def _counted(
+def _count_summary(
     values: Iterable[_State], order: Sequence[_State], words: Mapping[_State, str]
 ) -> str:
     counts = Counter(values)
@@ -1120,7 +1120,7 @@ def section_summary(entries: Sequence[SectionEntry]) -> list[tuple[str, str]]:
         (
             "Match",
             f"{len(entries)} copied: "
-            + _counted(
+            + _count_summary(
                 (entry.state for entry in entries),
                 get_args(ResolutionState),
                 RESOLUTION_WORDS,
@@ -1128,7 +1128,7 @@ def section_summary(entries: Sequence[SectionEntry]) -> list[tuple[str, str]]:
         ),
         (
             "Facts",
-            _counted(
+            _count_summary(
                 (fact.state for entry in entries for fact in entry.facts),
                 get_args(FactState),
                 FACT_COUNT_WORDS,
@@ -1136,7 +1136,7 @@ def section_summary(entries: Sequence[SectionEntry]) -> list[tuple[str, str]]:
         ),
         (
             "Rows",
-            _counted(
+            _count_summary(
                 (row.outcome for entry in entries for row in entry.rows),
                 get_args(RowOutcome),
                 ROW_OUTCOME_WORDS,

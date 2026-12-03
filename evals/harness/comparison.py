@@ -434,7 +434,7 @@ def models_phrase(identity: Mapping[str, Any], *, code: bool = True) -> str:
         if tier in upstreams:
             phrase += f" via {span(upstreams[tier])}"
         if tier in pins:
-            named = _names(pins[tier])
+            named = _pin_names(pins[tier])
             phrase += (
                 f" pinned to {', '.join(span(name) for name in named)}"
                 if named
@@ -454,7 +454,7 @@ def _table(value: Any) -> Mapping[str, Any]:
     return value if isinstance(value, Mapping) else {}
 
 
-def _names(value: Any) -> tuple[str, ...]:
+def _pin_names(value: Any) -> tuple[str, ...]:
     """One tier's pins as the names it holds.
 
     A string is the shape to name: a table entry written as one endpoint slug

@@ -971,7 +971,7 @@ def load_case(case_dir: Path | str, limits: SourceLimits | None = None) -> Golde
     )
 
 
-def _named(
+def _ruled_reference_index(
     references: Sequence[ReferenceClaim],
     lane: StrideCategory,
     reference: Reading,
@@ -1037,7 +1037,7 @@ def _load_rulings(
     }
     for number, ruled in enumerate(rulings.stride):
         where = f"{case_dir.name}: {RULINGS_FILE} stride ruling {number}"
-        index = _named(references, ruled.lane, ruled.reference, where)
+        index = _ruled_reference_index(references, ruled.lane, ruled.reference, where)
         alternate = ruled.reading
         dangling = sorted(set(alternate.affected_element_ids) - known_ids)
         if dangling:
@@ -1051,14 +1051,18 @@ def _load_rulings(
     positions: dict[int, AttackerPosition] = {}
     for number, ruled_position in enumerate(rulings.positions):
         where = f"{case_dir.name}: {RULINGS_FILE} position ruling {number}"
-        index = _named(references, ruled_position.lane, ruled_position.reference, where)
+        index = _ruled_reference_index(
+            references, ruled_position.lane, ruled_position.reference, where
+        )
         if index in positions:
             raise CorpusError(f"{where} rules a second position on one claim")
         positions[index] = ruled_position.position
     unscored: set[int] = set()
     for number, ruled_any in enumerate(rulings.any_positions):
         where = f"{case_dir.name}: {RULINGS_FILE} any-position ruling {number}"
-        index = _named(references, ruled_any.lane, ruled_any.reference, where)
+        index = _ruled_reference_index(
+            references, ruled_any.lane, ruled_any.reference, where
+        )
         if index in positions or index in unscored:
             raise CorpusError(f"{where} rules a second position on one claim")
         unscored.add(index)
