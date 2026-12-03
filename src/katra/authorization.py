@@ -488,22 +488,25 @@ async def bounded_record(
     address of ``entry``'s actor (ADR 0145). It is the one reader of that
     row. ``tests/test_one_reader_lints.py`` holds this rule.
 
-    Past the bound, and for a request with no client address, which the
-    limiter cannot count, the refusal goes only to the log stream.
+    Past the bound, the refusal goes to the log stream and counts as a
+    refused attempt of the ``access`` row, so :func:`refused_attempt` writes
+    one summary Audit Record for each window, as for a login. A request with
+    no client address has no window, so its refusal goes only to the log
+    stream.
     """
     address = entry.actor.client_address
-    if address is None or limiter.retry_after("access", address) is not None:
-        logger.warning(
-            "refused %s of account %s: %s",
-            "a target"
-            if entry.target_kind is None
-            else f"{entry.target_kind} {entry.target_id!r}",
-            entry.actor.owner_id,
-            entry.detail.get("reason"),
-        )
-        return []
-    limiter.hit("access", address)
-    return await checks.audit(entry)
+    if address is not None and limiter.retry_after("access", address) is None:
+        limiter.hit("access", address)
+        return await checks.audit(entry)
+    logger.warning(
+        "refused %s of account %s: %s",
+        "a target"
+        if entry.target_kind is None
+        else f"{entry.target_kind} {entry.target_id!r}",
+        entry.actor.owner_id,
+        entry.detail.get("reason"),
+    )
+    return await refused_attempt(checks, limiter, "access", entry.actor)
 
 
 async def stream_check(

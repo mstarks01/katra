@@ -6,7 +6,7 @@ peer, or an address of ``X-Forwarded-For`` where the peer is a trusted proxy.
 :class:`RateLimiter` counts, for each address in a sliding window, the calls
 that each row of :data:`LIMITS` names: refused attempts for the ``login`` and
 ``v1`` rows, each options call for the ``login_options`` row, and each
-written ``access_refused`` row for the ``access`` row. An
+refusal of a known caller for the ``access`` row. An
 IPv6 address counts by its ``/64``, because one host holds the whole prefix.
 The table lives in process memory and holds at most :data:`MAX_ADDRESSES`
 addresses; a full table drops the address whose last call is the oldest. A
@@ -30,7 +30,7 @@ from katra.network import TrustedProxies, parse_address
 #: The routes that a row of :data:`LIMITS` guards: the refused logins,
 #: Setup Codes and passkey responses; the refused ``/v1`` credentials; the
 #: login options, which each add a login record; and the refusals of a known
-#: caller, which each add an Audit Record.
+#: caller, which each add an Audit Record up to the bound of the row.
 LimitedRoute = Literal["login", "v1", "login_options", "access"]
 
 

@@ -9,7 +9,8 @@
   [ADR 0143](0143-an-accounts-work-outlives-each-administrative-change.md),
   [ADR 0144](0144-a-change-of-identity-provider-links-each-account-and-moves-no-work.md)
 - **Amended by**: [ADR 0154](0154-the-first-release-builds-one-source-one-instance-and-no-live-network-change.md),
-  [#2445](https://github.com/mstarks01/katra/issues/2445)
+  [#2445](https://github.com/mstarks01/katra/issues/2445), the maintainer's
+  ruling on [#2435](https://github.com/mstarks01/katra/issues/2435) (2026-12-03)
 
 ## Context
 
@@ -77,9 +78,13 @@ value, and only `set`, `replaced` or `removed` for every other value. No row
 holds a token, a cookie value, a code, an API Key or a secret value.
 
 **The table holds the events that an administrator acts on.** A refusal writes
-a row once the service knows the caller or the identity. A login path writes one
-summary row for each rate-limit window that refuses an address. A refusal
-before the service knows the caller, an unexpected error and a failed security
+a row once the service knows the caller or the identity. The `access` row of the
+rate limit (ADR 0151) bounds the rows of the refusals of a known caller for each
+client address. Past that bound, the refusal goes to the log stream, and one
+summary row records each window. A login path writes one summary row for each
+rate-limit window that refuses an address. A request with no client address has
+no window, so the refusal of a known caller with no address goes only to the log
+stream. A refusal before the service knows the caller, an unexpected error and a failed security
 control go only to the log stream. Each request that returns another account's
 data writes a row, and so does each request to the Audit page.
 
