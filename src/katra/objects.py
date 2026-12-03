@@ -213,8 +213,8 @@ class FilesystemObjectStore:
     ``KATRA_OBJECT_ROOT`` names the directory. Each directory this store
     makes is ``0700`` and each file ``0600``. A put creates its file
     exclusively, through :func:`~katra.file_writes.create_file`, so a read
-    gets no object or all of it. The object and each folder that the put
-    makes are on the disk before the row that names it (ADR 0155). No put,
+    gets no object or all of it. The object and each folder of its key
+    are on the disk before the row that names it (ADR 0155). No put,
     read or delete passes through a symbolic link in any part of a key
     (:func:`_folder`), so each one stays under the root. The listing enters
     no symbolic link.

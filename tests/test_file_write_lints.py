@@ -61,16 +61,21 @@ def _module(func: ast.expr) -> str | None:
     return None
 
 
-def _opens_to_write(call: ast.Call, positions: tuple[int, ...]) -> bool:
+def _opens_to_write(
+    call: ast.Call, positions: tuple[int, ...], *, path_first: bool
+) -> bool:
     """Whether an ``open`` call can write, by its ``mode`` keyword or else by
     its arguments at ``positions``. A value that the lint cannot read counts
-    as a write, except at position 0, where a module function takes the path.
+    as a write, except at position 0 where ``path_first`` says that the
+    function takes the path there.
     """
     keyword = [word.value for word in call.keywords if word.arg == "mode"]
     if keyword:
         return _can_write(keyword[0], unread=True)
     return any(
-        _can_write(call.args[n], unread=n > 0) for n in positions if n < len(call.args)
+        _can_write(call.args[n], unread=n > 0 or not path_first)
+        for n in positions
+        if n < len(call.args)
     )
 
 
@@ -112,13 +117,28 @@ def assigned(tree: ast.AST) -> dict[str, list[ast.expr]]:
     return names
 
 
-def writes(call: ast.Call, names: Mapping[str, list[ast.expr]]) -> bool:
+def imported(tree: ast.AST) -> set[str]:
+    """Each name that ``tree`` binds to a module by ``import``."""
+    return {
+        (alias.asname or alias.name).partition(".")[0]
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Import)
+        for alias in node.names
+    }
+
+
+def writes(
+    call: ast.Call, names: Mapping[str, list[ast.expr]], modules: set[str]
+) -> bool:
     """Whether ``call`` writes, renames, links or copies a file. ``names``
-    holds the values that the module assigns (:func:`assigned`)."""
+    holds the values that the module assigns (:func:`assigned`), and
+    ``modules`` the names it imports (:func:`imported`). A module function
+    such as ``gzip.open`` takes the path at position 0, and a method such as
+    ``Path.open`` takes the mode there."""
     func = call.func
     module = _module(func)
     if isinstance(func, ast.Name):
-        return func.id == "open" and _opens_to_write(call, (1,))
+        return func.id == "open" and _opens_to_write(call, (1,), path_first=True)
     if not isinstance(func, ast.Attribute):
         return False
     if module == "os" and func.attr == "open":
@@ -128,7 +148,9 @@ def writes(call: ast.Call, names: Mapping[str, list[ast.expr]]) -> bool:
         )
     if func.attr in _WRITES.get(module, frozenset()) | _WRITES[None]:
         return True
-    return func.attr in ("open", "fdopen") and _opens_to_write(call, (0, 1))
+    return func.attr in ("open", "fdopen") and _opens_to_write(
+        call, (0, 1), path_first=module in modules
+    )
 
 
 def _calls(tree: ast.AST, function: str = "") -> Iterator[tuple[str, ast.Call]]:
@@ -150,8 +172,9 @@ def _found() -> dict[tuple[str, str], list[int]]:
             continue
         tree = parse(path)
         names = assigned(tree)
+        modules = imported(tree)
         for function, call in _calls(tree):
-            if writes(call, names):
+            if writes(call, names, modules):
                 found.setdefault((relative, function), []).append(call.lineno)
     return found
 
@@ -188,8 +211,9 @@ def test_each_allowed_function_still_writes():
         "def make(path, flags):\n    os.open(path, flags)",
         "open(path, mode)",
         "open(path, mode=mode)",
-        'gzip.open(path, "wb")',
-        'tarfile.open(path, "w")',
+        'import gzip\ngzip.open(path, "wb")',
+        "path.open(mode)",
+        'import tarfile\ntarfile.open(path, "w")',
         "path.open(mode=mode)",
         "os.replace(a, b)",
         "os.link(a, b)",
@@ -211,9 +235,9 @@ def test_the_lint_finds_each_kind_of_write(source):
         "os.open(path, os.O_RDONLY | os.O_NOFOLLOW)",
         "flags = os.O_RDONLY\nos.open(path, flags)",
         'webbrowser.open("https://example.com/")',
-        "webbrowser.open(url, 2)",
-        'gzip.open(path, "rb")',
-        "gzip.open(path)",
+        "import webbrowser\nwebbrowser.open(url, 2)",
+        'import gzip\ngzip.open(path, "rb")',
+        "import gzip\ngzip.open(path)",
         'text.replace("a", "b")',
     ],
 )
@@ -224,4 +248,5 @@ def test_the_lint_passes_each_read(source):
 def _write_in(source: str) -> bool:
     tree = ast.parse(source)
     names = assigned(tree)
-    return any(writes(call, names) for _, call in _calls(tree))
+    modules = imported(tree)
+    return any(writes(call, names, modules) for _, call in _calls(tree))

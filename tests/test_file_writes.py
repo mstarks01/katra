@@ -69,6 +69,26 @@ class TestANewFile:
             ("directory", b"[]"),
         ]
 
+    def test_a_folder_that_exists_still_gets_the_fsync_of_its_parent(
+        self, tmp_path, monkeypatch
+    ):
+        """Another put can have made the folder and not yet called ``fsync``."""
+        root = tmp_path / "objects"
+        root.mkdir(mode=0o700)
+        store = FilesystemObjectStore(root)
+        asyncio.run(store.put(KEY, b"[]"))
+        other = KEY.replace("sources.json", "report.json")
+        seen = watch_fsync(monkeypatch, root.joinpath(*other.split("/")))
+
+        asyncio.run(store.put(other, b"{}"))
+
+        assert seen == [
+            ("directory", None),
+            ("directory", None),
+            ("file", None),
+            ("directory", b"{}"),
+        ]
+
     def test_it_never_replaces_a_file_and_leaves_no_partial_file(self, tmp_path):
         create_private(tmp_path / "key", b"first")
 

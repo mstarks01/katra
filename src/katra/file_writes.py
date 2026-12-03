@@ -9,15 +9,16 @@ A partial file has mode ``0600``, or the mode of the regular file that
 :func:`replace_file` replaces. It has a name that :func:`is_partial` matches,
 and the directory of the target, because a link or a rename is one step only
 inside one filesystem. A process that stops between the write and the last
-step leaves a partial file and never a part of the target. A new directory
-gets ``fsync`` on its parent (:func:`make_directory`), so a file in it stays
-after a power loss.
+step leaves a partial file and never a part of the target. Each directory
+that a write needs gets ``fsync`` on its parent (:func:`make_directory`), so a
+file in it stays after a power loss.
 ``tests/test_file_write_lints.py`` holds each other write of a named file
 in ``src`` and ``webapp`` to this module.
 """
 
 from __future__ import annotations
 
+import contextlib
 import os
 import re
 import secrets
@@ -68,11 +69,13 @@ def create_file(directory: int, name: str, data: bytes) -> None:
 
 def make_directory(parent: int, name: str) -> None:
     """Make the directory ``name`` with mode ``0700`` in the open directory
-    ``parent`` where it is missing, and call ``fsync`` on ``parent``."""
-    try:
+    ``parent`` where it is missing, and call ``fsync`` on ``parent``.
+
+    The ``fsync`` runs also where the directory exists, because another
+    writer can have made it and not yet called ``fsync``.
+    """
+    with contextlib.suppress(FileExistsError):
         os.mkdir(name, 0o700, dir_fd=parent)
-    except FileExistsError:
-        return
     os.fsync(parent)
 
 

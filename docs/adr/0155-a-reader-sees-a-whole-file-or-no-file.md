@@ -27,7 +27,8 @@ wrote the bytes. Between the two steps the name held an empty or short file:
 module that writes a named file. Each write puts the bytes in a partial file
 in the directory of the target, with mode `0600`, and calls `fsync` on it.
 Then one step gives the bytes the target name, and `fsync` runs on the
-directory. A directory that a write makes gets `fsync` on its parent. The
+directory. Each folder that a write needs gets `fsync` on its parent, also
+where another writer made it. The
 partial file is in the same directory, because a link or a rename is one step
 only inside one filesystem.
 
@@ -56,8 +57,8 @@ SQLite file that `katra.sql_store` makes before SQLite fills it.
   filesystem object store. ext4, XFS, btrfs, tmpfs and NFS have hard links.
   FAT, exFAT and some SMB mounts have none, and there the save of a secret
   and each object put fail with an `OSError`.
-- Each object put costs two `fsync` calls, and one more for each folder that
-  it makes.
+- Each object put costs two `fsync` calls, and one more for each folder of
+  its key.
 - A partial file in the settings directory stays after a stop. It has mode
   `0600` in a directory with mode `0700`.
 - The `evals` tools and the scripts under `.github` are outside the rule. They
