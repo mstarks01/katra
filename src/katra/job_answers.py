@@ -837,7 +837,7 @@ class JobAnswers:
             assertion_pass=self.carries_catalog,
             reserved_tokens=budgets.estimate(sources, selection),
         )
-        return await self.admit(record, start=start)
+        return await self.admit(record, start=start, caller_role=caller_role)
 
     async def owner_file_sources(
         self, owner_id: str, file_ids: Sequence[str]
@@ -1003,7 +1003,7 @@ class JobAnswers:
                 outcome.sources, parent.whole_frameworks()
             ),
         )
-        return await self.admit(record, start=start)
+        return await self.admit(record, start=start, caller_role=caller_role)
 
     async def continue_at_pause(
         self, job_id: str, owner_id: str, *, start: Start
@@ -1069,7 +1069,7 @@ class JobAnswers:
                 amended.sources, parent.whole_frameworks()
             ),
         )
-        return await self.admit(record, start=start)
+        return await self.admit(record, start=start, caller_role=caller_role)
 
     async def carried_from(
         self, job_id: str | None, owner_id: str, *, asks: bool
@@ -1146,6 +1146,7 @@ class JobAnswers:
         record: JobRecord,
         *,
         start: Start,
+        caller_role: Role | None,
         claimed: bool = False,
     ) -> Started:
         """Admit one new job against the ceiling and the budget, and start it.
@@ -1172,7 +1173,10 @@ class JobAnswers:
         check refuses fails with :data:`~katra.jobs.NEVER_STARTED_MESSAGE` and
         settles to zero, so it holds no place and does not lock its parent. A
         store error or a cancellation in the check fails the job too. The
-        claim fails a claimed job that the check refuses.
+        claim fails a claimed job that the check refuses. The check reads
+        ``caller_role`` as :func:`~katra.authorization.runnable_frameworks`
+        does: the role of the request that makes the job, or ``None`` for a
+        claim and a continue at a pause, which no request starts.
 
         A selection that names a framework the Deployment no longer carries
         passes :class:`~katra.deployment.FrameworkNotCarried`
@@ -1209,7 +1213,7 @@ class JobAnswers:
                 logger.info("job %s waits for a free place", record.id)
                 return Started(job_id=record.id, status=record.status)
         try:
-            await self.refuse_unrunnable(record, caller_role=None)
+            await self.refuse_unrunnable(record, caller_role=caller_role)
         except BaseException:
             # A refusal, a store error or a cancellation: the job never runs,
             # so it must not keep its place either. For a claimed job,
@@ -1296,7 +1300,7 @@ class JobAnswers:
             reason = reason or "this service cannot read the job"
         else:
             try:
-                await self.admit(record, start=start, claimed=True)
+                await self.admit(record, start=start, caller_role=None, claimed=True)
             except (FrameworkNotCarried, RunnerUnavailable) as exc:
                 reason = str(exc)
         if reason is None:

@@ -68,7 +68,11 @@ def test_the_admission_passes_it_through_and_holds_no_slot():
     )
     starts = Starts()
     with pytest.raises(FrameworkNotCarried):
-        asyncio.run(operations(store, runner_for=removed).admit(record, start=starts))
+        asyncio.run(
+            operations(store, runner_for=removed).admit(
+                record, start=starts, caller_role="member"
+            )
+        )
     assert asyncio.run(store.get(record.id)) is None
     assert starts.started == []
 

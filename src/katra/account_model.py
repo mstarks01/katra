@@ -222,10 +222,19 @@ def login_role(role: Role, met: bool) -> Role:
     """The role whose permissions a login of an account of ``role`` holds:
     ``role`` where the login met the MFA rule of its source (``met``), else
     the row of :data:`ROLE_WITHOUT_MFA` (ADR 0139). **The one reader of the
-    MFA rule of a role**: the check of a session acts with this role, and an
-    OIDC login whose role this changes is refused.
+    MFA rule of a role**: the check of a session acts with this role, and
+    :func:`mfa_lowers` reads it.
     ``tests/test_one_reader_lints.py`` holds this rule."""
     return role if met else ROLE_WITHOUT_MFA[role]
+
+
+def mfa_lowers(role: Role, met: bool) -> bool:
+    """Whether a login of an account of ``role`` acts with another role,
+    because it did not meet the MFA rule of its source (:func:`login_role`).
+    **The one reader of a lowered login**: an OIDC login refuses such a
+    login, and an administrator page asks a session of one for a new login
+    (ADR 0139). ``tests/test_one_reader_lints.py`` holds this rule."""
+    return login_role(role, met) != role
 
 
 @dataclass(frozen=True)

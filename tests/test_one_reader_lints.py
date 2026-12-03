@@ -3753,6 +3753,17 @@ ONE_READERS: dict[str, _OneReader] = {
         {},
         "",
     ),
+    "whether the MFA rule lowers a login (ADR 0139)": _OneReader(
+        lambda node: _calls(node, "login_role"),
+        ("src/katra/account_model.py", "mfa_lowers"),
+        {
+            ("src/katra/authorization.py", "role"): (
+                "it gives the role that the check of a session acts with; it"
+                " decides no refusal and no new login"
+            ),
+        },
+        "",
+    ),
     "the frameworks that an account can run": _OneReader(
         lambda node: _calls(node, "framework_access") or _calls(node, "opens_to"),
         ("src/katra/authorization.py", "runnable_frameworks"),

@@ -142,6 +142,10 @@ PARTIAL: dict[tuple[str, str], str] = {
         "the roles that hold identity_sources.change, which leaves out each"
         " role that cannot change an identity source"
     ),
+    ("katra.authorization", "UNRESTRICTED_ROLES"): (
+        "the roles that hold framework_restrictions.change, which leaves out"
+        " each role that a restriction applies to"
+    ),
     ("katra.authorization", "GUARDED_ROLES"): (
         "the roles that hold accounts.role.change, which leaves out each role"
         " that cannot change the role of an account"

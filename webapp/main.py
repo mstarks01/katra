@@ -1912,8 +1912,8 @@ def create_app(
         answers with the reason ``not-ready``, and its message names the error
         only for a caller whose role holds ``settings.read``. A page is a
         route whose response class is HTML. The plain page and the plain
-        message name no vendor, no variable and no error. :func:`ready` and a route that finds the cell empty at
-        its read both answer with it."""
+        message name no vendor, no variable and no error. :func:`ready` and a
+        route that finds the cell empty at its read both answer with it."""
         reads_settings = "settings.read" in held(caller_of(request).role)
         route = request.scope.get("route")
         if getattr(route, "response_class", None) is HTMLResponse:

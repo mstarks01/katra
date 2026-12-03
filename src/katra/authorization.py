@@ -38,6 +38,7 @@ from katra.account_model import (
     Role,
     TargetKind,
     login_role,
+    mfa_lowers,
 )
 from katra.audit import Actor, AuditEntry, AuditRow
 from katra.claims import FrameworkName
@@ -208,6 +209,11 @@ PERMISSIONS: dict[Permission, PermissionRow] = {
 #: in and the Accounts page read it.
 PASSKEY_SOURCE_OFF_ROLES: frozenset[Role] = PERMISSIONS["identity_sources.change"].roles
 
+#: The roles that run each carried framework (ADR 0148): the roles that can
+#: change a restriction, which therefore controls nothing for them.
+#: :func:`runnable_frameworks` reads it.
+UNRESTRICTED_ROLES: frozenset[Role] = PERMISSIONS["framework_restrictions.change"].roles
+
 #: The roles of the accounts that the guard of ADR 0143 keeps one of that can
 #: log in: the roles that can change the role of an account, so the install
 #: keeps an account that can give each permission again.
@@ -267,7 +273,7 @@ class Caller:
     def needs_mfa_login(self) -> bool:
         """Whether an administrator page asks the caller for a new login that
         meets the MFA rule of its source (ADR 0139)."""
-        return self.role != self.account.role
+        return mfa_lowers(self.account.role, self.mfa_met)
 
 
 @dataclass(frozen=True)
@@ -554,7 +560,7 @@ async def runnable_frameworks(
     caller's role (:attr:`Caller.role`) holds it too. So a session that acts
     with the ``member`` permissions (ADR 0139) gets the restrictions of a
     member. ``caller_role`` is ``None`` only for a run that no request
-    starts: the start of a queued job and the continue of a job at its
+    starts: the claim of a queued job and the continue of a job at its
     pause. There the stored role decides. The request that made the job
     checked its frameworks with the caller's role before, so the run gets no
     framework that the caller could not run.
@@ -566,8 +572,8 @@ async def runnable_frameworks(
     access = await store.framework_access(owner_id)
     if access is None:
         return ()
-    unrestricted = PERMISSIONS["framework_restrictions.change"].roles
-    if access.role in unrestricted and caller_role in (None, *unrestricted):
+    caller_unrestricted = caller_role is None or caller_role in UNRESTRICTED_ROLES
+    if access.role in UNRESTRICTED_ROLES and caller_unrestricted:
         return tuple(carried)
     return tuple(
         name
