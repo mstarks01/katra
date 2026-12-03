@@ -114,6 +114,7 @@ from katra.audit import (
     stored_row,
 )
 from katra.auth import OidcSettings
+from katra.authorization import PASSKEY_SOURCE_OFF_ROLES
 from katra.budgets import NO_OVERRIDE, LimitOverride
 from katra.errors import refusal_line
 from katra.secret_key import key_id_of
@@ -3044,9 +3045,12 @@ def _passkey_accepts(source: SourceRow, role: Role) -> bool:
     """Whether a passkey may accept an Invitation of ``role`` on ``source``:
     the source is the passkey source, and for a ``member`` Invitation it is
     on. An Invitation of an OIDC source admits only through its provider
-    (ADR 0137), and while the passkey source is off only a passkey
-    ``administrator`` logs in through it (ADR 0151)."""
-    return source.kind == "passkey" and (source.enabled or role != "member")
+    (ADR 0137), and while the passkey source is off only a role of
+    :data:`~katra.authorization.PASSKEY_SOURCE_OFF_ROLES` logs in through it
+    (ADR 0151)."""
+    return source.kind == "passkey" and (
+        source.enabled or role in PASSKEY_SOURCE_OFF_ROLES
+    )
 
 
 async def _passkey_accepts_row(
@@ -3123,8 +3127,9 @@ def way_in(rp_id: str) -> ColumnElement[bool]:
     OIDC source with a client ID (the rule of
     :attr:`~katra.account_model.SourceRow.for_people`), or is a passkey
     Principal with at least one passkey of the host ``rp_id``
-    (:func:`passkey_of_host`). The passkeys of an
-    ``administrator`` account count also while the passkey source is off.
+    (:func:`passkey_of_host`). The passkeys of an account of a role of
+    :data:`~katra.authorization.PASSKEY_SOURCE_OFF_ROLES` count also while
+    the passkey source is off.
     For a bound account, only the Principal on the binding source counts.
     """
     t = _tables()
@@ -3148,7 +3153,10 @@ def way_in(rp_id: str) -> ColumnElement[bool]:
             ),
             and_(
                 _is_passkey_source(),
-                or_(source.enabled.is_(True), account.role == "administrator"),
+                or_(
+                    source.enabled.is_(True),
+                    account.role.in_(sorted(PASSKEY_SOURCE_OFF_ROLES)),
+                ),
                 held,
             ),
         ),

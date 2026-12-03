@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import time
 from datetime import UTC, datetime
+from typing import get_args
 
 import pytest
 from cryptography.hazmat.primitives.asymmetric import ec, ed25519, rsa
@@ -17,8 +18,8 @@ from jwt.algorithms import ECAlgorithm, OKPAlgorithm, RSAAlgorithm
 from sqlalchemy import delete, select, update
 
 import webapp.oidc_login
-from katra.account_model import Actor, NewPasskey, SourceSettings
-from katra.accounts import AccountStore
+from katra.account_model import Actor, NewPasskey, Role, SourceSettings
+from katra.accounts import AccountStore, _passkey_accepts, can_log_in
 from katra.rate_limit import LIMITS
 from katra.sql_store import (
     accounts,
@@ -31,7 +32,7 @@ from katra.sql_store import (
     sessions,
 )
 from tests import test_identity_sources
-from tests.factories import in_thread, seed_login
+from tests.factories import in_thread, memory_store, seed_login
 from tests.oidc_provider import ISSUER, FakeProvider
 from tests.passkeys import Authenticator
 from tests.test_administration import options, register
@@ -1205,6 +1206,33 @@ class TestTheBackChannelLogout:
         assert rows(
             store, select(sessions).where(sessions.c.owner_id == alice.owner_id)
         )
+
+
+class TestThePasskeySourceOffRule:
+    """The rule of an Invitation and the SQL rule of a way in answer one
+    question: which roles log in through the passkey source while it is off
+    (ADR 0151). The test asks both for each role."""
+
+    @pytest.mark.parametrize("role", get_args(Role))
+    def test_the_invitation_rule_and_the_way_in_agree(self, role):
+        store = memory_store()
+        in_thread(seed_login(store, "person", role=role))
+        write(
+            store,
+            update(identity_sources)
+            .where(identity_sources.c.kind == "passkey")
+            .values(enabled=False),
+        )
+        [source] = [
+            row
+            for row in in_thread(store.accounts.identity_sources())
+            if row.kind == "passkey"
+        ]
+        [(logs_in,)] = rows(
+            store,
+            select(can_log_in("localhost")).where(accounts.c.owner_id == "person"),
+        )
+        assert _passkey_accepts(source, role) is bool(logs_in)
 
 
 class TestThePasskeyAdministrator:

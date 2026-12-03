@@ -201,6 +201,13 @@ PERMISSIONS: dict[Permission, PermissionRow] = {
     "accounts.limits.change": PermissionRow(recent_login=False, roles=_ADMIN),
 }
 
+#: The roles whose passkeys log in also while the passkey source is off
+#: (ADR 0151): the roles that can change an identity source, so an install
+#: with an OIDC source keeps a way to change its sources that does not
+#: depend on the provider. The rule of an Invitation, the SQL rule of a way
+#: in and the Accounts page read it.
+PASSKEY_SOURCE_OFF_ROLES: frozenset[Role] = PERMISSIONS["identity_sources.change"].roles
+
 #: The recent-login permissions that no route checks. The test of unused
 #: permissions reads this set; a route that checks one removes it here.
 AWAITING_ROUTES: frozenset[Permission] = frozenset()
