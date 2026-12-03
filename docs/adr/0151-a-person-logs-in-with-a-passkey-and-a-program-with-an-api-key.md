@@ -149,8 +149,8 @@ key with the reason `key-expired`.
 window.** One limiter module holds a table keyed by route, and each row
 allows its calls in 10 minutes:
 
-- The `login` row counts each refused passkey response, Invitation and Link
-  Code, and allows 10 refused attempts.
+- The `login` row counts each refused passkey response, Invitation, Link
+  Code, Setup Code and OIDC callback, and allows 10 refused attempts.
 - The `v1` row counts each refused `/v1` credential, and allows 30 refused
   attempts.
 - The `login_options` row counts each start of a login: a passkey login, a
@@ -165,7 +165,7 @@ its `/64`. The limiter keeps the times of the last calls for each address. The
 the oldest time leaves the window.
 The table lives in memory and holds at most 100,000 addresses, and a full
 table drops the oldest address. The summary Audit Record of ADR 0145 records
-each window that the limit refuses. A slow attack under the limit shows only
+each window that fills a row. A slow attack under the limit shows only
 in the log lines, and the build spec documents a log query that finds it.
 
 **The passkey source meets ASVS 6.3.3 at level 2.** The person holds the

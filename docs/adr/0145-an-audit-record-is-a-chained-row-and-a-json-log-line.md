@@ -82,11 +82,12 @@ a row once the service knows the caller or the identity. The `access` row of the
 rate limit (ADR 0151) bounds the rows of the refusals of a known caller for each
 client address. Past that bound, the refusal goes to the log stream, and one
 summary row records each window. A login path writes one summary row for each
-rate-limit window that refuses an address. A request with no client address has
-no window, so the refusal of a known caller with no address goes only to the log
-stream. A refusal before the service knows the caller, an unexpected error and a failed security
-control go only to the log stream. Each request that returns another account's
-data writes a row, and so does each request to the Audit page.
+rate-limit window that refuses an address. A request with no client address
+has no window, so the refusal of a known caller with no address goes only to
+the log stream. A refusal before the service knows the caller, an unexpected
+error and a failed security control go only to the log stream. Each request
+that returns another account's data writes a row, and so does each request to
+the Audit page.
 
 **Only an administrator reads the records**, through the permission
 `audit.read`. The Audit page exports the filtered rows as JSON Lines through

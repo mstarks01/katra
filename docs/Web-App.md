@@ -968,8 +968,8 @@ These rules apply:
 - The check runs when a run starts. A running analysis finishes, and each
   stored analysis, report and Control stays with its Owner. An answer, a
   continue or an Amendment that starts a run gets the same `422` as a
-  submission when the Owner of the analysis cannot run one of its frameworks. A save of answers, a draft and a
-  correction still work.
+  submission when the Owner of the analysis cannot run one of its
+  frameworks. A save of answers, a draft and a correction still work.
 - A restriction outlives its framework. A restriction of a framework that
   the install no longer carries stays, and it applies again when the
   framework comes back.
