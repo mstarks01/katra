@@ -182,7 +182,6 @@ from katra.api import (
     max_control_body_bytes,
 )
 from katra.assertions import FACET_ANSWERS
-from katra.audiences import AudienceStore
 from katra.audit import AuditEvent, emit
 from katra.authorization import (
     Caller,
@@ -205,8 +204,10 @@ from katra.controls import (
     MAX_CONTROLS_CEILING,
     Control,
     ControlLimits,
+    ControlRow,
     ControlScope,
     EvidenceRefusal,
+    RowOffer,
     evidence_too_large,
 )
 from katra.critic import SEVERITY_ORDER
@@ -333,7 +334,6 @@ from katra.store_backends import (
     requested_cause,
     store_lifespan,
 )
-from katra.store_settings import StoreConfigError
 from katra.system_model import ELEMENT_TYPE_NOUNS
 from katra.vendors import (
     CREDENTIAL_MODE_NOTES,
@@ -1846,13 +1846,9 @@ def create_app(
         store = build_app_store(process_env)
         logger.info("job store: %s", type(store).__name__)
         workspace = Workspace(store=store)
-    tables = getattr(workspace.store, "account_tables", None)
-    audiences: AudienceStore | None = getattr(workspace.store, "audiences", None)
-    settings: SettingsRows | None = getattr(workspace.store, "settings", None)
-    if tables is None or audiences is None or settings is None:
-        raise StoreConfigError(
-            "the web app needs a job store that keeps accounts: sql or memory"
-        )
+    tables = workspace.store.account_tables
+    audiences = workspace.store.audiences
+    settings = workspace.store.settings
     cell = Cell(
         None if startup is None else startup.current(workspace.store, audiences),
         _not_built(None) if startup is None else startup,
@@ -2417,9 +2413,15 @@ def create_app(
         (ADR 0148)."""
         current = cell.read()
         limits = current.control_limits
+        owner_id = granted_owner(request)
         runnable = await current.answers.runnable(
-            granted_owner(request), caller_role=caller_of(request).role
+            owner_id, caller_role=caller_of(request).role
         )
+        rows = [
+            row
+            for control in await workspace.store.list_controls(owner_id)
+            for row in control.document.rows
+        ]
         return response(
             shown(
                 render(
@@ -2433,7 +2435,7 @@ def create_app(
                     theme=_THEME,
                     source_formats=_SOURCE_FORMATS,
                     file_refusals=script_json(evidence_refusals(limits)),
-                    controls_page=script_json(page_data(limits, runnable)),
+                    controls_page=script_json(page_data(limits, runnable, rows)),
                 ),
                 request,
             )
@@ -2447,21 +2449,30 @@ def create_app(
         return JSONResponse([control_view(control) for control in controls])
 
     async def control_body(
-        request: Request, current: Current, model: type[_ControlBodyT]
+        request: Request,
+        current: Current,
+        model: type[_ControlBodyT],
+        held: Sequence[ControlRow],
     ) -> _ControlBodyT:
-        """The body of a Control save (:func:`~webapp.page.model_body`)."""
+        """The body of a Control save (:func:`~webapp.page.model_body`). A
+        row of ``held``, the rows of the edited Control, stays, and each other
+        row names a framework that the caller can run (ADR 0148)."""
+        runnable = await current.answers.runnable(
+            granted_owner(request), caller_role=caller_of(request).role
+        )
         return await model_body(
             request,
             model,
             max_control_body_bytes(current.control_limits),
             _fields_refusal(model, _CONTROL_BODY, save_refusal),
+            RowOffer(runnable=runnable, held=frozenset(held)).context(),
         )
 
     @app.post("/workspace/controls")
     async def add_control(request: Request) -> Response:
         """Keep a new Control of the caller."""
         current = cell.read()
-        save = await control_body(request, current, ControlSave)
+        save = await control_body(request, current, ControlSave, held=())
         try:
             control, texts = saved_control(save, owner_id=granted_owner(request))
         except ValueError as exc:
@@ -2496,10 +2507,12 @@ def create_app(
         """Replace the Control in place, and keep no earlier
         version. The edit names the ``updated_at`` it read (ADR 0127)."""
         current = cell.read()
-        edit = await control_body(request, current, ControlEdit)
         stored = await workspace.store.get_control(control_id, granted_owner(request))
         if stored is None:
             return json_message(404, _NO_SUCH_CONTROL)
+        edit = await control_body(
+            request, current, ControlEdit, held=stored.document.rows
+        )
         if stored.updated_at != edit.updated_at:
             return stale_control(stored)
         try:

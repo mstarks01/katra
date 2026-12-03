@@ -476,7 +476,7 @@ def _lower_first(text: str) -> str:
     return f"{first} {rest}".strip()
 
 
-def _names(element: Element, model: SystemModel) -> dict[str, str]:
+def _frame_words(element: Element, model: SystemModel) -> dict[str, str]:
     """The words a frame fills in for ``element``: noun phrases and element IDs."""
     if isinstance(element, DataStore):
         store = noun_phrase(element.name)
@@ -507,7 +507,7 @@ def _plant(fact: PlantedFact, model: SystemModel, rng: random.Random) -> Plant:
     element = model.get(fact.element_id)
     if element is None:
         raise ValueError(f"{fact.element_id} is not in the model")
-    names = _names(element, model)
+    names = _frame_words(element, model)
     grounds = [
         Ground(kind="absent-attribute", element_id=element.id, attribute=fact.attribute)
     ]

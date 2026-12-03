@@ -416,11 +416,11 @@ SWEEP_SECONDS = 3600
 
 
 async def _sweep(
-    store: JobStore, days: int | None, audit_days: int, stop: asyncio.Event
+    store: WorkStore, days: int | None, audit_days: int, stop: asyncio.Event
 ) -> None:
     """Run the sweeps now and then each :data:`SWEEP_SECONDS`, until ``stop``
-    is set: the retention sweep where ``days`` is set, the audit sweep where
-    the store keeps accounts, then the orphan sweep.
+    is set: the retention sweep where ``days`` is set, the audit sweep, then
+    the orphan sweep.
 
     A failed sweep is logged, and the next sweep runs. The loop reads ``stop``
     before each sweep, and each sweep reads it before each delete. So a pass
@@ -433,10 +433,9 @@ async def _sweep(
                 await expire_jobs(store, days, stop)
             except Exception:
                 logger.exception("the retention sweep failed")
-        tables: AccountTables | None = getattr(store, "account_tables", None)
-        if tables is not None and not stop.is_set():
+        if not stop.is_set():
             try:
-                await expire_audit(tables, audit_days)
+                await expire_audit(store.account_tables, audit_days)
             except Exception:
                 logger.exception("the audit sweep failed")
         if stop.is_set():
@@ -451,7 +450,7 @@ async def _sweep(
 
 @asynccontextmanager
 async def store_lifespan(
-    store: JobStore, env: Mapping[str, str], surface: Surface
+    store: WorkStore, env: Mapping[str, str], surface: Surface
 ) -> AsyncIterator[None]:
     """Check the store, then fail each running job, before an app takes a request.
 
@@ -465,8 +464,7 @@ async def store_lifespan(
     requests. A failed check stops the startup. The sweeps start after the
     restart scan and stop with the app: the orphan sweep always, because an
     owner delete can also leave an orphan, the retention sweep where a
-    retention period is set, and the audit sweep where the store keeps
-    accounts. When the app stops, a pass that runs ends at its next check of
+    retention period is set, and the audit sweep. When the app stops, a pass that runs ends at its next check of
     the stop. Then the app closes the store. The store closes on every path:
     also where the startup fails, and where the wait for the sweep raises or is
     cancelled.

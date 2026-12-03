@@ -32,6 +32,7 @@ from katra.account_model import (
     digest,
 )
 from katra.authorization import PERMISSIONS, Permission, runnable_frameworks
+from katra.frameworks import PACKAGES
 from katra.jobs import NEVER_STARTED_MESSAGE, JobRecord, Surface
 from katra.sources import Source
 from katra.sql_store import SqlJobStore
@@ -60,6 +61,7 @@ from tests.test_webapp import (  # noqa: F401
     startup_for,
     tiers,
 )
+from tests.test_webapp_controls_page import body as control_body
 from tests.test_webapp_questions import PausingRunner, shown_list
 from webapp.login import ROUTES, SESSION_COOKIE
 from webapp.main import Workspace, create_app
@@ -537,17 +539,95 @@ class TestAQueuedJob:
         )
 
 
+def controls_page(client):
+    page = client.get("/controls").text
+    return json.loads(
+        re.search(r'id="controls_page"[^>]*>(.*?)</script>', page, re.DOTALL)[1]
+    )
+
+
+def a_row(framework, unit):
+    version = PACKAGES[framework].version if framework in PACKAGES else "1.0"
+    return {"framework": framework, "unit": unit, "version": version}
+
+
+#: A unit of each framework.
+UNIT = {OPEN: PACKAGES[OPEN].units[0].id, RESTRICTED: PACKAGES[RESTRICTED].units[0].id}
+OTHER_UNIT = PACKAGES[RESTRICTED].units[1].id
+
+
+def add_control(client, *rows: dict):
+    return client.post(
+        "/workspace/controls", json=control_body(rows=list(rows)), headers=SAME_ORIGIN
+    )
+
+
 class TestTheControlsEditor:
+    """ADR 0148: a new row names only a framework that the owner can run, and
+    an old row of a framework that the owner lost stays editable."""
+
     def test_a_new_row_offers_only_what_the_owner_can_run(self, web):
         client, store = web
         restrict(client)
         as_member(client, store)
-        page = client.get("/controls").text
-        data = json.loads(
-            re.search(r'id="controls_page"[^>]*>(.*?)</script>', page, re.DOTALL)[1]
-        )
+        data = controls_page(client)
         assert data["runnable"] == [OPEN]
-        assert set(data["units"]) >= set(CARRIED)
+        assert set(data["units"]) == {OPEN}
+
+    def test_a_member_cannot_save_a_new_row_of_a_restricted_framework(self, web):
+        client, store = web
+        restrict(client)
+        as_member(client, store)
+        restricted = add_control(client, a_row(RESTRICTED, UNIT[RESTRICTED]))
+        unknown = add_control(client, a_row(UNKNOWN, "V1"))
+        assert (restricted.status_code, unknown.status_code) == (400, 400)
+        assert restricted.json()["message"] == (
+            f"this install does not carry {RESTRICTED}; it carries {OPEN}"
+        )
+        assert unknown.json()["message"] == (
+            f"this install does not carry {UNKNOWN}; it carries {OPEN}"
+        )
+        assert add_control(client, a_row(OPEN, UNIT[OPEN])).status_code == 201
+
+    def test_an_administrator_saves_a_row_of_a_restricted_framework(self, web):
+        client, _ = web
+        restrict(client)
+        added = add_control(client, a_row(RESTRICTED, UNIT[RESTRICTED]))
+        assert added.status_code == 201, added.text
+
+    def test_an_old_row_stays_editable_and_keeps_its_labels(self, web):
+        client, store = web
+        as_member(client, store)
+        added = add_control(client, a_row(RESTRICTED, UNIT[RESTRICTED]))
+        assert added.status_code == 201, added.text
+        held = added.json()
+        as_administrator(client)
+        restrict(client)
+        as_member(client, store)
+        data = controls_page(client)
+        assert set(data["units"]) == {OPEN, RESTRICTED}
+        assert [unit["id"] for unit in data["units"][RESTRICTED]["units"]] == [
+            UNIT[RESTRICTED]
+        ]
+        edit = control_body(name="Renamed", rows=held["rows"]) | {
+            "evidence": [],
+            "updated_at": held["updated_at"],
+        }
+        renamed = client.put(
+            f"/workspace/controls/{held['id']}", json=edit, headers=SAME_ORIGIN
+        )
+        assert renamed.status_code == 200, renamed.text
+        grown = edit | {
+            "rows": [*held["rows"], a_row(RESTRICTED, OTHER_UNIT)],
+            "updated_at": renamed.json()["updated_at"],
+        }
+        refused = client.put(
+            f"/workspace/controls/{held['id']}", json=grown, headers=SAME_ORIGIN
+        )
+        assert refused.status_code == 400
+        assert refused.json()["message"] == (
+            f"this install does not carry {RESTRICTED}; it carries {OPEN}"
+        )
 
 
 class TestARestrictionThatOutlivesItsFramework:
@@ -764,7 +844,8 @@ class TestTheInstallRowComesFirst:
 
     def statements(self, tmp_path, prepare, act, *, whole=False) -> list[str]:
         """The statements of ``act``, which takes the store's account tables,
-        or with ``whole`` the whole store."""
+        or with ``whole`` the whole store. ``prepare`` takes the account
+        tables."""
         from sqlalchemy import event
 
         from katra.store_backends import build_store
@@ -784,7 +865,7 @@ class TestTheInstallRowComesFirst:
                 machine, _ = await store.account_tables.machine_accounts.make_machine(
                     "ci", Actor()
                 )
-                ready = await prepare(acting, machine)
+                ready = await prepare(store.account_tables, machine)
                 event.listen(store._engine.sync_engine, "before_cursor_execute", record)
                 await act(acting, digest(token), machine, ready)
                 return seen
@@ -992,9 +1073,8 @@ class TestTheInstallRowComesFirst:
         assert await store.machine_accounts.revoke_api_key(machine, key_id, Actor())
 
     @staticmethod
-    async def an_administrator(store, machine):
-        """An administrator. ``store`` is the job store or its account tables."""
-        tables = getattr(store, "account_tables", store)
+    async def an_administrator(tables, machine):
+        """An administrator, in the account tables ``tables``."""
         await seed_login(tables.accounts, "operator")
 
     @staticmethod
@@ -1023,23 +1103,23 @@ class TestTheInstallRowComesFirst:
         assert isinstance(added, list), added
 
     @staticmethod
-    async def a_source(store, machine) -> str:
+    async def a_source(tables, machine) -> str:
         """An OIDC source for people, which waits for its test login."""
-        await TestTheInstallRowComesFirst.an_administrator(store, machine)
+        await TestTheInstallRowComesFirst.an_administrator(tables, machine)
         await TestTheInstallRowComesFirst.add_a_source(
-            store, "people", client_id="katra", issuer=ISSUER
+            tables, "people", client_id="katra", issuer=ISSUER
         )
         return "people"
 
     @staticmethod
-    async def an_api_source(store, machine) -> str:
+    async def an_api_source(tables, machine) -> str:
         """An OIDC source that only checks ``/v1`` tokens, turned on after its
         save, which keeps it off."""
-        await TestTheInstallRowComesFirst.an_administrator(store, machine)
+        await TestTheInstallRowComesFirst.an_administrator(tables, machine)
         await TestTheInstallRowComesFirst.add_a_source(
-            store, "tokens", client_id=None, issuer=ISSUER
+            tables, "tokens", client_id=None, issuer=ISSUER
         )
-        turned = await store.identity_sources.set_source_enabled(
+        turned = await tables.identity_sources.set_source_enabled(
             "tokens", True, actor=Actor(), rp_id="localhost"
         )
         assert turned, turned

@@ -9,6 +9,8 @@
   [ADR 0139](0139-a-web-app-session-is-a-server-side-record.md),
   [ADR 0144](0144-a-change-of-identity-provider-links-each-account-and-moves-no-work.md),
   [ADR 0145](0145-an-audit-record-is-a-chained-row-and-a-json-log-line.md)
+- **Amended by**: the maintainer's ruling in
+  [#2453](https://github.com/mstarks01/katra/pull/2453) (2026-11-30)
 
 ## Context
 
@@ -51,6 +53,13 @@ A submission with `questions: true` gets a 422, because no person answers the
 questions of a program. `GET /healthz` needs no credential, checks no
 dependency, and is exempt from the `Host` allowlist of ADR 0141, so that a
 platform probe reaches it. The web app gets the same route.
+
+> **Amended by the maintainer's ruling in [#2453](https://github.com/mstarks01/katra/pull/2453) (2026-11-30).**
+> A submission gets the 422 for each of three fields: `questions: true`, any
+> `answers_from`, and a `links` list that is not empty. A program answers no
+> question, so its job takes no answer from a parent job and no link answer.
+> `/v1` has no `Host` allowlist. The allowlist of ADR 0141 is a check of the
+> web app, and the web app's `/healthz` route is exempt from it.
 
 **An accepted request writes a JSON log line, not an audit row.** A Link Code
 use, a key create, a key revoke, the first use of each key or Principal, and

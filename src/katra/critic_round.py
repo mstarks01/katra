@@ -312,7 +312,7 @@ class CriticRound:
         once each, with unknowns that resolve, and an ID carries the whole of
         that claim.
         """
-        rulings, problems = self._checked(emitted)
+        rulings, problems = self._rulings_and_problems(emitted)
         if not problems:
             return self._assembled(rulings, problems)
         return Reask(
@@ -351,7 +351,7 @@ class CriticRound:
         The second look, ``critic_failed`` and ``assemble`` all read a ruling
         set that gets no further re-ask, so they share this one answer.
         """
-        rulings, problems = self._checked(emitted)
+        rulings, problems = self._rulings_and_problems(emitted)
         if problems:
             return Failed(
                 problems=list(problems.problems), settled=list(problems.settled)
@@ -363,7 +363,9 @@ class CriticRound:
         its ruling answers."""
         return shown_rows(self.drafts, package_for(self.framework), self.controls)
 
-    def _checked(self, emitted: Sequence[Any]) -> tuple[list[Ruling], ReviewProblems]:
+    def _rulings_and_problems(
+        self, emitted: Sequence[Any]
+    ) -> tuple[list[Ruling], ReviewProblems]:
         rulings = self.rulings(emitted)
         return rulings, review_issues(
             self.drafts, rulings, self.model, self.shown(), ruled_in=self.ruled_in

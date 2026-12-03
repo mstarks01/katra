@@ -4,6 +4,7 @@
 - **Date**: 2026-10-30
 - **Amends**: [ADR 0105](0105-the-gcs-row-accepts-only-the-metadata-server-identity.md),
   [ADR 0091](0091-the-settings-page-reads-the-loaders-own-rules.md)
+- **Amended by**: [ADR 0153](0153-each-instance-reads-the-deployment-settings-from-the-job-store.md)
 
 ## Context
 
@@ -66,6 +67,12 @@ it accepts no other kind of credential file.**
   the `s3` keys. The field takes the key under the rule of each page secret:
   one line of 4,096 characters or fewer. A browser key field removes the line
   breaks of a pasted key, and the JSON stays valid.
+
+> **Amended by [ADR 0153](0153-each-instance-reads-the-deployment-settings-from-the-job-store.md).**
+> Only the process environment gives the job store settings. The Settings
+> page shows `KATRA_OBJECT_SERVICE_ACCOUNT_KEY_FILE` as a "Job storage" row
+> and does not change it, and a save refuses the row. So the page has no key
+> field, and the operator sets the file setting in the process environment.
 
 The `iam` mode keeps the rule of ADR 0105.
 

@@ -13,7 +13,8 @@
 - **Amended by**: [ADR 0153](0153-each-instance-reads-the-deployment-settings-from-the-job-store.md),
   the maintainer's rulings on
   [#2437](https://github.com/mstarks01/katra/issues/2437) (2026-11-30) and
-  [#2446](https://github.com/mstarks01/katra/issues/2446) (2026-12-01)
+  [#2446](https://github.com/mstarks01/katra/issues/2446) (2026-12-01),
+  [ADR 0154](0154-the-first-release-builds-one-source-one-instance-and-no-live-network-change.md)
 
 ## Context
 
@@ -52,7 +53,9 @@ the four.** The parser gives the line number and the key of each bad line
 > **Amended by [ADR 0153](0153-each-instance-reads-the-deployment-settings-from-the-job-store.md).**
 > Katra reads no `settings.env`, so this rule no longer applies. The four
 > settings come only from the process environment, and the other settings are
-> rows in the job store.
+> rows in the job store. So the operator corrects a setting that stops the
+> start in the process environment, and each "Job storage" row of the
+> Settings page tells the operator to set the value there.
 
 - When the line names one of the four settings, Katra does not start.
 - When the line has no key that the parser can read, such as a line with no
@@ -139,6 +142,13 @@ correct it outside Katra. A container platform with no shell still allows a
 change of the environment. An administrator can repair each setting that the
 Settings page shows, except two kinds. The page shows the store settings
 read-only. The page changes the network settings through a Pending Change
-(ADR 0141), but a bad network setting in force stops the start. A test starts the app with a bad value for each of
+(ADR 0141), but a bad network setting in force stops the start.
+
+> **Amended by [ADR 0154](0154-the-first-release-builds-one-source-one-instance-and-no-live-network-change.md).**
+> The first release has no Pending Change of the network settings. The
+> Settings page shows the network settings read-only, as it shows the store
+> settings, and only the process environment sets them.
+
+A test starts the app with a bad value for each of
 the four settings and checks that the start stops, and with a bad value for
 one other setting and checks that an administrator can log in.

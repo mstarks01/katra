@@ -135,7 +135,8 @@ def test_the_migration_makes_each_table_of_the_first_release(database):
 
 
 def test_the_first_release_has_no_table_of_a_deferred_feature(database):
-    """ADR 0154: no move, no Removal Mark, no Pending Change, no Legal Hold."""
+    """ADR 0154: no move, no Removal Mark, no Pending Change of the network
+    settings, no Legal Hold."""
     engine = create_engine(f"sqlite:///{database}")
     inspector = inspect(engine)
     names = set(inspector.get_table_names())

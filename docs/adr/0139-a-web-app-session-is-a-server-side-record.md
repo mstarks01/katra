@@ -7,7 +7,8 @@
 - **Amended by**: [ADR 0152](0152-katra-starts-when-an-administrator-can-log-in-to-repair-a-setting.md),
   [ADR 0154](0154-the-first-release-builds-one-source-one-instance-and-no-live-network-change.md),
   [#2438](https://github.com/mstarks01/katra/issues/2438), by a ruling of the
-  maintainer, [#2441](https://github.com/mstarks01/katra/issues/2441)
+  maintainer, [#2441](https://github.com/mstarks01/katra/issues/2441),
+  [ADR 0153](0153-each-instance-reads-the-deployment-settings-from-the-job-store.md)
 
 ## Context
 
@@ -102,6 +103,10 @@ than 5 minutes remain. No other Deployment Setting needs a recent login.
 > The first release has no network change on the Settings page, so the list
 > holds no change of the network settings, and no permission `network.change`
 > exists.
+
+> **Amended by [ADR 0153](0153-each-instance-reads-the-deployment-settings-from-the-job-store.md).**
+> The reset of the lost secrets on the Settings page also needs a recent
+> login: the permission `settings.delete` requires one.
 
 > **Amended by [#2438](https://github.com/mstarks01/katra/issues/2438).** By a
 > ruling of the maintainer, the disable and the re-enable of an account also

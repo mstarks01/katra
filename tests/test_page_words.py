@@ -55,7 +55,7 @@ def _held(words: Mapping[str, object]) -> set[int]:
     return {id(table) for table in words.values()}
 
 
-def _named(tables: Mapping[str, object]) -> set[int]:
+def _named_table_ids(tables: Mapping[str, object]) -> set[int]:
     """The identity of each table a list of this file names, so a table that
     an island holds and no list names fails a test."""
     return {id(getattr(page_words, name)) for name in tables}
@@ -113,13 +113,13 @@ def test_the_report_page_reads_each_table_from_its_island():
 def test_the_report_words_hold_each_report_table():
     """Each table of this file reaches the page: in the island, or as the
     ``line`` of a change."""
-    assert _held(page_words.REPORT_WORDS) == _named(REPORT_TABLES) - {
+    assert _held(page_words.REPORT_WORDS) == _named_table_ids(REPORT_TABLES) - {
         id(page_words.CHANGE_LINES)
     }
 
 
 def test_the_form_words_hold_each_form_table():
-    assert _held(page_words.FORM_WORDS) == _named(FORM_TABLES)
+    assert _held(page_words.FORM_WORDS) == _named_table_ids(FORM_TABLES)
 
 
 def test_the_style_sheet_names_a_colour_for_each_severity_level():

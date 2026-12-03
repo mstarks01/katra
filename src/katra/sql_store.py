@@ -798,7 +798,7 @@ DIGEST_COLUMNS: dict[ObjectName, str] = {
 _ID_BATCH = 500
 
 
-def _names(row: Row[Any], name: ObjectName) -> bool:
+def _row_names_object(row: Row[Any], name: ObjectName) -> bool:
     """Whether the job row ``row`` names its job's object ``name``.
 
     **The one rule of a named object.** A row names an object where it holds
@@ -818,7 +818,7 @@ def _object_keys(row: Row[Any], *, include_unnamed: bool = False) -> list[str]:
     return [
         object_key(row.owner_id, row.id, name)
         for name in DIGEST_COLUMNS
-        if include_unnamed or _names(row, name)
+        if include_unnamed or _row_names_object(row, name)
     ]
 
 
@@ -1668,7 +1668,7 @@ def _children(parent_id: str) -> CompoundSelect:
     return _admission_view(lambda table: table.c.parent_id == parent_id)
 
 
-def _counted(since: datetime) -> CompoundSelect:
+def _countable_jobs_view(since: datetime) -> CompoundSelect:
     """The admission view of each job a bound can count: those in flight, and
     those that started inside the window."""
     return _admission_view(
@@ -1964,7 +1964,9 @@ class SqlJobStore:
                     return Admission(outcome="resumed_already", active=0)
                 if revision != record.parent_revision:
                     return Admission(outcome="parent_stale", active=0)
-            counted = await connection.execute(_counted(budget.window_start()))
+            counted = await connection.execute(
+                _countable_jobs_view(budget.window_start())
+            )
             held: list[Envelope | UsageRow] = []
             for row in counted.all():
                 if row.owner_id == record.owner_id:
@@ -2045,7 +2047,7 @@ class SqlJobStore:
             return None
         named: dict[ObjectName, bytes | None] = {}
         for name in ("report.json", "controls.json"):
-            if _names(row, name):
+            if _row_names_object(row, name):
                 named[name] = await self._object(row, name)
                 if named[name] is None:
                     return None
@@ -2101,7 +2103,7 @@ class SqlJobStore:
             row = found.one_or_none()
         if row is None:
             return None
-        if not _names(row, "controls.json"):
+        if not _row_names_object(row, "controls.json"):
             return []
         data = await self._object(row, "controls.json")
         if data is None:
@@ -2122,7 +2124,7 @@ class SqlJobStore:
                 ).where(jobs.c.id == job_id, jobs.c.owner_id == owner_id)
             )
             row = found.one_or_none()
-        if row is None or not _names(row, "report.json"):
+        if row is None or not _row_names_object(row, "report.json"):
             return None
         data = await self._object(row, "report.json")
         return None if data is None else (row, data)
@@ -2240,7 +2242,7 @@ class SqlJobStore:
         # Only admission and the claim write the start and the surface.
         del values["started_at"]
         del values["surface"]
-        if record.report is not None and not _names(row, "report.json"):
+        if record.report is not None and not _row_names_object(row, "report.json"):
             data = stored_report(record.report)
             key = object_key(row.owner_id, row.id, "report.json")
             try:
@@ -3098,13 +3100,17 @@ class SqlJobStore:
     ) -> str | None:
         """The row first, by the Control ID and the owner ID, then the object
         that the document lists, checked against the document's digest."""
-        file = _listed(await self.get_control(control_id, owner_id), evidence_id)
+        file = _evidence_file_of(
+            await self.get_control(control_id, owner_id), evidence_id
+        )
         if file is None:
             return None
         data = await self._objects.get(evidence_key(owner_id, control_id, evidence_id))
         if (
             data is None
-            and _listed(await self.get_control(control_id, owner_id), evidence_id)
+            and _evidence_file_of(
+                await self.get_control(control_id, owner_id), evidence_id
+            )
             is None
         ):
             # A delete or a replace removed the file after this read found it.
@@ -3121,7 +3127,7 @@ class SqlJobStore:
         return data.decode("utf-8")
 
 
-def _listed(held: Control | None, evidence_id: str) -> EvidenceFile | None:
+def _evidence_file_of(held: Control | None, evidence_id: str) -> EvidenceFile | None:
     """The evidence file ``evidence_id`` that ``held`` lists, or ``None``."""
     return None if held is None else held.document.file(evidence_id)
 

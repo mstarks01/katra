@@ -247,7 +247,7 @@ class _Refused(Exception):
         self.answer = json_message(status, message)
 
 
-async def _checked(
+async def _discovered_source(
     request: Request, issuer: str, client: oidc.Client | None
 ) -> oidc.Discovered:
     """The discovery check and, for a web client, the pushed authorization
@@ -380,7 +380,7 @@ def add_identity_source_routes(app: FastAPI) -> None:
                 body.token_endpoint_auth_method,
             )
         )
-        found = await _checked(request, body.issuer, client)
+        found = await _discovered_source(request, body.issuer, client)
         source_id = str(uuid4())
         sealed = (
             None if client is None else await _sealed(request, source_id, client.secret)
@@ -439,7 +439,7 @@ def add_identity_source_routes(app: FastAPI) -> None:
                 body.client_id, secret or "", body.token_endpoint_auth_method
             )
         )
-        found = await _checked(request, row.issuer, client)
+        found = await _discovered_source(request, row.issuer, client)
         sealed = (
             await _sealed(request, source_id, body.client_secret)
             if body.client_secret

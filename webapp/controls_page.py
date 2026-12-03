@@ -9,7 +9,7 @@ Control the store keeps.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from datetime import datetime
 from types import MappingProxyType
 from typing import get_args
@@ -185,9 +185,17 @@ def _names_an_element(package: FrameworkPackage) -> bool:
     return any(getattr(bound, "min_length", 0) > 0 for bound in metadata)
 
 
-def units() -> dict[str, dict[str, object]]:
-    """Each package's version and units, with the label its catalog gives
-    each unit at run time, and whether each finding names an element."""
+def units(
+    runnable: Collection[FrameworkName], rows: Iterable[ControlRow]
+) -> dict[str, dict[str, object]]:
+    """The version and units of each package, with the label its catalog
+    gives each unit at run time, and whether each finding names an element.
+    It holds each unit of a framework of ``runnable``, and of each other
+    package only the units that ``rows`` name, so a member never sees a unit
+    of a framework that the member cannot run and has no row of (ADR 0148)."""
+    held: dict[str, set[str]] = {}
+    for row in rows:
+        held.setdefault(row.framework, set()).add(row.unit)
     return {
         name: {
             "version": package.version,
@@ -200,9 +208,11 @@ def units() -> dict[str, dict[str, object]]:
                     "label": package.record.text_of_unit(unit.id),
                 }
                 for unit in package.units
+                if name in runnable or unit.id in held[name]
             ],
         }
         for name, package in PACKAGES.items()
+        if name in runnable or name in held
     }
 
 
@@ -216,14 +226,17 @@ def controls_full(limits: ControlLimits) -> str:
 
 
 def page_data(
-    limits: ControlLimits, runnable: Sequence[FrameworkName]
+    limits: ControlLimits,
+    runnable: Sequence[FrameworkName],
+    rows: Iterable[ControlRow],
 ) -> dict[str, object]:
     """Everything the Controls page reads of the service. ``units`` holds
-    each package, so an old row of a framework that the owner lost keeps its
-    labels; a new row offers only the units of ``runnable``, the frameworks
-    that the owner can run (ADR 0148)."""
+    the units of ``runnable``, the frameworks that the owner can run, which a
+    new row offers, and each unit that ``rows``, the rows of the owner's
+    Controls, name, so an old row of a framework that the owner lost keeps
+    its labels (ADR 0148)."""
     return {
-        "units": units(),
+        "units": units(runnable, rows),
         "runnable": list(runnable),
         "scope_types": scope_types(),
         "evidence_classes": [

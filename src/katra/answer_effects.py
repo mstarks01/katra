@@ -97,7 +97,9 @@ def _pool(
     )
 
 
-def _listed(pool: frozenset[str], settled: Collection[str]) -> frozenset[str]:
+def _unblocked_capabilities(
+    pool: frozenset[str], settled: Collection[str]
+) -> frozenset[str]:
     """The pool's capabilities the list holds: each one that waits on no parent."""
     return pool - waiting_parts(pool, settled)
 
@@ -143,7 +145,7 @@ def _capability_effects(
 ) -> dict[UnknownKey, Effect]:
     """The rule :func:`capability_effects` keeps the result of."""
     before = _pool(prepared, frameworks)
-    listed = _listed(before, settled)
+    listed = _unblocked_capabilities(before, settled)
     effects = {}
     for question in questions:
         key = key_ref(question.key).capability
@@ -161,7 +163,9 @@ def _capability_effects(
             after = _pool(view, frameworks)
             by_answer[value] = AnswerEffect(
                 settles=len(others - after),
-                unlocks=len(_listed(after, {key, *settled}) - listed - {key}),
+                unlocks=len(
+                    _unblocked_capabilities(after, {key, *settled}) - listed - {key}
+                ),
             )
         effects[question.key] = Effect(by_answer)
     return effects
