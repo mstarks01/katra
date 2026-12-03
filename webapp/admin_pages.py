@@ -1,0 +1,254 @@
+"""The administration pages of the web app and the pages of the caller's own
+account, with the banners that an administration page shows."""
+
+from __future__ import annotations
+
+from collections.abc import Awaitable, Callable
+from datetime import timedelta
+from pathlib import Path
+from typing import get_args
+
+from fastapi import FastAPI, Request
+from fastapi.responses import HTMLResponse, Response
+
+from katra.account_model import SESSION_IDLE_VAR, SESSION_LIFETIME_VAR, SessionTimeouts
+from katra.account_tables import AccountTables
+from katra.audit import AuditEvent
+from webapp.audit_page import record_read
+from webapp.cell import Cell
+from webapp.login import Access, shown
+from webapp.page import (
+    SIDEBAR,
+    THEME_SCRIPT,
+    WORKSPACE_STYLE,
+    Grants,
+    RenderedPage,
+    client_scripts,
+    escape,
+    render,
+    response,
+    script_json,
+)
+
+#: An administration page calls its own JSON routes, such as
+#: ``/accounts/list`` and the routes that make a Machine Account.
+_ACCOUNTS_GRANTS = Grants(script=True, style=True, connect=True)
+
+_ACCOUNTS_PAGE = (Path(__file__).parent / "accounts.html").read_text(encoding="utf-8")
+_IDENTITY_SOURCES_PAGE = (Path(__file__).parent / "identity_sources.html").read_text(
+    encoding="utf-8"
+)
+_ACCOUNT_PAGE = (Path(__file__).parent / "account.html").read_text(encoding="utf-8")
+_AUDIT_PAGE = (Path(__file__).parent / "audit.html").read_text(encoding="utf-8")
+_TEAMS_PAGE = (Path(__file__).parent / "teams.html").read_text(encoding="utf-8")
+_FRAMEWORK_ACCESS_PAGE = (Path(__file__).parent / "framework_access.html").read_text(
+    encoding="utf-8"
+)
+_OWN_ACCOUNT_PAGE = (Path(__file__).parent / "own_account.html").read_text(
+    encoding="utf-8"
+)
+_SESSIONS_PAGE = (Path(__file__).parent / "sessions.html").read_text(encoding="utf-8")
+
+
+def admin_banners(
+    timeouts: SessionTimeouts,
+    *,
+    cell_empty: bool,
+    audit_break: int | None,
+    pending_sources: int,
+) -> str:
+    """The banners of an administration page, as markup: one where a session
+    timeout is outside its range, one where the Deployment does not load
+    (ADR 0152), one where the last chain check found the Audit Record
+    ``audit_break`` changed or missing (ADR 0145), and one while a new
+    identity source waits for its test login, with the one action that keeps
+    it (a Pending Change, ADR 0144). The Settings page shows the error of the
+    Deployment in its own banner, so it gives ``cell_empty=False``."""
+    banners = []
+    if pending_sources:
+        banners.append(
+            f"New identity sources that wait for a test login: {pending_sources}."
+            ' Run it on the <a href="/identity-sources">Identity sources page</a>.'
+        )
+    if timeouts.refused:
+        hours = _minutes(timeouts.lifetime) // 60
+        in_force = {
+            SESSION_IDLE_VAR: f"{_minutes(timeouts.idle)} minutes idle",
+            SESSION_LIFETIME_VAR: f"{hours} hour{'s' * (hours != 1)} in all",
+        }
+        values = " and ".join(in_force[var] for var in timeouts.refused)
+        banners.append(
+            "A session timeout is outside its range, so each session takes the"
+            f" strictest value: {values}."
+            f" Correct {escape(' and '.join(timeouts.refused))} on the"
+            ' <a href="/settings">Settings page</a>.'
+        )
+    if cell_empty:
+        banners.append(
+            "The Deployment does not load, so no analysis can run. Repair it on"
+            ' the <a href="/settings">Settings page</a>.'
+        )
+    if audit_break is not None:
+        banners.append(
+            f"The audit chain breaks at record {int(audit_break)}: a record changed"
+            " or went missing outside Katra. Compare the records with the copy"
+            ' in your log system, and check the chain again on the <a href="/audit">'
+            "Audit page</a>."
+        )
+    return "".join(
+        f'<div class="problem" role="status">{banner}</div>' for banner in banners
+    )
+
+
+def _minutes(span: timedelta) -> int:
+    return int(span.total_seconds()) // 60
+
+
+async def page_banners(gate: Access, *, cell_empty: bool) -> str:
+    """The banners of an administration page (:func:`admin_banners`), from the
+    session timeouts, the last audit chain check and the identity sources that
+    the guard reads."""
+    return admin_banners(
+        gate.timeouts,
+        cell_empty=cell_empty,
+        audit_break=await gate.tables.audit_records.audit_break(),
+        pending_sources=await _pending_sources(gate.tables),
+    )
+
+
+async def _pending_sources(tables: AccountTables) -> int:
+    """How many new identity sources for people wait for a test login."""
+    return sum(
+        1
+        for source in await tables.identity_sources.identity_sources()
+        if source.waits_for_test_login
+    )
+
+
+def add_admin_page_routes(app: FastAPI, cell: Cell, gate: Access) -> None:
+    """Add the administration pages and the pages of the caller's own account
+    to ``app``. Each page reads its data from its own JSON routes."""
+
+    async def admin_page(template: str, *scripts: str, **fields: str) -> RenderedPage:
+        """An administration page with its banners (ADRs 0144, 0145, 0152),
+        which reads its data from its own JSON routes."""
+        return render(
+            template,
+            _ACCOUNTS_GRANTS,
+            script=client_scripts("sidebar.js", "service_answer.js", *scripts),
+            banners=await page_banners(gate, cell_empty=cell.empty()),
+            workspace_style=WORKSPACE_STYLE,
+            sidebar=SIDEBAR,
+            theme=THEME_SCRIPT,
+            **fields,
+        )
+
+    @app.get("/identity-sources", response_class=HTMLResponse)
+    async def identity_sources_page(request: Request) -> Response:
+        """The Identity sources page (ADRs 0137, 0144). It reads the sources
+        from ``/identity-sources/list``."""
+        return response(
+            shown(
+                await admin_page(
+                    _IDENTITY_SOURCES_PAGE,
+                    "passkey.js",
+                    "recent_login.js",
+                    "identity_sources.js",
+                ),
+                request,
+            )
+        )
+
+    @app.get("/accounts", response_class=HTMLResponse)
+    async def accounts_page(request: Request) -> Response:
+        """The Accounts page: each account, and the API Keys of each Machine
+        Account (ADRs 0146, 0151)."""
+        return response(
+            shown(
+                await admin_page(
+                    _ACCOUNTS_PAGE, "passkey.js", "recent_login.js", "accounts.js"
+                ),
+                request,
+            )
+        )
+
+    @app.get("/audit", response_class=HTMLResponse)
+    async def audit_page(request: Request) -> Response:
+        """The Audit page: the Audit Records of the last 24 hours, its filters,
+        the export and the chain check (ADR 0145). The page reads the rows
+        from ``/audit/records``."""
+        await record_read(request)
+        events = script_json(list(get_args(AuditEvent)))
+        return response(
+            shown(await admin_page(_AUDIT_PAGE, "audit.js", events=events), request)
+        )
+
+    @app.get("/accounts/{owner_id}", response_class=HTMLResponse)
+    async def account_page(owner_id: str, request: Request) -> Response:
+        """The page of one account: its role, its ways in, its sessions and
+        the disable (ADRs 0137, 0143). The page holds the escaped account ID,
+        and reads the account from ``/accounts/{owner_id}/detail``."""
+        return response(
+            shown(
+                await admin_page(
+                    _ACCOUNT_PAGE,
+                    "passkey.js",
+                    "recent_login.js",
+                    "account.js",
+                    owner=escape(owner_id),
+                ),
+                request,
+            )
+        )
+
+    def own_page(
+        template: str, script: str
+    ) -> Callable[[Request], Awaitable[Response]]:
+        """A page of the caller's own account, which reads its data from a
+        JSON route of :mod:`webapp.own_account`."""
+
+        async def page(request: Request) -> Response:
+            return response(
+                shown(
+                    render(
+                        template,
+                        _ACCOUNTS_GRANTS,
+                        script=client_scripts(
+                            "sidebar.js",
+                            "service_answer.js",
+                            "passkey.js",
+                            "recent_login.js",
+                            script,
+                        ),
+                        workspace_style=WORKSPACE_STYLE,
+                        sidebar=SIDEBAR,
+                        theme=THEME_SCRIPT,
+                    ),
+                    request,
+                )
+            )
+
+        return page
+
+    app.get("/account", response_class=HTMLResponse)(
+        own_page(_OWN_ACCOUNT_PAGE, "own_account.js")
+    )
+    app.get("/sessions", response_class=HTMLResponse)(
+        own_page(_SESSIONS_PAGE, "sessions.js")
+    )
+
+    @app.get("/teams", response_class=HTMLResponse)
+    async def teams_page(request: Request) -> Response:
+        """The Teams page: each Team and its members (ADR 0148)."""
+        return response(shown(await admin_page(_TEAMS_PAGE, "teams.js"), request))
+
+    @app.get("/framework-access", response_class=HTMLResponse)
+    async def framework_access_page(request: Request) -> Response:
+        """The Framework access page: one card for each carried framework,
+        with its audience (ADR 0148, #2426 D6)."""
+        return response(
+            shown(
+                await admin_page(_FRAMEWORK_ACCESS_PAGE, "framework_access.js"),
+                request,
+            )
+        )
