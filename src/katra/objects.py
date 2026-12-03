@@ -28,7 +28,7 @@ from pathlib import Path
 from typing import Literal, Protocol, cast, get_args
 
 from katra.controls import CONTROL_ID_PATTERN, EVIDENCE_ID_PATTERN
-from katra.file_writes import create_file
+from katra.file_writes import create_file, make_directory
 from katra.jobs import JOB_ID_PATTERN
 from katra.owner_files import OWNER_FILE_ID_PATTERN
 from katra.store_settings import (
@@ -213,10 +213,11 @@ class FilesystemObjectStore:
     ``KATRA_OBJECT_ROOT`` names the directory. Each directory this store
     makes is ``0700`` and each file ``0600``. A put creates its file
     exclusively, through :func:`~katra.file_writes.create_file`, so a read
-    gets no object or all of it, and the object is on the disk before the
-    row that names it (ADR 0155). No put, read or delete passes through a symbolic link in any
-    part of a key (:func:`_folder`), so each one stays under the root. The
-    listing enters no symbolic link.
+    gets no object or all of it. The object and each folder that the put
+    makes are on the disk before the row that names it (ADR 0155). No put,
+    read or delete passes through a symbolic link in any part of a key
+    (:func:`_folder`), so each one stays under the root. The listing enters
+    no symbolic link.
     Only the service user can make an entry under the root, which
     :meth:`check` holds.
     """
@@ -300,14 +301,14 @@ def _folder(root: Path, folders: Sequence[str], *, create: bool) -> Iterator[int
     at any folder raises :class:`OSError` and its target stays untouched. No
     step checks a path and then opens it, so no link can take the place of a
     folder between the two. With ``create``, a missing folder is made
-    ``0700``; else it raises :class:`FileNotFoundError`.
+    ``0700`` by :func:`~katra.file_writes.make_directory`; else it raises
+    :class:`FileNotFoundError`.
     """
     descriptor = os.open(root, _DIRECTORY)
     try:
         for folder in folders:
             if create:
-                with contextlib.suppress(FileExistsError):
-                    os.mkdir(folder, 0o700, dir_fd=descriptor)
+                make_directory(descriptor, folder)
             parent = descriptor
             descriptor = os.open(folder, _DIRECTORY, dir_fd=parent)
             os.close(parent)

@@ -33,7 +33,7 @@ from typing import Any, Literal, NamedTuple
 from pydantic import ValidationError
 
 from katra.errors import ConfigError
-from katra.file_writes import create_file
+from katra.file_writes import create_file, make_directory
 
 logger = logging.getLogger(__name__)
 
@@ -243,7 +243,12 @@ def create_private(path: Path, data: bytes) -> None:
 
 @contextmanager
 def _private_directory(path: Path) -> Iterator[int]:
-    os.makedirs(path, mode=0o700, exist_ok=True)
+    os.makedirs(path.parent, exist_ok=True)
+    parent = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        make_directory(parent, path.name)
+    finally:
+        os.close(parent)
     with private_fd(path, SettingsFileError) as directory:
         yield directory
 

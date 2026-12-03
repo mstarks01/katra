@@ -9,7 +9,6 @@ from pathlib import Path
 
 import pytest
 
-from katra import file_writes
 from katra.config_files import create_private
 from katra.file_writes import create_file, is_partial, partial_name, replace_file
 from katra.objects import FilesystemObjectStore, object_key
@@ -48,7 +47,11 @@ class TestANewFile:
 
         create_private(path, b"k" * 32)
 
-        assert seen == [("file", None), ("directory", b"k" * 32)]
+        assert seen == [
+            ("directory", None),
+            ("file", None),
+            ("directory", b"k" * 32),
+        ]
 
     def test_an_object_appears_only_after_its_bytes_are_on_disk(
         self, tmp_path, monkeypatch
@@ -59,7 +62,12 @@ class TestANewFile:
 
         asyncio.run(FilesystemObjectStore(root).put(KEY, b"[]"))
 
-        assert seen == [("file", None), ("directory", b"[]")]
+        assert seen == [
+            ("directory", None),
+            ("directory", None),
+            ("file", None),
+            ("directory", b"[]"),
+        ]
 
     def test_it_never_replaces_a_file_and_leaves_no_partial_file(self, tmp_path):
         create_private(tmp_path / "key", b"first")
@@ -85,7 +93,7 @@ class TestANewFile:
         def refused(*_, **__):
             raise PermissionError("the filesystem refuses a hard link")
 
-        monkeypatch.setattr(file_writes.os, "link", refused)
+        monkeypatch.setattr(os, "link", refused)
         directory = os.open(tmp_path, os.O_RDONLY | os.O_DIRECTORY)
         try:
             with pytest.raises(PermissionError):
@@ -103,7 +111,7 @@ class TestANewFile:
                 raise OSError(28, "No space left on device")
             fsync(fd)
 
-        monkeypatch.setattr(file_writes.os, "fsync", failing_on_a_file)
+        monkeypatch.setattr(os, "fsync", failing_on_a_file)
 
         with pytest.raises(OSError, match="No space left"):
             create_private(tmp_path / "key", b"k")

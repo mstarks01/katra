@@ -27,16 +27,17 @@ wrote the bytes. Between the two steps the name held an empty or short file:
 module that writes a named file. Each write puts the bytes in a partial file
 in the directory of the target, with mode `0600`, and calls `fsync` on it.
 Then one step gives the bytes the target name, and `fsync` runs on the
-directory. The partial file is in the same directory, because a link or a
-rename is one step only inside one filesystem.
+directory. A directory that a write makes gets `fsync` on its parent. The
+partial file is in the same directory, because a link or a rename is one step
+only inside one filesystem.
 
 - **`create_file`** gives the name by `os.link`. A link never replaces an
   entry, so the first writer of a name wins, and a second writer gets
   `FileExistsError`. `secret.key` and each object use it. A failed `fsync` on
   the directory keeps the whole file, because a reader can already hold it.
 - **`replace_file`** gives the name by `os.replace`. It keeps the mode of the
-  regular file that it replaces. The output files of the command-line tools
-  use it.
+  regular file that it replaces, and the partial file has that mode. The
+  output files of the command-line tools use it.
 
 **A partial file has one name form**, which `is_partial` reads. A process that
 stops between the write and the last step leaves a partial file, never a
@@ -52,8 +53,11 @@ SQLite file that `katra.sql_store` makes before SQLite fills it.
 ## Consequences
 
 - A filesystem without hard links cannot hold `secret.key` or the
-  filesystem object store. Each local filesystem and NFS has hard links.
-- Each object put costs two `fsync` calls.
+  filesystem object store. ext4, XFS, btrfs, tmpfs and NFS have hard links.
+  FAT, exFAT and some SMB mounts have none, and there the save of a secret
+  and each object put fail with an `OSError`.
+- Each object put costs two `fsync` calls, and one more for each folder that
+  it makes.
 - A partial file in the settings directory stays after a stop. It has mode
   `0600` in a directory with mode `0700`.
 - The `evals` tools and the scripts under `.github` are outside the rule. They

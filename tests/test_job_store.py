@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 import re
 from collections.abc import Sequence
 from dataclasses import replace
@@ -22,7 +23,7 @@ from botocore.exceptions import ClientError, EndpointConnectionError
 from pydantic import ValidationError
 from sqlalchemy.pool import NullPool
 
-from katra import file_writes, jobs, sql_store, store_backends
+from katra import jobs, sql_store, store_backends
 from katra.account_model import Actor
 from katra.answer_sets import (
     NO_ANSWERS,
@@ -1851,8 +1852,8 @@ class TestTheOrphanSweep:
             raise KeyboardInterrupt
 
         with monkeypatch.context() as patch, pytest.raises(KeyboardInterrupt):
-            patch.setattr(file_writes.os, "link", stopped)
-            patch.setattr(file_writes.os, "unlink", lambda *_, **__: None)
+            patch.setattr(os, "link", stopped)
+            patch.setattr(os, "unlink", lambda *_, **__: None)
             asyncio.run(objects.put(key, b"[]"))
         [(partial, _)] = asyncio.run(listed(objects))
         assert is_partial(partial.rpartition("/")[2])

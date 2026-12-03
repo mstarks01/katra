@@ -61,17 +61,26 @@ def _module(func: ast.expr) -> str | None:
     return None
 
 
-def _mode(call: ast.Call, position: int) -> str | None:
-    """The literal mode of an ``open`` call: the keyword, or the argument at
-    ``position``."""
-    found: ast.expr | None = next(
-        (word.value for word in call.keywords if word.arg == "mode"), None
+def _opens_to_write(call: ast.Call, positions: tuple[int, ...]) -> bool:
+    """Whether an ``open`` call can write, by its ``mode`` keyword or else by
+    its arguments at ``positions``. A value that the lint cannot read counts
+    as a write, except at position 0, where a module function takes the path.
+    """
+    keyword = [word.value for word in call.keywords if word.arg == "mode"]
+    if keyword:
+        return _can_write(keyword[0], unread=True)
+    return any(
+        _can_write(call.args[n], unread=n > 0) for n in positions if n < len(call.args)
     )
-    if found is None and len(call.args) > position:
-        found = call.args[position]
-    if isinstance(found, ast.Constant) and isinstance(found.value, str):
-        return found.value
-    return None
+
+
+def _can_write(mode: ast.expr, *, unread: bool) -> bool:
+    """Whether the mode argument ``mode`` opens to write. A string that is no
+    mode, such as a path or a URL, does not. ``unread`` answers for a value
+    that is no literal."""
+    if not isinstance(mode, ast.Constant):
+        return unread
+    return isinstance(mode.value, str) and _WRITE_MODE.fullmatch(mode.value) is not None
 
 
 def _flag_names(call: ast.Call, names: Mapping[str, list[ast.expr]]) -> set[str]:
@@ -109,18 +118,17 @@ def writes(call: ast.Call, names: Mapping[str, list[ast.expr]]) -> bool:
     func = call.func
     module = _module(func)
     if isinstance(func, ast.Name):
-        mode = _mode(call, 1) if func.id == "open" else None
-    elif not isinstance(func, ast.Attribute):
+        return func.id == "open" and _opens_to_write(call, (1,))
+    if not isinstance(func, ast.Attribute):
         return False
-    elif module == "os" and func.attr == "open":
-        return bool(_flag_names(call, names) & _WRITE_FLAGS)
-    elif func.attr in _WRITES.get(module, frozenset()) | _WRITES[None]:
+    if module == "os" and func.attr == "open":
+        flags = _flag_names(call, names)
+        return bool(flags & _WRITE_FLAGS) or not any(
+            flag.startswith("O_") for flag in flags
+        )
+    if func.attr in _WRITES.get(module, frozenset()) | _WRITES[None]:
         return True
-    elif func.attr in ("open", "fdopen"):
-        mode = _mode(call, 1 if module in ("os", "io") else 0)
-    else:
-        mode = None
-    return mode is not None and _WRITE_MODE.fullmatch(mode) is not None
+    return func.attr in ("open", "fdopen") and _opens_to_write(call, (0, 1))
 
 
 def _calls(tree: ast.AST, function: str = "") -> Iterator[tuple[str, ast.Call]]:
@@ -177,6 +185,12 @@ def test_each_allowed_function_still_writes():
         'os.fdopen(fd, "wb")',
         "os.open(path, os.O_WRONLY | os.O_CREAT)",
         "flags = os.O_WRONLY | os.O_EXCL\nos.open(path, flags)",
+        "def make(path, flags):\n    os.open(path, flags)",
+        "open(path, mode)",
+        "open(path, mode=mode)",
+        'gzip.open(path, "wb")',
+        'tarfile.open(path, "w")',
+        "path.open(mode=mode)",
         "os.replace(a, b)",
         "os.link(a, b)",
         "shutil.copy(a, b)",
@@ -197,6 +211,9 @@ def test_the_lint_finds_each_kind_of_write(source):
         "os.open(path, os.O_RDONLY | os.O_NOFOLLOW)",
         "flags = os.O_RDONLY\nos.open(path, flags)",
         'webbrowser.open("https://example.com/")',
+        "webbrowser.open(url, 2)",
+        'gzip.open(path, "rb")',
+        "gzip.open(path)",
         'text.replace("a", "b")',
     ],
 )
