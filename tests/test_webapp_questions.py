@@ -64,9 +64,10 @@ from tests.test_webapp import (
     posted,
     startup_for,
 )
-from webapp.files_page import PAGE_SOURCE_LABELS, file_refusals
+from webapp.files_page import file_refusals
 from webapp.main import create_app
 from webapp.page_words import FORM_WORDS, island_tables
+from webapp.uploads import PAGE_SOURCE_LABELS
 
 #: The shipped tier config, as the webapp tests build it: one fixture, used here.
 tiers = test_webapp.tiers

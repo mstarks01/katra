@@ -77,18 +77,14 @@ from tests.factories import (
 )
 from webapp.accounts_page import MAX_ACCOUNTS_BODY_BYTES
 from webapp.cell import Settings, Startup
-from webapp.files_page import (
-    PAGE_SOURCE_LABELS,
-    FileRefusal,
-    FilesLimits,
-    file_refusals,
-)
+from webapp.files_page import FilesLimits, file_refusals
 from webapp.identity_sources import MAX_SOURCE_BODY_BYTES
 from webapp.login import MAX_LOGIN_BODY_BYTES, ROUTES
 from webapp.main import Workspace, create_app
 from webapp.oidc_login import MAX_START_BODY_BYTES
 from webapp.report_page import render_report
 from webapp.settings_save import MAX_SAVE_BYTES
+from webapp.uploads import PAGE_SOURCE_LABELS, FileRefusal
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
@@ -1902,6 +1898,13 @@ PAGE_SCRIPTS = {
 }
 
 
+#: The pages of the two eval-side apps. Each other row of :data:`PAGE_SCRIPTS`
+#: is a page of the first-run app's workspace.
+EVAL_PAGES = frozenset(
+    {"webapp/sitting.py", "webapp/review.py", "webapp/offline_sitting.py"}
+)
+
+
 def test_each_workspace_script_reads_a_refusal_through_message_of():
     """A plain error page is not JSON, so a refusal's message has a fallback.
     The lint finds a read of the parsed answer's message in one expression,
@@ -1913,14 +1916,9 @@ def test_each_workspace_script_reads_a_refusal_through_message_of():
     )
     served = {
         name
-        for page in (
-            "webapp/main.py",
-            "webapp/files_page.py",
-            "webapp/controls_page.py",
-            "webapp/report_page.py",
-            "webapp/report_view.html",
-        )
-        for name in PAGE_SCRIPTS[page]
+        for page, scripts in PAGE_SCRIPTS.items()
+        if page not in EVAL_PAGES
+        for name in ((scripts,) if isinstance(scripts, str) else scripts)
     }
     found = {name: unguarded.findall(page_javascript(name)) for name in served}
     assert {name: hits for name, hits in found.items() if hits} == {}
@@ -2713,7 +2711,7 @@ def test_no_page_script_words_a_refusal_the_server_words():
 
 def test_the_file_scripts_read_only_a_file_refusal():
     """``text_file.js`` and ``files.js`` read each
-    :data:`~webapp.files_page.FileRefusal` that :func:`~webapp.files_page.file_refusals`
+    :data:`~webapp.uploads.FileRefusal` that :func:`~webapp.files_page.file_refusals`
     sends, and no other key. A key the server does not send shows nothing."""
     read = {
         key

@@ -275,21 +275,13 @@ from webapp.audit_page import add_audit_routes, record_read
 from webapp.cell import (
     Cell,
     CellEmpty,
+    Current,
     Startup,
     build_startup,
-    job_body_limit,
     not_built,
 )
-from webapp.controls_page import (
-    add_control_routes,
-)
-from webapp.files_page import (
-    PAGE_SOURCE_LABELS,
-    SOURCE_FORMATS,
-    UPLOAD_ACCEPT,
-    add_file_routes,
-    file_refusals,
-)
+from webapp.controls_page import add_control_routes
+from webapp.files_page import add_file_routes, file_refusals
 from webapp.identity_sources import (
     OidcState,
     add_identity_source_routes,
@@ -354,6 +346,7 @@ from webapp.settings_view import (
     lost_secrets,
     settings_view,
 )
+from webapp.uploads import PAGE_SOURCE_LABELS, SOURCE_FORMATS, UPLOAD_ACCEPT
 
 if TYPE_CHECKING:
     from uvicorn import Config
@@ -994,9 +987,10 @@ def _refused_save(found: Sequence[Refusal]) -> JSONResponse:
     )
 
 
-async def _job_body(request: Request, answers: JobAnswers) -> object:
-    """A job route's body, read by :func:`json_body` under :func:`~webapp.cell.job_body_limit`."""
-    return await json_body(request, job_body_limit(answers))
+async def _job_body(request: Request, current: Current) -> object:
+    """A job route's body, read by :func:`json_body` under
+    :meth:`~webapp.cell.Current.body_limit`."""
+    return await json_body(request, current.body_limit())
 
 
 _RELOAD_MESSAGE = (
@@ -1041,8 +1035,9 @@ def create_app(
     without credentials: ``startup`` supplies a stub runner, ``workspace``
     lets a test bound the jobs held or hand the app a store of its own, and
     ``env`` replaces the process environment, ``build`` replaces
-    :func:`~webapp.cell.build_startup` for the startup and for each save, and ``sources``
-    replaces the request function of the Identity Sources (ADR 0140).
+    :func:`~webapp.cell.build_startup` for the startup and for each save, and
+    ``sources`` replaces the request function of the Identity Sources
+    (ADR 0140).
 
     The process environment gives the store settings, the secret key files
     and the Setup Code (ADR 0153). A secret key file that the app cannot use
@@ -1711,8 +1706,8 @@ def create_app(
     async def rename_analysis(run_id: str, request: Request) -> Response:
         """Write the title on every job of the analysis (ADR 0106). A blank
         title removes it, and the list shows the system name again."""
-        answers = cell.read().answers
-        body = await _job_body(request, answers)
+        current = cell.read()
+        body = await _job_body(request, current)
         sent = body.get("title") if isinstance(body, dict) else None
         if not isinstance(sent, str):
             return json_message(400, _NAME_REFUSED)
@@ -1738,7 +1733,7 @@ def create_app(
         submission = await model_body(
             request,
             _Submission,
-            job_body_limit(answers),
+            current.body_limit(),
             fields_refusal(
                 _Submission,
                 "Expected a JSON body with a 'sources' list and a 'frameworks'"
@@ -1791,7 +1786,7 @@ def create_app(
         """
         current = cell.read()
         answers = current.answers
-        raw = await _job_body(request, answers)
+        raw = await _job_body(request, current)
         try:
             control_scopes = _control_scopes(raw)
         except ValidationError as refused:
@@ -1840,7 +1835,7 @@ def create_app(
         current = cell.read()
         answers = current.answers
         try:
-            amendment = read_amendment(await _job_body(request, answers))
+            amendment = read_amendment(await _job_body(request, current))
         except BodyRefused as refused:
             return json_message(400, str(refused))
         owner_id = granted_owner(request)
@@ -1987,7 +1982,7 @@ def create_app(
         current = cell.read()
         answers = current.answers
         try:
-            corrections = read_corrections(await _job_body(request, answers))
+            corrections = read_corrections(await _job_body(request, current))
         except BodyRefused as refused:
             return json_message(
                 400,

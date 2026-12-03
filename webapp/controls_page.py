@@ -67,8 +67,7 @@ from katra.system_model import (
     ZonedElement,
     attribute_names,
 )
-from webapp.cell import Cell, Current, job_body_limit
-from webapp.files_page import SOURCE_FORMATS, FileRefusal
+from webapp.cell import Cell, Current
 from webapp.login import caller_of, shown
 from webapp.page import (
     SIDEBAR,
@@ -83,6 +82,7 @@ from webapp.page import (
     response,
     script_json,
 )
+from webapp.uploads import SOURCE_FORMATS, FileRefusal
 
 #: How the page names each evidence class.
 EVIDENCE_LABELS: Mapping[EvidenceClass, str] = MappingProxyType(
@@ -639,7 +639,7 @@ def add_control_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
         sent = await model_body(
             request,
             _AliasBody,
-            job_body_limit(current.answers),
+            current.body_limit(),
             fields_refusal(
                 _AliasBody, "Expected a JSON object with an alias.", save_refusal
             ),

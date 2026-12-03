@@ -63,6 +63,11 @@ class Current:
     max_owner_files: int
     control_limits: ControlLimits
 
+    def body_limit(self) -> int:
+        """The most bytes of a route's JSON body under the deployment's source
+        limits: the raw-body guard, :func:`~katra.api.max_body_bytes`."""
+        return max_body_bytes(self.answers.limits)
+
 
 class CellEmpty(Exception):
     """The cell holds no :class:`Current`. The app answers it as its ``ready``
@@ -222,9 +227,3 @@ def build_startup(env: Mapping[str, str]) -> Startup:
 def not_built(error: ConfigError | None) -> Startup:
     """The start state of a cell that holds no Deployment."""
     return Startup(settings=None, carried_frameworks=(), tiers=None, error=error)
-
-
-def job_body_limit(answers: JobAnswers) -> int:
-    """The most bytes of a job route's body: the deployment's raw-body guard,
-    :func:`~katra.api.max_body_bytes`."""
-    return max_body_bytes(answers.limits)
