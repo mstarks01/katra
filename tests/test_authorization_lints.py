@@ -42,3 +42,14 @@ def test_a_login_that_fails_the_mfa_rule_holds_no_more_permissions():
     assert set(ROLE_WITHOUT_MFA) == set(get_args(Role))
     for role, without in ROLE_WITHOUT_MFA.items():
         assert held(without) <= held(role), role
+
+
+def test_a_role_with_more_permissions_holds_each_permission_of_the_other():
+    """The group mapping of an OIDC source gives the mapped role that holds
+    the most permissions (``webapp.oidc_login.mapped_role``). That choice
+    is sound only where the roles nest: each role holds each permission of
+    a role with fewer (ADR 0137)."""
+    for one in get_args(Role):
+        for other in get_args(Role):
+            if len(held(one)) >= len(held(other)):
+                assert held(other) <= held(one), (one, other)

@@ -208,6 +208,11 @@ PERMISSIONS: dict[Permission, PermissionRow] = {
 #: in and the Accounts page read it.
 PASSKEY_SOURCE_OFF_ROLES: frozenset[Role] = PERMISSIONS["identity_sources.change"].roles
 
+#: The roles of the accounts that the guard of ADR 0143 keeps one of that can
+#: log in: the roles that can change the role of an account, so the install
+#: keeps an account that can give each permission again.
+GUARDED_ROLES: frozenset[Role] = PERMISSIONS["accounts.role.change"].roles
+
 #: The recent-login permissions that no route checks. The test of unused
 #: permissions reads this set; a route that checks one removes it here.
 AWAITING_ROUTES: frozenset[Permission] = frozenset()

@@ -57,7 +57,7 @@ from katra.account_model import (
 )
 from katra.accounts import OidcAccountRefusal, OidcLoginWriteRefusal, OidcStart
 from katra.audit import AuditEntry, emit
-from katra.authorization import Caller, Refusal, authorize
+from katra.authorization import Caller, Refusal, authorize, held
 from katra.log_lines import REQUEST_ID
 from katra.sources import plain_name
 from webapp import oidc
@@ -143,15 +143,14 @@ def groups_of(claims: dict[str, Any], claim: str | None) -> tuple[str, ...]:
 
 
 def mapped_role(source: SourceRow, groups: tuple[str, ...]) -> Role | None:
-    """The role that the group mapping of ``source`` gives ``groups``:
-    ``administrator`` where one group maps to it, else ``member`` where one
-    group maps to it, else ``None`` (ADR 0137)."""
+    """The role that the group mapping of ``source`` gives ``groups``: of the
+    roles that the groups map to, the one that holds the most permissions
+    (:func:`~katra.authorization.held`), so ``administrator`` wins over
+    ``member``; ``None`` where no group maps to a role (ADR 0137)."""
     roles = {
         source.group_roles[group] for group in groups if group in source.group_roles
     }
-    if "administrator" in roles:
-        return "administrator"
-    return "member" if roles else None
+    return max(roles, key=lambda role: (len(held(role)), role), default=None)
 
 
 def _login_claims(source: SourceRow, claims: dict[str, Any]) -> LoginClaims:

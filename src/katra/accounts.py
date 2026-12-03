@@ -114,7 +114,7 @@ from katra.audit import (
     stored_row,
 )
 from katra.auth import OidcSettings
-from katra.authorization import PASSKEY_SOURCE_OFF_ROLES
+from katra.authorization import GUARDED_ROLES, PASSKEY_SOURCE_OFF_ROLES
 from katra.budgets import NO_OVERRIDE, LimitOverride
 from katra.errors import refusal_line
 from katra.secret_key import key_id_of
@@ -502,7 +502,8 @@ class AccountStore:
         )
 
     async def has_administrator(self, rp_id: str) -> bool:
-        """Whether an ``administrator`` account can log in on the host
+        """Whether an account of a role of
+        :data:`~katra.authorization.GUARDED_ROLES` can log in on the host
         ``rp_id`` (:func:`can_log_in`)."""
         async with self._transaction() as connection:
             return await _administrators(connection, rp_id) > 0
@@ -3103,8 +3104,8 @@ def passkey_of_host(rp_id: str) -> ColumnElement[bool]:
 def can_log_in(rp_id: str) -> ColumnElement[bool]:
     """Whether an account can log in (ADR 0143), as a condition on an
     ``accounts`` row: a Principal of the account is a way in
-    (:func:`way_in`). The guard of ADR 0143 counts the ``administrator``
-    accounts that it holds for."""
+    (:func:`way_in`). The guard of ADR 0143 counts the accounts of
+    :data:`~katra.authorization.GUARDED_ROLES` that it holds for."""
     t = _tables()
     principal = t.principals.c
     return (
@@ -3234,12 +3235,14 @@ def _sign_count_refused(stored: int, new: int) -> bool:
 
 
 async def _administrators(connection: AsyncConnection, rp_id: str) -> int:
-    """How many ``administrator`` accounts can log in (:func:`can_log_in`)."""
+    """How many accounts of a role of
+    :data:`~katra.authorization.GUARDED_ROLES` can log in
+    (:func:`can_log_in`)."""
     t = _tables()
     count = await connection.scalar(
         select(func.count())
         .select_from(t.accounts)
-        .where(t.accounts.c.role == "administrator", can_log_in(rp_id))
+        .where(t.accounts.c.role.in_(sorted(GUARDED_ROLES)), can_log_in(rp_id))
     )
     return count or 0
 
@@ -3329,7 +3332,8 @@ async def remove_account(
 
 async def _keep_an_administrator(connection: AsyncConnection, rp_id: str) -> None:
     """**The guard of ADR 0143**: raise :class:`NoAdministrator`, which rolls
-    back the change, where no ``administrator`` account can log in after it.
+    back the change, where no account of a role of
+    :data:`~katra.authorization.GUARDED_ROLES` can log in after it.
     The caller locks the ``install`` row (:func:`lock_install`) before its
     first read."""
     if await _administrators(connection, rp_id) == 0:
