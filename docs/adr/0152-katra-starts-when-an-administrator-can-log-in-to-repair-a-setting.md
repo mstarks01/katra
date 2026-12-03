@@ -146,8 +146,8 @@ read-only. The page changes the network settings through a Pending Change
 
 > **Amended by [ADR 0154](0154-the-first-release-builds-one-source-one-instance-and-no-live-network-change.md).**
 > The first release has no Pending Change of the network settings. The
-> Settings page shows the network settings read-only, as it shows the store settings, and only the
-> process environment sets them.
+> Settings page shows the network settings read-only, as it shows the store
+> settings, and only the process environment sets them.
 
 A test starts the app with a bad value for each of
 the four settings and checks that the start stops, and with a bad value for

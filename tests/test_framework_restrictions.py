@@ -1103,23 +1103,23 @@ class TestTheInstallRowComesFirst:
         assert isinstance(added, list), added
 
     @staticmethod
-    async def a_source(store, machine) -> str:
+    async def a_source(tables, machine) -> str:
         """An OIDC source for people, which waits for its test login."""
-        await TestTheInstallRowComesFirst.an_administrator(store, machine)
+        await TestTheInstallRowComesFirst.an_administrator(tables, machine)
         await TestTheInstallRowComesFirst.add_a_source(
-            store, "people", client_id="katra", issuer=ISSUER
+            tables, "people", client_id="katra", issuer=ISSUER
         )
         return "people"
 
     @staticmethod
-    async def an_api_source(store, machine) -> str:
+    async def an_api_source(tables, machine) -> str:
         """An OIDC source that only checks ``/v1`` tokens, turned on after its
         save, which keeps it off."""
-        await TestTheInstallRowComesFirst.an_administrator(store, machine)
+        await TestTheInstallRowComesFirst.an_administrator(tables, machine)
         await TestTheInstallRowComesFirst.add_a_source(
-            store, "tokens", client_id=None, issuer=ISSUER
+            tables, "tokens", client_id=None, issuer=ISSUER
         )
-        turned = await store.identity_sources.set_source_enabled(
+        turned = await tables.identity_sources.set_source_enabled(
             "tokens", True, actor=Actor(), rp_id="localhost"
         )
         assert turned, turned
