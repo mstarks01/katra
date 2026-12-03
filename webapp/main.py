@@ -188,6 +188,7 @@ from katra.authorization import (
     Caller,
     Restrictions,
     granted_owner,
+    held,
 )
 from katra.budgets import BudgetPolicy
 from katra.certification import CertificationGate
@@ -1904,18 +1905,21 @@ def create_app(
 
     async def not_ready(request: Request, _: Exception | None = None) -> Response:
         """The answer of a route that needs the Deployment while the cell is
-        empty (ADR 0152): ``503``. A page answers a ``member`` with the plain
-        page and an ``administrator`` with the diagnostic page. Each other
-        route answers with the reason ``not-ready``. A page is a route whose
-        response class is HTML. A member's answer names no vendor, no
-        variable and no error. :func:`ready` and a route that finds the cell
-        empty at its read both answer with it."""
-        administrator = caller_of(request).role == "administrator"
+        empty (ADR 0152): ``503``. A page answers a caller whose role holds
+        ``settings.read`` with the diagnostic page, because that page shows
+        the faults of the Settings and sends the caller to the Settings page.
+        It answers each other caller with the plain page. Each other route
+        answers with the reason ``not-ready``, and its message names the error
+        only for a caller whose role holds ``settings.read``. A page is a
+        route whose response class is HTML. The plain page and the plain
+        message name no vendor, no variable and no error. :func:`ready` and a route that finds the cell empty at
+        its read both answer with it."""
+        reads_settings = "settings.read" in held(caller_of(request).role)
         route = request.scope.get("route")
         if getattr(route, "response_class", None) is HTMLResponse:
             page = (
                 diagnostic_page(cell.startup, cell.env)
-                if administrator
+                if reads_settings
                 else render(
                     _NOT_READY_PAGE,
                     _NOT_READY_GRANTS,
@@ -1928,7 +1932,7 @@ def create_app(
             return response(shown(page, request), status_code=503)
         words = (
             f"Katra is not ready: {cell.error()}. Repair it on the Settings page."
-            if administrator
+            if reads_settings
             else _NOT_READY_WORDS
         )
         return JSONResponse({"message": words, "reason": "not-ready"}, status_code=503)

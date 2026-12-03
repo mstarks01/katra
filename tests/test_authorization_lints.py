@@ -53,3 +53,26 @@ def test_a_role_with_more_permissions_holds_each_permission_of_the_other():
         for other in get_args(Role):
             if len(held(one)) >= len(held(other)):
                 assert held(other) <= held(one), (one, other)
+
+
+def _compares_with_a_role(node: ast.AST) -> bool:
+    """A compare, or a membership test, of a value with a role name."""
+    roles = set(get_args(Role))
+    return isinstance(node, ast.Compare) and any(
+        isinstance(part, ast.Constant) and part.value in roles
+        for part in (node.left, *node.comparators)
+    )
+
+
+def test_no_rule_compares_a_role_with_its_name():
+    """A rule about a role reads the Permissions of the role (``held``, or
+    the ``roles`` of a ``PERMISSIONS`` row), or a table that answers for
+    each role, so a new role needs only new rows (ADR 0149). A compare with
+    a role name splits when a third role comes."""
+    found = [
+        (str(path.relative_to(REPO_ROOT)), node.lineno)
+        for path in source_files(*PYTHON)
+        for node in ast.walk(parse(path))
+        if _compares_with_a_role(node)
+    ]
+    assert found == []
