@@ -63,10 +63,10 @@ from katra.sql_store import (
     RecordObjectField,
     RevisionNotHeld,
     SqlJobStore,
-    accounts,
     database_url,
     engine_for,
 )
+from katra.sql_store import accounts as accounts_table
 from katra.store_backends import JOB_STORES, build_store
 from katra.store_settings import StoreConfigError, holds_password
 from katra.validation import ValidationIssue
@@ -145,6 +145,7 @@ def start(env: dict[str, str]) -> None:
 
 def queued(store: JobStore) -> str:
     record = JobRecord.create(
+        caller_role="member",
         assertion_pass=True,
         owner_id="alice",
         sources=[Source.description("a web app storing orders")],
@@ -541,6 +542,7 @@ def every_field(owner_id: str = "alice") -> JobRecord:
     held = Checkpoint(system_model=valid_model(), assertions=None)
     answers = AnswerSet(links=(LINK,), facts=(FactAnswer(key=KEY, value="TLS 1.3"),))
     record = JobRecord.create(
+        caller_role="member",
         assertion_pass=True,
         owner_id=owner_id,
         sources=[Source.description("a web app storing orders")],
@@ -617,6 +619,7 @@ class TestTheJsonRoundTrip:
         store = build_store(env)
         record = every_field()
         parent = JobRecord.create(
+            caller_role="member",
             assertion_pass=True,
             owner_id="alice",
             sources=[Source.description("a web app storing orders")],
@@ -645,6 +648,7 @@ class TestTheJsonRoundTrip:
 
 def completed_job(store: JobStore, owner: str = "alice") -> JobRecord:
     record = JobRecord.create(
+        caller_role="member",
         assertion_pass=True,
         owner_id=owner,
         sources=[Source.description("a web app storing orders")],
@@ -780,6 +784,7 @@ class TestTheReport:
     def test_the_restart_scan_fails_a_job_of_another_schema_version(self, env):
         store = build_store(env)
         record = JobRecord.create(
+            caller_role="member",
             assertion_pass=True,
             owner_id="alice",
             sources=[Source.description("a web app storing orders")],
@@ -854,6 +859,7 @@ def in_flight(
     """The ID of a job of ``owner`` in ``status``, last updated ``days_ago``
     days ago."""
     record = JobRecord.create(
+        caller_role="member",
         assertion_pass=True,
         owner_id=owner,
         sources=[Source.description("a web app storing orders")],
@@ -949,6 +955,7 @@ class TestAStoredValueThisServiceDoesNotList:
         job = in_flight(store, status)
         store_unlisted(database_of(env), job, case)
         record = JobRecord.create(
+            caller_role="member",
             assertion_pass=True,
             owner_id="alice",
             sources=[Source.description("a web app storing orders")],
@@ -1335,7 +1342,8 @@ def test_an_admission_reads_the_disable_under_a_share_lock(env):
         for statement in sent
         if isinstance(statement, Select)
         and any(
-            column is accounts.c.disabled_at for column in statement.selected_columns
+            column is accounts_table.c.disabled_at
+            for column in statement.selected_columns
         )
     ]
     assert reads

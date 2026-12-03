@@ -17,7 +17,9 @@ from sqlalchemy import select, update
 
 from katra.config_files import SETTINGS_DIR_VAR
 from katra.secret_key import CLIENT_SECRET_FIELD, decrypt, generate_key, load_keys
-from katra.sql_store import accounts, identity_sources, sessions
+from katra.sql_store import accounts as accounts_table
+from katra.sql_store import identity_sources as identity_sources_table
+from katra.sql_store import sessions as sessions_table
 from tests.factories import memory_store
 from tests.oidc_provider import CLIENT_ID, CLIENT_SECRET, ISSUER, FakeProvider
 from tests.test_login import rows, write
@@ -69,7 +71,8 @@ def add_source(client, **changes):
 
 def oidc_rows(store):
     return rows(
-        store, select(identity_sources).where(identity_sources.c.kind == "oidc")
+        store,
+        select(identity_sources_table).where(identity_sources_table.c.kind == "oidc"),
     )
 
 
@@ -245,7 +248,9 @@ class TestTheSave:
         client, store = web
         write(
             store,
-            update(sessions).values(login_at=datetime.now(UTC) - timedelta(minutes=20)),
+            update(sessions_table).values(
+                login_at=datetime.now(UTC) - timedelta(minutes=20)
+            ),
         )
         made = add_source(client)
         assert (made.status_code, made.json()["reason"]) == (401, "reauth-required")
@@ -340,8 +345,8 @@ class TestAnUnreadableSecret:
         broken[-1] ^= 1
         write(
             store,
-            update(identity_sources)
-            .where(identity_sources.c.id == row.id)
+            update(identity_sources_table)
+            .where(identity_sources_table.c.id == row.id)
             .values(client_secret=bytes(broken)),
         )
         [shown] = [item for item in listed(client) if item["kind"] == "oidc"]
@@ -351,7 +356,7 @@ class TestAnUnreadableSecret:
             f"/identity-sources/{row.id}/test-login", headers=SAME_ORIGIN
         )
         assert started.status_code == 409
-        assert len(rows(store, select(accounts.c.owner_id))) == 1
+        assert len(rows(store, select(accounts_table.c.owner_id))) == 1
 
 
 class TestTheStart:
@@ -376,8 +381,8 @@ class TestTheStart:
         broken[-1] ^= 1
         write(
             store,
-            update(identity_sources)
-            .where(identity_sources.c.id == row.id)
+            update(identity_sources_table)
+            .where(identity_sources_table.c.id == row.id)
             .values(client_secret=bytes(broken)),
         )
         again = create_app(

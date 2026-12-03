@@ -40,6 +40,7 @@ from tests.memory_job_store import InMemoryJobStore
 
 def _job(**fields: Any) -> JobRecord:
     return JobRecord.create(
+        caller_role="member",
         assertion_pass=True,
         owner_id="alice",
         sources=[Source.description(DESCRIPTION_TEXT)],

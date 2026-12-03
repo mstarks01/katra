@@ -141,6 +141,7 @@ class TestReadingAJob:
     def test_a_running_job_has_no_report_to_ask_about(self):
         store = memory_store()
         record = JobRecord.create(
+            caller_role="member",
             assertion_pass=True,
             owner_id=OWNER,
             sources=list(valid_model_sources()),
@@ -603,6 +604,7 @@ class TestTheOneAdmission:
             raise ConfigError("KATRA_TIERS_FILE is unset")
 
         record = JobRecord.create(
+            caller_role="member",
             assertion_pass=True,
             owner_id=OWNER,
             sources=list(valid_model_sources()),
@@ -611,9 +613,7 @@ class TestTheOneAdmission:
         starts = Starts()
         with pytest.raises(RunnerUnavailable):
             asyncio.run(
-                operations(store, runner_for=unconfigured).admit(
-                    record, start=starts, caller_role="member"
-                )
+                operations(store, runner_for=unconfigured).admit(record, start=starts)
             )
         assert asyncio.run(store.get(record.id)) is None
         assert starts.started == []
@@ -623,13 +623,15 @@ class TestTheOneAdmission:
         asyncio.run(seed_account(store, OWNER))
         answers = operations(store, ceiling=1)
         first = JobRecord.create(
+            caller_role="member",
             assertion_pass=True,
             owner_id=OWNER,
             sources=list(valid_model_sources()),
             frameworks=sample_selection(),
         )
-        asyncio.run(answers.admit(first, start=Starts(), caller_role="member"))
+        asyncio.run(answers.admit(first, start=Starts()))
         second = JobRecord.create(
+            caller_role="member",
             assertion_pass=True,
             owner_id=OWNER,
             sources=list(valid_model_sources()),
@@ -637,7 +639,7 @@ class TestTheOneAdmission:
         )
         starts = Starts()
         with pytest.raises(NotAdmitted) as refused:
-            asyncio.run(answers.admit(second, start=starts, caller_role="member"))
+            asyncio.run(answers.admit(second, start=starts))
         assert refused.value.admission.outcome == "at_ceiling"
         assert refused.value.admission.ceiling == 1
         assert starts.started == []
@@ -645,6 +647,7 @@ class TestTheOneAdmission:
 
 def new_job(owner_id: str = OWNER) -> JobRecord:
     return JobRecord.create(
+        caller_role="member",
         assertion_pass=True,
         owner_id=owner_id,
         sources=list(valid_model_sources()),
@@ -662,11 +665,9 @@ class TestTheInstallQueue:
             asyncio.run(seed_account(store, owner))
         answers = operations(store, places=1)
         starts = Starts()
-        asyncio.run(answers.admit(new_job(), start=starts, caller_role="member"))
+        asyncio.run(answers.admit(new_job(), start=starts))
         waiting = new_job("bob")
-        started = asyncio.run(
-            answers.admit(waiting, start=starts, caller_role="member")
-        )
+        started = asyncio.run(answers.admit(waiting, start=starts))
         assert started.status == "queued"
         assert [record.owner_id for record, _ in starts.started] == [OWNER]
         stored = asyncio.run(store.get(waiting.id))
@@ -682,10 +683,10 @@ class TestTheInstallQueue:
             asyncio.run(seed_account(store, owner))
         answers = operations(store, places=1)
         first = new_job()
-        asyncio.run(answers.admit(first, start=Starts(), caller_role="member"))
+        asyncio.run(answers.admit(first, start=Starts()))
         older, younger = new_job("bob"), new_job("carol")
         for record in (older, younger):
-            asyncio.run(answers.admit(record, start=Starts(), caller_role="member"))
+            asyncio.run(answers.admit(record, start=Starts()))
         starts = Starts()
         assert asyncio.run(answers.claim(start=starts, yields=ClaimYield())) is False
         for status in ("running", "rejected"):
@@ -705,10 +706,10 @@ class TestTheInstallQueue:
         web = operations(store, places=1)
         v1 = replace(web, surface="v1")
         first = new_job()
-        asyncio.run(web.admit(first, start=Starts(), caller_role="member"))
+        asyncio.run(web.admit(first, start=Starts()))
         older, newer = new_job("bob"), new_job("carol")
-        asyncio.run(v1.admit(older, start=Starts(), caller_role="member"))
-        asyncio.run(web.admit(newer, start=Starts(), caller_role="member"))
+        asyncio.run(v1.admit(older, start=Starts()))
+        asyncio.run(web.admit(newer, start=Starts()))
         for status in ("running", "rejected"):
             first.transition(status)
             asyncio.run(store.save(first))
@@ -748,13 +749,11 @@ class TestTheInstallQueue:
         web = operations(store, places=1)
         v1 = replace(web, surface="v1")
         first = new_job()
-        asyncio.run(web.admit(first, start=Starts(), caller_role="member"))
+        asyncio.run(web.admit(first, start=Starts()))
         older = new_job("bob")
-        asyncio.run(v1.admit(older, start=Starts(), caller_role="member"))
+        asyncio.run(v1.admit(older, start=Starts()))
         for _ in range(jobs):
-            asyncio.run(
-                web.admit(new_job("carol"), start=Starts(), caller_role="member")
-            )
+            asyncio.run(web.admit(new_job("carol"), start=Starts()))
         return web, v1, store, older, first
 
     @staticmethod
@@ -834,11 +833,11 @@ class TestTheInstallQueue:
         web = operations(store, places=1)
         v1 = replace(web, surface="v1")
         first = new_job()
-        asyncio.run(web.admit(first, start=Starts(), caller_role="member"))
+        asyncio.run(web.admit(first, start=Starts()))
         oldest, next_oldest = new_job("bob"), new_job("bob")
         for record in (oldest, next_oldest):
-            asyncio.run(v1.admit(record, start=Starts(), caller_role="member"))
-        asyncio.run(web.admit(new_job("carol"), start=Starts(), caller_role="member"))
+            asyncio.run(v1.admit(record, start=Starts()))
+        asyncio.run(web.admit(new_job("carol"), start=Starts()))
         for status in ("running", "rejected"):
             first.transition(status)
             asyncio.run(store.save(first))
@@ -865,9 +864,9 @@ class TestTheInstallQueue:
         for owner in (OWNER, "bob"):
             asyncio.run(seed_account(store, owner))
         full = operations(store, places=1)
-        asyncio.run(full.admit(new_job("bob"), start=Starts(), caller_role="member"))
+        asyncio.run(full.admit(new_job("bob"), start=Starts()))
         waiting = new_job()
-        asyncio.run(full.admit(waiting, start=Starts(), caller_role="member"))
+        asyncio.run(full.admit(waiting, start=Starts()))
 
         def cannot(selection, entry):
             raise refusal
@@ -889,9 +888,9 @@ class TestTheInstallQueue:
             asyncio.run(seed_account(store, owner))
         full = operations(store, places=1)
         first = new_job("bob")
-        asyncio.run(full.admit(first, start=Starts(), caller_role="member"))
+        asyncio.run(full.admit(first, start=Starts()))
         waiting = new_job()
-        asyncio.run(full.admit(waiting, start=Starts(), caller_role="member"))
+        asyncio.run(full.admit(waiting, start=Starts()))
         for status in ("running", "rejected"):
             first.transition(status)
             asyncio.run(store.save(first))
@@ -919,7 +918,7 @@ class TestTheInstallQueue:
         asyncio.run(seed_account(store, OWNER))
         answers = operations(store, places=1)
         waiting = new_job()
-        asyncio.run(answers.admit(waiting, start=Starts(), caller_role="member"))
+        asyncio.run(answers.admit(waiting, start=Starts()))
         asyncio.run(store.give_back(waiting.id))
 
         async def broken(*args):
@@ -1037,6 +1036,66 @@ class TestARestrictionBeforeTheRunStarts:
             )
         assert starts.started == []
         self.assert_never_started(store)
+
+    @staticmethod
+    def restrict_each_carried_framework(store: SqlJobStore) -> None:
+        nobody = Audience(teams=frozenset(), accounts=frozenset())
+        for name in CARRIED:
+            asyncio.run(store.audiences.set_audience(name, nobody, Actor()))
+
+    def test_a_queued_job_of_a_session_that_acts_as_a_member_never_starts(self):
+        """The claim reads the role that the job stores: the caller's role at
+        the submission. So a restriction that commits while the job waits
+        stops the queued job of an administrator account whose session acts
+        as a member (ADR 0139)."""
+        store = memory_store()
+        asyncio.run(seed_account(store, "bob"))
+        asyncio.run(seed_account(store, OWNER, role="administrator"))
+        answers = replace(operations(store, places=1), audiences=store.audiences)
+        running = asyncio.run(
+            answers.submit("bob", submission(), start=Starts(), caller_role="member")
+        )
+        queued = asyncio.run(
+            answers.submit(OWNER, submission(), start=Starts(), caller_role="member")
+        )
+        assert queued.status == "queued"
+        self.restrict_each_carried_framework(store)
+        first = asyncio.run(store.get(running.job_id))
+        for status in ("running", "rejected"):
+            first.transition(status)
+            asyncio.run(store.save(first))
+        starts = Starts()
+        assert asyncio.run(answers.claim(start=starts, yields=ClaimYield())) is True
+        assert starts.started == []
+        self.assert_never_started(store)
+
+    def test_a_continue_at_a_pause_of_a_session_that_acts_as_a_member_does_not_start(
+        self,
+    ):
+        """The continue at a pause reads the role that the paused job stores,
+        as the claim does."""
+        store = memory_store()
+        asyncio.run(seed_account(store, OWNER, role="administrator"))
+        answers = replace(operations(store), audiences=store.audiences)
+        started = asyncio.run(
+            answers.submit(OWNER, submission(), start=Starts(), caller_role="member")
+        )
+        paused = asyncio.run(store.get(started.job_id))
+        paused.continues_at_pause = True
+        paused.transition("running")
+        asyncio.run(store.save(paused))
+        paused.checkpoint = held()
+        paused.transition("awaiting-answers")
+        asyncio.run(store.save(paused))
+        self.restrict_each_carried_framework(store)
+        starts = Starts()
+        with pytest.raises(FrameworkNotCarried):
+            asyncio.run(answers.continue_at_pause(paused.id, OWNER, start=starts))
+        assert starts.started == []
+        jobs = asyncio.run(store.owned_jobs(OWNER))
+        assert [(job.id, job.status) for job in jobs] == [
+            (paused.id, "awaiting-answers")
+        ]
 
     def test_a_run_from_a_paused_job_does_not_start_and_the_job_stays_open(self):
         store = memory_store()

@@ -562,7 +562,7 @@ async def runnable_frameworks(
     owner_id: str,
     carried: Sequence[FrameworkName],
     *,
-    caller_role: Role | None,
+    caller_role: Role,
 ) -> tuple[FrameworkName, ...]:
     """The frameworks that the account ``owner_id`` can run, in the order of
     ``carried`` (ADR 0148). **The one reader of a Framework Restriction**:
@@ -576,11 +576,10 @@ async def runnable_frameworks(
     of the account holds ``framework_restrictions.change``, and where the
     caller's role (:attr:`Caller.role`) holds it too. So a session that acts
     with the ``member`` permissions (ADR 0139) gets the restrictions of a
-    member. ``caller_role`` is ``None`` only for a run that no request
-    starts: the claim of a queued job and the continue of a job at its
-    pause. There the stored role decides. The request that made the job
-    checked its frameworks with the caller's role before, so the run gets no
-    framework that the caller could not run.
+    member. A run that no request starts, the claim of a queued job and the
+    continue of a job at its pause, passes the role that the job stores
+    (:attr:`~katra.jobs.JobRecord.caller_role`): the caller's role when the
+    caller made the job.
 
     For another account it is the carried set, less each framework whose
     restriction has an audience that holds neither the account nor one of
@@ -589,8 +588,7 @@ async def runnable_frameworks(
     access = await store.framework_access(owner_id)
     if access is None:
         return ()
-    caller_unrestricted = caller_role is None or caller_role in UNRESTRICTED_ROLES
-    if access.role in UNRESTRICTED_ROLES and caller_unrestricted:
+    if access.role in UNRESTRICTED_ROLES and caller_role in UNRESTRICTED_ROLES:
         return tuple(carried)
     return tuple(
         name

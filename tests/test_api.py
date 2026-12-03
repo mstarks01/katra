@@ -767,12 +767,13 @@ async def account_rows(store) -> tuple[int, int]:
     """How many accounts and Principals ``store`` holds."""
     from sqlalchemy import func, select
 
-    from katra.sql_store import accounts, principals
+    from katra.sql_store import accounts as accounts_table
+    from katra.sql_store import principals as principals_table
 
     async with store._transaction() as connection:
         return (
-            await connection.scalar(select(func.count()).select_from(accounts)),
-            await connection.scalar(select(func.count()).select_from(principals)),
+            await connection.scalar(select(func.count()).select_from(accounts_table)),
+            await connection.scalar(select(func.count()).select_from(principals_table)),
         )
 
 
@@ -780,12 +781,12 @@ async def make_person(store, owner_id: str) -> None:
     """Make the Machine Account ``owner_id`` a person's account."""
     from sqlalchemy import update
 
-    from katra.sql_store import accounts
+    from katra.sql_store import accounts as accounts_table
 
     async with store._transaction(writes=True) as connection:
         await connection.execute(
-            update(accounts)
-            .where(accounts.c.owner_id == owner_id)
+            update(accounts_table)
+            .where(accounts_table.c.owner_id == owner_id)
             .values(kind="person")
         )
 
@@ -804,6 +805,7 @@ class TestReport:
     def test_queued_job_report_is_409(self):
         store = memory_store(*TOKENS.values())
         record = JobRecord.create(
+            caller_role="member",
             assertion_pass=True,
             owner_id="alice",
             sources=[Source.description("an app")],
@@ -831,6 +833,7 @@ def seed(store: InMemoryJobStore, subject: str, status: JobStatus) -> JobRecord:
     job is already terminal by the time the next one is sent.
     """
     record = JobRecord.create(
+        caller_role="member",
         assertion_pass=True,
         owner_id=subject,
         sources=[Source.description("an app")],
@@ -966,6 +969,7 @@ class TestTheJobIdCheck:
 
     def test_every_minted_id_has_the_shape_each_route_checks(self):
         record = JobRecord.create(
+            caller_role="member",
             assertion_pass=True,
             owner_id="alice",
             sources=[Source.description("an app")],
@@ -1170,6 +1174,7 @@ class TestConcurrencyCeiling:
         client, _ = make_client(store=store, max_active_jobs=1)
         client.post("/v1/jobs", json=submission(), headers=auth())
         probe = JobRecord.create(
+            caller_role="member",
             assertion_pass=True,
             owner_id="alice",
             sources=[Source.description("an app")],
@@ -1480,6 +1485,7 @@ class TestConsumptionBudgets:
         client, store = make_client(budget=tiny)
         client.post("/v1/jobs", json=submission(), headers=auth())
         probe = JobRecord.create(
+            caller_role="member",
             assertion_pass=True,
             owner_id="alice",
             sources=[Source.description("an app")],
@@ -1562,14 +1568,14 @@ def test_a_source_row_the_verifier_refuses_takes_only_itself_out(bad, caplog):
 
     from sqlalchemy import insert
 
-    from katra.sql_store import identity_sources
+    from katra.sql_store import identity_sources as identity_sources_table
 
     store = memory_store(*TOKENS.values())
 
     async def add_bad():
         async with store._transaction(writes=True) as connection:
             await connection.execute(
-                insert(identity_sources).values(
+                insert(identity_sources_table).values(
                     id="source-bad",
                     kind="oidc",
                     admits="invitation",

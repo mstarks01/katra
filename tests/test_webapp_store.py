@@ -736,6 +736,7 @@ def queued_run(store) -> str:
 
     async def seed() -> str:
         record = JobRecord.create(
+            caller_role="member",
             assertion_pass=True,
             owner_id=WEB_OWNER,
             sources=[Source.description("a web app storing orders")],

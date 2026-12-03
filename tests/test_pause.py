@@ -67,6 +67,7 @@ def asking_job(
     resumption: Resumption | None = None,
 ) -> JobRecord:
     return JobRecord.create(
+        caller_role="member",
         assertion_pass=True,
         owner_id=owner_id,
         sources=[Source.description(DESCRIPTION_TEXT)],

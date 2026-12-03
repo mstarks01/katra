@@ -19,7 +19,7 @@ from katra.account_model import (
     digest,
     session_timeouts,
 )
-from katra.sql_store import sessions
+from katra.sql_store import sessions as sessions_table
 from tests.factories import memory_store
 from tests.test_login import (  # noqa: F401
     CODE,
@@ -85,8 +85,8 @@ class TestTheValues:
 def age_session(client, store, column: str, age: timedelta) -> None:
     write(
         store,
-        update(sessions)
-        .where(sessions.c.id_sha256 == digest(client.cookies[SESSION_COOKIE]))
+        update(sessions_table)
+        .where(sessions_table.c.id_sha256 == digest(client.cookies[SESSION_COOKIE]))
         .values({column: datetime.now(UTC) - age}),
     )
 

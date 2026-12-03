@@ -96,6 +96,7 @@ def _completed(store, report, resumption=None, owner="alice"):
     from tests.factories import admit, sample_selection
 
     record = JobRecord.create(
+        caller_role="member",
         assertion_pass=True,
         owner_id=owner,
         sources=[Source.description("A web app talks to a database.")],

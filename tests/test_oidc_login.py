@@ -24,16 +24,14 @@ from katra.identity_sources import IdentitySources
 from katra.invitations import Invitations, _passkey_accepts
 from katra.passkeys import Passkeys
 from katra.rate_limit import LIMITS
-from katra.sql_store import (
-    accounts,
-    audit_records,
-    identity_sources,
-    invitations,
-    login_records,
-    passkeys,
-    principals,
-    sessions,
-)
+from katra.sql_store import accounts as accounts_table
+from katra.sql_store import audit_records as audit_records_table
+from katra.sql_store import identity_sources as identity_sources_table
+from katra.sql_store import invitations as invitations_table
+from katra.sql_store import login_records as login_records_table
+from katra.sql_store import passkeys as passkeys_table
+from katra.sql_store import principals as principals_table
+from katra.sql_store import sessions as sessions_table
 from tests import test_identity_sources
 from tests.factories import in_thread, memory_store, seed_login
 from tests.oidc_provider import ISSUER, FakeProvider
@@ -62,7 +60,9 @@ web = test_identity_sources.web
 def passkey_source_id(store) -> str:
     [row] = rows(
         store,
-        select(identity_sources.c.id).where(identity_sources.c.kind == "passkey"),
+        select(identity_sources_table.c.id).where(
+            identity_sources_table.c.kind == "passkey"
+        ),
     )
     return row.id
 
@@ -109,9 +109,11 @@ def person_login(client, idp, source_id: str, sub: str = "alice", **claims):
 def account_of(store, sub: str):
     found = rows(
         store,
-        select(accounts)
-        .join(principals, principals.c.owner_id == accounts.c.owner_id)
-        .where(principals.c.sub == sub),
+        select(accounts_table)
+        .join(
+            principals_table, principals_table.c.owner_id == accounts_table.c.owner_id
+        )
+        .where(principals_table.c.sub == sub),
     )
     return found[0] if found else None
 
@@ -129,7 +131,7 @@ class TestTheTestLogin:
         assert row.confirmed_at is not None
         assert row.enabled is False
         assert account_of(store, "admin-at-idp") is None
-        assert len(rows(store, select(accounts))) == 1
+        assert len(rows(store, select(accounts_table))) == 1
         [shown] = [item for item in listed(client) if item["id"] == source_id]
         assert shown["test_login"] == {
             "groups": ["katra-admins"],
@@ -137,7 +139,7 @@ class TestTheTestLogin:
             "acr": "urn:gold",
         }
         assert "katra-admins" not in json.dumps(
-            [dict(item._mapping) for item in rows(store, select(audit_records))],
+            [dict(item._mapping) for item in rows(store, select(audit_records_table))],
             default=str,
         )
 
@@ -157,13 +159,13 @@ class TestTheTestLogin:
         started = client.post(
             f"/identity-sources/{source_id}/test-login", headers=SAME_ORIGIN
         )
-        write(store, sessions.delete())
+        write(store, sessions_table.delete())
         back = provider.authorize(started.json()["next"], "admin-at-idp")
         answer = client.get(back, follow_redirects=False)
         # The end of the session also deletes the login record that names it.
         assert answer.status_code in (400, 403)
         assert oidc_rows(store)[0].confirmed_at is None
-        assert len(rows(store, select(accounts))) == 1
+        assert len(rows(store, select(accounts_table))) == 1
 
     def test_a_session_that_lost_the_permission_confirms_nothing(self, web, provider):
         client, store = web
@@ -171,7 +173,7 @@ class TestTheTestLogin:
         started = client.post(
             f"/identity-sources/{source_id}/test-login", headers=SAME_ORIGIN
         )
-        write(store, update(accounts).values(role="member"))
+        write(store, update(accounts_table).values(role="member"))
         back = provider.authorize(started.json()["next"], "admin-at-idp")
         assert client.get(back, follow_redirects=False).status_code == 403
         assert oidc_rows(store)[0].confirmed_at is None
@@ -197,7 +199,8 @@ class TestTheTestLogin:
         [row] = oidc_rows(store)
         assert (row.enabled, row.confirmed_at) == (False, None)
         assert not rows(
-            store, select(sessions).where(sessions.c.owner_id == alice.owner_id)
+            store,
+            select(sessions_table).where(sessions_table.c.owner_id == alice.owner_id),
         )
         assert client.get("/login/sources").json() == {"sources": []}
 
@@ -228,13 +231,14 @@ class TestTheTestLogin:
         [row] = oidc_rows(store)
         assert (row.client_id, row.enabled) == (None, True)
         assert not rows(
-            store, select(sessions).where(sessions.c.owner_id == alice.owner_id)
+            store,
+            select(sessions_table).where(sessions_table.c.owner_id == alice.owner_id),
         )
         ended = rows(
             store,
-            select(audit_records.c.detail).where(
-                audit_records.c.event == "session_ended",
-                audit_records.c.target_id == alice.owner_id,
+            select(audit_records_table.c.detail).where(
+                audit_records_table.c.event == "session_ended",
+                audit_records_table.c.target_id == alice.owner_id,
             ),
         )
         assert ended
@@ -251,7 +255,9 @@ class TestTheTestLogin:
         root = account_of(store, "root")
         before = rows(
             store,
-            select(sessions.c.id_sha256).where(sessions.c.owner_id == root.owner_id),
+            select(sessions_table.c.id_sha256).where(
+                sessions_table.c.owner_id == root.owner_id
+            ),
         )
         assert before
         refused = client.put(
@@ -272,7 +278,9 @@ class TestTheTestLogin:
         assert (row.enabled, row.client_id) == (True, "katra-web")
         after = rows(
             store,
-            select(sessions.c.id_sha256).where(sessions.c.owner_id == root.owner_id),
+            select(sessions_table.c.id_sha256).where(
+                sessions_table.c.owner_id == root.owner_id
+            ),
         )
         assert after == before
 
@@ -303,7 +311,7 @@ class TestOneSourceForPeople:
         )
         assert made.status_code == 201, made.text
         assert set_enabled(client, made.json()["id"], True).status_code == 200
-        on = [row for row in rows(store, select(identity_sources)) if row.enabled]
+        on = [row for row in rows(store, select(identity_sources_table)) if row.enabled]
         assert {row.kind for row in on} == {"passkey", "oidc"}
 
 
@@ -320,23 +328,26 @@ class TestAFirstLogin:
             "Alice Example",
             "alice@example.test",
         )
-        [principal] = rows(store, select(principals).where(principals.c.sub == "alice"))
+        [principal] = rows(
+            store, select(principals_table).where(principals_table.c.sub == "alice")
+        )
         assert principal.link_method == "open_source"
         assert client.get("/workspace/runs").status_code == 200
         [session] = rows(
-            store, select(sessions).where(sessions.c.owner_id == made.owner_id)
+            store,
+            select(sessions_table).where(sessions_table.c.owner_id == made.owner_id),
         )
         assert (json.loads(session.amr), session.acr) == (["pwd", "mfa"], "urn:mfa")
 
     def test_an_invitation_only_source_refuses_an_unknown_identity(self, web, provider):
         client, store = web
         source_id = source_for_people(client, store, provider)
-        before = len(rows(store, select(audit_records)))
+        before = len(rows(store, select(audit_records_table)))
         answer = person_login(client, provider, source_id, "stranger")
         assert answer.status_code == 403
         assert "did not log you in" in answer.text
         assert account_of(store, "stranger") is None
-        written = rows(store, select(audit_records))[before:]
+        written = rows(store, select(audit_records_table))[before:]
         assert all(row.sub != "stranger" for row in written)
         assert "stranger" not in json.dumps(
             [dict(row._mapping) for row in written], default=str
@@ -350,7 +361,7 @@ class TestAFirstLogin:
         )
         assert made.status_code == 201, made.text
         code = made.json()["link"].split("#code=")[1]
-        [row] = rows(store, select(invitations))
+        [row] = rows(store, select(invitations_table))
         assert row.source_id == source_id
         client.cookies.clear()
         started = client.post(
@@ -360,7 +371,7 @@ class TestAFirstLogin:
         back = provider.authorize(started.json()["next"], "priya")
         assert client.get(back, follow_redirects=False).status_code == 303
         assert account_of(store, "priya").role == "administrator"
-        assert rows(store, select(invitations)) == []
+        assert rows(store, select(invitations_table)) == []
 
     def test_a_revoke_before_the_login_record_is_refused(
         self, web, provider, monkeypatch
@@ -379,7 +390,7 @@ class TestAFirstLogin:
         async def revoked_after_the_read(self, code):
             found = await found_by(self, code)
             async with self._transaction(writes=True) as connection:
-                await connection.execute(delete(invitations))
+                await connection.execute(delete(invitations_table))
             return found
 
         monkeypatch.setattr(Invitations, "invitation_source", revoked_after_the_read)
@@ -391,7 +402,7 @@ class TestAFirstLogin:
         assert refused.json()["message"] == (
             "The invitation is not valid. Ask an administrator for a new one."
         )
-        assert rows(store, select(login_records)) == []
+        assert rows(store, select(login_records_table)) == []
 
 
 class TestAnInvitationOfThePasskeySource:
@@ -430,13 +441,13 @@ class TestAnInvitationOfThePasskeySource:
         client.cookies.clear()
         client.cookies.update(operator)
         source_for_people(client, store, provider)
-        before = rows(store, select(accounts))
+        before = rows(store, select(accounts_table))
         client.cookies.clear()
         client.cookies.update(browser)
         assert register(client, started).status_code == 400
         assert options(client, code).status_code == 400
-        assert rows(store, select(accounts)) == before
-        assert len(rows(store, select(invitations))) == 1
+        assert rows(store, select(accounts_table)) == before
+        assert len(rows(store, select(invitations_table))) == 1
 
 
 class TestAnInvitationOfAnOidcSource:
@@ -453,7 +464,8 @@ class TestAnInvitationOfAnOidcSource:
         client.cookies.clear()
         assert options(client, code).status_code == 400
         found = rows(
-            store, select(principals).where(principals.c.source_id == source_id)
+            store,
+            select(principals_table).where(principals_table.c.source_id == source_id),
         )
         assert found == []
 
@@ -473,9 +485,9 @@ class TestUserInfo:
         assert SESSION_COOKIE not in answer.cookies
         refused = rows(
             store,
-            select(audit_records.c.detail).where(
-                audit_records.c.event == "login_refused",
-                audit_records.c.owner_id == alice.owner_id,
+            select(audit_records_table.c.detail).where(
+                audit_records_table.c.event == "login_refused",
+                audit_records_table.c.owner_id == alice.owner_id,
             ),
         )
         assert [json.loads(row.detail) for row in refused] == [
@@ -590,8 +602,8 @@ class TestUserInfo:
         back = provider.authorize(started.json()["next"], "alice")
         write(
             store,
-            update(identity_sources)
-            .where(identity_sources.c.id == source_id)
+            update(identity_sources_table)
+            .where(identity_sources_table.c.id == source_id)
             .values(enabled=False),
         )
         provider.seen.clear()
@@ -708,7 +720,7 @@ class TestAMappedSource:
         body = {"role": "administrator"} | ({"source_id": source_id} if named else {})
         made = client.post("/accounts/invitations", json=body, headers=SAME_ORIGIN)
         assert made.status_code == 409, made.text
-        assert rows(store, select(invitations)) == []
+        assert rows(store, select(invitations_table)) == []
 
     def test_an_invitation_made_before_the_mapping_admits_nobody(self, web, provider):
         client, store = web
@@ -803,16 +815,16 @@ class TestTheMfaRule:
         )
         assert made.status_code == 303
         root = account_of(store, "root")
-        before = len(rows(store, select(sessions)))
+        before = len(rows(store, select(sessions_table)))
         refused = person_login(
             client, provider, source_id, "root", groups=["katra-admins"], amr=["pwd"]
         )
         assert refused.status_code == 403
-        assert len(rows(store, select(sessions))) == before
+        assert len(rows(store, select(sessions_table))) == before
         [last] = rows(
             store,
-            select(audit_records.c.event, audit_records.c.detail)
-            .order_by(audit_records.c.seq.desc())
+            select(audit_records_table.c.event, audit_records_table.c.detail)
+            .order_by(audit_records_table.c.seq.desc())
             .limit(1),
         )
         assert (last.event, json.loads(last.detail)) == (
@@ -836,8 +848,8 @@ class TestTheMfaRule:
         client.cookies.set(SESSION_COOKIE, operator)
         write(
             store,
-            update(identity_sources)
-            .where(identity_sources.c.id == source_id)
+            update(identity_sources_table)
+            .where(identity_sources_table.c.id == source_id)
             .values(mfa_rule=json.dumps({"claim": "amr", "values": ["hwk"]})),
         )
         client.cookies.set(SESSION_COOKIE, root)
@@ -871,8 +883,8 @@ class TestTheMfaRule:
         restrict(client)
         write(
             store,
-            update(identity_sources)
-            .where(identity_sources.c.id == source_id)
+            update(identity_sources_table)
+            .where(identity_sources_table.c.id == source_id)
             .values(mfa_rule=json.dumps({"claim": "amr", "values": ["hwk"]})),
         )
         client.cookies.set(SESSION_COOKIE, root)
@@ -907,8 +919,8 @@ class TestTheMfaRule:
         assert dana.role == "member"
         write(
             store,
-            update(accounts)
-            .where(accounts.c.owner_id == dana.owner_id)
+            update(accounts_table)
+            .where(accounts_table.c.owner_id == dana.owner_id)
             .values(role="administrator"),
         )
         assert client.get("/accounts/list").status_code == 401
@@ -1114,10 +1126,13 @@ class TestTheBackChannelLogout:
         client.cookies.set(SESSION_COOKIE, alice)
         assert client.get("/workspace/runs").status_code == 401
         assert "provider-logout" in json.dumps(
-            [row.detail for row in rows(store, select(audit_records.c.detail))]
+            [row.detail for row in rows(store, select(audit_records_table.c.detail))]
         )
         bob = account_of(store, "bob")
-        assert rows(store, select(sessions).where(sessions.c.owner_id == bob.owner_id))
+        assert rows(
+            store,
+            select(sessions_table).where(sessions_table.c.owner_id == bob.owner_id),
+        )
 
     def test_a_sid_never_ends_a_session_of_another_source(self, web, provider):
         client, store = web
@@ -1126,11 +1141,11 @@ class TestTheBackChannelLogout:
         other = FakeProvider(issuer="https://other.test", client_id="katra-web")
         write(
             store,
-            update(sessions).values(provider_sid="shared-sid"),
+            update(sessions_table).values(provider_sid="shared-sid"),
         )
         token = other.logout_token(sid="shared-sid")
         assert self.logout(client, source_id, token).status_code == 400
-        assert len(rows(store, select(sessions))) >= 2
+        assert len(rows(store, select(sessions_table))) >= 2
 
     def test_a_valid_token_ends_no_session_of_another_source(self, web, provider):
         """A session of a second source holds the same ``sid``: a valid token
@@ -1141,7 +1156,7 @@ class TestTheBackChannelLogout:
         alice = account_of(store, "alice")
         write(
             store,
-            identity_sources.insert().values(
+            identity_sources_table.insert().values(
                 id="other-source",
                 kind="oidc",
                 admits="open",
@@ -1155,14 +1170,15 @@ class TestTheBackChannelLogout:
         )
         write(
             store,
-            update(principals)
-            .where(principals.c.owner_id == alice.owner_id)
+            update(principals_table)
+            .where(principals_table.c.owner_id == alice.owner_id)
             .values(source_id="other-source"),
         )
         token = provider.logout_token(sub=None, sid="shared-sid")
         assert self.logout(client, source_id, token).status_code == 200
         assert rows(
-            store, select(sessions).where(sessions.c.owner_id == alice.owner_id)
+            store,
+            select(sessions_table).where(sessions_table.c.owner_id == alice.owner_id),
         )
 
     def test_a_long_sid_ends_its_session(self, web, provider):
@@ -1174,7 +1190,8 @@ class TestTheBackChannelLogout:
         assert self.logout(client, source_id, token).status_code == 200
         alice = account_of(store, "alice")
         assert not rows(
-            store, select(sessions).where(sessions.c.owner_id == alice.owner_id)
+            store,
+            select(sessions_table).where(sessions_table.c.owner_id == alice.owner_id),
         )
 
     def test_a_sid_over_the_bound_logs_nobody_in(self, web, provider):
@@ -1192,7 +1209,8 @@ class TestTheBackChannelLogout:
         assert self.logout(client, source_id, token).status_code == 200
         alice = account_of(store, "alice")
         assert not rows(
-            store, select(sessions).where(sessions.c.owner_id == alice.owner_id)
+            store,
+            select(sessions_table).where(sessions_table.c.owner_id == alice.owner_id),
         )
 
     @pytest.mark.parametrize(
@@ -1207,7 +1225,8 @@ class TestTheBackChannelLogout:
         assert self.logout(client, source_id, token).status_code == 400
         alice = account_of(store, "alice")
         assert rows(
-            store, select(sessions).where(sessions.c.owner_id == alice.owner_id)
+            store,
+            select(sessions_table).where(sessions_table.c.owner_id == alice.owner_id),
         )
 
 
@@ -1222,8 +1241,8 @@ class TestThePasskeySourceOffRule:
         in_thread(seed_login(store, "person", role=role))
         write(
             store,
-            update(identity_sources)
-            .where(identity_sources.c.kind == "passkey")
+            update(identity_sources_table)
+            .where(identity_sources_table.c.kind == "passkey")
             .values(enabled=False),
         )
         [source] = [
@@ -1235,7 +1254,9 @@ class TestThePasskeySourceOffRule:
         ]
         [(logs_in,)] = rows(
             store,
-            select(can_log_in("localhost")).where(accounts.c.owner_id == "person"),
+            select(can_log_in("localhost")).where(
+                accounts_table.c.owner_id == "person"
+            ),
         )
         assert _passkey_accepts(source, role) is bool(logs_in)
 
@@ -1248,8 +1269,8 @@ class TestThePasskeyAdministrator:
         # The seeded Principal's ``sub`` becomes a WebAuthn user handle.
         write(
             store,
-            update(principals)
-            .where(principals.c.owner_id == "operator")
+            update(principals_table)
+            .where(principals_table.c.owner_id == "operator")
             .values(sub="00" * 16),
         )
         device = Authenticator()
@@ -1266,9 +1287,9 @@ class TestThePasskeyAdministrator:
             assert log_in(client, device).status_code == 200
         [last] = rows(
             store,
-            select(audit_records.c.event, audit_records.c.detail)
-            .where(audit_records.c.event == "login")
-            .order_by(audit_records.c.seq.desc())
+            select(audit_records_table.c.event, audit_records_table.c.detail)
+            .where(audit_records_table.c.event == "login")
+            .order_by(audit_records_table.c.seq.desc())
             .limit(1),
         )
         assert json.loads(last.detail) == {"alert": "passkey-administrator"}
@@ -1293,11 +1314,14 @@ class TestATurnOff:
         client.cookies.set(SESSION_COOKIE, operator)
         assert set_enabled(client, source_id, False).status_code == 200
         assert not rows(
-            store, select(sessions).where(sessions.c.owner_id == alice.owner_id)
+            store,
+            select(sessions_table).where(sessions_table.c.owner_id == alice.owner_id),
         )
-        assert rows(store, select(sessions).where(sessions.c.owner_id == "operator"))
+        assert rows(
+            store, select(sessions_table).where(sessions_table.c.owner_id == "operator")
+        )
         assert "no-way-in" in json.dumps(
-            [row.detail for row in rows(store, select(audit_records.c.detail))]
+            [row.detail for row in rows(store, select(audit_records_table.c.detail))]
         )
 
 
@@ -1314,13 +1338,15 @@ class TestARemoval:
         assert gone.status_code == 200, gone.text
         assert oidc_rows(store) == []
         assert not rows(
-            store, select(sessions).where(sessions.c.owner_id == alice.owner_id)
+            store,
+            select(sessions_table).where(sessions_table.c.owner_id == alice.owner_id),
         )
         assert not rows(
-            store, select(principals).where(principals.c.source_id == source_id)
+            store,
+            select(principals_table).where(principals_table.c.source_id == source_id),
         )
         assert "source-removed" in json.dumps(
-            [row.detail for row in rows(store, select(audit_records.c.detail))]
+            [row.detail for row in rows(store, select(audit_records_table.c.detail))]
         )
 
     def test_it_refuses_the_passkey_source(self, web):
@@ -1348,8 +1374,8 @@ class TestTheAdministratorGuard:
         person_login(client, provider, source_id, "root", groups=["katra-admins"])
         write(
             store,
-            update(accounts)
-            .where(accounts.c.owner_id == "operator")
+            update(accounts_table)
+            .where(accounts_table.c.owner_id == "operator")
             .values(role="member"),
         )
         return source_id
@@ -1412,9 +1438,9 @@ class TestTheAdministratorGuard:
         assert account_of(store, "root").role == "member"
         [changed] = rows(
             store,
-            select(audit_records.c.detail).where(
-                audit_records.c.event == "role_changed",
-                audit_records.c.target_id == root.owner_id,
+            select(audit_records_table.c.detail).where(
+                audit_records_table.c.event == "role_changed",
+                audit_records_table.c.target_id == root.owner_id,
             ),
         )
         assert json.loads(changed.detail) == {
@@ -1442,9 +1468,9 @@ class TestTheAdministratorGuard:
             json.loads(row.detail)
             for row in rows(
                 store,
-                select(audit_records.c.detail).where(
-                    audit_records.c.event == "role_changed",
-                    audit_records.c.target_id == bob.owner_id,
+                select(audit_records_table.c.detail).where(
+                    audit_records_table.c.event == "role_changed",
+                    audit_records_table.c.target_id == bob.owner_id,
                 ),
             )
         ]
@@ -1499,7 +1525,7 @@ class TestATurnOffDuringALogin:
         assert answer.status_code == 403
         assert account_of(store, "bob") is None
         assert not rows(
-            store, select(sessions).where(sessions.c.owner_id != "operator")
+            store, select(sessions_table).where(sessions_table.c.owner_id != "operator")
         )
 
     def test_a_known_identity_gets_no_session(self, web, provider, monkeypatch):
@@ -1514,7 +1540,8 @@ class TestATurnOffDuringALogin:
         assert turned
         assert answer.status_code == 403
         assert not rows(
-            store, select(sessions).where(sessions.c.owner_id == alice.owner_id)
+            store,
+            select(sessions_table).where(sessions_table.c.owner_id == alice.owner_id),
         )
 
     def test_a_disable_of_a_known_account_gets_no_session(
@@ -1533,22 +1560,26 @@ class TestATurnOffDuringALogin:
             found = await read(*args, **kwargs)
             async with store._transaction(writes=True) as connection:
                 await connection.execute(
-                    update(accounts)
-                    .where(accounts.c.owner_id == alice.owner_id)
+                    update(accounts_table)
+                    .where(accounts_table.c.owner_id == alice.owner_id)
                     .values(disabled_at=datetime.now(UTC))
                 )
             return found
 
         monkeypatch.setattr(IdentitySources, "oidc_holder", then_disable)
-        write(store, delete(sessions).where(sessions.c.owner_id == alice.owner_id))
+        write(
+            store,
+            delete(sessions_table).where(sessions_table.c.owner_id == alice.owner_id),
+        )
         assert person_login(client, provider, source_id, "alice").status_code == 403
         assert not rows(
-            store, select(sessions).where(sessions.c.owner_id == alice.owner_id)
+            store,
+            select(sessions_table).where(sessions_table.c.owner_id == alice.owner_id),
         )
         refused = rows(
             store,
-            select(audit_records.c.detail).where(
-                audit_records.c.event == "login_refused"
+            select(audit_records_table.c.detail).where(
+                audit_records_table.c.event == "login_refused"
             ),
         )
         assert ["account-disabled" in row.detail for row in refused] == [True]
@@ -1562,8 +1593,8 @@ class TestATurnOffDuringALogin:
         in_thread(seed_login(store, "priya", role="member"))
         write(
             store,
-            update(passkeys)
-            .where(passkeys.c.id == "passkey-priya")
+            update(passkeys_table)
+            .where(passkeys_table.c.id == "passkey-priya")
             .values(credential_id=device.credential_id, public_key=device.public_key()),
         )
         read = Passkeys.passkey_holder
@@ -1572,21 +1603,23 @@ class TestATurnOffDuringALogin:
             found = await read(*args, **kwargs)
             async with store._transaction(writes=True) as connection:
                 await connection.execute(
-                    update(accounts)
-                    .where(accounts.c.owner_id == "priya")
+                    update(accounts_table)
+                    .where(accounts_table.c.owner_id == "priya")
                     .values(disabled_at=datetime.now(UTC))
                 )
             return found
 
         monkeypatch.setattr(Passkeys, "passkey_holder", then_disable)
-        write(store, delete(sessions).where(sessions.c.owner_id == "priya"))
+        write(store, delete(sessions_table).where(sessions_table.c.owner_id == "priya"))
         client.cookies.clear()
         assert log_in(client, device).status_code == 400
-        assert not rows(store, select(sessions).where(sessions.c.owner_id == "priya"))
+        assert not rows(
+            store, select(sessions_table).where(sessions_table.c.owner_id == "priya")
+        )
         refused = rows(
             store,
-            select(audit_records.c.detail).where(
-                audit_records.c.event == "login_refused"
+            select(audit_records_table.c.detail).where(
+                audit_records_table.c.event == "login_refused"
             ),
         )
         assert ["account-disabled" in row.detail for row in refused] == [True]
@@ -1597,8 +1630,8 @@ class TestATurnOffDuringALogin:
         in_thread(seed_login(store, "priya", role="member"))
         write(
             store,
-            update(passkeys)
-            .where(passkeys.c.id == "passkey-priya")
+            update(passkeys_table)
+            .where(passkeys_table.c.id == "passkey-priya")
             .values(credential_id=device.credential_id, public_key=device.public_key()),
         )
         turned = turn_off_after(
@@ -1607,11 +1640,13 @@ class TestATurnOffDuringALogin:
         client.cookies.clear()
         assert log_in(client, device).status_code == 400
         assert turned
-        assert not rows(store, select(sessions).where(sessions.c.owner_id == "priya"))
+        assert not rows(
+            store, select(sessions_table).where(sessions_table.c.owner_id == "priya")
+        )
         refused = rows(
             store,
-            select(audit_records.c.detail).where(
-                audit_records.c.event == "login_refused"
+            select(audit_records_table.c.detail).where(
+                audit_records_table.c.event == "login_refused"
             ),
         )
         assert ["no-way-in" in row.detail for row in refused] == [True]
@@ -1628,15 +1663,15 @@ class TestATurnOffDuringALogin:
         assert person_login(client, provider, source_id, "alice").status_code == 303
         write(
             store,
-            update(identity_sources)
-            .where(identity_sources.c.id == source_id)
+            update(identity_sources_table)
+            .where(identity_sources_table.c.id == source_id)
             .values(enabled=False),
         )
         assert client.get("/account/detail").status_code == 401
         ended = rows(
             store,
-            select(audit_records.c.detail).where(
-                audit_records.c.event == "session_ended"
+            select(audit_records_table.c.detail).where(
+                audit_records_table.c.event == "session_ended"
             ),
         )
         assert any("no-way-in" in row.detail for row in ended)
@@ -1701,7 +1736,7 @@ class TestAPasskeyOfAnOidcPrincipal:
         source_id = source_for_people(client, store, provider, admits="open")
         assert person_login(client, provider, source_id, sub).status_code == 303
         [principal] = rows(
-            store, select(principals.c.id).where(principals.c.sub == sub)
+            store, select(principals_table.c.id).where(principals_table.c.sub == sub)
         )
         passkey = NewPasskey(
             credential_id=b"oidc",
@@ -1716,7 +1751,8 @@ class TestAPasskeyOfAnOidcPrincipal:
         )
         assert added == "not-passkey-principal"
         assert not rows(
-            store, select(passkeys).where(passkeys.c.principal_id == principal.id)
+            store,
+            select(passkeys_table).where(passkeys_table.c.principal_id == principal.id),
         )
 
     def test_a_passkey_session_is_on_the_passkey_source(self, web):
@@ -1728,12 +1764,13 @@ class TestAPasskeyOfAnOidcPrincipal:
         source_id = source_for_people(client, store, provider, admits="open")
         assert person_login(client, provider, source_id, "deadbeef").status_code == 303
         [principal] = rows(
-            store, select(principals.c.id).where(principals.c.sub == "deadbeef")
+            store,
+            select(principals_table.c.id).where(principals_table.c.sub == "deadbeef"),
         )
         device = Authenticator(user_handle=bytes.fromhex("deadbeef"))
         write(
             store,
-            passkeys.insert().values(
+            passkeys_table.insert().values(
                 id="passkey-of-oidc",
                 principal_id=principal.id,
                 credential_id=device.credential_id,
@@ -1749,8 +1786,8 @@ class TestAPasskeyOfAnOidcPrincipal:
         assert log_in(client, device).status_code == 400
         refused = rows(
             store,
-            select(audit_records.c.detail).where(
-                audit_records.c.event == "login_refused"
+            select(audit_records_table.c.detail).where(
+                audit_records_table.c.event == "login_refused"
             ),
         )
         assert ["no-way-in" in row.detail for row in refused] == [True]

@@ -23,7 +23,12 @@ from sqlalchemy import select, update
 
 from katra.account_model import digest
 from katra.jobs import StreamClose
-from katra.sql_store import accounts, audit_records, install, jobs, passkeys, sessions
+from katra.sql_store import accounts as accounts_table
+from katra.sql_store import audit_records as audit_records_table
+from katra.sql_store import install
+from katra.sql_store import jobs as jobs_table
+from katra.sql_store import passkeys as passkeys_table
+from katra.sql_store import sessions as sessions_table
 from tests.factories import GatedRunner, memory_store
 from tests.passkeys import Authenticator, bytes64
 from tests.test_webapp import posted, startup_for, tiers  # noqa: F401
@@ -142,7 +147,7 @@ class TestTheSetup:
     def test_it_makes_the_administrator_and_deletes_the_code_digest(self, started):
         client, store = started(KATRA_SETUP_CODE=CODE)
         set_up(client)
-        [account] = rows(store, select(accounts))
+        [account] = rows(store, select(accounts_table))
         assert (account.role, account.name, account.made_by_recovery) == (
             "administrator",
             "Ada",
@@ -162,7 +167,7 @@ class TestTheSetup:
             headers=SAME_ORIGIN,
         )
         assert added.status_code == 201, added.text
-        assert len(rows(store, select(passkeys))) == 2
+        assert len(rows(store, select(passkeys_table))) == 2
         second.user_handle = b"any"
         assert log_in(client, second).status_code == 200
 
@@ -189,7 +194,9 @@ class TestRecovery:
         again = self.recovered(started, store, "1")
         assert rows(store, select(install.c.recovery_number)) == [(1,)]
         set_up(again, name="Grace")
-        made = rows(store, select(accounts.c.name, accounts.c.made_by_recovery))
+        made = rows(
+            store, select(accounts_table.c.name, accounts_table.c.made_by_recovery)
+        )
         assert sorted(made) == [("Ada", False), ("Grace", True)]
 
     def test_a_setup_that_no_recovery_opened_is_not_marked(self, started):
@@ -198,9 +205,11 @@ class TestRecovery:
         client, store = started(KATRA_SETUP_CODE=CODE)
         set_up(client)
         set_up(self.recovered(started, store, "1"), name="Grace")
-        write(store, update(accounts).values(role="member"))
+        write(store, update(accounts_table).values(role="member"))
         set_up(self.recovered(started, store, None), name="Hope")
-        made = rows(store, select(accounts.c.name, accounts.c.made_by_recovery))
+        made = rows(
+            store, select(accounts_table.c.name, accounts_table.c.made_by_recovery)
+        )
         assert sorted(made) == [("Ada", False), ("Grace", True), ("Hope", False)]
 
     @pytest.mark.parametrize("starts", [["1", "1"], ["2", "1"], ["1", None, "1"]])
@@ -209,13 +218,13 @@ class TestRecovery:
         set_up(client)
         first, *later = starts
         set_up(self.recovered(started, store, first), name="Grace")
-        before = rows(store, select(audit_records.c.event))
+        before = rows(store, select(audit_records_table.c.event))
         with caplog.at_level(logging.WARNING, logger="webapp.login"):
             for number in later:
                 self.recovered(started, store, number)
         assert rows(store, select(install.c.setup_code_sha256)) == [(None,)]
         assert rows(store, select(install.c.recovery_number)) == [(int(first),)]
-        assert rows(store, select(audit_records.c.event)) == before
+        assert rows(store, select(audit_records_table.c.event)) == before
         if any(later):
             assert "recovery_ignored" in caplog.text
 
@@ -247,10 +256,10 @@ class TestThePasskeyLogin:
         token = client.cookies[SESSION_COOKIE]
         [row] = [
             row
-            for row in rows(store, select(sessions))
+            for row in rows(store, select(sessions_table))
             if row.id_sha256 == digest(token)
         ]
-        [held] = rows(store, select(passkeys.c.id))
+        [held] = rows(store, select(passkeys_table.c.id))
         assert row.passkey_id == held.id
 
     def test_a_challenge_is_accepted_once(self, started):
@@ -281,8 +290,8 @@ class TestThePasskeyLogin:
         assert log_in(client, device).status_code == 400
         refused = rows(
             store,
-            select(audit_records.c.event, audit_records.c.detail).where(
-                audit_records.c.event == "login_refused"
+            select(audit_records_table.c.event, audit_records_table.c.detail).where(
+                audit_records_table.c.event == "login_refused"
             ),
         )
         assert [row.event for row in refused] == ["login_refused"]
@@ -294,20 +303,20 @@ class TestThePasskeyLogin:
         device.sign_count = None
         assert log_in(client, device).status_code == 200
         assert log_in(client, device).status_code == 200
-        assert rows(store, select(passkeys.c.sign_count)) == [(0,)]
+        assert rows(store, select(passkeys_table.c.sign_count)) == [(0,)]
 
     def test_a_count_that_grows_is_stored(self, started):
         client, store = started(KATRA_SETUP_CODE=CODE)
         device = set_up(client)
         device.sign_count = 7
         assert log_in(client, device).status_code == 200
-        assert rows(store, select(passkeys.c.sign_count)) == [(7,)]
+        assert rows(store, select(passkeys_table.c.sign_count)) == [(7,)]
 
     def test_a_failed_audit_write_refuses_the_login(self, started, monkeypatch):
         client, store = started(KATRA_SETUP_CODE=CODE)
         device = set_up(client)
         client.cookies.clear()
-        before = rows(store, select(sessions.c.id_sha256))
+        before = rows(store, select(sessions_table.c.id_sha256))
 
         async def fails(connection, entry):
             raise RuntimeError("the audit table is down")
@@ -315,7 +324,7 @@ class TestThePasskeyLogin:
         monkeypatch.setattr("katra.sessions.append", fails)
         with pytest.raises(RuntimeError):
             log_in(client, device)
-        assert rows(store, select(sessions.c.id_sha256)) == before
+        assert rows(store, select(sessions_table.c.id_sha256)) == before
 
 
 class TestTwoLoginsAtOnce:
@@ -391,15 +400,15 @@ class TestTwoLoginsAtOnce:
         client.cookies.clear()
         device.sign_count = 6
         assert log_in(client, device).status_code == 400
-        assert rows(store, select(passkeys.c.sign_count)) == [(7,)]
+        assert rows(store, select(passkeys_table.c.sign_count)) == [(7,)]
         refused = rows(
             store,
-            select(audit_records.c.detail).where(
-                audit_records.c.event == "login_refused"
+            select(audit_records_table.c.detail).where(
+                audit_records_table.c.event == "login_refused"
             ),
         )
         assert ["sign-count" in row.detail for row in refused] == [True]
-        assert len(rows(store, select(sessions.c.id_sha256))) == 2
+        assert len(rows(store, select(sessions_table.c.id_sha256))) == 2
 
 
 class TestTheSession:
@@ -419,8 +428,8 @@ class TestTheSession:
         key = self.session_of(client, store)
         write(
             store,
-            update(sessions)
-            .where(sessions.c.id_sha256 == key)
+            update(sessions_table)
+            .where(sessions_table.c.id_sha256 == key)
             .values({column: datetime.now(UTC) - age}),
         )
         ended = client.get("/workspace/runs")
@@ -433,7 +442,7 @@ class TestTheSession:
         for _ in range(10):
             client.cookies.clear()
             assert log_in(client, device).status_code == 200
-        assert len(rows(store, select(sessions.c.id_sha256))) == 10
+        assert len(rows(store, select(sessions_table.c.id_sha256))) == 10
         client.cookies.clear()
         client.cookies.set(SESSION_COOKIE, first)
         assert client.get("/workspace/runs").status_code == 401
@@ -446,13 +455,13 @@ class TestTheSession:
         client.cookies.set(SESSION_COOKIE, token)
         refused = client.get("/workspace/runs")
         assert (refused.status_code, refused.json()["reason"]) == (401, "session-ended")
-        events = [row.event for row in rows(store, select(audit_records.c.event))]
+        events = [row.event for row in rows(store, select(audit_records_table.c.event))]
         assert events[-1] == "logout"
 
     def test_a_refused_submit_gets_session_ended(self, started):
         client, store = started(KATRA_SETUP_CODE=CODE)
         set_up(client)
-        write(store, sessions.delete())
+        write(store, sessions_table.delete())
         refused = client.post(
             "/analyze", json=posted("A web app."), headers=SAME_ORIGIN
         )
@@ -475,7 +484,9 @@ class TestTheSession:
         set_up(client)
         write(
             store,
-            update(sessions).values(login_at=datetime.now(UTC) - timedelta(minutes=16)),
+            update(sessions_table).values(
+                login_at=datetime.now(UTC) - timedelta(minutes=16)
+            ),
         )
         refused = client.post("/account/passkeys/options", headers=SAME_ORIGIN)
         assert (refused.status_code, refused.json()["reason"]) == (
@@ -523,7 +534,7 @@ class TestAnEndedSession:
             runner.gate.set()
             assert client.portal is not None
             client.portal.call(workspace.settled, run)
-        [(status,)] = rows(store, select(jobs.c.status))
+        [(status,)] = rows(store, select(jobs_table.c.status))
         assert status == "completed"
 
     def stream_request(self, client, store):
@@ -535,9 +546,10 @@ class TestAnEndedSession:
         from katra.account_model import Account
         from katra.authorization import Caller
 
-        [session] = rows(store, select(sessions))
+        [session] = rows(store, select(sessions_table))
         [row] = rows(
-            store, select(accounts).where(accounts.c.owner_id == session.owner_id)
+            store,
+            select(accounts_table).where(accounts_table.c.owner_id == session.owner_id),
         )
         account = Account(
             owner_id=row.owner_id,
@@ -580,7 +592,7 @@ class TestAnEndedSession:
         request = self.stream_request(client, store)
         job = self.foreign_job(store)
         assert asyncio.run(check_stream(request, job)) is None
-        write(store, sessions.delete())
+        write(store, sessions_table.delete())
         assert asyncio.run(check_stream(request, job)) == StreamClose(
             SESSION_ENDED_FRAME
         )
@@ -592,7 +604,7 @@ class TestAnEndedSession:
         set_up(client)
         request = self.stream_request(client, store)
         job = self.foreign_job(store)
-        write(store, update(accounts).values(disabled_at=datetime.now(UTC)))
+        write(store, update(accounts_table).values(disabled_at=datetime.now(UTC)))
         assert asyncio.run(check_stream(request, job)) == StreamClose(
             SESSION_ENDED_FRAME
         )
@@ -605,7 +617,7 @@ class TestAnEndedSession:
         request = self.stream_request(client, store)
         job = self.foreign_job(store)
         assert asyncio.run(check_stream(request, job)) is None
-        write(store, update(accounts).values(role="member"))
+        write(store, update(accounts_table).values(role="member"))
         assert asyncio.run(check_stream(request, job)) == StreamClose(None)
 
     def test_a_long_stream_of_another_account_s_job_writes_one_record(self, started):
@@ -618,7 +630,9 @@ class TestAnEndedSession:
         assert client.get(f"/events/{job}").status_code == 200
         reads = rows(
             store,
-            select(audit_records.c.event).where(audit_records.c.event == "access_any"),
+            select(audit_records_table.c.event).where(
+                audit_records_table.c.event == "access_any"
+            ),
         )
         assert len(reads) == 1
         from webapp.login import check_stream
@@ -630,8 +644,8 @@ class TestAnEndedSession:
             len(
                 rows(
                     store,
-                    select(audit_records.c.event).where(
-                        audit_records.c.event == "access_any"
+                    select(audit_records_table.c.event).where(
+                        audit_records_table.c.event == "access_any"
                     ),
                 )
             )
@@ -676,8 +690,8 @@ def events(store) -> list[tuple[str, str]]:
         (row.event, row.detail)
         for row in rows(
             store,
-            select(audit_records.c.event, audit_records.c.detail).order_by(
-                audit_records.c.seq
+            select(audit_records_table.c.event, audit_records_table.c.detail).order_by(
+                audit_records_table.c.seq
             ),
         )
     ]
@@ -697,7 +711,7 @@ class TestTheRecordsOfASession:
         assert added.status_code == 201, added.text
         write(
             store,
-            update(sessions).values(
+            update(sessions_table).values(
                 last_used_at=datetime.now(UTC) - timedelta(hours=2)
             ),
         )
@@ -712,12 +726,14 @@ class TestTheRecordsOfASession:
         set_up(client)
         client.post("/logout", headers=SAME_ORIGIN)
         assert events(store)[-1] == ("logout", '{"cause": "logout"}')
-        [owner] = [row.owner_id for row in rows(store, select(accounts.c.owner_id))]
+        [owner] = [
+            row.owner_id for row in rows(store, select(accounts_table.c.owner_id))
+        ]
         [record] = rows(
             store,
-            select(audit_records.c.target_kind, audit_records.c.target_id).where(
-                audit_records.c.event == "logout"
-            ),
+            select(
+                audit_records_table.c.target_kind, audit_records_table.c.target_id
+            ).where(audit_records_table.c.event == "logout"),
         )
         assert (record.target_kind, record.target_id) == ("account", owner)
 
@@ -726,12 +742,12 @@ class TestTheAccountPasskeys:
     def test_each_passkey_of_an_account_has_one_user_handle(self, started):
         """One WebAuthn user handle for each account: its passkey Principal's
         ``sub``. Each passkey that the account holds is excluded."""
-        from katra.sql_store import principals
+        from katra.sql_store import principals as principals_table
 
         client, store = started(KATRA_SETUP_CODE=CODE)
         device = set_up(client)
         options = client.post("/account/passkeys/options", headers=SAME_ORIGIN).json()
-        [(sub,)] = rows(store, select(principals.c.sub))
+        [(sub,)] = rows(store, select(principals_table.c.sub))
         assert bytes64(options["user"]["id"]) == bytes.fromhex(sub)
         assert [bytes64(item["id"]) for item in options["excludeCredentials"]] == [
             device.credential_id
@@ -777,7 +793,7 @@ class TestTheBounds:
         caller, and at most 10 rows for each address and window."""
         client, store = started(KATRA_SETUP_CODE=CODE)
         set_up(client)
-        write(store, update(accounts).values(role="member"))
+        write(store, update(accounts_table).values(role="member"))
         for _ in range(count):
             assert client.get("/settings").status_code == 403
         refused = [
@@ -790,7 +806,7 @@ class TestTheBounds:
         Record records the window, by the rule of the login path."""
         client, store = started(KATRA_SETUP_CODE=CODE)
         set_up(client)
-        write(store, update(accounts).values(role="member"))
+        write(store, update(accounts_table).values(role="member"))
         for _ in range(25):
             assert client.get("/settings").status_code == 403
         written = [
@@ -830,11 +846,11 @@ class TestThePasskeyBound:
         set_up(client)
         for _ in range(9):
             assert self.register(client, self.options(client)).status_code == 201
-        assert len(rows(store, select(passkeys.c.id))) == 10
+        assert len(rows(store, select(passkeys_table.c.id))) == 10
         refused = self.options(client)
         assert refused.status_code == 409
         assert "at most 10 passkeys" in refused.json()["message"]
-        assert len(rows(store, select(passkeys.c.id))) == 10
+        assert len(rows(store, select(passkeys_table.c.id))) == 10
 
     def test_a_registration_that_starts_below_the_bound_is_refused_past_it(
         self, started
@@ -849,4 +865,4 @@ class TestThePasskeyBound:
         client.cookies.set(LOGIN_COOKIE, early_cookie)
         refused = self.register(client, early)
         assert refused.status_code == 409
-        assert len(rows(store, select(passkeys.c.id))) == 10
+        assert len(rows(store, select(passkeys_table.c.id))) == 10

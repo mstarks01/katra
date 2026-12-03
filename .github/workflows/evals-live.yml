@@ -94,7 +94,6 @@ on:
       - "config/**"
       - "diagram_reader/**"
       - "src/katra/**"
-      - "!src/katra/account_model.py"
       - "!src/katra/account_rows.py"
       - "!src/katra/account_tables.py"
       - "!src/katra/accounts.py"

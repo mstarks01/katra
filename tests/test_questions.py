@@ -434,6 +434,7 @@ class TestTheResumedRunWithoutACatalog:
             key=(flow_id(), "encryption_in_transit", "", "", "", ""), value="TLS 1.3"
         )
         record = JobRecord.create(
+            caller_role="member",
             assertion_pass=True,
             owner_id="idp|user-1",
             sources=with_link_answers([DESCRIPTION], [], [answer]),
@@ -480,6 +481,7 @@ class TestTheRoutes:
 
         # An analysis that asks: only its report offers follow-up questions.
         record = JobRecord.create(
+            caller_role="member",
             assertion_pass=True,
             owner_id=owner,
             sources=[DESCRIPTION],
@@ -569,6 +571,7 @@ def resume(checkpoint, facts=(), earlier=(), given=(DESCRIPTION,)):
     """One resumed job on the real graph from ``prepare``, and its report."""
     sources, links, answered = resumed_sources(list(given), [], [], earlier, facts)
     job = JobRecord.create(
+        caller_role="member",
         assertion_pass=True,
         owner_id="idp|user-1",
         sources=sources,
@@ -686,6 +689,7 @@ def resume_links(checkpoint, links, earlier=()):
         [DESCRIPTION], earlier, links, parent_facts=(), facts=()
     )
     job = JobRecord.create(
+        caller_role="member",
         assertion_pass=True,
         owner_id="idp|user-1",
         sources=sources,

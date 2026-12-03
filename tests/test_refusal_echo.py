@@ -110,6 +110,7 @@ def _finished(store) -> str:
     """A finished report of the web app's caller that asks a free-text fact
     and a closed one, in ``store``."""
     record = JobRecord.create(
+        caller_role="member",
         assertion_pass=True,
         ask_questions=True,
         owner_id=WEB_OWNER,

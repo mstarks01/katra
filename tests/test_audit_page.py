@@ -14,7 +14,7 @@ import pytest
 from sqlalchemy import select
 
 from katra.audit import ENCODERS, Actor, AuditEntry, stored_row
-from katra.sql_store import audit_records
+from katra.sql_store import audit_records as audit_records_table
 from tests import test_machine_accounts
 from tests.test_administration import act_as
 from tests.test_audit import ENTRY, tampered, written, written_at
@@ -38,7 +38,9 @@ def reads(store) -> list[dict]:
     """The detail of each ``audit_read`` row."""
     found = rows(
         store,
-        select(audit_records.c.detail).where(audit_records.c.event == "audit_read"),
+        select(audit_records_table.c.detail).where(
+            audit_records_table.c.event == "audit_read"
+        ),
     )
     return [json.loads(row.detail) for row in found]
 
@@ -163,9 +165,9 @@ class TestTheExport:
         lines = [json.loads(line) for line in answer.text.splitlines()]
         held = rows(
             store,
-            select(audit_records)
-            .where(audit_records.c.event == "login")
-            .order_by(audit_records.c.seq),
+            select(audit_records_table)
+            .where(audit_records_table.c.event == "login")
+            .order_by(audit_records_table.c.seq),
         )
         assert lines == [
             json.loads(json.dumps(ENCODERS["ocsf"](stored_row(row._mapping))))
@@ -235,7 +237,7 @@ class TestTheChainCheck:
         assert answer.json() == {"broken_at": row.seq}
         assert any("audit chain breaks" in line.getMessage() for line in caplog.records)
         assert "audit_chain_broken" in [
-            found.event for found in rows(store, select(audit_records.c.event))
+            found.event for found in rows(store, select(audit_records_table.c.event))
         ]
         for path in ("/audit", "/accounts", "/settings"):
             page = client.get(path, headers={"Accept": "text/html"}).text

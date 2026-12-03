@@ -681,6 +681,7 @@ def resumed_job(
     Resumed Job is the follow-up."""
     store = memory_store()
     parent = JobRecord.create(
+        caller_role="member",
         assertion_pass=assertion_pass,
         owner_id="alice",
         sources=[Source.description(DESCRIPTION_TEXT)],
@@ -699,6 +700,7 @@ def resumed_job(
         parent.transition("awaiting-answers")
     asyncio.run(admit(store, parent))
     child = JobRecord.create(
+        caller_role="member",
         assertion_pass=parent.assertion_pass,
         owner_id="alice",
         sources=[Source.description(DESCRIPTION_TEXT)],
@@ -774,6 +776,7 @@ def paused_job(store: InMemoryJobStore, *, asks: bool) -> JobRecord:
     """A job of ``store`` that ran to its pause: to ask a person, or for its
     Controls alone."""
     paused = JobRecord.create(
+        caller_role="member",
         assertion_pass=True,
         owner_id="alice",
         sources=[Source.description(DESCRIPTION_TEXT)],

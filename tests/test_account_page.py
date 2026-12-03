@@ -18,15 +18,13 @@ from sqlalchemy import delete, select, update
 from katra.account_model import digest
 from katra.link_codes import LinkCodes
 from katra.passkeys import Passkeys
-from katra.sql_store import (
-    accounts,
-    audit_records,
-    link_codes,
-    login_records,
-    passkeys,
-    principals,
-    sessions,
-)
+from katra.sql_store import accounts as accounts_table
+from katra.sql_store import audit_records as audit_records_table
+from katra.sql_store import link_codes as link_codes_table
+from katra.sql_store import login_records as login_records_table
+from katra.sql_store import passkeys as passkeys_table
+from katra.sql_store import principals as principals_table
+from katra.sql_store import sessions as sessions_table
 from tests import test_machine_accounts
 from tests.factories import seed_machine
 from tests.passkeys import Authenticator, text64
@@ -71,9 +69,9 @@ def targets(store, event: str) -> list[tuple[str | None, str | None]]:
         (row.target_kind, row.target_id)
         for row in rows(
             store,
-            select(audit_records.c.target_kind, audit_records.c.target_id).where(
-                audit_records.c.event == event
-            ),
+            select(
+                audit_records_table.c.target_kind, audit_records_table.c.target_id
+            ).where(audit_records_table.c.event == event),
         )
     ]
 
@@ -81,7 +79,9 @@ def targets(store, event: str) -> list[tuple[str | None, str | None]]:
 def an_hour_ago(store) -> None:
     write(
         store,
-        update(sessions).values(login_at=datetime.now(UTC) - timedelta(minutes=20)),
+        update(sessions_table).values(
+            login_at=datetime.now(UTC) - timedelta(minutes=20)
+        ),
     )
 
 
@@ -93,7 +93,7 @@ class TestALinkCode:
         assert made.status_code == 201, made.text
         assert made.headers["cache-control"] == "no-store"
         code = LINK.fullmatch(made.json()["link"])[1]
-        [row] = rows(store, select(link_codes))
+        [row] = rows(store, select(link_codes_table))
         assert (row.digest, row.owner_id, row.created_by) == (
             digest(code),
             owner_id,
@@ -114,7 +114,7 @@ class TestALinkCode:
         an_hour_ago(store)
         made = make_link_code(client, owner_id)
         assert (made.status_code, made.json()["reason"]) == (401, "reauth-required")
-        assert rows(store, select(link_codes)) == []
+        assert rows(store, select(link_codes_table)) == []
 
     def test_a_member_cannot_make_one(self, web):
         client, store = web
@@ -134,26 +134,33 @@ class TestALinkCode:
         assert set(made.json()) == {"link", "code", "id", "expires_at"}
         assert made.json()["link"].endswith(made.json()["code"])
         assert client.get(f"/accounts/{owner_id}/detail").json()["takes_link_code"]
-        assert [row.owner_id for row in rows(store, select(link_codes))] == [owner_id]
+        assert [row.owner_id for row in rows(store, select(link_codes_table))] == [
+            owner_id
+        ]
 
     def test_an_unknown_account_gets_none(self, web):
         client, store = web
         assert make_link_code(client, "nobody").status_code == 404
-        assert rows(store, select(link_codes)) == []
+        assert rows(store, select(link_codes_table)) == []
 
     def test_a_person_with_no_passkey_principal_gets_none(self, web):
         """A person who logs in through an OIDC source has a Principal, but no
         passkey Principal, so a Link Code of the account could never be used."""
         client, store = web
         owner_id, _ = person(client, store)
-        write(store, delete(principals).where(principals.c.owner_id == owner_id))
+        write(
+            store,
+            delete(principals_table).where(principals_table.c.owner_id == owner_id),
+        )
         asyncio.run(seed_machine(store, "priya-oidc", owner_id=owner_id))
-        kind = select(accounts.c.kind).where(accounts.c.owner_id == owner_id)
+        kind = select(accounts_table.c.kind).where(
+            accounts_table.c.owner_id == owner_id
+        )
         assert [row.kind for row in rows(store, kind)] == ["person"]
         refused = make_link_code(client, owner_id)
         assert refused.status_code == 409, refused.text
         assert "no passkey login" in refused.json()["message"]
-        assert rows(store, select(link_codes)) == []
+        assert rows(store, select(link_codes_table)) == []
         assert (
             client.get(f"/accounts/{owner_id}/detail").json()["takes_link_code"]
             is False
@@ -164,12 +171,12 @@ class TestALinkCode:
         client, store = web
         owner_id, _ = person(client, store)
         link_code(client, owner_id)
-        [row] = rows(store, select(link_codes.c.digest))
+        [row] = rows(store, select(link_codes_table.c.digest))
         revoked = client.delete(
             f"/accounts/{owner_id}/link-codes/{row.digest}", headers=SAME_ORIGIN
         )
         assert revoked.status_code == 204, revoked.text
-        assert rows(store, select(link_codes)) == []
+        assert rows(store, select(link_codes_table)) == []
         assert "link_code_revoked" in events(store)
         again = client.delete(
             f"/accounts/{owner_id}/link-codes/{row.digest}", headers=SAME_ORIGIN
@@ -186,7 +193,9 @@ class TestALinkCode:
             f"/accounts/{owner_id}/status", json={"enabled": False}, headers=SAME_ORIGIN
         )
         assert disabled.status_code == 200, disabled.text
-        assert [row.owner_id for row in rows(store, select(link_codes))] == [other_id]
+        assert [row.owner_id for row in rows(store, select(link_codes_table))] == [
+            other_id
+        ]
         disabled_account = client.get(f"/accounts/{owner_id}/detail").json()
         assert disabled_account["link_codes"] == []
         assert make_link_code(client, owner_id).status_code == 409
@@ -215,9 +224,11 @@ def passkey_ids(store, owner_id: str) -> list[str]:
         row.id
         for row in rows(
             store,
-            select(passkeys.c.id)
-            .join(principals, principals.c.id == passkeys.c.principal_id)
-            .where(principals.c.owner_id == owner_id),
+            select(passkeys_table.c.id)
+            .join(
+                principals_table, principals_table.c.id == passkeys_table.c.principal_id
+            )
+            .where(principals_table.c.owner_id == owner_id),
         )
     ]
 
@@ -235,7 +246,7 @@ class TestTheUseOfALinkCode:
         async def revoked_after_the_read(self, code):
             found = await opened(self, code)
             async with self._transaction(writes=True) as connection:
-                await connection.execute(delete(link_codes))
+                await connection.execute(delete(link_codes_table))
             return found
 
         monkeypatch.setattr(LinkCodes, "open_link_code", revoked_after_the_read)
@@ -244,7 +255,7 @@ class TestTheUseOfALinkCode:
         assert refused.json()["message"] == (
             "The Link Code is not valid. Ask an administrator for a new one."
         )
-        assert rows(store, select(login_records)) == []
+        assert rows(store, select(login_records_table)) == []
 
     def test_it_registers_a_passkey_and_removes_the_checked_ones(self, web):
         client, store = web
@@ -264,9 +275,11 @@ class TestTheUseOfALinkCode:
         assert finished.status_code == 200, finished.text
         [new_id] = passkey_ids(store, owner_id)
         assert new_id != old_id
-        [session] = rows(store, select(sessions).where(sessions.c.owner_id == owner_id))
+        [session] = rows(
+            store, select(sessions_table).where(sessions_table.c.owner_id == owner_id)
+        )
         assert session.passkey_id == new_id
-        assert rows(store, select(link_codes)) == []
+        assert rows(store, select(link_codes_table)) == []
         written = events(store)
         for event in ("link_code_used", "passkey_removed", "passkey_added"):
             assert event in written
@@ -282,7 +295,9 @@ class TestTheUseOfALinkCode:
         assert finish_link(client, started).status_code == 200
         assert old_id in passkey_ids(store, owner_id)
         assert len(passkey_ids(store, owner_id)) == 2
-        named = rows(store, select(sessions).where(sessions.c.passkey_id == old_id))
+        named = rows(
+            store, select(sessions_table).where(sessions_table.c.passkey_id == old_id)
+        )
         assert len(named) == 1
 
     def test_it_removes_no_passkey_of_another_account(self, web):
@@ -305,14 +320,14 @@ class TestTheUseOfALinkCode:
         if how == "used":
             assert finish_link(client, open_link(client, code)).status_code == 200
         elif how == "revoked":
-            [row] = rows(store, select(link_codes.c.digest))
+            [row] = rows(store, select(link_codes_table.c.digest))
             client.delete(
                 f"/accounts/{owner_id}/link-codes/{row.digest}", headers=SAME_ORIGIN
             )
         elif how == "expired":
             write(
                 store,
-                update(link_codes).values(
+                update(link_codes_table).values(
                     expires_at=datetime.now(UTC) - timedelta(seconds=1)
                 ),
             )
@@ -357,7 +372,7 @@ class TestTheUseOfALinkCode:
         started = open_link(client, link_code(client, owner_id))
         held_again = Authenticator(credential_id=held.credential_id)
         assert finish_link(client, started, (), held_again).status_code == 409
-        assert len(rows(store, select(link_codes))) == 1
+        assert len(rows(store, select(link_codes_table))) == 1
 
     def test_the_bound_counts_the_passkeys_left_after_the_removal(self, web):
         client, store = web
@@ -365,13 +380,16 @@ class TestTheUseOfALinkCode:
         [principal_id] = [
             row.id
             for row in rows(
-                store, select(principals.c.id).where(principals.c.owner_id == owner_id)
+                store,
+                select(principals_table.c.id).where(
+                    principals_table.c.owner_id == owner_id
+                ),
             )
         ]
         for number in range(9):
             write(
                 store,
-                passkeys.insert().values(
+                passkeys_table.insert().values(
                     id=f"extra-{number}",
                     principal_id=principal_id,
                     credential_id=f"extra-{number}".encode(),
@@ -430,7 +448,9 @@ class TestThePersonRemovesAPasskey:
         assert removed.status_code == 200, removed.text
         assert removed.json() == {"session_ended": False, "other_sessions": 0}
         assert passkey_ids(store, owner_id) == [second_id]
-        left = rows(store, select(sessions).where(sessions.c.owner_id == owner_id))
+        left = rows(
+            store, select(sessions_table).where(sessions_table.c.owner_id == owner_id)
+        )
         assert [row.passkey_id for row in left] == [second_id]
         client.cookies.set(SESSION_COOKIE, mine)
         assert client.get("/workspace/runs").json()["reason"] == "session-ended"
@@ -478,8 +498,8 @@ class TestThePersonRemovesAPasskey:
         [first_id, second_id] = passkey_ids(store, owner_id)
         write(
             store,
-            update(passkeys)
-            .where(passkeys.c.id == second_id)
+            update(passkeys_table)
+            .where(passkeys_table.c.id == second_id)
             .values(rp_id="old.example"),
         )
         assert remove(client, owner_id, first_id).status_code == 409
@@ -507,7 +527,11 @@ class TestAnAdministratorRemovesAPasskey:
         assert client.get("/sessions/list").status_code == 200
         assert passkey_ids(store, owner_id) == []
         assert (
-            rows(store, select(sessions).where(sessions.c.owner_id == owner_id)) == []
+            rows(
+                store,
+                select(sessions_table).where(sessions_table.c.owner_id == owner_id),
+            )
+            == []
         )
         assert {"access_any", "passkey_removed"} <= set(events(store))
         assert targets(store, "passkey_removed") == [("account", owner_id)]
@@ -530,8 +554,8 @@ class TestAnAdministratorRemovesAPasskey:
         async def after_a_host_move(self, *args, **kwargs):
             async with store._transaction(writes=True) as connection:
                 await connection.execute(
-                    update(passkeys)
-                    .where(passkeys.c.id == "passkey-operator")
+                    update(passkeys_table)
+                    .where(passkeys_table.c.id == "passkey-operator")
                     .values(rp_id="old.example")
                 )
             return await removal(self, *args, **kwargs)
@@ -563,9 +587,9 @@ def two_sessions(client, store) -> tuple[str, Authenticator, str]:
 
 
 def live(store, owner_id: str | None = None) -> int:
-    query = select(sessions.c.id_sha256)
+    query = select(sessions_table.c.id_sha256)
     if owner_id is not None:
-        query = query.where(sessions.c.owner_id == owner_id)
+        query = query.where(sessions_table.c.owner_id == owner_id)
     return len(rows(store, query))
 
 
@@ -575,9 +599,9 @@ class TestTheSessionsPage:
         owner_id, _, older = two_sessions(client, store)
         write(
             store,
-            update(sessions)
-            .where(sessions.c.id_sha256 != digest(client.cookies[SESSION_COOKIE]))
-            .where(sessions.c.id_sha256 != digest(older))
+            update(sessions_table)
+            .where(sessions_table.c.id_sha256 != digest(client.cookies[SESSION_COOKIE]))
+            .where(sessions_table.c.id_sha256 != digest(older))
             .values(last_used_at=datetime.now(UTC) - timedelta(hours=2)),
         )
         listed = listed_sessions(client)
@@ -619,7 +643,13 @@ class TestTheSessionsPage:
             client.delete(f"/sessions/{admin}", headers=SAME_ORIGIN).status_code == 404
         )
         assert (
-            len(rows(store, select(sessions).where(sessions.c.id_sha256 == admin))) == 1
+            len(
+                rows(
+                    store,
+                    select(sessions_table).where(sessions_table.c.id_sha256 == admin),
+                )
+            )
+            == 1
         )
 
     def test_a_person_ends_each_other_session(self, web):
@@ -718,7 +748,7 @@ class TestThePersonsOwnPage:
             headers=SAME_ORIGIN,
         )
         assert renamed.status_code == 204, renamed.text
-        [row] = rows(store, select(passkeys.c.name))[-1:]
+        [row] = rows(store, select(passkeys_table.c.name))[-1:]
         assert row.name == "Work laptop"
         assert "passkey_renamed" in events(store)
         assert targets(store, "passkey_renamed") == [("account", owner_id)]
@@ -752,7 +782,7 @@ class TestTheLoginPromptAtOpen:
         owner_id, _ = person(client, store)
         write(
             store,
-            update(sessions).values(
+            update(sessions_table).values(
                 login_at=datetime.now(UTC) - timedelta(minutes=minutes_ago)
             ),
         )

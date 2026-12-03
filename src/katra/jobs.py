@@ -58,6 +58,7 @@ from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
+from katra.account_model import Role
 from katra.answer_sets import (
     NO_ANSWERS,
     NO_SENT_ANSWERS,
@@ -216,6 +217,7 @@ EnvelopeHold = Literal["always", "same-schema", "never"]
 RECORD_FIELDS: dict[str, EnvelopeHold] = {
     "id": "always",
     "owner_id": "always",
+    "caller_role": "always",
     "schema_version": "always",
     "sources": "never",
     "frameworks": "same-schema",
@@ -448,6 +450,13 @@ class JobRecord(BaseModel):
 
     id: str
     owner_id: str
+    # The Role that the caller acted with when it made the job: the role of
+    # the request (``Caller.role``, ADR 0139), or the role that the paused
+    # job of a continue at a pause stores. The check before each start of
+    # the job reads it (:func:`~katra.authorization.runnable_frameworks`).
+    # So a claim of a queued job and a continue at a pause, which no request
+    # starts, read the role of the caller that made the job.
+    caller_role: Role
     # The ``SCHEMA_VERSION`` of the service that created this record. It
     # covers each part :func:`envelope_parts` names, and :func:`same_schema`
     # reads it before a route parses any of them (#1532). No default, so a
@@ -600,6 +609,7 @@ class JobRecord(BaseModel):
         cls,
         *,
         owner_id: str,
+        caller_role: Role,
         sources: Sequence[Source],
         frameworks: Sequence[FrameworkSelection],
         system_name: str | None = None,
@@ -624,6 +634,7 @@ class JobRecord(BaseModel):
         record = cls(
             id=f"job-{uuid4().hex}",
             owner_id=owner_id,
+            caller_role=caller_role,
             schema_version=SCHEMA_VERSION,
             sources=list(sources),
             frameworks=list(frameworks),

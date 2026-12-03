@@ -19,15 +19,13 @@ from katra.account_model import Actor
 from katra.identity_sources import OidcLoginWriteRefusal
 from katra.rate_limit import LIMITS
 from katra.sessions import SessionEnd
-from katra.sql_store import (
-    accounts,
-    api_keys,
-    audit_records,
-    identity_sources,
-    jobs,
-    principals,
-    sessions,
-)
+from katra.sql_store import accounts as accounts_table
+from katra.sql_store import api_keys
+from katra.sql_store import audit_records as audit_records_table
+from katra.sql_store import identity_sources as identity_sources_table
+from katra.sql_store import jobs as jobs_table
+from katra.sql_store import principals as principals_table
+from katra.sql_store import sessions as sessions_table
 from tests.factories import TEST_ISSUER, memory_store, seed_login, seed_machine
 from tests.test_api import auth, make_client, seed, submission, submit
 from tests.test_login import CODE, log_in, rows, set_up, started, write  # noqa: F401
@@ -41,7 +39,7 @@ KEY_SHAPE = re.compile(r"katra_api_[a-z2-7]{52}")
 
 
 def events(store) -> list[str]:
-    return [row.event for row in rows(store, select(audit_records.c.event))]
+    return [row.event for row in rows(store, select(audit_records_table.c.event))]
 
 
 def issued(store, owner_id: str, days: int = 90) -> str:
@@ -111,7 +109,11 @@ class TestMachineAccounts:
             "session-ended",
         )
         assert (
-            rows(store, select(sessions).where(sessions.c.owner_id == owner_id)) == []
+            rows(
+                store,
+                select(sessions_table).where(sessions_table.c.owner_id == owner_id),
+            )
+            == []
         )
 
     def test_an_administrator_opens_the_accounts_page(self, web):
@@ -279,7 +281,9 @@ class TestApiKeys:
         owner_id = make_machine(client)
         write(
             store,
-            update(sessions).values(login_at=datetime.now(UTC) - timedelta(minutes=20)),
+            update(sessions_table).values(
+                login_at=datetime.now(UTC) - timedelta(minutes=20)
+            ),
         )
         made = client.post(
             f"/accounts/{owner_id}/api-keys", json={"days": 90}, headers=SAME_ORIGIN
@@ -300,8 +304,8 @@ class TestV1WithAnApiKey:
         async def disabled_first(record, **bounds):
             async with store._transaction(writes=True) as connection:
                 await connection.execute(
-                    update(accounts)
-                    .where(accounts.c.owner_id == "alice")
+                    update(accounts_table)
+                    .where(accounts_table.c.owner_id == "alice")
                     .values(disabled_at=datetime.now(UTC))
                 )
             return await reserve(record, **bounds)
@@ -309,7 +313,7 @@ class TestV1WithAnApiKey:
         monkeypatch.setattr(store, "reserve", disabled_first)
         response = client.post("/v1/jobs", json=submission(), headers=auth(key))
         assert response.status_code == 403
-        assert rows(store, select(jobs.c.id)) == []
+        assert rows(store, select(jobs_table.c.id)) == []
 
     def test_a_key_submits_and_reads_the_machine_account_s_job(self):
         client, store = make_client()
@@ -353,7 +357,9 @@ class TestV1WithAnApiKey:
         assert (refused.status_code, refused.json()["detail"]) == (401, "key-expired")
         [row] = rows(
             store,
-            select(audit_records).where(audit_records.c.event == "credential_refused"),
+            select(audit_records_table).where(
+                audit_records_table.c.event == "credential_refused"
+            ),
         )
         assert (row.owner_id, row.outcome) == ("alice", "refused")
         assert "key-expired" in row.detail
@@ -363,8 +369,8 @@ class TestV1WithAnApiKey:
         key = issued(store, "alice")
         write(
             store,
-            update(accounts)
-            .where(accounts.c.owner_id == "alice")
+            update(accounts_table)
+            .where(accounts_table.c.owner_id == "alice")
             .values(disabled_at=datetime.now(UTC)),
         )
         assert client.get("/v1/jobs/job-x", headers=auth(key)).status_code == 403
@@ -388,7 +394,9 @@ class TestV1WithAnApiKey:
         assert events(store).count("credential_used") == 1
         [row] = rows(
             store,
-            select(principals.c.last_login_at).where(principals.c.owner_id == "alice"),
+            select(principals_table.c.last_login_at).where(
+                principals_table.c.owner_id == "alice"
+            ),
         )
         assert row.last_login_at is not None
 
@@ -396,7 +404,9 @@ class TestV1WithAnApiKey:
         store = memory_store("dave")
         write(
             store,
-            update(accounts).where(accounts.c.owner_id == "dave").values(kind="person"),
+            update(accounts_table)
+            .where(accounts_table.c.owner_id == "dave")
+            .values(kind="person"),
         )
         client, _ = make_client(store=store)
         assert (
@@ -502,7 +512,7 @@ class TestTheCheckOfAnOpenStream:
             )
         )
         assert credential is not None
-        write(store, update(accounts).values(disabled_at=datetime.now(UTC)))
+        write(store, update(accounts_table).values(disabled_at=datetime.now(UTC)))
         now = asyncio.run(
             store.account_tables.machine_accounts.credential_now(credential)
         )
@@ -518,7 +528,7 @@ class TestTheCheckOfAnOpenStream:
             )
         )
         assert credential is not None
-        write(store, update(identity_sources).values(enabled=False))
+        write(store, update(identity_sources_table).values(enabled=False))
         assert (
             asyncio.run(
                 store.account_tables.machine_accounts.credential_now(credential)
@@ -533,13 +543,15 @@ def test_a_passkey_of_a_machine_account_does_not_log_in(started):  # noqa: F811
     does (ADR 0146)."""
     client, store = started(KATRA_SETUP_CODE=CODE)
     device = set_up(client)
-    write(store, update(accounts).values(role="member", kind="machine"))
+    write(store, update(accounts_table).values(role="member", kind="machine"))
     client.cookies.clear()
-    before = rows(store, select(sessions.c.id_sha256))
+    before = rows(store, select(sessions_table.c.id_sha256))
     refused = log_in(client, device)
     assert refused.status_code == 400
-    assert rows(store, select(sessions.c.id_sha256)) == before
-    assert "no-web-login" in rows(store, select(audit_records.c.detail))[-1].detail
+    assert rows(store, select(sessions_table.c.id_sha256)) == before
+    assert (
+        "no-web-login" in rows(store, select(audit_records_table.c.detail))[-1].detail
+    )
 
 
 @pytest.mark.no_login
@@ -550,11 +562,11 @@ def test_a_passkey_of_a_disabled_account_is_refused_with_the_session_word(
     one word each."""
     client, store = started(KATRA_SETUP_CODE=CODE)
     device = set_up(client)
-    write(store, update(accounts).values(disabled_at=datetime.now(UTC)))
+    write(store, update(accounts_table).values(disabled_at=datetime.now(UTC)))
     client.cookies.clear()
     refused = log_in(client, device)
     assert refused.status_code == 400
-    detail = rows(store, select(audit_records.c.detail))[-1].detail
+    detail = rows(store, select(audit_records_table.c.detail))[-1].detail
     assert '"account-disabled"' in detail
     login_only = {"sign-count", "source-changed"}
     for refusal in (LoginRefusal, OidcLoginWriteRefusal):
@@ -568,8 +580,8 @@ class TestTheV1RateLimitSummary:
             client.get("/v1/jobs/job-x", headers=auth("forged-token"))
         summaries = rows(
             store,
-            select(audit_records.c.detail).where(
-                audit_records.c.event == "rate_limited"
+            select(audit_records_table.c.detail).where(
+                audit_records_table.c.event == "rate_limited"
             ),
         )
         assert [row.detail for row in summaries] == ['{"route": "v1"}']
@@ -627,7 +639,9 @@ class TestAnOpenV1Stream:
                 else:
                     ends = {
                         "expiry": update(api_keys).values(expires_at=datetime.now(UTC)),
-                        "turn-off": update(identity_sources).values(enabled=False),
+                        "turn-off": update(identity_sources_table).values(
+                            enabled=False
+                        ),
                     }
                     async with store._transaction(writes=True) as connection:
                         await connection.execute(ends[end])

@@ -28,7 +28,8 @@ from sqlalchemy import select, update
 from katra.certification import CertifyResult
 from katra.model_gate import tool_models
 from katra.secret_key import SecretKey, decrypt, encrypt, key_id_of
-from katra.sql_store import audit_records, sessions
+from katra.sql_store import audit_records as audit_records_table
+from katra.sql_store import sessions as sessions_table
 from tests.factories import PROJECT_ROOT, TEST_TIER_ENV
 from tests.test_runtime_certification import FP_A, CertifyingRunner
 from tests.test_settings_env import (
@@ -133,9 +134,9 @@ class App:
             async with self.store._transaction() as connection:
                 return (
                     await connection.execute(
-                        select(audit_records.c.event, audit_records.c.detail).order_by(
-                            audit_records.c.seq
-                        )
+                        select(
+                            audit_records_table.c.event, audit_records_table.c.detail
+                        ).order_by(audit_records_table.c.seq)
                     )
                 ).all()
 
@@ -804,7 +805,7 @@ class TestTheReset:
         async def age() -> None:
             async with app.store._transaction(writes=True) as connection:
                 await connection.execute(
-                    update(sessions).values(
+                    update(sessions_table).values(
                         login_at=datetime.now(UTC) - timedelta(minutes=16)
                     )
                 )

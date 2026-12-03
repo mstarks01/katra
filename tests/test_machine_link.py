@@ -14,7 +14,9 @@ from katra import api
 from katra.account_model import Actor
 from katra.auth import SourceVerifier
 from katra.rate_limit import LIMITS
-from katra.sql_store import identity_sources, link_codes, principals
+from katra.sql_store import identity_sources as identity_sources_table
+from katra.sql_store import link_codes as link_codes_table
+from katra.sql_store import principals as principals_table
 from tests.factories import memory_store, seed_account
 from tests.oidc_provider import ISSUER, FakeProvider
 from tests.test_api import auth, make_client
@@ -28,7 +30,7 @@ async def _seed(store) -> None:
     await seed_account(store, "priya", kind="person")
     async with store._transaction(writes=True) as connection:
         await connection.execute(
-            insert(identity_sources).values(
+            insert(identity_sources_table).values(
                 id="api-source",
                 kind="oidc",
                 admits="invitation",
@@ -76,13 +78,15 @@ def test_a_link_code_binds_the_token_to_the_machine_account(linked):
     assert client.get("/v1/jobs/job-0001", headers=auth(bearer)).status_code == 403
     answer = link(client, bearer, code_for(store))
     assert answer.status_code == 201, answer.text
-    [principal] = rows(store, select(principals).where(principals.c.sub == "ci-client"))
+    [principal] = rows(
+        store, select(principals_table).where(principals_table.c.sub == "ci-client")
+    )
     assert (principal.owner_id, principal.source_id, principal.link_method) == (
         "ci",
         "api-source",
         "link_code",
     )
-    assert rows(store, select(link_codes)) == []
+    assert rows(store, select(link_codes_table)) == []
     assert client.get("/v1/jobs/job-0001", headers=auth(bearer)).status_code == 404
 
 
@@ -98,7 +102,12 @@ def test_a_link_code_of_a_person_does_not_bind_a_token(linked):
     asyncio.run(_passkey_principal(store, "priya"))
     answer = link(client, token(provider), code_for(store, "priya"))
     assert answer.status_code == 400
-    assert rows(store, select(principals).where(principals.c.sub == "ci-client")) == []
+    assert (
+        rows(
+            store, select(principals_table).where(principals_table.c.sub == "ci-client")
+        )
+        == []
+    )
 
 
 async def _passkey_principal(store, owner_id: str) -> None:
@@ -152,7 +161,7 @@ def _turn(store, enabled: bool) -> None:
     administrator for the guard of a turn-off; turn it on through the
     store, as the page does."""
     if not enabled:
-        write(store, update(identity_sources).values(enabled=False))
+        write(store, update(identity_sources_table).values(enabled=False))
         return
     turned = asyncio.run(
         store.account_tables.identity_sources.set_source_enabled(
