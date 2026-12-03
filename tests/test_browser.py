@@ -6533,7 +6533,7 @@ def test_the_link_code_page_lists_the_old_passkeys_checked(account_pages):
     page, _, accounts = account_pages
     from sqlalchemy import select, update
 
-    from katra.sql_store import accounts as account_rows
+    from katra.sql_store import accounts as account_table
     from katra.sql_store import passkeys, principals
     from tests.factories import in_thread, seed_login
 
@@ -6548,8 +6548,8 @@ def test_the_link_code_page_lists_the_old_passkeys_checked(account_pages):
                 .values(sub="ab" * 32)
             )
             await connection.execute(
-                update(account_rows)
-                .where(account_rows.c.owner_id == "bob")
+                update(account_table)
+                .where(account_table.c.owner_id == "bob")
                 .values(name=HOSTILE)
             )
             await connection.execute(

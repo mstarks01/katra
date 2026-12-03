@@ -46,7 +46,7 @@ from katra.frameworks.asvs.record import RequirementProposal
 from katra.graph import parse_extraction
 from katra.system_model import ModelIndex, normalize_name
 from katra.validation import IssueCode, parse_and_validate, validate
-from tests import test_critic_controls as controls
+from tests import test_critic_controls as critic_controls
 from tests.factories import sample_draft, sample_proposal, sample_ruling, valid_model
 from tests.source_tree import REPO_ROOT
 from tests.test_capabilities import _facts
@@ -515,11 +515,11 @@ def a_ruling_whose_fields_do_not_fit_comes_back_to_the_critic(pipeline):  # noqa
 
 @decides
 def a_control_rejection_that_quotes_neither_comes_back_to_the_critic():
-    verdict = {**controls.APPLIED, "reason": "rds.tf covers it."}
+    verdict = {**critic_controls.APPLIED, "reason": "rds.tf covers it."}
 
-    outcome = controls._round(controls._db(controls._row("V11"))).first(
-        [controls._ruling(**verdict)]
-    )
+    outcome = critic_controls._round(
+        critic_controls._db(critic_controls._row("V11"))
+    ).first([critic_controls._ruling(**verdict)])
 
     assert isinstance(outcome, Reask)
     assert [problem.kind for problem in outcome.problems] == ["control-row"]
@@ -528,10 +528,14 @@ def a_control_rejection_that_quotes_neither_comes_back_to_the_critic():
 @decides
 def an_evidence_entry_with_no_excerpt_names_an_earlier_entry():
     drafts = [
-        controls._asvs_draft(unit, "store:orders-db") for unit in ("V11.2.1", "V11.2.2")
+        critic_controls._asvs_draft(unit, "store:orders-db")
+        for unit in ("V11.2.1", "V11.2.2")
     ]
 
-    view = controls._view(drafts, controls._applied(controls._db(controls._row("V11"))))
+    view = critic_controls._view(
+        drafts,
+        critic_controls._applied(critic_controls._db(critic_controls._row("V11"))),
+    )
 
     entries = [
         entry
