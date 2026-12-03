@@ -800,7 +800,7 @@ class TestTheInstallRowComesFirst:
 
     @staticmethod
     async def an_invitation(store, machine) -> str:
-        issued, _ = await store.accounts.invite("member", None, Actor(), None)
+        issued, _ = await store.invitations.invite("member", None, Actor(), None)
         return issued.view.digest
 
     @staticmethod
@@ -950,7 +950,7 @@ class TestTheInstallRowComesFirst:
 
     @staticmethod
     async def invite(store, session_id, machine, ready):
-        await store.accounts.invite("member", None, Actor(), None)
+        await store.invitations.invite("member", None, Actor(), None)
 
     @staticmethod
     async def accept_the_invitation(store, session_id, machine, invitation):
@@ -962,7 +962,7 @@ class TestTheInstallRowComesFirst:
             name="Invited",
             rp_id="localhost",
         )
-        accepted = await store.accounts.accept_invitation(
+        accepted = await store.invitations.accept_invitation(
             invitation,
             name="Invited",
             user_handle=b"invited",
@@ -974,7 +974,7 @@ class TestTheInstallRowComesFirst:
 
     @staticmethod
     async def revoke_the_invitation(store, session_id, machine, invitation):
-        assert await store.accounts.revoke_invitation(invitation, Actor())
+        assert await store.invitations.revoke_invitation(invitation, Actor())
 
     @staticmethod
     async def revoke_the_key(store, session_id, machine, key_id):

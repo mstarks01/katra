@@ -4280,8 +4280,8 @@ def test_sql_reads_the_passkey_source_rule_through_one_helper():
     assert _sites(_compares_a_source_kind_with_passkey) == [
         ("src/katra/account_model.py", "for_people"),
         ("src/katra/account_rows.py", "is_passkey_source"),
-        ("src/katra/accounts.py", "_invitation_target"),
-        ("src/katra/accounts.py", "_passkey_accepts"),
+        ("src/katra/invitations.py", "_invitation_target"),
+        ("src/katra/invitations.py", "_passkey_accepts"),
         ("webapp/accounts_page.py", "account_list"),
         ("webapp/oidc_login.py", "invitation_start"),
     ]

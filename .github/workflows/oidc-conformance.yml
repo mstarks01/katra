@@ -20,6 +20,7 @@ on:
       - src/katra/source_requests.py
       - src/katra/accounts.py
       - src/katra/account_rows.py
+      - src/katra/invitations.py
       - src/katra/identity_sources.py
       - src/katra/login_records.py
       - src/katra/install_setup.py
@@ -48,6 +49,7 @@ on:
       - src/katra/source_requests.py
       - src/katra/accounts.py
       - src/katra/account_rows.py
+      - src/katra/invitations.py
       - src/katra/identity_sources.py
       - src/katra/login_records.py
       - src/katra/install_setup.py

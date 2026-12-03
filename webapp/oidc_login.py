@@ -291,7 +291,7 @@ def add_oidc_login_routes(app: FastAPI) -> None:
         await limited(request)
         count_login_start(request)
         body = await model_body(request, _Code, MAX_START_BODY_BYTES, NOT_VALID)
-        found = await access(request).tables.accounts.invitation_source(body.code)
+        found = await access(request).tables.invitations.invitation_source(body.code)
         if found is None:
             return await refused_attempt_counted(request, NO_INVITATION)
         invitation_digest, source = found

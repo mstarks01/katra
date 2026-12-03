@@ -115,6 +115,7 @@ on:
       - "!src/katra/gcs_objects.py"
       - "!src/katra/identity_sources.py"
       - "!src/katra/install_setup.py"
+      - "!src/katra/invitations.py"
       - "!src/katra/job_answers.py"
       - "!src/katra/job_state.py"
       - "!src/katra/log_lines.py"

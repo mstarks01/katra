@@ -20,7 +20,7 @@ from katra.account_model import (
     Actor,
     digest,
 )
-from katra.accounts import AccountStore
+from katra.invitations import Invitations
 from katra.jobs import ACCOUNT_DISABLED_MESSAGE
 from katra.sql_store import (
     accounts,
@@ -215,7 +215,7 @@ class TestAnInvitation:
         Invitation that is not valid, not a server error."""
         client, store = web
         code = invite(client)
-        opened = AccountStore.open_invitation
+        opened = Invitations.open_invitation
 
         async def revoked_after_the_read(self, code):
             found = await opened(self, code)
@@ -223,7 +223,7 @@ class TestAnInvitation:
                 await connection.execute(delete(invitations))
             return found
 
-        monkeypatch.setattr(AccountStore, "open_invitation", revoked_after_the_read)
+        monkeypatch.setattr(Invitations, "open_invitation", revoked_after_the_read)
         client.cookies.clear()
         refused = options(client, code)
         assert refused.status_code == 400, refused.text

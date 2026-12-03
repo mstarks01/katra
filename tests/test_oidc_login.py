@@ -20,8 +20,8 @@ from sqlalchemy import delete, select, update
 import webapp.oidc_login
 from katra.account_model import Actor, NewPasskey, Role, SourceSettings
 from katra.account_rows import can_log_in
-from katra.accounts import AccountStore, _passkey_accepts
 from katra.identity_sources import IdentitySources
+from katra.invitations import Invitations, _passkey_accepts
 from katra.passkeys import Passkeys
 from katra.rate_limit import LIMITS
 from katra.sql_store import (
@@ -374,7 +374,7 @@ class TestAFirstLogin:
             "/accounts/invitations", json={"role": "member"}, headers=SAME_ORIGIN
         )
         code = made.json()["link"].split("#code=")[1]
-        found_by = AccountStore.invitation_source
+        found_by = Invitations.invitation_source
 
         async def revoked_after_the_read(self, code):
             found = await found_by(self, code)
@@ -382,7 +382,7 @@ class TestAFirstLogin:
                 await connection.execute(delete(invitations))
             return found
 
-        monkeypatch.setattr(AccountStore, "invitation_source", revoked_after_the_read)
+        monkeypatch.setattr(Invitations, "invitation_source", revoked_after_the_read)
         client.cookies.clear()
         refused = client.post(
             "/invitation/oidc", json={"code": code}, headers=SAME_ORIGIN

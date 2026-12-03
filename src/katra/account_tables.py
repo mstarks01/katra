@@ -14,6 +14,7 @@ from katra.accounts import AccountStore
 from katra.audit_records import AuditRecords
 from katra.identity_sources import IdentitySources
 from katra.install_setup import Setup
+from katra.invitations import Invitations
 from katra.login_records import LoginRecords
 from katra.passkeys import Passkeys
 from katra.sessions import Sessions
@@ -34,6 +35,7 @@ class AccountTables:
     login_records: LoginRecords
     passkeys: Passkeys
     sessions: Sessions
+    invitations: Invitations
     identity_sources: IdentitySources
     accounts: AccountStore
 
@@ -46,6 +48,7 @@ class AccountTables:
             login_records=LoginRecords(transaction),
             passkeys=Passkeys(transaction),
             sessions=Sessions(transaction),
+            invitations=Invitations(transaction),
             identity_sources=IdentitySources(transaction),
             accounts=AccountStore(transaction),
         )

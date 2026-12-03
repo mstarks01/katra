@@ -36,10 +36,11 @@ from katra.account_model import (
     KeyDays,
     Role,
 )
-from katra.accounts import AccountRefusal, InvitationTargetRefusal
+from katra.accounts import AccountRefusal
 from katra.audit import AuditRow, emit
 from katra.authorization import PASSKEY_SOURCE_OFF_ROLES, Caller, granted_owner
 from katra.budgets import LimitOverride
+from katra.invitations import InvitationTargetRefusal
 from katra.jobs import WorkStore
 from katra.passkeys import PasskeyRefusal
 from katra.sources import plain_name
@@ -227,7 +228,7 @@ def add_account_routes(
                         "created_at": invitation.created_at.isoformat(),
                         "expires_at": invitation.expires_at.isoformat(),
                     }
-                    for invitation in await tables.accounts.invitations()
+                    for invitation in await tables.invitations.invitations()
                 ],
                 "keys": [
                     {
@@ -334,7 +335,7 @@ def add_account_routes(
         )
         caller: Caller = request.state.caller
         gate = access(request)
-        made = await gate.tables.accounts.invite(
+        made = await gate.tables.invitations.invite(
             body.role, body.note, caller.actor, body.source_id
         )
         if isinstance(made, str):
@@ -355,7 +356,7 @@ def add_account_routes(
     async def revoke_invitation(invitation_id: str, request: Request) -> Response:
         """Revoke an Invitation. Its link then reads as an unknown code."""
         caller: Caller = request.state.caller
-        rows = await access(request).tables.accounts.revoke_invitation(
+        rows = await access(request).tables.invitations.revoke_invitation(
             invitation_id, caller.actor
         )
         if rows is None:
