@@ -460,7 +460,7 @@ class Access:
 
     async def is_ready(self) -> bool:
         if not self.ready:
-            self.ready = await self.tables.accounts.has_administrator(self.rp_id)
+            self.ready = await self.tables.setup.has_administrator(self.rp_id)
         return self.ready
 
 
@@ -767,7 +767,7 @@ async def open_setup_at_start(
     """
     own_code = setup_code(env)
     number = recovery_number(env)
-    state = await tables.accounts.install()
+    state = await tables.setup.install()
     recovery = number is not None and number > state.recovery_number
     if number is not None and not recovery:
         logger.warning(
@@ -776,10 +776,10 @@ async def open_setup_at_start(
             number,
             state.recovery_number,
         )
-    if not recovery and await tables.accounts.has_administrator(rp_id):
+    if not recovery and await tables.setup.has_administrator(rp_id):
         return
     code = own_code if own_code is not None else secrets.token_urlsafe(32)
-    emit(await tables.accounts.open_setup(digest(code), number if recovery else None))
+    emit(await tables.setup.open_setup(digest(code), number if recovery else None))
     if own_code is None:
         logger.warning("open %s/setup#code=%s to finish the setup", origin, code)
     else:
@@ -921,7 +921,7 @@ def add_login_routes(app: FastAPI) -> None:
 
     @app.get("/setup", response_class=HTMLResponse)
     async def setup_page(request: Request) -> Response:
-        state = await access(request).tables.accounts.install()
+        state = await access(request).tables.setup.install()
         if state.setup_code_sha256 is None:
             return RedirectResponse("/login", status_code=303)
         return response(
@@ -933,7 +933,7 @@ def add_login_routes(app: FastAPI) -> None:
         await limited(request)
         start = await model_body(request, _SetupStart, MAX_LOGIN_BODY_BYTES, NOT_VALID)
         gate = access(request)
-        state = await gate.tables.accounts.install()
+        state = await gate.tables.setup.install()
         held_digest = state.setup_code_sha256
         if held_digest is None or not secrets.compare_digest(
             held_digest, digest(start.code)
@@ -969,7 +969,7 @@ def add_login_routes(app: FastAPI) -> None:
             return await refused_attempt_counted(
                 request, "The passkey was not accepted."
             )
-        made = await gate.tables.accounts.finish_setup(
+        made = await gate.tables.setup.finish_setup(
             digest(body.code),
             name=record.name or "Administrator",
             user_handle=record.user_handle,
