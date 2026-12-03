@@ -4236,8 +4236,8 @@ def test_a_key_s_expiry_has_one_reader():
         ("src/katra/account_model.py", "key_expired"),
         ("src/katra/account_rows.py", "invitation_open"),
         ("src/katra/account_rows.py", "link_code_open"),
-        ("src/katra/accounts.py", "add_login_record"),
-        ("src/katra/accounts.py", "take_login_record"),
+        ("src/katra/login_records.py", "add_login_record"),
+        ("src/katra/login_records.py", "take_login_record"),
     ]
 
 

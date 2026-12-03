@@ -55,10 +55,11 @@ from katra.account_model import (
     mfa_lowers,
     mfa_met,
 )
-from katra.accounts import OidcAccountRefusal, OidcLoginWriteRefusal, OidcStart
+from katra.accounts import OidcAccountRefusal, OidcLoginWriteRefusal
 from katra.audit import AuditEntry, emit
 from katra.authorization import Caller, Refusal, authorize, held
 from katra.log_lines import REQUEST_ID
+from katra.login_records import OidcStart
 from katra.sources import plain_name
 from webapp import oidc
 from webapp.identity_sources import oidc_state, redirect_uri, source_client
@@ -213,7 +214,7 @@ async def start_login(
         redirect_uri(request),
         fresh=purpose == "reauth",
     )
-    token = await access(request).tables.accounts.add_login_record(
+    token = await access(request).tables.login_records.add_login_record(
         purpose,
         invitation_digest=invitation_digest,
         oidc=OidcStart(
@@ -324,7 +325,7 @@ def add_oidc_login_routes(app: FastAPI) -> None:
         """The redirect URI of each source."""
         await limited(request)
         gate = access(request)
-        record = await gate.tables.accounts.take_login_record(
+        record = await gate.tables.login_records.take_login_record(
             request.cookies.get(LOGIN_COOKIE, ""), OIDC_PURPOSES
         )
         query = request.query_params

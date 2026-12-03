@@ -55,9 +55,10 @@ from katra.account_model import (
     mfa_met,
 )
 from katra.account_tables import AccountTables
-from katra.accounts import OidcStart, SourceRefusal
+from katra.accounts import SourceRefusal
 from katra.audit import SERVICE, AuditEntry, emit
 from katra.authorization import Caller
+from katra.login_records import OidcStart
 from katra.secret_key import (
     CLIENT_SECRET_FIELD,
     LoadedKeys,
@@ -512,7 +513,7 @@ def add_identity_source_routes(app: FastAPI) -> None:
             client,
             redirect_uri(request),
         )
-        token = await gate.tables.accounts.add_login_record(
+        token = await gate.tables.login_records.add_login_record(
             "test_login",
             oidc=OidcStart(
                 state=begun.state,

@@ -943,7 +943,7 @@ def add_login_routes(app: FastAPI) -> None:
             )
         challenge = os.urandom(32)
         user_handle = os.urandom(32)
-        token = await gate.tables.accounts.add_login_record(
+        token = await gate.tables.login_records.add_login_record(
             "setup", challenge=challenge, name=start.name, user_handle=user_handle
         )
         answer = Response(
@@ -959,7 +959,7 @@ def add_login_routes(app: FastAPI) -> None:
         body = await model_body(request, _SetupFinish, MAX_LOGIN_BODY_BYTES, NOT_VALID)
         gate = access(request)
         token = request.cookies.get(LOGIN_COOKIE, "")
-        record = await gate.tables.accounts.take_login_record(token, "setup")
+        record = await gate.tables.login_records.take_login_record(token, "setup")
         if record is None or record.challenge is None or record.user_handle is None:
             return await refused_attempt_counted(
                 request, "The setup step expired. Start again."
@@ -1008,7 +1008,7 @@ def add_login_routes(app: FastAPI) -> None:
             return await refused_attempt_counted(request, NO_INVITATION)
         challenge = os.urandom(32)
         user_handle = os.urandom(32)
-        token = await gate.tables.accounts.add_login_record(
+        token = await gate.tables.login_records.add_login_record(
             "invitation",
             challenge=challenge,
             name=start.name,
@@ -1031,7 +1031,7 @@ def add_login_routes(app: FastAPI) -> None:
         await limited(request)
         body = await model_body(request, _Credential, MAX_LOGIN_BODY_BYTES, NOT_VALID)
         gate = access(request)
-        record = await gate.tables.accounts.take_login_record(
+        record = await gate.tables.login_records.take_login_record(
             request.cookies.get(LOGIN_COOKIE, ""), "invitation"
         )
         if (
@@ -1092,7 +1092,7 @@ def add_login_routes(app: FastAPI) -> None:
         if opened is None:
             return await refused_attempt_counted(request, _NO_LINK_CODE)
         challenge = os.urandom(32)
-        token = await gate.tables.accounts.add_login_record(
+        token = await gate.tables.login_records.add_login_record(
             "link_code",
             challenge=challenge,
             user_handle=opened.user_handle,
@@ -1133,7 +1133,7 @@ def add_login_routes(app: FastAPI) -> None:
         await limited(request)
         body = await model_body(request, _LinkFinish, MAX_LOGIN_BODY_BYTES, NOT_VALID)
         gate = access(request)
-        record = await gate.tables.accounts.take_login_record(
+        record = await gate.tables.login_records.take_login_record(
             request.cookies.get(LOGIN_COOKIE, ""), "link_code"
         )
         if (
@@ -1182,7 +1182,7 @@ def add_login_routes(app: FastAPI) -> None:
         gate = access(request)
         count_login_start(request)
         challenge = os.urandom(32)
-        token = await gate.tables.accounts.add_login_record(
+        token = await gate.tables.login_records.add_login_record(
             "login", challenge=challenge
         )
         options = webauthn.generate_authentication_options(
@@ -1201,7 +1201,7 @@ def add_login_routes(app: FastAPI) -> None:
         await limited(request)
         body = await model_body(request, _Credential, MAX_LOGIN_BODY_BYTES, NOT_VALID)
         gate = access(request)
-        record = await gate.tables.accounts.take_login_record(
+        record = await gate.tables.login_records.take_login_record(
             request.cookies.get(LOGIN_COOKIE, ""), "login"
         )
         if record is None or record.challenge is None:
@@ -1252,7 +1252,7 @@ def add_login_routes(app: FastAPI) -> None:
         user_handle, credential_ids = user
         if len(credential_ids) >= MAX_PASSKEYS:
             return _passkey_bound()
-        token = await gate.tables.accounts.add_login_record(
+        token = await gate.tables.login_records.add_login_record(
             "passkey", challenge=challenge
         )
         answer = Response(
@@ -1268,7 +1268,7 @@ def add_login_routes(app: FastAPI) -> None:
     async def add_passkey(request: Request) -> Response:
         body = await model_body(request, _Credential, MAX_LOGIN_BODY_BYTES, NOT_VALID)
         gate = access(request)
-        record = await gate.tables.accounts.take_login_record(
+        record = await gate.tables.login_records.take_login_record(
             request.cookies.get(LOGIN_COOKIE, ""), "passkey"
         )
         if record is None or record.challenge is None:
@@ -1314,7 +1314,7 @@ def add_login_routes(app: FastAPI) -> None:
             )
         count_login_start(request)
         challenge = os.urandom(32)
-        token = await gate.tables.accounts.add_login_record(
+        token = await gate.tables.login_records.add_login_record(
             "login", challenge=challenge
         )
         options = webauthn.generate_authentication_options(

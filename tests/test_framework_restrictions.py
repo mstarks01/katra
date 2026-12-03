@@ -1269,7 +1269,7 @@ class TestTheInstallRowComesFirst:
 
     @staticmethod
     async def start_a_login(store, session_id, machine, ready):
-        await store.accounts.add_login_record("login", challenge=b"challenge")
+        await store.login_records.add_login_record("login", challenge=b"challenge")
 
     def test_a_login_start_deletes_the_expired_records_in_a_transaction_of_its_own(
         self, tmp_path
