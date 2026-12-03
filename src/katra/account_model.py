@@ -1,8 +1,8 @@
 """The facts of an Account, a Session and a passkey, with no store code.
 
-:mod:`katra.accounts` keeps these facts in the ``sql`` store. This module
-imports no SQLAlchemy, so ``import katra`` works without the ``sql`` extra
-(ADR 0023).
+The stores of :mod:`katra.account_tables` keep these facts in the ``sql``
+store. This module imports no SQLAlchemy, so ``import katra`` works without
+the ``sql`` extra (ADR 0023).
 """
 
 from __future__ import annotations
@@ -84,7 +84,7 @@ MAX_NOTE_CHARS = 200
 LINK_CODE_LIFE = timedelta(days=7)
 
 #: The kinds of object whose owner
-#: :meth:`katra.accounts.AccountStore.owner_of` reads.
+#: :meth:`katra.accounts.Accounts.owner_of` reads.
 TargetKind = Literal["job", "control", "file", "account"]
 #: What a login record is for.
 #: ``oidc`` is a login through an OIDC source, ``test_login`` the test login

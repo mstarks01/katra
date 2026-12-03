@@ -153,7 +153,7 @@ from katra.system_model import ELEMENT_ID_MAX_CHARS
 from katra.validation import ValidationIssue
 
 if TYPE_CHECKING:
-    # The account store is SQLAlchemy code, which the ``sql`` extra brings.
+    # The account tables are SQLAlchemy code, which the ``sql`` extra brings.
     from katra.account_tables import AccountTables
 
 logger = logging.getLogger(__name__)

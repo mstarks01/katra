@@ -107,9 +107,9 @@ class LoginRecords:
         The delete of the expired records commits before the insert. The
         insert takes a share lock on the Invitation that it names, and a
         revoke or an accept deletes that Invitation under the ``install`` row
-        (:func:`~katra.account_rows.lock_install`), with each record that names it. With the
-        delete and the insert in one transaction, the two writers can wait
-        on each other in a cycle on PostgreSQL."""
+        (:func:`~katra.account_rows.lock_install`), with each record that
+        names it. With the delete and the insert in one transaction, the two
+        writers can wait on each other in a cycle on PostgreSQL."""
         t = tables()
         token = new_token()
         async with self._transaction(writes=True) as connection:

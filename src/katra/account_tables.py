@@ -10,7 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from katra.account_rows import Transaction
-from katra.accounts import AccountStore
+from katra.accounts import Accounts
 from katra.audit_records import AuditRecords
 from katra.identity_sources import IdentitySources
 from katra.install_setup import Setup
@@ -41,7 +41,7 @@ class AccountTables:
     link_codes: LinkCodes
     machine_accounts: MachineAccounts
     identity_sources: IdentitySources
-    accounts: AccountStore
+    accounts: Accounts
 
     @classmethod
     def of(cls, transaction: Transaction) -> AccountTables:
@@ -56,5 +56,5 @@ class AccountTables:
             link_codes=LinkCodes(transaction),
             machine_accounts=MachineAccounts(transaction),
             identity_sources=IdentitySources(transaction),
-            accounts=AccountStore(transaction),
+            accounts=Accounts(transaction),
         )

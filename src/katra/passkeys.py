@@ -92,13 +92,13 @@ class Passkeys:
         in one transaction.
 
         It locks the ``install`` row before each other row, as a disable does
-        (:func:`~katra.account_rows.lock_install`), and then reads the passkey again. The store
+        (:func:`lock_install`), and then reads the passkey again. The store
         refuses a disabled account with ``account-disabled``, as the session
-        reader names it (:func:`~katra.sessions._end_cause`). It refuses with ``no-way-in`` a
-        passkey that cannot log in now (:func:`_passkey_logs_in`) or that is
-        gone at the write. It refuses with ``sign-count`` a new count that
-        :func:`_sign_count_refused` refuses against the stored count. A
-        refusal writes nothing. ``ends`` is the digest of the caller's
+        reader names it (:func:`~katra.sessions._end_cause`). It refuses with
+        ``no-way-in`` a passkey that cannot log in now
+        (:func:`_passkey_logs_in`) or that is gone at the write. It refuses
+        with ``sign-count`` a new count that :func:`_sign_count_refused`
+        refuses against the stored count. A refusal writes nothing. ``ends`` is the digest of the caller's
         earlier session, which this login ends: each login makes a new
         session ID.
         """
@@ -162,10 +162,10 @@ class Passkeys:
         Principal that is not on the passkey source. A passkey login does not
         go through the provider, so a disable, a group mapping or an MFA rule
         of the provider does not reach it (ADRs 0151, 0154). The store also
-        refuses a Principal that already holds :data:`~katra.account_model.MAX_PASSKEYS`.
+        refuses a Principal that already holds :data:`MAX_PASSKEYS`.
         The count and the insert share one transaction, under a lock of the
         Principal's row. It locks the ``install`` row before the Principal's
-        row, as a login does (:func:`~katra.account_rows.lock_install`)."""
+        row, as a login does (:func:`lock_install`)."""
         t = tables()
         try:
             async with self._transaction(writes=True) as connection:
@@ -198,7 +198,7 @@ class Passkeys:
 
         With ``keep_a_way_in``, the removal of a person's own passkey, the
         store refuses a removal after which the account cannot log in
-        (:func:`~katra.account_rows.can_log_in`). Each removal runs under the guard of an
+        (:func:`can_log_in`). Each removal runs under the guard of an
         administrator who can log in (ADR 0143).
         """
         t = tables()
@@ -311,12 +311,12 @@ PasskeyAddRefusal = Literal["not-passkey-principal", "passkey-limit"]
 
 
 class PasskeyLimit(Exception):
-    """The Principal already holds :data:`~katra.account_model.MAX_PASSKEYS`. It rolls back the
+    """The Principal already holds :data:`MAX_PASSKEYS`. It rolls back the
     transaction of the change."""
 
 
 class NoWayIn(Exception):
-    """After the change, the account cannot log in (:func:`~katra.account_rows.way_in`). It
+    """After the change, the account cannot log in (:func:`way_in`). It
     rolls back the transaction of the change."""
 
 
@@ -324,14 +324,14 @@ def _passkey_logs_in(rp_id: str) -> ColumnElement[bool]:
     """Whether a passkey logs in (ADR 0151), as a condition on a
     ``principals`` row with its ``identity_sources`` row and the ``accounts``
     row of its owner: its Principal is on the passkey source and is a way in
-    (:func:`~katra.account_rows.way_in`). A passkey of a Principal on an OIDC source does not log
+    (:func:`way_in`). A passkey of a Principal on an OIDC source does not log
     in: a passkey login does not go through the provider, so a disable at
     the provider would not reach it (ADRs 0151, 0154)."""
     return and_(is_passkey_source(), way_in(rp_id))
 
 
 def _passkey_holders(rp_id: str) -> Select[Any]:
-    """Each passkey of the host ``rp_id`` (:func:`~katra.account_rows.passkey_of_host`) with its
+    """Each passkey of the host ``rp_id`` (:func:`passkey_of_host`) with its
     Principal, its Account, whether its source is on and whether it logs in
     (:func:`_passkey_logs_in`). :func:`_passkey_holder_of` reads each column
     except ``passkey_logs_in``, which the login write reads. The holder read and the
@@ -361,7 +361,7 @@ def _passkey_holders(rp_id: str) -> Select[Any]:
 
 
 def _passkey_holder_of(row: Row[Any]) -> PasskeyHolder:
-    """The :class:`~katra.account_model.PasskeyHolder` of a row of :func:`_passkey_holders`."""
+    """The :class:`PasskeyHolder` of a row of :func:`_passkey_holders`."""
     return PasskeyHolder(
         passkey_id=row.passkey_id,
         public_key=row.public_key,
@@ -476,7 +476,7 @@ async def keep_new_passkey(
 ) -> tuple[str, list[AuditRow]]:
     """Keep a new passkey of the Principal ``principal_id`` with its Audit
     Record, and return its ID. It raises :class:`PasskeyLimit` where the
-    Principal already holds :data:`~katra.account_model.MAX_PASSKEYS` (ADR 0151). The count and the
+    Principal already holds :data:`MAX_PASSKEYS` (ADR 0151). The count and the
     insert share the caller's transaction, under a lock of the Principal's
     row."""
     t = tables()

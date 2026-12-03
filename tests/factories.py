@@ -370,16 +370,16 @@ async def seed_account(
     A test names an owner by one string, and it is the owner ID. Only the
     ``sql`` store keeps accounts (#2428): a job, a file or a Control of an
     owner with no account is a defect there. ``store`` is a ``sql`` store or
-    its account store. The in-memory store keeps no account, so the seed does
-    nothing there. No store call makes an account,
-    so the seed writes the row through the store's own transaction.
+    a store of its account tables. The in-memory store keeps no account, so
+    the seed does nothing there. No store call makes an account, so the seed
+    writes the row through the store's own transaction.
     """
     from sqlalchemy import insert, select
 
     from katra.sql_store import accounts
 
-    # The sql store and its account store share one transaction helper; the
-    # in-memory store has none.
+    # The sql store and each store of its account tables share one
+    # transaction helper; the in-memory store has none.
     if not hasattr(store, "_transaction"):
         return
     async with store._transaction(writes=True) as connection:

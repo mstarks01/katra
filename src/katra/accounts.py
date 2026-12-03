@@ -1,26 +1,9 @@
-"""Accounts, their ways in and their Sessions, in the ``sql`` job store.
+"""The Accounts of the account tables (ADRs 0142, 0143, 0149).
 
-The account tables exist only in the ``sql`` store (#2428). :class:`AccountStore`
-reads and writes them in the transactions of
-:class:`~katra.sql_store.SqlJobStore`, so a change and its Audit Record commit
-together (ADR 0145). Each method returns the audit rows it wrote, and the
-caller writes their lines with :func:`~katra.audit.emit` after the commit.
-
-The rules this module keeps:
-
-* **The store holds a secret as its SHA-256 digest.** A Setup Code, a session ID, a
-  login record ID and an API Key go to the browser or the log once; the store
-  holds only :func:`~katra.account_model.digest` of each.
-* **A login record is accepted once.** :meth:`~katra.login_records.LoginRecords.take_login_record`
-  deletes the row that it returns, in one transaction.
-* **The sign count never goes down** (ADR 0151): :meth:`~katra.passkeys.Passkeys.log_in`
-  keeps the larger of the stored and the new count.
-* **An account holds at most** :data:`~katra.account_model.MAX_SESSIONS` **sessions**: the login
-  that makes one more ends the oldest.
-* **One guard keeps an administrator who can log in** (ADR 0143). Each
-  change that can take away the last one runs :func:`~katra.account_rows.keep_an_administrator`
-  in its transaction, after it locks the ``install`` row, and the guard
-  counts the accounts of :func:`~katra.account_rows.can_log_in`.
+:class:`Accounts` reads the owner of an object for the check of each access,
+lists the Accounts, and changes the role, the status and the Limit Override
+of an Account. :func:`remove_account` deletes an Account in the transaction
+of the account delete of the job store.
 """
 
 from __future__ import annotations
@@ -67,7 +50,7 @@ from katra.passkeys import passkeys_of
 from katra.sessions import end_sessions
 
 #: The table and the key column of each kind of target, which
-#: :meth:`AccountStore.owner_of` reads. The table answers for every name of
+#: :meth:`Accounts.owner_of` reads. The table answers for every name of
 #: :data:`~katra.account_model.TargetKind`.
 OWNER_TABLES: dict[TargetKind, tuple[str, str]] = {
     "job": ("jobs", "id"),
@@ -77,8 +60,8 @@ OWNER_TABLES: dict[TargetKind, tuple[str, str]] = {
 }
 
 
-class AccountStore:
-    """The account tables of one ``sql`` store."""
+class Accounts:
+    """The Accounts store of the account tables."""
 
     def __init__(self, transaction: Transaction) -> None:
         self._transaction = transaction
@@ -189,7 +172,7 @@ class AccountStore:
         """Replace the Limit Override of the account ``owner_id``, and write
         an Audit Record with the replaced values and the new values. The next
         admission of the account's work reads it. It locks the ``install``
-        row before the account row, as a disable does (:func:`~katra.account_rows.lock_install`)."""
+        row before the account row, as a disable does (:func:`lock_install`)."""
         t = tables()
         which = t.accounts.c.owner_id == owner_id
         async with self._transaction(writes=True) as connection:
@@ -328,7 +311,7 @@ class AccountDeletion:
 #: Why the store refuses a change of an account: ``no-administrator`` is the
 #: refusal of the guard of ADR 0143.
 #: ``no-passkey-account`` names a person account with no passkey Principal,
-#: which a Link Code cannot serve (:func:`~katra.account_rows.link_code_serves`).
+#: which a Link Code cannot serve (:func:`link_code_serves`).
 #: ``jobs-in-flight`` and ``job-count`` refuse an account delete: a job of
 #: the account runs or is queued, or the typed job count is not the
 #: account's job count.
@@ -379,8 +362,8 @@ async def remove_account(
     foreign key goes with it, and ``usage_rows`` and ``audit_records`` keep
     the owner ID, because they have no foreign key. The caller runs it in the
     transaction of the account delete, after it locks the ``install`` row
-    (:func:`~katra.account_rows.lock_install`), and the guard of ADR 0143 then raises
-    :class:`~katra.account_rows.NoAdministrator` where no administrator can log in after it."""
+    (:func:`lock_install`), and the guard of ADR 0143 then raises
+    :class:`NoAdministrator` where no administrator can log in after it."""
     t = tables()
     ended = await end_sessions(
         connection, t.sessions.c.owner_id == owner_id, actor, "account-deleted"

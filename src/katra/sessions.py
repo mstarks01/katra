@@ -1,5 +1,7 @@
 """The Sessions of the account tables (ADR 0139).
 
+* **The store holds a session ID as its SHA-256 digest.** The session ID
+  goes to the browser once.
 * **An account holds at most** :data:`~katra.account_model.MAX_SESSIONS`
   **sessions**: the login that makes one more ends the oldest.
 * :func:`end_sessions` is the one writer of a session end, and
@@ -196,7 +198,7 @@ class Sessions:
     async def end_session(self, id_sha256: str, actor: Actor) -> list[AuditRow]:
         """End the Session of ``id_sha256`` at its logout. It locks the
         ``install`` row before the session row, as a disable does
-        (:func:`~katra.account_rows.lock_install`)."""
+        (:func:`lock_install`)."""
         t = tables()
         async with self._transaction(writes=True) as connection:
             await lock_install(connection)
@@ -237,7 +239,7 @@ async def new_session(
     detail: Mapping[str, Any] | None = None,
 ) -> tuple[str, list[AuditRow]]:
     """Make a Session of ``account`` with the Audit Record of the login, and
-    end the oldest sessions past :data:`~katra.account_model.MAX_SESSIONS`. The session of an
+    end the oldest sessions past :data:`MAX_SESSIONS`. The session of an
     OIDC ``login`` keeps its ``amr``, ``acr``, ``sid`` and ``sub``
     (ADR 0139). ``detail`` goes to the Audit Record of the login."""
     t = tables()
@@ -306,7 +308,7 @@ def recent_login_at(
 
 def _sessions(rp_id: str, *columns: Any) -> Select[Any]:
     """Each session with its Account, whether its Principal logs in
-    (:func:`~katra.account_rows.way_in`) and ``columns``: the rows that :func:`_end_cause`
+    (:func:`way_in`) and ``columns``: the rows that :func:`_end_cause`
     reads."""
     t = tables()
     return select(
@@ -325,7 +327,7 @@ def _end_cause(
     ``None`` for a live one. **The one reader of "the session is live"**
     (ADR 0139): a session past the idle timeout or the lifetime of
     ``timeouts``, of a disabled account, of an account with no web login, or
-    whose Principal cannot log in now (:func:`~katra.account_rows.way_in`), ends. So a session
+    whose Principal cannot log in now (:func:`way_in`), ends. So a session
     ends at its next read after any change that removes the way in of its
     Principal, for example a move of its passkey to another host."""
     if now - row.last_used_at > timeouts.idle:

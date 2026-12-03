@@ -100,7 +100,7 @@ from katra.system_model import SystemModel
 from katra.validation import ValidationIssue
 
 if TYPE_CHECKING:
-    # Only a type: the account store reads the job tables of the sql store.
+    # Only a type: the account tables read the job tables of the sql store.
     from katra.account_tables import AccountTables
     from katra.accounts import AccountDeletion, AccountRefusal
     from katra.audit import Actor

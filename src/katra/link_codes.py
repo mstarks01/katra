@@ -64,9 +64,9 @@ class LinkCodes:
         """Make a Link Code for the person account ``owner_id`` (ADR 0144).
 
         The code is 256 random bits, and the store keeps only its digest. It
-        expires after :data:`~katra.account_model.LINK_CODE_LIFE`. A code registers a passkey on
+        expires after :data:`LINK_CODE_LIFE`. A code registers a passkey on
         the account's passkey Principal, or binds the OIDC identity of a
-        Machine Account (:func:`~katra.account_rows.link_code_serves`), so a person of another
+        Machine Account (:func:`link_code_serves`), so a person of another
         source gets no code. A disabled account deletes its codes, so it gets
         none either.
         """
@@ -197,9 +197,9 @@ class LinkCodes:
         delete the code and make a Session, in one transaction (ADRs 0144,
         0151).
 
-        The bound of :data:`~katra.account_model.MAX_PASSKEYS` counts the passkeys left after the
-        removal. ``ends`` is the digest of the caller's earlier session, which
-        this login ends.
+        The bound of :data:`~katra.account_model.MAX_PASSKEYS` counts the
+        passkeys left after the removal. ``ends`` is the digest of the
+        caller's earlier session, which this login ends.
         """
         t = tables()
         which = t.link_codes.c.digest == code_digest

@@ -182,7 +182,7 @@ class MachineAccounts:
         the insert share one transaction, under a lock of the account's row,
         so two creates at once cannot pass
         :data:`~katra.account_model.MAX_API_KEYS`. It locks the ``install``
-        row before the account row, as a disable does (:func:`~katra.account_rows.lock_install`).
+        row before the account row, as a disable does (:func:`lock_install`).
         """
         t = tables()
         now = datetime.now(UTC)
@@ -297,7 +297,7 @@ class MachineAccounts:
         One ``UPDATE`` that matches only a row with no last use decides the
         first use, so two first uses at once write one record. A first use
         locks the ``install`` row before that ``UPDATE``; a later use takes
-        no ``install`` lock (:func:`~katra.account_rows.lock_install`).
+        no ``install`` lock (:func:`lock_install`).
         """
         t = tables()
         table_name, column_name = _LAST_USE[credential.kind]

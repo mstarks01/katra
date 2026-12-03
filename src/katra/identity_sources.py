@@ -158,7 +158,7 @@ class IdentitySources:
         self, source_id: str, sub: str, rp_id: str
     ) -> OidcHolder | None:
         """The Principal of ``sub`` on the OIDC source ``source_id``, with its
-        Account and whether it logs in (:func:`~katra.account_rows.way_in`), or ``None``."""
+        Account and whether it logs in (:func:`way_in`), or ``None``."""
         t = tables()
         query = (
             select(
@@ -203,7 +203,7 @@ class IdentitySources:
 
         The store refuses a login whose source row changed after the read
         (:func:`_source_changed`), and a Principal that cannot log in now
-        (:func:`~katra.account_rows.way_in`). ``mapped_role`` is the role that the group mapping of
+        (:func:`way_in`). ``mapped_role`` is the role that the group mapping of
         ``source`` gives: the login sets the role and binds the account to
         ``source`` (ADR 0137). The directory decides the role, so the guard
         of ADR 0143 does not run: a change that leaves no ``administrator``
@@ -590,7 +590,7 @@ class IdentitySources:
         An OIDC source for people turns on only after its test login, and a
         source for people turns on only while no other one is on. A turn-off
         ends each session that came through the source and whose Principal
-        then logs in no more (:func:`~katra.account_rows.way_in`), under the guard of ADR 0143:
+        then logs in no more (:func:`way_in`), under the guard of ADR 0143:
         the sessions of a passkey ``administrator`` account stay, because its
         passkeys log in also while the passkey source is off (ADR 0151).
         """
