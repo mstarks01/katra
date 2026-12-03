@@ -16,7 +16,8 @@
 - **Amended by**: [ADR 0153](0153-each-instance-reads-the-deployment-settings-from-the-job-store.md),
   [ADR 0154](0154-the-first-release-builds-one-source-one-instance-and-no-live-network-change.md),
   the maintainer's ruling on
-  [#2464](https://github.com/mstarks01/katra/issues/2464) (2026-12-01)
+  [#2464](https://github.com/mstarks01/katra/issues/2464) (2026-12-01),
+  the maintainer's ruling of 2026-12-03 on the limiter rows
 
 ## Context
 
@@ -144,13 +145,24 @@ Two keys let a rotation run with no downtime. The administrator chooses 30,
 shows each key that expires in the next 14 days, and `/v1` refuses an expired
 key with the reason `key-expired`.
 
-**A rate limit counts refused attempts for each client address in a sliding
-window.** One limiter module holds a table keyed by route. The login row
-covers a refused passkey response, Invitation and Link Code, and allows 10
-refused attempts in 10 minutes. The `/v1` row allows 30. The address comes
-from the module of ADR 0141, and an IPv6 address counts by its `/64`. The
-limiter keeps the times of the last refused attempts for each address, and
-answers `429` with a `Retry-After` until the oldest time leaves the window.
+**A rate limit counts the calls of each client address in a sliding
+window.** One limiter module holds a table keyed by route, and each row
+allows its calls in 10 minutes:
+
+- The `login` row counts each refused passkey response, Invitation and Link
+  Code, and allows 10 refused attempts.
+- The `v1` row counts each refused `/v1` credential, and allows 30 refused
+  attempts.
+- The `login_options` row counts each start of a login: a passkey login, a
+  login or an Invitation through an OIDC source, and a recent login. Each
+  start writes a login record, so the row allows 30 starts.
+- The `access` row counts each refusal of a known caller, and bounds the
+  Audit Records of these refusals to 10 (ADR 0145). It refuses no request.
+
+The address comes from the module of ADR 0141, and an IPv6 address counts by
+its `/64`. The limiter keeps the times of the last calls for each address. The
+`login`, `v1` and `login_options` rows answer `429` with a `Retry-After` until
+the oldest time leaves the window.
 The table lives in memory and holds at most 100,000 addresses, and a full
 table drops the oldest address. The summary Audit Record of ADR 0145 records
 each window that the limit refuses. A slow attack under the limit shows only
