@@ -237,7 +237,7 @@ async def new_session(
     detail: Mapping[str, Any] | None = None,
 ) -> tuple[str, list[AuditRow]]:
     """Make a Session of ``account`` with the Audit Record of the login, and
-    end the oldest sessions past :data:`MAX_SESSIONS`. The session of an
+    end the oldest sessions past :data:`~katra.account_model.MAX_SESSIONS`. The session of an
     OIDC ``login`` keeps its ``amr``, ``acr``, ``sid`` and ``sub``
     (ADR 0139). ``detail`` goes to the Audit Record of the login."""
     t = tables()

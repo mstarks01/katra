@@ -162,7 +162,7 @@ class Passkeys:
         Principal that is not on the passkey source. A passkey login does not
         go through the provider, so a disable, a group mapping or an MFA rule
         of the provider does not reach it (ADRs 0151, 0154). The store also
-        refuses a Principal that already holds :data:`MAX_PASSKEYS`.
+        refuses a Principal that already holds :data:`~katra.account_model.MAX_PASSKEYS`.
         The count and the insert share one transaction, under a lock of the
         Principal's row. It locks the ``install`` row before the Principal's
         row, as a login does (:func:`~katra.account_rows.lock_install`)."""
@@ -311,7 +311,7 @@ PasskeyAddRefusal = Literal["not-passkey-principal", "passkey-limit"]
 
 
 class PasskeyLimit(Exception):
-    """The Principal already holds :data:`MAX_PASSKEYS`. It rolls back the
+    """The Principal already holds :data:`~katra.account_model.MAX_PASSKEYS`. It rolls back the
     transaction of the change."""
 
 
@@ -361,7 +361,7 @@ def _passkey_holders(rp_id: str) -> Select[Any]:
 
 
 def _passkey_holder_of(row: Row[Any]) -> PasskeyHolder:
-    """The :class:`PasskeyHolder` of a row of :func:`_passkey_holders`."""
+    """The :class:`~katra.account_model.PasskeyHolder` of a row of :func:`_passkey_holders`."""
     return PasskeyHolder(
         passkey_id=row.passkey_id,
         public_key=row.public_key,
@@ -476,7 +476,7 @@ async def keep_new_passkey(
 ) -> tuple[str, list[AuditRow]]:
     """Keep a new passkey of the Principal ``principal_id`` with its Audit
     Record, and return its ID. It raises :class:`PasskeyLimit` where the
-    Principal already holds :data:`MAX_PASSKEYS` (ADR 0151). The count and the
+    Principal already holds :data:`~katra.account_model.MAX_PASSKEYS` (ADR 0151). The count and the
     insert share the caller's transaction, under a lock of the Principal's
     row."""
     t = tables()

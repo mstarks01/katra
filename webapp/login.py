@@ -1088,7 +1088,7 @@ def add_login_routes(app: FastAPI) -> None:
         await limited(request)
         start = await model_body(request, _LinkStart, MAX_LOGIN_BODY_BYTES, NOT_VALID)
         gate = access(request)
-        opened = await gate.tables.accounts.open_link_code(start.code)
+        opened = await gate.tables.link_codes.open_link_code(start.code)
         if opened is None:
             return await refused_attempt_counted(request, _NO_LINK_CODE)
         challenge = os.urandom(32)
@@ -1150,7 +1150,7 @@ def add_login_routes(app: FastAPI) -> None:
                 request, "The passkey was not accepted."
             )
         earlier = request.cookies.get(SESSION_COOKIE)
-        made = await gate.tables.accounts.use_link_code(
+        made = await gate.tables.link_codes.use_link_code(
             record.link_code_digest,
             passkey=passkey,
             remove=body.remove,

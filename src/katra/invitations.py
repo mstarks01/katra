@@ -57,7 +57,7 @@ class Invitations:
         (:func:`_invitation_target`).
 
         The code is 256 random bits, and the store keeps only its digest. The
-        Invitation expires after :data:`INVITATION_LIFE`.
+        Invitation expires after :data:`~katra.account_model.INVITATION_LIFE`.
         """
         t = tables()
         now = datetime.now(UTC)

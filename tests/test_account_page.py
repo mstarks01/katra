@@ -16,7 +16,7 @@ import pytest
 from sqlalchemy import delete, select, update
 
 from katra.account_model import digest
-from katra.accounts import AccountStore
+from katra.link_codes import LinkCodes
 from katra.passkeys import Passkeys
 from katra.sql_store import (
     accounts,
@@ -230,7 +230,7 @@ class TestTheUseOfALinkCode:
         client, store = web
         owner_id, _ = person(client, store)
         code = link_code(client, owner_id)
-        opened = AccountStore.open_link_code
+        opened = LinkCodes.open_link_code
 
         async def revoked_after_the_read(self, code):
             found = await opened(self, code)
@@ -238,7 +238,7 @@ class TestTheUseOfALinkCode:
                 await connection.execute(delete(link_codes))
             return found
 
-        monkeypatch.setattr(AccountStore, "open_link_code", revoked_after_the_read)
+        monkeypatch.setattr(LinkCodes, "open_link_code", revoked_after_the_read)
         refused = open_link(client, code)
         assert refused.status_code == 400, refused.text
         assert refused.json()["message"] == (

@@ -822,7 +822,7 @@ class TestTheInstallRowComesFirst:
 
     @staticmethod
     async def a_link_code(store, machine) -> str:
-        issued, _ = await store.accounts.make_link_code(MEMBER, Actor())
+        issued, _ = await store.link_codes.make_link_code(MEMBER, Actor())
         return issued.view.digest
 
     @staticmethod
@@ -838,11 +838,13 @@ class TestTheInstallRowComesFirst:
 
     @staticmethod
     async def make_a_link_code(store, session_id, machine, ready):
-        assert not isinstance(await store.accounts.make_link_code(MEMBER, Actor()), str)
+        assert not isinstance(
+            await store.link_codes.make_link_code(MEMBER, Actor()), str
+        )
 
     @staticmethod
     async def revoke_the_link_code(store, session_id, machine, code_digest):
-        assert await store.accounts.revoke_link_code(MEMBER, code_digest, Actor())
+        assert await store.link_codes.revoke_link_code(MEMBER, code_digest, Actor())
 
     @staticmethod
     async def use_the_link_code(store, session_id, machine, code_digest):
@@ -854,7 +856,7 @@ class TestTheInstallRowComesFirst:
             name="Linked",
             rp_id="localhost",
         )
-        used = await store.accounts.use_link_code(
+        used = await store.link_codes.use_link_code(
             code_digest,
             passkey=passkey,
             remove=(),
@@ -1066,7 +1068,7 @@ class TestTheInstallRowComesFirst:
     @staticmethod
     async def a_machine_link_code(store, machine) -> str:
         await TestTheInstallRowComesFirst.an_api_source(store, machine)
-        made = await store.accounts.make_link_code(machine, Actor())
+        made = await store.link_codes.make_link_code(machine, Actor())
         assert isinstance(made, tuple), made
         return made[0].code
 

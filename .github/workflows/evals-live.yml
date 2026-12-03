@@ -118,6 +118,7 @@ on:
       - "!src/katra/invitations.py"
       - "!src/katra/job_answers.py"
       - "!src/katra/job_state.py"
+      - "!src/katra/link_codes.py"
       - "!src/katra/log_lines.py"
       - "!src/katra/login_records.py"
       - "!src/katra/network.py"

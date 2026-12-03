@@ -59,7 +59,9 @@ def token(provider: FakeProvider, sub: str = "ci-client") -> str:
 
 
 def code_for(store, owner_id: str = "ci") -> str:
-    made = asyncio.run(store.account_tables.accounts.make_link_code(owner_id, Actor()))
+    made = asyncio.run(
+        store.account_tables.link_codes.make_link_code(owner_id, Actor())
+    )
     assert isinstance(made, tuple), made
     return made[0].code
 

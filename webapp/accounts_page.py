@@ -369,7 +369,7 @@ def add_account_routes(
         """Make a Link Code, and show its link once (ADR 0144)."""
         caller: Caller = request.state.caller
         gate = access(request)
-        made = await gate.tables.accounts.make_link_code(owner_id, caller.actor)
+        made = await gate.tables.link_codes.make_link_code(owner_id, caller.actor)
         if not isinstance(made, tuple):
             status, message = _REFUSED[made]
             return json_message(status, message)
@@ -396,7 +396,7 @@ def add_account_routes(
     ) -> Response:
         """Revoke a Link Code. Its link then reads as an unknown code."""
         caller: Caller = request.state.caller
-        rows = await access(request).tables.accounts.revoke_link_code(
+        rows = await access(request).tables.link_codes.revoke_link_code(
             owner_id, link_code_id, caller.actor
         )
         if rows is None:
