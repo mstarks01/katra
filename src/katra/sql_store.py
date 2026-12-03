@@ -758,7 +758,7 @@ owner_files = Table(
     Column("size_bytes", BigInteger, nullable=False),
     Column("created_at", _UtcTime, nullable=False),
     # Refuses a second file of one name for one owner: two names are one where
-    # the strings are equal. The in-memory store compares names in `add_file`.
+    # the strings are equal.
     UniqueConstraint("owner_id", "name"),
 )
 
@@ -780,7 +780,6 @@ controls = Table(
     Column("updated_at", _UtcTime, nullable=False),
     Column("document", _Json, nullable=False),
     # Refuses a second Control of one name for one owner, as on owner_files.
-    # The in-memory store compares names in `add_control`.
     UniqueConstraint("owner_id", "name"),
 )
 

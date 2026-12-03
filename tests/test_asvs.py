@@ -69,7 +69,6 @@ from katra.frameworks.asvs.record import (
     requirement_of,
 )
 from katra.frameworks.asvs.roster import replace_roster, roster_block
-from katra.jobs import StubPipelineRunner
 from katra.markdown_loader import MarkdownLoader, split_sections
 from katra.report import (
     FrameworkSelection,
@@ -80,6 +79,7 @@ from katra.sources import SourceLimits
 from katra.system_model import CapabilityStatement, Process, SystemModel
 from tests.factories import (
     PROJECT_ROOT,
+    StubPipelineRunner,
     asvs_draft,
     stand_in_engine,
     valid_model,
@@ -851,6 +851,9 @@ def _block(
             claims=claims,
             options={"level": level},
             refusal=refusal,
+            deferred={},
+            ruled_out={},
+            ruled_in={},
         ),
         summary=AsvsAnalysis.summarize(claims, []),
     )
@@ -1156,6 +1159,9 @@ class TestAJobDefersWhatItsInputCannotSettle:
             claims=[],
             options={"level": 1},
             deferred={"V1.2.4": "code"},
+            refusal=None,
+            ruled_out={},
+            ruled_in={},
         )
         by_unit = {entry.unit: entry for entry in entries}
 
@@ -1173,6 +1179,8 @@ class TestAJobDefersWhatItsInputCannotSettle:
             options={"level": 1},
             refusal=Refusal("not-applicable", "not a web application"),
             deferred={"V1.2.4": "code"},
+            ruled_out={},
+            ruled_in={},
         )
 
         assert {entry.state for entry in entries} == {"not-applicable"}
@@ -1214,6 +1222,9 @@ class TestScopeEntryNamesWhatWouldSettleIt:
             claims=[],
             options={"level": 1},
             ruled_in={"V1.2.1": "Applies: the rule says so."},
+            refusal=None,
+            deferred={},
+            ruled_out={},
         )
         by_unit = {entry.unit: entry for entry in entries}
 
@@ -1478,6 +1489,10 @@ class TestARejectionThatDoesNotRuleLeavesItsRequirementListed:
             lanes=list(LANES),
             claims=[self._rejected("V1.2.4", "evidence")],
             options={"level": 1},
+            refusal=None,
+            deferred={},
+            ruled_out={},
+            ruled_in={},
         )
         assert "V1.2.4" not in {entry.unit for entry in entries}
 
@@ -1487,6 +1502,10 @@ class TestARejectionThatDoesNotRuleLeavesItsRequirementListed:
             lanes=list(LANES),
             claims=[self._rejected("V1.2.4", cause)],
             options={"level": 1},
+            refusal=None,
+            deferred={},
+            ruled_out={},
+            ruled_in={},
         )
         by_unit = {entry.unit: entry for entry in entries}
         assert by_unit["V1.2.4"].state == "not-raised"
@@ -1498,6 +1517,10 @@ class TestARejectionThatDoesNotRuleLeavesItsRequirementListed:
             lanes=list(LANES),
             claims=[rejected],
             options={"level": 1},
+            refusal=None,
+            deferred={},
+            ruled_out={},
+            ruled_in={},
         )
         block = AsvsAnalysis(
             framework="asvs",
@@ -1534,6 +1557,10 @@ class TestABlockWrittenBeforeTheCauseWasReadStillLoads:
             lanes=list(LANES),
             claims=[as_evidence],
             options={"level": 1},
+            refusal=None,
+            deferred={},
+            ruled_out={},
+            ruled_in={},
         )
         assert "V1.2.4" not in {entry.unit for entry in entries}
         block = AsvsAnalysis(
@@ -1686,6 +1713,8 @@ class TestAnUndecidedPreconditionIsItsOwnScopeState:
             options={"level": 1},
             refusal=Refusal("undecidable", "the input never says whether asvs applies"),
             deferred={"V1.2.4": "code"},
+            ruled_out={},
+            ruled_in={},
         )
 
         assert {entry.state for entry in entries} == {"undecidable"}

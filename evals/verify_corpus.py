@@ -108,7 +108,7 @@ CALIBRATION_PATH = Path(__file__).resolve().parent / "calibration_labels" / "pai
 # system they always described; what grew is how much of it the reference
 # admits, and refusing that would hold the corpus at a size reached by leaving
 # named components out. 22 leaves one slot, on the reasoning
-# `katra.token_caps.alarm_at` states: nothing has to leave to make
+# `katra.token_caps.TOKEN_CAPS` states: nothing has to leave to make
 # room for it.
 MIN_ELEMENTS = 8
 MAX_ELEMENTS = 22

@@ -24,12 +24,7 @@ from sqlalchemy.exc import OperationalError
 from katra import migrations
 from katra.answer_sets import NO_SENT_ANSWERS
 from katra.fact_answers import FactAnswer
-from katra.jobs import (
-    NEVER_STARTED_MESSAGE,
-    RESTART_FAILURE_MESSAGE,
-    InMemoryJobStore,
-    JobRecord,
-)
+from katra.jobs import NEVER_STARTED_MESSAGE, RESTART_FAILURE_MESSAGE, JobRecord
 from katra.sources import Source
 from katra.sql_store import RevisionNotHeld
 from katra.store_backends import build_store
@@ -42,6 +37,7 @@ from tests.factories import (
     sample_selection,
     valid_model,
 )
+from tests.memory_job_store import InMemoryJobStore
 from tests.sql_stores import (
     database_of,
     filesystem_env,

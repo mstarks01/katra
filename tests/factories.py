@@ -55,6 +55,7 @@ from katra.budgets import BudgetPolicy
 from katra.certification import MANIFEST_VERSION, BlessedManifest
 from katra.charges import CHARGE_METADATA_KEY, UPSTREAM_METADATA_KEY
 from katra.claims import (
+    FrameworkAnalysis,
     Ground,
     Mitigation,
     ProposedVerdict,
@@ -91,7 +92,14 @@ from katra.graph import (
     build_pipeline,
 )
 from katra.identity import build_identity, execution_fingerprint
-from katra.jobs import Checkpoint, PipelineRunner, StubPipelineRunner
+from katra.jobs import (
+    Checkpoint,
+    JobRecord,
+    NodeCallback,
+    PipelineCompleted,
+    PipelineOutcome,
+    PipelineRunner,
+)
 from katra.links import LinkAnswer
 from katra.markdown_loader import MarkdownLoader
 from katra.model_tiers import (
@@ -1748,6 +1756,104 @@ def in_thread(work: Any) -> Any:
 
     with ThreadPoolExecutor(max_workers=1) as pool:
         return pool.submit(asyncio.run, work).result()
+
+
+class StubPipelineRunner:
+    """Stand-in runner: walks a few named nodes, returns an empty valid report.
+
+    It answers the job's selection with one empty block per framework, because
+    the envelope refuses a report whose blocks are not the job's frameworks in
+    order — and that check is exactly the contract this stand-in exists to
+    exercise. Each block is the package's own block type, because the envelope
+    reads each block back as that type: a neutral block would be a report that
+    a store which parses its reports again refuses. The block holds no claim,
+    so it still asserts nothing about the system.
+
+    The node names are the shared half of the topology only. A stub that spelled
+    per-framework node names would be inventing graph structure it never built.
+    """
+
+    nodes: tuple[str, ...] = ("extract", "validate", "prepare", "assemble")
+
+    async def run(self, job: JobRecord, on_node: NodeCallback) -> PipelineOutcome:
+        for node in self.nodes:
+            await on_node(node)
+        return PipelineCompleted(report=self._stub_report(job))
+
+    def _stub_report(self, job: JobRecord) -> Report:
+        model = SystemModel(
+            processes=[
+                Process(
+                    id="process:stub-system",
+                    name="Stub System",
+                    technology="unknown",
+                    trust_zone="boundary:system",
+                    exposure="unknown",
+                    interface_kind="non-web",
+                )
+            ],
+            trust_boundaries=[
+                TrustBoundary(id="boundary:system", name="System", kind="other")
+            ],
+        )
+        return Report(
+            job=Job(
+                id=job.id,
+                created_at=job.created_at,
+                completed_at=datetime.now(UTC),
+                frameworks=list(job.whole_frameworks()),
+            ),
+            # Built through the same constructor the real runner uses: two
+            # independent digest computations is how a fixture comes to carry
+            # an InputRef production would never produce.
+            input=InputRef.of(
+                system_name=job.system_name or "Stub System",
+                sources=job.whole_sources(),
+            ),
+            nodes=[NodeRun(node=node, duration_ms=0) for node in self.nodes],
+            system_model=model,
+            boundary_crossings=model.boundary_crossings(),
+            elements_analyzed=len(model.elements()),
+            analyses=[
+                self._stub_block(selection) for selection in job.whole_frameworks()
+            ],
+        )
+
+    def _stub_block(self, selection: FrameworkSelection) -> FrameworkAnalysis:
+        # The version comes from the registered package rather than from a
+        # literal: this stand-in runs in the build it is stubbing, and a report
+        # carrying a version no package here declares is a fixture nothing could
+        # be checked against.
+        from katra.frameworks import (
+            option_fields,
+            package_for,
+            schemas_for,
+        )
+
+        package = package_for(selection.name)
+        block = schemas_for(selection.name).block
+        return block(
+            framework=selection.name,
+            framework_version=package.version,
+            disclaimer=(
+                f"Stub run: no {selection.name} analysis was performed and this"
+                " block asserts nothing about the system."
+            ),
+            # The scope the pipeline states for a run that raised no claim.
+            scope=block.scope_entries(
+                lanes=package.lanes,
+                claims=(),
+                options=selection.options,
+                refusal=None,
+                deferred={},
+                ruled_out={},
+                ruled_in={},
+            ),
+            # A stub runs no fan-in, so no quote check ran.
+            quotes_checked=False,
+            summary=block.summarize([], []),
+            **option_fields(block, selection.options),
+        )
 
 
 class GatedRunner(StubPipelineRunner):

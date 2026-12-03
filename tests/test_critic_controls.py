@@ -709,6 +709,9 @@ class TestTheUnDefer:
             claims=[*claims, *outcome.rejected],
             options={"level": 3},
             deferred=deferred,
+            refusal=None,
+            ruled_out={},
+            ruled_in={},
         )
         [entry] = [entry for entry in entries if entry.unit == "V11.2.1"]
         assert (entry.state, entry.needs) == ("needs-other-evidence", "config")
@@ -736,6 +739,9 @@ class TestTheUnDefer:
             claims=outcome.rejected,
             options={"level": 3},
             deferred=deferred,
+            refusal=None,
+            ruled_out={},
+            ruled_in={},
         )
         assert "V11.2.1" not in {entry.unit for entry in entries}
 
@@ -757,6 +763,9 @@ class TestTheUnDefer:
             claims=outcome.rejected,
             options={"level": 3},
             deferred=deferred,
+            refusal=None,
+            ruled_out={},
+            ruled_in={},
         )
         [entry] = [entry for entry in entries if entry.unit == "V11.2.1"]
         assert (entry.state, entry.needs) == ("needs-other-evidence", "config")

@@ -33,12 +33,7 @@ from katra.frameworks import PACKAGES, FrameworkName
 from katra.frameworks.asvs.catalog import requirements_for
 from katra.frameworks.stride.record import STRIDE_CATEGORIES
 from katra.identity import IDENTITY_VERSION, build_identity
-from katra.jobs import (
-    JobRecord,
-    PipelineCompleted,
-    PipelineRejected,
-    StubPipelineRunner,
-)
+from katra.jobs import JobRecord, PipelineCompleted, PipelineRejected
 from katra.pipeline import AdkPipelineRunner, PipelineError
 from katra.principals import Identity
 from katra.prompt_cache import stable_prefix
@@ -57,6 +52,7 @@ from tests.factories import (
     SCRIPTED_FRAMEWORKS,
     TOKENS,
     ScriptedLlm,
+    StubPipelineRunner,
     adk_runner,
     claims_json,
     emitted,

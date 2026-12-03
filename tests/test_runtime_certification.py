@@ -22,13 +22,7 @@ from katra.certification import (
     CertifyResult,
 )
 from katra.deployment import Deployment
-from katra.jobs import (
-    JobRecord,
-    NodeCallback,
-    PipelineCompleted,
-    PipelineOutcome,
-    StubPipelineRunner,
-)
+from katra.jobs import JobRecord, NodeCallback, PipelineCompleted, PipelineOutcome
 from katra.sources import Source, SourceLimits
 from tests.factories import (
     DEFAULT_FRAMEWORKS,
@@ -36,6 +30,7 @@ from tests.factories import (
     TEST_CREDENTIAL_ENV,
     TEST_TIER_ENV,
     TOKENS,
+    StubPipelineRunner,
     memory_store,
     sample_selection,
     stand_in_engine,

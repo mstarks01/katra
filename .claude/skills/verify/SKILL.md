@@ -31,11 +31,10 @@ sys.path.insert(0, os.getcwd())  # run from the repository root
 import asyncio
 
 import uvicorn
-from katra import StubPipelineRunner
 from katra.account_model import Actor
 from katra.api import create_app
 from tests import test_api
-from tests.factories import SEEDING_BUDGET, TOKENS, memory_store
+from tests.factories import SEEDING_BUDGET, TOKENS, StubPipelineRunner, memory_store
 
 store = memory_store(*TOKENS.values())
 issued, _ = asyncio.run(store.accounts.issue_api_key("alice", days=90, actor=Actor()))

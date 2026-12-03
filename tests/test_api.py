@@ -29,14 +29,12 @@ from katra.jobs import (
     JOB_ID_PATTERN,
     RESTART_FAILURE_MESSAGE,
     AdmissionOutcome,
-    InMemoryJobStore,
     JobRecord,
     JobStatus,
     NodeCallback,
     PipelineOutcome,
     PipelineRejected,
     RefusalOutcome,
-    StubPipelineRunner,
 )
 from katra.parsing import ascii_int
 from katra.pipeline import AdkPipelineRunner
@@ -52,6 +50,7 @@ from tests.factories import (
     SEEDING_BUDGET,
     TOKENS,
     LookupSpy,
+    StubPipelineRunner,
     admit,
     assert_each_route_checks_the_job_id,
     identity_of,
@@ -60,6 +59,7 @@ from tests.factories import (
     seed_machine,
     wait_until_ended,
 )
+from tests.memory_job_store import InMemoryJobStore
 from tests.test_deployment import VERTEX_ENV
 from tests.test_parsing import ISDIGIT_TRAPS
 

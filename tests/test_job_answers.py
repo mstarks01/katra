@@ -48,7 +48,6 @@ from katra.jobs import (
     ACCOUNT_DISABLED_MESSAGE,
     NEVER_STARTED_MESSAGE,
     JobRecord,
-    StubPipelineRunner,
     WorkStore,
 )
 from katra.links import LinkAnswer
@@ -59,6 +58,7 @@ from katra.sources import ANSWERS_LABEL, Source, SourceLimits
 from katra.sql_store import SqlJobStore
 from tests.factories import (
     SEEDING_BUDGET,
+    StubPipelineRunner,
     admit,
     memory_store,
     sample_selection,

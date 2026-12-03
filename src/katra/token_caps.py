@@ -9,7 +9,6 @@ threats. ADR 0016 holds that reasoning.
 
 from __future__ import annotations
 
-import math
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -26,29 +25,9 @@ __all__ = [
     "COMPOSED_EXTRACT_COMPACT_CAP",
     "JOB_VARYING_DIRS",
     "TOKEN_CAPS",
-    "alarm_at",
     "covered_assets",
     "prompt_key",
 ]
-
-#: Headroom the alarm leaves over the largest asset of a kind: a tenth, rounded
-#: up to the next hundred.
-#:
-#: Proportional rather than fixed, so the alarm means the same thing on a 600
-#: token file and a 3200 token one — an edit smaller than a tenth of the file
-#: passes, and a new block trips it. A fixed allowance gives ``repair.md`` room
-#: for a paragraph and the ASVS authentication chapter room for one sentence.
-HEADROOM_FRACTION = 0.1
-
-
-def alarm_at(largest: int) -> int:
-    """The cap a kind whose largest asset is ``largest`` tokens gets.
-
-    Call this when the lint fails, write the answer into :data:`TOKEN_CAPS`,
-    and say in the commit message what the new text gives. Nothing has to leave
-    to make room for it.
-    """
-    return math.ceil(largest * (1 + HEADROOM_FRACTION) / 100) * 100
 
 
 def prompt_key(name: str) -> str:
@@ -58,10 +37,16 @@ def prompt_key(name: str) -> str:
 
 #: Every capped kind of static instruction text, with the cap it alarms at.
 #:
-#: Each value is :func:`alarm_at` over the largest shipped asset of that kind at
-#: the time it was last set. The lint checks a band rather than the exact value:
-#: the file must fit under its cap, and the cap must not exceed twice the file,
-#: because a cap sitting far above its content alarms at nothing.
+#: Each value is the largest shipped asset of that kind at the time it was last
+#: set, plus a tenth, rounded up to the next hundred. The headroom is
+#: proportional, so the alarm means the same thing on a 600 token file and a 3200
+#: token one: an edit smaller than a tenth of the file passes, and a new block
+#: trips it. To raise a cap, apply that rule to the new size and write the
+#: answer here. Nothing has to leave to make room for it.
+#:
+#: The lint checks a band rather than the exact value: the file must fit under
+#: its cap, and the cap must not exceed twice the file, because a cap sitting far
+#: above its content alarms at nothing.
 #:
 #: The package half is keyed by *kind*, not by package. A cap per package would
 #: be a table that answers for the frameworks somebody already wrote.

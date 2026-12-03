@@ -27,13 +27,7 @@ from typing import Any, get_args
 import pytest
 from fastapi.testclient import TestClient
 
-from katra import (
-    FrameworkName,
-    PipelineCompleted,
-    Source,
-    SourceLimits,
-    StubPipelineRunner,
-)
+from katra import FrameworkName, PipelineCompleted, Source, SourceLimits
 from katra.answer_shares import SharedAnswer
 from katra.answer_state import ANSWER_LIMITS, AlreadyResumed
 from katra.api import (
@@ -71,6 +65,7 @@ from tests.factories import (
     WEB_OWNER,
     GatedRunner,
     LookupSpy,
+    StubPipelineRunner,
     admit,
     assert_each_route_checks_the_job_id,
     assert_job_ids_read_as_missing,

@@ -26,13 +26,14 @@ from katra.answer_state import (
 )
 from katra.claims import UnknownRef
 from katra.fact_answers import FactAnswer
-from katra.jobs import Checkpoint, JobRecord, StubPipelineRunner
+from katra.jobs import Checkpoint, JobRecord
 from katra.pipeline import _seeded_state
 from katra.sources import ANSWERS_LABEL, Source, SourceLimits
 from tests import test_webapp
 from tests.factories import (
     DESCRIPTION_TEXT,
     WEB_OWNER,
+    StubPipelineRunner,
     sample_selection,
     valid_model,
     write_text,

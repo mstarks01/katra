@@ -641,8 +641,9 @@ class TestTheEventFrames:
     def test_the_check_runs_before_each_batch_and_its_frame_ends_the_stream(self):
         """ADR 0139: the stream reads the session before each batch of events,
         each poll, which is far more often than each 30 seconds."""
-        from katra.jobs import InMemoryJobStore, event_frames
+        from katra.jobs import event_frames
         from tests.factories import admit
+        from tests.memory_job_store import InMemoryJobStore
         from tests.test_job_store import new_record
 
         store = InMemoryJobStore()

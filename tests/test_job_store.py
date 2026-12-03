@@ -55,13 +55,11 @@ from katra.jobs import (
     Admission,
     Checkpoint,
     DeleteRefusal,
-    InMemoryJobStore,
     JobRecord,
     JobStatus,
     JobStore,
     Resumption,
     StatusMoved,
-    StubPipelineRunner,
     Surface,
     UnreadableRecord,
     Yielded,
@@ -88,12 +86,14 @@ from katra.store_settings import StoreConfigError
 from tests import test_resume
 from tests.factories import (
     SEEDING_BUDGET,
+    StubPipelineRunner,
     admit,
     sample_report,
     sample_selection,
     seed_account,
     valid_model,
 )
+from tests.memory_job_store import InMemoryJobStore
 from tests.sql_stores import (
     OBJECT_ENVS,
     object_env,
