@@ -391,12 +391,12 @@ NOT_VALID = "The request is not valid."
 #: body and the refusal.
 BodyRefusal = str | Callable[[object, ValidationError], str]
 
-M = TypeVar("M", bound=BaseModel)
+_Model = TypeVar("_Model", bound=BaseModel)
 
 
 async def model_body(
-    request: Request, model: type[M], limit: int, refusal: BodyRefusal
-) -> M:
+    request: Request, model: type[_Model], limit: int, refusal: BodyRefusal
+) -> _Model:
     """The request's JSON body (:func:`json_body`) as ``model``.
 
     **The one reader of a route's body model.** A body that ``model`` refuses

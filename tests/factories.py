@@ -69,7 +69,14 @@ from katra.compact import FULL_FORMAT, ExtractionFormat
 from katra.conformance import REFERENCE_MODELS
 from katra.engine import Engine
 from katra.fact_answers import FactAnswer
-from katra.frameworks import PACKAGES, FrameworkName, FrameworkPackage
+from katra.frameworks import (
+    PACKAGES,
+    FrameworkName,
+    FrameworkPackage,
+    option_fields,
+    package_for,
+    schemas_for,
+)
 from katra.frameworks.asvs.record import (
     DraftRequirementRuling,
     RequirementProposal,
@@ -1824,12 +1831,6 @@ class StubPipelineRunner:
         # literal: this stand-in runs in the build it is stubbing, and a report
         # carrying a version no package here declares is a fixture nothing could
         # be checked against.
-        from katra.frameworks import (
-            option_fields,
-            package_for,
-            schemas_for,
-        )
-
         package = package_for(selection.name)
         block = schemas_for(selection.name).block
         return block(

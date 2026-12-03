@@ -2706,7 +2706,13 @@ def _own_nodes(function: ast.FunctionDef | ast.AsyncFunctionDef) -> Iterator[ast
 
 def _validates_a_body_it_reads(node: ast.AST) -> bool:
     """Whether ``node`` is a function that reads a request's JSON body and
-    validates a model in its own body."""
+    validates a model in its own body.
+
+    A route that takes one key out of a body and validates only that key, as
+    the ``/answer`` route takes ``control_scopes``, reads no body model: the
+    rest of the body goes to :mod:`katra.answer_bodies`, whose refusal names
+    the refused question.
+    """
     if not isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
         return False
     own = list(_own_nodes(node))
