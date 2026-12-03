@@ -13,6 +13,7 @@ from sqlalchemy import insert, select, update
 from katra import api
 from katra.account_model import Actor
 from katra.auth import SourceVerifier
+from katra.rate_limit import LIMITS
 from katra.sql_store import identity_sources, link_codes, principals
 from tests.factories import memory_store, seed_account
 from tests.oidc_provider import ISSUER, FakeProvider
@@ -117,6 +118,19 @@ def test_a_machine_account_holds_one_oidc_principal(linked):
     assert link(client, token(provider), code_for(store)).status_code == 201
     answer = link(client, token(provider, "second"), code_for(store))
     assert answer.status_code == 409
+
+
+def test_each_refused_code_counts_in_the_login_row(linked):
+    """A refused Link Code counts in the ``login`` row of the limiter, as a
+    refused Link Code of the web app does (ADR 0151). The ``v1`` row allows
+    more refusals, so a count there lets an address try more codes."""
+    client, _, provider = linked
+    bearer = token(provider)
+    for _ in range(LIMITS["login"].calls):
+        assert link(client, bearer, "not-a-code").status_code == 400
+    refused = link(client, bearer, "not-a-code")
+    assert refused.status_code == 429, refused.text
+    assert "Retry-After" in refused.headers
 
 
 def test_a_token_that_does_not_verify_is_refused(linked):

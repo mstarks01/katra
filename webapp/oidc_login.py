@@ -52,11 +52,12 @@ from katra.account_model import (
     Role,
     SourceRow,
     digest,
+    mfa_lowers,
     mfa_met,
 )
 from katra.accounts import OidcAccountRefusal, OidcLoginWriteRefusal, OidcStart
 from katra.audit import AuditEntry, emit
-from katra.authorization import Caller, Refusal, authorize
+from katra.authorization import Caller, Refusal, authorize, held
 from katra.log_lines import REQUEST_ID
 from katra.sources import plain_name
 from webapp import oidc
@@ -150,15 +151,14 @@ def groups_of(claims: dict[str, Any], claim: str | None) -> tuple[str, ...]:
 
 
 def mapped_role(source: SourceRow, groups: tuple[str, ...]) -> Role | None:
-    """The role that the group mapping of ``source`` gives ``groups``:
-    ``administrator`` where one group maps to it, else ``member`` where one
-    group maps to it, else ``None`` (ADR 0137)."""
+    """The role that the group mapping of ``source`` gives ``groups``: of the
+    roles that the groups map to, the one that holds the most permissions
+    (:func:`~katra.authorization.held`), so ``administrator`` wins over
+    ``member``; ``None`` where no group maps to a role (ADR 0137)."""
     roles = {
         source.group_roles[group] for group in groups if group in source.group_roles
     }
-    if "administrator" in roles:
-        return "administrator"
-    return "member" if roles else None
+    return max(roles, key=lambda role: (len(held(role)), role), default=None)
 
 
 def _login_claims(source: SourceRow, claims: dict[str, Any]) -> LoginClaims:
@@ -602,6 +602,7 @@ async def _person_login(
     earlier = request.cookies.get(SESSION_COOKIE)
     ends = digest(earlier) if earlier else None
     holder = await gate.accounts.oidc_holder(source.id, login.sub, gate.rp_id)
+    met = mfa_met(source.mfa_rule, login.amr, login.acr)
     if _other_userinfo_sub(claims, info):
         owner = None if holder is None else holder.account
         return await _refuse_login(request, "userinfo-sub", owner)
@@ -614,9 +615,7 @@ async def _person_login(
             reason = "no-web-login"
         elif not holder.logs_in:
             reason = "no-way-in"
-        elif (role or account.role) == "administrator" and not mfa_met(
-            source.mfa_rule, login.amr, login.acr
-        ):
+        elif mfa_lowers(role or account.role, met):
             reason = "mfa"
         if reason is not None:
             return await _refuse_login(request, reason, account)
@@ -645,7 +644,7 @@ async def _person_login(
             role=role or "member",
             bind=role is not None,
             invitation_digest=invitation,
-            mfa_ok=mfa_met(source.mfa_rule, login.amr, login.acr),
+            mfa_ok=met,
             actor=actor,
             label=label,
             ends=ends,

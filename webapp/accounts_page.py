@@ -38,7 +38,7 @@ from katra.account_model import (
 )
 from katra.accounts import AccountRefusal, InvitationTargetRefusal, PasskeyRefusal
 from katra.audit import AuditRow, emit
-from katra.authorization import Caller, granted_owner
+from katra.authorization import PASSKEY_SOURCE_OFF_ROLES, Caller, granted_owner
 from katra.budgets import LimitOverride
 from katra.jobs import WorkStore
 from katra.sources import plain_name
@@ -210,7 +210,8 @@ def add_account_routes(
                         "made_by_recovery": account.made_by_recovery,
                         # A passkey administrator account beside an OIDC
                         # source for people (ADR 0151).
-                        "passkey_administrator": account.role == "administrator"
+                        "passkey_administrator": account.role
+                        in PASSKEY_SOURCE_OFF_ROLES
                         and account.owner_id in passkey_owners,
                     }
                     for account in await store.all_accounts()

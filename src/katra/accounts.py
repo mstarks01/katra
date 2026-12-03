@@ -95,6 +95,7 @@ from katra.account_model import (
     TargetKind,
     digest,
     key_expired,
+    mfa_lowers,
     mfa_met,
     new_api_key,
     new_token,
@@ -113,6 +114,7 @@ from katra.audit import (
     stored_row,
 )
 from katra.auth import OidcSettings
+from katra.authorization import GUARDED_ROLES, PASSKEY_SOURCE_OFF_ROLES
 from katra.budgets import NO_OVERRIDE, LimitOverride
 from katra.errors import refusal_line
 from katra.secret_key import key_id_of
@@ -500,7 +502,8 @@ class AccountStore:
         )
 
     async def has_administrator(self, rp_id: str) -> bool:
-        """Whether an ``administrator`` account can log in on the host
+        """Whether an account of a role of
+        :data:`~katra.authorization.GUARDED_ROLES` can log in on the host
         ``rp_id`` (:func:`can_log_in`)."""
         async with self._transaction() as connection:
             return await _administrators(connection, rp_id) > 0
@@ -2269,7 +2272,7 @@ class AccountStore:
                     return "no-invitation"
                 await connection.execute(delete(t.invitations).where(which))
                 role, link_method = invitation.role, "invitation"
-            if role == "administrator" and not mfa_ok:
+            if mfa_lowers(role, mfa_ok):
                 # The delete of the Invitation rolls back with the refusal.
                 raise _MfaRefused
             held = await connection.scalar(
@@ -3043,9 +3046,12 @@ def _passkey_accepts(source: SourceRow, role: Role) -> bool:
     """Whether a passkey may accept an Invitation of ``role`` on ``source``:
     the source is the passkey source, and for a ``member`` Invitation it is
     on. An Invitation of an OIDC source admits only through its provider
-    (ADR 0137), and while the passkey source is off only a passkey
-    ``administrator`` logs in through it (ADR 0151)."""
-    return source.kind == "passkey" and (source.enabled or role != "member")
+    (ADR 0137), and while the passkey source is off only a role of
+    :data:`~katra.authorization.PASSKEY_SOURCE_OFF_ROLES` logs in through it
+    (ADR 0151)."""
+    return source.kind == "passkey" and (
+        source.enabled or role in PASSKEY_SOURCE_OFF_ROLES
+    )
 
 
 async def _passkey_accepts_row(
@@ -3098,8 +3104,8 @@ def passkey_of_host(rp_id: str) -> ColumnElement[bool]:
 def can_log_in(rp_id: str) -> ColumnElement[bool]:
     """Whether an account can log in (ADR 0143), as a condition on an
     ``accounts`` row: a Principal of the account is a way in
-    (:func:`way_in`). The guard of ADR 0143 counts the ``administrator``
-    accounts that it holds for."""
+    (:func:`way_in`). The guard of ADR 0143 counts the accounts of
+    :data:`~katra.authorization.GUARDED_ROLES` that it holds for."""
     t = _tables()
     principal = t.principals.c
     return (
@@ -3122,8 +3128,9 @@ def way_in(rp_id: str) -> ColumnElement[bool]:
     OIDC source with a client ID (the rule of
     :attr:`~katra.account_model.SourceRow.for_people`), or is a passkey
     Principal with at least one passkey of the host ``rp_id``
-    (:func:`passkey_of_host`). The passkeys of an
-    ``administrator`` account count also while the passkey source is off.
+    (:func:`passkey_of_host`). The passkeys of an account of a role of
+    :data:`~katra.authorization.PASSKEY_SOURCE_OFF_ROLES` count also while
+    the passkey source is off.
     For a bound account, only the Principal on the binding source counts.
     """
     t = _tables()
@@ -3147,7 +3154,10 @@ def way_in(rp_id: str) -> ColumnElement[bool]:
             ),
             and_(
                 _is_passkey_source(),
-                or_(source.enabled.is_(True), account.role == "administrator"),
+                or_(
+                    source.enabled.is_(True),
+                    account.role.in_(sorted(PASSKEY_SOURCE_OFF_ROLES)),
+                ),
                 held,
             ),
         ),
@@ -3225,12 +3235,14 @@ def _sign_count_refused(stored: int, new: int) -> bool:
 
 
 async def _administrators(connection: AsyncConnection, rp_id: str) -> int:
-    """How many ``administrator`` accounts can log in (:func:`can_log_in`)."""
+    """How many accounts of a role of
+    :data:`~katra.authorization.GUARDED_ROLES` can log in
+    (:func:`can_log_in`)."""
     t = _tables()
     count = await connection.scalar(
         select(func.count())
         .select_from(t.accounts)
-        .where(t.accounts.c.role == "administrator", can_log_in(rp_id))
+        .where(t.accounts.c.role.in_(sorted(GUARDED_ROLES)), can_log_in(rp_id))
     )
     return count or 0
 
@@ -3320,7 +3332,8 @@ async def remove_account(
 
 async def _keep_an_administrator(connection: AsyncConnection, rp_id: str) -> None:
     """**The guard of ADR 0143**: raise :class:`NoAdministrator`, which rolls
-    back the change, where no ``administrator`` account can log in after it.
+    back the change, where no account of a role of
+    :data:`~katra.authorization.GUARDED_ROLES` can log in after it.
     The caller locks the ``install`` row (:func:`lock_install`) before its
     first read."""
     if await _administrators(connection, rp_id) == 0:
