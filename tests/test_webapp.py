@@ -933,7 +933,7 @@ def test_the_gate_reopens_once_a_run_finishes(client):
 
 
 def test_the_report_page_is_the_viewer_with_this_run_injected(client):
-    from webapp.main import VIEWER
+    from webapp.report_page import VIEWER
 
     run_id = run_to_completion(client)
     page = client.get(f"/report/{run_id}").text
@@ -958,7 +958,7 @@ def test_the_injection_point_escapes_every_angle_bracket():
     """
     import asyncio
 
-    from webapp.main import VIEWER
+    from webapp.report_page import VIEWER
 
     record = JobRecord.create(
         caller_role="member",
@@ -1628,7 +1628,7 @@ def test_the_viewer_has_no_inline_style_attribute():
     Generated colours go through ``element.style.*``, a CSSOM write the policy
     does not govern; static ones are classes.
     """
-    from webapp.main import VIEWER
+    from webapp.report_page import VIEWER
 
     markup = VIEWER.read_text(encoding="utf-8")
     markup = re.sub(r"/\*.*?\*/", "", markup, flags=re.DOTALL)
@@ -1876,6 +1876,13 @@ PAGE_SCRIPTS = {
         "teams.js",
         "framework_access.js",
         "identity_sources.js",
+    ),
+    "webapp/report_page.py": (
+        "sidebar.js",
+        "service_answer.js",
+        "answer_editor.js",
+        "question_list.js",
+        "report_view.js",
     ),
     "webapp/offline_sitting.py": "offline_sitting.js",
     "webapp/report_view.html": (
@@ -2205,10 +2212,13 @@ def test_the_shared_modules_load_before_the_page_script_that_draws_the_list():
     ``indexGroups`` inside a function, so neither needs to load after
     ``question_list.js``.
     """
-    source = (PROJECT_ROOT / "webapp" / "main.py").read_text(encoding="utf-8")
     served = [
         re.findall(r'"(\w+\.js)"', block)
-        for block in re.findall(r"client_scripts\(([^)]*)\)", source)
+        for module in ("report_page.py", "main.py")
+        for block in re.findall(
+            r"client_scripts\(([^)]*)\)",
+            (PROJECT_ROOT / "webapp" / module).read_text(encoding="utf-8"),
+        )
     ]
     lists = [names for names in served if "question_list.js" in names]
 
@@ -2284,7 +2294,7 @@ class TestTheReportPageGetsARowPerUnit:
         return sound_report("asvs")
 
     def test_every_unit_carries_the_standards_own_words(self):
-        from webapp.main import unit_rows
+        from webapp.report_page import unit_rows
 
         report = self._asvs_report()
         (block,) = [b for b in report.analyses if b.framework == "asvs"]
@@ -2295,7 +2305,7 @@ class TestTheReportPageGetsARowPerUnit:
         assert all(row["text"].startswith("Verify that") for row in rows)
 
     def test_the_rows_sort_into_the_standards_own_order(self):
-        from webapp.main import unit_rows
+        from webapp.report_page import unit_rows
 
         rows = unit_rows(self._asvs_report())["asvs"]
         units = [row["unit"] for row in rows]
@@ -2306,7 +2316,7 @@ class TestTheReportPageGetsARowPerUnit:
         )
 
     def test_a_claim_names_the_unit_it_rules_on(self):
-        from webapp.main import unit_rows
+        from webapp.report_page import unit_rows
 
         report = self._asvs_report()
         (block,) = [b for b in report.analyses if b.framework == "asvs"]
@@ -2319,7 +2329,7 @@ class TestTheReportPageGetsARowPerUnit:
     def test_a_framework_with_an_open_claim_set_gets_no_rows(self):
         """STRIDE names no unit and quotes no catalog, so the page draws no table."""
         from tests.factories import sample_report, sample_threat
-        from webapp.main import unit_rows
+        from webapp.report_page import unit_rows
 
         report = sample_report(threats=[sample_threat()])
 
@@ -2346,7 +2356,7 @@ def test_a_unit_part_that_is_a_digit_but_not_a_decimal_sorts_as_text():
     """``"²".isdigit()`` is true and ``int("²")`` raises. A unit read off a
     loaded report is the shape nobody listed, so the sort key reads decimals
     and leaves every other part as text rather than failing the page."""
-    from webapp.main import _unit_order
+    from webapp.report_page import _unit_order
 
     assert _unit_order("V1.\u00b2") == (1, "\u00b2")
     assert _unit_order("V6.2.10") > _unit_order("V6.2.9")
@@ -2360,7 +2370,7 @@ def test_a_ruling_that_a_unit_does_not_apply_sits_on_the_units_row():
     own substance, and the page has no row to hang it on. The page draws into
     a DOM, so this holds the script's text to the rule the way the other page
     lints do."""
-    from webapp.main import client_script
+    from webapp.page import client_script
 
     script = client_script("report_view.js")
     assert "Object.hasOwn(UNIT_RULING, rulingStep(c))" in script

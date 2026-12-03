@@ -2908,7 +2908,7 @@ ONE_READERS: dict[str, _OneReader] = {
         lambda node: _calls(node, "client_script"),
         ("webapp/page.py", "client_scripts"),
         {
-            ("webapp/main.py", MODULE_OWNER): (
+            ("webapp/page.py", MODULE_OWNER): (
                 "it reads the one theme script, which each page carries by itself"
             ),
             ("webapp/offline_sitting.py", "build"): (

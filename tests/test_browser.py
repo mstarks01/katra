@@ -2380,7 +2380,7 @@ def test_each_arrow_answers_and_closes_its_own_row(browser, matched):
 def _drawn(browser, report):
     """A rendered report's About section in a browser, and its script errors."""
     from tests.factories import report_state
-    from webapp.main import render_report
+    from webapp.report_page import render_report
 
     page = browser.new_page()
     errors: list[str] = []

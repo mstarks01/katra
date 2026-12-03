@@ -9,7 +9,7 @@ from katra.mermaid import model_mermaid, styled_mermaid
 from katra.system_model import UNKNOWN, SystemModel
 from tests.factories import report_state, sample_report, sample_threat, valid_model
 from tests.test_report_page import run_report_page, two_findings
-from webapp.main import render_report
+from webapp.report_page import render_report
 
 HOSTILE = (
     'end"]; click n0 call alert(1)\n<img src=x onerror=alert(1)> `x` a|b #quot; &'
