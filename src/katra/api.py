@@ -131,7 +131,7 @@ from katra.links import (
 from katra.log_lines import REQUEST_ID, RequestIds
 from katra.network import trusted_proxies
 from katra.parsing import ascii_int
-from katra.rate_limit import RateLimiter, client_address
+from katra.rate_limit import LimitedRoute, RateLimiter, client_address
 from katra.secret_key import LoadedKeys, load_keys
 from katra.selection import SelectionError
 from katra.settings_variables import build_revision
@@ -666,6 +666,12 @@ ROUTES: dict[tuple[str, str], RouteRow] = {
         for method, tail, verb in _JOB_ROUTES
     },
 }
+
+
+#: The rows of the rate limit that the link of a Machine Account reads: the
+#: ``v1`` row counts a refused token and the ``login`` row a refused Link
+#: Code (ADR 0151).
+_LINK_ROUTES: tuple[LimitedRoute, ...] = ("v1", "login")
 
 
 class LinkBody(BaseModel):
@@ -1279,13 +1285,18 @@ def create_app(
     ) -> JSONResponse:
         """Bind the OIDC identity of the bearer token to the Machine Account
         of a Link Code (ADR 0146). The token needs no Account. A token that
-        does not verify and a refused code each count against the rate limit
-        of the address."""
+        does not verify counts in the ``v1`` row of the rate limit of the
+        address, and a refused code counts in its ``login`` row, as each
+        refused code does (ADR 0151). The route refuses an address that
+        either row refuses."""
         limiter: RateLimiter = request.app.state.limiter
         accounts = _accounts(request)
         actor = Actor(client_address=_client(request), request_id=REQUEST_ID.get())
-        wait = limiter.retry_after("v1", actor.client_address)
-        if wait is not None:
+        wait = max(
+            limiter.retry_after(route, actor.client_address) or 0
+            for route in _LINK_ROUTES
+        )
+        if wait:
             raise HTTPException(
                 status_code=429,
                 detail="too many refused credentials; try again later",
@@ -1309,7 +1320,7 @@ def create_app(
             body.code, identity.issuer, identity.sub, actor
         )
         if made == "no-link-code":
-            emit(await refused_attempt(accounts, limiter, "v1", actor))
+            emit(await refused_attempt(accounts, limiter, "login", actor))
             raise HTTPException(
                 status_code=400,
                 detail="the Link Code is not valid; ask an administrator for a new one",
