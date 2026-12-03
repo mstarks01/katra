@@ -551,7 +551,7 @@ def a_row(framework, unit):
     return {"framework": framework, "unit": unit, "version": version}
 
 
-#: A unit of each framework, and one of no package.
+#: A unit of each framework.
 UNIT = {OPEN: PACKAGES[OPEN].units[0].id, RESTRICTED: PACKAGES[RESTRICTED].units[0].id}
 OTHER_UNIT = PACKAGES[RESTRICTED].units[1].id
 
@@ -844,7 +844,8 @@ class TestTheInstallRowComesFirst:
 
     def statements(self, tmp_path, prepare, act, *, whole=False) -> list[str]:
         """The statements of ``act``, which takes the store's account tables,
-        or with ``whole`` the whole store."""
+        or with ``whole`` the whole store. ``prepare`` takes the account
+        tables."""
         from sqlalchemy import event
 
         from katra.store_backends import build_store
@@ -864,7 +865,7 @@ class TestTheInstallRowComesFirst:
                 machine, _ = await store.account_tables.machine_accounts.make_machine(
                     "ci", Actor()
                 )
-                ready = await prepare(acting, machine)
+                ready = await prepare(store.account_tables, machine)
                 event.listen(store._engine.sync_engine, "before_cursor_execute", record)
                 await act(acting, digest(token), machine, ready)
                 return seen
@@ -1072,9 +1073,8 @@ class TestTheInstallRowComesFirst:
         assert await store.machine_accounts.revoke_api_key(machine, key_id, Actor())
 
     @staticmethod
-    async def an_administrator(store, machine):
-        """An administrator. ``store`` is the job store or its account tables."""
-        tables = getattr(store, "account_tables", store)
+    async def an_administrator(tables, machine):
+        """An administrator, in the account tables ``tables``."""
         await seed_login(tables.accounts, "operator")
 
     @staticmethod

@@ -12,6 +12,8 @@
   [ADR 0150](0150-a-client-secret-is-encrypted-under-a-key-that-the-database-does-not-hold.md),
   [ADR 0151](0151-a-person-logs-in-with-a-passkey-and-a-program-with-an-api-key.md),
   [ADR 0152](0152-katra-starts-when-an-administrator-can-log-in-to-repair-a-setting.md)
+- **Amends**: [ADR 0108](0108-the-gcs-row-reads-a-service-account-key-in-its-api-key-mode.md),
+  [ADR 0139](0139-a-web-app-session-is-a-server-side-record.md)
 - **Amended by**: [ADR 0154](0154-the-first-release-builds-one-source-one-instance-and-no-live-network-change.md)
 
 ## Context

@@ -31,8 +31,9 @@ File**s. A family takes its verbs from `create`, `read`, `change` and `delete`.
 `create` has no scope, because a new object always belongs to the caller's
 account. Each other verb has an `_own` form and an `_any` form. A family has no
 verb that no route uses, so `files` has no `change` until a route edits a file.
-An administrative permission is a bare name with no `_own` or `_any` form, such
-as `teams.change`, and it acts on the whole install. Each permission row states whether the action needs a recent login (ADR 0139).
+An administrative permission is a bare name with no `_own` or `_any` form,
+such as `teams.change`, and it acts on the whole install. Each permission row
+states whether the action needs a recent login (ADR 0139).
 
 **One check decides each access.** `authorize(caller, family, verb, target)`
 is the one entry point. A target is a kind and an ID, and the kind is `job`,

@@ -69,10 +69,10 @@ it accepts no other kind of credential file.**
   breaks of a pasted key, and the JSON stays valid.
 
 > **Amended by [ADR 0153](0153-each-instance-reads-the-deployment-settings-from-the-job-store.md).**
-> A save of the Settings page writes no file. It stores the key text
-> encrypted in the job store, and `read_secret_file` reads that stored key
-> when `KATRA_OBJECT_SERVICE_ACCOUNT_KEY_FILE` is not set. So the `api_key`
-> mode requires the file setting only when the job store holds no key.
+> Only the process environment gives the job store settings. The Settings
+> page shows `KATRA_OBJECT_SERVICE_ACCOUNT_KEY_FILE` as a "Job storage" row
+> and does not change it, and a save refuses the row. So the page has no key
+> field, and the operator sets the file setting in the process environment.
 
 The `iam` mode keeps the rule of ADR 0105.
 

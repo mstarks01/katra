@@ -1241,7 +1241,7 @@ def test_answers_that_break_the_input_limits_are_refused_at_once(save, tiers):
 LEVEL_2 = {"asvs": {"level": 2}}
 
 
-def _listed(answers=()):
+def _question_set_after(answers=()):
     return question_set(
         valid_model(),
         None,
@@ -1263,7 +1263,7 @@ class TestTheListRanksByBandAndUnitsThenByWhatAnAnswerSettles:
     def test_the_list_s_order_holds_and_the_effects_break_a_tie(self):
         """Band and units first (ADR 0055); where two capabilities tie on
         both, the one whose answer settles more comes first (ADR 0078)."""
-        asked = _listed()
+        asked = _question_set_after()
         fresh = [q for q in asked.early if q.kind == "capability"]
         keys = [(-max(b for _, b in q.framework_bands), -q.score) for q in fresh]
         assert keys == sorted(keys)
@@ -1281,7 +1281,7 @@ class TestTheListRanksByBandAndUnitsThenByWhatAnAnswerSettles:
         assert ties, "a positive check: the model has capabilities that tie"
 
     def test_the_row_publishes_each_answer_s_effect(self):
-        asked = _listed()
+        asked = _question_set_after()
         row = asked.to_json()["early_questions"][0]
         assert row["kind"] == "capability" and row["reason"] is None
         assert set(row["rank"]) == {"settles_at_most", "settles_at_least", "answers"}
@@ -1291,14 +1291,14 @@ class TestTheListRanksByBandAndUnitsThenByWhatAnAnswerSettles:
         """The parts an absent parent rules out are listed as unnecessary,
         with the rule that removed them; a part that waits on the parent is
         listed as blocked, with no rule of the page's own."""
-        asked = _listed()
+        asked = _question_set_after()
         parent = next(
             q for q in asked.early if asked.effects[q.key].answers["no"].settles
         )
         waiting = {q.key for q, reason in asked.blocked if q.parent == parent.key}
         assert waiting, "a positive check: a part waits on the parent"
         assert {reason for _, reason in asked.blocked} == {"parent-undecided"}
-        after = _listed([FactAnswer(key=parent.key, value="no")])
+        after = _question_set_after([FactAnswer(key=parent.key, value="no")])
         moot = {q.key: reason for q, reason in after.unnecessary}
         assert len(moot) == asked.effects[parent.key].answers["no"].settles
         assert all(moot[key] == "parent-absent" for key in waiting)
@@ -1308,11 +1308,11 @@ class TestTheListRanksByBandAndUnitsThenByWhatAnAnswerSettles:
         """The list can grow, and the effect said by how much. A part is found
         by the table's lineage: once the parent is "yes", the parent is settled,
         so a part it unlocks waits on no question."""
-        asked = _listed()
+        asked = _question_set_after()
         parent = next(
             q for q in asked.early if asked.effects[q.key].answers["yes"].unlocks
         )
-        after = _listed([FactAnswer(key=parent.key, value="yes")])
+        after = _question_set_after([FactAnswer(key=parent.key, value="yes")])
         listed = (*after.early, *after.held_back, *after.below_floor)
         capability = key_ref(parent.key).capability
         parts = [
@@ -1336,8 +1336,8 @@ class TestTheListRanksByBandAndUnitsThenByWhatAnAnswerSettles:
         assert [q.key for q in asked.early] == order
 
     def test_the_same_inputs_give_the_same_list(self):
-        assert _listed().early == _listed().early
-        assert _listed().to_json() == _listed().to_json()
+        assert _question_set_after().early == _question_set_after().early
+        assert _question_set_after().to_json() == _question_set_after().to_json()
 
 
 class TestAJobItsAnswersResumed:
