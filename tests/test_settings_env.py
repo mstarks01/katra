@@ -39,7 +39,8 @@ from katra.secret_key import (
 from katra.settings_variables import SettingsRowError, overridden, settings_env
 from tests.factories import TEST_CREDENTIAL_ENV, TEST_TIER_ENV, in_thread, memory_store
 from tests.test_webapp import LOOPBACK
-from webapp.main import Startup, Workspace, build_startup, create_app
+from webapp.cell import Startup, build_startup
+from webapp.main import Workspace, create_app
 from webapp.settings_page import SETTINGS
 
 #: A model that no fixture sets and that the model list suggests, so a page

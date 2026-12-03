@@ -50,7 +50,8 @@ from tests.test_webapp import (
     startup_for,
     stub_settings,
 )
-from webapp.main import Current, Startup, Workspace, create_app
+from webapp.cell import Current, Startup
+from webapp.main import Workspace, create_app
 
 tiers = test_webapp.tiers
 

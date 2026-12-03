@@ -121,7 +121,6 @@ from collections.abc import (
     Sequence,
 )
 from contextlib import asynccontextmanager, nullcontext, suppress
-from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime, timedelta
 from functools import partial
 from pathlib import Path
@@ -130,11 +129,8 @@ from typing import (
     Annotated,
     Any,
     Literal,
-    TypedDict,
-    TypeVar,
     get_args,
 )
-from urllib.parse import quote
 
 from fastapi import Depends, FastAPI, Request
 from fastapi.responses import (
@@ -175,32 +171,20 @@ from katra.api import (
     JOB_REFUSAL_STATUS,
     FrameworkRequest,
     JobSubmission,
-    max_body_bytes,
-    max_control_body_bytes,
 )
 from katra.assertions import FACET_ANSWERS
 from katra.audiences import AudienceStore
 from katra.audit import AuditEvent, emit
 from katra.authorization import (
     Caller,
-    Restrictions,
     granted_owner,
     held,
 )
-from katra.budgets import BudgetPolicy
-from katra.certification import CertificationGate
 from katra.config_files import stored_secret
 from katra.controls import (
     CONTROL_ID,
-    EVIDENCE_ID_PATTERN,
     MAX_CONTROLS_CEILING,
-    Control,
-    ControlLimits,
-    ControlScope,
-    EvidenceRefusal,
-    evidence_too_large,
 )
-from katra.deployment import Deployment
 from katra.diagrams import install_reader, reader_fault
 from katra.errors import refusal_text
 from katra.frameworks import package_for
@@ -214,7 +198,6 @@ from katra.job_answers import (
     NotAdmitted,
     NotCompleted,
     Refused,
-    RunnerFor,
     Start,
     Started,
     Submission,
@@ -256,16 +239,6 @@ from katra.jobs import (
 from katra.log_lines import LOG_CONFIG, RequestIds
 from katra.model_tiers import ModelTierConfig
 from katra.network import HSTS, NetworkSettings, network_settings
-from katra.owner_files import (
-    NO_TEXT,
-    NOT_PLAIN_TEXT,
-    NOT_UTF_8,
-    OwnerFile,
-    name_in_use,
-    over_limit,
-    too_large,
-    upload_refusal,
-)
 from katra.rate_limit import RateLimiter
 from katra.secret_key import (
     SECRET_OLD_KEY_FILE_VAR,
@@ -278,15 +251,9 @@ from katra.settings_rows import SettingsRows
 from katra.settings_variables import build_revision, overridden
 from katra.source_requests import SourceRequests
 from katra.sources import (
-    ANSWERS_LABEL,
-    FORMATS,
-    MAX_LABEL_CHARS,
     MAX_SOURCES_CEILING,
     MAX_SYSTEM_NAME_CHARS,
     OWNER_FILE_ID,
-    SourceFormat,
-    SourceKind,
-    SourceLimits,
     clean_system_name,
 )
 from katra.store_backends import (
@@ -305,15 +272,23 @@ from katra.vendors import (
 from webapp.accounts_page import add_account_routes
 from webapp.audiences_page import add_audience_routes
 from webapp.audit_page import add_audit_routes, record_read
+from webapp.cell import (
+    Cell,
+    CellEmpty,
+    Startup,
+    build_startup,
+    job_body_limit,
+    not_built,
+)
 from webapp.controls_page import (
-    ControlBody,
-    ControlEdit,
-    ControlSave,
-    control_view,
-    controls_full,
-    page_data,
-    save_refusal,
-    saved_control,
+    add_control_routes,
+)
+from webapp.files_page import (
+    PAGE_SOURCE_LABELS,
+    SOURCE_FORMATS,
+    UPLOAD_ACCEPT,
+    add_file_routes,
+    file_refusals,
 )
 from webapp.identity_sources import (
     OidcState,
@@ -326,13 +301,14 @@ from webapp.login import (
     HostCheck,
     add_login_routes,
     answered,
+    caller_of,
     check_stream,
     guard,
     open_setup_at_start,
     recovery_number,
     route_row,
     setup_code,
-    sidebar_for,
+    shown,
 )
 from webapp.oidc import SourceKeys
 from webapp.oidc_login import add_oidc_login_routes
@@ -341,7 +317,6 @@ from webapp.page import (
     SIDEBAR,
     THEME_SCRIPT,
     WORKSPACE_STYLE,
-    BodyRefusal,
     BodyUnread,
     Grants,
     RenderedPage,
@@ -349,6 +324,7 @@ from webapp.page import (
     body_unread,
     client_scripts,
     escape,
+    fields_refusal,
     json_body,
     json_message,
     model_body,
@@ -426,51 +402,10 @@ _NOT_READY_GRANTS = Grants(script=True, style=True, connect=True)
 #: What a work route says to a ``member`` while the cell is empty.
 _NOT_READY_WORDS = "Katra is not ready. Ask an administrator."
 
-#: The Files page calls ``/workspace/files`` to list, add and delete files.
-_FILES_GRANTS = Grants(script=True, style=True, connect=True)
-
-#: The Controls page calls ``/workspace/controls`` to list, add, replace and
-#: delete Controls.
-_CONTROLS_GRANTS = Grants(script=True, style=True, connect=True)
-
-#: The label of each Source that a job of this app gets beside its Owner
-#: Files, by kind: the three that the form page makes, which it reads from
-#: here, and the answers Source that the service composes. An upload to Files
-#: refuses each one as a name, because a job that held both would repeat a
-#: label (#2062).
-PAGE_SOURCE_LABELS: dict[SourceKind, str] = {
-    "description": "Pasted description",
-    "transcript": "Uploaded transcript",
-    "diagram": "Uploaded diagram",
-    "answers": ANSWERS_LABEL,
-}
-_RESERVED_NAMES = frozenset(PAGE_SOURCE_LABELS.values())
-
 
 class WorkspaceFull(Exception):
     """Every job the workspace holds runs or waits for answers, so none can make
     room."""
-
-
-@dataclass(frozen=True)
-class Settings:
-    """What the routes read of the deployment: its runner, and the bounds a
-    job is held to."""
-
-    runner_for: RunnerFor
-    limits: SourceLimits
-    budget: BudgetPolicy
-    #: How many jobs one account runs or queues at one time (ADR 0142).
-    ceiling: int
-    #: The install limit on running jobs (ADR 0142).
-    places: int
-    deadline_seconds: float
-    carries_catalog: bool
-    #: How many Owner Files each account keeps in Files (ADR 0118).
-    max_owner_files: int
-    #: The bounds on the Controls of each account (ADR 0127).
-    control_limits: ControlLimits
-    gate: CertificationGate | None = None
 
 
 class Workspace:
@@ -854,80 +789,6 @@ def served(answers: JobAnswers, record: Envelope) -> bool:
     return True
 
 
-@dataclass(frozen=True)
-class Current:
-    """What the routes run on now: the job operations of one Deployment on
-    the running store, the job deadline, and what the pages show of it.
-
-    ``answers`` holds the runner, the bounds, the carried frameworks that the
-    picker offers, and the certification gate. The Deployment stays in memory
-    through ``answers.runner_for`` while a request or a job holds it.
-    """
-
-    answers: JobAnswers
-    deadline_seconds: float
-    max_owner_files: int
-    control_limits: ControlLimits
-
-
-class CellEmpty(Exception):
-    """The cell holds no :class:`Current`. The app answers it as its ``ready``
-    check answers a route that needs the Deployment (ADR 0152)."""
-
-
-@dataclass
-class Cell:
-    """Holds the :class:`Current` of one settings revision (ADRs 0093, 0153).
-
-    ``current`` is ``None`` where the Deployment did not build, and the
-    diagnostic page then serves ``startup``, built on ``env``. A swap
-    replaces the fields in one step with no ``await`` between them. Each
-    route reads ``current`` one time, at its start, and uses only that value,
-    so one request never reads two Deployments. A route that needs a
-    :class:`Current` reads it with :meth:`read`. ``revision`` is the settings
-    revision of the cell, or ``None`` before the first build.
-    """
-
-    current: Current | None
-    startup: Startup
-    env: Mapping[str, str]
-    revision: int | None = None
-    lock: asyncio.Lock = field(default_factory=asyncio.Lock)
-
-    def swap(
-        self,
-        startup: Startup,
-        env: Mapping[str, str],
-        store: WorkStore,
-        audiences: Restrictions,
-        revision: int,
-    ) -> None:
-        """Hold ``startup``, built on ``env``, as the cell of ``revision``. A
-        build of a revision older than the cell's changes nothing."""
-        if self.revision is not None and revision < self.revision:
-            return
-        self.current = startup.current(store, audiences)
-        self.startup = startup
-        self.env = env
-        self.revision = revision
-
-    def empty(self) -> bool:
-        """Whether the cell holds no :class:`Current`: the Deployment did not
-        build (ADR 0152)."""
-        return self.current is None
-
-    def error(self) -> ConfigError | None:
-        """The error of the start state where the cell is empty, or ``None``."""
-        return None if self.current is not None else self.startup.error
-
-    def read(self) -> Current:
-        """The current value, or :class:`CellEmpty`."""
-        current = self.current
-        if current is None:
-            raise CellEmpty
-        return current
-
-
 DEFAULT_NAME = "Your system"
 
 #: The form page's note for a store that a restart clears. A durable store
@@ -986,15 +847,6 @@ class _Submission(BaseModel):
     )
 
 
-class _AliasBody(BaseModel):
-    """The body of ``POST /workspace/controls/{id}/aliases``: the element
-    name that "keep this name" appends to the Control's scope (ADR 0124)."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    alias: str
-
-
 #: The ``control_scopes`` key of an ``/answer`` body (ADR 0124). Only this
 #: route takes it: :class:`~katra.answer_bodies.AnswersSubmission` does not
 #: declare the key.
@@ -1013,70 +865,6 @@ def _control_scopes(raw: object) -> list[ControlScopeEntry] | None:
     return _CONTROL_SCOPES.validate_python(raw.pop("control_scopes"))
 
 
-class _FileUpload(BaseModel):
-    """The body of ``POST /workspace/files``: an upload to Files.
-
-    The browser reads the file and sends its text, so no route takes a file.
-    :func:`~katra.owner_files.upload_refusal` checks the content.
-    """
-
-    model_config = ConfigDict(extra="forbid")
-
-    name: str
-    kind: SourceKind
-    format: SourceFormat
-    text: str
-
-
-def _file_view(file: OwnerFile) -> dict[str, object]:
-    """What the pages show of an Owner File: no owner ID and no text."""
-    return {
-        "id": file.id,
-        "name": file.name,
-        "kind": file.kind,
-        "format": file.format,
-        "size_bytes": file.size_bytes,
-        "created_at": file.created_at.isoformat(),
-    }
-
-
-#: The answer to a delete of a file that the caller's account does not hold.
-_NO_SUCH_FILE = "This file is no longer in Files."
-_NO_SUCH_CONTROL = "This Control is no longer in Controls."
-_NO_SUCH_EVIDENCE = "This evidence file is no longer in the Control."
-
-_CONTROL_STALE = "This Control changed in another tab or window after you opened it."
-
-_CONTROL_ALIAS_IN_USE = (
-    "Another Control protects a scope with one of these names. Remove the alias,"
-    " or change the name."
-)
-
-_CONTROL_BODY = "Expected a JSON object with a name, a scope, facts, rows and evidence."
-
-
-def _fields_refusal(
-    model: type[BaseModel], shape: str, rule: Callable[[ValueError], str]
-) -> BodyRefusal:
-    """The words of a refused body of ``model``: ``shape`` for a body that is
-    not a JSON object, the keys the route takes for a body with another key,
-    and ``rule`` for each other refusal.
-
-    Each such model refuses any other key (``extra="forbid"``). The refusal
-    names the keys the route takes, never the one sent.
-    """
-
-    def refusal(raw: object, refused: ValidationError) -> str:
-        if not isinstance(raw, dict):
-            return shape
-        if not raw.keys() <= model.model_fields.keys():
-            taken = ", ".join(model.model_fields)
-            return f"This request takes only these fields: {taken}."
-        return rule(refused)
-
-    return refusal
-
-
 def _name_of(record: Envelope) -> str:
     """The name each workspace view shows. The report shows its own
     ``system_name`` and never the title (ADR 0106)."""
@@ -1088,103 +876,6 @@ def _selection_of(record: Envelope) -> list[FrameworkSelection]:
     if isinstance(record, JobRecord) and record.frameworks is not None:
         return record.frameworks
     return []
-
-
-@dataclass(frozen=True)
-class Startup:
-    """What starting up produced: what the app can offer, or the failure.
-
-    The app serves either way. If construction raised, the cell is empty and
-    every route that would run a model is replaced by the diagnostic page, so
-    no analysis can run on a model nobody chose — fail-closed, but explained.
-
-    ``carried_frameworks`` is what this install carries, which is what the picker
-    offers and what the one submission allow-lists against. It is not itself a
-    selection and it is never used as one: a submission names its own, and the
-    form ships with every box unticked.
-    """
-
-    settings: Settings | None
-    carried_frameworks: tuple[FrameworkName, ...]
-    tiers: ModelTierConfig | None
-    error: ConfigError | None
-
-    def current(self, store: WorkStore, audiences: Restrictions) -> Current | None:
-        """What the routes run on, with the job operations on ``store`` under
-        the Framework Restrictions of ``audiences``, or ``None`` where the
-        startup failed."""
-        settings = self.settings
-        if settings is None:
-            return None
-        return Current(
-            answers=JobAnswers(
-                store=store,
-                runner_for=settings.runner_for,
-                limits=settings.limits,
-                ceiling=settings.ceiling,
-                budget=settings.budget,
-                places=settings.places,
-                carried_frameworks=self.carried_frameworks,
-                audiences=audiences,
-                carries_catalog=settings.carries_catalog,
-                gate=settings.gate,
-                surface="web",
-            ),
-            deadline_seconds=settings.deadline_seconds,
-            max_owner_files=settings.max_owner_files,
-            control_limits=settings.control_limits,
-        )
-
-
-def build_startup(env: Mapping[str, str]) -> Startup:
-    """Resolve the config from ``env`` and prove the credentials, or convert
-    the failure to a page.
-
-    Two stages, and the split is the whole content of the diagnostic. Resolving
-    the :class:`~katra.deployment.Deployment` reads the config files;
-    building a runner off it resolves the vendor's credentials and runs every
-    tier's ``(vendor, model, sampling)`` through LiteLLM's own check. So a
-    *config* failure leaves no tiers to report, while a *credential* failure
-    can still name the vendor the config selected — which is the case a first
-    run overwhelmingly hits. One read either way: the tiers the diagnostic page
-    reads are the tiers the runner was built from, not a second load of the same file.
-
-    **Building the runner is the credential check, because binding the tier
-    adapters is what resolves the credentials.** Binding does not depend on
-    which frameworks a submission picks, so any selection proves the same
-    thing, and the probe names the whole carried set.
-    :meth:`~katra.deployment.Deployment.runner` memoizes per
-    selection, so each other pick composes its own graph once and no
-    submission binds the adapters twice.
-
-    The bounds a job is held to are the deployment's own: the same source
-    limits, budget and deadline ``/v1`` enforces.
-    """
-    deployment = None
-    try:
-        deployment = Deployment.from_env(env)
-        deployment.runner(deployment.carried_frameworks)
-    except ConfigError as exc:
-        logger.error("the Deployment did not build: %s", exc)
-        tiers = deployment.tiers if deployment is not None else None
-        return Startup(settings=None, carried_frameworks=(), tiers=tiers, error=exc)
-    return Startup(
-        settings=Settings(
-            runner_for=deployment.runner,
-            limits=deployment.resilience.source_limits(),
-            budget=deployment.resilience.budget_policy(),
-            ceiling=deployment.resilience.max_active_jobs,
-            places=deployment.resilience.install_running_jobs,
-            max_owner_files=deployment.resilience.max_owner_files,
-            control_limits=deployment.resilience.control_limits(),
-            deadline_seconds=deployment.job_deadline_seconds(),
-            carries_catalog=deployment.carries_catalog,
-            gate=deployment.gate,
-        ),
-        carried_frameworks=deployment.carried_frameworks,
-        tiers=deployment.tiers,
-        error=None,
-    )
 
 
 #: Each typed refusal of the job operations and of the answer rules, with the
@@ -1223,57 +914,6 @@ _ADMISSION_MESSAGES: dict[RefusalOutcome, str] = {
     "parent_missing": "This analysis was deleted.",
     "account_disabled": "This account is disabled.",
 }
-
-
-#: The key of each refusal that ``text_file.js`` and ``files.js`` show for a
-#: file they check before the server does. ``at_limit`` is the refusal that a
-#: page shows where its list holds the most items it can keep.
-FileRefusal = Literal["too_large", "not_utf_8", "not_plain_text", "no_text", "at_limit"]
-
-
-#: The model of a Control save's body.
-_ControlBodyT = TypeVar("_ControlBodyT", bound=ControlBody)
-
-
-class FilesLimits(TypedDict):
-    """The limits that ``files.js`` reads."""
-
-    max_owner_files: int
-    max_bytes: int
-    name_chars: int
-
-
-def file_refusals(max_bytes: int, max_files: int) -> dict[FileRefusal, str]:
-    """Each :data:`FileRefusal` in the server's words (:func:`upload_refusal`)."""
-    return {
-        "too_large": too_large(max_bytes),
-        "not_utf_8": NOT_UTF_8,
-        "not_plain_text": NOT_PLAIN_TEXT,
-        "no_text": NO_TEXT,
-        "at_limit": over_limit(max_files),
-    }
-
-
-def evidence_refusals(limits: ControlLimits) -> dict[FileRefusal, str]:
-    """Each :data:`FileRefusal` of the Controls page. The file refusals are
-    those of an evidence file, in the words of
-    :func:`~katra.controls.control_refusal`, and ``at_limit`` is
-    the refusal of a new Control where the owner holds the most Controls."""
-    return {
-        "too_large": evidence_too_large(limits.max_evidence_bytes),
-        "not_utf_8": NOT_UTF_8,
-        "not_plain_text": NOT_PLAIN_TEXT,
-        "no_text": NO_TEXT,
-        "at_limit": controls_full(limits),
-    }
-
-
-def _name_taken(name: str) -> str:
-    """The refusal of a Control save whose name the owner already uses."""
-    return (
-        f"You already have a Control named “{name}”. Give this Control a"
-        " different name."
-    )
 
 
 async def _refused(status: int, request: Request, exc: Exception) -> JSONResponse:
@@ -1354,26 +994,15 @@ def _refused_save(found: Sequence[Refusal]) -> JSONResponse:
     )
 
 
-def _job_limit(answers: JobAnswers) -> int:
-    """The most bytes of a job route's body: the deployment's raw-body guard,
-    :func:`~katra.api.max_body_bytes`."""
-    return max_body_bytes(answers.limits)
-
-
 async def _job_body(request: Request, answers: JobAnswers) -> object:
     """A job route's body, read by :func:`json_body` under :func:`_job_limit`."""
-    return await json_body(request, _job_limit(answers))
+    return await json_body(request, job_body_limit(answers))
 
 
 _RELOAD_MESSAGE = (
     "The settings changed after this page loaded. Reload the page, then make"
     " the change again."
 )
-
-
-def _not_built(error: ConfigError | None) -> Startup:
-    """The start state of a cell that holds no Deployment."""
-    return Startup(settings=None, carried_frameworks=(), tiers=None, error=error)
 
 
 async def _rotate_key(settings: SettingsRows, keys: LoadedKeys) -> None:
@@ -1467,7 +1096,7 @@ def create_app(
         )
     cell = Cell(
         None if startup is None else startup.current(workspace.store, audiences),
-        _not_built(None) if startup is None else startup,
+        not_built(None) if startup is None else startup,
         process_env,
     )
     gate = Access(
@@ -1519,7 +1148,7 @@ def create_app(
             apply_timeouts(result.values)
             keys = result.keys
             built = (
-                result.built if result.built is not None else _not_built(result.error)
+                result.built if result.built is not None else not_built(result.error)
             )
             cell.swap(built, result.env, workspace.store, audiences, result.revision)
 
@@ -1671,14 +1300,14 @@ def create_app(
                     questions=_QUESTIONS_FIELD,
                     name_limit=str(MAX_SYSTEM_NAME_CHARS),
                     source_limit=str(current.answers.limits.max_total_bytes),
-                    source_formats=_SOURCE_FORMATS,
+                    source_formats=SOURCE_FORMATS,
                     file_refusals=script_json(
                         file_refusals(
                             current.answers.limits.max_total_bytes,
                             current.max_owner_files,
                         )
                     ),
-                    upload_accept=_UPLOAD_ACCEPT,
+                    upload_accept=UPLOAD_ACCEPT,
                     page_labels=script_json(PAGE_SOURCE_LABELS),
                     element_type_nouns=script_json(dict(ELEMENT_TYPE_NOUNS)),
                     store_note=""
@@ -1936,304 +1565,8 @@ def create_app(
             )
         )
 
-    @app.get("/files", response_class=HTMLResponse)
-    async def files_page(request: Request) -> Response:
-        """The Files section: the Owner Files of the caller's account (ADR 0118)."""
-        current = cell.read()
-        limits: FilesLimits = {
-            "max_owner_files": current.max_owner_files,
-            "max_bytes": current.answers.limits.max_total_bytes,
-            "name_chars": MAX_LABEL_CHARS,
-        }
-        return response(
-            shown(
-                render(
-                    _FILES_PAGE,
-                    _FILES_GRANTS,
-                    script=client_scripts(
-                        "sidebar.js", "text_file.js", "service_answer.js", "files.js"
-                    ),
-                    workspace_style=WORKSPACE_STYLE,
-                    sidebar=SIDEBAR,
-                    theme=THEME_SCRIPT,
-                    source_formats=_SOURCE_FORMATS,
-                    file_refusals=script_json(
-                        file_refusals(limits["max_bytes"], limits["max_owner_files"])
-                    ),
-                    upload_accept=_UPLOAD_ACCEPT,
-                    files_limits=script_json(limits),
-                ),
-                request,
-            )
-        )
-
-    @app.get("/workspace/files")
-    async def workspace_files(request: Request) -> Response:
-        """The caller's Owner Files, the newest first, with no text."""
-        files = await workspace.store.owned_files(granted_owner(request))
-        return JSONResponse([_file_view(file) for file in files])
-
-    @app.post("/workspace/files")
-    async def upload_file(request: Request) -> Response:
-        """Keep an uploaded file in the caller's Files."""
-        current = cell.read()
-        upload = await model_body(
-            request,
-            _FileUpload,
-            _job_limit(current.answers),
-            _fields_refusal(
-                _FileUpload,
-                "Expected a JSON object with a name, a kind, a format and a text.",
-                refusal_text,
-            ),
-        )
-        refusal = upload_refusal(
-            upload.name,
-            upload.kind,
-            upload.format,
-            upload.text,
-            max_bytes=current.answers.limits.max_total_bytes,
-            page_labels=_RESERVED_NAMES,
-        )
-        if refusal is not None:
-            return json_message(400, refusal)
-        file = OwnerFile.create(
-            owner_id=granted_owner(request),
-            name=upload.name,
-            kind=upload.kind,
-            text=upload.text,
-        )
-        outcome = await workspace.store.add_file(
-            file, upload.text, limit=current.max_owner_files
-        )
-        match outcome:
-            case "added":
-                return JSONResponse(_file_view(file), status_code=201)
-            case "name_in_use":
-                return json_message(409, name_in_use(upload.name))
-            case "over_limit":
-                return json_message(409, over_limit(current.max_owner_files))
-
-    @app.delete("/workspace/files/{file_id}")
-    async def delete_owner_file(file_id: str, request: Request) -> Response:
-        """Delete an Owner File and keep nothing. Each job that used it keeps
-        its own copy (ADR 0119)."""
-        if not await workspace.store.delete_file(file_id, granted_owner(request)):
-            return json_message(404, _NO_SUCH_FILE)
-        return Response(status_code=204)
-
-    @app.get("/controls", response_class=HTMLResponse)
-    async def controls_page(request: Request) -> Response:
-        """The Controls page: the Controls of the caller's account (ADR 0127).
-        A new row offers only the frameworks that the caller can run
-        (ADR 0148)."""
-        current = cell.read()
-        limits = current.control_limits
-        runnable = await current.answers.runnable(
-            granted_owner(request), caller_role=caller_of(request).role
-        )
-        return response(
-            shown(
-                render(
-                    _CONTROLS_PAGE,
-                    _CONTROLS_GRANTS,
-                    script=client_scripts(
-                        "sidebar.js", "text_file.js", "service_answer.js", "controls.js"
-                    ),
-                    workspace_style=WORKSPACE_STYLE,
-                    sidebar=SIDEBAR,
-                    theme=THEME_SCRIPT,
-                    source_formats=_SOURCE_FORMATS,
-                    file_refusals=script_json(evidence_refusals(limits)),
-                    controls_page=script_json(page_data(limits, runnable)),
-                ),
-                request,
-            )
-        )
-
-    @app.get("/workspace/controls")
-    async def workspace_controls(request: Request) -> Response:
-        """The caller's Controls, the latest save first, with no evidence
-        text."""
-        controls = await workspace.store.list_controls(granted_owner(request))
-        return JSONResponse([control_view(control) for control in controls])
-
-    async def control_body(
-        request: Request, current: Current, model: type[_ControlBodyT]
-    ) -> _ControlBodyT:
-        """The body of a Control save (:func:`~webapp.page.model_body`)."""
-        return await model_body(
-            request,
-            model,
-            max_control_body_bytes(current.control_limits),
-            _fields_refusal(model, _CONTROL_BODY, save_refusal),
-        )
-
-    @app.post("/workspace/controls")
-    async def add_control(request: Request) -> Response:
-        """Keep a new Control of the caller."""
-        current = cell.read()
-        save = await control_body(request, current, ControlSave)
-        try:
-            control, texts = saved_control(save, owner_id=granted_owner(request))
-        except ValueError as exc:
-            return json_message(400, save_refusal(exc))
-        limits = current.control_limits
-        outcome = await workspace.store.add_control(control, texts, limits=limits)
-        match outcome:
-            case "added":
-                return JSONResponse(control_view(control), status_code=201)
-            case EvidenceRefusal(message=message):
-                return json_message(400, message)
-            case "name_in_use":
-                return json_message(409, _name_taken(save.name))
-            case "alias_in_use":
-                return json_message(409, _CONTROL_ALIAS_IN_USE)
-            case "over_limit":
-                return json_message(409, controls_full(limits))
-
-    def stale_control(latest: Control) -> JSONResponse:
-        """The ``409`` of an edit that read an older version. It carries the
-        version the store holds now, so the page can show what changed and
-        keep the owner's draft. The route checks the version before the
-        evidence list, because a stale draft can name a file that the newer
-        version removed; the store checks it again under its lock."""
-        return JSONResponse(
-            {"message": _CONTROL_STALE, "current": control_view(latest)},
-            status_code=409,
-        )
-
-    @app.put("/workspace/controls/{control_id}")
-    async def replace_control(control_id: str, request: Request) -> Response:
-        """Replace the Control in place, and keep no earlier
-        version. The edit names the ``updated_at`` it read (ADR 0127)."""
-        current = cell.read()
-        edit = await control_body(request, current, ControlEdit)
-        stored = await workspace.store.get_control(control_id, granted_owner(request))
-        if stored is None:
-            return json_message(404, _NO_SUCH_CONTROL)
-        if stored.updated_at != edit.updated_at:
-            return stale_control(stored)
-        try:
-            control, texts = saved_control(
-                edit,
-                owner_id=stored.owner_id,
-                control_id=control_id,
-                held=stored.document.evidence,
-            )
-        except ValueError as exc:
-            return json_message(400, save_refusal(exc))
-        outcome = await workspace.store.replace_control(
-            control,
-            texts,
-            limits=current.control_limits,
-            expected_updated_at=edit.updated_at,
-        )
-        match outcome:
-            case "replaced":
-                return JSONResponse(control_view(control))
-            case EvidenceRefusal(message=message):
-                return json_message(400, message)
-            case "absent":
-                return json_message(404, _NO_SUCH_CONTROL)
-            case "stale":
-                latest = await workspace.store.get_control(control_id, stored.owner_id)
-                if latest is None:
-                    return json_message(404, _NO_SUCH_CONTROL)
-                return stale_control(latest)
-            case "name_in_use":
-                return json_message(409, _name_taken(edit.name))
-            case "alias_in_use":
-                return json_message(409, _CONTROL_ALIAS_IN_USE)
-
-    @app.delete("/workspace/controls/{control_id}")
-    async def delete_control(control_id: str, request: Request) -> Response:
-        """Delete the Control and its evidence, and keep nothing.
-        Each job that applied it keeps its own copy (ADR 0127)."""
-        if not await workspace.store.delete_control(control_id, granted_owner(request)):
-            return json_message(404, _NO_SUCH_CONTROL)
-        return Response(status_code=204)
-
-    @app.get("/workspace/controls/{control_id}/evidence/{evidence_id}")
-    async def control_evidence(
-        control_id: str, evidence_id: str, request: Request
-    ) -> Response:
-        """The text of one evidence file of the Control, as an
-        attachment under the file's own name: only a text that matches the
-        digest the Control lists."""
-        if not EVIDENCE_ID_PATTERN.fullmatch(evidence_id):
-            return json_message(404, _NO_SUCH_EVIDENCE)
-        owner_id = granted_owner(request)
-        stored = await workspace.store.get_control(control_id, owner_id)
-        # read_evidence answers the text only, so the name comes from the
-        # document of the same Control.
-        file = None if stored is None else stored.document.file(evidence_id)
-        if file is None:
-            return json_message(404, _NO_SUCH_EVIDENCE)
-        text = await workspace.store.read_evidence(control_id, evidence_id, owner_id)
-        if text is None:
-            return json_message(404, _NO_SUCH_EVIDENCE)
-        # RFC 6266: the plain name is a fixed fallback, and filename* carries
-        # the owner's name percent-encoded, so only letters, digits and
-        # "_.-~" reach the header as themselves.
-        disposition = (
-            'attachment; filename="evidence.txt";'
-            f" filename*=UTF-8''{quote(file.name, safe='')}"
-        )
-        return PlainTextResponse(text, headers={"Content-Disposition": disposition})
-
-    @app.post("/workspace/controls/{control_id}/aliases")
-    async def keep_this_name(control_id: str, request: Request) -> Response:
-        """Append a name to the scope of the Control as an alias:
-        "keep this name" (ADR 0124). Only the owner's click writes an alias;
-        the service never writes one of its own."""
-        current = cell.read()
-        sent = await model_body(
-            request,
-            _AliasBody,
-            _job_limit(current.answers),
-            _fields_refusal(
-                _AliasBody, "Expected a JSON object with an alias.", save_refusal
-            ),
-        )
-        alias = sent.alias
-        control = await workspace.store.get_control(control_id, granted_owner(request))
-        if control is None:
-            return json_message(404, _NO_SUCH_CONTROL)
-        document = control.document
-        scope = document.scope
-        try:
-            widened = ControlScope.model_validate(
-                scope.model_dump() | {"aliases": [*scope.aliases, alias]}
-            )
-        except ValueError as exc:
-            return json_message(400, save_refusal(exc))
-        outcome = await workspace.store.replace_control(
-            Control.create(
-                owner_id=control.owner_id,
-                document=document.model_copy(update={"scope": widened}),
-            ),
-            {},
-            limits=current.control_limits,
-            expected_updated_at=control.updated_at,
-        )
-        match outcome:
-            case "replaced":
-                return JSONResponse({"aliases": widened.aliases})
-            case "absent":
-                return json_message(404, _NO_SUCH_CONTROL)
-            case "stale":
-                return json_message(
-                    409, "This Control changed at the same time. Try again."
-                )
-            case "alias_in_use":
-                return json_message(
-                    409, f"Another Control's scope already holds “{alias}”."
-                )
-            case "name_in_use":
-                return json_message(409, "Another Control took this name. Try again.")
-            case EvidenceRefusal(message=message):
-                return json_message(409, message)
+    add_file_routes(app, cell, workspace.store)
+    add_control_routes(app, cell, workspace.store)
 
     @app.get("/workspace/runs")
     async def workspace_runs(request: Request) -> Response:
@@ -2405,8 +1738,8 @@ def create_app(
         submission = await model_body(
             request,
             _Submission,
-            _job_limit(answers),
-            _fields_refusal(
+            job_body_limit(answers),
+            fields_refusal(
                 _Submission,
                 "Expected a JSON body with a 'sources' list and a 'frameworks'"
                 " list naming frameworks this install carries.",
@@ -2889,12 +2222,6 @@ async def _stream(
         yield _frame("failed", {"message": record.error or "The analysis failed."})
 
 
-def caller_of(request: Request) -> Caller:
-    """The caller that the guard read for ``request``."""
-    caller: Caller = request.state.caller
-    return caller
-
-
 def admin_banners(
     timeouts: SessionTimeouts,
     *,
@@ -2947,16 +2274,6 @@ def admin_banners(
 
 def _minutes(span: timedelta) -> int:
     return int(span.total_seconds()) // 60
-
-
-def shown(page: RenderedPage, request: Request) -> RenderedPage:
-    """``page`` with the sidebar of the caller: each link only where the
-    caller's role holds the permission of the route that it opens (ADR 0149)."""
-    role = caller_of(request).role
-    return RenderedPage(
-        html=page.html.replace(SIDEBAR, sidebar_for(SIDEBAR, role)),
-        csp=page.csp,
-    )
 
 
 def diagnostic_page(state: Startup, env: Mapping[str, str]) -> RenderedPage:
@@ -3097,7 +2414,6 @@ _STYLE = """
 
 _FORM_PAGE = (Path(__file__).parent / "workspace.html").read_text(encoding="utf-8")
 _SETTINGS_PAGE = (Path(__file__).parent / "settings.html").read_text(encoding="utf-8")
-_FILES_PAGE = (Path(__file__).parent / "files.html").read_text(encoding="utf-8")
 _ACCOUNTS_PAGE = (Path(__file__).parent / "accounts.html").read_text(encoding="utf-8")
 _IDENTITY_SOURCES_PAGE = (Path(__file__).parent / "identity_sources.html").read_text(
     encoding="utf-8"
@@ -3109,17 +2425,10 @@ _TEAMS_PAGE = (Path(__file__).parent / "teams.html").read_text(encoding="utf-8")
 _FRAMEWORK_ACCESS_PAGE = (Path(__file__).parent / "framework_access.html").read_text(
     encoding="utf-8"
 )
-_CONTROLS_PAGE = (Path(__file__).parent / "controls.html").read_text(encoding="utf-8")
 _OWN_ACCOUNT_PAGE = (Path(__file__).parent / "own_account.html").read_text(
     encoding="utf-8"
 )
 _SESSIONS_PAGE = (Path(__file__).parent / "sessions.html").read_text(encoding="utf-8")
-#: The format table as each page that uploads reads it, and the ``accept``
-#: attribute of its file field: both from :data:`FORMATS` (ADR 0120).
-_SOURCE_FORMATS = script_json({name: asdict(row) for name, row in FORMATS.items()})
-_UPLOAD_ACCEPT = escape(
-    ",".join(extension for row in FORMATS.values() for extension in row.extensions)
-)
 
 #: The question toggle. Every install can pause: one with no catalog asks its
 #: early questions and no link question.

@@ -828,10 +828,10 @@ def test_the_cell_has_one_reader():
 
     sites = _sites(reads_the_cell)
     assert [site for site in sites if site[0].startswith("webapp/")] == [
+        ("webapp/cell.py", "empty"),
+        ("webapp/cell.py", "error"),
+        ("webapp/cell.py", "read"),
         ("webapp/main.py", "claim"),
-        ("webapp/main.py", "empty"),
-        ("webapp/main.py", "error"),
-        ("webapp/main.py", "read"),
     ]
 
 
@@ -1805,10 +1805,10 @@ def test_the_raw_body_guard_has_one_reader():
     assert _sites(lambda node: _calls(node, "max_body_bytes")) == [
         ("src/katra/api.py", "create_app"),
         ("src/katra/api.py", "max_control_body_bytes"),
-        ("webapp/main.py", "_job_limit"),
+        ("webapp/cell.py", "job_body_limit"),
     ]
     assert _sites(lambda node: _calls(node, "max_control_body_bytes")) == [
-        ("webapp/main.py", "control_body"),
+        ("webapp/controls_page.py", "control_body"),
     ]
 
 

@@ -99,7 +99,9 @@ from katra.passkeys import PasskeyAddRefusal, PasskeyLoginRefusal
 from katra.rate_limit import RateLimiter, client_address
 from webapp.page import (
     NOT_VALID,
+    SIDEBAR,
     Grants,
+    RenderedPage,
     client_scripts,
     is_same_origin,
     model_body,
@@ -635,6 +637,22 @@ def sidebar_for(sidebar: str, role: Role) -> str:
         return ""
 
     return _EMPTY_GROUP.sub("", _LINK.sub(kept, sidebar))
+
+
+def caller_of(request: Request) -> Caller:
+    """The caller that the guard read for ``request``."""
+    caller: Caller = request.state.caller
+    return caller
+
+
+def shown(page: RenderedPage, request: Request) -> RenderedPage:
+    """``page`` with the sidebar of the caller: each link only where the
+    caller's role holds the permission of the route that it opens (ADR 0149)."""
+    role = caller_of(request).role
+    return RenderedPage(
+        html=page.html.replace(SIDEBAR, sidebar_for(SIDEBAR, role)),
+        csp=page.csp,
+    )
 
 
 def _answer_to(refusal: Refusal, target: Target | None) -> Answer:

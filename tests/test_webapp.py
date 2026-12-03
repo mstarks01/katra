@@ -76,19 +76,16 @@ from tests.factories import (
     seed_account,
 )
 from webapp.accounts_page import MAX_ACCOUNTS_BODY_BYTES
-from webapp.identity_sources import MAX_SOURCE_BODY_BYTES
-from webapp.login import MAX_LOGIN_BODY_BYTES, ROUTES
-from webapp.main import (
+from webapp.cell import Settings, Startup
+from webapp.files_page import (
     PAGE_SOURCE_LABELS,
     FileRefusal,
     FilesLimits,
-    Settings,
-    Startup,
-    Workspace,
-    create_app,
     file_refusals,
-    render_report,
 )
+from webapp.identity_sources import MAX_SOURCE_BODY_BYTES
+from webapp.login import MAX_LOGIN_BODY_BYTES, ROUTES
+from webapp.main import Workspace, create_app, render_report
 from webapp.oidc_login import MAX_START_BODY_BYTES
 from webapp.settings_save import MAX_SAVE_BYTES
 
