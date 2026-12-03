@@ -176,8 +176,8 @@ def _web_clients(
         if login and gate is not None:
             if role == "member":
                 # An administrator who can log in finishes the setup.
-                in_thread(seed_login(gate.accounts, "administrator"))
-            token = in_thread(seed_login(gate.accounts, role=role))
+                in_thread(seed_login(gate.tables.accounts, "administrator"))
+            token = in_thread(seed_login(gate.tables.accounts, role=role))
             self.cookies.set(SESSION_COOKIE, token)
 
     monkeypatch.setattr(TestClient, "__init__", served)

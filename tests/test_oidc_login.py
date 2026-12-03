@@ -19,7 +19,10 @@ from sqlalchemy import delete, select, update
 
 import webapp.oidc_login
 from katra.account_model import Actor, NewPasskey, Role, SourceSettings
-from katra.accounts import AccountStore, _passkey_accepts, can_log_in
+from katra.account_rows import can_log_in
+from katra.identity_sources import IdentitySources
+from katra.invitations import Invitations, _passkey_accepts
+from katra.passkeys import Passkeys
 from katra.rate_limit import LIMITS
 from katra.sql_store import (
     accounts,
@@ -371,7 +374,7 @@ class TestAFirstLogin:
             "/accounts/invitations", json={"role": "member"}, headers=SAME_ORIGIN
         )
         code = made.json()["link"].split("#code=")[1]
-        found_by = AccountStore.invitation_source
+        found_by = Invitations.invitation_source
 
         async def revoked_after_the_read(self, code):
             found = await found_by(self, code)
@@ -379,7 +382,7 @@ class TestAFirstLogin:
                 await connection.execute(delete(invitations))
             return found
 
-        monkeypatch.setattr(AccountStore, "invitation_source", revoked_after_the_read)
+        monkeypatch.setattr(Invitations, "invitation_source", revoked_after_the_read)
         client.cookies.clear()
         refused = client.post(
             "/invitation/oidc", json={"code": code}, headers=SAME_ORIGIN
@@ -1225,7 +1228,9 @@ class TestThePasskeySourceOffRule:
         )
         [source] = [
             row
-            for row in in_thread(store.accounts.identity_sources())
+            for row in in_thread(
+                store.account_tables.identity_sources.identity_sources()
+            )
             if row.kind == "passkey"
         ]
         [(logs_in,)] = rows(
@@ -1399,7 +1404,7 @@ class TestTheAdministratorGuard:
             headers=SAME_ORIGIN,
         )
         assert mapped.status_code == 200, mapped.text
-        with caplog.at_level("WARNING", logger="katra.accounts"):
+        with caplog.at_level("WARNING", logger="katra.identity_sources"):
             answer = person_login(
                 client, provider, source_id, "root", groups=["katra-users"]
             )
@@ -1467,7 +1472,7 @@ def turn_off_after(monkeypatch, target, name: str, store, source_id: str) -> lis
     async def then_turn_off(*args, **kwargs):
         found = await read(*args, **kwargs)
         if not turned:
-            ended = await store.accounts.set_source_enabled(
+            ended = await store.account_tables.identity_sources.set_source_enabled(
                 source_id, False, actor=Actor(), rp_id="localhost"
             )
             assert isinstance(ended, list), ended
@@ -1503,7 +1508,7 @@ class TestATurnOffDuringALogin:
         assert person_login(client, provider, source_id, "alice").status_code == 303
         alice = account_of(store, "alice")
         turned = turn_off_after(
-            monkeypatch, AccountStore, "oidc_holder", store, source_id
+            monkeypatch, IdentitySources, "oidc_holder", store, source_id
         )
         answer = person_login(client, provider, source_id, "alice")
         assert turned
@@ -1522,7 +1527,7 @@ class TestATurnOffDuringALogin:
         source_id = source_for_people(client, store, provider, admits="open")
         assert person_login(client, provider, source_id, "alice").status_code == 303
         alice = account_of(store, "alice")
-        read = AccountStore.oidc_holder
+        read = IdentitySources.oidc_holder
 
         async def then_disable(*args, **kwargs):
             found = await read(*args, **kwargs)
@@ -1534,7 +1539,7 @@ class TestATurnOffDuringALogin:
                 )
             return found
 
-        monkeypatch.setattr(AccountStore, "oidc_holder", then_disable)
+        monkeypatch.setattr(IdentitySources, "oidc_holder", then_disable)
         write(store, delete(sessions).where(sessions.c.owner_id == alice.owner_id))
         assert person_login(client, provider, source_id, "alice").status_code == 403
         assert not rows(
@@ -1561,7 +1566,7 @@ class TestATurnOffDuringALogin:
             .where(passkeys.c.id == "passkey-priya")
             .values(credential_id=device.credential_id, public_key=device.public_key()),
         )
-        read = AccountStore.passkey_holder
+        read = Passkeys.passkey_holder
 
         async def then_disable(*args, **kwargs):
             found = await read(*args, **kwargs)
@@ -1573,7 +1578,7 @@ class TestATurnOffDuringALogin:
                 )
             return found
 
-        monkeypatch.setattr(AccountStore, "passkey_holder", then_disable)
+        monkeypatch.setattr(Passkeys, "passkey_holder", then_disable)
         write(store, delete(sessions).where(sessions.c.owner_id == "priya"))
         client.cookies.clear()
         assert log_in(client, device).status_code == 400
@@ -1597,7 +1602,7 @@ class TestATurnOffDuringALogin:
             .values(credential_id=device.credential_id, public_key=device.public_key()),
         )
         turned = turn_off_after(
-            monkeypatch, AccountStore, "passkey_holder", store, passkey_source_id(store)
+            monkeypatch, Passkeys, "passkey_holder", store, passkey_source_id(store)
         )
         client.cookies.clear()
         assert log_in(client, device).status_code == 400
@@ -1616,7 +1621,7 @@ class TestATurnOffDuringALogin:
     ):
         """A session whose Principal cannot log in now ends at its next
         request, whatever change took the way in: the session reader reads
-        :func:`~katra.accounts.way_in` (ADR 0139). The test turns the source
+        :func:`~katra.account_rows.way_in` (ADR 0139). The test turns the source
         off with no end of its sessions."""
         client, store = web
         source_id = source_for_people(client, store, provider, admits="open")
@@ -1647,8 +1652,8 @@ class TestATestLoginOfAChangedSource:
 
         async def then_change(*args, **kwargs):
             found = await read(*args, **kwargs)
-            row = await store.accounts.identity_source(source_id)
-            changed = await store.accounts.change_source(
+            row = await store.account_tables.identity_sources.identity_source(source_id)
+            changed = await store.account_tables.identity_sources.change_source(
                 source_id,
                 SourceSettings(
                     name=row.name,
@@ -1706,7 +1711,9 @@ class TestAPasskeyOfAnOidcPrincipal:
             name="Phone",
             rp_id="localhost",
         )
-        added = in_thread(store.accounts.add_passkey(principal.id, passkey, Actor()))
+        added = in_thread(
+            store.account_tables.passkeys.add_passkey(principal.id, passkey, Actor())
+        )
         assert added == "not-passkey-principal"
         assert not rows(
             store, select(passkeys).where(passkeys.c.principal_id == principal.id)

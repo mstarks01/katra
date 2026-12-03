@@ -753,7 +753,9 @@ class Workspace:
         held job runs or waits.
         """
         async with self._account_locks[owner_id]:
-            kept = (await self.store.accounts.limits(owner_id)).kept(self._max_jobs)
+            kept = (await self.store.account_tables.accounts.limits(owner_id)).kept(
+                self._max_jobs
+            )
             limit = kept + (answering is not None)
             chosen_at = datetime.now(UTC)
             held = [job for job in await self.jobs(owner_id) if job.surface == "web"]
@@ -1844,10 +1846,10 @@ def create_app(
         store = build_app_store(process_env)
         logger.info("job store: %s", type(store).__name__)
         workspace = Workspace(store=store)
-    accounts = getattr(workspace.store, "accounts", None)
+    tables = getattr(workspace.store, "account_tables", None)
     audiences: AudienceStore | None = getattr(workspace.store, "audiences", None)
     settings: SettingsRows | None = getattr(workspace.store, "settings", None)
-    if accounts is None or audiences is None or settings is None:
+    if tables is None or audiences is None or settings is None:
         raise StoreConfigError(
             "the web app needs a job store that keeps accounts: sql or memory"
         )
@@ -1857,7 +1859,7 @@ def create_app(
         process_env,
     )
     gate = Access(
-        accounts=accounts,
+        tables=tables,
         audiences=audiences,
         network=network,
         limiter=RateLimiter(),
@@ -1954,14 +1956,14 @@ def create_app(
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         async with store_lifespan(workspace.store, process_env, "web"):
-            await open_setup_at_start(accounts, gate.rp_id, gate.origin, process_env)
+            await open_setup_at_start(tables, gate.rp_id, gate.origin, process_env)
             await _rotate_key(settings, keys)
-            await report_unreadable_secrets(accounts, keys)
+            await report_unreadable_secrets(tables, keys)
             await load(await settings.revision())
             await workspace.fail_queued_of(
                 {
                     account.owner_id
-                    for account in await accounts.all_accounts()
+                    for account in await tables.accounts.all_accounts()
                     if account.disabled_at is not None
                 }
             )
@@ -2092,7 +2094,7 @@ def create_app(
                     banners=admin_banners(
                         gate.timeouts,
                         cell_empty=False,
-                        audit_break=await accounts.audit_break(),
+                        audit_break=await tables.audit_records.audit_break(),
                         pending_sources=await pending_sources(),
                     ),
                     workspace_style=WORKSPACE_STYLE,
@@ -2189,7 +2191,7 @@ def create_app(
         """How many new identity sources for people wait for a test login."""
         return sum(
             1
-            for source in await accounts.identity_sources()
+            for source in await tables.identity_sources.identity_sources()
             if source.waits_for_test_login
         )
 
@@ -2203,7 +2205,7 @@ def create_app(
             banners=admin_banners(
                 gate.timeouts,
                 cell_empty=cell.empty(),
-                audit_break=await accounts.audit_break(),
+                audit_break=await tables.audit_records.audit_break(),
                 pending_sources=await pending_sources(),
             ),
             workspace_style=WORKSPACE_STYLE,

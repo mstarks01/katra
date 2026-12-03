@@ -95,7 +95,7 @@ def add_audience_routes(
                 ],
                 "accounts": [
                     _account_row(account)
-                    for account in await gate.accounts.all_accounts()
+                    for account in await gate.tables.accounts.all_accounts()
                 ],
                 "max_name_chars": MAX_ACCOUNT_NAME_CHARS,
             }
@@ -184,7 +184,7 @@ def add_audience_routes(
                 ],
                 "accounts": [
                     _account_row(account)
-                    for account in await gate.accounts.all_accounts()
+                    for account in await gate.tables.accounts.all_accounts()
                 ],
             }
         )

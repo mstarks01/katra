@@ -26,7 +26,7 @@ from tests.factories import memory_store
 def written(store, *entries: AuditEntry):
     rows = []
     for entry in entries:
-        rows += asyncio.run(store.accounts.audit(entry))
+        rows += asyncio.run(store.account_tables.audit_records.audit(entry))
     return rows
 
 
@@ -100,7 +100,7 @@ def test_each_event_has_an_ocsf_class():
 
 
 class _At:
-    """A stand-in for ``datetime`` in :mod:`katra.accounts` whose ``now`` is
+    """A stand-in for ``datetime`` in :mod:`katra.audit_records` whose ``now`` is
     ``when``, so a test writes a row at the time ``when``."""
 
     def __init__(self, when):
@@ -112,10 +112,10 @@ class _At:
 
 def written_at(store, monkeypatch, when, *entries: AuditEntry):
     """Write ``entries`` through the one writer, each at the time ``when``."""
-    import katra.accounts
+    import katra.audit_records
 
     with monkeypatch.context() as patched:
-        patched.setattr(katra.accounts, "datetime", _At(when))
+        patched.setattr(katra.audit_records, "datetime", _At(when))
         return written(store, *entries)
 
 
@@ -142,7 +142,7 @@ def tampered(store, seq: int, **changes) -> None:
 
 
 def checked(store, by="sweep"):
-    return asyncio.run(store.accounts.check_audit(Actor(), by))
+    return asyncio.run(store.account_tables.audit_records.check_audit(Actor(), by))
 
 
 class TestTheChainCheck:
@@ -150,20 +150,20 @@ class TestTheChainCheck:
         store = memory_store()
         written(store, ENTRY, ENTRY, ENTRY)
         assert checked(store) == (None, [])
-        assert asyncio.run(store.accounts.audit_break()) is None
+        assert asyncio.run(store.account_tables.audit_records.audit_break()) is None
 
     def test_a_changed_row_breaks_the_chain_at_that_row(self, caplog):
         store = memory_store()
         written(store, ENTRY, ENTRY, ENTRY)
         tampered(store, 2, client_address="10.0.0.9")
-        with caplog.at_level(logging.ERROR, logger="katra.accounts"):
+        with caplog.at_level(logging.ERROR, logger="katra.audit_records"):
             broken, rows = checked(store, "page")
         assert broken == 2
         [row] = rows
         assert (row.entry.event, row.entry.outcome) == ("audit_chain_broken", "refused")
         assert row.entry.detail == {"seq": 2, "by": "page"}
         assert any("audit chain" in line.getMessage() for line in caplog.records)
-        assert asyncio.run(store.accounts.audit_break()) == 2
+        assert asyncio.run(store.account_tables.audit_records.audit_break()) == 2
 
     def test_a_removed_row_breaks_the_chain(self):
         from sqlalchemy import delete
@@ -189,7 +189,7 @@ class TestTheChainCheck:
         assert checked(store)[0] == 2
         tampered(store, 2, event="login")
         assert checked(store, "page") == (None, [])
-        assert asyncio.run(store.accounts.audit_break()) is None
+        assert asyncio.run(store.account_tables.audit_records.audit_break()) is None
 
     def test_a_clean_check_of_the_sweep_keeps_the_banner(self):
         """Only an administrator clears a break (ruling R2)."""
@@ -199,14 +199,14 @@ class TestTheChainCheck:
         assert checked(store, "page")[0] == 2
         tampered(store, 2, event="login")
         assert checked(store, "sweep") == (None, [])
-        assert asyncio.run(store.accounts.audit_break()) == 2
+        assert asyncio.run(store.account_tables.audit_records.audit_break()) == 2
 
     def test_a_break_that_stays_writes_its_row_and_its_line_once(self, caplog):
         """A break writes its row again only where it moves (ruling R1)."""
         store = memory_store()
         written(store, ENTRY, ENTRY, ENTRY)
         tampered(store, 3, event="logout")
-        with caplog.at_level(logging.ERROR, logger="katra.accounts"):
+        with caplog.at_level(logging.ERROR, logger="katra.audit_records"):
             assert len(checked(store)[1]) == 1
             assert checked(store) == (3, [])
             assert checked(store, "page") == (3, [])
@@ -217,16 +217,16 @@ class TestTheChainCheck:
         assert (
             len([line for line in caplog.records if "chain" in line.getMessage()]) == 2
         )
-        assert asyncio.run(store.accounts.audit_break()) == 2
+        assert asyncio.run(store.account_tables.audit_records.audit_break()) == 2
 
 
 def recorded(store, after=None):
-    """An :class:`~katra.accounts.AccountStore` over the database of
+    """An :class:`~katra.audit_records.AuditRecords` over the database of
     ``store`` that notes whether each transaction it opens writes.
     ``after(n)`` runs after the ``n``-th transaction ends."""
     from contextlib import asynccontextmanager
 
-    from katra.accounts import AccountStore
+    from katra.audit_records import AuditRecords
 
     opened: list[bool] = []
 
@@ -238,7 +238,7 @@ def recorded(store, after=None):
         if after is not None:
             await after(len(opened))
 
-    return AccountStore(transaction), opened
+    return AuditRecords(transaction), opened
 
 
 class TestTheShapeOfTheChainCheck:
@@ -247,22 +247,22 @@ class TestTheShapeOfTheChainCheck:
 
     @pytest.fixture(autouse=True)
     def two_rows_a_read(self, monkeypatch):
-        import katra.accounts
+        import katra.audit_records
 
-        monkeypatch.setattr(katra.accounts, "CHECK_BATCH", 2)
+        monkeypatch.setattr(katra.audit_records, "CHECK_BATCH", 2)
 
     def test_a_clean_check_of_the_sweep_only_reads(self):
         store = memory_store()
         written(store, ENTRY, ENTRY, ENTRY, ENTRY, ENTRY)
-        accounts, opened = recorded(store)
-        assert asyncio.run(accounts.check_audit(Actor(), "sweep")) == (None, [])
+        records, opened = recorded(store)
+        assert asyncio.run(records.check_audit(Actor(), "sweep")) == (None, [])
         assert opened == [False] * 4, "the head, then three reads of two rows"
 
     def test_a_clean_check_of_the_page_writes_once_after_its_reads(self):
         store = memory_store()
         written(store, ENTRY, ENTRY, ENTRY, ENTRY, ENTRY)
-        accounts, opened = recorded(store)
-        assert asyncio.run(accounts.check_audit(Actor(), "page")) == (None, [])
+        records, opened = recorded(store)
+        assert asyncio.run(records.check_audit(Actor(), "page")) == (None, [])
         assert opened == [False] * 4 + [True]
 
     def test_a_row_written_during_the_check_is_past_the_head(self):
@@ -271,10 +271,10 @@ class TestTheShapeOfTheChainCheck:
 
         async def write(n):
             if n == 2:
-                await store.accounts.audit(ENTRY)
+                await store.account_tables.audit_records.audit(ENTRY)
 
-        accounts, _ = recorded(store, write)
-        assert asyncio.run(accounts.check_audit(Actor(), "page")) == (None, [])
+        records, _ = recorded(store, write)
+        assert asyncio.run(records.check_audit(Actor(), "page")) == (None, [])
         assert [row.seq for row in held(store)] == [1, 2, 3, 4]
 
     def test_a_sweep_during_the_check_is_no_break(self, monkeypatch):
@@ -289,31 +289,33 @@ class TestTheShapeOfTheChainCheck:
 
         async def sweep(n):
             if n == 1:
-                await store.accounts.sweep_audit(now - timedelta(days=365))
+                await store.account_tables.audit_records.sweep_audit(
+                    now - timedelta(days=365)
+                )
 
-        accounts, _ = recorded(store, sweep)
-        assert asyncio.run(accounts.check_audit(Actor(), "sweep")) == (None, [])
-        assert asyncio.run(store.accounts.audit_break()) is None
+        records, _ = recorded(store, sweep)
+        assert asyncio.run(records.check_audit(Actor(), "sweep")) == (None, [])
+        assert asyncio.run(store.account_tables.audit_records.audit_break()) is None
 
     def test_a_break_that_stays_is_read_once(self, monkeypatch):
         """With no sweep between the reads and the lock, the reads are exact:
         the check takes the lock once and does not read the chain again."""
-        import katra.accounts
+        import katra.audit_records
 
         store = memory_store()
         written(store, ENTRY, ENTRY, ENTRY, ENTRY, ENTRY)
         tampered(store, 3, event="logout")
         assert checked(store)[0] == 3
         scans = []
-        scan = katra.accounts._first_break
+        scan = katra.audit_records._first_break
 
         async def counted(read):
             scans.append(read)
             return await scan(read)
 
-        monkeypatch.setattr(katra.accounts, "_first_break", counted)
-        accounts, opened = recorded(store)
-        assert asyncio.run(accounts.check_audit(Actor(), "sweep")) == (3, [])
+        monkeypatch.setattr(katra.audit_records, "_first_break", counted)
+        records, opened = recorded(store)
+        assert asyncio.run(records.check_audit(Actor(), "sweep")) == (3, [])
         assert opened == [False] * 3 + [True], "the head, two reads, the lock"
         assert len(scans) == 1
 
@@ -332,9 +334,9 @@ class TestTheShapeOfTheChainCheck:
                 async with store._transaction(writes=True) as connection:
                     await connection.execute(update(install).values(audit_break_seq=2))
 
-        accounts, _ = recorded(store, store_a_break)
-        assert asyncio.run(accounts.check_audit(Actor(), "page")) == (2, [])
-        assert asyncio.run(store.accounts.audit_break()) == 2
+        records, _ = recorded(store, store_a_break)
+        assert asyncio.run(records.check_audit(Actor(), "page")) == (2, [])
+        assert asyncio.run(store.account_tables.audit_records.audit_break()) == 2
 
 
 class TestTheRetentionSweep:
@@ -345,7 +347,9 @@ class TestTheRetentionSweep:
         now = datetime.now(UTC)
         old = written_at(store, monkeypatch, now - timedelta(days=400), ENTRY, ENTRY)
         [new] = written(store, ENTRY)
-        [swept] = asyncio.run(store.accounts.sweep_audit(now - timedelta(days=365)))
+        [swept] = asyncio.run(
+            store.account_tables.audit_records.sweep_audit(now - timedelta(days=365))
+        )
         assert swept.entry.event == "audit_swept"
         assert swept.entry.detail == {
             "deleted": 2,
@@ -362,7 +366,9 @@ class TestTheRetentionSweep:
         written(store, ENTRY)
         assert (
             asyncio.run(
-                store.accounts.sweep_audit(datetime.now(UTC) - timedelta(days=365))
+                store.account_tables.audit_records.sweep_audit(
+                    datetime.now(UTC) - timedelta(days=365)
+                )
             )
             == []
         )
@@ -377,8 +383,12 @@ class TestTheRetentionSweep:
         now = datetime.now(UTC)
         written_at(store, monkeypatch, now - timedelta(days=500), ENTRY)
         written_at(store, monkeypatch, now - timedelta(days=400), ENTRY)
-        asyncio.run(store.accounts.sweep_audit(now - timedelta(days=450)))
-        asyncio.run(store.accounts.sweep_audit(now - timedelta(days=365)))
+        asyncio.run(
+            store.account_tables.audit_records.sweep_audit(now - timedelta(days=450))
+        )
+        asyncio.run(
+            store.account_tables.audit_records.sweep_audit(now - timedelta(days=365))
+        )
         assert checked(store) == (None, [])
 
 
@@ -428,7 +438,7 @@ class TestTheSweepOfTheLifespan:
         written(store, ENTRY)
 
         async def swept(store):
-            rows = await store.accounts.audit_rows(
+            rows = await store.account_tables.audit_records.audit_rows(
                 AuditFilter(
                     since=datetime(1970, 1, 1, tzinfo=UTC),
                     until=None,
@@ -448,6 +458,6 @@ class TestTheSweepOfTheLifespan:
         tampered(store, 1, event="logout")
 
         async def found(store):
-            return await store.accounts.audit_break() == 1
+            return await store.account_tables.audit_records.audit_break() == 1
 
         swept_in_lifespan(store, {}, found)

@@ -108,7 +108,7 @@ class OidcSettings(BaseModel):
         is trusted, so plaintext transport makes token verification forgeable by
         anyone on the path: substitute the key set, sign your own token, become
         any principal. Refused rather than warned about, and with no loopback
-        exemption: the account store builds these settings from each OIDC source
+        exemption: the account tables build these settings from each OIDC source
         row, and a row that they refuse takes only its own source out of use. A
         local identity provider that speaks HTTP is a test fixture, which reaches
         :class:`OidcJwtVerifier` by constructing it directly.

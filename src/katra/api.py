@@ -153,8 +153,8 @@ from katra.system_model import ELEMENT_ID_MAX_CHARS
 from katra.validation import ValidationIssue
 
 if TYPE_CHECKING:
-    # The account store is SQLAlchemy code, which the ``sql`` extra brings.
-    from katra.accounts import AccountStore
+    # The account tables are SQLAlchemy code, which the ``sql`` extra brings.
+    from katra.account_tables import AccountTables
 
 logger = logging.getLogger(__name__)
 
@@ -695,8 +695,8 @@ def serves(account: Account) -> bool:
     return not account.web_login and not account.disabled_at
 
 
-def _accounts(request: Request) -> AccountStore:
-    return request.app.state.accounts
+def _account_tables(request: Request) -> AccountTables:
+    return request.app.state.account_tables
 
 
 async def _caller(request: Request, token: str | None) -> Caller:
@@ -716,7 +716,7 @@ async def _caller(request: Request, token: str | None) -> Caller:
     Record; each other accepted request writes a log line only.
     """
     limiter: RateLimiter = request.app.state.limiter
-    accounts = _accounts(request)
+    tables = _account_tables(request)
     actor = Actor(client_address=_client(request), request_id=REQUEST_ID.get())
     wait = limiter.retry_after("v1", actor.client_address)
     if wait is not None:
@@ -727,13 +727,13 @@ async def _caller(request: Request, token: str | None) -> Caller:
         )
 
     async def refused(detail: str | None = None) -> HTTPException:
-        emit(await refused_attempt(accounts, limiter, "v1", actor))
+        emit(await refused_attempt(tables, limiter, "v1", actor))
         return _unauthorized() if detail is None else _unauthorized(detail)
 
     if token is None:
         raise await refused()
     if is_api_key(token):
-        check = await accounts.api_key(token)
+        check = await tables.machine_accounts.api_key(token)
         credential = check.credential
         if credential is None:
             # The log line names no part of the key (ADR 0151).
@@ -762,7 +762,7 @@ async def _caller(request: Request, token: str | None) -> Caller:
         client_address=actor.client_address,
         request_id=actor.request_id,
     )
-    emit(await accounts.use_credential(credential, caller.actor))
+    emit(await tables.machine_accounts.use_credential(credential, caller.actor))
     # ADR 0146: an accepted request writes a log line, not an Audit Record.
     logger.info(
         "accepted the %s of Machine Account %s",
@@ -778,11 +778,13 @@ async def _principal(request: Request, token: str) -> Credential | None:
     valid token whose Principal is unknown. It raises
     :class:`~katra.auth.AuthenticationError` for a token that does not
     verify."""
-    accounts = _accounts(request)
+    tables = _account_tables(request)
     verifier: TokenVerifier = request.app.state.verifier
-    sources = await accounts.api_sources()
+    sources = await tables.machine_accounts.api_sources()
     identity = await anyio.to_thread.run_sync(verifier.verify, token, sources)
-    return await accounts.principal_credential(identity.issuer, identity.sub)
+    return await tables.machine_accounts.principal_credential(
+        identity.issuer, identity.sub
+    )
 
 
 #: Why ``/v1`` refuses a known caller, as its Audit Record names it.
@@ -806,7 +808,9 @@ async def _refuse_known(
         actor=account.actor(_client(request), REQUEST_ID.get()),
         detail={"reason": reason, "credential": credential.kind, "id": credential.id},
     )
-    emit(await bounded_record(_accounts(request), request.app.state.limiter, entry))
+    emit(
+        await bounded_record(_account_tables(request), request.app.state.limiter, entry)
+    )
 
 
 async def _guard(
@@ -846,12 +850,12 @@ async def _guard(
         raise RuntimeError(
             f"the token row of {request.method} {row} names no permission"
         )
-    accounts = _accounts(request)
+    tables = _account_tables(request)
     try:
-        grant = await authorize(accounts, caller, row.family, row.verb, target)
+        grant = await authorize(tables, caller, row.family, row.verb, target)
     except Refusal as refusal:
         limiter: RateLimiter = request.app.state.limiter
-        emit(await record_refusal(accounts, limiter, caller, target, refusal))
+        emit(await record_refusal(tables, limiter, caller, target, refusal))
         if isinstance(refusal, NotFound):
             raise NoSuchJob(target.id if target else "") from None
         if isinstance(refusal, ReauthRequired):
@@ -1180,13 +1184,13 @@ def create_app(
         dependencies=[Depends(_guard)],
     )
     app.state.store = store if store is not None else build_store()
-    accounts = getattr(app.state.store, "accounts", None)
-    if accounts is None:
+    tables = getattr(app.state.store, "account_tables", None)
+    if tables is None:
         raise ConfigError(
             f"/v1 needs a job store that keeps accounts: set {JOB_STORE_VAR} to"
             " sql or memory"
         )
-    app.state.accounts = accounts
+    app.state.account_tables = tables
     app.state.limiter = RateLimiter()
     # A trusted proxy list that the check refuses stops the start (ADR 0141).
     app.state.proxies = trusted_proxies(os.environ)
@@ -1290,7 +1294,7 @@ def create_app(
         refused code does (ADR 0151). The route refuses an address that
         either row refuses."""
         limiter: RateLimiter = request.app.state.limiter
-        accounts = _accounts(request)
+        tables = _account_tables(request)
         actor = Actor(client_address=_client(request), request_id=REQUEST_ID.get())
         wait = max(
             limiter.retry_after(route, actor.client_address) or 0
@@ -1308,19 +1312,19 @@ def create_app(
                 raise AuthenticationError("an OIDC token is required")
             verifier: TokenVerifier = request.app.state.verifier
             identity = await anyio.to_thread.run_sync(
-                verifier.verify, bearer, await accounts.api_sources()
+                verifier.verify, bearer, await tables.machine_accounts.api_sources()
             )
         except SourceOff:
-            emit(await refused_attempt(accounts, limiter, "v1", actor))
+            emit(await refused_attempt(tables, limiter, "v1", actor))
             raise _unauthorized("source-off") from None
         except AuthenticationError:
-            emit(await refused_attempt(accounts, limiter, "v1", actor))
+            emit(await refused_attempt(tables, limiter, "v1", actor))
             raise _unauthorized() from None
-        made = await accounts.link_machine(
+        made = await tables.machine_accounts.link_machine(
             body.code, identity.issuer, identity.sub, actor
         )
         if made == "no-link-code":
-            emit(await refused_attempt(accounts, limiter, "login", actor))
+            emit(await refused_attempt(tables, limiter, "login", actor))
             raise HTTPException(
                 status_code=400,
                 detail="the Link Code is not valid; ask an administrator for a new one",
@@ -1449,7 +1453,7 @@ def create_app(
         store: JobStore = request.app.state.store
         caller: Caller = request.state.caller
 
-        accounts = _accounts(request)
+        tables = _account_tables(request)
 
         credential: Credential = request.state.credential
 
@@ -1457,7 +1461,7 @@ def create_app(
             """The credential and the Machine Account as the store holds them
             now: a revoke, an expiry, a disable, a role change or a delete
             reaches the open stream."""
-            held = await accounts.credential_now(credential)
+            held = await tables.machine_accounts.credential_now(credential)
             if held is None or not serves(held.account):
                 return None
             return replace(caller, account=held.account)
@@ -1467,7 +1471,7 @@ def create_app(
             job_id,
             seen,
             gone=request.is_disconnected,
-            check=partial(stream_check, accounts, caller_now, job_id, gone=None),
+            check=partial(stream_check, tables, caller_now, job_id, gone=None),
         )
 
         return _CountedStream(

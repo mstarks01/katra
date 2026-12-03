@@ -37,7 +37,7 @@ from tests import test_api
 from tests.factories import SEEDING_BUDGET, TOKENS, StubPipelineRunner, memory_store
 
 store = memory_store(*TOKENS.values())
-issued, _ = asyncio.run(store.accounts.issue_api_key("alice", days=90, actor=Actor()))
+issued, _ = asyncio.run(store.account_tables.machine_accounts.issue_api_key("alice", days=90, actor=Actor()))
 print("API Key of alice:", issued.key)
 
 app = create_app(

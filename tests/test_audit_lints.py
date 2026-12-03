@@ -31,7 +31,7 @@ _SQL_CHANGE = re.compile(
 
 #: The one function that may delete a row: the retention sweep, by its
 #: module and its qualified name.
-SWEEP = ("src/katra/accounts.py", "AccountStore.sweep_audit")
+SWEEP = ("src/katra/audit_records.py", "AuditRecords.sweep_audit")
 
 
 def _names_the_table(node: ast.AST, aliases: frozenset[str]) -> bool:

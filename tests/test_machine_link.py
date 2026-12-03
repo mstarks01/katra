@@ -59,7 +59,9 @@ def token(provider: FakeProvider, sub: str = "ci-client") -> str:
 
 
 def code_for(store, owner_id: str = "ci") -> str:
-    made = asyncio.run(store.accounts.make_link_code(owner_id, Actor()))
+    made = asyncio.run(
+        store.account_tables.link_codes.make_link_code(owner_id, Actor())
+    )
     assert isinstance(made, tuple), made
     return made[0].code
 
@@ -153,7 +155,7 @@ def _turn(store, enabled: bool) -> None:
         write(store, update(identity_sources).values(enabled=False))
         return
     turned = asyncio.run(
-        store.accounts.set_source_enabled(
+        store.account_tables.identity_sources.set_source_enabled(
             "api-source", True, actor=Actor(), rp_id="localhost"
         )
     )

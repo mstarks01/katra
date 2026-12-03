@@ -180,7 +180,7 @@ class TestTheExport:
         written(store, ENTRY, ENTRY, ENTRY, ENTRY, ENTRY)
         whole = client.get("/audit/export.jsonl", params={"event": "login"}).text
         batches = []
-        read = store.accounts.audit_batch
+        read = store.account_tables.audit_records.audit_batch
 
         async def counted(*args, **kwargs):
             found = await read(*args, **kwargs)
@@ -188,7 +188,7 @@ class TestTheExport:
             return found
 
         monkeypatch.setattr(webapp.audit_page, "EXPORT_BATCH", 2)
-        monkeypatch.setattr(store.accounts, "audit_batch", counted)
+        monkeypatch.setattr(store.account_tables.audit_records, "audit_batch", counted)
         answer = client.get("/audit/export.jsonl", params={"event": "login"})
         assert answer.text == whole
         assert len(whole.splitlines()) == 5
@@ -200,16 +200,21 @@ class TestTheExport:
 
         client, store = web
         written(store, ENTRY, ENTRY, ENTRY)
-        read = store.accounts.audit_batch
+        read = store.account_tables.audit_records.audit_batch
         later = []
 
         async def write_then_read(*args, **kwargs):
             if not later:
-                later.extend(row.seq for row in await store.accounts.audit(ENTRY))
+                later.extend(
+                    row.seq
+                    for row in await store.account_tables.audit_records.audit(ENTRY)
+                )
             return await read(*args, **kwargs)
 
         monkeypatch.setattr(webapp.audit_page, "EXPORT_BATCH", 2)
-        monkeypatch.setattr(store.accounts, "audit_batch", write_then_read)
+        monkeypatch.setattr(
+            store.account_tables.audit_records, "audit_batch", write_then_read
+        )
         answer = client.get("/audit/export.jsonl", params={"event": "login"})
         assert len(answer.text.splitlines()) == 3
 
@@ -252,7 +257,7 @@ class TestTheChainCheck:
                 )
             return None, []
 
-        monkeypatch.setattr(store.accounts, "check_audit", slow)
+        monkeypatch.setattr(store.account_tables.audit_records, "check_audit", slow)
         assert client.post("/audit/check", headers=SAME_ORIGIN).status_code == 200
         [refused] = second
         assert refused.status_code == 409

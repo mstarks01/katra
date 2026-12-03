@@ -114,7 +114,7 @@ class TestAnAccountDelete:
         act_as(client, store, "bob")
         bob = Actor(owner_id="bob", name="Bob")
         asyncio.run(
-            store.accounts.audit(
+            store.account_tables.audit_records.audit(
                 AuditEntry(event="login", outcome="allowed", actor=bob)
             )
         )
@@ -301,7 +301,11 @@ class TestAnOidcAccountDelete:
         code = test_machine_link.code_for(store)
         assert test_machine_link.link(client, bearer, code).status_code == 201
         test_machine_link.code_for(store)
-        issued = in_thread(store.accounts.issue_api_key("ci", days=30, actor=Actor()))
+        issued = in_thread(
+            store.account_tables.machine_accounts.issue_api_key(
+                "ci", days=30, actor=Actor()
+            )
+        )
         assert isinstance(issued, tuple), issued
         assert owned_by(store, api_keys, "ci")
         in_thread(seed_login(store, "operator"))

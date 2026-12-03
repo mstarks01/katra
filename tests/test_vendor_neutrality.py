@@ -107,7 +107,7 @@ OWN_VOCABULARIES: dict[str, frozenset] = {
     # The two kinds of /v1 credential of a Machine Account: an `api_key` row
     # and a `principal` row (ADR 0146). Its `api_key` is the word that
     # CredentialMode uses, and a Machine Account has no `iam`.
-    "katra.accounts._LAST_USE": frozenset(get_args(CredentialKind)),
+    "katra.machine_accounts._LAST_USE": frozenset(get_args(CredentialKind)),
 }
 
 #: Every vendor name, as one alternation, built from the registry. Written down

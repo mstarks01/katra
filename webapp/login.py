@@ -74,7 +74,7 @@ from katra.account_model import (
     TargetKind,
     digest,
 )
-from katra.accounts import AccountStore, PasskeyAddRefusal, PasskeyLoginRefusal
+from katra.account_tables import AccountTables
 from katra.audiences import AudienceStore
 from katra.audit import AuditEntry, AuditRow, emit
 from katra.authorization import (
@@ -95,6 +95,7 @@ from katra.authorization import (
 from katra.jobs import StreamClose
 from katra.log_lines import REQUEST_ID
 from katra.network import NetworkSettings
+from katra.passkeys import PasskeyAddRefusal, PasskeyLoginRefusal
 from katra.rate_limit import RateLimiter, client_address
 from webapp.page import (
     NOT_VALID,
@@ -139,9 +140,9 @@ Reason = Literal["setup-required", "login-required", "session-ended", "reauth-re
 
 #: Why the web app refuses a passkey login, as its ``login_refused`` Audit
 #: Record states it. An account cause takes its word from
-#: :data:`~katra.accounts.SessionEnd`. The store's login write gives each
-#: :data:`~katra.accounts.PasskeyLoginRefusal`: ``no-way-in`` names a passkey
-#: that :func:`katra.accounts._passkey_logs_in` refuses at that write, or that
+#: :data:`~katra.sessions.SessionEnd`. The store's login write gives each
+#: :data:`~katra.passkeys.PasskeyLoginRefusal`: ``no-way-in`` names a passkey
+#: that :func:`katra.passkeys._passkey_logs_in` refuses at that write, or that
 #: is gone at that write.
 LoginRefusal = Literal["no-web-login", PasskeyLoginRefusal]
 
@@ -433,7 +434,7 @@ def _wants_page(request: Request) -> bool:
 class Access:
     """What the guard reads, kept on ``app.state.access``."""
 
-    accounts: AccountStore
+    tables: AccountTables
     #: The Teams and the Framework Restrictions (ADR 0148).
     audiences: AudienceStore
     network: NetworkSettings
@@ -459,7 +460,7 @@ class Access:
 
     async def is_ready(self) -> bool:
         if not self.ready:
-            self.ready = await self.accounts.has_administrator(self.rp_id)
+            self.ready = await self.tables.setup.has_administrator(self.rp_id)
         return self.ready
 
 
@@ -490,7 +491,7 @@ async def _session_caller(request: Request) -> Caller:
     session = None
     if token:
         gate = access(request)
-        session, ended = await gate.accounts.session(
+        session, ended = await gate.tables.sessions.session(
             digest(token), gate.timeouts, rp_id=gate.rp_id
         )
         emit(ended)
@@ -575,9 +576,9 @@ async def guard(request: Request) -> None:
     )
     gate = access(request)
     try:
-        grant = await authorize(gate.accounts, caller, row.family, row.verb, target)
+        grant = await authorize(gate.tables, caller, row.family, row.verb, target)
     except Refusal as refusal:
-        emit(await record_refusal(gate.accounts, gate.limiter, caller, target, refusal))
+        emit(await record_refusal(gate.tables, gate.limiter, caller, target, refusal))
         if caller.needs_mfa_login and refusal.reason != "not-found":
             # An administrator page asks a session whose login did not meet
             # the MFA rule of its source for a new login (ADR 0139).
@@ -656,7 +657,7 @@ async def check_stream(request: Request, job_id: str) -> StreamClose | None:
     caller: Caller = request.state.caller
 
     async def caller_now() -> Caller | None:
-        session, ended = await gate.accounts.session(
+        session, ended = await gate.tables.sessions.session(
             request.state.session.id_sha256,
             gate.timeouts,
             rp_id=gate.rp_id,
@@ -667,9 +668,7 @@ async def check_stream(request: Request, job_id: str) -> StreamClose | None:
             return None
         return replace(caller, account=session.account)
 
-    return await stream_check(
-        gate.accounts, caller_now, job_id, gone=SESSION_ENDED_FRAME
-    )
+    return await stream_check(gate.tables, caller_now, job_id, gone=SESSION_ENDED_FRAME)
 
 
 def recent_login_fields(caller: Caller) -> dict[str, int | bool]:
@@ -757,7 +756,7 @@ def recovery_number(env: Mapping[str, str]) -> int | None:
 
 
 async def open_setup_at_start(
-    accounts: AccountStore, rp_id: str, origin: str, env: Mapping[str, str]
+    tables: AccountTables, rp_id: str, origin: str, env: Mapping[str, str]
 ) -> None:
     """Open the setup where the start needs one (ADRs 0138, 0154).
 
@@ -768,7 +767,7 @@ async def open_setup_at_start(
     """
     own_code = setup_code(env)
     number = recovery_number(env)
-    state = await accounts.install()
+    state = await tables.setup.install()
     recovery = number is not None and number > state.recovery_number
     if number is not None and not recovery:
         logger.warning(
@@ -777,10 +776,10 @@ async def open_setup_at_start(
             number,
             state.recovery_number,
         )
-    if not recovery and await accounts.has_administrator(rp_id):
+    if not recovery and await tables.setup.has_administrator(rp_id):
         return
     code = own_code if own_code is not None else secrets.token_urlsafe(32)
-    emit(await accounts.open_setup(digest(code), number if recovery else None))
+    emit(await tables.setup.open_setup(digest(code), number if recovery else None))
     if own_code is None:
         logger.warning("open %s/setup#code=%s to finish the setup", origin, code)
     else:
@@ -907,9 +906,7 @@ async def refused_attempt_counted(request: Request, message: str) -> Response:
     that fills a window writes the summary Audit Record (ADR 0145)."""
     gate = access(request)
     emit(
-        await refused_attempt(
-            gate.accounts, gate.limiter, "login", client_actor(request)
-        )
+        await refused_attempt(gate.tables, gate.limiter, "login", client_actor(request))
     )
     return JSONResponse({"message": message}, status_code=400)
 
@@ -924,7 +921,7 @@ def add_login_routes(app: FastAPI) -> None:
 
     @app.get("/setup", response_class=HTMLResponse)
     async def setup_page(request: Request) -> Response:
-        state = await access(request).accounts.install()
+        state = await access(request).tables.setup.install()
         if state.setup_code_sha256 is None:
             return RedirectResponse("/login", status_code=303)
         return response(
@@ -936,7 +933,7 @@ def add_login_routes(app: FastAPI) -> None:
         await limited(request)
         start = await model_body(request, _SetupStart, MAX_LOGIN_BODY_BYTES, NOT_VALID)
         gate = access(request)
-        state = await gate.accounts.install()
+        state = await gate.tables.setup.install()
         held_digest = state.setup_code_sha256
         if held_digest is None or not secrets.compare_digest(
             held_digest, digest(start.code)
@@ -946,7 +943,7 @@ def add_login_routes(app: FastAPI) -> None:
             )
         challenge = os.urandom(32)
         user_handle = os.urandom(32)
-        token = await gate.accounts.add_login_record(
+        token = await gate.tables.login_records.add_login_record(
             "setup", challenge=challenge, name=start.name, user_handle=user_handle
         )
         answer = Response(
@@ -962,7 +959,7 @@ def add_login_routes(app: FastAPI) -> None:
         body = await model_body(request, _SetupFinish, MAX_LOGIN_BODY_BYTES, NOT_VALID)
         gate = access(request)
         token = request.cookies.get(LOGIN_COOKIE, "")
-        record = await gate.accounts.take_login_record(token, "setup")
+        record = await gate.tables.login_records.take_login_record(token, "setup")
         if record is None or record.challenge is None or record.user_handle is None:
             return await refused_attempt_counted(
                 request, "The setup step expired. Start again."
@@ -972,7 +969,7 @@ def add_login_routes(app: FastAPI) -> None:
             return await refused_attempt_counted(
                 request, "The passkey was not accepted."
             )
-        made = await gate.accounts.finish_setup(
+        made = await gate.tables.setup.finish_setup(
             digest(body.code),
             name=record.name or "Administrator",
             user_handle=record.user_handle,
@@ -1006,12 +1003,12 @@ def add_login_routes(app: FastAPI) -> None:
         await limited(request)
         start = await model_body(request, _SetupStart, MAX_LOGIN_BODY_BYTES, NOT_VALID)
         gate = access(request)
-        invitation = await gate.accounts.open_invitation(start.code)
+        invitation = await gate.tables.invitations.open_invitation(start.code)
         if invitation is None:
             return await refused_attempt_counted(request, NO_INVITATION)
         challenge = os.urandom(32)
         user_handle = os.urandom(32)
-        token = await gate.accounts.add_login_record(
+        token = await gate.tables.login_records.add_login_record(
             "invitation",
             challenge=challenge,
             name=start.name,
@@ -1034,7 +1031,7 @@ def add_login_routes(app: FastAPI) -> None:
         await limited(request)
         body = await model_body(request, _Credential, MAX_LOGIN_BODY_BYTES, NOT_VALID)
         gate = access(request)
-        record = await gate.accounts.take_login_record(
+        record = await gate.tables.login_records.take_login_record(
             request.cookies.get(LOGIN_COOKIE, ""), "invitation"
         )
         if (
@@ -1052,7 +1049,7 @@ def add_login_routes(app: FastAPI) -> None:
             return await refused_attempt_counted(
                 request, "The passkey was not accepted."
             )
-        made = await gate.accounts.accept_invitation(
+        made = await gate.tables.invitations.accept_invitation(
             record.invitation_digest,
             name=record.name,
             user_handle=record.user_handle,
@@ -1091,11 +1088,11 @@ def add_login_routes(app: FastAPI) -> None:
         await limited(request)
         start = await model_body(request, _LinkStart, MAX_LOGIN_BODY_BYTES, NOT_VALID)
         gate = access(request)
-        opened = await gate.accounts.open_link_code(start.code)
+        opened = await gate.tables.link_codes.open_link_code(start.code)
         if opened is None:
             return await refused_attempt_counted(request, _NO_LINK_CODE)
         challenge = os.urandom(32)
-        token = await gate.accounts.add_login_record(
+        token = await gate.tables.login_records.add_login_record(
             "link_code",
             challenge=challenge,
             user_handle=opened.user_handle,
@@ -1136,7 +1133,7 @@ def add_login_routes(app: FastAPI) -> None:
         await limited(request)
         body = await model_body(request, _LinkFinish, MAX_LOGIN_BODY_BYTES, NOT_VALID)
         gate = access(request)
-        record = await gate.accounts.take_login_record(
+        record = await gate.tables.login_records.take_login_record(
             request.cookies.get(LOGIN_COOKIE, ""), "link_code"
         )
         if (
@@ -1153,7 +1150,7 @@ def add_login_routes(app: FastAPI) -> None:
                 request, "The passkey was not accepted."
             )
         earlier = request.cookies.get(SESSION_COOKIE)
-        made = await gate.accounts.use_link_code(
+        made = await gate.tables.link_codes.use_link_code(
             record.link_code_digest,
             passkey=passkey,
             remove=body.remove,
@@ -1185,7 +1182,9 @@ def add_login_routes(app: FastAPI) -> None:
         gate = access(request)
         count_login_start(request)
         challenge = os.urandom(32)
-        token = await gate.accounts.add_login_record("login", challenge=challenge)
+        token = await gate.tables.login_records.add_login_record(
+            "login", challenge=challenge
+        )
         options = webauthn.generate_authentication_options(
             rp_id=gate.rp_id,
             challenge=challenge,
@@ -1202,7 +1201,7 @@ def add_login_routes(app: FastAPI) -> None:
         await limited(request)
         body = await model_body(request, _Credential, MAX_LOGIN_BODY_BYTES, NOT_VALID)
         gate = access(request)
-        record = await gate.accounts.take_login_record(
+        record = await gate.tables.login_records.take_login_record(
             request.cookies.get(LOGIN_COOKIE, ""), "login"
         )
         if record is None or record.challenge is None:
@@ -1215,7 +1214,7 @@ def add_login_routes(app: FastAPI) -> None:
             return await refused_attempt_counted(
                 request, "The passkey was not accepted."
             )
-        holder = await gate.accounts.passkey_holder(parsed.raw_id, gate.rp_id)
+        holder = await gate.tables.passkeys.passkey_holder(parsed.raw_id, gate.rp_id)
         if holder is None:
             # Nothing names the caller yet, so only the log records it.
             logger.info("refused a passkey that no account holds")
@@ -1229,7 +1228,9 @@ def add_login_routes(app: FastAPI) -> None:
         session = request.state.session
         caller: Caller = request.state.caller
         emit(
-            await access(request).accounts.end_session(session.id_sha256, caller.actor)
+            await access(request).tables.sessions.end_session(
+                session.id_sha256, caller.actor
+            )
         )
         answer = JSONResponse({"next": f"/logged-out?source={session.source_id}"})
         answer.delete_cookie(SESSION_COOKIE, path="/", secure=True, httponly=True)
@@ -1243,13 +1244,17 @@ def add_login_routes(app: FastAPI) -> None:
         # One WebAuthn user handle for each account: the passkey Principal's
         # ``sub``. Each passkey the account holds is excluded, so one device
         # does not register twice.
-        user = await gate.accounts.passkey_user(request.state.session.principal_id)
+        user = await gate.tables.passkeys.passkey_user(
+            request.state.session.principal_id
+        )
         if user is None:
             return _not_passkey_principal()
         user_handle, credential_ids = user
         if len(credential_ids) >= MAX_PASSKEYS:
             return _passkey_bound()
-        token = await gate.accounts.add_login_record("passkey", challenge=challenge)
+        token = await gate.tables.login_records.add_login_record(
+            "passkey", challenge=challenge
+        )
         answer = Response(
             _registration_options(
                 gate.rp_id, user_handle, caller.account.name, challenge, credential_ids
@@ -1263,7 +1268,7 @@ def add_login_routes(app: FastAPI) -> None:
     async def add_passkey(request: Request) -> Response:
         body = await model_body(request, _Credential, MAX_LOGIN_BODY_BYTES, NOT_VALID)
         gate = access(request)
-        record = await gate.accounts.take_login_record(
+        record = await gate.tables.login_records.take_login_record(
             request.cookies.get(LOGIN_COOKIE, ""), "passkey"
         )
         if record is None or record.challenge is None:
@@ -1276,7 +1281,7 @@ def add_login_routes(app: FastAPI) -> None:
                 {"message": "The passkey was not accepted."}, status_code=400
             )
         caller: Caller = request.state.caller
-        added = await gate.accounts.add_passkey(
+        added = await gate.tables.passkeys.add_passkey(
             request.state.session.principal_id, passkey, caller.actor
         )
         # The bound check of the options step does not stop two registrations
@@ -1300,14 +1305,18 @@ def add_login_routes(app: FastAPI) -> None:
             # An OIDC session confirms through its provider
             # (``POST /account/confirm/oidc``).
             return JSONResponse({"provider": True})
-        allowed = await gate.accounts.passkey_credentials(caller.account.owner_id)
+        allowed = await gate.tables.passkeys.passkey_credentials(
+            caller.account.owner_id
+        )
         if not allowed:
             return JSONResponse(
                 {"message": "Your account has no passkey."}, status_code=409
             )
         count_login_start(request)
         challenge = os.urandom(32)
-        token = await gate.accounts.add_login_record("login", challenge=challenge)
+        token = await gate.tables.login_records.add_login_record(
+            "login", challenge=challenge
+        )
         options = webauthn.generate_authentication_options(
             rp_id=gate.rp_id,
             challenge=challenge,
@@ -1387,7 +1396,7 @@ async def _log_in(
     The library gets a stored count of zero, so it never refuses a login for
     its count. The store's login write applies the rule of ADR 0151 against
     the count that it reads under its lock
-    (:meth:`~katra.accounts.AccountStore.log_in`), and decides whether the
+    (:meth:`~katra.passkeys.Passkeys.log_in`), and decides whether the
     passkey logs in. Each refusal writes an Audit Record.
     """
     gate = access(request)
@@ -1410,7 +1419,7 @@ async def _log_in(
     if not holder.account.web_login:
         return await _refuse_passkey(request, holder, actor, "no-web-login")
     earlier = request.cookies.get(SESSION_COOKIE)
-    logged_in = await gate.accounts.log_in(
+    logged_in = await gate.tables.passkeys.log_in(
         holder.passkey_id,
         verified.new_sign_count,
         actor=actor,
@@ -1430,7 +1439,7 @@ async def _refuse_passkey(
     """Refuse a passkey login of ``holder`` for ``reason``, with its Audit
     Record, and count the refused attempt."""
     emit(
-        await access(request).accounts.audit(
+        await access(request).tables.audit_records.audit(
             AuditEntry(
                 event="login_refused",
                 outcome="refused",

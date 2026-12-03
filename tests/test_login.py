@@ -312,7 +312,7 @@ class TestThePasskeyLogin:
         async def fails(connection, entry):
             raise RuntimeError("the audit table is down")
 
-        monkeypatch.setattr("katra.accounts.append", fails)
+        monkeypatch.setattr("katra.sessions.append", fails)
         with pytest.raises(RuntimeError):
             log_in(client, device)
         assert rows(store, select(sessions.c.id_sha256)) == before
@@ -350,13 +350,15 @@ class TestTwoLoginsAtOnce:
 
         async def run():
             try:
-                token = await store.accounts.add_login_record(
+                token = await store.account_tables.login_records.add_login_record(
                     "passkey", challenge=b"c" * 32
                 )
                 event.listen(
                     store._engine.sync_engine, "before_cursor_execute", take_first
                 )
-                return await store.accounts.take_login_record(token, "passkey")
+                return await store.account_tables.login_records.take_login_record(
+                    token, "passkey"
+                )
             finally:
                 await store.close()
 
@@ -370,11 +372,11 @@ class TestTwoLoginsAtOnce:
         either writes. The store refuses the login whose count is not larger
         than the count that the other stored, and the web app writes an
         Audit Record (ADR 0151)."""
-        from katra.accounts import AccountStore
+        from katra.passkeys import Passkeys
 
         client, store = started(KATRA_SETUP_CODE=CODE)
         device = set_up(client)
-        read = AccountStore.passkey_holder
+        read = Passkeys.passkey_holder
         held = []
 
         async def read_once(self, credential_id, rp_id):
@@ -382,7 +384,7 @@ class TestTwoLoginsAtOnce:
                 held.append(await read(self, credential_id, rp_id))
             return held[0]
 
-        monkeypatch.setattr(AccountStore, "passkey_holder", read_once)
+        monkeypatch.setattr(Passkeys, "passkey_holder", read_once)
         client.cookies.clear()
         device.sign_count = 7
         assert log_in(client, device).status_code == 200

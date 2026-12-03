@@ -172,7 +172,7 @@ print(katra.create_app.__name__)
 
 def test_the_package_imports_without_the_sql_extra():
     """ADR 0023: the ``sql`` extra is optional, so ``import katra`` reads no
-    module of it. The account store imports it only where a store is built."""
+    module of it. The account tables import it only where a store is built."""
     import subprocess
 
     result = subprocess.run(

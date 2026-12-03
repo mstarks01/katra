@@ -1,8 +1,8 @@
 """The facts of an Account, a Session and a passkey, with no store code.
 
-:mod:`katra.accounts` keeps these facts in the ``sql`` store. This module
-imports no SQLAlchemy, so ``import katra`` works without the ``sql`` extra
-(ADR 0023).
+The stores of :mod:`katra.account_tables` keep these facts in the ``sql``
+store. This module imports no SQLAlchemy, so ``import katra`` works without
+the ``sql`` extra (ADR 0023).
 """
 
 from __future__ import annotations
@@ -84,7 +84,7 @@ MAX_NOTE_CHARS = 200
 LINK_CODE_LIFE = timedelta(days=7)
 
 #: The kinds of object whose owner
-#: :meth:`katra.accounts.AccountStore.owner_of` reads.
+#: :meth:`katra.accounts.Accounts.owner_of` reads.
 TargetKind = Literal["job", "control", "file", "account"]
 #: What a login record is for.
 #: ``oidc`` is a login through an OIDC source, ``test_login`` the test login
@@ -372,7 +372,7 @@ class SessionView:
     login_at: datetime
     #: When the person last gave a credential, for the recent-login window
     #: (ADR 0139), or ``None`` where no time is known: see
-    #: :func:`katra.accounts.recent_login_at`.
+    #: :func:`katra.sessions.recent_login_at`.
     recent_login_at: datetime | None
     last_used_at: datetime
     #: The settings revision that the store held at the read (ADR 0153).
@@ -451,7 +451,7 @@ class PasskeyHolder:
 @dataclass(frozen=True)
 class OidcHolder:
     """The Principal of an OIDC identity, with its Account and whether it
-    logs in (:func:`katra.accounts.way_in`)."""
+    logs in (:func:`katra.account_rows.way_in`)."""
 
     principal_id: str
     account: Account

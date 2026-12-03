@@ -54,9 +54,11 @@ from katra.account_model import (
     TokenAuthMethod,
     mfa_met,
 )
-from katra.accounts import AccountStore, OidcStart, SourceRefusal
+from katra.account_tables import AccountTables
 from katra.audit import SERVICE, AuditEntry, emit
 from katra.authorization import Caller
+from katra.identity_sources import SourceRefusal
+from katra.login_records import OidcStart
 from katra.secret_key import (
     CLIENT_SECRET_FIELD,
     LoadedKeys,
@@ -271,7 +273,7 @@ async def _sealed(request: Request, source_id: str, secret: str) -> bytes:
     key that :func:`~katra.secret_key.encrypting_key` gives (ADR 0150)."""
     state = oidc_state(request)
     keys = state.keys()
-    stored = await access(request).accounts.secret_key_id()
+    stored = await access(request).tables.identity_sources.secret_key_id()
     try:
         key = encrypting_key(stored, keys)
     except OSError as exc:
@@ -290,7 +292,7 @@ async def _sealed(request: Request, source_id: str, secret: str) -> bytes:
 
 async def _test_claims(request: Request) -> tuple[str, LoginClaims] | None:
     session = request.state.session
-    return await access(request).accounts.test_claims(session.id_sha256)
+    return await access(request).tables.identity_sources.test_claims(session.id_sha256)
 
 
 def _view(
@@ -346,7 +348,9 @@ def add_identity_source_routes(app: FastAPI) -> None:
             {
                 "sources": [
                     _view(row, keys, tested)
-                    for row in await access(request).accounts.identity_sources()
+                    for row in await access(
+                        request
+                    ).tables.identity_sources.identity_sources()
                 ],
                 "redirect_uri": redirect_uri(request),
                 **recent_login_fields(request.state.caller),
@@ -382,7 +386,7 @@ def add_identity_source_routes(app: FastAPI) -> None:
             None if client is None else await _sealed(request, source_id, client.secret)
         )
         caller: Caller = request.state.caller
-        made = await access(request).accounts.add_source(
+        made = await access(request).tables.identity_sources.add_source(
             source_id,
             issuer=body.issuer,
             settings=settings,
@@ -404,7 +408,7 @@ def add_identity_source_routes(app: FastAPI) -> None:
             request, _SourceBody, MAX_SOURCE_BODY_BYTES, _source_refusal
         )
         gate = access(request)
-        row = await gate.accounts.identity_source(source_id)
+        row = await gate.tables.identity_sources.identity_source(source_id)
         if row is None or row.kind != "oidc" or row.issuer is None:
             return json_message(404, _SOURCE_REFUSED["no-source"][1])
         settings = body.settings()
@@ -443,7 +447,7 @@ def add_identity_source_routes(app: FastAPI) -> None:
         )
         caller: Caller = request.state.caller
         return answer_change(
-            await gate.accounts.change_source(
+            await gate.tables.identity_sources.change_source(
                 source_id,
                 settings,
                 client_secret=sealed,
@@ -467,7 +471,7 @@ def add_identity_source_routes(app: FastAPI) -> None:
             request, _Status, MAX_SOURCE_BODY_BYTES, _source_refusal
         )
         gate = access(request)
-        row = await gate.accounts.identity_source(source_id)
+        row = await gate.tables.identity_sources.identity_source(source_id)
         if row is None:
             return json_message(404, _SOURCE_REFUSED["no-source"][1])
         keys = oidc_state(request).keys()
@@ -475,7 +479,7 @@ def add_identity_source_routes(app: FastAPI) -> None:
             return json_message(409, _UNREADABLE)
         caller: Caller = request.state.caller
         return answer_change(
-            await gate.accounts.set_source_enabled(
+            await gate.tables.identity_sources.set_source_enabled(
                 source_id, body.enabled, actor=caller.actor, rp_id=gate.rp_id
             ),
             _SOURCE_REFUSED,
@@ -486,7 +490,7 @@ def add_identity_source_routes(app: FastAPI) -> None:
         gate = access(request)
         caller: Caller = request.state.caller
         return answer_change(
-            await gate.accounts.remove_source(
+            await gate.tables.identity_sources.remove_source(
                 source_id, actor=caller.actor, rp_id=gate.rp_id
             ),
             _SOURCE_REFUSED,
@@ -498,7 +502,7 @@ def add_identity_source_routes(app: FastAPI) -> None:
         login record keeps that session (ADR 0140)."""
         gate = access(request)
         state = oidc_state(request)
-        row = await gate.accounts.identity_source(source_id)
+        row = await gate.tables.identity_sources.identity_source(source_id)
         if row is None or row.endpoints is None:
             return json_message(404, "No source with a web login has this ID.")
         client = source_client(row, state.keys())
@@ -511,7 +515,7 @@ def add_identity_source_routes(app: FastAPI) -> None:
             client,
             redirect_uri(request),
         )
-        token = await gate.accounts.add_login_record(
+        token = await gate.tables.login_records.add_login_record(
             "test_login",
             oidc=OidcStart(
                 state=begun.state,
@@ -540,12 +544,12 @@ def unreadable_event(row: SourceRow, keys: LoadedKeys) -> UnreadableEvent:
     return "client_secret_changed_outside"
 
 
-async def report_unreadable_secrets(accounts: AccountStore, keys: LoadedKeys) -> None:
+async def report_unreadable_secrets(tables: AccountTables, keys: LoadedKeys) -> None:
     """At the start, write one error line and one Audit Record for each
     client secret that does not decrypt (ADR 0150), with the event of
     :func:`unreadable_event`. Only that source goes out of use; the app
     starts."""
-    for row in await accounts.identity_sources():
+    for row in await tables.identity_sources.identity_sources():
         if row.client_secret is None or plain_secret(row, keys) is not None:
             continue
         event = unreadable_event(row, keys)
@@ -556,7 +560,7 @@ async def report_unreadable_secrets(accounts: AccountStore, keys: LoadedKeys) ->
             event,
         )
         emit(
-            await accounts.audit(
+            await tables.audit_records.audit(
                 AuditEntry(
                     event=event,
                     outcome="refused",

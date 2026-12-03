@@ -110,14 +110,13 @@ from katra.account_model import (
     Role,
     TokenAuthMethod,
 )
+from katra.account_rows import NoAdministrator, lock_install
+from katra.account_tables import AccountTables
 from katra.accounts import (
     AccountDeletion,
     AccountRefusal,
-    AccountStore,
-    NoAdministrator,
     job_count,
     limit_override,
-    lock_install,
     remove_account,
 )
 from katra.answer_sets import AnswerSet, SentAnswers
@@ -592,7 +591,7 @@ restriction_accounts = Table(
 )
 
 #: The ``audit_records`` table (ADR 0145): no foreign key, so a row outlives
-#: its account. :func:`katra.accounts.append` is the one writer.
+#: its account. :func:`katra.audit_records.append` is the one writer.
 audit_records = Table(
     "audit_records",
     METADATA,
@@ -1748,7 +1747,7 @@ class SqlJobStore:
         self._admission_lock = _database(engine.url).admission_lock
         self._owner_lock = _database(engine.url).owner_lock
         #: The account tables of this store (#2428).
-        self.accounts = AccountStore(self._transaction)
+        self.account_tables = AccountTables.of(self._transaction)
         #: The Teams and the Framework Restrictions of this store (ADR 0148).
         self.audiences = AudienceStore(self._transaction)
         #: The Deployment Settings of this store (ADR 0153).
@@ -1866,7 +1865,7 @@ class SqlJobStore:
         Each account write that locks an account row takes the ``install``
         row first and never the admission lock, and a claim takes the
         ``install`` row, then the admission lock
-        (:func:`~katra.accounts.lock_install`). So no two of them wait on each
+        (:func:`~katra.account_rows.lock_install`). So no two of them wait on each
         other in a cycle. On SQLite the write transaction already holds the
         database's write lock.
         """
@@ -2722,7 +2721,7 @@ class SqlJobStore:
         fail of ADR 0143. An admission takes the admission lock, then the
         account row, and takes no ``install`` row. Each account write that
         locks an account row takes the ``install`` row first and no admission
-        lock (:func:`~katra.accounts.lock_install`). So no two of them wait on
+        lock (:func:`~katra.account_rows.lock_install`). So no two of them wait on
         each other in a cycle."""
         async with self._transaction(writes=True) as connection:
             await lock_install(connection)

@@ -2785,11 +2785,11 @@ ONE_READERS: dict[str, _OneReader] = {
         ),
         ("src/katra/account_model.py", "waits_for_test_login"),
         {
-            ("src/katra/accounts.py", "confirm_source"): (
+            ("src/katra/identity_sources.py", "confirm_source"): (
                 "it writes the time of the first test login in SQL and keeps"
                 " that time at a later test login; it decides no wait"
             ),
-            ("src/katra/accounts.py", "_source_rows"): (
+            ("src/katra/identity_sources.py", "source_rows"): (
                 "it copies the column into the SourceRow whose property is the"
                 " one reader"
             ),
@@ -3879,16 +3879,16 @@ ONE_READERS: dict[str, _OneReader] = {
         _compares_an_account_kind,
         ("src/katra/account_model.py", "web_login"),
         {
-            ("src/katra/accounts.py", "issue_api_key"): (
+            ("src/katra/machine_accounts.py", "issue_api_key"): (
                 "it reads the kind column under the row lock of the issuer's"
                 " transaction, where no Account exists yet, to refuse a key"
                 " to a person"
             ),
-            ("src/katra/accounts.py", "_link_code_serves"): (
+            ("src/katra/account_rows.py", "link_code_serves"): (
                 "it is a SQL condition on the accounts row, where no Account"
                 " exists, that lets a Link Code serve a Machine Account"
             ),
-            ("src/katra/accounts.py", "link_machine"): (
+            ("src/katra/machine_accounts.py", "link_machine"): (
                 "it reads the kind column in the query that locks the Link"
                 " Code's row, where no Account exists yet, to bind only a"
                 " Machine Account"
@@ -4210,7 +4210,7 @@ def test_the_session_end_rules_have_one_reader():
     guard, the event stream of both apps and the Sessions page end a Session
     by one rule (ADR 0139)."""
     assert _sites(_reads_a_session_end_rule) == [
-        ("src/katra/accounts.py", "_end_cause")
+        ("src/katra/sessions.py", "_end_cause")
     ]
 
 
@@ -4228,16 +4228,16 @@ def test_a_key_s_expiry_has_one_reader():
     check, the check of an open event stream and the Accounts page read one
     rule (ADR 0151). ``KeyView.expiring`` compares the expiry with the
     warning time after it asks ``key_expired``. Each login record site reads
-    the expiry of a login record, ``_invitation_open`` the expiry of an
-    Invitation (ADR 0137) and ``_link_code_open`` the expiry of a Link Code
+    the expiry of a login record, ``invitation_open`` the expiry of an
+    Invitation (ADR 0137) and ``link_code_open`` the expiry of a Link Code
     (ADR 0144): each is another rule."""
     assert _sites(_compares_an_expiry) == [
         ("src/katra/account_model.py", "expiring"),
         ("src/katra/account_model.py", "key_expired"),
-        ("src/katra/accounts.py", "_invitation_open"),
-        ("src/katra/accounts.py", "_link_code_open"),
-        ("src/katra/accounts.py", "add_login_record"),
-        ("src/katra/accounts.py", "take_login_record"),
+        ("src/katra/account_rows.py", "invitation_open"),
+        ("src/katra/account_rows.py", "link_code_open"),
+        ("src/katra/login_records.py", "add_login_record"),
+        ("src/katra/login_records.py", "take_login_record"),
     ]
 
 
@@ -4255,7 +4255,7 @@ def test_the_sign_count_rule_has_one_reader():
     ADR 0151, to the count that it reads under the lock of the ``install``
     row. A compare of a count that an earlier read gave passes two logins
     at once (#2464)."""
-    assert _sites(_applies_the_sign_count_rule) == [("src/katra/accounts.py", "log_in")]
+    assert _sites(_applies_the_sign_count_rule) == [("src/katra/passkeys.py", "log_in")]
 
 
 def _compares_a_source_kind_with_passkey(node: ast.AST) -> bool:
@@ -4273,15 +4273,15 @@ def _compares_a_source_kind_with_passkey(node: ast.AST) -> bool:
 
 
 def test_sql_reads_the_passkey_source_rule_through_one_helper():
-    """Only ``_is_passkey_source`` decides in SQL whether a source row is the
+    """Only ``is_passkey_source`` decides in SQL whether a source row is the
     passkey source, so the passkey registration, the passkey login, the way
     in and the session reader read one rule (ADR 0151, #2464). Each other
     site reads the ``kind`` of a loaded ``SourceRow``."""
     assert _sites(_compares_a_source_kind_with_passkey) == [
         ("src/katra/account_model.py", "for_people"),
-        ("src/katra/accounts.py", "_invitation_target"),
-        ("src/katra/accounts.py", "_is_passkey_source"),
-        ("src/katra/accounts.py", "_passkey_accepts"),
+        ("src/katra/account_rows.py", "is_passkey_source"),
+        ("src/katra/invitations.py", "_invitation_target"),
+        ("src/katra/invitations.py", "_passkey_accepts"),
         ("webapp/accounts_page.py", "account_list"),
         ("webapp/oidc_login.py", "invitation_start"),
     ]
@@ -4304,7 +4304,7 @@ def test_the_stored_sign_count_has_one_reader():
     ``passkeys.c`` passes it, and the compare lint of the sign count rule
     then finds each compare."""
     assert _sites(_reads_the_stored_sign_count) == [
-        ("src/katra/accounts.py", "_passkey_holders")
+        ("src/katra/passkeys.py", "_passkey_holders")
     ]
 
 
@@ -4325,9 +4325,9 @@ def test_an_enabled_source_has_three_sql_readers():
     ``link_machine`` finds the source that checks the token of a Link Code
     (ADR 0146)."""
     assert _sites(_filters_an_enabled_source) == [
-        ("src/katra/accounts.py", "_principal_credentials"),
-        ("src/katra/accounts.py", "link_machine"),
-        ("src/katra/accounts.py", "way_in"),
+        ("src/katra/account_rows.py", "way_in"),
+        ("src/katra/machine_accounts.py", "_principal_credentials"),
+        ("src/katra/machine_accounts.py", "link_machine"),
     ]
 
 
@@ -4347,7 +4347,7 @@ def test_the_host_of_a_stored_passkey_has_one_reader():
     """Only ``passkey_of_host`` reads the ``rp_id`` column of ``passkeys``, so
     the passkey login and the guard of ADR 0143 count the passkeys of one
     host (ADR 0154)."""
-    assert _sites(_reads_the_host) == [("src/katra/accounts.py", "passkey_of_host")]
+    assert _sites(_reads_the_host) == [("src/katra/account_rows.py", "passkey_of_host")]
 
 
 @pytest.mark.parametrize(
@@ -4370,7 +4370,7 @@ def test_only_the_issuer_makes_an_api_key():
     """Only ``issue_api_key`` calls ``new_api_key``, so each key gets its
     digest, its hint and its bound in one transaction (ADR 0151)."""
     assert _sites(lambda node: _calls(node, "new_api_key")) == [
-        ("src/katra/accounts.py", "issue_api_key")
+        ("src/katra/machine_accounts.py", "issue_api_key")
     ]
 
 

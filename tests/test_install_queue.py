@@ -317,7 +317,7 @@ class TestTheCountBound:
             assert held_ids(store) == {v1_job, second, third}
             assert in_thread(store.get(first)) is None
             made = in_thread(
-                store.accounts.set_limits(
+                store.account_tables.accounts.set_limits(
                     "operator", LimitOverride(max_kept_jobs=3), actor=Actor()
                 )
             )

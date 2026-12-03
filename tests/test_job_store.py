@@ -2395,7 +2395,9 @@ class TestALimitOverride:
     def override(store, owner: str, **limits) -> None:
         asyncio.run(seed_account(store, owner))
         made = asyncio.run(
-            store.accounts.set_limits(owner, LimitOverride(**limits), actor=Actor())
+            store.account_tables.accounts.set_limits(
+                owner, LimitOverride(**limits), actor=Actor()
+            )
         )
         assert isinstance(made, list) and made, made
 

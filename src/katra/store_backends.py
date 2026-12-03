@@ -53,7 +53,8 @@ from katra.store_settings import (
 from katra.vendors import CredentialMode
 
 if TYPE_CHECKING:
-    from katra.accounts import AccountDeletion, AccountRefusal, AccountStore
+    from katra.account_tables import AccountTables
+    from katra.accounts import AccountDeletion, AccountRefusal
 
 logger = logging.getLogger(__name__)
 
@@ -375,15 +376,17 @@ async def expire_jobs(store: JobStore, days: int, stop: asyncio.Event) -> None:
         )
 
 
-async def expire_audit(accounts: AccountStore, days: int) -> None:
+async def expire_audit(tables: AccountTables, days: int) -> None:
     """One pass of the audit sweep (ADR 0145): check the full chain of the
     Audit Records, then delete the newest row older than ``days`` days and
     each row below it. The check runs first, so a break in a row that the
     pass deletes is still found. The check of the sweep only sets a break,
     and never clears it."""
-    _, written = await accounts.check_audit(SERVICE, "sweep")
+    _, written = await tables.audit_records.check_audit(SERVICE, "sweep")
     emit(written)
-    emit(await accounts.sweep_audit(datetime.now(UTC) - timedelta(days=days)))
+    emit(
+        await tables.audit_records.sweep_audit(datetime.now(UTC) - timedelta(days=days))
+    )
 
 
 #: How old an object must be before the orphan sweep can delete it.
@@ -430,10 +433,10 @@ async def _sweep(
                 await expire_jobs(store, days, stop)
             except Exception:
                 logger.exception("the retention sweep failed")
-        accounts: AccountStore | None = getattr(store, "accounts", None)
-        if accounts is not None and not stop.is_set():
+        tables: AccountTables | None = getattr(store, "account_tables", None)
+        if tables is not None and not stop.is_set():
             try:
-                await expire_audit(accounts, audit_days)
+                await expire_audit(tables, audit_days)
             except Exception:
                 logger.exception("the audit sweep failed")
         if stop.is_set():

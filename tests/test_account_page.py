@@ -16,7 +16,8 @@ import pytest
 from sqlalchemy import delete, select, update
 
 from katra.account_model import digest
-from katra.accounts import AccountStore
+from katra.link_codes import LinkCodes
+from katra.passkeys import Passkeys
 from katra.sql_store import (
     accounts,
     audit_records,
@@ -229,7 +230,7 @@ class TestTheUseOfALinkCode:
         client, store = web
         owner_id, _ = person(client, store)
         code = link_code(client, owner_id)
-        opened = AccountStore.open_link_code
+        opened = LinkCodes.open_link_code
 
         async def revoked_after_the_read(self, code):
             found = await opened(self, code)
@@ -237,7 +238,7 @@ class TestTheUseOfALinkCode:
                 await connection.execute(delete(link_codes))
             return found
 
-        monkeypatch.setattr(AccountStore, "open_link_code", revoked_after_the_read)
+        monkeypatch.setattr(LinkCodes, "open_link_code", revoked_after_the_read)
         refused = open_link(client, code)
         assert refused.status_code == 400, refused.text
         assert refused.json()["message"] == (
@@ -524,7 +525,7 @@ class TestAnAdministratorRemovesAPasskey:
         client.cookies.clear()
         client.cookies.set(SESSION_COOKIE, admin)
         owner_id = account_named(store, "Priya").owner_id
-        removal = AccountStore.remove_passkey
+        removal = Passkeys.remove_passkey
 
         async def after_a_host_move(self, *args, **kwargs):
             async with store._transaction(writes=True) as connection:
@@ -535,7 +536,7 @@ class TestAnAdministratorRemovesAPasskey:
                 )
             return await removal(self, *args, **kwargs)
 
-        monkeypatch.setattr(AccountStore, "remove_passkey", after_a_host_move)
+        monkeypatch.setattr(Passkeys, "remove_passkey", after_a_host_move)
         [only] = passkey_ids(store, owner_id)
         refused = remove(client, owner_id, only)
         assert refused.status_code == 409, refused.text
