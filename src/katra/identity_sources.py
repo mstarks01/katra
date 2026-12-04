@@ -288,7 +288,8 @@ class IdentitySources:
         through which nobody logs in
         (:attr:`~katra.account_model.SourceRow.logs_people_in`).
 
-        An Invitation (``invitation_digest``) gives the role and is deleted;
+        An Invitation (``invitation_digest``) gives the role, and the login
+        that makes the account deletes it;
         an open source gives ``role``, and a mapped source (``bind``) gives
         ``role`` and binds the account. The store refuses a gone Invitation,
         an Invitation of another source, an Invitation on a mapped source,
@@ -344,10 +345,8 @@ class IdentitySources:
                 ).one_or_none()
                 if bind or invitation is None or invitation.source_id != source_id:
                     return "no-invitation"
-                await connection.execute(delete(t.invitations).where(which))
                 role, link_method = invitation.role, "invitation"
             if mfa_lowers(role, mfa_ok):
-                # The delete of the Invitation rolls back with the refusal.
                 raise _MfaRefused
             held = await connection.scalar(
                 select(
@@ -359,6 +358,13 @@ class IdentitySources:
             )
             if held:
                 return "has-account"
+            # Only a login that makes its account uses the Invitation.
+            if invitation_digest is not None:
+                await connection.execute(
+                    delete(t.invitations).where(
+                        t.invitations.c.digest == invitation_digest
+                    )
+                )
             account = Account(
                 owner_id=str(uuid4()),
                 kind="person",

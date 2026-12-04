@@ -374,6 +374,32 @@ class TestAFirstLogin:
         assert account_of(store, "priya").role == "administrator"
         assert rows(store, select(invitations_table)) == []
 
+    def test_a_refused_login_keeps_the_invitation(self, web, provider, monkeypatch):
+        """The identity gets its account after the callback reads it and
+        before the write: the store refuses the login with ``has-account``,
+        and the Invitation stays for the person it names."""
+        client, store = web
+        source_id = source_for_people(client, store, provider, admits="open")
+        made = client.post(
+            "/accounts/invitations", json={"role": "member"}, headers=SAME_ORIGIN
+        )
+        assert made.status_code == 201, made.text
+        code = made.json()["link"].split("#code=")[1]
+        person_login(client, provider, source_id, "priya")
+
+        async def read_before_the_first_login(self, source_id, sub, rp_id):
+            return None
+
+        monkeypatch.setattr(IdentitySources, "oidc_holder", read_before_the_first_login)
+        client.cookies.clear()
+        started = client.post(
+            "/invitation/oidc", json={"code": code}, headers=SAME_ORIGIN
+        )
+        back = provider.authorize(started.json()["next"], "priya")
+
+        assert client.get(back, follow_redirects=False).status_code == 403
+        assert len(rows(store, select(invitations_table))) == 1
+
     def test_a_revoke_before_the_login_record_is_refused(
         self, web, provider, monkeypatch
     ):
