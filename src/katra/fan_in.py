@@ -767,7 +767,9 @@ def _verify_quotes(claims: Sequence[Claim], sources: Mapping[str, str]) -> _Quot
     a span near enough that moves no negation and no number, the ground is
     rewritten to that span — the submitter's words, never the model's — and a
     :class:`~katra.claims.RepairedQuote` keeps what the agent wrote.
-    Otherwise the quote is *marked* and still renders: 0
+    Otherwise the quote leaves the claim's grounds, because the check proves
+    the source does not hold it, and an :class:`~katra.claims.UnverifiedGround`
+    keeps the agent's words beside the claim (ADR 0156). The job goes on: 0
     failures in 206 measured excerpts is not evidence of zero, and the Rule of
     Three puts the 95% bound at 1.46% per quote — which at the corpus mean of
     18.7 claims per job is a 24% chance that some job dies on a single
@@ -783,8 +785,8 @@ def _verify_quotes(claims: Sequence[Claim], sources: Mapping[str, str]) -> _Quot
     framework whose catalog rarely holds the fact a requirement turns on, and
     the reason the service drops the claim and the job goes on.
 
-    Returns the drafts as they now read — a repaired ground is a new ground —
-    with the groundless ones already removed.
+    Returns the drafts as they now read — a repaired ground is a new ground,
+    and a refused one is gone — with the groundless ones already removed.
     """
     # Each source folded once rather than once per quote. The ladder normalizes
     # every character of the haystack, and a job runs ~19 claims per framework
@@ -869,14 +871,27 @@ def _verify_quotes(claims: Sequence[Claim], sources: Mapping[str, str]) -> _Quot
                 )
             )
             continue
+        # Each refused quote leaves the grounds, so each repair's index moves
+        # down by the refused entries before it.
+        kept = [ground for at, ground in enumerate(grounds) if at not in unverified]
         drafts.append(
-            claim.model_copy(update={"grounds": grounds}) if repairs else claim
+            claim.model_copy(update={"grounds": kept})
+            if repairs or unverified
+            else claim
         )
-        repaired += repairs
+        repaired += [
+            repair.model_copy(
+                update={
+                    "index": repair.index - sum(at < repair.index for at in unverified)
+                }
+            )
+            for repair in repairs
+        ]
         marks += [
             UnverifiedGround(
                 claim_id=claim.id,
-                index=index,
+                text=grounds[index].text,
+                source_label=grounds[index].source_label,
                 reason=(
                     f"not found in {grounds[index].source_label!r}"
                     if grounds[index].source_label in sources
@@ -922,7 +937,8 @@ def join_drafts(
 
     Two things it *marks* rather than fails on, because the fan-in has no
     re-ask path and a whole report is too much to trade for either: a quote
-    absent from the source it names, and an element ID a description cites in
+    absent from the source it names, which leaves the claim's grounds, and an
+    element ID a description cites in
     prose that the model does not contain
     (:class:`~katra.claims.UnresolvedMention`). A claim whose every
     ground is such a quote is *dropped* and marked

@@ -17,7 +17,13 @@ from collections.abc import Iterable, Sequence
 
 from katra.assertions import AssertionCatalog, assertion_id
 from katra.basis import UnbasedControl
-from katra.claims import ASSERTION_GROUNDS, Claim, ClaimSources, FrameworkAnalysis
+from katra.claims import (
+    ASSERTION_GROUNDS,
+    Claim,
+    ClaimSources,
+    FrameworkAnalysis,
+    UnverifiedGround,
+)
 from katra.evidence import ground_places
 from katra.system_model import ModelIndex, SystemModel
 
@@ -28,6 +34,7 @@ __all__ = [
     "sources_by_claim",
     "sources_line",
     "unbased_line",
+    "unverified_line",
 ]
 
 #: The mark beside a stated control whose cited Source shares no word with
@@ -41,6 +48,11 @@ def unbased_line(flag: UnbasedControl) -> str:
         f"{UNBASED_CONTROL}: none of {', '.join(flag.tokens)} appears in"
         f" {flag.source_label}."
     )
+
+
+def unverified_line(mark: UnverifiedGround) -> str:
+    """The mark of a quote that its check did not find, with the quote."""
+    return f"Quote removed from the grounds ({mark.reason}): {mark.text}"
 
 
 def claim_sources(

@@ -118,7 +118,7 @@ class TestTheSourceAQuoteNames:
             SPLIT_SOURCES,
         )
 
-        assert [m.index for m in joined.marks.unverified_grounds] == [0]
+        assert [m.source_label for m in joined.marks.unverified_grounds] == [FIRST]
         assert joined.marks.repaired_quotes == []
 
     def test_the_same_quote_under_its_own_source_verifies(self):
@@ -152,7 +152,7 @@ class TestTheSourceAQuoteNames:
         )
 
         (mark,) = joined.marks.unverified_grounds
-        assert mark.index == 0
+        assert mark.source_label == "Meeting notes"
         assert "not one of this job's sources" in mark.reason
 
 

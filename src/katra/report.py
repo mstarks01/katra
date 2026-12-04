@@ -226,7 +226,13 @@ from katra.vendors import ServedTrust, vendor_for_route
 # Version 4.1: each ``NodeRun`` carries ``binding``, the model setting the node
 # ran on, and ``None`` on a code-only node (ADR 0136). A stored 4.0 job record
 # gets 409 ``UnreadableSchema``.
-SCHEMA_VERSION = "4.1"
+#
+# Version 4.2: a quote that fails its check leaves the claim's grounds, and
+# its ``UnverifiedGround`` holds the quote's text and Source in place of an
+# index. The envelope carries ``unbased_controls`` and each block carries
+# ``claim_sources`` (ADR 0156). A stored 4.1 job record gets 409
+# ``UnreadableSchema``.
+SCHEMA_VERSION = "4.2"
 
 # The envelope's disclaimer, which is about the *service* rather than about any
 # one framework. It does not say "threat model": that is false of a report

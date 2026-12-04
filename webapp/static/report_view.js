@@ -220,11 +220,9 @@
   // for unrelated things — so a page-wide map would collide the moment a report
   // carries two frameworks.
   function marksOf(block) {
-    // "<claim id>#<grounds index>" for every quote the service looked for in
-    // its named source and could not find.
-    const unverified = new Map(
-      (block.unverified_grounds || []).map(u => [`${u.claim_id}#${u.index}`, u])
-    );
+    // Each claim's quotes that the service looked for in their named source
+    // and could not find, so removed from its grounds, in the service's words.
+    const unverified = new Map(Object.entries(MARK_WORDS.unverified[block.framework] || {}));
     // Quotes the service rewrote to the source's own nearest span. The ground
     // shows the submitter's words; this carries what the agent wrote.
     const repaired = new Map(
@@ -364,12 +362,10 @@
     row.append(el("div", "kind", GROUND_KIND[ground.kind]));
     const body = el("div", "body");
     if (ground.kind === "quote") {
-      const unverified = marks.unverified.get(`${claimId}#${index}`);
       // The quotation marks assert a verbatim span the service found. When it
-      // did not, or did not look, they come off — the claim they make is the
-      // one that failed or that no check read.
-      const unconfirmed = unverified || marks.unchecked;
-      body.textContent = unconfirmed ? ground.text : `\u201c${ground.text}\u201d`;
+      // did not look, they come off — the claim they make is the one no check
+      // read. A quote the check did not find is not a ground at all.
+      body.textContent = marks.unchecked ? ground.text : `\u201c${ground.text}\u201d`;
       row.append(body);
       if (ground.text.length > CLAMP_OVER) {
         body.classList.add("clamped");
@@ -381,12 +377,11 @@
         });
         row.append(more);
       }
-      const cite = el("div", "cite" + (unverified ? " unverified" : ""));
+      const cite = el("div", "cite");
       // An owner's answer is an assertion the service did not check, and it
       // says so rather than reading like the description.
       const own = ground.source_label === PROVENANCE.answers_label;
-      cite.append(unverified ? `\u26a0 not found in ${ground.source_label}`
-        : own ? "\u2014 your answer; the service did not check it"
+      cite.append(own ? "\u2014 your answer; the service did not check it"
         : marks.unchecked ? `\u2014 ${ground.source_label}; the service did not check this quote`
         : `\u2014 ${ground.source_label}`);
       row.append(cite);
@@ -426,6 +421,7 @@
     block.append(lbl("Grounds \u2014 why this was raised"));
     if (marks.sources.has(t.id)) block.append(el("p", "meta", marks.sources.get(t.id)));
     t.grounds.forEach((g, i) => block.append(groundEntry(marks, t.id, g, i)));
+    (marks.unverified.get(t.id) || []).forEach(line => block.append(el("div", "cite unverified", `\u26a0 ${line}`)));
     return block;
   }
 
@@ -1537,6 +1533,13 @@
       });
       note.append(list);
       notes.append(note);
+    }
+    // The quotes the check did not find in the source they name. Each one
+    // sits under its finding; this counts them for the block.
+    const refused = block.unverified_grounds || [];
+    if (refused.length) {
+      notes.append(el("p", "meta",
+        `${counted(refused.length, "quote", "quotes")} not found in the named source, so removed from the grounds; each sits under its finding`));
     }
     if (marks.groundless.length) {
       const note = el("div", "dropped");

@@ -281,13 +281,13 @@ def test_lanes_that_draft_nothing_call_no_critic():
     assert models[CRITIC].seen == []
 
 
-def test_an_unfindable_quote_is_marked_on_the_report_and_still_renders():
+def test_an_unfindable_quote_leaves_the_grounds_and_is_marked_on_the_report():
     """The per-entry half of the policy, end to end.
 
     The job's one source says nothing about MFA, so that quote cannot verify —
     but a threat with one bad quote beside a good ground is still a justified
-    finding, so it reaches the report with the failure recorded beside it
-    rather than being dropped or killing the run.
+    finding, so it reaches the report without the quote, with the quote
+    recorded beside it, rather than being dropped or killing the run.
     """
     proposal = sample_proposal(
         "S-01",
@@ -309,9 +309,11 @@ def test_an_unfindable_quote_is_marked_on_the_report_and_still_renders():
 
     report = outcome.report
     assert [threat.id for threat in block(report).claims] == ["S-01"]
-    assert len(block(report).claims[0].grounds) == 2
-    assert [(m.claim_id, m.index) for m in block(report).unverified_grounds] == [
-        ("S-01", 0)
+    assert [ground.kind for ground in block(report).claims[0].grounds] == [
+        "derived-fact"
+    ]
+    assert [(m.claim_id, m.text) for m in block(report).unverified_grounds] == [
+        ("S-01", "we never got round to MFA")
     ]
 
 

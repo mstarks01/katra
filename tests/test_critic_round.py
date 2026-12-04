@@ -132,7 +132,12 @@ class TestTheFirstLook:
         was not found does not read the same quote clean on the second look."""
         marks = AnalysisMarks(
             unverified_grounds=[
-                UnverifiedGround(claim_id="T-01", index=0, reason="not in the source")
+                UnverifiedGround(
+                    claim_id="T-01",
+                    text="a quote",
+                    source_label="System description",
+                    reason="not in the source",
+                )
             ]
         )
         critic_round = round_over(*two_drafts(), marks=marks)
@@ -335,7 +340,14 @@ class TestTheRequest:
 
     def test_the_summary_is_the_critics_user_turn(self):
         marks = AnalysisMarks(
-            unverified_grounds=[UnverifiedGround(claim_id="S-01", index=0, reason="r")]
+            unverified_grounds=[
+                UnverifiedGround(
+                    claim_id="S-01",
+                    text="a quote",
+                    source_label="System description",
+                    reason="r",
+                )
+            ]
         )
 
         assert round_over(sample_draft("S-01"), marks=marks).summary() == {

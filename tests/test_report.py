@@ -37,6 +37,7 @@ from katra.claims import (
     UnresolvedEvidence,
     UnresolvedMention,
     UnresolvedReference,
+    UnverifiedGround,
     Verdict,
     derive_severity_level,
 )
@@ -748,6 +749,16 @@ class TestEveryClaimMarkPointsAtAThreat:
         ("field", "mark", "what"),
         [
             (
+                "unverified_grounds",
+                UnverifiedGround(
+                    claim_id="S-09",
+                    text="a quote",
+                    source_label="System description",
+                    reason="not found",
+                ),
+                "unverified ground",
+            ),
+            (
                 "unresolved_references",
                 UnresolvedReference(claim_id="S-09", element_id="process:ghost"),
                 "unresolved reference",
@@ -778,6 +789,7 @@ class TestEveryClaimMarkPointsAtAThreat:
     def test_every_mark_type_is_covered_by_the_check(self):
         """The parametrization above is the whole of ``ClaimMark``."""
         covered = {
+            UnverifiedGround,
             UnresolvedReference,
             UnresolvedMention,
             UnresolvedEvidence,

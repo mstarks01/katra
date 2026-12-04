@@ -10,7 +10,7 @@ value goes into the page through :func:`~webapp.page.script_json`.
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Collection, Sequence
+from collections.abc import Collection, Iterable, Sequence
 from functools import partial
 from pathlib import Path
 
@@ -69,6 +69,7 @@ from katra.report_marks import (
     sources_by_claim,
     sources_line,
     unbased_line,
+    unverified_line,
 )
 from katra.sources import ANSWERS_LABEL
 from katra.system_model import ELEMENT_TYPE_NOUNS
@@ -287,9 +288,10 @@ def render_report(
 
 def _marks_payload(report: Report) -> dict[str, object]:
     """The words of each mark the page shows beside a thin judgement
-    (:mod:`katra.report_marks`): the "Based on" line of each claim and the
-    Sources some findings rest on alone, by framework, each stated control
-    no Source states, and the mark of a ruling that quotes no evidence line."""
+    (:mod:`katra.report_marks`): the "Based on" line of each claim, each
+    quote that left its grounds and the Sources some findings rest on alone,
+    by framework, each stated control no Source states, and the mark of a
+    ruling that quotes no evidence line."""
     sources = {
         block.framework: sources_by_claim(
             block, report.system_model, report.assertion_catalog
@@ -301,6 +303,13 @@ def _marks_payload(report: Report) -> dict[str, object]:
         "sources": {
             framework: {claim: sources_line(entry) for claim, entry in found.items()}
             for framework, found in sources.items()
+        },
+        "unverified": {
+            block.framework: _lines_by_claim(
+                (mark.claim_id, unverified_line(mark))
+                for mark in block.unverified_grounds
+            )
+            for block in report.analyses
         },
         "rest_only": {
             block.framework: rest_only_lines(
@@ -317,6 +326,14 @@ def _marks_payload(report: Report) -> dict[str, object]:
             for flag in report.unbased_controls or ()
         ],
     }
+
+
+def _lines_by_claim(lines: Iterable[tuple[str, str]]) -> dict[str, list[str]]:
+    """Each claim's lines, in order."""
+    found: dict[str, list[str]] = {}
+    for claim, line in lines:
+        found.setdefault(claim, []).append(line)
+    return found
 
 
 def _provenance_payload(

@@ -26,6 +26,7 @@ from katra.claims import (
     REJECTION_MEANINGS,
     VERDICT_LABELS,
     Claim,
+    FrameworkAnalysis,
     Mitigation,
     Severity,
     Verdict,
@@ -43,6 +44,7 @@ from katra.report_marks import (
     sources_by_claim,
     sources_line,
     unbased_line,
+    unverified_line,
 )
 
 #: The characters that start Markdown markup or an HTML tag inline.
@@ -68,10 +70,19 @@ def _rejection_clause(verdict: Verdict) -> str:
     return "" if step is None else f", because {REJECTION_MEANINGS[step]}"
 
 
+def _refused_by_claim(block: FrameworkAnalysis) -> dict[str, list[str]]:
+    """The mark of each quote that left a claim's grounds, by claim ID."""
+    found: dict[str, list[str]] = {}
+    for mark in block.unverified_grounds:
+        found.setdefault(mark.claim_id, []).append(unverified_line(mark))
+    return found
+
+
 def _findings(report: Report) -> list[str]:
     lines: list[str] = []
     for block in report.analyses:
         sources = sources_by_claim(block, report.system_model, report.assertion_catalog)
+        refused = _refused_by_claim(block)
         lines += [
             "",
             f"## {_text(block.framework)} {_text(block.framework_version)}",
@@ -84,6 +95,7 @@ def _findings(report: Report) -> list[str]:
                 f" {_text(claim.description)}"
             )
             lines.append(f"  - {_text(sources_line(sources[claim.id]))}")
+            lines += [f"  - {_text(line)}" for line in refused.get(claim.id, [])]
         if not block.claims:
             lines.append("No finding.")
         rest = rest_only_lines(block.claims, list(sources.values()))
@@ -98,6 +110,7 @@ def _findings(report: Report) -> list[str]:
                     f" {_text(claim.verdict.reason)}"
                 )
                 lines.append(f"  - {_text(sources_line(sources[claim.id]))}")
+                lines += [f"  - {_text(line)}" for line in refused.get(claim.id, [])]
     return lines
 
 
@@ -200,6 +213,7 @@ CSV_COLUMNS = (
     "mitigation",
     "controls",
     "based on",
+    "quotes removed",
 )
 
 #: Each place in a value where a spreadsheet can start a formula (OWASP, CSV
@@ -279,6 +293,7 @@ def report_csv(report: Report, section: Sequence[SectionEntry]) -> str:
     writer.writerow(CSV_COLUMNS)
     for block in report.analyses:
         sources = sources_by_claim(block, report.system_model, report.assertion_catalog)
+        refused = _refused_by_claim(block)
         for claim in [*block.claims, *block.rejected_claims]:
             judged = judgement_cells(claim)
             cells = (
@@ -296,6 +311,7 @@ def report_csv(report: Report, section: Sequence[SectionEntry]) -> str:
                 judged["mitigations"],
                 " | ".join(rulings.get((block.framework, claim.id), [])),
                 sources_line(sources[claim.id]),
+                " | ".join(refused.get(claim.id, [])),
             )
             writer.writerow([_cell(value) for value in cells])
     return out.getvalue()

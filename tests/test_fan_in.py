@@ -694,17 +694,20 @@ class TestQuoteVerification:
         assert joined.marks.unverified_grounds == []
 
     def test_an_unfindable_quote_beside_a_good_ground_is_marked_not_fatal(self, model):
-        """One bad quote beside good ones is still a justified finding."""
+        """One bad quote beside good ones is still a justified finding. The
+        quote leaves the grounds, and its mark keeps it."""
         drafts = self.quoting(
             "a sentence the submitter never wrote",
             extra=[Ground(kind="derived-fact", flow_id=CROSSING)],
         )
         joined = join_drafts(drafts, STRIDE, model, SOURCES, assertions=None)
 
-        assert len(joined.drafts) == 1
-        assert [(m.claim_id, m.index) for m in joined.marks.unverified_grounds] == [
-            ("S-01", 0)
-        ]
+        (draft,) = joined.drafts
+        assert [ground.kind for ground in draft.grounds] == ["derived-fact"]
+        assert [
+            (m.claim_id, m.text, m.source_label)
+            for m in joined.marks.unverified_grounds
+        ] == [("S-01", "a sentence the submitter never wrote", LABEL)]
         assert LABEL in joined.marks.unverified_grounds[0].reason
 
     def test_a_body_of_adversarial_quotes_stops_at_the_body_deadline(
@@ -759,7 +762,7 @@ class TestQuoteVerification:
 
     def test_a_repair_that_flips_a_negation_is_refused(self, model):
         """A window that changes a negation states the opposite fact, so the
-        quote stays unverified and the claim keeps its other ground. A guard,
+        quote is unverified and the claim keeps its other ground. A guard,
         not proof of meaning: it compares negation and number tokens only."""
         sources = {
             LABEL: "Customers log in to the web app, which does not store orders."
@@ -772,12 +775,10 @@ class TestQuoteVerification:
         joined = join_drafts(drafts, STRIDE, model, sources, assertions=None)
 
         (draft,) = joined.drafts
-        assert draft.grounds[0].text == (
-            "Customers log in to the web app, which does store orders."
-        )
+        assert [ground.kind for ground in draft.grounds] == ["derived-fact"]
         assert joined.marks.repaired_quotes == []
-        assert [(m.claim_id, m.index) for m in joined.marks.unverified_grounds] == [
-            ("S-01", 0)
+        assert [(m.claim_id, m.text) for m in joined.marks.unverified_grounds] == [
+            ("S-01", "Customers log in to the web app, which does store orders.")
         ]
 
     def test_a_repair_that_changes_a_number_is_refused(self, model):
@@ -790,7 +791,9 @@ class TestQuoteVerification:
         joined = join_drafts(drafts, STRIDE, model, sources, assertions=None)
 
         assert joined.marks.repaired_quotes == []
-        assert [m.index for m in joined.marks.unverified_grounds] == [0]
+        assert [m.text for m in joined.marks.unverified_grounds] == [
+            "Customers log in to the web app, which keeps 90 days."
+        ]
 
     def test_a_claim_whose_only_quote_flips_a_negation_is_dropped(self, model):
         """No ground verifies, so the claim drops, as any groundless claim does."""
@@ -853,11 +856,10 @@ class TestQuoteVerification:
     def test_the_critic_is_shown_which_quote_was_not_found(self, model):
         """The other half of the repair mark (#1082).
 
-        A quote the ladder could not find still renders, because ``grounds``
-        is ``min_length=1`` and dropping the last entry would delete the
-        finding. So the view carries the failure. Without it, a critic would
-        read an invented sentence beside a verified crossing and have no way
-        to see the difference.
+        A quote the ladder could not find leaves the draft's grounds, and the
+        view carries the failure with the quote. Without it, a critic would
+        read the argument with no sign that a quote it rested on was
+        invented.
         """
         drafts = self.quoting(
             "The database accepts every forged administrator token.",
@@ -876,7 +878,10 @@ class TestQuoteVerification:
             controls=(),
             model=valid_model(),
         )
-        assert [entry["index"] for entry in view["unverified_quotes"]] == [0]
+        assert [entry["text"] for entry in view["unverified_quotes"]] == [
+            "The database accepts every forged administrator token."
+        ]
+        assert "forged" not in json.dumps(view["grounds"])
         assert LABEL in view["unverified_quotes"][0]["reason"]
         (plain,) = critic.critic_view(
             joined.drafts,

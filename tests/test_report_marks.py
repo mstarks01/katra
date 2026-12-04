@@ -3,11 +3,15 @@ through a scripted job, and the report's own checks of them on load."""
 
 from __future__ import annotations
 
+import json
+from collections import Counter
+
 import pytest
 
 from katra import Report, graph
 from katra.basis import unbased_controls
 from katra.claims import ClaimSources
+from katra.grounding import meaning_moved
 from katra.jobs import Checkpoint, Resumption
 from katra.pipeline import _seeded_state
 from katra.report_marks import (
@@ -15,8 +19,9 @@ from katra.report_marks import (
     claim_sources,
     rest_only_lines,
     sources_line,
+    unverified_line,
 )
-from katra.sources import DEFAULT_DESCRIPTION_LABEL
+from katra.sources import DEFAULT_DESCRIPTION_LABEL, text_digest
 from tests.factories import (
     DESCRIPTION_TEXT,
     claims_json,
@@ -24,6 +29,7 @@ from tests.factories import (
     valid_model,
 )
 from tests.factories import scripted_pipeline as build
+from tests.source_tree import REPO_ROOT
 from tests.test_pipeline import block, happy_replies, job, run
 from webapp.report_export import report_csv, report_markdown
 
@@ -138,3 +144,112 @@ class TestTheSourcesOfEachClaim:
         assert found.claim_sources == claim_sources(
             found.all_claims(), report.system_model, report.assertion_catalog
         )
+
+
+class TestAQuoteThatFailsItsCheck:
+    """A quote the check does not find leaves the claim's grounds, and its
+    mark keeps the words and the Source it named."""
+
+    INVENTED = "we never got round to MFA"
+
+    def report(self) -> Report:
+        proposal = sample_proposal(
+            "S-01",
+            "spoofing",
+            quotes=[
+                {"text": self.INVENTED, "source_label": DEFAULT_DESCRIPTION_LABEL},
+                {
+                    "text": "Customers log in to the web app",
+                    "source_label": DEFAULT_DESCRIPTION_LABEL,
+                },
+            ],
+        )
+        return report_of(happy_replies() | {SPOOFING: claims_json(proposal)})
+
+    def test_the_quote_leaves_the_grounds_and_the_mark_keeps_it(self):
+        found = block(self.report())
+        [claim] = found.claims
+        assert self.INVENTED not in [ground.text for ground in claim.grounds]
+        assert [
+            (mark.claim_id, mark.text, mark.source_label)
+            for mark in found.unverified_grounds
+        ] == [("S-01", self.INVENTED, DEFAULT_DESCRIPTION_LABEL)]
+
+    def test_the_exports_show_the_mark_beside_the_claim(self):
+        report = self.report()
+        [mark] = block(report).unverified_grounds
+        line = unverified_line(mark)
+        assert f"  - {line}" in report_markdown("Order Service", report, [])
+        assert line in report_csv(report, [])
+
+    def test_an_archived_block_reads_in_today_s_shape(self):
+        """A block written before schema 4.2 kept the quote in the grounds and
+        held its index. The load removes the quote and copies it into the
+        mark, and moves each repaired quote's index to its new place."""
+        archived = json.loads(ARCHIVED.read_text(encoding="utf-8"))
+        [raw] = archived["analyses"]
+        [old] = raw["unverified_grounds"]
+        claim = next(one for one in raw["claims"] if one["id"] == old["claim_id"])
+        refused, after = claim["grounds"][old["index"] : old["index"] + 2]
+        raw["repaired_quotes"] = [
+            {
+                "claim_id": claim["id"],
+                "index": old["index"] + 1,
+                "written": "the agent's words",
+                "similarity": 0.9,
+                "moved": list(meaning_moved("the agent's words", after["text"])),
+                "scan_complete": True,
+            }
+        ]
+
+        [found] = Report.model_validate(archived).analyses
+
+        [mark] = found.unverified_grounds
+        kept = next(one for one in found.claims if one.id == old["claim_id"])
+        assert (mark.text, mark.source_label) == (
+            refused["text"],
+            refused["source_label"],
+        )
+        assert len(kept.grounds) == len(claim["grounds"]) - 1
+        assert not any(mark.copies(ground) for ground in kept.grounds)
+        [repair] = found.repaired_quotes
+        assert kept.grounds[repair.index].text == after["text"]
+
+
+#: A tracked Baseline report whose block holds a quote that failed its check,
+#: in the shape of schema 3.0.
+ARCHIVED = (
+    REPO_ROOT
+    / "evals/baselines/d4edd64-gpt-5.6-terra-fd1c49af/mstarks01-ab5d72fb.reports"
+    / "08-sso-identity-broker.report.json"
+)
+
+
+def test_the_tracked_baselines_show_each_mark_at_its_measured_rate_or_below():
+    """Honest reports keep each mark rare: at most 1.5% of a framework's
+    claims lose a quote, and at most 1% of the reports carry a stated control
+    that no word of its Source states (#2508 measured 1.5% and 2 of 298)."""
+    texts = {
+        text_digest(text): text
+        for path in (REPO_ROOT / "evals/corpus").rglob("*")
+        if path.is_file() and path.suffix in {".md", ".txt", ".vtt", ".mmd"}
+        for text in [path.read_text(encoding="utf-8", errors="replace")]
+    }
+    claims: Counter[str] = Counter()
+    refused: Counter[str] = Counter()
+    reports = flagged = 0
+    for path in sorted((REPO_ROOT / "evals/baselines").rglob("*.report.json")):
+        report = Report.model_validate_json(path.read_text(encoding="utf-8"))
+        sources = {ref.label: texts.get(ref.sha256) for ref in report.input.sources}
+        if all(sources.values()):
+            reports += 1
+            flagged += bool(unbased_controls(report.system_model, sources))
+        for found in report.analyses:
+            claims[found.framework] += len(found.all_claims())
+            refused[found.framework] += len(
+                {mark.claim_id for mark in found.unverified_grounds}
+            )
+    assert reports and claims
+    assert flagged <= reports / 100
+    for framework, count in claims.items():
+        assert refused[framework] <= count * 0.015, framework

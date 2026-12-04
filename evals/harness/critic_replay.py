@@ -63,6 +63,7 @@ from katra.claims import (
     FrameworkAnalysis,
     FrameworkName,
     Ruling,
+    UnverifiedGround,
     VerdictStatus,
     quote_check_ran,
 )
@@ -138,7 +139,10 @@ def load(artifact: EvalArtifact, case_id: str, framework: FrameworkName) -> Arch
     )
     return Archived(
         framework=framework,
-        drafts=[record.model_validate(draft) for draft in held.get(framework, [])],
+        drafts=[
+            _without_refused(record.model_validate(draft), block.unverified_grounds)
+            for draft in held.get(framework, [])
+        ],
         marks=marks,
         quotes_checked=quote_check_ran(block.quotes_checked),
         block=block,
@@ -147,6 +151,25 @@ def load(artifact: EvalArtifact, case_id: str, framework: FrameworkName) -> Arch
         assertions=report.assertions,
         files=(report_path, drafts_path, lanes_path),
     )
+
+
+def _without_refused(draft: Claim, refused: Sequence[UnverifiedGround]) -> Claim:
+    """``draft`` without each quote ground a mark of ``refused`` copies.
+
+    A case a run wrote before schema 4.2 archived its drafts with each refused
+    quote still in ``grounds``. Today's fan-in removes it, and the report's
+    block reads the archived marks in today's shape, so the replay removes it
+    too and the critic reads the view a run makes today.
+    """
+    marks = [mark for mark in refused if mark.claim_id == draft.id]
+    if not marks:
+        return draft
+    grounds = [
+        ground
+        for ground in draft.grounds
+        if not any(mark.copies(ground) for mark in marks)
+    ]
+    return draft.model_copy(update={"grounds": grounds})
 
 
 def _from_failure(

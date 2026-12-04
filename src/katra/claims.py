@@ -1808,23 +1808,38 @@ class UnverifiedGround(BaseModel):
     set about its own honesty. The same separation keeps :class:`UnknownRef`
     critic-only.
 
-    A reference rather than a copy: the threat's ``id`` plus the index of the
-    entry in its ``grounds`` list. The entry itself still renders — dropping it
-    is not available, since ``grounds`` is ``min_length=1`` and dropping the
-    last one would either produce an invalid draft or delete the finding, and
-    silently removing a threat is the worst outcome a security tool can have.
+    **A copy, because the claim no longer carries the quote.** Code can prove
+    that the named source does not hold the quote, so the fan-in removes it
+    from the claim's ``grounds`` and this mark keeps the agent's words and the
+    Source they named (ADR 0156). A reader sees what the agent cited and that
+    it supports nothing.
 
     Marked per entry, dropped per claim: a claim with one bad quote beside good
     ones is still justified, and :func:`~katra.fan_in.join_drafts`
     drops a claim only where *no* ground on it verifies at all, recording it as
     a :class:`DroppedClaim`.
+
+    A report written before schema 4.2 holds an ``index`` into the claim's
+    ``grounds`` instead, with the quote still there.
+    :meth:`FrameworkAnalysis._archived_unverified` reads that shape once, on
+    load.
     """
 
     model_config = ConfigDict(extra="forbid")
 
     claim_id: str = Field(min_length=1, max_length=CLAIM_ID_MAX_CHARS)
-    index: int = Field(ge=0)
+    text: str = Field(min_length=1, max_length=GROUND_TEXT_MAX_CHARS)
+    source_label: str = Field(max_length=MAX_LABEL_CHARS)
     reason: str = Field(min_length=1, max_length=500)
+
+    def copies(self, ground: Ground) -> bool:
+        """Whether ``ground`` is the quote this mark copies: the same words
+        from the same Source. A draft that a run archived before schema 4.2
+        still carries it."""
+        return ground.kind == "quote" and (ground.text, ground.source_label) == (
+            self.text,
+            self.source_label,
+        )
 
 
 class RepairedQuote(BaseModel):
@@ -1837,10 +1852,9 @@ class RepairedQuote(BaseModel):
     wrote, so the substitution is on the record rather than silent. ``similarity`` is
     the ratio that licensed it.
 
-    A reference like :class:`UnverifiedGround`: the claim's ``id`` plus the
-    index of the entry in its ``grounds`` list, checked the same way. The two
-    are exclusive for one entry — a repaired quote verifies, so it is never
-    also marked unverified.
+    A reference: the claim's ``id`` plus the index of the entry in its
+    ``grounds`` list. A repaired quote verifies, so it stays in the grounds
+    and is never also marked unverified.
 
     Service-owned and outside :class:`Ground`, for the reason every mark here
     is: an agent must not report on its own accuracy, and a field that said
@@ -2281,17 +2295,21 @@ class UnreconciledRuling(BaseModel):
 
 # The marks whose whole placement claim is the claim they name, so one check
 # covers them all (:meth:`FrameworkAnalysis._claim_mark_issues`).
-# :class:`UnverifiedGround` is deliberately absent: it also names an *index*
+# :class:`RepairedQuote` is deliberately absent: it also names an *index*
 # into that claim's grounds, so it needs the stricter check of its own.
 # :class:`SharedElementName` is absent because it annotates the model rather
 # than a claim — which is also why it is the one mark that stays on the
 # envelope while these ride in the block whose claims they annotate.
 ClaimMark = (
-    UnresolvedReference | UnresolvedMention | UnresolvedEvidence | MissingMitigation
+    UnverifiedGround
+    | UnresolvedReference
+    | UnresolvedMention
+    | UnresolvedEvidence
+    | MissingMitigation
 )
 
 #: Every :class:`AnalysisMarks` field whose entries annotate a claim the block
-#: must carry: the four :data:`ClaimMark` kinds and the two indexed marks. The
+#: must carry: the five :data:`ClaimMark` kinds and the indexed mark. The
 #: block's own checks refuse an entry here that names a claim it does not hold.
 #: ``dropped_claims``, ``unknown_claim_identities`` and
 #: ``unreconciled_rulings`` name a claim that may be absent on purpose, so they
@@ -2768,6 +2786,17 @@ def build_block_summary(
     )
 
 
+def _without_grounds(claim: dict[str, Any], indexes: Sequence[int]) -> dict[str, Any]:
+    """``claim``, a claim of an archived block, without the grounds at
+    ``indexes``."""
+    if not indexes:
+        return claim
+    grounds = claim.get("grounds") or []
+    return claim | {
+        "grounds": [ground for at, ground in enumerate(grounds) if at not in indexes]
+    }
+
+
 def quote_check_ran(quotes_checked: bool | None) -> bool:
     """Whether a check read a block's quotes, for every shape of the field.
 
@@ -2860,6 +2889,66 @@ class FrameworkAnalysis(BaseModel):
     #: as a zero.
     catalog_leads: int | None = Field(default=None, ge=0)
     summary: SerializeAsAny[BlockSummary]
+
+    @model_validator(mode="before")
+    @classmethod
+    def _archived_unverified(cls, data: Any) -> Any:
+        """A block written before schema 4.2, read in the shape of today's.
+
+        Such a block keeps a quote that failed its check in the claim's
+        ``grounds``, and its :class:`UnverifiedGround` holds the entry's
+        ``index``. This removes each such entry from the claim, copies its
+        text and Source into the mark, and moves the ``index`` of each
+        :class:`RepairedQuote` on that claim to the entry's new place. Today's
+        fan-in removes the entry itself, so a block it wrote has no ``index``
+        and passes through unchanged.
+        """
+        if not isinstance(data, dict):
+            return data
+        marks = data.get("unverified_grounds") or []
+        if not any(isinstance(mark, dict) and "index" in mark for mark in marks):
+            return data
+        data = dict(data)
+        removed: dict[str, list[int]] = {}
+        for mark in marks:
+            removed.setdefault(mark["claim_id"], []).append(mark["index"])
+        lists = {}
+        for name in ("claims", "rejected_claims"):
+            lists[name] = [
+                _without_grounds(claim, removed.get(claim.get("id"), []))
+                if isinstance(claim, dict)
+                else claim
+                for claim in data.get(name) or []
+            ]
+        grounds = {
+            claim["id"]: claim.get("grounds") or []
+            for claims in (data.get("claims") or [], data.get("rejected_claims") or [])
+            for claim in claims
+            if isinstance(claim, dict)
+        }
+        data["unverified_grounds"] = [
+            {
+                "claim_id": mark["claim_id"],
+                "text": grounds[mark["claim_id"]][mark["index"]]["text"],
+                "source_label": grounds[mark["claim_id"]][mark["index"]].get(
+                    "source_label", ""
+                ),
+                "reason": mark["reason"],
+            }
+            for mark in marks
+        ]
+        data["repaired_quotes"] = [
+            {
+                **repair,
+                "index": repair["index"]
+                - sum(
+                    index < repair["index"]
+                    for index in removed.get(repair["claim_id"], [])
+                ),
+            }
+            for repair in data.get("repaired_quotes") or []
+        ]
+        return data | lists
 
     def all_claims(self) -> tuple[RuledClaim, ...]:
         """Both arrays, for the checks that do not care which one a claim is in."""
@@ -2999,7 +3088,8 @@ class FrameworkAnalysis(BaseModel):
             *self._verdict_placement_issues(),
             *self._reference_issues(known_element_ids),
             *self._identity_issues(),
-            *self._unverified_mark_issues(),
+            *self._repaired_mark_issues(),
+            *self._claim_mark_issues(self.unverified_grounds, "unverified ground"),
             *self._claim_mark_issues(
                 self.unresolved_references, "unresolved reference"
             ),
@@ -3101,22 +3191,17 @@ class FrameworkAnalysis(BaseModel):
         ]
         return issues
 
-    def _unverified_mark_issues(self) -> list[str]:
-        """Every indexed mark points at a grounds entry this block carries.
+    def _repaired_mark_issues(self) -> list[str]:
+        """Every repaired quote points at a grounds entry this block carries.
 
         A mark naming a claim or an index that is not here is worse than no
-        mark: the viewer drops the quotation marks off nothing, and the entry
-        the service actually failed to verify renders as though it had passed.
-        A repaired quote is checked the same way, for the same reason: the
-        agent's words would be shown beside the wrong entry.
+        mark: the agent's words would be shown beside the wrong entry, and the
+        entry the service actually rewrote would read as the agent's own.
         """
         grounds_by_id = {claim.id: claim.grounds for claim in self.all_claims()}
         issues = []
-        indexed: list[tuple[str, UnverifiedGround | RepairedQuote]] = [
-            *(("unverified ground", m) for m in self.unverified_grounds),
-            *(("repaired quote", m) for m in self.repaired_quotes),
-        ]
-        for what, mark in indexed:
+        what = "repaired quote"
+        for mark in self.repaired_quotes:
             grounds = grounds_by_id.get(mark.claim_id)
             if grounds is None:
                 issues.append(
@@ -3128,7 +3213,7 @@ class FrameworkAnalysis(BaseModel):
                     f"{what} names index {mark.index} on claim"
                     f" {mark.claim_id!r}, which carries {len(grounds)} grounds"
                 )
-            elif isinstance(mark, RepairedQuote):
+            else:
                 # ``moved`` is a fact about two texts the block carries, so the
                 # block re-derives it: a mark saying nothing moved beside a span
                 # that dropped a "not" would be the one reader lying to the rest.

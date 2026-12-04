@@ -3982,7 +3982,14 @@ def test_a_mark_on_a_returned_claim_leaves_the_block_with_it(domain_loader):
         ]
     }
     ctx.state[asvs.key("marks")] = AnalysisMarks(
-        unverified_grounds=[UnverifiedGround(claim_id=draft.id, index=0, reason="x")]
+        unverified_grounds=[
+            UnverifiedGround(
+                claim_id=draft.id,
+                text="a quote",
+                source_label="System description",
+                reason="x",
+            )
+        ]
     ).model_dump(mode="json")
     ctx.state[asvs.key("undeferred")] = {"V11.2.1": "config"}
     ctx.state[asvs.key("accepted")] = True

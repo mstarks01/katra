@@ -95,7 +95,8 @@ valid model goes on to the next node.
   quote is rewritten to the source's own nearest span where one is near enough
   and changes no negation and no number
   ([`repaired_quotes`](Report-Schema.md#repaired_quotes--quotes-rewritten-to-the-sources-own-span)).
-  An unverifiable quote is marked and still renders; a claim where *nothing*
+  An unverifiable quote leaves the claim's grounds, and a mark keeps it; a
+  claim where *nothing*
   verifies is dropped and marked as a
   [`dropped_claims`](Report-Schema.md#dropped_claims--claims-the-service-dropped-for-a-fault-in-one-entry)
   entry. It also computes the per-lane

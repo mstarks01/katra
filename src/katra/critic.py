@@ -1137,7 +1137,7 @@ def _ruling_view(
     unverified_by_claim: dict[str, list[dict]] = {}
     for bad in unverified:
         unverified_by_claim.setdefault(bad.claim_id, []).append(
-            {"index": bad.index, "reason": bad.reason}
+            {"text": bad.text, "source_label": bad.source_label, "reason": bad.reason}
         )
     views = []
     excerpted: set[str] = set()
@@ -1156,11 +1156,10 @@ def _ruling_view(
         # changes a negation or a number.
         if draft.id in repairs_by_claim:
             view["repaired_quotes"] = repairs_by_claim[draft.id]
-        # Computed, never drafted: which quote grounds the service looked for
-        # and did not find. The entry still renders, because ``grounds`` is
-        # ``min_length=1`` and dropping the last one would delete the finding
-        # — so without this the critic reads an invented sentence beside a
-        # verified one and is told every quote was matched (#1082).
+        # Computed, never drafted: which quotes the service looked for and did
+        # not find, and so removed from ``grounds``. Without this the critic
+        # reads the claim's argument with no sign that a quote it rested on
+        # was invented (#1082).
         if draft.id in unverified_by_claim:
             view["unverified_quotes"] = unverified_by_claim[draft.id]
         # Computed too: the rows behind this draft's assertion grounds,
@@ -1304,11 +1303,10 @@ def critic_view(
     ``repaired`` is the fan-in's :class:`~katra.claims.RepairedQuote`
     marks, rendered onto the draft each one names so the evidence step reads
     what the agent wrote beside the span the service put in its place.
-    ``unverified`` is the other half of the same seam: the quote grounds the
-    service looked for and did not find, which still render because a draft
-    must keep at least one ground. **Both passes get both**, so a critic told
-    once that a quote was invented does not read the same quote clean on the
-    second look.
+    ``unverified`` is the other half of the same seam: the quotes the
+    service looked for and did not find, and so removed from the draft's
+    ``grounds``. **Both passes get both**, so a critic told once that a quote
+    was invented is told again on the second look.
 
     ``assertions`` is the job's assertion catalog, read for the rows this
     draft's assertion grounds point at. A ground carries the row's computed
