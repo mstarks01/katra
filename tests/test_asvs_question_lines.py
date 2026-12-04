@@ -1,0 +1,126 @@
+"""Each ASVS question comes from the requirement's question line.
+
+The critic chooses only the element. Code words the question from the line of
+the requirement the draft rules on, and refuses a question about one element
+that names none.
+"""
+
+from __future__ import annotations
+
+import json
+from typing import get_args
+
+import pytest
+
+from katra.answer_forms import FormKind
+from katra.claims import ProposedVerdict, UnknownRef
+from katra.critic import review_issues
+from katra.frameworks.asvs.catalog import REQUIREMENTS
+from katra.frameworks.asvs.questions import _PATH, QUESTION_LINES
+from katra.frameworks.asvs.record import RequirementRulingProposal
+from katra.question_lines import LINE_FORMS, SYSTEM_WORDS
+from tests.factories import asvs_draft, sample_draft, sample_ruling, valid_model
+
+#: Words that only a model wrote, so a question that carries them did not come
+#: from a line.
+MODEL_WORDS = "Is the moon made of cheese?"
+
+#: One requirement of each scope, by ID: its draft's chapter.
+ELEMENT = "V1.2.4"
+EITHER = "V1.1.1"
+SYSTEM = "V2.1.1"
+
+
+def _review(requirement: str, *refs: UnknownRef):
+    draft = asvs_draft(
+        id=f"v5.0.0-{requirement.removeprefix('V')}",
+        chapter=next(r.lane for r in REQUIREMENTS if r.id == requirement),
+    )
+    ruling = RequirementRulingProposal(
+        id=draft.id,
+        verdict=ProposedVerdict(reason="rests on it", related_unknowns=list(refs)),
+    )
+    return review_issues([draft], [ruling], valid_model(), {}, ruled_in=())
+
+
+def _asked(problems) -> list[str]:
+    (ruling,) = problems.rulings
+    return [ref.subject for ref in ruling.verdict.related_unknowns if ref.subject]
+
+
+def test_the_scopes_of_the_chosen_requirements():
+    scopes = [QUESTION_LINES[key].scope for key in (ELEMENT, EITHER, SYSTEM)]
+    assert scopes == ["element", "either", "system"]
+
+
+def test_each_line_form_is_a_kind_of_answer_form():
+    assert set(LINE_FORMS) <= set(get_args(FormKind))
+
+
+def test_the_table_keys_are_the_catalog_requirement_ids():
+    keys = json.loads(_PATH.read_text(encoding="utf-8")).keys()
+    assert list(keys) == [requirement.id for requirement in REQUIREMENTS]
+
+
+@pytest.mark.parametrize("requirement", [EITHER, SYSTEM])
+def test_a_subject_the_critic_wrote_never_reaches_the_question(requirement):
+    problems = _review(requirement, UnknownRef(subject=MODEL_WORDS))
+    assert not problems
+    assert _asked(problems) == [QUESTION_LINES[requirement].asked_of("")]
+
+
+def test_an_either_line_without_an_element_asks_about_the_application():
+    problems = _review(EITHER, UnknownRef())
+    (asked,) = _asked(problems)
+    assert SYSTEM_WORDS in asked
+
+
+def test_an_element_line_names_the_element_the_critic_chose():
+    problems = _review(ELEMENT, UnknownRef(element_id="store:orders-db"))
+    assert not problems
+    assert _asked(problems) == [QUESTION_LINES[ELEMENT].asked_of("Orders DB")]
+    (ruling,) = problems.rulings
+    assert [ref.element_id for ref in ruling.verdict.related_unknowns] == [""]
+
+
+def test_the_critic_s_words_beside_an_element_are_dropped():
+    ref = UnknownRef(element_id="store:orders-db", subject=MODEL_WORDS)
+    problems = _review(ELEMENT, ref)
+    assert _asked(problems) == [QUESTION_LINES[ELEMENT].asked_of("Orders DB")]
+
+
+@pytest.mark.parametrize(
+    "ref", [UnknownRef(subject=MODEL_WORDS), UnknownRef()], ids=["subject", "empty"]
+)
+def test_an_element_question_that_names_no_element_goes_to_the_re_ask(ref):
+    problems = _review(ELEMENT, ref)
+    assert [problem.kind for problem in problems.problems] == ["unresolved-unknown"]
+    assert "names no element" in problems.messages[0]
+    assert problems.repairable == {f"v5.0.0-{ELEMENT.removeprefix('V')}"}
+
+
+def test_an_element_the_model_lacks_goes_to_the_re_ask():
+    problems = _review(ELEMENT, UnknownRef(element_id="store:nowhere"))
+    assert [problem.kind for problem in problems.problems] == ["unresolved-unknown"]
+    assert "store:nowhere" in problems.messages[0]
+
+
+def test_an_attribute_entry_keeps_its_spelling():
+    ref = UnknownRef(element_id="store:orders-db", attribute="encryption_at_rest")
+    problems = _review(ELEMENT, ref)
+    (ruling,) = problems.rulings
+    assert ruling.verdict.related_unknowns[0] == ref
+
+
+def test_a_framework_with_no_lines_keeps_the_critic_s_subject():
+    ruling = sample_ruling(
+        "S-01",
+        verdict=ProposedVerdict(
+            reason="rests on it",
+            related_unknowns=[UnknownRef(subject=MODEL_WORDS)],
+        ),
+    )
+    problems = review_issues(
+        [sample_draft("S-01")], [ruling], valid_model(), {}, ruled_in=()
+    )
+    assert _asked(problems) == [MODEL_WORDS]

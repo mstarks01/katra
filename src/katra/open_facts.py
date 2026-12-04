@@ -303,9 +303,10 @@ def group_of(ref: UnknownRef) -> tuple[str, str]:
     The kind is read through :attr:`~katra.claims.UnknownRef.kind`.
     An assertion and a free-text subject each ask their own question, so every
     assertion shares one group, and every subject shares another.
-    Only the critic writes a free-text subject, and the subject's heading
-    says so: the page shows the question as the critic's words, not as a
-    request from the service.
+    Only the critic asks a subject, in its own words or in the words of its
+    package's question line (:meth:`~katra.claims.Claim.question_line`),
+    and the subject's heading says so: the page shows the question as the
+    critic's, not as a request from the service.
     """
     match ref.kind:
         case "capability":

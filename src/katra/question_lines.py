@@ -1,0 +1,63 @@
+"""A question line: the one question a framework asks for one unit of its catalog.
+
+A framework whose claims carry a catalog unit can hold one fixed question per
+unit. A ``needs-info`` ruling on such a claim then asks that question about one
+element, or about the whole application, and the critic chooses only which.
+Code writes the words, so no model text reaches the person who answers
+(:meth:`~katra.claims.Claim.question_line`).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Literal, get_args
+
+#: What a question line asks about. ``element`` needs one element of the
+#: model, ``system`` names none, and ``either`` takes one or none.
+QuestionScope = Literal["element", "system", "either"]
+#: How a page takes the answer to a question line: yes or no, the parts of a
+#: fixed list, or free text. Each is a kind of
+#: :data:`~katra.answer_forms.FormKind`, and a test holds the two together.
+LineForm = Literal["choice", "facets", "text"]
+
+QUESTION_SCOPES: tuple[QuestionScope, ...] = get_args(QuestionScope)
+LINE_FORMS: tuple[LineForm, ...] = get_args(LineForm)
+
+#: Where an ``element`` or ``either`` line puts the element's words.
+PLACEHOLDER = "{element}"
+#: The words an ``either`` line puts at its placeholder when it names no
+#: element.
+SYSTEM_WORDS = "the application"
+
+
+@dataclass(frozen=True)
+class QuestionLine:
+    """One unit's question, its scope and the kind of its answer form."""
+
+    scope: QuestionScope
+    form: LineForm
+    line: str
+
+    def placeholder_fault(self) -> str | None:
+        """Why the line's placeholders do not fit its scope, or ``None``.
+
+        A ``system`` line holds no placeholder; an ``element`` or ``either``
+        line holds one.
+        """
+        holes = self.line.count(PLACEHOLDER)
+        wanted = 0 if self.scope == "system" else 1
+        if holes == wanted:
+            return None
+        return f"a {self.scope} line holds {wanted} {PLACEHOLDER}, not {holes}"
+
+    def asked_of(self, place: str) -> str | None:
+        """The question about ``place``, an element's words, or ``""`` for none.
+
+        ``None`` where the line is about one element and ``place`` names none.
+        A ``system`` line names no element, so it ignores ``place``.
+        """
+        if self.scope == "system":
+            return self.line
+        if not place and self.scope == "element":
+            return None
+        return self.line.replace(PLACEHOLDER, place or SYSTEM_WORDS)

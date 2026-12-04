@@ -91,7 +91,9 @@ from katra.frameworks.asvs.catalog import (
     requirement_id,
     requirements_for,
 )
+from katra.frameworks.asvs.questions import QUESTION_LINES
 from katra.parsing import table_entry
+from katra.question_lines import QuestionLine
 from katra.sources import EvidenceClass
 from katra.system_model import SystemModel
 
@@ -302,6 +304,11 @@ class DraftRequirementRuling(Claim):
     def unit_of(cls, draft: Claim) -> str:
         """The requirement a draft rules on, which is this framework's unit."""
         return requirement_of(draft.id)
+
+    @classmethod
+    def question_line(cls, draft: Claim) -> QuestionLine:
+        """The question line of the requirement a draft rules on."""
+        return QUESTION_LINES[cls.unit_of(draft)]
 
     @classmethod
     def unsupported(cls, proposal: Any) -> str:

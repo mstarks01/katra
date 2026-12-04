@@ -45,6 +45,7 @@ from typing import Any, NamedTuple, get_args
 from katra.assertions import AssertionCatalog
 from katra.claims import (
     ASSERTION_GROUNDS,
+    SUBJECT_MAX_CHARS,
     Claim,
     ControlRowRef,
     CriticStep,
@@ -71,10 +72,11 @@ from katra.job_controls import (
     quotes_control,
     shown_controls,
 )
+from katra.open_facts import element_names, flow_words
 from katra.question_kinds import parse_question_kind
 from katra.references import snap
 from katra.sources import quotable
-from katra.system_model import ModelIndex, SystemModel, attribute_names
+from katra.system_model import DataFlow, ModelIndex, SystemModel, attribute_names
 
 # Most severe first — the order a graded framework's ``claims`` array carries.
 # The service holds the order because it holds
@@ -534,6 +536,95 @@ def _unresolved_unknown_ref_issues(
     return issues
 
 
+def _asks_the_line(ref: UnknownRef) -> bool:
+    """Whether an entry asks its draft's question line: at most an element and
+    a subject, with no attribute and no facet (:attr:`~katra.claims.UnknownRef.spellings`)."""
+    return (
+        set(ref.spellings) <= {"attribute", "subject"}
+        and not ref.attribute
+        and not ref.facets
+    )
+
+
+def _place_words(element_id: str, model: SystemModel, room: int) -> str:
+    """How a question line names one element, in ``room`` characters or fewer.
+
+    A flow reads as its connection (:func:`~katra.open_facts.flow_words`) and
+    every other element by its name. A name that cannot sit in a quoted
+    question reads as its ID, and words over ``room`` are cut with an
+    ellipsis, so the question fits the ``subject`` field.
+    """
+    names = element_names(model)
+    flow = model.get(element_id)
+    words = (
+        flow_words(flow, names)
+        if isinstance(flow, DataFlow)
+        else names.get(element_id, element_id)
+    )
+    if not quotable(words) or free_text_fault(words) is not None:
+        words = element_id
+    return words if len(words) <= room else f"{words[: room - 1]}…"
+
+
+def _asked_from_lines(
+    drafts: Sequence[Claim], rulings: Sequence[Ruling], system_model: SystemModel
+) -> tuple[list[Ruling], list[UnreconciledRuling]]:
+    """The rulings with each line question worded by code, and each refusal.
+
+    A draft whose package holds a question line
+    (:meth:`~katra.claims.Claim.question_line`) asks that line in each
+    ``related_unknowns`` entry that names no field, assertion, question kind,
+    capability or facet. The critic chooses only the element, in
+    ``element_id``, or none. Code words the question from the line and the
+    element's words into ``subject``, and the entry keeps no element and no
+    words of the critic's own. An entry on a line about one element that names
+    none, or that names an element the model lacks, goes to the bounded
+    re-ask, and the ruling drops it. A draft with no line keeps its entries.
+    """
+    lines = {draft.id: type(draft).question_line(draft) for draft in drafts}
+    element_ids = {element.id for element in system_model.elements()}
+    room = SUBJECT_MAX_CHARS
+    worded: list[Ruling] = []
+    issues: list[UnreconciledRuling] = []
+    for ruling in rulings:
+        line = lines.get(ruling.id)
+        if line is None:
+            worded.append(ruling)
+            continue
+        refs = []
+        for ref in ruling.verdict.related_unknowns:
+            if not _asks_the_line(ref):
+                refs.append(ref)
+                continue
+            element_id = snap(ref.element_id, element_ids) if ref.element_id else ""
+            if element_id and element_id not in element_ids:
+                message = (
+                    f"names element {element_id!r}, which is not in the system"
+                    " model: give the element_id of an element of this model"
+                )
+            else:
+                words = _place_words(element_id, system_model, room - len(line.line))
+                asked = line.asked_of(words if element_id else "")
+                if asked is not None:
+                    refs.append(UnknownRef(subject=asked))
+                    continue
+                message = (
+                    "asks its requirement's question, which is about one"
+                    " element, and names no element: give the element_id of"
+                    " the element the question is about"
+                )
+            issues.append(
+                UnreconciledRuling.of(
+                    claim_id=ruling.id,
+                    kind="unresolved-unknown",
+                    message=f"claim {ruling.id!r} {message}",
+                )
+            )
+        verdict = ruling.verdict.model_copy(update={"related_unknowns": refs})
+        worded.append(ruling.model_copy(update={"verdict": verdict}))
+    return worded, issues
+
+
 #: The rows each draft was shown, each with its Control, by draft ID
 #: (:func:`shown_rows`).
 ShownRows = Mapping[str, Mapping[ControlRowRef, AppliedControl]]
@@ -879,11 +970,13 @@ def review_issues(
     package whose rule applies none passes an empty set.
     """
     drafted_ids = {draft.id for draft in drafts}
+    rulings, line_issues = _asked_from_lines(drafts, rulings, system_model)
     rulings, settled = settle_in_code(drafted_ids, complete_rulings(drafts, rulings))
     ruled_ids = {ruling.id for ruling in rulings}
     dropped = sorted(drafted_ids - ruled_ids)
     per_ruling = (
-        _verdict_shape_issues(rulings)
+        line_issues
+        + _verdict_shape_issues(rulings)
         + _unrejected_exclusion_issues(drafts, rulings)
         + _ruled_in_rejection_issues(drafts, rulings, ruled_in)
         + _unresolved_unknown_ref_issues(rulings, system_model)
