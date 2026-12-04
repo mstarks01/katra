@@ -906,6 +906,8 @@ The kinds. Each is a check the service distinguishes in code, except `confirmed-
 | `duplicate-on-unit` | Archived reports only. A draft naming a catalog unit was rejected as a duplicate. The critic has no duplicate step, so no review writes this kind. |
 | `verdict-shape` | A rejection also names open facts, or a rejection or needs-info states no reason. |
 | `unresolved-unknown` | A `needs-info` names an element or attribute the model does not hold, or names nothing at all. |
+| `control-row` | A ruling answers the Control rows it was shown wrongly: it names a row the draft was not shown, leaves a shown row unanswered, or gives a `control` rejection with no row or with a reason that quotes neither the Control nor its evidence. |
+| `refused-text` | A string of a ruling holds a control or formatting character, a web address or an e-mail address. |
 | `unbriefed-change` | The re-ask changed a ruling no problem named; the first pass's ruling was kept. |
 
 **Read `kind`, never the sentence.** `unbriefed-change` comes from the second

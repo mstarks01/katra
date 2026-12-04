@@ -44,6 +44,7 @@ from katra.fan_in import join_drafts
 from katra.frameworks import PACKAGES, schemas_for
 from katra.frameworks.asvs.record import RequirementProposal
 from katra.graph import parse_extraction
+from katra.job_controls import MAX_QUOTATIONS
 from katra.system_model import ModelIndex, normalize_name
 from katra.validation import IssueCode, parse_and_validate, validate
 from tests import test_critic_controls as critic_controls
@@ -90,6 +91,10 @@ UNWORDED_ISSUE_CODES: dict[str, str] = {
     # ``data_classification``, whose provider schema states its closed set.
     "ambiguous-control": "the schema states the closed set of the one text field"
     " it reads",
+    # An honest extraction writes no address and no control character; the
+    # text this refuses is what an injected source asks for.
+    "refused-text": "it refuses what an injected source asks for, which no"
+    " honest extraction writes",
 }
 
 #: The one source every citing element of a test model quotes.
@@ -515,14 +520,19 @@ def a_ruling_whose_fields_do_not_fit_comes_back_to_the_critic(pipeline):  # noqa
 
 @decides
 def a_control_rejection_that_quotes_neither_comes_back_to_the_critic():
-    verdict = {**critic_controls.APPLIED, "reason": "rds.tf covers it."}
+    # The second reason quotes the evidence line, and one quotation too many.
+    past_the_bound = critic_controls.APPLIED["reason"] + "".join(
+        f" `value{n}`" for n in range(MAX_QUOTATIONS)
+    )
+    for reason in ("rds.tf covers it.", past_the_bound):
+        verdict = {**critic_controls.APPLIED, "reason": reason}
 
-    outcome = critic_controls._round(
-        critic_controls._db(critic_controls._row("V11"))
-    ).first([critic_controls._ruling(**verdict)])
+        outcome = critic_controls._round(
+            critic_controls._db(critic_controls._row("V11"))
+        ).first([critic_controls._ruling(**verdict)])
 
-    assert isinstance(outcome, Reask)
-    assert [problem.kind for problem in outcome.problems] == ["control-row"]
+        assert isinstance(outcome, Reask), reason
+        assert [problem.kind for problem in outcome.problems] == ["control-row"]
 
 
 @decides

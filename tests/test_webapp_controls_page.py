@@ -10,11 +10,19 @@ import asyncio
 import csv
 import io
 import json
+import random
 import re
 import shutil
 import subprocess
+import threading
+import time
+from types import SimpleNamespace
+from typing import cast
 
+import anyio
+import anyio.to_thread
 import pytest
+from anyio import wait_all_tasks_blocked
 from fastapi.testclient import TestClient
 
 from katra import PACKAGES, Report
@@ -36,21 +44,29 @@ from katra.controls import (
     MAX_CONTROL_ROWS,
     ROWS_FULL,
     SCOPE_WORDS,
+    Control,
+    ControlDocument,
     ControlRow,
     ControlScope,
+    control_refusal,
     evidence_full,
     scope_phrase,
 )
 from katra.fact_answers import FACT_VALUE_MAX_CHARS
 from katra.frameworks import lane_of
 from katra.frameworks.asvs.catalog import requirement_text
-from katra.job_controls import FACT_MEANINGS, MATCH_MEANINGS
-from katra.jobs import PipelineCompleted
+from katra.job_controls import (
+    FACT_MEANINGS,
+    MATCH_MEANINGS,
+    CopiedControl,
+    controls_section,
+)
+from katra.jobs import JobRecord, PipelineCompleted
 from katra.owner_files import NO_TEXT, NOT_PLAIN_TEXT, NOT_UTF_8
-from katra.sources import MAX_LABEL_CHARS
+from katra.sources import MAX_LABEL_CHARS, text_digest
 from katra.system_model import ELEMENT_ID_MAX_CHARS, ELEMENT_TYPE_NOUNS
 from tests import test_webapp
-from tests.factories import sample_analysis
+from tests.factories import sample_analysis, sample_threat, valid_model
 from tests.source_tree import REPO_ROOT
 from tests.test_controls import LINE_ENDS, fact, row
 from tests.test_doc_copy_lints import SHIPPED_RESILIENCE
@@ -58,6 +74,7 @@ from tests.test_structural_readers import sound_report
 from tests.test_webapp import LOOPBACK, SAME_ORIGIN, WEBAPP_LIMITS
 from tests.test_webapp_controls import BOB, ORDERS_DB, Owner, ZonedRunner
 from tests.test_webapp_questions import app_for, ran
+from webapp import report_page
 from webapp.controls_page import ControlSave
 from webapp.report_export import (
     CSV_COLUMNS,
@@ -973,6 +990,70 @@ class TestTheReportSection:
         for path in ("export.md", "export.json", "export.csv"):
             assert owner.client.get(f"/report/job-missing/{path}").status_code == 404
 
+    def test_one_owner_s_slow_section_leaves_another_owner_s_read_free(
+        self, monkeypatch
+    ):
+        """One owner's slow sections queue behind each other, and never in
+        front of another owner's report read (#2505)."""
+        started, release = threading.Event(), threading.Event()
+
+        def computing(controls, *args):
+            if controls == ["slow"]:
+                started.set()
+                release.wait(10)
+            return controls
+
+        monkeypatch.setattr(report_page, "controls_section", computing)
+
+        def record(owner_id: str, controls: list[str]) -> JobRecord:
+            return cast(
+                JobRecord,
+                SimpleNamespace(
+                    owner_id=owner_id,
+                    controls=controls,
+                    control_scopes=None,
+                    control_facts=None,
+                ),
+            )
+
+        report = cast(Report, SimpleNamespace(system_model=None, analyses=[]))
+        section_of = report_page.controls_section_of
+
+        async def scenario() -> list:
+            async with anyio.create_task_group() as group:
+                for _ in range(2):
+                    group.start_soon(section_of, record("slow-owner", ["slow"]), report)
+                # One slow read holds its thread; the other waits for a slot.
+                assert await anyio.to_thread.run_sync(started.wait, 5)
+                await wait_all_tasks_blocked()
+                with anyio.fail_after(5):
+                    other = await section_of(record("other-owner", ["fast"]), report)
+                release.set()
+            return other
+
+        assert anyio.run(scenario) == ["fast"]
+        assert report_page._ALL_SECTIONS.total_tokens == 2
+
+    @pytest.mark.parametrize("path", ["", "/export.md", "/export.json", "/export.csv"])
+    def test_the_section_is_computed_off_the_event_loop(self, ruled, monkeypatch, path):
+        """The section scans each line of each evidence file of the job, and
+        on the event loop's thread that scan stops each other request of the
+        web app (#2505)."""
+        owner, child, _ = ruled
+        loops = []
+
+        def computing(*args):
+            try:
+                loops.append(asyncio.get_running_loop())
+            except RuntimeError:
+                loops.append(None)
+            return controls_section(*args)
+
+        monkeypatch.setattr(report_page, "controls_section", computing)
+        answered = owner.client.get(f"/report/{child}{path}")
+        assert answered.status_code == 200, answered.text
+        assert loops == [None]
+
 
 @pytest.mark.parametrize("framework", sorted(PACKAGES))
 def test_the_csv_export_reads_each_lane_through_lane_of(framework):
@@ -1324,7 +1405,7 @@ EVIDENCE = (
     ],
 )
 def test_an_evidence_line_counts_only_where_a_quotation_quotes_it(reason, lines):
-    from katra.job_controls import CopiedEvidence, _quoted
+    from katra.job_controls import CopiedEvidence, _EvidenceLines
 
     file = CopiedEvidence.model_validate(
         {
@@ -1335,14 +1416,15 @@ def test_an_evidence_line_counts_only_where_a_quotation_quotes_it(reason, lines)
             "text": EVIDENCE,
         }
     )
-    assert sorted({line.line for line in _quoted(reason, [file])}) == lines
+    quoted = _EvidenceLines([file]).quoted([reason])
+    assert sorted({line.line for line in quoted}) == lines
 
 
 @pytest.mark.parametrize("end", LINE_ENDS)
 def test_a_quoted_line_counts_each_line_end_a_text_may_hold(end):
     """Each line end that ``text_refusal`` lets through starts a line, as it
     does in an editor."""
-    from katra.job_controls import CopiedEvidence, _quoted
+    from katra.job_controls import CopiedEvidence, _EvidenceLines
 
     file = CopiedEvidence.model_validate(
         {
@@ -1353,5 +1435,114 @@ def test_a_quoted_line_counts_each_line_end_a_text_may_hold(end):
             "text": EVIDENCE.replace("\n", end),
         }
     )
-    [line] = _quoted("The file says “waf: enabled”.", [file])
+    [line] = _EvidenceLines([file]).quoted(["The file says “waf: enabled”."])
     assert (line.line, line.text) == (4, "waf: enabled")
+
+
+#: A line that an applied ruling quotes, at the head of each padded file.
+PADDED_HEAD = "MFA is enforced on every login through the identity provider policy.\n"
+
+
+def padded_section_seconds(reason: str, rulings: int = 20) -> tuple[float, list]:
+    """The time of one Controls section of a Control at the shipped evidence
+    limits, each file padded with one-letter lines, with ``rulings`` drafts
+    that apply it for ``reason``, and the row's quoted lines."""
+    limits = SHIPPED_RESILIENCE.control_limits()
+    text = PADDED_HEAD + "b\n" * ((limits.max_evidence_bytes - len(PADDED_HEAD)) // 2)
+    files = [
+        {
+            "id": f"evidence-{number:032x}",
+            "name": f"f{number}.py",
+            "class": "code",
+            "sha256": text_digest(text),
+            "size_bytes": len(text.encode()),
+        }
+        for number in range(limits.max_evidence)
+    ]
+    control_id = "control-" + "d" * 32
+    document = ControlDocument.model_validate(
+        {
+            "id": control_id,
+            "name": "Control d",
+            "scope": {"type": "application", "name": ""},
+            "facts": [],
+            "rows": [row("spoofing", framework="stride", version="1.0")],
+            "evidence": files,
+        }
+    )
+    texts = {f"evidence-{number:032x}": text for number in range(limits.max_evidence)}
+    assert control_refusal(document, texts, limits=limits) is None
+    copy = CopiedControl.of(Control.create(owner_id="o", document=document), texts)
+    applied = Verdict(
+        status="rejected",
+        reason=reason,
+        rejected_because="control",
+        control_row=ControlRowRef(control=control_id, unit="spoofing"),
+    )
+    threats = [
+        threat.model_copy(update={"verdict": applied})
+        for threat in (sample_threat(f"S-{n:02d}") for n in range(1, rulings + 1))
+    ]
+    block = sample_analysis([], rejected_threats=threats)
+    start = time.perf_counter()
+    [entry] = controls_section([copy], None, None, valid_model(), [block])
+    return time.perf_counter() - start, entry.rows[0].quoted
+
+
+def test_a_padded_control_s_section_reads_each_distinct_line_once():
+    """A STRIDE job's count of rulings that quote the Control's name and a
+    line, over ten files of one-letter lines, took 64 s on the event loop
+    (#2505). Each ruling scans the distinct lines, once each."""
+    seconds, quoted = padded_section_seconds(
+        'The draft is covered by "Control d": "MFA is enforced on every login".'
+    )
+    assert [(line.file, line.line) for line in quoted] == [
+        (f"f{number}.py", 1) for number in range(10)
+    ]
+    assert seconds < 5
+
+
+def test_the_evidence_index_quotes_each_line_that_quotes_admits():
+    """The index of :class:`~katra.job_controls._EvidenceLines` reads the
+    rule of :func:`~katra.job_controls._quotes` by length and by search, so
+    the two are held equal over lines and quotations of each length."""
+    from katra.job_controls import (
+        CopiedEvidence,
+        _compared_form,
+        _EvidenceLines,
+        _quotes,
+    )
+
+    rng = random.Random(2505)
+    words = ["waf", "on", "a", "“b”", "mfa", "is", "enforced", "x1", "  "]
+    lines = [
+        " ".join(rng.choice(words) for _ in range(rng.randint(1, 9)))
+        for _ in range(400)
+    ]
+    file = CopiedEvidence.model_validate(
+        {
+            "id": f"evidence-{'0' * 32}",
+            "name": "f.txt",
+            "class": "config",
+            "sha256": "0" * 64,
+            "text": "\n".join(lines),
+        }
+    )
+    evidence = _EvidenceLines([file])
+    # Whole lines, and runs of words cut from the longer lines, which reach
+    # the rule of a part of a line.
+    runs = [
+        " ".join(line.split()[start : start + rng.randint(4, 6)])
+        for line in lines[:150]
+        for start in range(2)
+    ]
+    for quotation in dict.fromkeys(map(_compared_form, lines[:150] + runs)):
+        if not quotation:
+            continue
+        expected = {
+            line
+            for line in lines
+            if any(char.isalnum() for char in line)
+            and _quotes(_compared_form(line), quotation)
+        }
+        assert evidence._quoted_by(quotation) == expected, quotation

@@ -25,13 +25,14 @@ from __future__ import annotations
 
 from collections.abc import Collection, Mapping, Sequence
 from types import MappingProxyType
-from typing import Any, Literal
+from typing import Any, Literal, get_args
 
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 from katra.analysis import CONTROL_ATTRIBUTES, held_state
 from katra.capabilities import CAPABILITIES, parse_capability_key
 from katra.diagrams import DiagramReading, DiagramStructure, node_names
+from katra.free_text import free_text_faults
 from katra.grounding import (
     PreparedSource,
     deadline_spent,
@@ -85,6 +86,7 @@ IssueCode = Literal[
     "ambiguous-control",
     "diagram-node-missing",
     "diagram-edge-missing",
+    "refused-text",
 ]
 
 # Admission cap on model size. Deliberately loose: it is a
@@ -867,6 +869,8 @@ def parse_and_validate(
     excerpt where its own does not, and for an asset tag that spells "no tag", which it
     drops: same flag, same reason, so a model arriving from a model has one
     policy about its spellings rather than two.
+    The same flag runs the free-text rule over the text the model wrote
+    (:func:`refused_text_issues`).
 
     ``archived`` says that ``data`` is a recorded emission. Only then does a
     control field written as a string read through the archive reader
@@ -922,7 +926,46 @@ def parse_and_validate(
             for before, element in zip(emitted, model.elements(), strict=True)
             if before.id in shared
         ]
+    if normalize_ids:
+        issues += refused_text_issues(model)
     return model, issues + validate(model, max_elements, sources, diagrams)
+
+
+#: The fields of an element that quote a source, which the free-text rule
+#: does not read: a quote must match its source, and a source can hold an
+#: address.
+QUOTING_FIELDS: frozenset[ElementSourceField] = frozenset(get_args(ElementSourceField))
+
+
+def refused_text_issues(model: SystemModel) -> list[ValidationIssue]:
+    """Each string the extraction wrote that the free-text rule refuses.
+
+    The rule reads every field of each element but the quoting fields, and
+    each assumption (:mod:`katra.free_text`). Each issue names its element,
+    so the repair stays on that element. Only a model that arrives from a
+    model meets it: an answer writes the submitter's words into an element's
+    notes, and the rule does not judge a person's words.
+    """
+    placed = [
+        *(
+            (element.id, element.model_dump(mode="json"))
+            for element in model.elements()
+        ),
+        *(
+            (assumption.element_id, {"assumptions": assumption.model_dump(mode="json")})
+            for assumption in model.assumptions
+        ),
+    ]
+    return [
+        ValidationIssue(
+            code="refused-text",
+            message=f"element {element_id!r}: {place} {reason}",
+            element_id=element_id,
+            field=place.split(".", 1)[0],
+        )
+        for element_id, data in placed
+        for place, reason in free_text_faults(data, verbatim=QUOTING_FIELDS)
+    ]
 
 
 #: The issue codes whose repair changes an element's *name*, and therefore its

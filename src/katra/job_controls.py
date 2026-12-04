@@ -27,9 +27,12 @@ became of a row, from the rulings the report's verdicts hold.
 from __future__ import annotations
 
 import re
+from bisect import bisect_left, bisect_right
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from functools import cached_property
+from itertools import accumulate
 from types import MappingProxyType
 from typing import Annotated, Literal, Self, TypeVar, cast, get_args
 
@@ -1166,63 +1169,192 @@ MIN_PART_WORDS = 5
 #: :data:`MIN_PART_WORDS` as the critic's prompt and its re-ask problem spell it.
 PART_WORDS_TEXT = {5: "five"}[MIN_PART_WORDS]
 
+#: The most distinct quotations that a ruling's reason carries. The report's
+#: Controls section compares each quotation with each distinct evidence line
+#: of the Control, so the bound holds the cost of one report read.
+MAX_QUOTATIONS = 8
+
+#: :data:`MAX_QUOTATIONS` as the critic's prompt and its re-ask problem spell it.
+QUOTATIONS_TEXT = {8: "eight"}[MAX_QUOTATIONS]
+
+#: The least share of a longer text that a shorter one stands for, to quote
+#: it whole: three parts in four.
+_WHOLE_SHARE = (3, 4)
+
 #: Each curly quote mark, as the straight mark a model may copy it from.
 _STRAIGHT_QUOTES = str.maketrans({"“": '"', "”": '"', "‘": "'", "’": "'"})
 
 
+def _compared_form(text: str) -> str:
+    """``text`` with each run of spaces as one space and each curly quote mark
+    as its straight mark, the form in which :func:`_quotes` compares two
+    texts."""
+    return " ".join(text.translate(_STRAIGHT_QUOTES).split())
+
+
 def _quotes(line: str, quotation: str) -> bool:
-    """Whether ``quotation`` quotes ``line``, where each run of spaces counts
-    as one space and a curly quote mark as its straight mark: the shorter of
-    the two stands in the longer and is at least three quarters as long, or
-    the quotation stands in the line and holds at least
-    :data:`MIN_PART_WORDS` words. A quotation that spans two lines quotes
-    neither."""
-    line, quotation = (
-        " ".join(text.translate(_STRAIGHT_QUOTES).split()) for text in (line, quotation)
-    )
+    """Whether ``quotation`` quotes ``line``, each in the form that
+    :func:`_compared_form` gives: the shorter of the two stands in the longer
+    and is at least the :data:`_WHOLE_SHARE` of it, or the quotation stands
+    in the line and holds at least :data:`MIN_PART_WORDS` words. A quotation
+    that spans two lines quotes neither."""
+    share, whole = _WHOLE_SHARE
     short, long = sorted((line, quotation), key=len)
-    whole = short in long and 4 * len(short) >= 3 * len(long)
+    covers = short in long and whole * len(short) >= share * len(long)
     part = quotation in line and len(quotation.split()) >= MIN_PART_WORDS
-    return whole or part
+    return covers or part
 
 
 def _quotations(reason: str) -> list[str]:
-    """Each quotation of ``reason``, stripped, with the empty ones left out.
-    A straight-quoted span also counts at its widest on a line."""
+    """Each distinct quotation of ``reason``, in the form that
+    :func:`_compared_form` gives, with the empty ones left out. A
+    straight-quoted span also counts at its widest on a line. A reason with
+    more than :data:`MAX_QUOTATIONS` quotes nothing."""
     found = [text for groups in _QUOTATION.findall(reason) for text in groups]
     found += _WIDEST_STRAIGHT_QUOTATION.findall(reason)
-    return [text.strip() for text in found if text.strip()]
+    quotations = [text for text in dict.fromkeys(map(_compared_form, found)) if text]
+    return quotations if len(quotations) <= MAX_QUOTATIONS else []
 
 
 def quotes_control(reason: str, control: AppliedControl) -> bool:
     """Whether ``reason`` quotes the Control's name or a line of its evidence,
-    which is what a ``control`` rejection rests on (ADR 0126). The review seam
-    sends back a ``control`` rejection that quotes neither."""
-    quotations = _quotations(reason)
-    return any(_quotes(control.name, quotation) for quotation in quotations) or bool(
-        _quoted(reason, control.evidence)
+    which is what a ``control`` rejection rests on (ADR 0126), in at most
+    :data:`MAX_QUOTATIONS` quotations. The review seam sends back a
+    ``control`` rejection that quotes neither."""
+    name = _compared_form(control.name)
+    return any(_quotes(name, quotation) for quotation in _quotations(reason)) or bool(
+        _EvidenceLines(control.evidence).quoted([reason])
     )
 
 
-def _quoted(reason: str, evidence: Sequence[CopiedEvidence]) -> list[EvidenceLine]:
-    """Each line of ``evidence`` that a quotation of ``reason`` quotes, once,
-    by file and line. A line counts where its text, stripped, holds a letter
-    or a digit. A reason that quotes nothing quotes no line."""
-    quotations = _quotations(reason)
-    lines = []
-    for file in evidence:
-        for number, line in enumerate(text_lines(file.text), start=1):
-            text = line.strip()
-            if any(char.isalnum() for char in text) and any(
-                _quotes(text, quotation) for quotation in quotations
-            ):
-                lines.append(
-                    EvidenceLine.model_validate(
-                        {"file": file.name, "class": file.evidence_class}
-                        | {"line": number, "text": text}
-                    )
-                )
-    return lines
+#: Where a line of a Control's evidence stands: the index of its file and its
+#: line number.
+_Place = tuple[int, int]
+
+
+class _EvidenceLines:
+    """The lines of one Control's evidence, indexed for :func:`_quotes`. Each
+    distinct line that counts is held once, in the form that :func:`_quotes`
+    compares, in order of length. A quotation finds the lines that hold it
+    in one string search of their joined text, and the lines that it holds
+    by their length. Apart from the lines it quotes, the Python steps of one
+    quotation have a bound that its length sets."""
+
+    def __init__(self, evidence: Sequence[CopiedEvidence]) -> None:
+        self._evidence = evidence
+        self._matches: dict[str, set[str]] = {}
+
+    @cached_property
+    def _raw(self) -> dict[str, list[str]]:
+        """Each distinct line that counts, in the form that
+        :func:`_compared_form` gives, with each line of the evidence that has
+        that form. A line counts where it holds a letter or a digit."""
+        raw: dict[str, list[str]] = {}
+        for line in {line for file in self._evidence for line in text_lines(file.text)}:
+            if any(char.isalnum() for char in line):
+                raw.setdefault(_compared_form(line), []).append(line)
+        return raw
+
+    @cached_property
+    def _texts(self) -> list[str]:
+        """Each key of :attr:`_raw`, shortest first."""
+        return sorted(self._raw, key=len)
+
+    @cached_property
+    def _lengths(self) -> list[int]:
+        return [len(text) for text in self._texts]
+
+    @cached_property
+    def _starts(self) -> list[int]:
+        """Where each of :attr:`_texts` starts in :attr:`_joined`."""
+        return list(accumulate((length + 1 for length in self._lengths), initial=0))
+
+    @cached_property
+    def _joined(self) -> str:
+        """:attr:`_texts` joined by a line end, which no text holds."""
+        return "\n".join(self._texts)
+
+    @cached_property
+    def _places(self) -> dict[str, list[_Place]]:
+        places: dict[str, list[_Place]] = {}
+        for index, file in enumerate(self._evidence):
+            for number, line in enumerate(text_lines(file.text), start=1):
+                places.setdefault(line, []).append((index, number))
+        return places
+
+    def _holding(self, quotation: str) -> set[str]:
+        """Each text at least as long as ``quotation`` that holds it, where
+        :func:`_quotes` admits it: a text of which the quotation is at least
+        the :data:`_WHOLE_SHARE`, or a text of any length for a quotation of
+        :data:`MIN_PART_WORDS` words or more."""
+        size, lengths, starts = len(quotation), self._lengths, self._starts
+        share, whole = _WHOLE_SHARE
+        first = bisect_left(lengths, size)
+        last = (
+            len(lengths)
+            if len(quotation.split()) >= MIN_PART_WORDS
+            else bisect_right(lengths, size * whole // share)
+        )
+        found: set[str] = set()
+        if first >= last:
+            return found
+        at, stop = starts[first], starts[last - 1] + lengths[last - 1]
+        while (at := self._joined.find(quotation, at, stop)) >= 0:
+            index = bisect_right(starts, at) - 1
+            found.add(self._texts[index])
+            at = starts[index + 1]
+        return found
+
+    def _held(self, quotation: str) -> set[str]:
+        """Each text shorter than ``quotation`` that it holds and that is at
+        least the :data:`_WHOLE_SHARE` of it. The cheaper of two ways reads them:
+        each text of such a length, or each part of the quotation of such a
+        length."""
+        size, lengths = len(quotation), self._lengths
+        share, whole = _WHOLE_SHARE
+        shortest = -(-size * share // whole)
+        shorter = self._texts[
+            bisect_left(lengths, shortest) : bisect_left(lengths, size)
+        ]
+        substrings = (size - shortest + 1) ** 2
+        if len(shorter) <= substrings:
+            return {text for text in shorter if text in quotation}
+        return {
+            part
+            for length in range(shortest, size)
+            for start in range(size - length + 1)
+            if (part := quotation[start : start + length]) in self._raw
+        }
+
+    def _quoted_by(self, quotation: str) -> set[str]:
+        """Each line of the evidence that ``quotation`` quotes, as
+        :func:`_quotes` reads it."""
+        if quotation not in self._matches:
+            texts = self._holding(quotation) | self._held(quotation)
+            self._matches[quotation] = {
+                line for text in texts for line in self._raw[text]
+            }
+        return self._matches[quotation]
+
+    def quoted(self, reasons: Iterable[str]) -> list[EvidenceLine]:
+        """Each line that a quotation of one of ``reasons`` quotes, once: the
+        lines of the first reason by file and line, then the lines that the
+        next reason adds. A reason that quotes nothing quotes no line."""
+        found: dict[tuple[str, str, int, str], None] = {}
+        for reason in reasons:
+            lines = set().union(*map(self._quoted_by, _quotations(reason)))
+            places = sorted(
+                (place, line) for line in lines for place in self._places[line]
+            )
+            for (index, number), line in places:
+                file = self._evidence[index]
+                found[file.name, file.evidence_class, number, line.strip()] = None
+        return [
+            EvidenceLine.model_validate(
+                {"file": name, "class": evidence_class, "line": number, "text": text}
+            )
+            for name, evidence_class, number, text in found
+        ]
 
 
 def controls_section(
@@ -1270,6 +1402,7 @@ def controls_section(
             if (element := model.get(element_id)) is not None
         ]
         rows = []
+        evidence = _EvidenceLines(copy.evidence)
         # A row of a framework the analysis did not run has no outcome here.
         for row in (row for row in copy.rows if row.framework in blocks_run):
             ruled = rulings.get(ControlRowRef(control=copy.id, unit=row.unit), [])
@@ -1300,13 +1433,8 @@ def controls_section(
                         if counts[verdict]
                     ),
                     rulings=ruled,
-                    quoted=list(
-                        dict.fromkeys(
-                            line
-                            for ruling in ruled
-                            if ruling.ruling == "applied"
-                            for line in _quoted(ruling.reason, copy.evidence)
-                        )
+                    quoted=evidence.quoted(
+                        ruling.reason for ruling in ruled if ruling.ruling == "applied"
                     ),
                 )
             )
