@@ -139,9 +139,11 @@ def estimate(
     every call the selection implies, plus the instructions, counted in tokens
     by :func:`tokens_of`.
 
-    A byte count is the base because it is the one thing a caller cannot
-    shrink: a word count would read a 100 KiB base64 blob as two tokens.
-    :data:`BYTES_PER_TOKEN` is below every prompt that the corpus measures.
+    A byte count is the base because a word count would read a 100 KiB
+    base64 blob as two tokens. :data:`BYTES_PER_TOKEN` is below every prompt
+    that the corpus measures, but a caller can write text that a tokenizer
+    makes denser, down to one byte for each token, and such a job reserves
+    less than it spends until it settles (ADR 0156).
 
     The rendered sources hold each diagram's reading, so a diagram that
     Mermaid expands reserves what it expands to, and not only what the caller

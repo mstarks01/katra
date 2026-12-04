@@ -123,7 +123,7 @@ from katra.answer_sets import AnswerSet, SentAnswers
 from katra.audiences import AudienceStore
 from katra.audit import Actor, AuditEvent, AuditOutcome
 from katra.aws_identity import platform_session
-from katra.budgets import BudgetPolicy
+from katra.budgets import BudgetPolicy, LimitOverride
 from katra.carried_renames import ElementRename
 from katra.claims import UnknownKey
 from katra.config_files import read_secret, refuse_bare_secret
@@ -1728,6 +1728,21 @@ async def _owner_held(connection: AsyncConnection, owner_id: str) -> None:
         raise ValueError(f"owner {owner_id} holds no account")
 
 
+async def _limits_of(
+    connection: AsyncConnection, owner_id: str, *, lock: bool
+) -> LimitOverride | None:
+    """The Limit Override of the account ``owner_id``, or ``None`` where the
+    account is disabled. ``lock`` takes a share lock on the account row, as
+    an admission that inserts needs (ADR 0143). Raises where no account holds
+    ``owner_id``."""
+    await _owner_held(connection, owner_id)
+    query = select(accounts).where(accounts.c.owner_id == owner_id)
+    if lock:
+        query = query.with_for_update(read=True)
+    account = (await connection.execute(query)).one()
+    return None if account.disabled_at is not None else limit_override(account)
+
+
 class SqlJobStore:
     """:class:`~katra.jobs.WorkStore` on a database and an object store."""
 
@@ -1940,16 +1955,9 @@ class SqlJobStore:
             await self._admission_lock(connection)
             if await connection.scalar(_held(record.id)) is not None:
                 return Admission(outcome="duplicate", active=0)
-            await _owner_held(connection, record.owner_id)
-            found = await connection.execute(
-                select(accounts)
-                .where(accounts.c.owner_id == record.owner_id)
-                .with_for_update(read=True)
-            )
-            account = found.one()
-            if account.disabled_at is not None:
+            override = await _limits_of(connection, record.owner_id, lock=True)
+            if override is None:
                 return Admission(outcome="account_disabled", active=0)
-            override = limit_override(account)
             parent = parent_of(record)
             if parent is not None:
                 await self._lock(connection, parent)
@@ -2012,14 +2020,9 @@ class SqlJobStore:
         once, so only :meth:`reserve` admits a job (ADR 0156).
         """
         async with self._transaction() as connection:
-            await _owner_held(connection, record.owner_id)
-            found = await connection.execute(
-                select(accounts).where(accounts.c.owner_id == record.owner_id)
-            )
-            account = found.one()
-            if account.disabled_at is not None:
+            override = await _limits_of(connection, record.owner_id, lock=False)
+            if override is None:
                 return Admission(outcome="account_disabled", active=0)
-            override = limit_override(account)
             return await self._bounds(
                 connection,
                 record,

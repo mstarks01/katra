@@ -3670,7 +3670,11 @@ _QUOTA_STATES: dict[str, tuple[tuple[tuple[str, JobStatus, int], ...], int]] = {
 class TestTheQuotaReadBeforeTheDiagramRead:
     """The admission asks ``quota`` before it reads a job's diagrams, and
     ``reserve`` after (ADR 0156). Both answer through
-    :func:`~katra.jobs.check_bounds`."""
+    :func:`~katra.jobs.check_bounds`.
+
+    ``account_disabled`` has no row: the in-memory store keeps no account
+    state, and the SQL stores read the account for both through one helper.
+    """
 
     @pytest.mark.parametrize("state", sorted(_QUOTA_STATES))
     def test_the_quota_read_and_reserve_give_one_answer(self, store, state):

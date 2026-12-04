@@ -76,9 +76,16 @@ The densest whole prompt is the capability reader's on case 09. The structure
 text is the densest part of a prompt, and a job of diagrams can be mostly
 structure text. So the ratio is 2.0: 48% below the densest prompt and 13% below
 the densest structure text. `tests/test_prompt_bounds.py` holds it below the
-structure text of each corpus diagram with each tokenizer. A text denser than
-the ratio, such as random base64, counts as fewer tokens than a tokenizer
-makes, and a prompt of such text can still go over its limit at the vendor.
+structure text of each corpus diagram with each tokenizer.
+
+The caller chooses the text, and a tokenizer makes some text denser than the
+ratio. The standards read measured it with o200k and cl100k: digits with
+spaces 1.0 bytes for each token, symbols 1.1 to 1.2, base64 1.4 to 1.5, CJK
+1.3 to 1.6, hex 1.8 and emoji 1.4 to 1.8. A job of such text reserves down to
+half of what it spends until it settles, and its prompt can pass the check
+and still go over its model's limit at the vendor, after the earlier calls
+are paid. This residual is the cost of the ratio, which lets a 200k-token
+model take the corpus diagrams.
 
 The input limit of a node is litellm's `max_input_tokens` for its model, from
 the local model table (`model_gate.input_ceiling`), less the node's
