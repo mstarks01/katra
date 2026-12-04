@@ -538,7 +538,7 @@ async def stream_check(
     gone: str | None,
 ) -> StreamClose | None:
     """The check that an event stream of either app runs before each batch
-    (ADRs 0139, 0149).
+    and at least each :data:`~katra.jobs.CHECK_SECONDS` (ADRs 0139, 0149).
 
     ``read_caller`` reads the caller again, as the store holds it now, or
     gives ``None`` where its session or its account ended; the stream then

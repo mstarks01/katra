@@ -65,10 +65,11 @@ class Sessions:
         Record.
         ``touch`` gives a live one a new last-use time; an event stream reads
         with ``touch=False``, so its reads do not keep the session alive.
-        A read with ``touch=False`` writes nothing, so on SQLite it never
-        waits for the write lock of the database (#2504). Only the end of
-        a session takes it, in a transaction of its own that reads the row
-        again, so two reads of one ended session write one Audit Record.
+        A read with ``touch=False`` of a live session writes nothing, so on
+        SQLite it never waits for the write lock of the database (#2504).
+        Only the end of a session takes the lock, in a transaction of its own
+        that reads the row again, so two reads of one ended session write one
+        Audit Record.
         """
         t = sql_tables()
         key = t.sessions.c.id_sha256 == id_sha256
@@ -97,7 +98,7 @@ class Sessions:
                     update(t.sessions).where(key).values(last_used_at=now)
                 )
         if cause is not None:
-            row, ended = await self._end_if_ended(query, key, timeouts, now)
+            row, ended = await self._end_if_due(query, key, timeouts, now)
             if row is None:
                 return None, ended
         view = SessionView(
@@ -122,7 +123,7 @@ class Sessions:
         )
         return view, []
 
-    async def _end_if_ended(
+    async def _end_if_due(
         self,
         query: Select[Any],
         key: ColumnElement[bool],

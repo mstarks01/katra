@@ -19,7 +19,7 @@ from fastapi.testclient import TestClient
 from starlette.requests import ClientDisconnect
 
 from katra import graph
-from katra.api import MAX_EVENT_STREAMS_PER_OWNER
+from katra.api import MAX_EVENT_STREAMS_PER_ACCOUNT
 from katra.assertions import AssertionRecord
 from katra.frameworks import PACKAGES
 from katra.jobs import (
@@ -284,8 +284,8 @@ def test_the_link_question_s_principal_is_the_catalog_s():
 
 
 class TestTheEventStreamCap:
-    """A stream stays open until its job is terminal, and nothing bounded how
-    many one caller held open (run 11, and #2504 for the web app).
+    """A stream stays open until its job is terminal, so each app bounds how
+    many streams one account holds open (run 11, and #2504 for the web app).
 
     Driven at the ASGI level: the test client waits for a whole body, so it
     cannot hold a stream open. Both disconnect paths are driven, because under
@@ -351,19 +351,21 @@ class TestTheEventStreamCap:
         path, headers = mine
         held = [
             await self.open_stream(app, path, headers, spec)
-            for _ in range(MAX_EVENT_STREAMS_PER_OWNER)
+            for _ in range(MAX_EVENT_STREAMS_PER_ACCOUNT)
         ]
         assert [status for status, _, _, _ in held] == [200] * len(held)
         refused, words, _, done = await self.open_stream(app, path, headers, spec)
         assert refused == 429
         await asyncio.wait_for(done, 5)
-        assert f"{MAX_EVENT_STREAMS_PER_OWNER} event streams are open" in words.decode()
+        assert (
+            f"{MAX_EVENT_STREAMS_PER_ACCOUNT} event streams are open" in words.decode()
+        )
         other = await self.open_stream(app, *theirs, spec)
         assert other[0] == 200
         await self.leave([*held, other])
         again = [
             await self.open_stream(app, path, headers, spec)
-            for _ in range(MAX_EVENT_STREAMS_PER_OWNER)
+            for _ in range(MAX_EVENT_STREAMS_PER_ACCOUNT)
         ]
         assert [status for status, _, _, _ in again] == [200] * len(again)
         await self.leave(again)
@@ -398,13 +400,16 @@ class TestTheEventStreamCap:
         )
 
     @pytest.mark.parametrize("spec", ["2.0", "2.4"])
+    @pytest.mark.parametrize("read", ["own", "other"])
     def test_a_web_account_past_the_cap_is_refused_and_every_slot_comes_back(
         self,
         spec,
+        read,
         tiers,  # noqa: F811
     ):
-        """#2504: the web app's stream had no cap, so one account held
-        hundreds of streams open."""
+        """The web app's stream takes a slot of the caller's account, as the
+        ``/v1`` stream does (#2504). An administrator who reads Bob's job
+        takes its own slots, so Bob still opens a stream of his job."""
         from tests.factories import in_thread, seed_login
         from webapp.login import SESSION_COOKIE
         from webapp.workspace import Workspace
@@ -426,7 +431,9 @@ class TestTheEventStreamCap:
             client.portal.call(
                 self.cap_holds,
                 app,
-                stream(mine, client.cookies[SESSION_COOKIE]),
+                stream(
+                    mine if read == "own" else theirs, client.cookies[SESSION_COOKIE]
+                ),
                 stream(theirs, bob),
                 spec,
             )

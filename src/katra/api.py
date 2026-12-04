@@ -213,7 +213,7 @@ def max_control_body_bytes(limits: ControlLimits) -> int:
 #: answers is not, so a stream can stay open for as long as its caller keeps
 #: it. A page follows one job at a time; eight leaves room for a few tabs and a
 #: reconnect.
-MAX_EVENT_STREAMS_PER_OWNER = 8
+MAX_EVENT_STREAMS_PER_ACCOUNT = 8
 
 #: How long a ``Last-Event-ID`` may be. The shape itself is
 #: :func:`~katra.parsing.ascii_int`'s question, and this is the
@@ -602,7 +602,7 @@ class _CountedStream(StreamingResponse):
 
 class StreamsFull(Exception):
     """The account of a new event stream already holds
-    :data:`MAX_EVENT_STREAMS_PER_OWNER` open streams in the app."""
+    :data:`MAX_EVENT_STREAMS_PER_ACCOUNT` open streams in the app."""
 
 
 class EventStreams:
@@ -621,12 +621,12 @@ class EventStreams:
         """The response of ``frames``, which holds one stream of the account
         of ``caller`` until it ends, or :class:`StreamsFull` where the account
         holds the cap. **The one reader of the cap**
-        :data:`MAX_EVENT_STREAMS_PER_OWNER`: the event streams of ``/v1``
+        :data:`MAX_EVENT_STREAMS_PER_ACCOUNT`: the event streams of ``/v1``
         and of the web app call it."""
         owner_id = caller.account.owner_id
-        if self._open[owner_id] >= MAX_EVENT_STREAMS_PER_OWNER:
+        if self._open[owner_id] >= MAX_EVENT_STREAMS_PER_ACCOUNT:
             raise StreamsFull(
-                f"{MAX_EVENT_STREAMS_PER_OWNER} event streams are open for this"
+                f"{MAX_EVENT_STREAMS_PER_ACCOUNT} event streams are open for this"
                 " account; close one first"
             )
         self._open[owner_id] += 1

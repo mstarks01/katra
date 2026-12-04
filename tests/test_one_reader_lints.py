@@ -2808,7 +2808,7 @@ ONE_READERS: dict[str, _OneReader] = {
     ),
     "the cap of the event streams of an account (#2504)": _OneReader(
         lambda node: (
-            _is_name(node, "MAX_EVENT_STREAMS_PER_OWNER")
+            _is_name(node, "MAX_EVENT_STREAMS_PER_ACCOUNT")
             and isinstance(getattr(node, "ctx", None), ast.Load)
         ),
         ("src/katra/api.py", "stream"),

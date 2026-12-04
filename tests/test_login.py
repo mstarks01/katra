@@ -654,10 +654,9 @@ class TestAnEndedSession:
         )
 
     def test_a_stream_check_reads_while_another_writer_holds_the_lock(self, started):
-        """#2504: the check of each open stream read the Session in a write
-        transaction, so on SQLite it waited for the write lock of the whole
-        database. Many streams then made the job saves of other accounts wait
-        5 s and fail with ``database is locked``."""
+        """A stream check reads the Session while another connection holds
+        the SQLite write lock, so open streams never make the job saves of
+        other accounts wait for the lock (#2504)."""
         import sqlite3
 
         from webapp.login import check_stream

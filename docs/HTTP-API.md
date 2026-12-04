@@ -345,6 +345,10 @@ state, the service cannot read the job, or you close it, so a ninth stream
 gets `429`. Close a stream, or wait for
 its job to end, and open the next one.
 
+An open stream reads its token again before each batch of events, and at
+least every 30 seconds while no event comes. So a revoke, an expiry or a
+disable closes an idle stream within 30 seconds.
+
 ### How much you may consume over time
 
 The count is not a rate, so the ceiling bounds no spend: one token that submits

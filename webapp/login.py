@@ -671,8 +671,10 @@ def _answer_to(refusal: Refusal, target: Target | None) -> Answer:
 
 
 async def check_stream(request: Request, job_id: str) -> StreamClose | None:
-    """The check of an event stream of this app before each batch: the
-    Session and the Account as the store holds them now
+    """The check of an event stream of this app, which
+    :func:`~katra.jobs.event_frames` runs before each batch and at least each
+    :data:`~katra.jobs.CHECK_SECONDS`: the Session and the Account as the
+    store holds them now
     (:func:`~katra.authorization.stream_check`)."""
     gate = access(request)
     caller = caller_of(request)
