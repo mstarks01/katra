@@ -34,7 +34,6 @@ from katra.errors import refusal_text
 
 __all__ = [
     "READ_TIMEOUT_SECONDS",
-    "TIMED_OUT",
     "Arrow",
     "DiagramEdges",
     "DiagramPart",
@@ -43,6 +42,7 @@ __all__ = [
     "DiagramRefusal",
     "DiagramStructure",
     "PartType",
+    "RefusalCause",
     "install_reader",
     "node_names",
     "read_diagram",
@@ -53,9 +53,6 @@ __all__ = [
 #: Mermaid's own limit of 500 edges bounds the work far below both.
 READ_TIMEOUT_SECONDS = 20
 READ_MEMORY_MB = 256
-
-#: The reason of a reading that ran past :data:`READ_TIMEOUT_SECONDS`.
-TIMED_OUT = f"the reading took longer than {READ_TIMEOUT_SECONDS} s"
 
 #: The exit code ``read.mjs`` gives when a package is missing.
 _MISSING_PACKAGE = 3
@@ -148,10 +145,16 @@ class DiagramStructure(_Reading):
         return part.id if part.label is None else self.labels[part.label]
 
 
+#: Why a diagram has no structure: the reader gave none, or the reading ran
+#: past :data:`READ_TIMEOUT_SECONDS`.
+RefusalCause = Literal["reader", "timeout"]
+
+
 class DiagramRefusal(_Reading):
-    """A diagram Mermaid's parsers cannot read, and the reason they gave."""
+    """A diagram Mermaid's parsers cannot read, the reason, and its cause."""
 
     refused: str
+    cause: RefusalCause
 
 
 DiagramReading = DiagramStructure | DiagramRefusal
@@ -213,7 +216,10 @@ def read_diagram(text: str) -> DiagramReading:
             " install of Node"
         ) from exc
     except subprocess.TimeoutExpired:
-        return DiagramRefusal(refused=TIMED_OUT)
+        return DiagramRefusal(
+            refused=f"the reading took longer than {READ_TIMEOUT_SECONDS} s",
+            cause="timeout",
+        )
     if done.returncode == _MISSING_PACKAGE:
         raise DiagramReaderMissing(
             f"the diagram reader's packages are not installed; run: {install}"
@@ -224,12 +230,14 @@ def read_diagram(text: str) -> DiagramReading:
         found = None
     if not isinstance(found, dict):
         return DiagramRefusal(
-            refused=f"the reader ended with code {done.returncode} and no reading"
+            refused=f"the reader ended with code {done.returncode} and no reading",
+            cause="reader",
         )
     if "structure" in found:
         return DiagramStructure.model_validate(found["structure"])
     return DiagramRefusal(
-        refused=str(found.get("refused", "the reader gave no reading"))
+        refused=str(found.get("refused", "the reader gave no reading")),
+        cause="reader",
     )
 
 

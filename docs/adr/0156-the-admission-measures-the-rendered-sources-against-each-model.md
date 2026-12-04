@@ -79,6 +79,12 @@ not checked.
   multiple is 0 at the shipped source limit, so a diagram passes there only
   where its structure fits the 1,024-byte allowance. None of the corpus
   diagrams does. Lower `max_source_bytes` to give such a model a multiple.
+- A diagram whose reading runs out of time at the admission gets a `422`.
+  The time limit depends on the load of the machine, so one diagram near the
+  limit can pass at one time and be refused at another. Before, such a
+  diagram reached extraction as text.
+- A node with no `max_output_tokens` subtracts no output from its limit, so
+  the vendor's own output default still counts against the window.
 - A job with a diagram runs the diagram reader twice: at the admission and at
   the run. The admission read runs before the store checks the account's
   limits, so a job that the limits refuse still costs a read. A job with no

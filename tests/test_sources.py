@@ -202,7 +202,9 @@ class TestRender:
 
     def test_a_diagram_register_says_how_to_read_mermaid(self):
         diagram = Source(kind="diagram", label="Model", text="flowchart LR")
-        document = render_sources([diagram], {"Model": DiagramRefusal(refused="empty")})
+        document = render_sources(
+            [diagram], {"Model": DiagramRefusal(refused="empty", cause="reader")}
+        )
         outside = "\n".join(lines_outside_fences(document))
         assert "Mermaid" in outside
         assert "trust zone only where its label says so" in outside

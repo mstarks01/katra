@@ -39,7 +39,6 @@ from dataclasses import dataclass
 
 from katra.diagrams import (
     READ_TIMEOUT_SECONDS,
-    TIMED_OUT,
     DiagramReading,
     DiagramRefusal,
     DiagramStructure,
@@ -141,7 +140,7 @@ class PromptBounds:
         multiple = self.reading_multiple(limits)
         for source in sources:
             reading = readings.get(source.label)
-            if isinstance(reading, DiagramRefusal) and reading.refused == TIMED_OUT:
+            if isinstance(reading, DiagramRefusal) and reading.cause == "timeout":
                 raise InputTooLarge(
                     f"Mermaid's parser took longer than {READ_TIMEOUT_SECONDS} s"
                     f" to read the diagram {source.label!r}. Split the diagram."

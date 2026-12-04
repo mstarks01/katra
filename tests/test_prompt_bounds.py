@@ -9,7 +9,7 @@ from types import MappingProxyType
 import pytest
 
 from katra.budgets import estimate, llm_calls_for
-from katra.diagrams import TIMED_OUT, DiagramRefusal, read_diagram
+from katra.diagrams import DiagramRefusal, read_diagram
 from katra.engine import EngineInputError
 from katra.execution import seed_state
 from katra.graph import STATE_INPUT_TEXT
@@ -113,7 +113,9 @@ class TestTheMultiple:
             check(150_000, CROSS)
 
     def test_a_reading_that_ran_out_of_time_is_refused(self):
-        reading = DiagramRefusal(refused=TIMED_OUT)
+        reading = DiagramRefusal(
+            refused="the reading took longer than 20 s", cause="timeout"
+        )
         with pytest.raises(InputTooLarge, match="took longer than 20 s"):
             bounds(1_000_000).check([FAN_OUT], {"Fan": reading}, 0, limits=LIMITS)
 
