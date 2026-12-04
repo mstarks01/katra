@@ -688,6 +688,8 @@ class ApiSource:
     issuer: str
     audience: str
     jwks_url: str
+    #: The client ID of the source's web login, or ``None``.
+    web_client_id: str | None
     enabled: bool
 
 
