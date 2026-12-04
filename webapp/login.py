@@ -786,7 +786,8 @@ async def open_setup_at_start(
 
     A start with no administrator makes a new code and replaces the digest.
     A start with a ``KATRA_RECOVERY`` number larger than the stored one opens
-    a recovery and stores the number in the same transaction. A start with a
+    a recovery and stores the number in the same transaction. The code of a
+    recovery expires, and the log line gives its expiry. A start with a
     number that is not larger logs ``recovery_ignored``.
     """
     own_code = setup_code(env)
@@ -803,12 +804,21 @@ async def open_setup_at_start(
     if not recovery and await tables.setup.has_administrator(rp_id):
         return
     code = own_code if own_code is not None else secrets.token_urlsafe(32)
-    emit(await tables.setup.open_setup(digest(code), number if recovery else None))
+    rows, expiry = await tables.setup.open_setup(
+        digest(code), number if recovery else None
+    )
+    emit(rows)
+    before = "" if expiry is None else f" before {expiry.isoformat()}"
     if own_code is None:
-        logger.warning("open %s/setup#code=%s to finish the setup", origin, code)
+        logger.warning(
+            "open %s/setup#code=%s to finish the setup%s", origin, code, before
+        )
     else:
         logger.warning(
-            "open %s/setup and give the code that %s holds", origin, SETUP_CODE_VAR
+            "open %s/setup and give the code that %s holds%s",
+            origin,
+            SETUP_CODE_VAR,
+            before,
         )
 
 

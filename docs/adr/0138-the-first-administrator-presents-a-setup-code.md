@@ -40,7 +40,10 @@ service makes a new setup code, and the transaction that stores the code's
 digest also stores the number in the `install` row. A start with a number that
 is not larger than the stored number logs `recovery_ignored` at `WARNING` and
 serves the install as normal. So a value that stays set, or an instance that
-starts with no value, never opens a second recovery.
+starts with no value, never opens a second recovery. The code of a recovery
+stops working 24 hours after the start that opened it, and the log line gives
+that time, because an administrator exists and no later start replaces the
+code.
 
 > **Amended by [ADR 0153](0153-each-instance-reads-the-deployment-settings-from-the-job-store.md).**
 > The job store holds the digest of the one generated code, so each instance

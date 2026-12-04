@@ -52,6 +52,8 @@ MAX_PASSKEYS = 10
 MAX_SESSIONS = 10
 #: How long a login record lasts: the life of ``__Host-katra-login``.
 LOGIN_RECORD_LIFE = timedelta(minutes=10)
+#: How long the Setup Code of a recovery works (ADR 0138).
+RECOVERY_CODE_LIFE = timedelta(hours=24)
 #: How old a login may be and still count as a recent login (ADR 0139).
 RECENT_LOGIN = timedelta(minutes=15)
 #: A page with a recent-login write asks for a login at open when less than
