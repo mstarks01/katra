@@ -1190,27 +1190,24 @@ class JobAnswers:
             logger.error("cannot build a runner for job %s: %s", record.id, exc)
             raise RunnerUnavailable() from None
         if not claimed:
-            reserved = await self.reservation(record, runner)
-            record = record.model_copy(
-                update={"surface": self.surface, "reserved_tokens": reserved}
+            record = record.model_copy(update={"surface": self.surface})
+            # The bounds first with no tokens, so an account already over a
+            # limit is refused before its diagrams take a reader slot.
+            self._refuse_unless_admitted(
+                record,
+                await self.store.quota(
+                    record.model_copy(update={"reserved_tokens": 0}),
+                    ceiling=self.ceiling,
+                    budget=self.budget,
+                    places=self.places,
+                ),
             )
+            reserved = await self.reservation(record, runner)
+            record = record.model_copy(update={"reserved_tokens": reserved})
             admission = await self.store.reserve(
                 record, ceiling=self.ceiling, budget=self.budget, places=self.places
             )
-            if admission.outcome != "admitted":
-                logger.warning(
-                    "owner %s refused (%s): %d in flight of %d, %d tokens of %d"
-                    " in this owner's window, %d of %d across the deployment",
-                    record.owner_id,
-                    admission.outcome,
-                    admission.active,
-                    admission.ceiling,
-                    admission.owner_tokens,
-                    admission.max_owner_tokens,
-                    admission.global_tokens,
-                    self.budget.global_max_tokens_per_window,
-                )
-                raise NotAdmitted(admission)
+            self._refuse_unless_admitted(record, admission)
             if admission.waits:
                 logger.info("job %s waits for a free place", record.id)
                 return Started(job_id=record.id, status=record.status)
@@ -1227,6 +1224,26 @@ class JobAnswers:
             raise
         start(record, runner)
         return Started(job_id=record.id, status=record.status)
+
+    def _refuse_unless_admitted(self, record: JobRecord, admission: Admission) -> None:
+        """Log and raise :class:`NotAdmitted` where ``admission`` refuses
+        ``record``. The log carries the deployment-wide figure that a
+        response withholds."""
+        if admission.outcome == "admitted":
+            return
+        logger.warning(
+            "owner %s refused (%s): %d in flight of %d, %d tokens of %d"
+            " in this owner's window, %d of %d across the deployment",
+            record.owner_id,
+            admission.outcome,
+            admission.active,
+            admission.ceiling,
+            admission.owner_tokens,
+            admission.max_owner_tokens,
+            admission.global_tokens,
+            self.budget.global_max_tokens_per_window,
+        )
+        raise NotAdmitted(admission)
 
     async def reservation(self, record: JobRecord, runner: PipelineRunner) -> int:
         """The tokens that ``record`` reserves, once its rendered sources pass

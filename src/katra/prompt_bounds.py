@@ -15,11 +15,9 @@ admission therefore renders the sources first, and then applies two checks:
 
 A refusal of either check is :class:`InputTooLarge`, before any model runs.
 
-**One token for each byte.** A byte is the unit that
-:func:`~katra.budgets.estimate` counts in, and no tokenizer that the service
-reaches makes more than one token of one byte. So a prompt that fits by this
-count fits every model, and the count refuses some prompts that a model could
-read.
+**Bytes count as tokens through one ratio.** :func:`~katra.budgets.tokens_of`
+counts the bytes of a prompt as tokens, at a ratio below the densest prompt
+that the corpus measures. The reservation counts through it too.
 
 **What the count leaves out.** A node's instruction also holds job values
 that the graph writes during the run, such as the System Model that a lane
@@ -37,6 +35,7 @@ import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
+from katra.budgets import tokens_of
 from katra.diagrams import (
     READ_TIMEOUT_SECONDS,
     DiagramReading,
@@ -104,19 +103,19 @@ class PromptBounds:
         ``limits.max_sources`` sources. With each reading at its bound, the
         rendered sources take at most the source bytes times one plus the
         multiple, plus the allowance for each source, and that must fit beside
-        each node's instruction in each node's limit. A limit too small for
-        the sources alone gives zero.
+        each node's instruction in each node's limit. The count is in tokens,
+        through :func:`~katra.budgets.tokens_of`. A limit too small for the
+        sources alone gives zero.
         """
+        fixed = limits.max_total_bytes + limits.max_sources * STRUCTURE_ALLOWANCE
         rooms = [
-            node.input_limit - node.instruction_bytes
+            node.input_limit - tokens_of(fixed + node.instruction_bytes)
             for node in self.nodes.values()
             if node.input_limit is not None
         ]
         if not rooms:
             return None
-        allowances = limits.max_sources * STRUCTURE_ALLOWANCE
-        spare = min(rooms) - allowances - limits.max_total_bytes
-        return max(spare / limits.max_total_bytes, 0.0)
+        return max(min(rooms) / tokens_of(limits.max_total_bytes), 0.0)
 
     def check(
         self,
@@ -170,11 +169,11 @@ class PromptBounds:
             if node.input_limit is None:
                 continue
             total = input_bytes + node.instruction_bytes
-            if total > node.input_limit:
+            if tokens_of(total) > node.input_limit:
                 raise InputTooLarge(
                     f"The analysis is too large for the model of the"
                     f" {node.binding!r} setting: one of its prompts holds"
-                    f" {total:,} bytes, which count as {total:,} tokens, and the"
-                    f" model reads at most {node.input_limit:,} tokens. Submit"
-                    " less text."
+                    f" {total:,} bytes, which count as {tokens_of(total):,}"
+                    f" tokens, and the model reads at most"
+                    f" {node.input_limit:,} tokens. Submit less text."
                 )

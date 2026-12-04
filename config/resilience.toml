@@ -212,14 +212,14 @@ max_jobs_per_window = 30
 # count cannot express: one very large submission can cost more than thirty
 # small ones, and a count admits it.
 #
-# A job reserves an estimate at admission -- one token per byte of its rendered
-# sources, times every LLM call its framework selection implies, plus the
+# A job reserves an estimate at admission -- one token per two bytes of its
+# rendered sources, times every LLM call its framework selection implies, plus the
 # instruction bytes of each LLM node -- and that reservation is replaced by the
 # measured usage the moment the job reaches a terminal state. The rendered
 # sources hold the reading of each diagram (ADR 0156). See `katra.budgets`.
 #
 # 20,000,000 is roughly what the byte cap allows a caller to spend at this
-# ceiling and this rate: 102,400 bytes of prose renders to about 102,400
+# ceiling and this rate: 102,400 bytes of prose renders to about 51,200
 # tokens, a job naming every carried framework makes 29 LLM calls of it beside
 # about 1,000,000 bytes of instruction, and a completed job settles to what it
 # measured, which for prose is about a fifth of that. Size it against YOUR

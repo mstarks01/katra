@@ -4,11 +4,15 @@ any model runs (#2503, ADR 0156)."""
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Callable
+from pathlib import Path
 from types import MappingProxyType
 
 import pytest
 
-from katra.budgets import estimate, llm_calls_for
+import katra.model_gate  # noqa: F401 -- pins litellm before the tokenizers
+from katra import execution
+from katra.budgets import BYTES_PER_TOKEN, estimate, llm_calls_for, tokens_of
 from katra.diagrams import DiagramRefusal, read_diagram
 from katra.engine import EngineInputError
 from katra.execution import seed_state
@@ -23,6 +27,7 @@ from katra.prompt_bounds import (
 from katra.report import FrameworkSelection
 from katra.sources import Source, SourceLimits, structure_text
 from tests.factories import (
+    SEEDING_BUDGET,
     StubPipelineRunner,
     sample_selection,
     scripted_pipeline,
@@ -33,6 +38,9 @@ from tests.test_diagram_size import CROSS, LABEL
 
 #: The source limits that the shipped ``resilience.toml`` sets.
 LIMITS = SourceLimits(max_total_bytes=102_400, max_sources=10)
+
+#: The corpus diagrams, which a generator writes from the cases.
+CORPUS_DIAGRAMS = sorted(Path("evals/diagrams").glob("*.mmd"))
 
 #: The smallest fan-out: 47 bytes that make 16 edges.
 FAN_OUT = Source(
@@ -65,52 +73,58 @@ def check(limit: int, source: Source, input_bytes: int = 0) -> None:
     )
 
 
+#: The input limit of a 200k-token model that a lane runs on, less the
+#: 64,000 output tokens that the shipped sampling asks of a lane.
+LANE_ON_200K = 200_000 - 64_000
+
+
 class TestTheMultiple:
     def test_the_largest_input_fits_beside_the_largest_instruction(self):
         multiple = bounds(1_000_000).reading_multiple(LIMITS)
         assert multiple is not None
         # The shipped limits: 102,400 bytes in at most 10 sources.
-        largest = (1 + multiple) * 102_400 + 10 * STRUCTURE_ALLOWANCE + 60_000
-        assert largest == pytest.approx(1_000_000)
-        assert round(multiple, 1) == 8.1
+        fixed = tokens_of(102_400 + 10 * STRUCTURE_ALLOWANCE + 60_000)
+        assert fixed + multiple * tokens_of(102_400) == pytest.approx(1_000_000)
+        assert round(multiple, 1) == 17.8
+        assert round(bounds(500_000).reading_multiple(LIMITS), 1) == 8.1
 
     def test_a_limit_too_small_for_the_sources_gives_zero(self):
-        assert bounds(150_000).reading_multiple(LIMITS) == 0.0
+        assert bounds(80_000).reading_multiple(LIMITS) == 0.0
 
     def test_no_known_limit_gives_none(self):
         assert bounds(None).reading_multiple(LIMITS) is None
 
     def test_the_cross_product_reads_within_it_with_every_edge(self):
         """Admitted: 6,342 bytes of structure for 1,267 bytes of diagram,
-        5.0 times, under 8.1 on a model that reads 1M tokens."""
+        5.0 times, under 8.1 on a model that reads 500k tokens."""
         reading = read_diagram(CROSS.text)
         assert len(structure_text(reading).encode()) == 6_342
         assert sum(len(edges.ends) for edges in reading.edges) == 500
         input_text = seed_state([CROSS])[STATE_INPUT_TEXT]
-        check(1_000_000, CROSS, len(input_text.encode()))
+        check(500_000, CROSS, len(input_text.encode()))
 
     def test_a_short_label_on_the_cross_product_is_over_it(self):
         """Refused: 5,352 bytes of structure for 277 bytes of diagram, 19.3
-        times."""
+        times, over 8.1 on a model that reads 500k tokens."""
         short = Source(
             kind="diagram", label="Cross", text=CROSS.text.replace(LABEL, "x" * 10)
         )
         with pytest.raises(InputTooLarge, match="8.1 bytes of structure"):
-            check(1_000_000, short)
+            check(500_000, short)
 
     def test_a_small_diagram_reads_within_the_allowance(self):
         """421 bytes of structure for 47 bytes of diagram, 9.0 times, is
         mostly the fixed text of the tables, which the allowance holds."""
         assert len(structure_text(read_diagram(FAN_OUT.text)).encode()) == 421
-        check(1_000_000, FAN_OUT)
+        check(500_000, FAN_OUT)
         check(
-            500_000,
+            LANE_ON_200K,
             Source(kind="diagram", label="Two", text="flowchart LR\n  a --> b\n"),
         )
 
     def test_a_model_with_no_room_names_the_source_limit(self):
         with pytest.raises(InputTooLarge, match="lower max_source_bytes"):
-            check(150_000, CROSS)
+            check(80_000, CROSS)
 
     def test_a_reading_that_ran_out_of_time_is_refused(self):
         reading = DiagramRefusal(
@@ -118,6 +132,51 @@ class TestTheMultiple:
         )
         with pytest.raises(InputTooLarge, match="took longer than 20 s"):
             bounds(1_000_000).check([FAN_OUT], {"Fan": reading}, 0, limits=LIMITS)
+
+
+@pytest.mark.parametrize("path", CORPUS_DIAGRAMS, ids=lambda path: path.stem)
+def test_a_lane_on_a_200k_token_model_admits_each_corpus_diagram(path):
+    """At the shipped source limits, with about the largest instruction."""
+    source = Source(kind="diagram", label="d", text=path.read_text())
+    check(LANE_ON_200K, source, len(seed_state([source])[STATE_INPUT_TEXT].encode()))
+
+
+def _bundled_tokenizers() -> dict[str, Callable[[str], int]]:
+    """Each local tokenizer that litellm bundles, as a token count: no network.
+
+    Imported here, after :mod:`katra.model_gate` pins litellm's local tables.
+    """
+    import tiktoken
+    from litellm.litellm_core_utils import default_encoding
+    from tokenizers import Tokenizer
+
+    anthropic = Tokenizer.from_file(
+        str(
+            Path(default_encoding.__file__).parent
+            / "tokenizers/anthropic_tokenizer.json"
+        )
+    )
+    return {
+        "o200k": lambda text: len(
+            tiktoken.get_encoding("o200k_base").encode_ordinary(text)
+        ),
+        "cl100k": lambda text: len(
+            tiktoken.get_encoding("cl100k_base").encode_ordinary(text)
+        ),
+        "anthropic": lambda text: len(anthropic.encode(text).ids),
+    }
+
+
+def test_the_ratio_is_below_the_densest_text_the_corpus_measures():
+    """A diagram's structure text is the densest part of a prompt: 2.29 bytes
+    for each token at its densest over the corpus diagrams. The ratio of the
+    service stays below each one, with each bundled tokenizer."""
+    counts = _bundled_tokenizers()
+    for path in CORPUS_DIAGRAMS:
+        text = structure_text(read_diagram(path.read_text()))
+        for name, count in counts.items():
+            measured = len(text.encode()) / count(text)
+            assert measured > BYTES_PER_TOKEN, (path.stem, name, measured)
 
 
 class Bounded(StubPipelineRunner):
@@ -150,11 +209,11 @@ def post(runner: Bounded, text: str, kind: str = "description"):
 
 class TestTheAdmission:
     def test_a_job_too_large_for_a_tier_gets_a_422_before_any_model_call(self):
-        runner = Bounded(limit=4_000)
+        runner = Bounded(limit=2_000)
         response = post(runner, "word " * 1_000)
         assert response.status_code == 422
         assert "'strong'" in response.json()["detail"]
-        assert "at most 4,000 tokens" in response.json()["detail"]
+        assert "at most 2,000 tokens" in response.json()["detail"]
         assert not runner.ran
 
     def test_a_job_that_fits_runs(self):
@@ -162,7 +221,7 @@ class TestTheAdmission:
         assert post(runner, "word " * 1_000).status_code == 201
 
     def test_a_diagram_over_the_multiple_gets_a_422_that_names_the_bound(self):
-        runner = Bounded(limit=1_000_000)
+        runner = Bounded(limit=500_000)
         response = post(runner, CROSS.text.replace(LABEL, "x" * 10), kind="diagram")
         assert response.status_code == 422
         assert (
@@ -174,9 +233,8 @@ class TestTheAdmission:
 class TestTheEstimate:
     def test_it_counts_the_rendered_sources_and_the_instructions(self):
         selection = [FrameworkSelection(name="stride", options={})]
-        assert (
-            estimate(1_000, selection, 50_000)
-            == 1_000 * llm_calls_for(selection) + 50_000
+        assert estimate(1_000, selection, 50_000) == tokens_of(
+            1_000 * llm_calls_for(selection) + 50_000
         )
 
     def test_a_diagram_reserves_its_reading(self):
@@ -215,13 +273,41 @@ class TestTheEstimate:
 
 
 def test_the_engine_refuses_a_job_too_large_for_a_tier_before_it_runs():
-    runner = Bounded(limit=4_000)
+    runner = Bounded(limit=2_000)
     engine = stand_in_engine(
         runner,
         limits=LIMITS,
         deadline_seconds=30.0,
         frameworks=sample_selection(),
     )
-    with pytest.raises(EngineInputError, match="at most 4,000 tokens"):
+    with pytest.raises(EngineInputError, match="at most 2,000 tokens"):
         asyncio.run(engine.analyze([Source.description("word " * 1_000)]))
     assert not runner.ran
+
+
+def test_an_account_over_its_limits_takes_no_reader_slot(monkeypatch):
+    """The admission asks the store's quota read before it reads a diagram,
+    so a job that the rate refuses starts no Node process (ADR 0156)."""
+    reads = []
+    monkeypatch.setattr(execution, "read_diagram", reads.append)
+    one_job = SEEDING_BUDGET.model_copy(update={"max_jobs_per_window": 1})
+    client, _ = make_client(budget=one_job, limits=LIMITS)
+    first = client.post(
+        "/v1/jobs",
+        json={
+            "sources": [{"kind": "description", "label": "Doc", "text": "a shop"}],
+            "frameworks": one_framework(),
+        },
+        headers=auth(),
+    )
+    assert first.status_code == 201
+    second = client.post(
+        "/v1/jobs",
+        json={
+            "sources": [{"kind": "diagram", "label": "Cross", "text": CROSS.text}],
+            "frameworks": one_framework(),
+        },
+        headers=auth(),
+    )
+    assert second.status_code == 429
+    assert reads == []

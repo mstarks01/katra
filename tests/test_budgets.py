@@ -9,6 +9,7 @@ from katra.budgets import (
     llm_calls_for,
     measured_tokens,
     spent_tokens,
+    tokens_of,
     widest_llm_calls,
 )
 from katra.frameworks import PACKAGES
@@ -83,13 +84,15 @@ class TestTheEstimate:
         # an estimate that counted words would admit it for almost nothing.
         selection = [FrameworkSelection(name="stride", options={})]
         dense = render_sources([Source.description("aZ9!@#" * 1666 + "aZ9!")])
-        assert estimate(len(dense.encode()), selection, 0) >= 10_000 * llm_calls_for(
-            selection
+        assert estimate(len(dense.encode()), selection, 0) >= tokens_of(
+            10_000 * llm_calls_for(selection)
         )
 
     def test_each_instruction_byte_is_reserved(self):
         selection = [FrameworkSelection(name="stride", options={})]
-        assert estimate(100, selection, 5_000) == estimate(100, selection, 0) + 5_000
+        assert estimate(100, selection, 5_000) == tokens_of(
+            100 * llm_calls_for(selection) + 5_000
+        )
 
 
 class TestReconciliation:

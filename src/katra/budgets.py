@@ -57,6 +57,7 @@ or subtracted from anything.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Iterable, Sequence
 from datetime import UTC, datetime, timedelta
 
@@ -105,6 +106,26 @@ def widest_llm_calls() -> int:
     return llm_calls_for([FrameworkSelection(name=name) for name in PACKAGES])
 
 
+#: The fewest UTF-8 bytes of a prompt that one token covers, set cautiously
+#: (ADR 0156). Measured offline over the 651 prompts of the 21 corpus cases,
+#: each node's instruction with the case's rendered sources and corpus diagram,
+#: with three local tokenizers (o200k, cl100k and litellm's Anthropic file):
+#: 3.84 to 4.62 bytes for each token. The densest part of a prompt, a
+#: diagram's structure text alone, measures 2.29 at its densest. This value is
+#: 48% below the densest prompt and 13% below the densest structure text.
+BYTES_PER_TOKEN = 2.0
+
+
+def tokens_of(size: int) -> int:
+    """The tokens that ``size`` bytes of a prompt count as, rounded up.
+
+    **The one reader of :data:`BYTES_PER_TOKEN`.** The reservation and the
+    checks against each model's input limit (:mod:`katra.prompt_bounds`)
+    count through it.
+    """
+    return math.ceil(size / BYTES_PER_TOKEN)
+
+
 def estimate(
     input_bytes: int,
     frameworks: Sequence[FrameworkSelection],
@@ -115,20 +136,19 @@ def estimate(
     ``input_bytes`` is the size of the job's rendered sources, which every
     call reads. ``instruction_bytes`` is the size of the instructions of every
     LLM node of the job's graph. The result is the rendered sources times
-    every call the selection implies, plus the instructions, with one token
-    for each byte.
+    every call the selection implies, plus the instructions, counted in tokens
+    by :func:`tokens_of`.
 
-    A byte is the unit because it is the one thing a caller cannot shrink. A
-    word count would read a 100 KiB base64 blob as two tokens while a
-    tokenizer meters it near one token per byte, so only a byte count
-    over-counts every text a caller can send.
+    A byte count is the base because it is the one thing a caller cannot
+    shrink: a word count would read a 100 KiB base64 blob as two tokens.
+    :data:`BYTES_PER_TOKEN` is below every prompt that the corpus measures.
 
     The rendered sources hold each diagram's reading, so a diagram that
     Mermaid expands reserves what it expands to, and not only what the caller
     sent (ADR 0156). The instructions come from the built graph, so they are
     composed from ``PACKAGES`` and the prompt files as each node reads them.
     """
-    return input_bytes * llm_calls_for(frameworks) + instruction_bytes
+    return tokens_of(input_bytes * llm_calls_for(frameworks) + instruction_bytes)
 
 
 #: The most jobs that a Limit Override lets the web app keep for one account.

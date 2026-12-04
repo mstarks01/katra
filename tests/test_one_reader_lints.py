@@ -2786,6 +2786,12 @@ def test_the_body_model_lint_reads_each_spelling(source, found):
 
 #: Each rule a docstring calls "the one reader" of, by the rule's name.
 ONE_READERS: dict[str, _OneReader] = {
+    "the bytes that one token counts (ADR 0156)": _OneReader(
+        lambda node: _loads(node, "BYTES_PER_TOKEN"),
+        ("src/katra/budgets.py", "tokens_of"),
+        {},
+        "src/",
+    ),
     "the render of a diagram's structure (ADR 0156)": _OneReader(
         lambda node: _calls(node, "structure_text"),
         ("src/katra/sources.py", "reading_block"),

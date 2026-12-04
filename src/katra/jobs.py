@@ -1029,6 +1029,20 @@ class JobStore(Protocol):
         ``queued`` (ADR 0142)."""
         ...
 
+    async def quota(
+        self,
+        record: JobRecord,
+        *,
+        ceiling: int,
+        budget: BudgetPolicy,
+        places: int,
+    ) -> Admission:
+        """What :func:`check_bounds` answers for ``record`` over the jobs that
+        :meth:`reserve` counts, now, with no insert. The admission asks it
+        before it reads a job's diagrams, so an account over its limits takes
+        no reader slot (ADR 0156). Only :meth:`reserve` admits a job."""
+        ...
+
     async def get(self, job_id: str) -> JobRecord | None: ...
 
     async def owned(self, job_id: str, owner_id: str) -> Envelope | None:
