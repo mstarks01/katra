@@ -515,7 +515,7 @@ def create_app(
         """The sample description, read from the file the examples also run."""
         return PlainTextResponse(SAMPLE.read_text(encoding="utf-8"))
 
-    add_settings_routes(app, deployment_settings, cell, gate)
+    add_settings_routes(app, deployment_settings, gate)
     add_admin_page_routes(app, cell, gate)
     add_file_routes(app, cell, workspace.store)
     add_control_routes(app, cell, workspace.store)
