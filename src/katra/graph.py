@@ -111,7 +111,6 @@ from __future__ import annotations
 
 import functools
 import json
-import logging
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from types import MappingProxyType
@@ -131,8 +130,9 @@ from katra.assertions import (
     AssertionCatalog,
     AssertionRecord,
     CatalogProposal,
+    catalog_of,
 )
-from katra.basis import unbased_controls
+from katra.basis import UnbasedControl, unbased_controls
 from katra.candidates import (
     CandidateSet,
     catalog_leads,
@@ -239,6 +239,7 @@ from katra.report import (
     Report,
     disclaimer_for,
 )
+from katra.report_marks import claim_sources
 from katra.retry import TRUNCATION_REMEDY
 from katra.sampling import (
     SamplingResolver,
@@ -272,8 +273,6 @@ if TYPE_CHECKING:
 # runs on. A ``BaseLlm`` instance is accepted so tests can drive the whole
 # graph without a Vertex endpoint.
 ModelResolver = Callable[[str], str | BaseLlm]
-
-logger = logging.getLogger(__name__)
 
 # --- Node names -------------------------------------------------------------
 
@@ -799,6 +798,10 @@ STATE_REPAIR_BASELINE = "repair_baseline"
 # What the repair pass was allowed to change and what it changed anyway,
 # written by ``revalidate`` and carried onto the report by ``assemble``.
 STATE_MODEL_REPAIR = "model_repair"
+# Each stated control that no word of its cited source echoes
+# (:func:`~katra.basis.unbased_controls`), written by ``validate`` over the
+# model extraction wrote, and carried onto the report by ``assemble``.
+STATE_UNBASED_CONTROLS = "unbased_controls"
 
 STATE_EXTRACTED_MODEL = "extracted_model"
 # What ``extract`` emitted, kept apart from the key it arrived in. ``repair``
@@ -968,6 +971,7 @@ SHARED_STRUCTURED_KEYS: frozenset[str] = frozenset(
         STATE_APPLIED_CONTROLS,
         STATE_REPAIR_BASELINE,
         STATE_MODEL_REPAIR,
+        STATE_UNBASED_CONTROLS,
     }
 )
 
@@ -1200,6 +1204,9 @@ class Analysis:
     model_repair: ModelRepair | None = None
     # What the assertion pass produced; ``None`` where the graph ran none.
     assertions: AssertionRecord | None = None
+    # Each stated control the gate found no source word for, that the model
+    # still states; ``None`` where no gate read this run's sources.
+    unbased_controls: list[UnbasedControl] | None = None
 
     def context(self, instruction_sha256: str) -> AnalysisContext:
         """This analysis's context block, given the built graph's digest.
@@ -1250,6 +1257,7 @@ class Analysis:
             elements_analyzed=len(self.system_model.elements()),
             model_repair=self.model_repair,
             assertions=self.assertions,
+            unbased_controls=self.unbased_controls,
             disclaimer=disclaimer_for(self.assertions),
             analysis_context=self.context(pipeline.instruction_sha256),
             execution=ExecutionEnvelope(
@@ -1283,6 +1291,11 @@ class Analysis:
                 None
                 if self.assertions is None
                 else self.assertions.model_dump(mode="json")
+            ),
+            "unbased_controls": (
+                None
+                if self.unbased_controls is None
+                else [flag.model_dump(mode="json") for flag in self.unbased_controls]
             ),
         }
 
@@ -1319,7 +1332,20 @@ class Analysis:
                 if data["assertions"] is None
                 else AssertionRecord.model_validate(data["assertions"])
             ),
+            unbased_controls=_unbased_of(data["unbased_controls"], None),
         )
+
+
+def _unbased_of(
+    stored: Sequence[Any] | None, model: SystemModel | None
+) -> list[UnbasedControl] | None:
+    """The flags :data:`STATE_UNBASED_CONTROLS` holds, or ``None`` where no
+    gate wrote them. With ``model``, only the flags it still states
+    (:meth:`~katra.basis.UnbasedControl.stated_in`)."""
+    if stored is None:
+        return None
+    flags = [UnbasedControl.model_validate(flag) for flag in stored]
+    return [flag for flag in flags if model is None or flag.stated_in(model)]
 
 
 def _block_of(payload: dict[str, Any]) -> FrameworkAnalysis:
@@ -1568,11 +1594,14 @@ def validate_extraction(
         )
         return _routed(ROUTE_INVALID, {"issue_count": len(issues)})
 
-    # Logged and nothing else, after the gate has passed the model: a control
-    # the source does not echo is a diagnostic and never a route. See
-    # :mod:`katra.basis` for why token overlap cannot gate.
-    for flag in unbased_controls(model, sources):
-        logger.warning("stated control with no basis in its source: %s", flag)
+    # A mark and never a route, read after the gate has passed the model and
+    # before any writer after the gate: a control the source does not echo
+    # rides to the report beside its attribute. See :mod:`katra.basis` for
+    # why token overlap cannot gate.
+    state.put(
+        STATE_UNBASED_CONTROLS,
+        [flag.model_dump(mode="json") for flag in unbased_controls(model, sources)],
+    )
     model = after_gate(model)
     state.put(STATE_VALID_MODEL, model.model_dump(mode="json"))
     state.prompt(
@@ -1758,7 +1787,7 @@ def prepare_analysis(
         or (assertions == SEEDED and state.get(STATE_ASSERTION_CATALOG) is not None)
         else None
     )
-    held = None if record is None else record.catalog
+    held = catalog_of(record)
     # What the rules would read with no catalog, for ``catalog_leads``.
     unprojected = model
     if held is not None:
@@ -1954,7 +1983,9 @@ def held_controls(state: SessionState) -> list[AppliedControl]:
 def held_assertions(state: SessionState) -> AssertionCatalog | None:
     """The catalog ``prepare`` parked, or ``None`` on a graph that ran no pass."""
     record = state.get(STATE_ASSERTION_CATALOG)
-    return None if record is None else AssertionRecord.model_validate(record).catalog
+    return catalog_of(
+        None if record is None else AssertionRecord.model_validate(record)
+    )
 
 
 def prepare_node(
@@ -2401,18 +2432,21 @@ def assemble_report(
     ]
     if pending or state.get(STATE_ANALYSIS) is not None:
         return {"assembled": False, "pending_frameworks": pending}
-    blocks = [
-        _framework_block(
+    record = state.get(STATE_ASSERTION_CATALOG)
+    assertions = None if record is None else AssertionRecord.model_validate(record)
+    catalog = catalog_of(assertions)
+    blocks = []
+    for name in frameworks:
+        block = _framework_block(
             FrameworkNodes(name),
             state,
             model,
             disclaimers[name],
             options.get(name) or {},
         )
-        for name in frameworks
-    ]
+        sources = claim_sources(block.all_claims(), model, catalog)
+        blocks.append(block.model_copy(update={"claim_sources": sources}))
     repair = state.get(STATE_MODEL_REPAIR)
-    record = state.get(STATE_ASSERTION_CATALOG)
     analysis = Analysis(
         system_model=model,
         boundary_crossings=model.boundary_crossings(),
@@ -2420,7 +2454,8 @@ def assemble_report(
         marks=_model_marks(model),
         domain_packs=list(domain_packs or []),
         model_repair=None if repair is None else ModelRepair.model_validate(repair),
-        assertions=None if record is None else AssertionRecord.model_validate(record),
+        assertions=assertions,
+        unbased_controls=_unbased_of(state.get(STATE_UNBASED_CONTROLS), model),
     )
     state.put(STATE_ANALYSIS, analysis.to_state())
     return {
@@ -3722,10 +3757,12 @@ GraphResult = Analysis | Rejected
 
 def paused_at(
     final_state: Mapping[str, Any],
-) -> tuple[SystemModel, AssertionRecord | None] | Rejected:
-    """What a head-only drive left: the valid model, and its gated catalog.
+) -> tuple[SystemModel, AssertionRecord | None, list[UnbasedControl] | None] | Rejected:
+    """What a head-only drive left: the valid model, its gated catalog and the
+    gate's marks on the model.
 
-    The catalog is ``None`` where the graph built no pass that makes one.
+    The catalog is ``None`` where the graph built no pass that makes one, and
+    the marks are ``None`` where no gate read the sources.
 
     The reader of a run that stops after its assertion pass, as
     :func:`result_of` is the reader of one that analyses. A rejection is
@@ -3741,8 +3778,11 @@ def paused_at(
         raise GraphProducedNothing(
             "a head-only drive left neither a rejection nor a model"
         )
-    return SystemModel.model_validate(model), (
-        None if record is None else AssertionRecord.model_validate(record)
+    held = SystemModel.model_validate(model)
+    return (
+        held,
+        None if record is None else AssertionRecord.model_validate(record),
+        _unbased_of(final_state.get(STATE_UNBASED_CONTROLS), held),
     )
 
 

@@ -1707,10 +1707,9 @@ class AnswerState:
     stored_facts: tuple[ControlFacts, ...] | None = None
 
     def _question_set(self, answers: AnswerSet) -> QuestionSet:
-        assertions = self.checkpoint.assertions
         return question_set(
             self.checkpoint.system_model,
-            None if assertions is None else assertions.catalog,
+            self.checkpoint.assertion_catalog,
             self.frameworks,
             self.analyses,
             asks=self.asks,
@@ -1731,9 +1730,7 @@ class AnswerState:
                 self.controls,
                 self.scopes,
                 self.checkpoint.system_model,
-                None
-                if self.checkpoint.assertions is None
-                else self.checkpoint.assertions.catalog,
+                self.checkpoint.assertion_catalog,
             )
         else:
             base = list(self.stored_facts or ())
@@ -1941,11 +1938,10 @@ class AnswerState:
             raise ValueError("this analysis asks no questions, so it takes no answers")
         self._check_revision(answers.revision, required=self.waiting or answers.save)
         if self.waiting:
-            assertions = self.checkpoint.assertions
             refuse_disagreement(
                 self.control_facts,
                 self.checkpoint.system_model,
-                None if assertions is None else assertions.catalog,
+                self.checkpoint.assertion_catalog,
             )
         if answers.renames is not None:
             if not (self.waiting and answers.save):

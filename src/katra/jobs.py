@@ -69,7 +69,8 @@ from katra.answer_sets import (
     SentAnswers,
 )
 from katra.assertion_use import assertion_use
-from katra.assertions import AssertionRecord
+from katra.assertions import AssertionCatalog, AssertionRecord, catalog_of
+from katra.basis import UnbasedControl
 from katra.budgets import BudgetPolicy, measured_tokens, spent_tokens
 from katra.carried_renames import MAX_RENAMES, ElementRename, renamed
 from katra.certification import CertifyResult
@@ -407,6 +408,16 @@ class Checkpoint(BaseModel):
     #: ``None`` where the run built no assertion catalog: its answers can then
     #: be about attributes and subjects, and never about a link or a row.
     assertions: AssertionRecord | None
+    #: Each stated control the validity gate found no source word for
+    #: (:func:`~katra.basis.unbased_controls`), so that a resumed run's report
+    #: carries the marks of the run that read the sources. ``None`` where no
+    #: gate read them.
+    unbased_controls: list[UnbasedControl] | None = None
+
+    @property
+    def assertion_catalog(self) -> AssertionCatalog | None:
+        """The catalog the run built, or ``None`` where it built none."""
+        return catalog_of(self.assertions)
 
 
 class Resumption(BaseModel):

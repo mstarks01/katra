@@ -49,7 +49,6 @@ from katra.answer_state import (
     SavedDraft,
     SourcesOverLimit,
 )
-from katra.assertions import AssertionRecord
 from katra.authorization import Restrictions, runnable_frameworks
 from katra.budgets import BudgetPolicy
 from katra.certification import CertificationGate, CertifyResult
@@ -110,7 +109,6 @@ from katra.report import Report
 from katra.report_conditions import corrected_findings
 from katra.selection import NotCarried, Requested, resolve_names, resolve_selection
 from katra.sources import LimitBreach, Source, SourceLimits
-from katra.system_model import SystemModel
 
 logger = logging.getLogger(__name__)
 
@@ -372,8 +370,9 @@ class Answerable:
     """
 
     record: JobRecord
-    model: SystemModel
-    assertions: AssertionRecord | None
+    #: What the job's run built and its questions read: the model, the
+    #: catalog and the marks of the gate.
+    checkpoint: Checkpoint
     analyses: list[FrameworkAnalysis]
     resumed_by: str | None
     #: The finished job's report, the gate's verdict already read; a waiting
@@ -384,7 +383,7 @@ class Answerable:
         """The job's **Answer State**: everything its questions and answers read."""
         record = self.record
         return AnswerState(
-            checkpoint=Checkpoint(system_model=self.model, assertions=self.assertions),
+            checkpoint=self.checkpoint,
             frameworks={
                 selection.name: selection.options
                 for selection in record.whole_frameworks()
@@ -423,7 +422,7 @@ class Answerable:
             row["origin"] = None if origin is None else asdict(origin)
         return (
             asked
-            | state.carried.to_json(self.model)
+            | state.carried.to_json(self.checkpoint.system_model)
             | {
                 "fallback": question_fallback(self.analyses).to_json(),
                 "revision": record.revision,
@@ -450,16 +449,18 @@ class Answerable:
                         self.analyses,
                         record.answers.facts,
                         record.corrections,
-                        self.model,
-                        None if self.assertions is None else self.assertions.catalog,
+                        self.checkpoint.system_model,
+                        self.checkpoint.assertion_catalog,
                         control_lines(state.control_facts),
                     )
                 ),
                 # What the extraction read, for a person to review at the
                 # pause; a finished report shows its model itself.
-                "detected_facts": detected_facts(self.model) if state.waiting else [],
+                "detected_facts": detected_facts(self.checkpoint.system_model)
+                if state.waiting
+                else [],
                 # Each element's hue, so a question row shows the element's tag.
-                "element_hues": element_hues(self.model),
+                "element_hues": element_hues(self.checkpoint.system_model),
             }
             | self._controls(state)
         )
@@ -473,13 +474,13 @@ class Answerable:
             return {}
         return {
             "controls": control_offer(
-                record.controls, record.control_scopes, self.model
+                record.controls, record.control_scopes, self.checkpoint.system_model
             ),
             "control_facts": [
                 {
                     "control": entry.control,
                     "name": entry.name,
-                    "label": fact_label(fact.answer.key, self.model),
+                    "label": fact_label(fact.answer.key, self.checkpoint.system_model),
                     "state": fact.state,
                     "meaning": FACT_MEANINGS[fact.state],
                     "stated": fact.stated,
@@ -739,9 +740,7 @@ class JobAnswers:
             if held is None:
                 await self.missing(record, "checkpoint")
             resumed_by = await store.resumed_by(job_id, owner_id)
-            return Answerable(
-                record, held.system_model, held.assertions, [], resumed_by
-            )
+            return Answerable(record, held, [], resumed_by)
         self.servable(record)
         report = await store.report(job_id, owner_id)
         if report is None:
@@ -752,8 +751,11 @@ class JobAnswers:
         resumed_by = await store.resumed_by(job_id, owner_id)
         return Answerable(
             record,
-            report.system_model,
-            report.assertions,
+            Checkpoint(
+                system_model=report.system_model,
+                assertions=report.assertions,
+                unbased_controls=report.unbased_controls,
+            ),
             list(report.analyses),
             resumed_by,
             report,
@@ -943,7 +945,10 @@ class JobAnswers:
             if parent.status != "awaiting-answers":
                 raise Refused("A Control's match is confirmed at the pause.")
             scopes = self._refusing(
-                resolve_scopes, control_scopes, parent.controls, answerable.model
+                resolve_scopes,
+                control_scopes,
+                parent.controls,
+                answerable.checkpoint.system_model,
             )
             state = replace(state, scopes=tuple(scopes))
         sent = replace(answers, resolves_controls=control_scopes is not None)
@@ -1130,12 +1135,8 @@ class JobAnswers:
                     answerable.analyses,
                     parent.answers.facts,
                     corrections,
-                    answerable.model,
-                    (
-                        None
-                        if answerable.assertions is None
-                        else answerable.assertions.catalog
-                    ),
+                    answerable.checkpoint.system_model,
+                    answerable.checkpoint.assertion_catalog,
                     control_lines(state.control_facts),
                 )
             ),

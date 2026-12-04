@@ -16,8 +16,9 @@ deferred because the job carries no evidence of the kind it needs. A proposal
 with none of these is unexplained. An output that names an ID no proposal
 carries, or names one ID more often than proposals carry it, is extra.
 
-**Quotes.** The drafts' quote grounds, counted four ways: verified as
-written, repaired to the source's own span, refused, and unchecked. A quote is
+**Quotes.** The drafts' quotes, counted four ways: verified as written,
+repaired to the source's own span, refused, and unchecked. A refused quote
+has left its draft's grounds, so its mark counts it. A quote is
 unchecked where the fan-in ran no quote check
 (:attr:`~katra.fan_in.FanIn.quotes_checked`), so only a check that
 ran can count a quote as verified. Only the drafts that survive carry their
@@ -182,7 +183,7 @@ def account(
         deferred=tuple(merged.deferred_ids),
         unexplained=tuple(unexplained),
         extra=tuple(extra),
-        quotes_verified=quotes - unchecked - repaired - refused,
+        quotes_verified=quotes - unchecked - repaired,
         quotes_repaired=repaired,
         quotes_refused=refused,
         quotes_unchecked=unchecked,

@@ -821,9 +821,9 @@ class TestABadReferenceCostsItsEntryNotTheJob:
         """Dropped, not rendered: no ground was ever built from it.
 
         Which is what separates this from an unverified quote — that is a real
-        ground whose text could not be found, so it still renders with a mark
-        beside it. Here there is nothing to render, and the mark is the only
-        trace a reader gets.
+        ground whose text could not be found, and its mark keeps the quote.
+        Here there is nothing to keep, and the mark is the only trace a reader
+        gets.
         """
         catalog = evidence_catalog(valid_model())
         proposal = sample_proposal(

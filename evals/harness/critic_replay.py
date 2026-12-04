@@ -56,15 +56,17 @@ from evals.harness.node_call import NodeCall, node_call, node_route, spent_line
 from evals.harness.provenance import REPO_ROOT
 from evals.harness.reference import CorpusError, load_case, refuse_holdout
 from evals.harness.run_record import loaded, run_record_for
-from katra.assertions import AssertionRecord
+from katra.assertions import AssertionRecord, catalog_of
 from katra.claims import (
     AnalysisMarks,
     Claim,
     FrameworkAnalysis,
     FrameworkName,
     Ruling,
+    UnverifiedGround,
     VerdictStatus,
     quote_check_ran,
+    without_copied,
 )
 from katra.critic import complete_rulings, review_issues
 from katra.critic_round import CriticRound, critic_request, rulings_of
@@ -138,7 +140,10 @@ def load(artifact: EvalArtifact, case_id: str, framework: FrameworkName) -> Arch
     )
     return Archived(
         framework=framework,
-        drafts=[record.model_validate(draft) for draft in held.get(framework, [])],
+        drafts=[
+            _without_refused(record.model_validate(draft), block.unverified_grounds)
+            for draft in held.get(framework, [])
+        ],
         marks=marks,
         quotes_checked=quote_check_ran(block.quotes_checked),
         block=block,
@@ -147,6 +152,21 @@ def load(artifact: EvalArtifact, case_id: str, framework: FrameworkName) -> Arch
         assertions=report.assertions,
         files=(report_path, drafts_path, lanes_path),
     )
+
+
+def _without_refused(draft: Claim, refused: Sequence[UnverifiedGround]) -> Claim:
+    """``draft`` without each quote ground a mark of ``refused`` copies.
+
+    A case a run wrote before schema 4.2 archived its drafts with each refused
+    quote still in ``grounds``. The fan-in removes a refused quote, and the
+    report's block reads the archived marks in the 4.2 shape, so the replay
+    removes it too and the critic reads the view a run makes.
+    """
+    marks = [mark for mark in refused if mark.claim_id == draft.id]
+    if not marks:
+        return draft
+    grounds = without_copied(draft.grounds, marks)
+    return draft.model_copy(update={"grounds": grounds})
 
 
 def _from_failure(
@@ -197,7 +217,7 @@ def round_of(archived: Archived, controls: Sequence[AppliedControl]) -> CriticRo
         archived.model,
         archived.drafts,
         archived.marks,
-        None if record is None else record.catalog,
+        catalog_of(record),
         controls,
         quotes_checked=archived.quotes_checked,
         ruled_in=ruled_in_of(archived),

@@ -254,7 +254,12 @@ def _rejected_verdict_in_claims(report: Report) -> None:
 
 def _mark_naming_no_claim(report: Report) -> None:
     report.analyses[0].unverified_grounds.append(
-        UnverifiedGround(claim_id="no-such-claim", index=0, reason="not in the source")
+        UnverifiedGround(
+            claim_id="no-such-claim",
+            text="a quote",
+            source_label="System description",
+            reason="not in the source",
+        )
     )
 
 

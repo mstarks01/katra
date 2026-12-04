@@ -65,6 +65,7 @@ from katra.claims import (
     GroundKind,
     RepairedQuote,
     UnverifiedGround,
+    without_copied,
 )
 from katra.fan_in import DraftJoinError
 from katra.frameworks import lane_of
@@ -99,10 +100,12 @@ def unchecked_quote_count(quotes: int, quotes_checked: bool) -> int:
 class ThreatGrounds:
     """One draft's grounds: how many, of which branch, and which did not verify.
 
-    The audit trail under the aggregates. ``unverified`` holds indices into the
-    draft's own ``grounds`` list, exactly as
-    :class:`~katra.claims.UnverifiedGround` records them, so a
-    surprising rate can be walked back to the quote that produced it.
+    The audit trail under the aggregates. ``unverified`` holds the text of
+    each quote the fan-in refused, as :class:`~katra.claims.UnverifiedGround`
+    copies it, so a surprising rate can be walked back to the quote that
+    produced it. ``kinds`` counts each refused quote as a ``quote``: the
+    fan-in removed it from the draft, and it is still a quote the agent
+    wrote and a check read.
     """
 
     threat_id: str
@@ -112,8 +115,8 @@ class ThreatGrounds:
     #: Empty for a package whose record carries no lane, which is legal.
     lane: str
     kinds: tuple[GroundKind, ...]
-    unverified: tuple[int, ...]
-    #: Indices of quote grounds the repair rung rewrote, the same way.
+    unverified: tuple[str, ...]
+    #: Indices of quote grounds the repair rung rewrote.
     repaired: tuple[int, ...] = ()
 
     @property
@@ -335,9 +338,9 @@ def measure_grounds(
     this function with one means the report was never assembled and the sweep
     has a louder problem than a metric.
     """
-    marked: dict[str, set[int]] = {}
+    marked: dict[str, list[UnverifiedGround]] = {}
     for mark in unverified:
-        marked.setdefault(mark.claim_id, set()).add(mark.index)
+        marked.setdefault(mark.claim_id, []).append(mark)
     rewritten: dict[str, set[int]] = {}
     for repair in repaired:
         rewritten.setdefault(repair.claim_id, set()).add(repair.index)
@@ -351,8 +354,8 @@ def measure_grounds(
                 # A package whose record carries no lane answers "", which is
                 # a legal shape rather than a defect to raise on.
                 lane=lane_of(draft) or "",
-                kinds=tuple(ground.kind for ground in draft.grounds),
-                unverified=tuple(sorted(marked.get(draft.id, ()))),
+                kinds=_kinds(draft, marked.get(draft.id, [])),
+                unverified=tuple(mark.text for mark in marked.get(draft.id, [])),
                 repaired=tuple(sorted(rewritten.get(draft.id, ()))),
             )
             for draft in drafts
@@ -360,6 +363,16 @@ def measure_grounds(
         quotes_checked=quotes_checked,
         dropped=tuple(dropped),
     )
+
+
+def _kinds(draft: Claim, refused: Sequence[UnverifiedGround]) -> tuple[GroundKind, ...]:
+    """The kind of each ground the agent wrote on ``draft``: the grounds it
+    carries, and a ``quote`` for each quote the fan-in refused. A draft that
+    a run wrote before schema 4.2 still carries a refused quote, so a quote
+    ground that a mark copies counts once."""
+    kept = tuple(ground.kind for ground in without_copied(draft.grounds, refused))
+    refused_quote: GroundKind = "quote"
+    return kept + (refused_quote,) * len(refused)
 
 
 def classify_failure(case_id: str, error: Exception) -> GroundsFailure:
