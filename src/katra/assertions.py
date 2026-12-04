@@ -177,6 +177,7 @@ __all__ = [
     "assertion_id",
     "catalog_coverage",
     "catalog_issues",
+    "catalog_of",
     "conflicts",
     "contradicted",
     "contradicted_attributes",
@@ -4152,3 +4153,9 @@ def _written(value: str, subjects: Mapping[str, Subject]) -> str:
     if referent is None or referent.type in GRAPH_BOUND:
         return value
     return referent.label
+
+
+def catalog_of(record: AssertionRecord | None) -> AssertionCatalog | None:
+    """The catalog that ``record`` holds, or ``None`` where a job ran no
+    assertion pass."""
+    return None if record is None else record.catalog

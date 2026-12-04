@@ -51,6 +51,13 @@ def quote(text: str = "a quoted span") -> Ground:
     return Ground(kind="quote", text=text, source_label=LABEL)
 
 
+def refused(text: str, claim_id: str = "S-01") -> UnverifiedGround:
+    """The mark of a quote the fan-in refused on ``claim_id``."""
+    return UnverifiedGround(
+        claim_id=claim_id, text=text, source_label=LABEL, reason="not found"
+    )
+
+
 def unknown(attribute: str = "authentication") -> Ground:
     return Ground(
         kind="unknown-attribute", element_id="entity:shopper", attribute=attribute
@@ -144,7 +151,7 @@ class TestMeasureGrounds:
             "case-a",
             "stride",
             [grounded(1, quote("bad"), unknown()), grounded(2, quote())],
-            [UnverifiedGround(claim_id="S-01", index=0, reason="not found")],
+            [refused("bad")],
             dropped=(),
             repaired=(),
             quotes_checked=True,
@@ -154,14 +161,39 @@ class TestMeasureGrounds:
         assert measurement.unverified_count == 1
         assert measurement.unverified_rate == 0.5
 
+    def test_a_refused_quote_the_draft_no_longer_carries_counts_once(self):
+        """Today's fan-in removes a refused quote from the draft, and its mark
+        counts it. An archived draft that still carries it counts it once."""
+        today = measure_grounds(
+            "case-a",
+            "stride",
+            [grounded(1, unknown()), grounded(2, quote())],
+            [refused("bad")],
+            dropped=(),
+            repaired=(),
+            quotes_checked=True,
+        )
+        archived = measure_grounds(
+            "case-a",
+            "stride",
+            [grounded(1, quote("bad"), unknown()), grounded(2, quote())],
+            [refused("bad")],
+            dropped=(),
+            repaired=(),
+            quotes_checked=True,
+        )
+
+        assert today.to_json() == archived.to_json()
+        assert (today.quote_count, today.unverified_count) == (2, 1)
+
     def test_marks_are_attributed_to_the_threat_that_carries_them(self):
         measurement = measure_grounds(
             "case-a",
             "stride",
             [grounded(1, quote("bad"), quote("worse")), grounded(2, quote())],
             [
-                UnverifiedGround(claim_id="S-01", index=0, reason="not found"),
-                UnverifiedGround(claim_id="S-01", index=1, reason="not found"),
+                refused("bad"),
+                refused("worse"),
             ],
             dropped=(),
             repaired=(),
@@ -169,7 +201,7 @@ class TestMeasureGrounds:
         )
 
         by_id = {entry.threat_id: entry for entry in measurement.threats}
-        assert by_id["S-01"].unverified == (0, 1)
+        assert by_id["S-01"].unverified == ("bad", "worse")
         assert by_id["S-02"].unverified == ()
 
     def test_an_empty_case_reports_unavailable_rather_than_zero(self):
@@ -330,7 +362,7 @@ class TestAggregate:
             "small",
             "stride",
             [grounded(1, quote("bad"))],
-            [UnverifiedGround(claim_id="S-01", index=0, reason="not found")],
+            [refused("bad")],
             dropped=(),
             repaired=(),
             quotes_checked=True,
@@ -415,7 +447,7 @@ class TestUncheckedQuotes:
             "a",
             "stride",
             [grounded(1, quote("bad"))],
-            [UnverifiedGround(claim_id="S-01", index=0, reason="not found")],
+            [refused("bad")],
             dropped=(),
             repaired=(),
             quotes_checked=True,

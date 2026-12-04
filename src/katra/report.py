@@ -44,8 +44,10 @@ from katra.assertions import (
     AssertionRecord,
     CatalogCoverage,
     catalog_coverage,
+    catalog_of,
     contradiction_issues,
 )
+from katra.basis import UnbasedControl
 from katra.charges import MAX_CALL_CHARGE_USD, UPSTREAM_MAX_CHARS
 from katra.claims import FrameworkAnalysis, FrameworkName, SharedElementName
 from katra.evidence import ground_issues
@@ -53,6 +55,7 @@ from katra.frameworks import block_type_for
 from katra.ladder import SchemaPath, SchemaRefusal
 from katra.model_tiers import ReviewIndependence
 from katra.parsing import Sha256Hex
+from katra.report_marks import claim_sources
 from katra.sources import (
     MAX_LABEL_CHARS,
     Source,
@@ -224,7 +227,13 @@ from katra.vendors import ServedTrust, vendor_for_route
 # Version 4.1: each ``NodeRun`` carries ``binding``, the model setting the node
 # ran on, and ``None`` on a code-only node (ADR 0136). A stored 4.0 job record
 # gets 409 ``UnreadableSchema``.
-SCHEMA_VERSION = "4.1"
+#
+# Version 4.2: a quote that fails its check leaves the claim's grounds, and
+# its ``UnverifiedGround`` holds the quote's text and Source in place of an
+# index. The envelope carries ``unbased_controls`` and each block carries
+# ``claim_sources`` (ADR 0157). A stored 4.1 job record gets 409
+# ``UnreadableSchema``.
+SCHEMA_VERSION = "4.2"
 
 # The envelope's disclaimer, which is about the *service* rather than about any
 # one framework. It does not say "threat model": that is false of a report
@@ -858,6 +867,12 @@ class Report(BaseModel):
     # the shared model rather than any framework's claims. Recomputable from
     # ``system_model`` by design.
     shared_element_names: list[SharedElementName] = Field(default_factory=list)
+    # Each stated control of the model that no word of its cited source
+    # echoes (:func:`~katra.basis.unbased_controls`): a mark beside the
+    # attribute, never a refusal (ADR 0157). About the shared model, like
+    # ``shared_element_names``. ``None`` where no gate read the job's sources:
+    # a report written before schema 4.2, or a run seeded with a model.
+    unbased_controls: list[UnbasedControl] | None = None
     # A fact about the shared model, so it is a scalar here rather than a field
     # each block copies: N copies would be N chances to disagree about one
     # number. So ``Summary`` does not carry it.
@@ -962,13 +977,29 @@ class Report(BaseModel):
                 self.assertion_catalog,
             )
             + self._contradiction_issues()
+            + self._claim_sources_issues()
         )
+
+    def _claim_sources_issues(self) -> list[str]:
+        """Each block's ``claim_sources`` are the ones its claims' grounds
+        give (:func:`~katra.report_marks.claim_sources`). A block that
+        carries none is not checked: no assembly built it."""
+        return [
+            f"the {block.framework} block's claim_sources do not match the"
+            " Sources its claims' grounds name"
+            for block in self.analyses
+            if block.claim_sources is not None
+            and block.claim_sources
+            != claim_sources(
+                block.all_claims(), self.system_model, self.assertion_catalog
+            )
+        ]
 
     @property
     def assertion_catalog(self) -> AssertionCatalog | None:
         """The catalog the job's assertion pass built, or ``None`` where the
         job ran no pass."""
-        return None if self.assertions is None else self.assertions.catalog
+        return catalog_of(self.assertions)
 
     @property
     def assertion_coverage(self) -> CatalogCoverage | None:
@@ -1032,6 +1063,12 @@ class Report(BaseModel):
                 "boundary_crossings do not match the crossings derived from"
                 " the embedded system model"
             )
+        issues += [
+            f"unbased control {flag.attribute!r} on {flag.element_id!r} names a"
+            " value the embedded system model does not state"
+            for flag in self.unbased_controls or ()
+            if not flag.stated_in(self.system_model)
+        ]
         element_count = len(self.system_model.elements())
         if self.elements_analyzed != element_count:
             issues.append(

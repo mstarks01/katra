@@ -31,7 +31,7 @@ framework's own findings sit in its own block under `analyses`.
 
 ```python
 class Report:
-    schema_version: str  # "4.1"
+    schema_version: str  # "4.2"
     disclaimer: str  # the SERVICE's: AI-generated, not human-reviewed
     job: Job  # id, status="completed", timestamps, revise_rounds, frameworks
     input: InputRef  # system_name + one ref per submitted source
@@ -45,6 +45,9 @@ class Report:
     shared_element_names: list[
         SharedElementName
     ]  # different-typed elements sharing one name slug
+    unbased_controls: (
+        list[UnbasedControl] | None
+    )  # stated controls no word of their Source states; null before 4.2
     elements_analyzed: int
     model_repair: ModelRepair | None  # what the repair pass could change, and did
     assertions: (
@@ -98,6 +101,7 @@ class FrameworkAnalysis:
     unknown_claim_identities: list[UnknownClaimIdentity]
     dropped_claims: list[DroppedClaim]
     returned_claims: list[ReturnedClaim]  # kept against every Control row, unit deferred
+    claim_sources: list[ClaimSources] | None  # the Sources each claim rests on; null before 4.2
     fired_rules: list[str]  # this package's deterministic rules that matched
     knowledge_docs: list[str]  # local-corpus documents those rules retrieved
     catalog_leads: int | None  # leads only the assertion catalog gave; null with no pass
@@ -455,13 +459,19 @@ supports the finding — that judgement stays the critic's.
 
 ```python
 class UnverifiedGround:
-    claim_id: str  # the claim carrying it, unique within this block
-    index: int  # position in that claim's `grounds` list
+    claim_id: str  # the claim it was a ground of, unique within this block
+    text: str  # the quote as the agent wrote it
+    source_label: str  # the Source it named
     reason: str
 ```
 
-A quote that could not be found is **marked, not removed**: the entry still
-renders, and `unverified_grounds` points at it by claim and index. A claim
+A quote that could not be found **leaves the claim's grounds, and this mark
+keeps it**: the check proves the named source does not hold it, so it supports
+nothing, and the reader still sees what the agent cited
+([ADR 0157](adr/0157-code-refuses-what-it-can-prove-wrong-and-marks-the-rest.md)).
+A report written before 4.2 keeps the quote in `grounds` and holds its
+`index` there. A load reads such a block in the 4.2 shape: it removes the
+quote from `grounds` and copies it into the mark. A claim
 where *nothing* verified is dropped and recorded in
 [`dropped_claims`](#dropped_claims--claims-the-service-dropped-for-a-fault-in-one-entry)
 instead. So an entry in this list means "one citation on an otherwise justified
@@ -698,6 +708,44 @@ is why it carries element IDs and no `claim_id` — and why it sits on the
 envelope beside the model it describes rather than on any block. It is
 recomputable from the
 report's own embedded `system_model`, by design.
+
+## `unbased_controls` — stated controls that no source states
+
+```python
+class UnbasedControl:
+    element_id: str
+    attribute: str  # authentication | encryption_in_transit | encryption_at_rest
+    value: str  # the stated value
+    source_label: str  # the Source the element's excerpt cites
+    tokens: list[str]  # the words the check searched that Source for
+```
+
+The validity gate reads each stated control against the Source its element
+cites (`katra.basis.unbased_controls`). A value that shares no word with that
+Source gets this mark, which the report page shows beside the attribute as
+"No source states this control". It is a mark and never a refusal: a word
+match is not proof, so a person judges it
+([ADR 0157](adr/0157-code-refuses-what-it-can-prove-wrong-and-marks-the-rest.md)).
+The report keeps a mark only where `system_model` still states that value, and
+its load check refuses any other mark. It is `null` where no gate read the
+job's sources: a report written before 4.2, or a run that started from a
+model.
+
+## `claim_sources` — the Sources each claim rests on
+
+```python
+class ClaimSources:
+    claim_id: str
+    quoted: list[str]  # Sources that the claim's quotes, or its rows' spans, name
+    cited: list[str]  # other Sources that the excerpts of its cited elements quote
+```
+
+The report page and the exports show it beside each claim as "Based on:
+<Source>", with "element cited from <Source>" for `cited`, and one line for
+each Source that some findings rest on alone. Neither is a warning. Each block
+carries it for `claims` and then `rejected_claims`, and the report checks it
+against its one reader (`katra.report_marks.claim_sources`) on load. It is
+`null` on a block written before 4.2.
 
 ## `model_repair` — what the repair pass was allowed to change
 
@@ -1355,4 +1403,12 @@ version before it. Read it when you load an archived report.
 - **Version 4.1:** each `NodeRun` carries `binding`, the model setting that
   the node ran on. Additive for a consumer that reads only the 4.0 fields. A
   route that parses a stored 4.0 job record answers `409` (see
+  [HTTP-API](HTTP-API.md#a-job-from-an-older-schema-version)).
+- **Version 4.2:** a quote that fails its check leaves the claim's `grounds`,
+  and its `unverified_grounds` mark holds the quote's `text` and
+  `source_label` in place of an `index`. The envelope carries
+  `unbased_controls`, and each block carries `claim_sources`
+  ([ADR 0157](adr/0157-code-refuses-what-it-can-prove-wrong-and-marks-the-rest.md)).
+  Not additive: a consumer that read the `index` reads the copy now. A route
+  that parses a stored 4.1 job record answers `409` (see
   [HTTP-API](HTTP-API.md#a-job-from-an-older-schema-version)).
