@@ -10,6 +10,7 @@ import asyncio
 import csv
 import io
 import json
+import random
 import re
 import shutil
 import subprocess
@@ -1449,3 +1450,42 @@ def test_a_padded_control_s_section_reads_each_distinct_line_once():
         (f"f{number}.py", 1) for number in range(10)
     ]
     assert seconds < 5
+
+
+def test_the_evidence_index_quotes_each_line_that_quotes_admits():
+    """The index of :class:`~katra.job_controls._EvidenceLines` reads the
+    rule of :func:`~katra.job_controls._quotes` by length and by search, so
+    the two are held equal over lines and quotations of each length."""
+    from katra.job_controls import (
+        CopiedEvidence,
+        _compared_form,
+        _EvidenceLines,
+        _quotes,
+    )
+
+    rng = random.Random(2505)
+    words = ["waf", "on", "a", "“b”", "mfa", "is", "enforced", "x1", "  "]
+    lines = [
+        " ".join(rng.choice(words) for _ in range(rng.randint(1, 9)))
+        for _ in range(400)
+    ]
+    file = CopiedEvidence.model_validate(
+        {
+            "id": f"evidence-{'0' * 32}",
+            "name": "f.txt",
+            "class": "config",
+            "sha256": "0" * 64,
+            "text": "\n".join(lines),
+        }
+    )
+    evidence = _EvidenceLines([file])
+    for quotation in dict.fromkeys(map(_compared_form, lines[:150])):
+        if not quotation:
+            continue
+        expected = {
+            line
+            for line in lines
+            if any(char.isalnum() for char in line)
+            and _quotes(_compared_form(line), quotation)
+        }
+        assert evidence._quoted_by(quotation) == expected, quotation

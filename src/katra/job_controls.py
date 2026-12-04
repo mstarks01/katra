@@ -27,10 +27,12 @@ became of a row, from the rulings the report's verdicts hold.
 from __future__ import annotations
 
 import re
+from bisect import bisect_left, bisect_right
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from functools import cached_property
+from itertools import accumulate
 from types import MappingProxyType
 from typing import Annotated, Literal, Self, TypeVar, cast, get_args
 
@@ -1179,7 +1181,7 @@ QUOTATIONS_TEXT = {8: "eight"}[MAX_QUOTATIONS]
 _STRAIGHT_QUOTES = str.maketrans({"“": '"', "”": '"', "‘": "'", "’": "'"})
 
 
-def _spaced(text: str) -> str:
+def _compared_form(text: str) -> str:
     """``text`` with each run of spaces as one space and each curly quote mark
     as its straight mark, the form in which :func:`_quotes` compares two
     texts."""
@@ -1187,9 +1189,9 @@ def _spaced(text: str) -> str:
 
 
 def _quotes(line: str, quotation: str) -> bool:
-    """Whether ``quotation`` quotes ``line``, each of them :func:`_spaced`:
-    the shorter of the two stands in the longer and is at least three
-    quarters as long, or the quotation stands in the line and holds at least
+    """Whether ``quotation`` quotes ``line``, each in the form that
+    :func:`_compared_form` gives: the shorter of the two stands in the longer
+    and is at least three quarters as long, or the quotation stands in the line and holds at least
     :data:`MIN_PART_WORDS` words. A quotation that spans two lines quotes
     neither."""
     short, long = sorted((line, quotation), key=len)
@@ -1199,12 +1201,12 @@ def _quotes(line: str, quotation: str) -> bool:
 
 
 def _quotations(reason: str) -> list[str]:
-    """Each distinct quotation of ``reason``, :func:`_spaced`, with the empty
-    ones left out. A straight-quoted span also counts at its widest on a
+    """Each distinct quotation of ``reason``, in the form that
+    :func:`_compared_form` gives, with the empty ones left out. A straight-quoted span also counts at its widest on a
     line. A reason with more than :data:`MAX_QUOTATIONS` quotes nothing."""
     found = [text for groups in _QUOTATION.findall(reason) for text in groups]
     found += _WIDEST_STRAIGHT_QUOTATION.findall(reason)
-    quotations = [text for text in dict.fromkeys(map(_spaced, found)) if text]
+    quotations = [text for text in dict.fromkeys(map(_compared_form, found)) if text]
     return quotations if len(quotations) <= MAX_QUOTATIONS else []
 
 
@@ -1213,7 +1215,7 @@ def quotes_control(reason: str, control: AppliedControl) -> bool:
     which is what a ``control`` rejection rests on (ADR 0126), in at most
     :data:`MAX_QUOTATIONS` quotations. The review seam sends back a
     ``control`` rejection that quotes neither."""
-    name = _spaced(control.name)
+    name = _compared_form(control.name)
     return any(_quotes(name, quotation) for quotation in _quotations(reason)) or bool(
         _EvidenceLines(control.evidence).quoted([reason])
     )
@@ -1225,14 +1227,46 @@ _Place = tuple[int, int]
 
 
 class _EvidenceLines:
-    """The lines of one Control's evidence, each distinct line held once with
-    each place where it stands. A scan compares each distinct line with each
-    distinct quotation once, so a file of many equal lines costs what one of
-    them costs."""
+    """The lines of one Control's evidence, indexed for :func:`_quotes`. Each
+    distinct line that counts is held once, in the form that :func:`_quotes`
+    compares, in order of length. A quotation finds the lines that hold it
+    in one string search of their joined text, and the lines that it holds
+    by their length. Apart from the lines it quotes, the Python steps of one
+    quotation have a bound that its length sets."""
 
     def __init__(self, evidence: Sequence[CopiedEvidence]) -> None:
         self._evidence = evidence
         self._matches: dict[str, set[str]] = {}
+
+    @cached_property
+    def _raw(self) -> dict[str, list[str]]:
+        """Each distinct line that counts, in the form that
+        :func:`_compared_form` gives, with each line of the evidence that has
+        that form. A line counts where it holds a letter or a digit."""
+        raw: dict[str, list[str]] = {}
+        for line in {line for file in self._evidence for line in text_lines(file.text)}:
+            if any(char.isalnum() for char in line):
+                raw.setdefault(_compared_form(line), []).append(line)
+        return raw
+
+    @cached_property
+    def _texts(self) -> list[str]:
+        """Each key of :attr:`_raw`, shortest first."""
+        return sorted(self._raw, key=len)
+
+    @cached_property
+    def _lengths(self) -> list[int]:
+        return [len(text) for text in self._texts]
+
+    @cached_property
+    def _starts(self) -> list[int]:
+        """Where each of :attr:`_texts` starts in :attr:`_joined`."""
+        return list(accumulate((length + 1 for length in self._lengths), initial=0))
+
+    @cached_property
+    def _joined(self) -> str:
+        """:attr:`_texts` joined by a line end, which no text holds."""
+        return "\n".join(self._texts)
 
     @cached_property
     def _places(self) -> dict[str, list[_Place]]:
@@ -1242,23 +1276,54 @@ class _EvidenceLines:
                 places.setdefault(line, []).append((index, number))
         return places
 
-    @cached_property
-    def _spaced_lines(self) -> dict[str, str]:
-        """Each distinct line that counts, :func:`_spaced`. A line counts
-        where it holds a letter or a digit."""
+    def _holding(self, quotation: str) -> set[str]:
+        """Each text at least as long as ``quotation`` that holds it, where
+        :func:`_quotes` admits it: at most four thirds as long, or any
+        length for a quotation of :data:`MIN_PART_WORDS` words or more."""
+        size, lengths, starts = len(quotation), self._lengths, self._starts
+        first = bisect_left(lengths, size)
+        last = (
+            len(lengths)
+            if len(quotation.split()) >= MIN_PART_WORDS
+            else bisect_right(lengths, 4 * size // 3)
+        )
+        found: set[str] = set()
+        if first >= last:
+            return found
+        at, stop = starts[first], starts[last - 1] + lengths[last - 1]
+        while (at := self._joined.find(quotation, at, stop)) >= 0:
+            index = bisect_right(starts, at) - 1
+            found.add(self._texts[index])
+            at = starts[index + 1]
+        return found
+
+    def _held(self, quotation: str) -> set[str]:
+        """Each text shorter than ``quotation`` that it holds and that is at
+        least three quarters as long. The cheaper of two ways reads them:
+        each text of such a length, or each part of the quotation of such a
+        length."""
+        size, lengths = len(quotation), self._lengths
+        shortest = -(-3 * size // 4)
+        shorter = self._texts[
+            bisect_left(lengths, shortest) : bisect_left(lengths, size)
+        ]
+        parts = (size - shortest + 1) ** 2
+        if len(shorter) <= parts:
+            return {text for text in shorter if text in quotation}
         return {
-            line: _spaced(line)
-            for line in self._places
-            if any(char.isalnum() for char in line)
+            part
+            for length in range(shortest, size)
+            for start in range(size - length + 1)
+            if (part := quotation[start : start + length]) in self._raw
         }
 
     def _quoted_by(self, quotation: str) -> set[str]:
-        """Each distinct line that ``quotation`` quotes."""
+        """Each line of the evidence that ``quotation`` quotes, as
+        :func:`_quotes` reads it."""
         if quotation not in self._matches:
+            texts = self._holding(quotation) | self._held(quotation)
             self._matches[quotation] = {
-                line
-                for line, text in self._spaced_lines.items()
-                if _quotes(text, quotation)
+                line for text in texts for line in self._raw[text]
             }
         return self._matches[quotation]
 
