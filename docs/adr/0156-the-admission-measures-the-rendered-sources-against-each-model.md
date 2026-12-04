@@ -111,7 +111,9 @@ not checked.
   input limit, less a 64,000-token output, counted as bytes, less the
   largest rendered sources and the critic's instruction. The largest rendered
   sources are taken as 112,640 bytes: the source limit and the diagram
-  allowance of each of ten sources. The critic with the
+  allowance of each of ten sources. A diagram structure over its allowance
+  makes the rendered sources larger and leaves less room. The check counts
+  the real rendered sources of each job. The critic with the
   largest instruction (35,889 bytes) has about 1,720,000 bytes of room on a
   1M-token model and about 123,000 bytes on a 200k-token model. One evidence file can hold
   `max_source_bytes`, so a job of many Controls can get a `422` that names
