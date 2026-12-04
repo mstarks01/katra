@@ -631,8 +631,10 @@ a login in the last 15 minutes. The page shows the link once, with "Copy":
 send it to the person. The link works once, for 7 days, and the service keeps
 only a digest of its code. The person opens the link, gives their own name and
 makes a passkey, and the service makes the account in the same step. The
-**Invitations** list shows each open Invitation, and "Revoke" deletes one at
-once, with no recent login. A
+**Invitations** list shows each open Invitation with the account that made
+it, and "Revoke" deletes one at once, with no recent login. A change of the
+role of an account, its disable and its delete revoke each open Invitation and
+each open Link Code that the account made, in the same step. A
 used, revoked or expired link gets the same refusal (ADR 0137). An Invitation
 goes to the source for people that is on. A source with a group mapping takes
 no Invitation, because the mapping gives the role. While the passkey source is
@@ -691,11 +693,12 @@ the delete come last.
   its OIDC token to `POST /v1/account/link`
   ([HTTP API guide](HTTP-API.md#link-an-oidc-identity)). Only the answer for a
   Machine Account holds the bare code. The code works once,
-  for 7 days, and the service keeps only a digest of it. "Revoke" deletes an
-  open code with no recent login, and a disable of the account deletes each of its codes (ADR
-  0144). A person's Link Code adds a passkey, so a person who logs in through
-  an OIDC source gets none, and the page does not show the card. A disabled
-  account gets no Link Code.
+  for 7 days, and the service keeps only a digest of it. Each open code shows
+  the account that made it. "Revoke" deletes an open code with no recent
+  login, and a disable or a delete of the account revokes each of its open
+  codes, with an Audit Record for each (ADR 0144). A person's Link Code adds
+  a passkey, so a person who logs in through an OIDC source gets none, and
+  the page does not show the card. A disabled account gets no Link Code.
 - **Sessions.** "End each session" ends each session of the account. It
   needs a login in the last 15 minutes. An end of a session stops no job.
 - **Disable.** A disable ends each session of the account and refuses its
@@ -732,7 +735,9 @@ offboarding of its holder, because the provider does not end it (ADR 0151).
 The service writes an Audit Record when an administrator makes a Machine
 Account, makes or revokes a key, makes or revokes an Invitation, changes a
 role, disables, re-enables or deletes an account, makes or revokes a Link
-Code, and when a person uses an Invitation or a Link Code. Each passkey add,
+Code, and when a person uses an Invitation or a Link Code. A role change, a
+disable and a delete write one revoke record for each code that they revoke,
+with the cause. Each passkey add,
 rename and removal and each end of a session writes one too.
 
 ### A Link Code

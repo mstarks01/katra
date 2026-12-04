@@ -97,7 +97,8 @@
       revoke.type = "button";
       revoke.addEventListener("click", () => write(
         "DELETE", `link-codes/${encodeURIComponent(code.id)}`, undefined, "link-problem"));
-      line.append(node("span", `Open Link Code, made ${day(code.created_at)}, expires ${day(code.expires_at)}`), revoke);
+      line.append(node("span", `Open Link Code, made by ${code.made_by ?? "no account"}`
+        + ` on ${day(code.created_at)}, expires ${day(code.expires_at)}`), revoke);
       codes.append(line);
     });
     el("status-text").textContent = (account.disabled
