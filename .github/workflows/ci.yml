@@ -242,13 +242,47 @@ jobs:
       - name: Install the diagram reader
         run: npm ci --ignore-scripts --prefix diagram_reader
 
+      # Playwright installs Chromium's system libraries with apt, and a slow
+      # Ubuntu mirror can hold that download for many minutes. The job keeps
+      # the downloaded .deb files in the Actions cache, keyed by the runner
+      # image and the locked Playwright version, and apt installs from them.
+      # Playwright runs apt-get, which keeps each file that it downloads in
+      # /var/cache/apt/archives. apt checks each cached file against the hashes in the mirror's signed
+      # package index, so a changed file fails the install. A file that the
+      # index no longer lists stays unused, and apt downloads its new version.
+      - name: Name the browser package cache
+        id: debs
+        run: |
+          playwright=$(grep -A1 '^name = "playwright"$' uv.lock | sed -n 's/^version = "\(.*\)"$/\1/p')
+          test -n "$playwright" || { echo "::error::no playwright version in uv.lock"; exit 1; }
+          echo "key=apt-browser-$ImageOS-$ImageVersion-playwright-$playwright" >> "$GITHUB_OUTPUT"
+          echo "prefix=apt-browser-$ImageOS-" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the browser packages
+        id: restore-debs
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/apt-debs
+          key: ${{ steps.debs.outputs.key }}
+          restore-keys: ${{ steps.debs.outputs.prefix }}
+
       # The browser tests' dependency group, and headless Chromium with the
       # system libraries it needs. REQUIRE_BROWSER on the test step makes a
       # missing browser fail the suite rather than skip its tests.
       - name: Install the browser
         run: |
+          mkdir -p ~/apt-debs
+          sudo cp ~/apt-debs/*.deb /var/cache/apt/archives/ 2>/dev/null || true
           uv sync --locked --group browser
           uv run --group browser playwright install --with-deps chromium
+          cp /var/cache/apt/archives/*.deb ~/apt-debs/ 2>/dev/null || true
+
+      - name: Save the browser packages
+        if: steps.restore-debs.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/apt-debs
+          key: ${{ steps.debs.outputs.key }}
 
       # One worker per CPU. The flag is here and not in `addopts`, because
       # worker start-up makes a small local run twice as slow. Each part runs
