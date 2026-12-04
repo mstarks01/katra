@@ -16,7 +16,7 @@ from katra.budgets import BYTES_PER_TOKEN, estimate, llm_calls_for, tokens_of
 from katra.diagrams import DiagramRefusal, read_diagram
 from katra.engine import EngineInputError
 from katra.execution import seed_state
-from katra.graph import STATE_INPUT_TEXT
+from katra.graph import CRITIC_ROLE, STATE_INPUT_TEXT, FrameworkNodes
 from katra.jobs import JobRecord, NodeCallback, PipelineOutcome
 from katra.prompt_bounds import (
     STRUCTURE_ALLOWANCE,
@@ -35,6 +35,8 @@ from tests.factories import (
 )
 from tests.test_api import auth, make_client, one_framework
 from tests.test_diagram_size import CROSS, LABEL
+from tests.test_webapp import tiers  # noqa: F401 -- the fixture
+from tests.test_webapp_controls import Owner
 
 #: The source limits that the shipped ``resilience.toml`` sets.
 LIMITS = SourceLimits(max_total_bytes=102_400, max_sources=10)
@@ -311,3 +313,66 @@ def test_an_account_over_its_limits_takes_no_reader_slot(monkeypatch):
     )
     assert second.status_code == 429
     assert reads == []
+
+
+#: The ASVS critic, which reads the evidence of each Control with a ticked
+#: ASVS row.
+ASVS_CRITIC = FrameworkNodes("asvs").node(CRITIC_ROLE)
+
+#: Three distinct evidence files of 9,000 bytes, each with one quote that the
+#: critic's JSON escapes, so each one renders to 9,004 bytes.
+EVIDENCE = [f'{index}"' + "x" * 8_998 for index in range(3)]
+
+
+def evidence_owner(tiers, limit: int | None) -> Owner:
+    """The web app on a runner whose ASVS critic reads ``limit`` tokens."""
+    owner = Owner(tiers)
+    owner.runner.prompt_bounds = PromptBounds(
+        nodes=MappingProxyType(
+            {
+                ASVS_CRITIC: NodePrompt(
+                    binding="strong",
+                    instruction_bytes=1_000,
+                    input_limit=limit,
+                )
+            }
+        )
+    )
+    return owner
+
+
+def reserved(owner: Owner, *controls: str) -> int:
+    """The tokens that a job with ``controls`` reserves at its admission."""
+    started = owner.submit(*controls)
+    assert started.status_code == 200, started.text
+    record = asyncio.run(owner.store.get(started.json()["run"]))
+    assert record is not None
+    return record.reserved_tokens
+
+
+def kept(owner: Owner) -> list[str]:
+    """One Control for each file of :data:`EVIDENCE`, on an ASVS row."""
+    return [
+        owner.keep(f"Control {index}", {"type": "application"}, text=text)
+        for index, text in enumerate(EVIDENCE)
+    ]
+
+
+class TestTheControlEvidence:
+    """A job counts the evidence text of its Controls in each critic prompt
+    and in its reservation (#2522)."""
+
+    def test_the_reservation_counts_the_evidence_of_each_critic_call(self, tiers):
+        owner = evidence_owner(tiers, limit=None)
+        without = reserved(owner)
+        with_controls = reserved(owner, *kept(owner))
+        # The ASVS critic and its re-ask each read the three files once.
+        assert with_controls - without >= tokens_of(2 * 3 * 9_004) - 1
+
+    def test_a_critic_prompt_over_its_limit_gets_a_422(self, tiers):
+        owner = evidence_owner(tiers, limit=12_000)
+        assert reserved(owner) > 0
+        refused = owner.submit(*kept(owner))
+        assert refused.status_code == 422, refused.text
+        assert "'strong'" in refused.json()["message"]
+        assert "fewer Controls" in refused.json()["message"]
