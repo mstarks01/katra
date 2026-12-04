@@ -631,8 +631,10 @@ a login in the last 15 minutes. The page shows the link once, with "Copy":
 send it to the person. The link works once, for 7 days, and the service keeps
 only a digest of its code. The person opens the link, gives their own name and
 makes a passkey, and the service makes the account in the same step. The
-**Invitations** list shows each open Invitation, and "Revoke" deletes one at
-once, with no recent login. A
+**Invitations** list shows each open Invitation with the account that made
+it, and "Revoke" deletes one at once, with no recent login. A change of the
+role of an account, its disable and its delete revoke each open Invitation and
+each open Link Code that the account made, in the same step. A
 used, revoked or expired link gets the same refusal (ADR 0137). An Invitation
 goes to the source for people that is on. A source with a group mapping takes
 no Invitation, because the mapping gives the role. While the passkey source is

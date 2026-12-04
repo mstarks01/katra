@@ -106,6 +106,7 @@ on:
       - "!src/katra/auth.py"
       - "!src/katra/authorization.py"
       - "!src/katra/aws_identity.py"
+      - "!src/katra/code_revokes.py"
       - "!src/katra/conformance.py"
       - "!src/katra/detected_facts.py"
       - "!src/katra/engine.py"

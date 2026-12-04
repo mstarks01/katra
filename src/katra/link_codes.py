@@ -30,6 +30,7 @@ from katra.account_rows import (
 from katra.accounts import AccountRefusal
 from katra.audit import Actor, AuditEntry, AuditRow
 from katra.audit_records import append
+from katra.code_revokes import revoke_link_codes
 from katra.passkeys import (
     NoWayIn,
     PasskeyLimit,
@@ -64,7 +65,10 @@ class LinkCodes:
         now = datetime.now(UTC)
         code = new_token()
         view = LinkCodeView(
-            digest=digest(code), created_at=now, expires_at=now + LINK_CODE_LIFE
+            digest=digest(code),
+            created_at=now,
+            expires_at=now + LINK_CODE_LIFE,
+            made_by=actor.name,
         )
         async with self._transaction(writes=True) as connection:
             await lock_install(connection)
@@ -117,21 +121,10 @@ class LinkCodes:
         )
         async with self._transaction(writes=True) as connection:
             await lock_install(connection)
-            gone = await connection.execute(delete(t.link_codes).where(which))
-            if gone.rowcount != 1:
-                return None
-            return [
-                await append(
-                    connection,
-                    AuditEntry(
-                        event="link_code_revoked",
-                        outcome="allowed",
-                        actor=actor,
-                        target_kind="account",
-                        target_id=owner_id,
-                    ),
-                )
-            ]
+            rows = await revoke_link_codes(
+                connection, which, actor, "administrator-revoked"
+            )
+        return rows or None
 
     async def open_link_code(self, code: str) -> LinkStart | None:
         """What the page of the Link Code ``code`` shows, where the code has

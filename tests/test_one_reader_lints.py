@@ -2967,6 +2967,42 @@ ONE_READERS: dict[str, _OneReader] = {
         },
         "evals/harness/",
     ),
+    "the Audit Record of an Invitation revoke (#2514)": _OneReader(
+        lambda node: _is_constant(node, "invitation_revoked"),
+        ("src/katra/code_revokes.py", "revoke_invitations"),
+        {
+            ("src/katra/audit.py", "<module>"): (
+                "names the event in the closed set of events and in the OCSF"
+                " table; it writes no record"
+            ),
+            (
+                "src/katra/migrations/scripts/versions/r0001_create_the_job_tables.py",
+                "<module>",
+            ): (
+                "lists the event in the check constraint of the audit_records"
+                " table; it writes no record"
+            ),
+        },
+        "src/",
+    ),
+    "the Audit Record of a Link Code revoke (#2514)": _OneReader(
+        lambda node: _is_constant(node, "link_code_revoked"),
+        ("src/katra/code_revokes.py", "revoke_link_codes"),
+        {
+            ("src/katra/audit.py", "<module>"): (
+                "names the event in the closed set of events and in the OCSF"
+                " table; it writes no record"
+            ),
+            (
+                "src/katra/migrations/scripts/versions/r0001_create_the_job_tables.py",
+                "<module>",
+            ): (
+                "lists the event in the check constraint of the audit_records"
+                " table; it writes no record"
+            ),
+        },
+        "src/",
+    ),
     "the refusal category a response body states": _OneReader(
         lambda node: isinstance(node, ast.Constant) and node.value == "stop_details",
         ("src/katra/refusal_categories.py", "refusal_category_of"),

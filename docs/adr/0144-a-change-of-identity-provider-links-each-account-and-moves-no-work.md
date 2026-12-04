@@ -9,7 +9,8 @@
   [ADR 0141](0141-the-public-origin-decides-the-network-posture.md),
   [ADR 0143](0143-an-accounts-work-outlives-each-administrative-change.md),
   [ADR 0151](0151-a-person-logs-in-with-a-passkey-and-a-program-with-an-api-key.md)
-- **Amended by**: [ADR 0154](0154-the-first-release-builds-one-source-one-instance-and-no-live-network-change.md)
+- **Amended by**: [ADR 0154](0154-the-first-release-builds-one-source-one-instance-and-no-live-network-change.md),
+  [#2514](https://github.com/mstarks01/katra/issues/2514), by a ruling of the maintainer
 
 ## Context
 
@@ -41,6 +42,10 @@ shows the code once, stores a digest, and lets it expire after 7 days, a
 revoke or a disable of its account. The service refuses a link
 of an identity that already belongs to another account. Each link writes an
 audit record and gives a notice to the person.
+
+> **Amended by [#2514](https://github.com/mstarks01/katra/issues/2514).** A change of the role of the
+> account that made a Link Code, its disable and its delete revoke the code, as
+> the amendment of [ADR 0137](0137-an-identity-source-admits-people-by-invitation-or-by-group.md) states.
 
 **A person links the new source by themselves while both sources are on.**
 The administrator turns on the new source beside the old one, and both stay on

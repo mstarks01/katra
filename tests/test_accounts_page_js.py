@@ -44,7 +44,8 @@ const listed = {
   ],
   keys: [key("old", "bot", true, false), key("soon", "bot", false, true)],
   invitations: [
-    { id: "a".repeat(64), role: "member", note: "<img src=x>", expires_at: day(7) },
+    { id: "a".repeat(64), role: "member", note: "<img src=x>", made_by: "<b>Ada</b>",
+      expires_at: day(7) },
   ],
   key_days: [30, 90, 365], default_key_days: 90, max_keys: 2, warning_days: 14,
 };
@@ -99,9 +100,10 @@ def test_an_invitation_shows_its_note_as_text_and_its_role():
     _run(r"""
 setImmediate(() => {
   const [line] = ids["invitations"].children;
-  const [note, role] = line.children;
+  const [note, role, maker] = line.children;
   assert.deepStrictEqual([note.tag, note.textContent], ["strong", "<img src=x>"]);
   assert.strictEqual(role.textContent, "member");
+  assert.strictEqual(maker.textContent, "made by <b>Ada</b>");
   const [person] = ids["accounts-list"].children;
   assert.strictEqual(person.children[0].children[0].href, "/accounts/person");
 });

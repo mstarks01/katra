@@ -484,6 +484,9 @@ class InvitationView:
     note: str | None
     created_at: datetime
     expires_at: datetime
+    #: The name of the account that made the Invitation, or ``None`` where
+    #: no account made it.
+    made_by: str | None
 
 
 @dataclass(frozen=True)
@@ -503,6 +506,9 @@ class LinkCodeView:
     digest: str
     created_at: datetime
     expires_at: datetime
+    #: The name of the account that made the Link Code, or ``None`` where no
+    #: account made it.
+    made_by: str | None
 
 
 @dataclass(frozen=True)

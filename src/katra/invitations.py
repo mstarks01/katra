@@ -22,6 +22,7 @@ from katra.account_rows import Transaction, invitation_open, lock_install, sql_t
 from katra.audit import Actor, AuditEntry, AuditRow
 from katra.audit_records import append
 from katra.authorization import PASSKEY_SOURCE_OFF_ROLES
+from katra.code_revokes import revoke_invitations
 from katra.identity_sources import source_rows
 from katra.passkeys import insert_person
 from katra.sessions import new_session
@@ -58,6 +59,7 @@ class Invitations:
             note=note,
             created_at=now,
             expires_at=now + INVITATION_LIFE,
+            made_by=actor.name,
         )
         async with self._transaction(writes=True) as connection:
             await lock_install(connection)
@@ -88,13 +90,24 @@ class Invitations:
         return IssuedInvitation(code=code, view=view), [row]
 
     async def invitations(self) -> list[InvitationView]:
-        """Each Invitation that has not expired, oldest first."""
+        """Each Invitation that has not expired, oldest first, with the name
+        of the account that made it."""
         t = sql_tables()
         held = t.invitations.c
         async with self._transaction() as connection:
             found = await connection.execute(
                 select(
-                    held.digest, held.role, held.note, held.created_at, held.expires_at
+                    held.digest,
+                    held.role,
+                    held.note,
+                    held.created_at,
+                    held.expires_at,
+                    t.accounts.c.name.label("made_by"),
+                )
+                .select_from(
+                    t.invitations.outerjoin(
+                        t.accounts, t.accounts.c.owner_id == held.created_by
+                    )
                 )
                 .where(invitation_open(datetime.now(UTC)))
                 .order_by(held.created_at, held.digest)
@@ -124,25 +137,13 @@ class Invitations:
         """Delete the Invitation ``invitation_digest``, with its Audit Record,
         or ``None`` where no Invitation has the digest. The delete also
         removes each login record that uses it."""
-        t = sql_tables()
-        which = t.invitations.c.digest == invitation_digest
+        which = sql_tables().invitations.c.digest == invitation_digest
         async with self._transaction(writes=True) as connection:
             await lock_install(connection)
-            role = await connection.scalar(select(t.invitations.c.role).where(which))
-            if role is None:
-                return None
-            await connection.execute(delete(t.invitations).where(which))
-            return [
-                await append(
-                    connection,
-                    AuditEntry(
-                        event="invitation_revoked",
-                        outcome="allowed",
-                        actor=actor,
-                        detail={"role": role},
-                    ),
-                )
-            ]
+            rows = await revoke_invitations(
+                connection, which, actor, "administrator-revoked"
+            )
+        return rows or None
 
     async def accept_invitation(
         self,

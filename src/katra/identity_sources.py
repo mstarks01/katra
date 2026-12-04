@@ -42,6 +42,7 @@ from katra.account_rows import (
 )
 from katra.audit import Actor, AuditEntry, AuditRow
 from katra.audit_records import append
+from katra.code_revokes import revoke_codes_made_by
 from katra.secret_key import key_id_of
 from katra.sessions import end_sessions, new_session
 
@@ -196,7 +197,9 @@ class IdentitySources:
         ``source`` gives: the login sets the role and binds the account to
         ``source`` (ADR 0137). The directory decides the role, so the guard
         of ADR 0143 does not run: a change that leaves no ``administrator``
-        who can log in is marked for an alert, with a ``WARNING`` line.
+        who can log in is marked for an alert, with a ``WARNING`` line. A
+        role change revokes each open code that the account made
+        (:func:`~katra.code_revokes.revoke_codes_made_by`).
         ``ends`` is the digest of the caller's earlier session."""
         t = sql_tables()
         now = datetime.now(UTC)
@@ -234,6 +237,9 @@ class IdentitySources:
                             " of account %s, and no administrator can log in",
                             account.owner_id,
                         )
+                    rows += await revoke_codes_made_by(
+                        connection, account.owner_id, actor, "role-changed"
+                    )
                     rows.append(
                         await append(
                             connection,

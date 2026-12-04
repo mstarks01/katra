@@ -110,6 +110,7 @@
     data.invitations.forEach((invitation) => {
       const line = node("li");
       line.append(node("strong", invitation.note || "No note"), node("span", invitation.role),
+        node("span", `made by ${invitation.made_by ?? "no account"}`, "muted"),
         node("span", `expires ${day(invitation.expires_at)}`, "muted"));
       const revoke = node("button", "Revoke");
       revoke.type = "button";
