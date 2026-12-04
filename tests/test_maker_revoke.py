@@ -143,20 +143,19 @@ def test_the_account_pages_name_the_maker_of_each_open_code(web):
 
 
 @pytest.mark.parametrize(
-    ("change", "body", "cause"),
+    ("method", "suffix", "body", "cause"),
     [
-        ("status", {"enabled": False}, "account-disabled"),
-        ("", {"jobs": 0}, "account-deleted"),
+        ("PUT", "/status", {"enabled": False}, "account-disabled"),
+        ("DELETE", "", {"jobs": 0}, "account-deleted"),
     ],
 )
 def test_a_disable_and_a_delete_record_each_link_code_of_the_account(
-    web, change, body, cause
+    web, method, suffix, body, cause
 ):
     client, store = web
     owner_id, _ = person(client, store)
     link_code(client, owner_id)
-    method = "PUT" if change else "DELETE"
-    path = f"/accounts/{owner_id}/{change}".rstrip("/")
+    path = f"/accounts/{owner_id}{suffix}"
     assert (
         client.request(method, path, json=body, headers=SAME_ORIGIN).status_code == 200
     )

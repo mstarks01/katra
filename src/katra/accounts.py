@@ -37,7 +37,7 @@ from katra.account_rows import (
 from katra.audit import Actor, AuditEntry, AuditRow
 from katra.audit_records import append
 from katra.budgets import NO_OVERRIDE, LimitOverride
-from katra.code_revokes import revoke_codes_made_by, revoke_link_codes
+from katra.code_revokes import revoke_codes_made_by, revoke_link_codes_of
 from katra.passkeys import passkeys_of
 from katra.sessions import end_sessions
 
@@ -279,12 +279,8 @@ class Accounts:
                         actor,
                         "account-disabled",
                     )
-                    revoked = await revoke_link_codes(
-                        connection,
-                        (t.link_codes.c.owner_id == owner_id)
-                        & link_code_open(datetime.now(UTC)),
-                        actor,
-                        "account-disabled",
+                    revoked = await revoke_link_codes_of(
+                        connection, owner_id, actor, "account-disabled"
                     )
                     revoked += await revoke_codes_made_by(
                         connection, owner_id, actor, "account-disabled"
@@ -377,12 +373,7 @@ async def remove_account(
     ended = await end_sessions(
         connection, t.sessions.c.owner_id == owner_id, actor, "account-deleted"
     )
-    revoked = await revoke_link_codes(
-        connection,
-        (t.link_codes.c.owner_id == owner_id) & link_code_open(datetime.now(UTC)),
-        actor,
-        "account-deleted",
-    )
+    revoked = await revoke_link_codes_of(connection, owner_id, actor, "account-deleted")
     revoked += await revoke_codes_made_by(
         connection, owner_id, actor, "account-deleted"
     )

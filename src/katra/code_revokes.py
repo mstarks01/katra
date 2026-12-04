@@ -92,6 +92,17 @@ async def revoke_link_codes(
     return rows
 
 
+async def revoke_link_codes_of(
+    connection: AsyncConnection, owner_id: str, actor: Actor, cause: CodeRevoke
+) -> list[AuditRow]:
+    """Revoke each open Link Code of the account ``owner_id``, in the
+    caller's write transaction: a disable and a delete of the account call
+    it."""
+    t = sql_tables()
+    which = (t.link_codes.c.owner_id == owner_id) & link_code_open(datetime.now(UTC))
+    return await revoke_link_codes(connection, which, actor, cause)
+
+
 async def revoke_codes_made_by(
     connection: AsyncConnection, owner_id: str, actor: Actor, cause: CodeRevoke
 ) -> list[AuditRow]:

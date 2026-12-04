@@ -696,9 +696,9 @@ the delete come last.
   for 7 days, and the service keeps only a digest of it. Each open code shows
   the account that made it. "Revoke" deletes an open code with no recent
   login, and a disable or a delete of the account revokes each of its open
-  codes, with an Audit Record for each (ADR 0144). A person's Link Code adds a passkey, so a person who logs in through
-  an OIDC source gets none, and the page does not show the card. A disabled
-  account gets no Link Code.
+  codes, with an Audit Record for each (ADR 0144). A person's Link Code adds
+  a passkey, so a person who logs in through an OIDC source gets none, and
+  the page does not show the card. A disabled account gets no Link Code.
 - **Sessions.** "End each session" ends each session of the account. It
   needs a login in the last 15 minutes. An end of a session stops no job.
 - **Disable.** A disable ends each session of the account and refuses its
