@@ -1559,7 +1559,7 @@ async def event_frames(
     job_id: str,
     seen: int = 0,
     *,
-    gone: Callable[[], Awaitable[bool]] | None = None,
+    gone: Callable[[], Awaitable[bool]],
     frame: Callable[[JobEvent], str | None] = JobEvent.sse_frame,
     check: Callable[[], Awaitable[StreamClose | None]],
 ) -> AsyncIterator[str]:
@@ -1599,7 +1599,7 @@ async def event_frames(
             seen = event.seq
             if (written := frame(event)) is not None:
                 yield written
-        if status in TERMINAL_STATUSES or (gone is not None and await gone()):
+        if status in TERMINAL_STATUSES or await gone():
             return
         await asyncio.sleep(POLL_SECONDS)
 

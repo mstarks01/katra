@@ -699,16 +699,12 @@ class TestAnEndedSession:
 
         assert asyncio.run(both()) == [StreamClose(SESSION_ENDED_FRAME)] * 2
         assert rows(store, select(sessions_table)) == []
-        ended = [
-            row for row in events(store) if row[0] == "session_ended"
-        ]
+        ended = [row for row in events(store) if row[0] == "session_ended"]
         assert ended == [("session_ended", '{"cause": "idle-timeout"}')]
 
 
 class TestTheEventFrames:
-    def test_the_check_runs_before_each_batch_and_each_30_seconds(
-        self, monkeypatch
-    ):
+    def test_the_check_runs_before_each_batch_and_each_30_seconds(self, monkeypatch):
         """ADR 0139: the stream reads the session before each batch of events
         and every 30 seconds, never at each poll with no new event (#2504).
         Each read of the stand-in store gives the batch and the clock of its
@@ -737,11 +733,15 @@ class TestTheEventFrames:
         async def check():
             checks.append(len(reads))
 
+        async def stays():
+            return False
+
         monkeypatch.setattr("katra.jobs.POLL_SECONDS", 0)
         monkeypatch.setattr("katra.jobs.monotonic", lambda: clock[0])
 
         async def read():
-            return [frame async for frame in event_frames(Store(), "j", check=check)]
+            frames = event_frames(Store(), "j", gone=stays, check=check)
+            return [frame async for frame in frames]
 
         frames = asyncio.run(read())
         assert checks == [1, 3, 5]

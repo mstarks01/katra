@@ -399,7 +399,9 @@ class TestTheEventStreamCap:
 
     @pytest.mark.parametrize("spec", ["2.0", "2.4"])
     def test_a_web_account_past_the_cap_is_refused_and_every_slot_comes_back(
-        self, spec, tiers  # noqa: F811
+        self,
+        spec,
+        tiers,  # noqa: F811
     ):
         """#2504: the web app's stream had no cap, so one account held
         hundreds of streams open."""
@@ -416,7 +418,10 @@ class TestTheEventStreamCap:
 
             def stream(job, token):
                 cookie = f"{SESSION_COOKIE}={token}".encode()
-                return f"/events/{job}", [(b"host", b"localhost:8000"), (b"cookie", cookie)]
+                return f"/events/{job}", [
+                    (b"host", b"localhost:8000"),
+                    (b"cookie", cookie),
+                ]
 
             client.portal.call(
                 self.cap_holds,
