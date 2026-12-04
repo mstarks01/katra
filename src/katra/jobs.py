@@ -43,6 +43,7 @@ from collections.abc import (
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from functools import partial
+from time import monotonic
 from typing import (
     TYPE_CHECKING,
     Annotated,
@@ -1548,13 +1549,17 @@ class StreamClose:
 #: How long an event stream waits before it asks the store for new events.
 POLL_SECONDS = 0.2
 
+#: The longest time between two checks of an open event stream with no new
+#: events (ADR 0139).
+CHECK_SECONDS = 30.0
+
 
 async def event_frames(
     store: JobStore,
     job_id: str,
     seen: int = 0,
     *,
-    gone: Callable[[], Awaitable[bool]] | None = None,
+    gone: Callable[[], Awaitable[bool]],
     frame: Callable[[JobEvent], str | None] = JobEvent.sse_frame,
     check: Callable[[], Awaitable[StreamClose | None]],
 ) -> AsyncIterator[str]:
@@ -1569,14 +1574,13 @@ async def event_frames(
     so a send to a client that left never fails: ``gone`` is how such a
     stream ends and gives its slot back.
 
-    ``check`` runs before each batch of events (ADR 0149). It gives ``None``
-    to go on, or the :class:`StreamClose` that ends the stream.
+    ``check`` runs before the first frame, before each batch of events
+    (ADR 0149), and at least each :data:`CHECK_SECONDS` while no event comes
+    (ADR 0139). It gives ``None`` to go on, or the :class:`StreamClose` that
+    ends the stream.
     """
+    checked_at: float | None = None
     while True:
-        if (close := await check()) is not None:
-            if close.last_frame is not None:
-                yield close.last_frame
-            return
         try:
             progress = await store.events_after(job_id, seen)
         except UnreadableSchema:
@@ -1584,11 +1588,18 @@ async def event_frames(
         if progress is None:
             return
         status, events = progress
+        due = checked_at is None or monotonic() - checked_at >= CHECK_SECONDS
+        if events or due:
+            if (close := await check()) is not None:
+                if close.last_frame is not None:
+                    yield close.last_frame
+                return
+            checked_at = monotonic()
         for event in events:
             seen = event.seq
             if (written := frame(event)) is not None:
                 yield written
-        if status in TERMINAL_STATUSES or (gone is not None and await gone()):
+        if status in TERMINAL_STATUSES or await gone():
             return
         await asyncio.sleep(POLL_SECONDS)
 

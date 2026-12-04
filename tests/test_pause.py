@@ -19,6 +19,7 @@ from fastapi.testclient import TestClient
 from starlette.requests import ClientDisconnect
 
 from katra import graph
+from katra.api import MAX_EVENT_STREAMS_PER_ACCOUNT
 from katra.assertions import AssertionRecord
 from katra.frameworks import PACKAGES
 from katra.jobs import (
@@ -37,6 +38,7 @@ from tests.factories import (
     WEB_OWNER,
     adk_runner,
     emitted,
+    memory_store,
     sample_selection,
     scripted_pipeline,
     valid_model,
@@ -282,8 +284,8 @@ def test_the_link_question_s_principal_is_the_catalog_s():
 
 
 class TestTheEventStreamCap:
-    """A stream stays open until its job is terminal, and nothing bounded how
-    many one caller held open (run 11).
+    """A stream stays open until its job is terminal, so each app bounds how
+    many streams one account holds open (run 11, and #2504 for the web app).
 
     Driven at the ASGI level: the test client waits for a whole body, so it
     cannot hold a stream open. Both disconnect paths are driven, because under
@@ -297,10 +299,11 @@ class TestTheEventStreamCap:
         return record.id
 
     @staticmethod
-    async def open_stream(app, job, token, spec):
-        """Open one stream; return its status, a way to leave, and its task."""
+    async def open_stream(app, path, headers, spec):
+        """Open one stream; return its status, its first body, a way to
+        leave, and its task."""
         started, gone = asyncio.Event(), asyncio.Event()
-        status = []
+        status, body = [], []
         requested = False
 
         async def receive():
@@ -320,6 +323,8 @@ class TestTheEventStreamCap:
                 return
             if message["type"] == "http.response.start":
                 status.append(message["status"])
+            elif not started.is_set():
+                body.append(message.get("body", b""))
                 started.set()
 
         scope = {
@@ -328,50 +333,110 @@ class TestTheEventStreamCap:
             "http_version": "1.1",
             "method": "GET",
             "scheme": "http",
-            "path": f"/v1/jobs/{job}/events",
-            "raw_path": f"/v1/jobs/{job}/events".encode(),
+            "path": path,
+            "raw_path": path.encode(),
             "query_string": b"",
             "root_path": "",
-            "headers": [
-                (b"host", b"testserver"),
-                (b"authorization", f"Bearer {token}".encode()),
-            ],
+            "headers": headers,
             "client": ("127.0.0.1", 1),
-            "server": ("testserver", 80),
+            "server": ("localhost", 8000),
         }
         task = asyncio.create_task(app(scope, receive, send))
         await asyncio.wait_for(started.wait(), 5)
-        return status[0], gone, task
+        return status[0], body[0], gone, task
+
+    async def cap_holds(self, app, mine, theirs, spec):
+        """Fill the cap with ``mine``, see the next stream refused and one of
+        ``theirs`` served; then leave each stream and fill the cap again."""
+        path, headers = mine
+        held = [
+            await self.open_stream(app, path, headers, spec)
+            for _ in range(MAX_EVENT_STREAMS_PER_ACCOUNT)
+        ]
+        assert [status for status, _, _, _ in held] == [200] * len(held)
+        refused, words, _, done = await self.open_stream(app, path, headers, spec)
+        assert refused == 429
+        await asyncio.wait_for(done, 5)
+        assert (
+            f"{MAX_EVENT_STREAMS_PER_ACCOUNT} event streams are open" in words.decode()
+        )
+        other = await self.open_stream(app, *theirs, spec)
+        assert other[0] == 200
+        await self.leave([*held, other])
+        again = [
+            await self.open_stream(app, path, headers, spec)
+            for _ in range(MAX_EVENT_STREAMS_PER_ACCOUNT)
+        ]
+        assert [status for status, _, _, _ in again] == [200] * len(again)
+        await self.leave(again)
+
+    @staticmethod
+    async def leave(streams):
+        for _, _, gone, stream in streams:
+            gone.set()
+            # Under ASGI 2.4 the closing frame goes to a client that left,
+            # and a server handles the disconnect that raises.
+            with contextlib.suppress(ClientDisconnect, OSError):
+                await asyncio.wait_for(stream, 5)
 
     @pytest.mark.parametrize("spec", ["2.0", "2.4"])
     def test_a_subject_past_the_cap_is_refused_and_every_slot_comes_back(self, spec):
-        from katra.api import MAX_EVENT_STREAMS_PER_OWNER
-
         client, store = catalog_client()
-        app = client.app
         mine = self.queued(store)
         theirs = self.queued(store, subject="bob")
 
-        async def scenario():
-            held = [
-                await self.open_stream(app, mine, "alice-token", spec)
-                for _ in range(MAX_EVENT_STREAMS_PER_OWNER)
-            ]
-            assert [status for status, _, _ in held] == [200] * len(held)
-            refused, _, done = await self.open_stream(app, mine, "alice-token", spec)
-            await done
-            assert refused == 429
-            other, leave, task = await self.open_stream(app, theirs, "bob-token", spec)
-            assert other == 200
-            for _, gone, stream in [*held, (other, leave, task)]:
-                gone.set()
-                # Under ASGI 2.4 the closing frame goes to a client that left,
-                # and a server handles the disconnect that raises.
-                with contextlib.suppress(ClientDisconnect):
-                    await asyncio.wait_for(stream, 5)
-            return dict(app.state.event_streams)
+        def stream(job, token):
+            path = f"/v1/jobs/{job}/events"
+            bearer = f"Bearer {token}".encode()
+            return path, [(b"host", b"testserver"), (b"authorization", bearer)]
 
-        assert asyncio.run(scenario()) == {}
+        asyncio.run(
+            self.cap_holds(
+                client.app,
+                stream(mine, "alice-token"),
+                stream(theirs, "bob-token"),
+                spec,
+            )
+        )
+
+    @pytest.mark.parametrize("spec", ["2.0", "2.4"])
+    @pytest.mark.parametrize("read", ["own", "other"])
+    def test_a_web_account_past_the_cap_is_refused_and_every_slot_comes_back(
+        self,
+        spec,
+        read,
+        tiers,  # noqa: F811
+    ):
+        """The web app's stream takes a slot of the caller's account, as the
+        ``/v1`` stream does (#2504). An administrator who reads Bob's job
+        takes its own slots, so Bob still opens a stream of his job."""
+        from tests.factories import in_thread, seed_login
+        from webapp.login import SESSION_COOKIE
+        from webapp.workspace import Workspace
+
+        store = memory_store()
+        app = create_app(startup_for(tiers), Workspace(store=store))
+        with TestClient(app, base_url=LOOPBACK) as client:
+            mine = self.queued(store, subject=WEB_OWNER)
+            theirs = self.queued(store, subject="bob")
+            bob = in_thread(seed_login(store.account_tables.accounts, "bob"))
+
+            def stream(job, token):
+                cookie = f"{SESSION_COOKIE}={token}".encode()
+                return f"/events/{job}", [
+                    (b"host", b"localhost:8000"),
+                    (b"cookie", cookie),
+                ]
+
+            client.portal.call(
+                self.cap_holds,
+                app,
+                stream(
+                    mine if read == "own" else theirs, client.cookies[SESSION_COOKIE]
+                ),
+                stream(theirs, bob),
+                spec,
+            )
 
 
 class TestThePausePathIsCertified:

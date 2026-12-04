@@ -629,10 +629,11 @@ class TestAnOpenV1Stream:
 
         async def events_after(job_id, seen):
             """The store's read, which ends the credential after the first
-            batch, as an administrator does while the stream is open. A third
-            read means the stream stayed open, and the job then ends."""
+            batch went out, as an administrator does while the stream is
+            open. A third read means the stream stayed open, and the job then
+            ends."""
             reads.append(seen)
-            if len(reads) == 1:
+            if len(reads) == 2:
                 if end == "revoke":
                     await store.account_tables.machine_accounts.revoke_api_key(
                         "alice", key_row.id, Actor()
@@ -652,8 +653,10 @@ class TestAnOpenV1Stream:
 
         monkeypatch.setattr(store, "events_after", events_after)
         monkeypatch.setattr("katra.jobs.POLL_SECONDS", 0)
+        # The check of a stream with no new events is due at once.
+        monkeypatch.setattr("katra.jobs.CHECK_SECONDS", 0)
         credential = auth() if end == "turn-off" else auth(key)
         response = client.get(f"/v1/jobs/{record.id}/events", headers=credential)
         assert response.status_code == 200
         assert '"running"' in response.text
-        assert len(reads) == 1
+        assert len(reads) == 2

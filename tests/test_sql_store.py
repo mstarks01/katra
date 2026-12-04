@@ -1069,7 +1069,10 @@ class TestAStoredValueThisServiceDoesNotList:
         store_unlisted(database_of(env), job, case)
 
         async def frames() -> list[str]:
-            return [frame async for frame in event_frames(store, job, check=go_on)]
+            return [
+                frame
+                async for frame in event_frames(store, job, gone=stays, check=go_on)
+            ]
 
         assert asyncio.run(frames()) == []
 
@@ -1357,6 +1360,11 @@ def test_the_record_object_fields_name_fields_of_a_record():
 
 async def go_on() -> None:
     """The check of a stream whose caller may read on."""
+
+
+async def stays() -> bool:
+    """The client of a stream that stays."""
+    return False
 
 
 def test_a_cancel_inside_a_sqlite_query_leaves_no_close_waiting(env):
