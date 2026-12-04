@@ -163,13 +163,13 @@ check = "a_threat_that_names_only_zones_is_dropped"
 
 [[outcome]]
 prompt = "frameworks/asvs/critic.md"
-sentence = """Some questions are about one element, and an entry for one of them that names no element comes back to you."""
+sentence = """A question about one element comes back to you where you name none and the claim affects none or several."""
 modules = [
     "src/katra/critic.py",
     "src/katra/frameworks/asvs/questions.py",
     "src/katra/frameworks/asvs/record.py",
 ]
-check = "an_element_question_that_names_no_element_comes_back_to_the_critic"
+check = "an_element_question_that_reaches_no_one_element_comes_back_to_the_critic"
 
 [[outcome]]
 prompt = "frameworks/asvs/output.md"

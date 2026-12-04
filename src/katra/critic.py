@@ -574,11 +574,13 @@ MAX_LISTED_ELEMENTS = 3
 
 
 def _claimed_elements(draft: Claim, element_ids: Collection[str]) -> tuple[str, ...]:
-    """The elements a draft affects that the model holds, once each, in order."""
-    snapped = (
-        snap(element_id, element_ids) for element_id in draft.affected_element_ids
-    )
-    return tuple(dict.fromkeys(e for e in snapped if e in element_ids))
+    """The elements a draft affects that the model holds, once each, in order.
+
+    The fan-in already wrote each reference in its canonical spelling
+    (:func:`~katra.fan_in.join_drafts`), so this reads them as they are.
+    """
+    held = (e for e in draft.affected_element_ids if e in element_ids)
+    return tuple(dict.fromkeys(held))
 
 
 def _line_question(

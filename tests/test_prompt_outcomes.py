@@ -342,11 +342,13 @@ def a_needs_info_threat_reads_low():
 
 
 @decides
-def an_element_question_that_names_no_element_comes_back_to_the_critic():
+def an_element_question_that_reaches_no_one_element_comes_back_to_the_critic():
     from tests.factories import asvs_claim_id
     from tests.test_asvs_question_lines import ELEMENT, _review
 
-    problems = _review(ELEMENT, UnknownRef())
+    problems = _review(
+        ELEMENT, UnknownRef(), elements=("entity:customer", "process:web-app")
+    )
 
     assert [problem.kind for problem in problems.problems] == ["unresolved-unknown"]
     assert problems.repairable == {asvs_claim_id(ELEMENT)}
