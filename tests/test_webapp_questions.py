@@ -607,6 +607,7 @@ class Node {
   adopt(kid) { if (typeof kid === "object") { if (kid.parentNode) kid.parentNode.children = kid.parentNode.children.filter((c) => c !== kid); kid.parentNode = this; } }
   append(...kids) { for (const k of kids) { this.adopt(k); this.children.push(k); } }
   replaceChildren(...kids) { this.children = []; this.append(...kids); }
+  prepend(...kids) { for (const k of kids) { this.adopt(k); this.children.unshift(k); } }
   insertBefore(kid, ref) { this.adopt(kid); const at = ref ? this.children.indexOf(ref) : -1;
     if (at < 0) this.children.push(kid); else this.children.splice(at, 0, kid); }
   remove() { if (this.parentNode) { this.parentNode.children = this.parentNode.children.filter((c) => c !== this); this.parentNode = null; } }
@@ -639,7 +640,7 @@ for (const id of ["analyze","description","problem","go","load","ask",
                   "controls-choose","controls-dialog","controls-find","controls-all","controls-none",
                   "controls-count","controls-status","controls-recover","controls-retry","controls-skip","go-wait","controls-unfit","controls-unfit-summary","controls-unfit-rows",
                   "controls-done","frameworks","frameworks-toggle","frameworks-panel",
-                  "frameworks-summary"])
+                  "frameworks-summary","main"])
   ids[id] = new Node(id);
 ids.questions.append(ids.list);
 ids["upload-file"].dataset.maxBytes = "64";
@@ -702,6 +703,8 @@ def _run_form_script(steps: str, search: str = "") -> dict:
             "question_list.js",
             "text_file.js",
             "service_answer.js",
+            "passkey.js",
+            "recent_login.js",
             "form_controls.js",
             "first_run.js",
         )

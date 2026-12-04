@@ -23,6 +23,7 @@ class Node {
     this.value = ""; this.hidden = false; this.disabled = false; this.listeners = {};
   }
   append(...children) { this.children.push(...children); }
+  prepend(...children) { this.children.unshift(...children); }
   replaceChildren(...children) { this.children = []; this.append(...children); }
   setAttribute(name, value) { this[name] = value; }
   removeAttribute(name) { delete this[name]; }
@@ -41,7 +42,7 @@ const settings = { revision: 1, rows, modes: { anthropic: ["api_key"], openai: [
 const ids = Object.fromEntries([
   "settings", "settings-rows", "model-lists", "settings-search", "changes-list",
   "changes-panel", "changes-column", "save-changes", "discard-changes", "save-errors", "save-status",
-  "engine-error", "unknown-lines",
+  "engine-error", "unknown-lines", "main",
 ].map((id) => [id, new Node(id)]));
 ids.settings.textContent = JSON.stringify(settings);
 const layout = new Node("layout");
@@ -72,6 +73,8 @@ def _run(body: str, page: str = "{}") -> None:
             "-e",
             harness,
             str(SETTINGS_SCRIPT.with_name("service_answer.js")),
+            str(SETTINGS_SCRIPT.with_name("passkey.js")),
+            str(SETTINGS_SCRIPT.with_name("recent_login.js")),
             str(SETTINGS_SCRIPT),
         ],
         capture_output=True,

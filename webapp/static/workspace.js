@@ -94,7 +94,9 @@ const workspace = (() => {
     dialog.onclose = () => resolve(false);
     dialog.showModal();
   });
-  // One DELETE per analysis; a refusal does not stop the others.
+  // One DELETE per analysis; a refusal does not stop the others. A refusal
+  // for an old login stops them, because the server refuses each of them
+  // too (ADR 0139); the banner offers the login.
   const deleteRuns = async (runs) => {
     const reports = runs.reduce((total, run) => total + run.reports.length, 0);
     const text = runs.length === 1
@@ -104,11 +106,9 @@ const workspace = (() => {
     const refused = [];
     for (const run of runs) {
       const response = await fetch("/workspace/runs/" + encodeURIComponent(run.run), {method: "DELETE"});
-      // An administrator's delete of another account's analysis needs a
-      // recent login (ADR 0139); the banner offers it.
       if (await recentLogin.refused(response)) {
-        await library();
-        return;
+        refused.push("Confirm your login, then delete “" + run.name + "” and each analysis after it.");
+        break;
       }
       if (!response.ok) refused.push(run.name + ": " + await messageOf(response, "Could not delete it."));
     }

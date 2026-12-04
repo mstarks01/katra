@@ -34,7 +34,7 @@
   const change = async (name, init, fallback) => {
     show("");
     const answer = await fetch(`/framework-access/${encodeURIComponent(name)}`, init);
-    if (await recentLogin.refused(answer)) return;
+    if (await recentLogin.refused(answer, () => change(name, init, fallback))) return;
     if (!answer.ok) show(await messageOf(answer, fallback));
     await load();
   };

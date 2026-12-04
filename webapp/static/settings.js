@@ -507,7 +507,7 @@ async function save() {
       showErrors([{ message: "The app did not answer. Check that it runs, then try again." }]);
       return;
     }
-    if (await recentLogin.refused(response)) return;
+    if (await recentLogin.refused(response, save)) return;
     const payload = await jsonOf(response);
     if (response.ok && !payload) {
       showErrors([{ message: "The page could not read the answer of the app. Reload the page to see whether the save landed." }]);
@@ -567,7 +567,7 @@ function resetBox() {
       button.disabled = false;
       return;
     }
-    if (await recentLogin.refused(response)) {
+    if (await recentLogin.refused(response, () => button.click())) {
       button.disabled = false;
       return;
     }

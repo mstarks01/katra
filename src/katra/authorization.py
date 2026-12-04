@@ -131,11 +131,11 @@ Permission = Literal[
 ]
 
 
-#: What an action does. A ``read`` shows a thing. A ``revoke`` withdraws a
+#: What the action of a permission does. A ``read`` shows a thing. A ``revoke`` withdraws a
 #: credential that an administrator issued, an Invitation, a Link Code or an
 #: API Key, and ends no Session. A ``change`` makes, changes or deletes any
 #: other thing.
-Effect = Literal["read", "change", "revoke"]
+PermissionEffect = Literal["read", "change", "revoke"]
 
 
 @dataclass(frozen=True)
@@ -144,7 +144,8 @@ class PermissionRow:
 
     #: The roles that hold the permission.
     roles: frozenset[Role]
-    effect: Effect
+    #: What the action does: a read, a change or a revoke.
+    effect: PermissionEffect
     #: Whether the action changes the caller's own passkeys or ends the
     #: caller's own Sessions (ADR 0139), which a ``member`` also does.
     own_login: bool = False
@@ -160,30 +161,29 @@ class PermissionRow:
 
 
 _EVERY_ROLE: frozenset[Role] = frozenset(get_args(Role))
-_BOTH: frozenset[Role] = frozenset({"administrator", "member"})
 _ADMIN: frozenset[Role] = frozenset({"administrator"})
 
 #: Each permission, with its roles and its effect (ADR 0149). The table
 #: answers for every name of :data:`Permission`.
 PERMISSIONS: dict[Permission, PermissionRow] = {
-    "work.create": PermissionRow(roles=_BOTH, effect="change"),
-    "work.read_own": PermissionRow(roles=_BOTH, effect="read"),
+    "work.create": PermissionRow(roles=_EVERY_ROLE, effect="change"),
+    "work.read_own": PermissionRow(roles=_EVERY_ROLE, effect="read"),
     "work.read_any": PermissionRow(roles=_ADMIN, effect="read"),
-    "work.change_own": PermissionRow(roles=_BOTH, effect="change"),
+    "work.change_own": PermissionRow(roles=_EVERY_ROLE, effect="change"),
     "work.change_any": PermissionRow(roles=_ADMIN, effect="change"),
-    "work.delete_own": PermissionRow(roles=_BOTH, effect="change"),
+    "work.delete_own": PermissionRow(roles=_EVERY_ROLE, effect="change"),
     "work.delete_any": PermissionRow(roles=_ADMIN, effect="change"),
-    "controls.create": PermissionRow(roles=_BOTH, effect="change"),
-    "controls.read_own": PermissionRow(roles=_BOTH, effect="read"),
+    "controls.create": PermissionRow(roles=_EVERY_ROLE, effect="change"),
+    "controls.read_own": PermissionRow(roles=_EVERY_ROLE, effect="read"),
     "controls.read_any": PermissionRow(roles=_ADMIN, effect="read"),
-    "controls.change_own": PermissionRow(roles=_BOTH, effect="change"),
+    "controls.change_own": PermissionRow(roles=_EVERY_ROLE, effect="change"),
     "controls.change_any": PermissionRow(roles=_ADMIN, effect="change"),
-    "controls.delete_own": PermissionRow(roles=_BOTH, effect="change"),
+    "controls.delete_own": PermissionRow(roles=_EVERY_ROLE, effect="change"),
     "controls.delete_any": PermissionRow(roles=_ADMIN, effect="change"),
-    "files.create": PermissionRow(roles=_BOTH, effect="change"),
-    "files.read_own": PermissionRow(roles=_BOTH, effect="read"),
+    "files.create": PermissionRow(roles=_EVERY_ROLE, effect="change"),
+    "files.read_own": PermissionRow(roles=_EVERY_ROLE, effect="read"),
     "files.read_any": PermissionRow(roles=_ADMIN, effect="read"),
-    "files.delete_own": PermissionRow(roles=_BOTH, effect="change"),
+    "files.delete_own": PermissionRow(roles=_EVERY_ROLE, effect="change"),
     "files.delete_any": PermissionRow(roles=_ADMIN, effect="change"),
     "settings.read": PermissionRow(roles=_ADMIN, effect="read"),
     "settings.change": PermissionRow(roles=_ADMIN, effect="change"),
@@ -192,13 +192,15 @@ PERMISSIONS: dict[Permission, PermissionRow] = {
     "identity_sources.read": PermissionRow(roles=_ADMIN, effect="read"),
     "identity_sources.change": PermissionRow(roles=_ADMIN, effect="change"),
     "principals.change_own": PermissionRow(
-        roles=_BOTH, effect="change", own_login=True
+        roles=_EVERY_ROLE, effect="change", own_login=True
     ),
     "principals.delete_own": PermissionRow(
-        roles=_BOTH, effect="change", own_login=True
+        roles=_EVERY_ROLE, effect="change", own_login=True
     ),
     "principals.delete_any": PermissionRow(roles=_ADMIN, effect="change"),
-    "sessions.delete_own": PermissionRow(roles=_BOTH, effect="change", own_login=True),
+    "sessions.delete_own": PermissionRow(
+        roles=_EVERY_ROLE, effect="change", own_login=True
+    ),
     "sessions.delete_any": PermissionRow(roles=_ADMIN, effect="change"),
     "invitations.create": PermissionRow(roles=_ADMIN, effect="change"),
     "invitations.delete": PermissionRow(roles=_ADMIN, effect="revoke"),

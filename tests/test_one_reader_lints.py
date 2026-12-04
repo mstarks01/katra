@@ -2833,7 +2833,16 @@ ONE_READERS: dict[str, _OneReader] = {
         "",
     ),
     "the recent-login rule of a permission (#2510)": _OneReader(
-        lambda node: _loads_attribute(node, "own_login"),
+        lambda node: (
+            _loads_attribute(node, "own_login")
+            or (
+                isinstance(node, ast.Compare)
+                and any(
+                    _loads(side, "_EVERY_ROLE")
+                    for side in (node.left, *node.comparators)
+                )
+            )
+        ),
         ("src/katra/authorization.py", "recent_login"),
         {},
         "",

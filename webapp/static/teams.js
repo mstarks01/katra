@@ -28,12 +28,14 @@
   const label = (row) => (row.web_login ? row.name : `${row.name} (Machine Account)`);
   const path = (...parts) => parts.map(encodeURIComponent).join("/");
 
-  // A change, then a new read of the page data.
-  const change = async (url, init, fallback) => {
+  // A change, then a new read of the page data. `passed` runs after a
+  // change that passed.
+  const change = async (url, init, fallback, passed = () => {}) => {
     show("");
     const answer = await fetch(url, init);
-    if (await recentLogin.refused(answer)) return;
+    if (await recentLogin.refused(answer, () => change(url, init, fallback, passed))) return;
     if (!answer.ok) show(await messageOf(answer, fallback));
+    else passed();
     await load();
   };
 
@@ -122,8 +124,8 @@
 
   el("team-create").addEventListener("click", async () => {
     await change("/teams", {method: "POST", headers: send,
-      body: JSON.stringify({name: el("team-name").value})}, "The Team was not made.");
-    if (el("teams-problem").hidden) el("team-name").value = "";
+      body: JSON.stringify({name: el("team-name").value})}, "The Team was not made.",
+      () => { el("team-name").value = ""; });
   });
 
   // A page with recent-login writes asks for the login at open (ADR 0139).
