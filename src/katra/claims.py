@@ -2347,6 +2347,25 @@ class SharedElementName(BaseModel):
     element_ids: list[str] = Field(min_length=2)
 
 
+class ClaimSources(BaseModel):
+    """Which Sources one claim rests on, as code reads its grounds.
+
+    A report shows it beside each claim as "Based on: <Source>", and it is
+    never a warning (ADR 0156). :func:`~katra.report_marks.claim_sources`
+    computes it, and the report checks it against that reader on load.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    claim_id: str = Field(min_length=1, max_length=CLAIM_ID_MAX_CHARS)
+    #: Each Source that a quote ground of the claim names, or that a support
+    #: span of a row an assertion ground cites quotes.
+    quoted: list[str]
+    #: Each other Source that the excerpt of an element a ground cites
+    #: quotes: "element cited from <Source>".
+    cited: list[str]
+
+
 class AnalysisMarks(BaseModel):
     """Every service-owned mark one run produced, as one value.
 
@@ -2827,6 +2846,11 @@ class FrameworkAnalysis(BaseModel):
     #: Each claim the critic kept against every Control row, whose unit went
     #: back to the deferred set with the row refusals of its ruling.
     returned_claims: list[ReturnedClaim] = Field(default_factory=list)
+    #: Which Sources each claim of ``claims`` and ``rejected_claims`` rests
+    #: on, in that order (:func:`~katra.report_marks.claim_sources`).
+    #: ``None`` on a block that no assembly built: a report written before
+    #: schema 4.2, or a stub's block.
+    claim_sources: list[ClaimSources] | None = None
     fired_rules: list[str] = Field(default_factory=list)
     knowledge_docs: list[str] = Field(default_factory=list)
     #: How many **Candidates** fire only because of the assertion catalog: the

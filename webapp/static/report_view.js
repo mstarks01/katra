@@ -102,6 +102,9 @@
   const WORDS = JSON.parse(document.getElementById("report_words").textContent);
   // Why an open fact is still open, as the owner reads it.
   const WHY_OPEN = WORDS.why_open;
+  // The words of each mark beside a thin judgement, from the service
+  // (katra.report_marks). None of them is a warning.
+  const MARK_WORDS = JSON.parse(document.getElementById("report_marks").textContent);
   const $ = (id) => document.getElementById(id);
   const el = (tag, cls, text) => {
     const n = document.createElement(tag);
@@ -286,7 +289,9 @@
     // Whether the fan-in checked this block's quotes. Only `true` says it did:
     // a block from before schema 3.5 holds null, and it reads as unchecked.
     const unchecked = block.quotes_checked !== true;
-    return { unverified, repaired, references, mentions, composed, unmitigated, unknown, groundless, unreconciled, settled, returned, unchecked };
+    // The "Based on" line of each claim: the Sources its grounds name.
+    const sources = new Map(Object.entries(MARK_WORDS.sources[block.framework] || {}));
+    return { unverified, repaired, references, mentions, composed, unmitigated, unknown, groundless, unreconciled, settled, returned, unchecked, sources };
   }
 
   // The label of each severity level.
@@ -419,6 +424,7 @@
   function groundsBlock(marks, t) {
     const block = el("div", "grounds");
     block.append(lbl("Grounds \u2014 why this was raised"));
+    if (marks.sources.has(t.id)) block.append(el("p", "meta", marks.sources.get(t.id)));
     t.grounds.forEach((g, i) => block.append(groundEntry(marks, t.id, g, i)));
     return block;
   }
@@ -778,6 +784,8 @@
     const confirmed = bySeverity(block.claims.filter(c => c.verdict.status === "confirmed"));
     const conditional = bySeverity(block.claims.filter(c => c.verdict.status === "needs-info"));
     section.append(summaryOf(block, conditional.length, dismissed.length));
+    // Each Source that some findings rest on alone. Not a warning.
+    (MARK_WORDS.rest_only[block.framework] || []).forEach(line => section.append(el("p", "meta", `${line}.`)));
 
     // One missing control that two or more confirmed findings rest on is one
     // action for all of them. Each finding stays its own row.
@@ -1340,7 +1348,7 @@
   };
   // The list each ruling sits under, from the service (RULING_LISTS).
   const RULING_LISTS = JSON.parse(document.getElementById("ruling_lists").textContent);
-  const NO_EVIDENCE_LINE = JSON.parse(document.getElementById("no_evidence_line").textContent);
+  const NO_EVIDENCE_LINE = MARK_WORDS.no_evidence_line;
   const controlRow = (row) => {
     const open = el("details", "control-row");
     const summary = el("summary", null, `${row.title}${row.label ? ` · ${row.label}` : ""} `);
@@ -2030,6 +2038,13 @@
     ? elementTag(e.name, e.id, HUES[e.id])
     : Object.assign(el("span", null, e.name), { title: e.id }));
   const zoneCell = (zone) => cell(zone === "unknown" ? mark(zone) : ref(zone));
+  // The mark of each stated control that no word of its cited Source echoes.
+  const UNBASED = new Map(MARK_WORDS.unbased.map(u => [`${u.element_id}>${u.attribute}`, u.line]));
+  const markedControl = (e, attribute) => {
+    const parts = controlMark(e[attribute]);
+    const line = UNBASED.get(`${e.id}>${attribute}`);
+    return line ? [...parts, el("span", "meta", ` ${line}`)] : parts;
+  };
   const ELEMENT_TABLES = [
     { title: "External entities", rows: R.system_model.external_entities,
       head: ["Name", "Trust zone", "Kind", "Assets"],
@@ -2042,12 +2057,12 @@
     { title: "Data stores", rows: R.system_model.data_stores,
       head: ["Name", "Trust zone", "Technology", "Classification", "Encrypted at rest"],
       cells: e => [named(e), zoneCell(e.trust_zone), cell(mark(e.technology)),
-        cell(mark(e.data_classification)), cell(...controlMark(e.encryption_at_rest))] },
+        cell(mark(e.data_classification)), cell(...markedControl(e, "encryption_at_rest"))] },
     { title: "Data flows", rows: R.system_model.data_flows,
       head: ["Name", "From → to", "Protocol", "Authentication", "Encrypted in transit"],
       cells: e => [named(e), cell(ref(e.id)), cell(mark(e.protocol)),
-        cell(...controlMark(e.authentication)),
-        cell(...controlMark(e.encryption_in_transit))] },
+        cell(...markedControl(e, "authentication")),
+        cell(...markedControl(e, "encryption_in_transit"))] },
   ];
   ELEMENT_TABLES.filter(t => t.rows.length).forEach(t => {
     const table = el("table");

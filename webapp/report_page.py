@@ -64,6 +64,12 @@ from katra.open_facts import gaps, reference_labels
 from katra.questions import question_fallback
 from katra.report_changes import report_changes
 from katra.report_conditions import conditions, corrected_findings
+from katra.report_marks import (
+    rest_only_lines,
+    sources_by_claim,
+    sources_line,
+    unbased_line,
+)
 from katra.sources import ANSWERS_LABEL
 from katra.system_model import ELEMENT_TYPE_NOUNS
 from webapp.cell import Cell
@@ -203,7 +209,7 @@ def render_report(
         controls=script_json([entry.model_dump(mode="json") for entry in controls]),
         controls_summary=script_json(section_summary(controls)),
         ruling_lists=script_json(dict(RULING_LISTS)),
-        no_evidence_line=script_json(NO_EVIDENCE_LINE),
+        report_marks=script_json(_marks_payload(report)),
         units=script_json(unit_rows(report)),
         fixes=script_json(
             fixes_by_framework(
@@ -277,6 +283,40 @@ def render_report(
             )
         ),
     )
+
+
+def _marks_payload(report: Report) -> dict[str, object]:
+    """The words of each mark the page shows beside a thin judgement
+    (:mod:`katra.report_marks`): the "Based on" line of each claim and the
+    Sources some findings rest on alone, by framework, each stated control
+    no Source states, and the mark of a ruling that quotes no evidence line."""
+    sources = {
+        block.framework: sources_by_claim(
+            block, report.system_model, report.assertion_catalog
+        )
+        for block in report.analyses
+    }
+    return {
+        "no_evidence_line": NO_EVIDENCE_LINE,
+        "sources": {
+            framework: {claim: sources_line(entry) for claim, entry in found.items()}
+            for framework, found in sources.items()
+        },
+        "rest_only": {
+            block.framework: rest_only_lines(
+                block.claims, list(sources[block.framework].values())
+            )
+            for block in report.analyses
+        },
+        "unbased": [
+            {
+                "element_id": flag.element_id,
+                "attribute": flag.attribute,
+                "line": unbased_line(flag),
+            }
+            for flag in report.unbased_controls or ()
+        ],
+    }
 
 
 def _provenance_payload(

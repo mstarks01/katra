@@ -46,6 +46,7 @@ from katra.assertions import (
     catalog_coverage,
     contradiction_issues,
 )
+from katra.basis import UnbasedControl
 from katra.charges import MAX_CALL_CHARGE_USD, UPSTREAM_MAX_CHARS
 from katra.claims import FrameworkAnalysis, FrameworkName, SharedElementName
 from katra.evidence import ground_issues
@@ -53,6 +54,7 @@ from katra.frameworks import block_type_for
 from katra.ladder import SchemaPath, SchemaRefusal
 from katra.model_tiers import ReviewIndependence
 from katra.parsing import Sha256Hex
+from katra.report_marks import claim_sources
 from katra.sources import (
     MAX_LABEL_CHARS,
     Source,
@@ -858,6 +860,12 @@ class Report(BaseModel):
     # the shared model rather than any framework's claims. Recomputable from
     # ``system_model`` by design.
     shared_element_names: list[SharedElementName] = Field(default_factory=list)
+    # Each stated control of the model that no word of its cited source
+    # echoes (:func:`~katra.basis.unbased_controls`): a mark beside the
+    # attribute, never a refusal (ADR 0156). About the shared model, like
+    # ``shared_element_names``. ``None`` where no gate read the job's sources:
+    # a report written before schema 4.2, or a run seeded with a model.
+    unbased_controls: list[UnbasedControl] | None = None
     # A fact about the shared model, so it is a scalar here rather than a field
     # each block copies: N copies would be N chances to disagree about one
     # number. So ``Summary`` does not carry it.
@@ -962,7 +970,23 @@ class Report(BaseModel):
                 self.assertion_catalog,
             )
             + self._contradiction_issues()
+            + self._claim_sources_issues()
         )
+
+    def _claim_sources_issues(self) -> list[str]:
+        """Each block's ``claim_sources`` are the ones its claims' grounds
+        give (:func:`~katra.report_marks.claim_sources`). A block that
+        carries none is not checked: no assembly built it."""
+        return [
+            f"the {block.framework} block's claim_sources do not match the"
+            " Sources its claims' grounds name"
+            for block in self.analyses
+            if block.claim_sources is not None
+            and block.claim_sources
+            != claim_sources(
+                block.all_claims(), self.system_model, self.assertion_catalog
+            )
+        ]
 
     @property
     def assertion_catalog(self) -> AssertionCatalog | None:
@@ -1032,6 +1056,12 @@ class Report(BaseModel):
                 "boundary_crossings do not match the crossings derived from"
                 " the embedded system model"
             )
+        issues += [
+            f"unbased control {flag.attribute!r} on {flag.element_id!r} names a"
+            " value the embedded system model does not state"
+            for flag in self.unbased_controls or ()
+            if not flag.stated_in(self.system_model)
+        ]
         element_count = len(self.system_model.elements())
         if self.elements_analyzed != element_count:
             issues.append(

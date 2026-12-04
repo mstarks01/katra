@@ -1,8 +1,9 @@
 """A report of the web app as one Markdown file (#2157), and its findings as
 one CSV file.
 
-The Markdown file holds each framework's findings, the findings it ruled out,
-and the report's Controls section. Each value a submitter, an owner or a model
+The Markdown file holds each framework's findings with the Sources each
+rests on, the findings it ruled out, the marks on the system model and the
+report's Controls section. Each value a submitter, an owner or a model
 wrote is escaped, so it forms no Markdown markup, no HTML, no Markdown link and
 no GFM autolink. A viewer that links any bare domain name can still link one.
 
@@ -37,6 +38,12 @@ from katra.job_controls import (
     section_summary,
 )
 from katra.open_facts import element_names
+from katra.report_marks import (
+    rest_only_lines,
+    sources_by_claim,
+    sources_line,
+    unbased_line,
+)
 
 #: The characters that start Markdown markup or an HTML tag inline.
 _MARKUP = re.compile(r"([\\`*_\[\]<>#|!~&])")
@@ -64,25 +71,53 @@ def _rejection_clause(verdict: Verdict) -> str:
 def _findings(report: Report) -> list[str]:
     lines: list[str] = []
     for block in report.analyses:
+        sources = sources_by_claim(block, report.system_model, report.assertion_catalog)
         lines += [
             "",
             f"## {_text(block.framework)} {_text(block.framework_version)}",
         ]
         lines += ["", "### Findings", ""]
-        lines += [
-            f"- **{_text(claim.id)}** {_text(claim.title)}"
-            f" ({VERDICT_LABELS[claim.verdict.status]})."
-            f" {_text(claim.description)}"
-            for claim in block.claims
-        ] or ["No finding."]
+        for claim in block.claims:
+            lines.append(
+                f"- **{_text(claim.id)}** {_text(claim.title)}"
+                f" ({VERDICT_LABELS[claim.verdict.status]})."
+                f" {_text(claim.description)}"
+            )
+            lines.append(f"  - {_text(sources_line(sources[claim.id]))}")
+        if not block.claims:
+            lines.append("No finding.")
+        rest = rest_only_lines(block.claims, list(sources.values()))
+        if rest:
+            lines += ["", *(f"- {_text(line)}." for line in rest)]
         if block.rejected_claims:
             lines += ["", "### Ruled out", ""]
-            lines += [
-                f"- **{_text(claim.id)}** {_text(claim.title)}: rejected"
-                f"{_rejection_clause(claim.verdict)}. {_text(claim.verdict.reason)}"
-                for claim in block.rejected_claims
-            ]
+            for claim in block.rejected_claims:
+                lines.append(
+                    f"- **{_text(claim.id)}** {_text(claim.title)}: rejected"
+                    f"{_rejection_clause(claim.verdict)}."
+                    f" {_text(claim.verdict.reason)}"
+                )
+                lines.append(f"  - {_text(sources_line(sources[claim.id]))}")
     return lines
+
+
+def _model_marks(report: Report) -> list[str]:
+    """Each stated control that no word of its cited Source echoes, under
+    the element and the attribute it names."""
+    if not report.unbased_controls:
+        return []
+    names = element_names(report.system_model)
+    return [
+        "",
+        "## Marks on the system model",
+        "",
+        *(
+            f"- {_text(names.get(flag.element_id, flag.element_id))},"
+            f" {_text(flag.attribute)}: {_text(flag.value)}."
+            f" {_text(unbased_line(flag))}"
+            for flag in report.unbased_controls
+        ),
+    ]
 
 
 def controls_markdown(section: Sequence[SectionEntry]) -> list[str]:
@@ -146,6 +181,7 @@ def report_markdown(name: str, report: Report, section: Sequence[SectionEntry]) 
         "",
         f"Generated {report.job.completed_at.isoformat()}. {_text(report.disclaimer)}",
         *_findings(report),
+        *_model_marks(report),
         *controls_markdown(section),
     ]
     return "\n".join(lines).rstrip() + "\n"
@@ -163,6 +199,7 @@ CSV_COLUMNS = (
     "description",
     "mitigation",
     "controls",
+    "based on",
 )
 
 #: Each place in a value where a spreadsheet can start a formula (OWASP, CSV
@@ -241,6 +278,7 @@ def report_csv(report: Report, section: Sequence[SectionEntry]) -> str:
     writer = csv.writer(out)
     writer.writerow(CSV_COLUMNS)
     for block in report.analyses:
+        sources = sources_by_claim(block, report.system_model, report.assertion_catalog)
         for claim in [*block.claims, *block.rejected_claims]:
             judged = judgement_cells(claim)
             cells = (
@@ -257,6 +295,7 @@ def report_csv(report: Report, section: Sequence[SectionEntry]) -> str:
                 claim.description,
                 judged["mitigations"],
                 " | ".join(rulings.get((block.framework, claim.id), [])),
+                sources_line(sources[claim.id]),
             )
             writer.writerow([_cell(value) for value in cells])
     return out.getvalue()

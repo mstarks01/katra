@@ -22,17 +22,18 @@ source never mentioned OAuth or TLS.
 
 **Why it flags and never fails.** Token overlap is not entailment. A value can
 share a word with its source and still misread it, and a correct value can be
-worded from the reader's vocabulary rather than the writer's. So the output is
-logged beside the job and nothing reads it: no route branches on it, no repair
-pass is asked for, and no report carries it. Promotion to a gate is a separate
-decision with its own evidence (#470), and this module does not make it.
+worded from the reader's vocabulary rather than the writer's. So no route
+branches on a flag and no repair pass is asked for. The report carries each
+flag as a mark beside the attribute it names, with the words it searched for,
+and a person judges it (ADR 0156). Promotion to a gate is a separate decision
+with its own evidence (#470), and this module does not make it.
 
 **The cost is submitted text times submitted text**, which is the one thing
 here worth reading twice. A search costs the length of a source, and the number
 of searches is how many different words a model's controls name. Memoizing
 takes the repeated searches away and :data:`MAX_SCAN_WORK` bounds the rest.
-Stopping is affordable for the same reason the whole module is safe: nothing
-downstream reads the result.
+Stopping is affordable because a flag is a mark and never a refusal: a
+control the stopped scan did not reach gets no mark, and nothing else changes.
 
 Scope
 =====
@@ -71,7 +72,7 @@ conjunctions, prepositions, pronouns and auxiliaries. It was written from that
 rule and not from the values it went on to flag, and it is frozen there. That
 matters, because a list grown after seeing which values fail fits the list to
 the sample and makes the rate it reports mean nothing (#465). So the list is ordinary rather than complete — a word it omits reads
-as content, which costs a diagnostic line and never a rejection.
+as content, which costs a mark and never a rejection.
 
 The measurement
 ===============
@@ -251,6 +252,21 @@ class UnbasedControl(BaseModel):
             f"{self.attribute!r} on {self.element_id} states {self.value!r}, and"
             f" none of {', '.join(self.tokens)} appears in"
             f" {self.source_label!r}"
+        )
+
+    def stated_in(self, model: SystemModel) -> bool:
+        """Whether ``model`` still states this value on this attribute.
+
+        The gate flags the model that extraction wrote, and a later writer,
+        such as an answer or a Control, can change the value. The assembly
+        keeps a flag only where this holds, and the report's load check
+        refuses a flag where it does not.
+        """
+        held = getattr(model.get(self.element_id), self.attribute, None)
+        return (
+            held is not None
+            and held_state(held) == "stated"
+            and held_text(held)[:CONTROL_VALUE_MAX_CHARS] == self.value
         )
 
 
@@ -474,10 +490,10 @@ class _Scan:
     Memoizing is not a bound: distinct tokens can keep arriving, and the cost
     of each is the length of the source it is searched against — both set by
     submitted text. :data:`MAX_SCAN_WORK` is the bound, and the fact that this
-    is a diagnostic is what makes stopping affordable. Nothing downstream reads
-    the result, so a job that runs out of budget loses a log line and keeps
-    every guarantee it had — and every control the stopped scan reaches is
-    reported as unmeasured, never as read clean.
+    is a diagnostic is what makes stopping affordable. A flag is a mark, so a
+    job that runs out of budget loses marks and keeps every guarantee it had —
+    and every control the stopped scan reaches is reported as unmeasured,
+    never as read clean.
     """
 
     def __init__(self, sources: Mapping[str, str]) -> None:

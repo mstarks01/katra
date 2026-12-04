@@ -982,6 +982,7 @@ class TestTheReportSection:
             " the customer against the web app.",
             "mitigation": "Set HttpOnly and Secure on cookies",
             "controls": "WAF (spoofing, version 1.0): applied",
+            "based on": "Based on: System description",
         }
         assert [one[1] for one in rows] == ["S-01", "S-01-2"]
 

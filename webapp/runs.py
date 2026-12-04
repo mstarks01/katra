@@ -371,7 +371,9 @@ def add_run_routes(app: FastAPI, cell: Cell, workspace: Workspace) -> None:
                     record.id, owner_id, sources=sources, controls=copies
                 )
         payload["controls_used"] = controls_used(
-            copies, record.control_scopes, None if asked is None else asked.model
+            copies,
+            record.control_scopes,
+            None if asked is None else asked.checkpoint.system_model,
         )
         # While the service continues a job at its pause, the page shows the
         # continue rather than the questions (ADR 0125).
