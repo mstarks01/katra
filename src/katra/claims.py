@@ -1808,7 +1808,7 @@ class UnverifiedGround(BaseModel):
     set about its own honesty. The same separation keeps :class:`UnknownRef`
     critic-only.
 
-    **A copy, because the claim no longer carries the quote.** Code can prove
+    **A copy, because the claim does not carry the quote.** Code can prove
     that the named source does not hold the quote, so the fan-in removes it
     from the claim's ``grounds`` and this mark keeps the agent's words and the
     Source they named (ADR 0156). A reader sees what the agent cited and that
@@ -2915,7 +2915,7 @@ class FrameworkAnalysis(BaseModel):
         lists = {}
         for name in ("claims", "rejected_claims"):
             lists[name] = [
-                _without_grounds(claim, removed.get(claim.get("id"), []))
+                _without_grounds(claim, removed.get(str(claim.get("id")), []))
                 if isinstance(claim, dict)
                 else claim
                 for claim in data.get(name) or []

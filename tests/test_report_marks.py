@@ -12,7 +12,7 @@ from katra import Report, graph
 from katra.basis import unbased_controls
 from katra.claims import ClaimSources
 from katra.grounding import meaning_moved
-from katra.jobs import Checkpoint, Resumption
+from katra.jobs import Checkpoint, PipelineCompleted, Resumption
 from katra.pipeline import _seeded_state
 from katra.report_marks import (
     UNBASED_CONTROL,
@@ -39,6 +39,7 @@ SPOOFING = graph.Lane("stride", "spoofing").node_name
 def report_of(replies: dict[str, str]) -> Report:
     pipeline, _ = build(replies)
     outcome, _ = run(pipeline, job())
+    assert isinstance(outcome, PipelineCompleted)
     return outcome.report
 
 

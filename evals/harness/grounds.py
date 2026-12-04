@@ -374,7 +374,8 @@ def _kinds(draft: Claim, refused: Sequence[UnverifiedGround]) -> tuple[GroundKin
         for ground in draft.grounds
         if not any(mark.copies(ground) for mark in refused)
     )
-    return kept + ("quote",) * len(refused)
+    refused_quote: GroundKind = "quote"
+    return kept + (refused_quote,) * len(refused)
 
 
 def classify_failure(case_id: str, error: Exception) -> GroundsFailure:

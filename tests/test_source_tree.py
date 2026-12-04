@@ -350,6 +350,10 @@ DATA_WALKS: dict[str, str] = {
     "tests/test_free_text.py:_honest_texts": (
         "reads the model-written text of the tracked Baselines, which is run data"
     ),
+    "tests/test_report_marks.py:test_the_tracked_baselines_show_each_mark_at_its_measured_rate_or_below": (
+        "counts the marks of the tracked Baselines over the corpus sources they"
+        " name, which are run data"
+    ),
     **dict.fromkeys(
         (
             "tests/test_asvs.py:TestNothingIsRuledOutByVocabulary.test_no_corpus_model_loses_a_requirement_to_code",
