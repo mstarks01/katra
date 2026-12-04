@@ -220,7 +220,7 @@ async def measured_input(
     bounds: PromptBounds,
     *,
     limits: SourceLimits,
-    evidence: Mapping[str, int],
+    evidence: Mapping[FrameworkName, int],
 ) -> int:
     """The bytes of ``sources`` as every LLM node reads them, once they and
     the ``evidence`` bytes of each critic prompt pass

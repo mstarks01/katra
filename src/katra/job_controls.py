@@ -599,19 +599,23 @@ def applied_controls(
     ]
 
 
-def critic_evidence_bytes(copies: Sequence[CopiedControl]) -> dict[str, int]:
+def critic_evidence_bytes(
+    copies: Sequence[CopiedControl],
+) -> dict[FrameworkName, int]:
     """The most bytes of evidence text that one critic prompt holds, by
     framework, before any draft exists.
 
-    A critic prompt holds the text of each distinct file (by ``sha256``) of
-    each applied Control with a ticked row on the critic's framework, as
-    :func:`~katra.critic.critic_view` renders it: one JSON string. Each copy
-    counts here, because the match of each copy is not known at the
-    admission.
+    A critic prompt holds the text of each distinct file (by ``sha256``) once,
+    as :func:`~katra.critic.critic_view` renders it: one JSON string. The files
+    are those of each applied Control with a ticked row on the critic's
+    framework. Each copy counts here, because the admission does not know
+    which copies apply to the System Model. A row is ticked only on a
+    framework of ``PACKAGES`` (:func:`current_row`).
     """
-    shown: dict[str, dict[str, int]] = {}
+    shown: dict[FrameworkName, dict[str, int]] = {}
     for copy in copies:
-        for framework in {row.framework for row in copy.rows if row.ticked}:
+        ticked = {row.framework for row in copy.rows if row.ticked}
+        for framework in (cast(FrameworkName, name) for name in ticked):
             files = shown.setdefault(framework, {})
             for file in copy.evidence:
                 files[file.sha256] = len(render(file.text).encode())

@@ -4,6 +4,7 @@ any model runs (#2503, ADR 0156)."""
 from __future__ import annotations
 
 import asyncio
+from collections import Counter
 from collections.abc import Callable
 from pathlib import Path
 from types import MappingProxyType
@@ -12,7 +13,13 @@ import pytest
 
 import katra.model_gate  # noqa: F401 -- pins litellm before the tokenizers
 from katra import execution
-from katra.budgets import BYTES_PER_TOKEN, estimate, llm_calls_for, tokens_of
+from katra.budgets import (
+    _PER_FRAMEWORK_REVIEW_CALLS,
+    BYTES_PER_TOKEN,
+    estimate,
+    llm_calls_for,
+    tokens_of,
+)
 from katra.diagrams import DiagramRefusal, read_diagram
 from katra.engine import EngineInputError
 from katra.execution import seed_state
@@ -455,3 +462,17 @@ class TestTheControlEvidence:
         assert estimate(1_000, selection, 500, evidence) == tokens_of(
             1_000 * llm_calls_for(selection) + 500 + 2 * 3_000
         )
+
+    def test_each_framework_has_as_many_evidence_readers_as_review_calls(self):
+        """The check marks as many evidence readers of each framework as the
+        reservation counts review calls."""
+        pipeline, _ = scripted_pipeline({}, frameworks=("stride", "asvs"))
+        readers = Counter(
+            node.reads_evidence_of
+            for node in pipeline.prompt_bounds.nodes.values()
+            if node.reads_evidence_of is not None
+        )
+        assert readers == {
+            "stride": _PER_FRAMEWORK_REVIEW_CALLS,
+            "asvs": _PER_FRAMEWORK_REVIEW_CALLS,
+        }

@@ -130,7 +130,7 @@ class PromptBounds:
         input_bytes: int,
         *,
         limits: SourceLimits,
-        evidence: Mapping[str, int],
+        evidence: Mapping[FrameworkName, int],
     ) -> None:
         """Raise :class:`InputTooLarge` where a diagram's reading is over its
         bound, or where ``input_bytes`` of rendered sources, a node's
@@ -178,13 +178,13 @@ class PromptBounds:
         for node in self.nodes.values():
             if node.input_limit is None:
                 continue
-            read = 0
+            evidence_bytes = 0
             if node.reads_evidence_of is not None:
-                read = evidence.get(node.reads_evidence_of, 0)
-            total = input_bytes + node.instruction_bytes + read
+                evidence_bytes = evidence.get(node.reads_evidence_of, 0)
+            total = input_bytes + node.instruction_bytes + evidence_bytes
             if tokens_of(total) > node.input_limit:
                 remedy = "Submit less text"
-                if read:
+                if evidence_bytes:
                     remedy += ", or fewer Controls"
                 raise InputTooLarge(
                     f"The analysis is too large for the model of the"

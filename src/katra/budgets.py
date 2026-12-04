@@ -29,7 +29,7 @@ backstop behind both, and ``docs/Configuration.md`` says so.
 The estimate counts what the job puts in front of each model, before anything
 is spent. :func:`estimate` multiplies the rendered sources by every LLM call
 the selection implies, and adds the instruction of each node of the graph and
-the evidence text of the job's Controls for each critic call that reads it. The
+the evidence text of the job's Controls for the critic and its re-ask. The
 rendered sources hold each diagram's reading, which can be larger than the
 diagram (ADR 0156). The estimate leaves out the job values that the graph
 writes during the run, such as the System Model that a lane reads. The service
@@ -64,7 +64,7 @@ from datetime import UTC, datetime, timedelta
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from katra.frameworks import PACKAGES, reads_capabilities
+from katra.frameworks import PACKAGES, FrameworkName, reads_capabilities
 from katra.report import (
     FrameworkSelection,
     NodeRun,
@@ -131,7 +131,7 @@ def estimate(
     input_bytes: int,
     frameworks: Sequence[FrameworkSelection],
     instruction_bytes: int,
-    evidence: Mapping[str, int],
+    evidence: Mapping[FrameworkName, int],
 ) -> int:
     """The tokens a submission reserves before anything is spent.
 
@@ -141,7 +141,7 @@ def estimate(
     job's Controls that one critic prompt of each framework holds
     (:func:`~katra.job_controls.critic_evidence_bytes`). The result is the
     rendered sources times every call the selection implies, plus the
-    instructions, plus each framework's evidence times its review calls,
+    instructions, plus each framework's evidence for the critic and its re-ask,
     counted in tokens by :func:`tokens_of`.
 
     A byte count is the base because a word count would read a 100 KiB
@@ -155,11 +155,11 @@ def estimate(
     sent (ADR 0156). The instructions come from the built graph, so they are
     composed from ``PACKAGES`` and the prompt files as each node reads them.
     """
-    reviewed = sum(evidence.get(selection.name, 0) for selection in frameworks)
+    evidence_bytes = sum(evidence.get(selection.name, 0) for selection in frameworks)
     return tokens_of(
         input_bytes * llm_calls_for(frameworks)
         + instruction_bytes
-        + reviewed * _PER_FRAMEWORK_REVIEW_CALLS
+        + evidence_bytes * _PER_FRAMEWORK_REVIEW_CALLS
     )
 
 
