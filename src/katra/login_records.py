@@ -97,10 +97,11 @@ class LoginRecords:
         """Keep a new login record, and return its ID for the cookie. An
         ``invitation`` record names the digest of its Invitation, and a
         ``link_code`` record the digest of its Link Code. An OIDC login keeps
-        its protocol values (ADR 0140). ``link_session`` names the Session that
-        starts a test login or a passkey confirm of a recent login. ``None`` when the named Invitation or
-        Link Code is gone: a revoke, an accept or an expiry sweep can commit
-        after the caller reads it and before the insert.
+        its protocol values (ADR 0140). ``link_session`` names the Session
+        that starts a test login or a confirm of a recent login. ``None``
+        when the named Invitation or Link Code is gone: a revoke, an accept
+        or an expiry sweep can commit after the caller reads it and before
+        the insert.
 
         The delete of the expired records commits before the insert. The
         insert takes a share lock on the Invitation that it names, and a
@@ -151,8 +152,8 @@ class LoginRecords:
         purposes of a collection, deleted in the same transaction, so its
         challenge is accepted once. ``None`` for an unknown, expired or other
         record. Only the delete that removes the row returns it, so of two
-        takes at once, one gets the record. With ``state``, only the record
-        of that OIDC state is taken, and a record of another state stays."""
+        takes at once, one gets the record. With ``state``, only a record of
+        that OIDC state matches, and a record of another state stays."""
         t = sql_tables()
         key = t.login_records.c.id_sha256 == digest(token)
         if state is not None:

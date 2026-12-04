@@ -41,6 +41,7 @@ from katra.auth import (
     SigningKeyClient,
     clean_sub,
     signing_keys,
+    typed_as,
     verified_claims,
 )
 from katra.source_requests import (
@@ -352,19 +353,22 @@ class SourceKeys:
 
 class LogoutTokenIds:
     """The ``jti`` of each back-channel logout token that the service
-    accepted, kept until the token's ``exp``, so that a second use of a token
-    is refused (OpenID Connect Back-Channel Logout 1.0, section 2.6). The
-    process keeps them: the first release runs one instance (ADR 0154)."""
+    accepted, kept until the token's ``exp``, so that the service refuses a
+    second use of a token (OpenID Connect Back-Channel Logout 1.0, section
+    2.6). The process keeps them: the first release runs one instance
+    (ADR 0154)."""
 
     def __init__(self) -> None:
         self._held: dict[tuple[str, str], float] = {}
 
     def first_use(self, claims: Mapping[str, Any]) -> bool:
-        """Keep the ``iss`` and ``jti`` of checked logout token claims, and
-        whether no kept token had them. It drops each expired entry first."""
+        """Return whether no kept token has the ``iss`` and the ``jti`` of the
+        checked logout token ``claims``, and keep them until the ``exp``. It
+        drops each expired entry first. The verifier holds the ``jti`` to
+        text (:func:`~katra.auth.verified_claims`)."""
         now = time.time()
         self._held = {key: exp for key, exp in self._held.items() if exp > now}
-        key = (str(claims["iss"]), str(claims["jti"]))
+        key = (claims["iss"], claims["jti"])
         if key in self._held:
             return False
         self._held[key] = float(claims["exp"])
@@ -450,11 +454,10 @@ def logout_claims(
     ``nonce``, and a ``sid`` or a ``sub`` (ADR 0139). It raises
     :class:`LoginFailed`."""
     try:
-        header = jwt.get_unverified_header(token)
+        typed = typed_as(token, LOGOUT_TYPES)
     except jwt.PyJWTError:
         raise LoginFailed("the logout token is not a JWT") from None
-    typ = header.get("typ")
-    if typ is not None and str(typ).lower() not in LOGOUT_TYPES:
+    if not typed:
         raise LoginFailed("the logout token has a wrong typ")
     try:
         claims = verified_claims(

@@ -578,6 +578,8 @@ class InstallState:
     """The facts of the ``install`` row that a start reads."""
 
     recovery_number: int
+    #: The digest of the open Setup Code, or ``None`` where no code is open
+    #: or the code of a recovery is past its expiry.
     setup_code_sha256: str | None
 
 

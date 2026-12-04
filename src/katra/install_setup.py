@@ -4,7 +4,7 @@
 The store holds the Setup Code as its SHA-256 digest
 (:func:`~katra.account_model.digest`). The code of a recovery stops working
 :data:`~katra.account_model.RECOVERY_CODE_LIFE` after the start that opened
-it; :func:`_live_code` is the one reader of that rule.
+it; :func:`_live_code_digest` is the one reader of that rule.
 """
 
 from __future__ import annotations
@@ -49,7 +49,7 @@ class Setup:
             ).one()
         return InstallState(
             recovery_number=row.recovery_number,
-            setup_code_sha256=_live_code(row),
+            setup_code_sha256=_live_code_digest(row),
         )
 
     async def has_administrator(self, rp_id: str) -> bool:
@@ -109,8 +109,8 @@ class Setup:
         digest, in one transaction (ADR 0138).
 
         ``None`` where the store no longer holds ``code_sha256``: another
-        setup used the code first, or the code expired. An account that a recovery made carries
-        ``made_by_recovery``.
+        setup used the code first, or the code expired. An account that a
+        recovery made carries ``made_by_recovery``.
         """
         t = sql_tables()
         async with self._transaction(writes=True) as connection:
@@ -121,7 +121,7 @@ class Setup:
                     ).with_for_update()
                 )
             ).one()
-            if _live_code(held) != code_sha256:
+            if _live_code_digest(held) != code_sha256:
                 return None
             recovery = bool(
                 await connection.scalar(select(t.install.c.setup_by_recovery))
@@ -163,7 +163,7 @@ class Setup:
         return token, rows + more
 
 
-def _live_code(row: Row[Any]) -> str | None:
+def _live_code_digest(row: Row[Any]) -> str | None:
     """The Setup Code digest of the ``install`` row ``row``, or ``None`` where
     the code is past its expiry."""
     if row.setup_expires_at is not None and row.setup_expires_at <= datetime.now(UTC):

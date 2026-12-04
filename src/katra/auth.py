@@ -34,7 +34,7 @@ from __future__ import annotations
 
 import logging
 import time
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from typing import Any, Literal, Protocol, get_args
 
 import jwt
@@ -257,6 +257,13 @@ def signing_keys(jwks_url: str, requests: SourceRequests) -> SigningKeyClient:
     )
 
 
+def typed_as(token: str, types: Collection[str]) -> bool:
+    """Whether the ``typ`` header of ``token`` is absent, or is one of
+    ``types`` in lower case. The token must parse as a JWT."""
+    typ = jwt.get_unverified_header(token).get("typ")
+    return typ is None or str(typ).lower() in types
+
+
 def verified_claims(
     keys: SigningKeyClient,
     token: str,
@@ -326,8 +333,7 @@ class OidcJwtVerifier:
             audience=self._settings.audience,
             require=("exp", "iss", "aud", "sub"),
         )
-        typ = jwt.get_unverified_header(token).get("typ")
-        if typ is not None and str(typ).lower() not in ACCESS_TOKEN_TYPES:
+        if not typed_as(token, ACCESS_TOKEN_TYPES):
             logger.info("rejected bearer token: its typ is not an access token's")
             raise AuthenticationError("invalid or expired credentials")
         web_client_id = self._settings.web_client_id

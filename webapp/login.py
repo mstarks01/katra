@@ -142,14 +142,18 @@ SESSION_ENDED_FRAME = 'event: session-ended\ndata: {"reason": "session-ended"}\n
 #: Why a request is refused, as the page reads it.
 Reason = Literal["setup-required", "login-required", "session-ended", "reauth-required"]
 
+#: Why the service refuses a confirm of a recent login (ADR 0139):
+#: ``other-account`` names a login of another account than the Session that
+#: asked for the confirm, or a Session that ended before the login.
+ConfirmRefusal = Literal["other-account"]
+
 #: Why the web app refuses a passkey login, as its ``login_refused`` Audit
 #: Record states it. An account cause takes its word from
 #: :data:`~katra.sessions.SessionEnd`. The store's login write gives each
 #: :data:`~katra.passkeys.PasskeyLoginRefusal`: ``no-way-in`` names a passkey
 #: that :func:`katra.passkeys._passkey_logs_in` refuses at that write, or that
-#: is gone at that write. ``other-account`` names a passkey of another
-#: account than the Session that asked for a confirm of a recent login.
-LoginRefusal = Literal["no-web-login", "other-account", PasskeyLoginRefusal]
+#: is gone at that write.
+LoginRefusal = Literal["no-web-login", ConfirmRefusal, PasskeyLoginRefusal]
 
 _ID = "{run_id}"
 
@@ -681,13 +685,7 @@ async def check_stream(request: Request, job_id: str) -> StreamClose | None:
     caller = caller_of(request)
 
     async def caller_now() -> Caller | None:
-        session, ended = await gate.tables.sessions.session(
-            session_of(request).id_sha256,
-            gate.timeouts,
-            rp_id=gate.rp_id,
-            touch=False,
-        )
-        emit(ended)
+        session = await live_session(request, session_of(request).id_sha256)
         if session is None:
             return None
         return replace(caller, account=session.account)
@@ -1425,12 +1423,12 @@ async def _log_in(
     holder: PasskeyHolder,
     credential: dict[str, Any],
     challenge: bytes,
-    confirms: str | None,
+    link_session: str | None,
 ) -> Response:
     """Check the assertion of ``holder``'s passkey, and make the Session.
 
-    ``confirms`` is the Session that asked for a confirm of a recent login
-    (ADR 0139). Only a passkey of that Session's account confirms it.
+    ``link_session`` is the Session that asked for a confirm of a recent
+    login (ADR 0139). Only a passkey of that Session's account confirms it.
 
     The library gets a stored count of zero, so it never refuses a login for
     its count. The store's login write applies the rule of ADR 0151 against
@@ -1457,7 +1455,7 @@ async def _log_in(
         return await refused_attempt_counted(request, "The passkey was not accepted.")
     if not holder.account.web_login:
         return await _refuse_passkey(request, holder, actor, "no-web-login")
-    if confirms is not None and await session_owner(request, confirms) != (
+    if link_session is not None and await session_owner(request, link_session) != (
         holder.account.owner_id
     ):
         return await _refuse_passkey(request, holder, actor, "other-account")
@@ -1476,13 +1474,21 @@ async def _log_in(
     return _session_answer(token, rows, "/")
 
 
-async def session_owner(request: Request, id_sha256: str) -> str | None:
-    """The owner ID of the live Session ``id_sha256``, or ``None``."""
+async def live_session(request: Request, id_sha256: str) -> SessionView | None:
+    """The live Session ``id_sha256``, read with no new last-use time, or
+    ``None``. The read ends a Session that timed out, with its Audit
+    Record."""
     gate = access(request)
     session, ended = await gate.tables.sessions.session(
         id_sha256, gate.timeouts, rp_id=gate.rp_id, touch=False
     )
     emit(ended)
+    return session
+
+
+async def session_owner(request: Request, id_sha256: str) -> str | None:
+    """The owner ID of the live Session ``id_sha256``, or ``None``."""
+    session = await live_session(request, id_sha256)
     return None if session is None else session.account.owner_id
 
 

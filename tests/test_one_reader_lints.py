@@ -4014,7 +4014,7 @@ ONE_READERS: dict[str, _OneReader] = {
                 for part in (node.left, *node.comparators)
             )
         ),
-        ("src/katra/install_setup.py", "_live_code"),
+        ("src/katra/install_setup.py", "_live_code_digest"),
         {},
         "",
     ),

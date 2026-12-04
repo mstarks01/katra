@@ -10,7 +10,6 @@ from __future__ import annotations
 import json
 import time
 from datetime import UTC, datetime
-from types import SimpleNamespace
 from typing import get_args
 
 import pytest
@@ -33,7 +32,7 @@ from katra.sql_store import login_records as login_records_table
 from katra.sql_store import passkeys as passkeys_table
 from katra.sql_store import principals as principals_table
 from katra.sql_store import sessions as sessions_table
-from tests import oidc_provider, test_identity_sources
+from tests import test_identity_sources
 from tests.factories import in_thread, memory_store, seed_login
 from tests.oidc_provider import ISSUER, FakeProvider
 from tests.passkeys import Authenticator
@@ -1215,12 +1214,10 @@ class TestTheBackChannelLogout:
         assert self.logout(client, source_id, token).status_code == 400
         assert client.get("/workspace/runs").status_code == 200
 
-    def test_a_jti_that_is_not_text_is_refused(self, web, provider, monkeypatch):
+    def test_a_jti_that_is_not_text_is_refused(self, web, provider):
         client, store = web
         source_id = source_for_people(client, store, provider, admits="open")
-        jti = SimpleNamespace(token_urlsafe=lambda _: 7)
-        monkeypatch.setattr(oidc_provider, "secrets", jti)
-        token = provider.logout_token(sid="sid-1")
+        token = provider.logout_token(sid="sid-1", jti=7)
         assert self.logout(client, source_id, token).status_code == 400
 
     def test_a_sid_never_ends_a_session_of_another_source(self, web, provider):

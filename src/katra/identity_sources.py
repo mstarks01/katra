@@ -289,12 +289,12 @@ class IdentitySources:
         (:attr:`~katra.account_model.SourceRow.logs_people_in`).
 
         An Invitation (``invitation_digest``) gives the role, and the login
-        that makes the account deletes it;
-        an open source gives ``role``, and a mapped source (``bind``) gives
-        ``role`` and binds the account. The store refuses a gone Invitation,
-        an Invitation of another source, an Invitation on a mapped source,
-        an identity that has an account, and an ``administrator`` account
-        whose login did not meet the MFA rule of the source (``mfa_ok``).
+        that makes the account deletes it. An open source gives ``role``, and
+        a mapped source (``bind``) gives ``role`` and binds the account. The
+        store refuses a gone Invitation, an Invitation of another source, an
+        Invitation on a mapped source, an identity that has an account, and
+        an ``administrator`` account whose login did not meet the MFA rule of
+        the source (``mfa_ok``).
         """
         try:
             return await self._open_oidc_account(
@@ -334,8 +334,8 @@ class IdentitySources:
                 return "source-changed"
             if not source.logs_people_in:
                 return "no-way-in"
+            which = t.invitations.c.digest == invitation_digest
             if invitation_digest is not None:
-                which = t.invitations.c.digest == invitation_digest
                 invitation = (
                     await connection.execute(
                         select(t.invitations)
@@ -360,11 +360,7 @@ class IdentitySources:
                 return "has-account"
             # Only a login that makes its account uses the Invitation.
             if invitation_digest is not None:
-                await connection.execute(
-                    delete(t.invitations).where(
-                        t.invitations.c.digest == invitation_digest
-                    )
-                )
+                await connection.execute(delete(t.invitations).where(which))
             account = Account(
                 owner_id=str(uuid4()),
                 kind="person",

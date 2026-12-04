@@ -66,11 +66,13 @@ from webapp.login import (
     LOGIN_COOKIE,
     NO_INVITATION,
     SESSION_COOKIE,
+    ConfirmRefusal,
     access,
     browser_label,
     client_actor,
     count_login_start,
     limited,
+    live_session,
     refused_attempt_counted,
     session_of,
     session_owner,
@@ -334,7 +336,7 @@ def add_oidc_login_routes(app: FastAPI) -> None:
     async def callback(request: Request) -> Response:
         """The redirect URI of each source. Only a callback with the state of
         the login takes its login record, so a link from another site with
-        another state does not cancel a login that has started."""
+        another state does not cancel an open login."""
         await limited(request)
         gate = access(request)
         record = await gate.tables.login_records.take_login_record(
@@ -515,10 +517,7 @@ async def _test_login(
     gate = access(request)
     if record.link_session is None:
         return _refusal_page()
-    session, ended = await gate.tables.sessions.session(
-        record.link_session, gate.timeouts, rp_id=gate.rp_id, touch=False
-    )
-    emit(ended)
+    session = await live_session(request, record.link_session)
     if session is None:
         return _refusal_page()
     caller = Caller(
@@ -552,7 +551,7 @@ OidcLoginRefusal = (
         "no-mapped-group",
         "sid-too-long",
         "userinfo-sub",
-        "other-account",
+        ConfirmRefusal,
     ]
     | OidcAccountRefusal
     | OidcLoginWriteRefusal
@@ -624,8 +623,8 @@ async def _person_login(
         source.id, login.sub, gate.rp_id
     )
     met = mfa_met(source.mfa_rule, login.amr, login.acr)
+    owner = None if holder is None else holder.account
     if _other_userinfo_sub(claims, info):
-        owner = None if holder is None else holder.account
         return await _refuse_login(request, "userinfo-sub", owner)
     # A recent login confirms only the account of the Session that asked for
     # it (ADR 0139).
@@ -633,7 +632,6 @@ async def _person_login(
         holder is None
         or await session_owner(request, record.link_session) != holder.account.owner_id
     ):
-        owner = None if holder is None else holder.account
         return await _refuse_login(request, "other-account", owner)
     if holder is not None:
         account = holder.account
