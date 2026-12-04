@@ -79,7 +79,7 @@ the densest structure text. `tests/test_prompt_bounds.py` holds it below the
 structure text of each corpus diagram with each tokenizer.
 
 The caller chooses the text, and a tokenizer makes some text denser than the
-ratio. The standards read measured it with o200k and cl100k: digits with
+ratio. Measured offline with o200k and cl100k: digits with
 spaces 1.0 bytes for each token, symbols 1.1 to 1.2, base64 1.4 to 1.5, CJK
 1.3 to 1.6, hex 1.8 and emoji 1.4 to 1.8. A job of such text reserves down to
 half of what it spends until it settles, and its prompt can pass the check
