@@ -64,6 +64,7 @@ from katra.evidence import ground_gloss, held_value
 from katra.frameworks import FrameworkPackage, FrameworkSchemas
 from katra.job_controls import (
     PART_WORDS_TEXT,
+    QUOTATIONS_TEXT,
     AppliedControl,
     CopiedEvidence,
     quotes_control,
@@ -579,10 +580,11 @@ def _control_row_issues(
         ):
             messages.append(
                 f"is rejected for control and its reason quotes neither the name"
-                f" nor a line of the evidence of {applied.id}: quote, in double"
-                " quotes, the line of the excerpt that covers the draft or at"
-                f" least {PART_WORDS_TEXT} words of it, with the document's label,"
-                " or the Control's name"
+                f" nor a line of the evidence of {applied.id}, or carries more"
+                f" than {QUOTATIONS_TEXT} quotations: quote, in double quotes, the"
+                " line of the excerpt that covers the draft or at least"
+                f" {PART_WORDS_TEXT} words of it, with the document's label, or"
+                " the Control's name"
             )
         if _reaches_control_step(verdict):
             messages += [

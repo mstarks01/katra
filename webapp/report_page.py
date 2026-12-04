@@ -10,8 +10,11 @@ value goes into the page through :func:`~webapp.page.script_json`.
 from __future__ import annotations
 
 from collections.abc import Collection, Sequence
+from functools import partial
 from pathlib import Path
 
+import anyio
+import anyio.to_thread
 from fastapi import FastAPI, Request
 from fastapi.responses import (
     HTMLResponse,
@@ -416,16 +419,26 @@ def _earlier_payload(
     }
 
 
-def controls_section_of(record: JobRecord, report: Report) -> list[SectionEntry]:
+#: How many report reads compute a Controls section at one time. The section
+#: scans each evidence line of the job, so each read runs in a thread, and a
+#: small count leaves the event loop its share of the interpreter.
+_SECTION_THREADS = anyio.CapacityLimiter(2)
+
+
+async def controls_section_of(record: JobRecord, report: Report) -> list[SectionEntry]:
     """The report's Controls section, from the job's copy and the report's
-    rulings (ADR 0127). ``record`` holds the copy that
-    :meth:`~katra.job_answers.JobAnswers.answerable` read."""
-    return controls_section(
-        record.controls,
-        record.control_scopes,
-        record.control_facts,
-        report.system_model,
-        report.analyses,
+    rulings (ADR 0127), computed off the event loop. ``record`` holds the
+    copy that :meth:`~katra.job_answers.JobAnswers.answerable` read."""
+    return await anyio.to_thread.run_sync(
+        partial(
+            controls_section,
+            record.controls,
+            record.control_scopes,
+            record.control_facts,
+            report.system_model,
+            report.analyses,
+        ),
+        limiter=_SECTION_THREADS,
     )
 
 
@@ -473,7 +486,7 @@ def add_report_routes(app: FastAPI, cell: Cell, workspace: Workspace) -> None:
                     answerable.state(),
                     previous,
                     None if resumption is None else resumption.parent_id,
-                    controls_section_of(answerable.record, report),
+                    await controls_section_of(answerable.record, report),
                 ),
                 request,
             )
@@ -489,7 +502,7 @@ def add_report_routes(app: FastAPI, cell: Cell, workspace: Workspace) -> None:
         text = report_markdown(
             name_of(answerable.record),
             report,
-            controls_section_of(answerable.record, report),
+            await controls_section_of(answerable.record, report),
         )
         return PlainTextResponse(
             text,
@@ -504,7 +517,7 @@ def add_report_routes(app: FastAPI, cell: Cell, workspace: Workspace) -> None:
         if served_report is None:
             return PlainTextResponse("no such report", status_code=404)
         answerable, report = served_report
-        section = controls_section_of(answerable.record, report)
+        section = await controls_section_of(answerable.record, report)
         return JSONResponse(
             {
                 "report": report.model_dump(mode="json"),
@@ -520,7 +533,7 @@ def add_report_routes(app: FastAPI, cell: Cell, workspace: Workspace) -> None:
         if served_report is None:
             return PlainTextResponse("no such report", status_code=404)
         answerable, report = served_report
-        text = report_csv(report, controls_section_of(answerable.record, report))
+        text = report_csv(report, await controls_section_of(answerable.record, report))
         # The byte order mark tells a spreadsheet that the file is UTF-8.
         return Response(
             "\ufeff" + text,

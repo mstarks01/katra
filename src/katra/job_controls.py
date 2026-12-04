@@ -30,6 +30,7 @@ import re
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from functools import cached_property
 from types import MappingProxyType
 from typing import Annotated, Literal, Self, TypeVar, cast, get_args
 
@@ -1166,20 +1167,31 @@ MIN_PART_WORDS = 5
 #: :data:`MIN_PART_WORDS` as the critic's prompt and its re-ask problem spell it.
 PART_WORDS_TEXT = {5: "five"}[MIN_PART_WORDS]
 
+#: The most distinct quotations that a ruling's reason carries. The report's
+#: Controls section compares each quotation with each distinct evidence line
+#: of the Control, so the bound holds the cost of one report read.
+MAX_QUOTATIONS = 8
+
+#: :data:`MAX_QUOTATIONS` as the critic's prompt and its re-ask problem spell it.
+QUOTATIONS_TEXT = {8: "eight"}[MAX_QUOTATIONS]
+
 #: Each curly quote mark, as the straight mark a model may copy it from.
 _STRAIGHT_QUOTES = str.maketrans({"“": '"', "”": '"', "‘": "'", "’": "'"})
 
 
+def _spaced(text: str) -> str:
+    """``text`` with each run of spaces as one space and each curly quote mark
+    as its straight mark, the form in which :func:`_quotes` compares two
+    texts."""
+    return " ".join(text.translate(_STRAIGHT_QUOTES).split())
+
+
 def _quotes(line: str, quotation: str) -> bool:
-    """Whether ``quotation`` quotes ``line``, where each run of spaces counts
-    as one space and a curly quote mark as its straight mark: the shorter of
-    the two stands in the longer and is at least three quarters as long, or
-    the quotation stands in the line and holds at least
+    """Whether ``quotation`` quotes ``line``, each of them :func:`_spaced`:
+    the shorter of the two stands in the longer and is at least three
+    quarters as long, or the quotation stands in the line and holds at least
     :data:`MIN_PART_WORDS` words. A quotation that spans two lines quotes
     neither."""
-    line, quotation = (
-        " ".join(text.translate(_STRAIGHT_QUOTES).split()) for text in (line, quotation)
-    )
     short, long = sorted((line, quotation), key=len)
     whole = short in long and 4 * len(short) >= 3 * len(long)
     part = quotation in line and len(quotation.split()) >= MIN_PART_WORDS
@@ -1187,42 +1199,88 @@ def _quotes(line: str, quotation: str) -> bool:
 
 
 def _quotations(reason: str) -> list[str]:
-    """Each quotation of ``reason``, stripped, with the empty ones left out.
-    A straight-quoted span also counts at its widest on a line."""
+    """Each distinct quotation of ``reason``, :func:`_spaced`, with the empty
+    ones left out. A straight-quoted span also counts at its widest on a
+    line. A reason with more than :data:`MAX_QUOTATIONS` quotes nothing."""
     found = [text for groups in _QUOTATION.findall(reason) for text in groups]
     found += _WIDEST_STRAIGHT_QUOTATION.findall(reason)
-    return [text.strip() for text in found if text.strip()]
+    quotations = [text for text in dict.fromkeys(map(_spaced, found)) if text]
+    return quotations if len(quotations) <= MAX_QUOTATIONS else []
 
 
 def quotes_control(reason: str, control: AppliedControl) -> bool:
     """Whether ``reason`` quotes the Control's name or a line of its evidence,
-    which is what a ``control`` rejection rests on (ADR 0126). The review seam
-    sends back a ``control`` rejection that quotes neither."""
-    quotations = _quotations(reason)
-    return any(_quotes(control.name, quotation) for quotation in quotations) or bool(
-        _quoted(reason, control.evidence)
+    which is what a ``control`` rejection rests on (ADR 0126), in at most
+    :data:`MAX_QUOTATIONS` quotations. The review seam sends back a
+    ``control`` rejection that quotes neither."""
+    name = _spaced(control.name)
+    return any(_quotes(name, quotation) for quotation in _quotations(reason)) or bool(
+        _EvidenceLines(control.evidence).quoted([reason])
     )
 
 
-def _quoted(reason: str, evidence: Sequence[CopiedEvidence]) -> list[EvidenceLine]:
-    """Each line of ``evidence`` that a quotation of ``reason`` quotes, once,
-    by file and line. A line counts where its text, stripped, holds a letter
-    or a digit. A reason that quotes nothing quotes no line."""
-    quotations = _quotations(reason)
-    lines = []
-    for file in evidence:
-        for number, line in enumerate(text_lines(file.text), start=1):
-            text = line.strip()
-            if any(char.isalnum() for char in text) and any(
-                _quotes(text, quotation) for quotation in quotations
-            ):
-                lines.append(
-                    EvidenceLine.model_validate(
-                        {"file": file.name, "class": file.evidence_class}
-                        | {"line": number, "text": text}
-                    )
-                )
-    return lines
+#: Where a line of a Control's evidence stands: the index of its file and its
+#: line number.
+_Place = tuple[int, int]
+
+
+class _EvidenceLines:
+    """The lines of one Control's evidence, each distinct line held once with
+    each place where it stands. A scan compares each distinct line with each
+    distinct quotation once, so a file of many equal lines costs what one of
+    them costs."""
+
+    def __init__(self, evidence: Sequence[CopiedEvidence]) -> None:
+        self._evidence = evidence
+        self._matches: dict[str, set[str]] = {}
+
+    @cached_property
+    def _places(self) -> dict[str, list[_Place]]:
+        places: dict[str, list[_Place]] = {}
+        for index, file in enumerate(self._evidence):
+            for number, line in enumerate(text_lines(file.text), start=1):
+                places.setdefault(line, []).append((index, number))
+        return places
+
+    @cached_property
+    def _spaced_lines(self) -> dict[str, str]:
+        """Each distinct line that counts, :func:`_spaced`. A line counts
+        where it holds a letter or a digit."""
+        return {
+            line: _spaced(line)
+            for line in self._places
+            if any(char.isalnum() for char in line)
+        }
+
+    def _quoted_by(self, quotation: str) -> set[str]:
+        """Each distinct line that ``quotation`` quotes."""
+        if quotation not in self._matches:
+            self._matches[quotation] = {
+                line
+                for line, text in self._spaced_lines.items()
+                if _quotes(text, quotation)
+            }
+        return self._matches[quotation]
+
+    def quoted(self, reasons: Iterable[str]) -> list[EvidenceLine]:
+        """Each line that a quotation of one of ``reasons`` quotes, once: the
+        lines of the first reason by file and line, then the lines that the
+        next reason adds. A reason that quotes nothing quotes no line."""
+        found: dict[tuple[str, str, int, str], None] = {}
+        for reason in reasons:
+            lines = set().union(*map(self._quoted_by, _quotations(reason)))
+            places = sorted(
+                (place, line) for line in lines for place in self._places[line]
+            )
+            for (index, number), line in places:
+                file = self._evidence[index]
+                found[file.name, file.evidence_class, number, line.strip()] = None
+        return [
+            EvidenceLine.model_validate(
+                {"file": name, "class": evidence_class, "line": number, "text": text}
+            )
+            for name, evidence_class, number, text in found
+        ]
 
 
 def controls_section(
@@ -1270,6 +1328,7 @@ def controls_section(
             if (element := model.get(element_id)) is not None
         ]
         rows = []
+        evidence = _EvidenceLines(copy.evidence)
         # A row of a framework the analysis did not run has no outcome here.
         for row in (row for row in copy.rows if row.framework in blocks_run):
             ruled = rulings.get(ControlRowRef(control=copy.id, unit=row.unit), [])
@@ -1300,13 +1359,8 @@ def controls_section(
                         if counts[verdict]
                     ),
                     rulings=ruled,
-                    quoted=list(
-                        dict.fromkeys(
-                            line
-                            for ruling in ruled
-                            if ruling.ruling == "applied"
-                            for line in _quoted(ruling.reason, copy.evidence)
-                        )
+                    quoted=evidence.quoted(
+                        ruling.reason for ruling in ruled if ruling.ruling == "applied"
                     ),
                 )
             )

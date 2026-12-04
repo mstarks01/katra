@@ -45,6 +45,9 @@ document's label, or the Control's name where the name covers it. The verdict
 carries no ground. The review seam refuses a `control` rejection whose row is
 not in the draft's `controls` list, and one whose reason quotes neither the
 name nor a line of the evidence of the Control it names (`quotes_control`).
+It also refuses a reason with more than `MAX_QUOTATIONS` distinct quotations,
+because the report's Controls section compares each quotation with each
+distinct line of the evidence (#2505).
 `rules_on_unit` returns true for `control`, so the unit does not fall to
 `not-raised`.
 
