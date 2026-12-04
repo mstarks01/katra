@@ -11,14 +11,19 @@ from typing import Any, cast, get_args
 
 import pytest
 
-from katra.answer_forms import FormKind
+from katra.answer_forms import YES_NO, FormKind
 from katra.claims import SUBJECT_MAX_CHARS, ProposedVerdict, UnknownRef
 from katra.critic import assemble_claims, review_issues
-from katra.frameworks import schemas_for
+from katra.frameworks import FrameworkPackageError, schemas_for
 from katra.frameworks.asvs.catalog import REQUIREMENTS
-from katra.frameworks.asvs.questions import QUESTION_LINES
+from katra.frameworks.asvs.questions import QUESTION_LINES, line_of
 from katra.frameworks.asvs.record import RequirementRulingProposal
-from katra.question_lines import LINE_FORMS, LINE_MAX_CHARS, SYSTEM_WORDS
+from katra.question_lines import (
+    LINE_CHOICES,
+    LINE_FORMS,
+    LINE_MAX_CHARS,
+    SYSTEM_WORDS,
+)
 from katra.questions import question_fallback
 from tests.factories import (
     asvs_claim_id,
@@ -62,6 +67,52 @@ def test_the_scopes_of_the_chosen_requirements():
 
 def test_each_line_form_is_a_kind_of_answer_form():
     assert set(LINE_FORMS) <= set(get_args(FormKind))
+
+
+def test_a_choice_line_takes_yes_or_no():
+    assert LINE_CHOICES == YES_NO
+
+
+def _entry(**fields):
+    return {
+        "scope": "either",
+        "form": "choice",
+        "line": "Does {element} run shell commands?",
+        "follow_up": {"question": "How does it quote them?", "opens_on": "yes"},
+        "reviewed_by": None,
+        **fields,
+    }
+
+
+def test_a_choice_line_with_a_follow_up_loads():
+    line = line_of("V1.2.5", _entry())
+    assert line.asked_of("Orders API") == (
+        "Does Orders API run shell commands? If yes: How does it quote them?"
+    )
+
+
+@pytest.mark.parametrize("form", ["text", "facets"])
+def test_the_loader_refuses_a_follow_up_on_a_line_that_is_not_a_choice(form):
+    with pytest.raises(FrameworkPackageError, match="only a choice line"):
+        line_of("V1.2.5", _entry(form=form))
+
+
+def test_the_loader_refuses_a_follow_up_that_opens_on_no_choice():
+    follow_up = {"question": "How does it quote them?", "opens_on": "maybe"}
+    with pytest.raises(FrameworkPackageError, match="opens on one of"):
+        line_of("V1.2.5", _entry(follow_up=follow_up))
+
+
+def test_the_loader_refuses_an_element_in_a_follow_up():
+    follow_up = {"question": "How does {element} quote them?", "opens_on": "yes"}
+    with pytest.raises(FrameworkPackageError, match="no {element}"):
+        line_of("V1.2.5", _entry(follow_up=follow_up))
+
+
+def test_each_follow_up_opens_on_a_choice_line():
+    assert all(
+        line.form == "choice" for line in QUESTION_LINES.values() if line.follow_up
+    )
 
 
 def test_the_table_keys_are_the_catalog_requirement_ids():

@@ -1,7 +1,8 @@
 """One question line for each requirement of the catalog, in this repo's own words.
 
 The data sits beside this module in ``questions.json``, keyed by requirement
-ID. Each line states its scope and the kind of its answer form
+ID. Each line states its scope, the kind of its answer form and, for a
+``choice`` line, an optional follow-up
 (:class:`~katra.question_lines.QuestionLine`). The lines restate no sentence
 of the standard, so the file carries the code's licence, and
 ``test_no_upstream_sentence_appears_in_an_ungoverned_file`` reads it.
@@ -23,15 +24,21 @@ from katra.frameworks import FrameworkPackageError
 from katra.frameworks.asvs.catalog import REQUIREMENTS
 from katra.free_text import free_text_fault
 from katra.parsing import member
-from katra.question_lines import LINE_FORMS, QUESTION_SCOPES, QuestionLine
+from katra.question_lines import (
+    LINE_CHOICES,
+    LINE_FORMS,
+    QUESTION_SCOPES,
+    FollowUp,
+    QuestionLine,
+)
 from katra.sources import quotable
 
-__all__ = ["QUESTION_LINES"]
+__all__ = ["QUESTION_LINES", "line_of"]
 
 _PATH = Path(__file__).with_name("questions.json")
 
 
-def _line_of(requirement: str, entry: object) -> QuestionLine:
+def line_of(requirement: str, entry: object) -> QuestionLine:
     """One entry as a question line, or a raise that names the requirement."""
     fields = {field.name for field in dataclasses.fields(QuestionLine)}
     if not isinstance(entry, dict) or set(entry) != fields:
@@ -52,13 +59,41 @@ def _line_of(requirement: str, entry: object) -> QuestionLine:
             f" the form one of {LINE_FORMS}, the line a string and reviewed_by"
             " a string or null"
         )
-    line = QuestionLine(scope=scope, form=form, line=text, reviewed_by=reviewed_by)
-    fault = line.shape_fault() or free_text_fault(text)
-    if fault is None and not quotable(text):
+    line = QuestionLine(
+        scope=scope,
+        form=form,
+        line=text,
+        reviewed_by=reviewed_by,
+        follow_up=_follow_up_of(requirement, entry["follow_up"]),
+    )
+    worded = line.worded()
+    fault = line.shape_fault() or free_text_fault(worded)
+    if fault is None and not quotable(worded):
         fault = "the line holds a line break or a double quote"
     if fault is not None:
         raise FrameworkPackageError(f"question line {requirement}: {fault}")
     return line
+
+
+def _follow_up_of(requirement: str, entry: object) -> FollowUp | None:
+    """One entry's follow-up, ``None`` for ``null``, or a raise that names the
+    requirement."""
+    if entry is None:
+        return None
+    fields = {field.name for field in dataclasses.fields(FollowUp)}
+    if not isinstance(entry, dict) or set(entry) != fields:
+        raise FrameworkPackageError(
+            f"question line {requirement}: a follow-up is null or an object with"
+            f" the keys {sorted(fields)}"
+        )
+    opens_on = member(entry["opens_on"], LINE_CHOICES)
+    question = entry["question"]
+    if opens_on is None or not isinstance(question, str):
+        raise FrameworkPackageError(
+            f"question line {requirement}: a follow-up opens on one of"
+            f" {LINE_CHOICES}, and its question is a string"
+        )
+    return FollowUp(question=question, opens_on=opens_on)
 
 
 def _load() -> Mapping[str, QuestionLine]:
@@ -73,7 +108,7 @@ def _load() -> Mapping[str, QuestionLine]:
             f" {sorted(set(entries) - catalog)}"
         )
     return MappingProxyType(
-        {key: _line_of(key, entry) for key, entry in entries.items()}
+        {key: line_of(key, entry) for key, entry in entries.items()}
     )
 
 

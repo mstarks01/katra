@@ -605,7 +605,7 @@ def _asked_from_lines(
                     " model: give the element_id of an element of this model"
                 )
             else:
-                room = SUBJECT_MAX_CHARS - len(line.line) + len(PLACEHOLDER)
+                room = SUBJECT_MAX_CHARS - len(line.worded()) + len(PLACEHOLDER)
                 words = _place_words(element_id, names, system_model, room)
                 asked = line.asked_of(words if element_id else "")
                 if asked is not None:
