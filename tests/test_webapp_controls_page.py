@@ -984,6 +984,13 @@ class TestTheReportSection:
         for path in ("export.md", "export.json", "export.csv"):
             assert owner.client.get(f"/report/job-missing/{path}").status_code == 404
 
+    def test_each_owner_s_report_reads_take_a_thread_of_their_own(self):
+        """One owner's slow sections queue behind each other, and never in
+        front of another owner's report read (#2505)."""
+        one, other = (report_page._SECTION_THREADS[owner] for owner in "ab")
+        assert one is not other
+        assert one.total_tokens == other.total_tokens == 1
+
     @pytest.mark.parametrize("path", ["", "/export.md", "/export.json", "/export.csv"])
     def test_the_section_is_computed_off_the_event_loop(self, ruled, monkeypatch, path):
         """The section scans each line of each evidence file of the job, and
@@ -1479,7 +1486,14 @@ def test_the_evidence_index_quotes_each_line_that_quotes_admits():
         }
     )
     evidence = _EvidenceLines([file])
-    for quotation in dict.fromkeys(map(_compared_form, lines[:150])):
+    # Whole lines, and runs of words cut from the longer lines, which reach
+    # the rule of a part of a line.
+    runs = [
+        " ".join(line.split()[start : start + rng.randint(4, 6)])
+        for line in lines[:150]
+        for start in range(2)
+    ]
+    for quotation in dict.fromkeys(map(_compared_form, lines[:150] + runs)):
         if not quotation:
             continue
         expected = {

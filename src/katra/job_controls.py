@@ -1177,6 +1177,10 @@ MAX_QUOTATIONS = 8
 #: :data:`MAX_QUOTATIONS` as the critic's prompt and its re-ask problem spell it.
 QUOTATIONS_TEXT = {8: "eight"}[MAX_QUOTATIONS]
 
+#: The least share of a longer text that a shorter one stands for, to quote
+#: it whole: three parts in four.
+_WHOLE_SHARE = (3, 4)
+
 #: Each curly quote mark, as the straight mark a model may copy it from.
 _STRAIGHT_QUOTES = str.maketrans({"“": '"', "”": '"', "‘": "'", "’": "'"})
 
@@ -1191,19 +1195,21 @@ def _compared_form(text: str) -> str:
 def _quotes(line: str, quotation: str) -> bool:
     """Whether ``quotation`` quotes ``line``, each in the form that
     :func:`_compared_form` gives: the shorter of the two stands in the longer
-    and is at least three quarters as long, or the quotation stands in the line and holds at least
-    :data:`MIN_PART_WORDS` words. A quotation that spans two lines quotes
-    neither."""
+    and is at least the :data:`_WHOLE_SHARE` of it, or the quotation stands
+    in the line and holds at least :data:`MIN_PART_WORDS` words. A quotation
+    that spans two lines quotes neither."""
+    parts, whole_parts = _WHOLE_SHARE
     short, long = sorted((line, quotation), key=len)
-    whole = short in long and 4 * len(short) >= 3 * len(long)
+    whole = short in long and whole_parts * len(short) >= parts * len(long)
     part = quotation in line and len(quotation.split()) >= MIN_PART_WORDS
     return whole or part
 
 
 def _quotations(reason: str) -> list[str]:
     """Each distinct quotation of ``reason``, in the form that
-    :func:`_compared_form` gives, with the empty ones left out. A straight-quoted span also counts at its widest on a
-    line. A reason with more than :data:`MAX_QUOTATIONS` quotes nothing."""
+    :func:`_compared_form` gives, with the empty ones left out. A
+    straight-quoted span also counts at its widest on a line. A reason with
+    more than :data:`MAX_QUOTATIONS` quotes nothing."""
     found = [text for groups in _QUOTATION.findall(reason) for text in groups]
     found += _WIDEST_STRAIGHT_QUOTATION.findall(reason)
     quotations = [text for text in dict.fromkeys(map(_compared_form, found)) if text]
@@ -1278,14 +1284,16 @@ class _EvidenceLines:
 
     def _holding(self, quotation: str) -> set[str]:
         """Each text at least as long as ``quotation`` that holds it, where
-        :func:`_quotes` admits it: at most four thirds as long, or any
-        length for a quotation of :data:`MIN_PART_WORDS` words or more."""
+        :func:`_quotes` admits it: a text of which the quotation is at least
+        the :data:`_WHOLE_SHARE`, or a text of any length for a quotation of
+        :data:`MIN_PART_WORDS` words or more."""
         size, lengths, starts = len(quotation), self._lengths, self._starts
+        parts, whole_parts = _WHOLE_SHARE
         first = bisect_left(lengths, size)
         last = (
             len(lengths)
             if len(quotation.split()) >= MIN_PART_WORDS
-            else bisect_right(lengths, 4 * size // 3)
+            else bisect_right(lengths, size * whole_parts // parts)
         )
         found: set[str] = set()
         if first >= last:
@@ -1299,11 +1307,12 @@ class _EvidenceLines:
 
     def _held(self, quotation: str) -> set[str]:
         """Each text shorter than ``quotation`` that it holds and that is at
-        least three quarters as long. The cheaper of two ways reads them:
+        least the :data:`_WHOLE_SHARE` of it. The cheaper of two ways reads them:
         each text of such a length, or each part of the quotation of such a
         length."""
         size, lengths = len(quotation), self._lengths
-        shortest = -(-3 * size // 4)
+        parts, whole_parts = _WHOLE_SHARE
+        shortest = -(-size * parts // whole_parts)
         shorter = self._texts[
             bisect_left(lengths, shortest) : bisect_left(lengths, size)
         ]

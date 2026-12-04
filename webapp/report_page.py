@@ -9,6 +9,7 @@ value goes into the page through :func:`~webapp.page.script_json`.
 
 from __future__ import annotations
 
+from collections import defaultdict
 from collections.abc import Collection, Sequence
 from functools import partial
 from pathlib import Path
@@ -419,10 +420,13 @@ def _earlier_payload(
     }
 
 
-#: How many report reads compute a Controls section at one time. The section
-#: scans each evidence line of the job, so each read runs in a thread, and a
-#: small count leaves the event loop its share of the interpreter.
-_SECTION_THREADS = anyio.CapacityLimiter(2)
+#: The limiter of each owner's report reads: one read computes the Controls
+#: section of the owner's jobs at a time. The section reads each evidence
+#: line of the job, so each read runs in a thread, and the reads of one owner
+#: cannot hold the reads of another.
+_SECTION_THREADS: defaultdict[str, anyio.CapacityLimiter] = defaultdict(
+    lambda: anyio.CapacityLimiter(1)
+)
 
 
 async def controls_section_of(record: JobRecord, report: Report) -> list[SectionEntry]:
@@ -438,7 +442,7 @@ async def controls_section_of(record: JobRecord, report: Report) -> list[Section
             report.system_model,
             report.analyses,
         ),
-        limiter=_SECTION_THREADS,
+        limiter=_SECTION_THREADS[record.owner_id],
     )
 
 
