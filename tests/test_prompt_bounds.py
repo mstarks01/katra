@@ -4,6 +4,7 @@ any model runs (#2503, ADR 0156)."""
 from __future__ import annotations
 
 import asyncio
+from collections import Counter
 from collections.abc import Callable
 from pathlib import Path
 from types import MappingProxyType
@@ -12,11 +13,19 @@ import pytest
 
 import katra.model_gate  # noqa: F401 -- pins litellm before the tokenizers
 from katra import execution
-from katra.budgets import BYTES_PER_TOKEN, estimate, llm_calls_for, tokens_of
+from katra.budgets import (
+    _PER_FRAMEWORK_REVIEW_CALLS,
+    BYTES_PER_TOKEN,
+    estimate,
+    llm_calls_for,
+    tokens_of,
+)
 from katra.diagrams import DiagramRefusal, read_diagram
 from katra.engine import EngineInputError
 from katra.execution import seed_state
-from katra.graph import STATE_INPUT_TEXT
+from katra.frameworks import PACKAGES
+from katra.graph import CRITIC_ROLE, RECRITIC_ROLE, STATE_INPUT_TEXT, FrameworkNodes
+from katra.job_controls import critic_evidence_bytes
 from katra.jobs import JobRecord, NodeCallback, PipelineOutcome
 from katra.prompt_bounds import (
     STRUCTURE_ALLOWANCE,
@@ -25,7 +34,9 @@ from katra.prompt_bounds import (
     PromptBounds,
 )
 from katra.report import FrameworkSelection
-from katra.sources import Source, SourceLimits, structure_text
+from katra.sources import Source, SourceLimits, render, structure_text, text_digest
+from tests import test_critic_controls as critic_controls
+from tests import test_webapp
 from tests.factories import (
     SEEDING_BUDGET,
     StubPipelineRunner,
@@ -35,6 +46,9 @@ from tests.factories import (
 )
 from tests.test_api import auth, make_client, one_framework
 from tests.test_diagram_size import CROSS, LABEL
+from tests.test_webapp_controls import Owner
+
+tiers = test_webapp.tiers
 
 #: The source limits that the shipped ``resilience.toml`` sets.
 LIMITS = SourceLimits(max_total_bytes=102_400, max_sources=10)
@@ -60,6 +74,7 @@ def bounds(limit: int | None, instruction_bytes: int = 60_000) -> PromptBounds:
                     binding="strong",
                     instruction_bytes=instruction_bytes,
                     input_limit=limit,
+                    reads_evidence_of=None,
                 )
             }
         )
@@ -69,7 +84,11 @@ def bounds(limit: int | None, instruction_bytes: int = 60_000) -> PromptBounds:
 def check(limit: int, source: Source, input_bytes: int = 0) -> None:
     """The check of one diagram Source on a model that reads ``limit`` tokens."""
     bounds(limit).check(
-        [source], {source.label: read_diagram(source.text)}, input_bytes, limits=LIMITS
+        [source],
+        {source.label: read_diagram(source.text)},
+        input_bytes,
+        limits=LIMITS,
+        evidence={},
     )
 
 
@@ -131,7 +150,9 @@ class TestTheMultiple:
             refused="the reading took longer than 20 s", cause="timeout"
         )
         with pytest.raises(InputTooLarge, match="took longer than 20 s"):
-            bounds(1_000_000).check([FAN_OUT], {"Fan": reading}, 0, limits=LIMITS)
+            bounds(1_000_000).check(
+                [FAN_OUT], {"Fan": reading}, 0, limits=LIMITS, evidence={}
+            )
 
 
 @pytest.mark.parametrize("path", CORPUS_DIAGRAMS, ids=lambda path: path.stem)
@@ -233,7 +254,7 @@ class TestTheAdmission:
 class TestTheEstimate:
     def test_it_counts_the_rendered_sources_and_the_instructions(self):
         selection = [FrameworkSelection(name="stride", options={})]
-        assert estimate(1_000, selection, 50_000) == tokens_of(
+        assert estimate(1_000, selection, 50_000, {}) == tokens_of(
             1_000 * llm_calls_for(selection) + 50_000
         )
 
@@ -258,7 +279,7 @@ class TestTheEstimate:
         assert record is not None
         rendered = len(seed_state([CROSS])[STATE_INPUT_TEXT].encode())
         selection = [FrameworkSelection(name="stride", options={})]
-        assert record.reserved_tokens == estimate(rendered, selection, 1_000)
+        assert record.reserved_tokens == estimate(rendered, selection, 1_000, {})
         assert rendered > CROSS.size_bytes() + 6_342
 
     def test_the_graph_gives_each_llm_node_its_instruction_bytes(self):
@@ -311,3 +332,145 @@ def test_an_account_over_its_limits_takes_no_reader_slot(monkeypatch):
     )
     assert second.status_code == 429
     assert reads == []
+
+
+#: The ASVS critic, which reads the evidence of each Control with a ticked
+#: ASVS row.
+ASVS_CRITIC = FrameworkNodes("asvs").node(CRITIC_ROLE)
+
+#: Three distinct evidence files of 9,000 bytes, each with one quote that the
+#: critic's JSON escapes, so each one renders to 9,003 bytes: the two quotes
+#: around it and one backslash.
+EVIDENCE = [f'{index}"' + "x" * 8_998 for index in range(3)]
+
+
+def evidence_owner(tiers, limit: int | None) -> Owner:
+    """The web app on a runner whose ASVS critic reads ``limit`` tokens."""
+    owner = Owner(tiers)
+    owner.runner.prompt_bounds = PromptBounds(
+        nodes=MappingProxyType(
+            {
+                ASVS_CRITIC: NodePrompt(
+                    binding="strong",
+                    instruction_bytes=1_000,
+                    input_limit=limit,
+                    reads_evidence_of="asvs",
+                )
+            }
+        )
+    )
+    return owner
+
+
+def reserved(owner: Owner, *controls: str) -> int:
+    """The tokens that a job with ``controls`` reserves at its admission."""
+    started = owner.submit(*controls)
+    assert started.status_code == 200, started.text
+    record = asyncio.run(owner.store.get(started.json()["run"]))
+    assert record is not None
+    return record.reserved_tokens
+
+
+def kept(owner: Owner) -> list[str]:
+    """One Control for each file of :data:`EVIDENCE`, on an ASVS row."""
+    return [
+        owner.keep(f"Control {index}", {"type": "application"}, text=text)
+        for index, text in enumerate(EVIDENCE)
+    ]
+
+
+class TestTheControlEvidence:
+    """A job counts the evidence text of its Controls in each critic prompt
+    and in its reservation (#2522)."""
+
+    def test_the_reservation_counts_the_evidence_of_each_critic_call(self, tiers):
+        owner = evidence_owner(tiers, limit=None)
+        without = reserved(owner)
+        with_controls = reserved(owner, *kept(owner))
+        # The ASVS critic and its re-ask each read the three files once.
+        assert with_controls - without >= tokens_of(2 * 3 * 9_003) - 1
+
+    def test_a_critic_prompt_over_its_limit_gets_a_422(self, tiers):
+        owner = evidence_owner(tiers, limit=12_000)
+        assert reserved(owner) > 0
+        refused = owner.submit(*kept(owner))
+        assert refused.status_code == 422, refused.text
+        assert "'strong'" in refused.json()["message"]
+        assert "fewer Controls" in refused.json()["message"]
+
+    def test_the_count_is_the_excerpts_that_a_critic_view_holds(self):
+        """The count holds each distinct file once, on the framework of each
+        ticked row, and equals the excerpt bytes of a view that each Control
+        reaches."""
+        other = 'variable "region" {\n  default = "us-east-1"\n}\n'
+        app = critic_controls._app(critic_controls._row("V11"))
+        [file] = app.evidence
+        app = app.model_copy(
+            update={
+                "evidence": [
+                    file.model_copy(
+                        update={"text": other, "sha256": text_digest(other)}
+                    )
+                ]
+            }
+        )
+        copies = [
+            critic_controls._db(critic_controls._row("V11")),
+            critic_controls._db(critic_controls._row("V11")),
+            app,
+            critic_controls._zone(critic_controls._row("spoofing", "stride")),
+        ]
+        drafts = [
+            critic_controls._asvs_draft(unit, "store:orders-db")
+            for unit in ("V11.2.1", "V11.2.2")
+        ]
+        view = critic_controls._view(drafts, critic_controls._applied(*copies))
+        excerpts = [
+            entry["excerpt"]
+            for draft in view
+            for control in draft["controls"]
+            for entry in control["evidence"]
+            if "excerpt" in entry
+        ]
+        counted = critic_evidence_bytes(copies)
+        assert len(excerpts) == 2
+        assert counted["asvs"] == sum(len(render(text).encode()) for text in excerpts)
+        assert counted["stride"] == len(render(critic_controls.RDS_TF).encode())
+
+    def test_an_unticked_row_reads_no_evidence(self):
+        old = critic_controls._db(critic_controls._row("V11"))
+        unticked = old.model_copy(
+            update={"rows": [old.rows[0].model_copy(update={"ticked": False})]}
+        )
+        assert critic_evidence_bytes([unticked]) == {}
+
+    def test_the_graph_gives_each_critic_and_re_ask_its_framework(self):
+        pipeline, _ = scripted_pipeline({})
+        readers = {
+            name: node.reads_evidence_of
+            for name, node in pipeline.prompt_bounds.nodes.items()
+            if node.reads_evidence_of is not None
+        }
+        assert readers == {
+            FrameworkNodes(framework).node(role): framework
+            for framework in pipeline.frameworks
+            for role in (CRITIC_ROLE, RECRITIC_ROLE)
+        }
+
+    def test_the_estimate_counts_each_framework_s_evidence_twice(self):
+        selection = [FrameworkSelection(name="stride", options={})]
+        evidence = {"stride": 3_000, "asvs": 50_000}
+        assert estimate(1_000, selection, 500, evidence) == tokens_of(
+            1_000 * llm_calls_for(selection) + 500 + 2 * 3_000
+        )
+
+    def test_each_framework_has_as_many_evidence_readers_as_review_calls(self):
+        """The check marks as many evidence readers of each framework as the
+        reservation counts review calls."""
+        pipeline, _ = scripted_pipeline({}, frameworks=tuple(PACKAGES))
+        readers = Counter(
+            node.reads_evidence_of
+            for node in pipeline.prompt_bounds.nodes.values()
+            if node.reads_evidence_of is not None
+        )
+        assert readers == {name: _PER_FRAMEWORK_REVIEW_CALLS for name in PACKAGES}

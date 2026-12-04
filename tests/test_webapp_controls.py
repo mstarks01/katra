@@ -156,10 +156,18 @@ class Owner:
         return WEB_OWNER
 
     def keep(
-        self, name: str, scope: dict, *, rows=None, facts=None, owner_id=WEB_OWNER
+        self,
+        name: str,
+        scope: dict,
+        *,
+        rows=None,
+        facts=None,
+        owner_id=WEB_OWNER,
+        text: str | None = None,
     ) -> str:
-        """Keep a Control of ``scope`` with one evidence file, and return its ID."""
-        text = f"{name}: on\n"
+        """Keep a Control of ``scope`` with one evidence file, and return its ID.
+        The file holds ``text``, or one line that names the Control."""
+        text = f"{name}: on\n" if text is None else text
         evidence_id = f"evidence-{uuid4().hex}"
         document = ControlDocument.model_validate(
             {

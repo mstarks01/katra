@@ -53,9 +53,16 @@ both surfaces:
    diagram again and can read a structure that the check did not measure.
 2. The rendered sources and each node's instruction must fit the input limit
    of the node's model. The message names the model setting and its limit.
+   A critic and its re-ask also read the evidence text of the job's Controls,
+   so their check counts it too (`katra.job_controls.critic_evidence_bytes`).
+   One critic prompt holds the text of each distinct evidence file once, as
+   a JSON string. The files are those of each copied Control with a ticked
+   row on the critic's framework. The count takes each copy, because the
+   admission does not know which copies apply to the System Model.
 
 **The reservation counts what each model reads**: the rendered sources times
-the calls, plus the instruction bytes of each LLM node of the job's graph.
+the calls, plus the instruction bytes of each LLM node of the job's graph,
+plus the evidence bytes of each framework for the critic and its re-ask.
 
 **Two bytes for each token.** The checks and the reservation count the bytes
 of a prompt as tokens through `budgets.tokens_of`, at `BYTES_PER_TOKEN` = 2.0.
@@ -97,8 +104,20 @@ not checked.
 
 - No prompt that the admission measures can go over a known input limit.
 - The count leaves out the job values that the graph writes during the run,
-  such as the System Model that a lane reads. A prompt can still go over its
+  such as the System Model that a lane reads, and the draft view around the
+  evidence text in a critic prompt. A prompt can still go over its
   limit at the vendor by those.
+- The evidence room of a critic is calculated, not measured: its model's
+  input limit, less a 64,000-token output, counted as bytes, less the
+  largest rendered sources and the critic's instruction. The largest rendered
+  sources are taken as 112,640 bytes: the source limit and the diagram
+  allowance of each of ten sources. A diagram structure over its allowance
+  makes the rendered sources larger and leaves less room. The check counts
+  the real rendered sources of each job. The critic with the
+  largest instruction (35,889 bytes) has about 1,720,000 bytes of room on a
+  1M-token model and about 123,000 bytes on a 200k-token model. One evidence file can hold
+  `max_source_bytes`, so a job of many Controls can get a `422` that names
+  the critic's model setting.
 - A lane on a 200k-token model admits each corpus diagram at the shipped
   limits (multiple 0.97); a test holds this.
 - A lane on a 128k-token model, with its 64,000-token output, has a multiple
