@@ -29,7 +29,16 @@ from __future__ import annotations
 from collections import Counter
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from types import MappingProxyType
-from typing import Annotated, Any, ClassVar, Literal, NamedTuple, Self, get_args
+from typing import (
+    Annotated,
+    Any,
+    ClassVar,
+    Literal,
+    NamedTuple,
+    Self,
+    TypeVar,
+    get_args,
+)
 
 from pydantic import (
     BaseModel,
@@ -2786,15 +2795,29 @@ def build_block_summary(
     )
 
 
-def _without_grounds(claim: dict[str, Any], indexes: Sequence[int]) -> dict[str, Any]:
-    """``claim``, a claim of an archived block, without the grounds at
-    ``indexes``."""
-    if not indexes:
-        return claim
-    grounds = claim.get("grounds") or []
-    return claim | {
-        "grounds": [ground for at, ground in enumerate(grounds) if at not in indexes]
-    }
+_Item = TypeVar("_Item")
+
+
+def without_indexes(items: Sequence[_Item], indexes: Collection[int]) -> list[_Item]:
+    """``items`` without the entries at ``indexes``."""
+    return [item for at, item in enumerate(items) if at not in indexes]
+
+
+def without_copied(
+    grounds: Sequence[Ground], marks: Iterable[UnverifiedGround]
+) -> list[Ground]:
+    """``grounds`` without each quote one of ``marks`` copies. A draft that a
+    run archived before schema 4.2 still carries each refused quote; the
+    eval harness reads it through this."""
+    marks = list(marks)
+    return [ground for ground in grounds if not any(m.copies(ground) for m in marks)]
+
+
+def shifted_index(index: int, removed: Collection[int]) -> int:
+    """Where the entry at ``index`` stands once the entries at ``removed``,
+    none of them ``index``, are gone: a refused quote leaves the grounds, and
+    each repaired quote after it moves down."""
+    return index - sum(at < index for at in removed)
 
 
 def quote_check_ran(quotes_checked: bool | None) -> bool:
@@ -2893,62 +2916,78 @@ class FrameworkAnalysis(BaseModel):
     @model_validator(mode="before")
     @classmethod
     def _archived_unverified(cls, data: Any) -> Any:
-        """A block written before schema 4.2, read in the shape of today's.
+        """A block written before schema 4.2, read in the 4.2 shape.
 
         Such a block keeps a quote that failed its check in the claim's
         ``grounds``, and its :class:`UnverifiedGround` holds the entry's
         ``index``. This removes each such entry from the claim, copies its
         text and Source into the mark, and moves the ``index`` of each
-        :class:`RepairedQuote` on that claim to the entry's new place. Today's
-        fan-in removes the entry itself, so a block it wrote has no ``index``
-        and passes through unchanged.
+        :class:`RepairedQuote` on that claim to the entry's new place. A block
+        with no ``index`` mark passes through unchanged. The tracked Baselines
+        hold such blocks, and the eval harness reads them.
+
+        A mark that names no claim of the block, an index past the claim's
+        grounds, a ground that is not a quote, or a list that mixes the two
+        shapes is a ``ValueError``, so the load refuses the block.
         """
         if not isinstance(data, dict):
             return data
         marks = data.get("unverified_grounds") or []
-        if not any(isinstance(mark, dict) and "index" in mark for mark in marks):
+        indexed = [isinstance(mark, dict) and "index" in mark for mark in marks]
+        if not any(indexed):
             return data
-        data = dict(data)
+        if not all(indexed):
+            raise ValueError("unverified_grounds mixes indexed and copied marks")
+        claims = {
+            claim.get("id"): claim
+            for name in ("claims", "rejected_claims")
+            for claim in data.get(name) or []
+            if isinstance(claim, dict)
+        }
         removed: dict[str, list[int]] = {}
+        copied = []
         for mark in marks:
-            removed.setdefault(mark["claim_id"], []).append(mark["index"])
-        lists = {}
-        for name in ("claims", "rejected_claims"):
-            lists[name] = [
-                _without_grounds(claim, removed.get(str(claim.get("id")), []))
-                if isinstance(claim, dict)
+            grounds = claims.get(mark.get("claim_id"), {}).get("grounds") or []
+            at = mark["index"]
+            if not (isinstance(at, int) and 0 <= at < len(grounds)):
+                raise ValueError(
+                    f"unverified ground names index {at!r} on claim"
+                    f" {mark.get('claim_id')!r}, which this block does not carry"
+                )
+            ground = grounds[at]
+            if not (isinstance(ground, dict) and ground.get("kind") == "quote"):
+                raise ValueError(
+                    f"unverified ground {at} on claim {mark['claim_id']!r} is not a quote"
+                )
+            removed.setdefault(mark["claim_id"], []).append(at)
+            copied.append(
+                {
+                    "claim_id": mark["claim_id"],
+                    "text": ground.get("text"),
+                    "source_label": ground.get("source_label", ""),
+                    "reason": mark.get("reason"),
+                }
+            )
+        lists = {
+            name: [
+                claim
+                | {"grounds": without_indexes(claim["grounds"], removed[claim["id"]])}
+                if isinstance(claim, dict) and claim.get("id") in removed
                 else claim
                 for claim in data.get(name) or []
             ]
-        grounds = {
-            claim["id"]: claim.get("grounds") or []
-            for claims in (data.get("claims") or [], data.get("rejected_claims") or [])
-            for claim in claims
-            if isinstance(claim, dict)
+            for name in ("claims", "rejected_claims")
         }
-        data["unverified_grounds"] = [
-            {
-                "claim_id": mark["claim_id"],
-                "text": grounds[mark["claim_id"]][mark["index"]]["text"],
-                "source_label": grounds[mark["claim_id"]][mark["index"]].get(
-                    "source_label", ""
-                ),
-                "reason": mark["reason"],
-            }
-            for mark in marks
-        ]
-        data["repaired_quotes"] = [
-            {
-                **repair,
-                "index": repair["index"]
-                - sum(
-                    index < repair["index"]
-                    for index in removed.get(repair["claim_id"], [])
-                ),
-            }
+        repaired = [
+            repair
+            | {"index": shifted_index(repair["index"], removed[repair["claim_id"]])}
+            if isinstance(repair, dict) and repair.get("claim_id") in removed
+            else repair
             for repair in data.get("repaired_quotes") or []
         ]
-        return data | lists
+        return (
+            data | lists | {"unverified_grounds": copied, "repaired_quotes": repaired}
+        )
 
     def all_claims(self) -> tuple[RuledClaim, ...]:
         """Both arrays, for the checks that do not care which one a claim is in."""

@@ -102,7 +102,7 @@
   const WORDS = JSON.parse(document.getElementById("report_words").textContent);
   // Why an open fact is still open, as the owner reads it.
   const WHY_OPEN = WORDS.why_open;
-  // The words of each mark beside a thin judgement, from the service
+  // The words of each mark beside a judgement that code cannot prove, from the service
   // (katra.report_marks). None of them is a warning.
   const MARK_WORDS = JSON.parse(document.getElementById("report_marks").textContent);
   const $ = (id) => document.getElementById(id);
@@ -221,8 +221,14 @@
   // carries two frameworks.
   function marksOf(block) {
     // Each claim's quotes that the service looked for in their named source
-    // and could not find, so removed from its grounds, in the service's words.
-    const unverified = new Map(Object.entries(MARK_WORDS.unverified[block.framework] || {}));
+    // and could not find, so removed from its grounds. The service writes the
+    // mark of each entry of `unverified_grounds`, in its order.
+    const unverifiedWords = MARK_WORDS.unverified[block.framework] || [];
+    const unverified = new Map();
+    (block.unverified_grounds || []).forEach((u, i) => {
+      if (!unverified.has(u.claim_id)) unverified.set(u.claim_id, []);
+      unverified.get(u.claim_id).push(unverifiedWords[i]);
+    });
     // Quotes the service rewrote to the source's own nearest span. The ground
     // shows the submitter's words; this carries what the agent wrote.
     const repaired = new Map(
@@ -1533,13 +1539,6 @@
       });
       note.append(list);
       notes.append(note);
-    }
-    // The quotes the check did not find in the source they name. Each one
-    // sits under its finding; this counts them for the block.
-    const refused = block.unverified_grounds || [];
-    if (refused.length) {
-      notes.append(el("p", "meta",
-        `${counted(refused.length, "quote", "quotes")} not found in the named source, so removed from the grounds; each sits under its finding`));
     }
     if (marks.groundless.length) {
       const note = el("div", "dropped");

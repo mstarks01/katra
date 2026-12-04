@@ -469,8 +469,9 @@ A quote that could not be found **leaves the claim's grounds, and this mark
 keeps it**: the check proves the named source does not hold it, so it supports
 nothing, and the reader still sees what the agent cited
 ([ADR 0157](adr/0157-code-refuses-what-it-can-prove-wrong-and-marks-the-rest.md)).
-A report written before 4.2 kept the quote in `grounds` and held its `index`
-there. A load reads that shape once, in this one. A claim
+A report written before 4.2 keeps the quote in `grounds` and holds its
+`index` there. A load reads such a block in the 4.2 shape: it removes the
+quote from `grounds` and copies it into the mark. A claim
 where *nothing* verified is dropped and recorded in
 [`dropped_claims`](#dropped_claims--claims-the-service-dropped-for-a-fault-in-one-entry)
 instead. So an entry in this list means "one citation on an otherwise justified

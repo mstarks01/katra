@@ -489,11 +489,10 @@ class _Scan:
 
     Memoizing is not a bound: distinct tokens can keep arriving, and the cost
     of each is the length of the source it is searched against — both set by
-    submitted text. :data:`MAX_SCAN_WORK` is the bound, and the fact that this
-    is a diagnostic is what makes stopping affordable. A flag is a mark, so a
-    job that runs out of budget loses marks and keeps every guarantee it had —
-    and every control the stopped scan reaches is reported as unmeasured,
-    never as read clean.
+    submitted text. :data:`MAX_SCAN_WORK` is the bound. A flag is a mark and
+    never a refusal, so stopping is affordable: a job that runs out of budget
+    loses marks and keeps every guarantee it had — and every control the
+    stopped scan reaches is reported as unmeasured, never as read clean.
     """
 
     def __init__(self, sources: Mapping[str, str]) -> None:

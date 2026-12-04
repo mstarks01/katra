@@ -1003,13 +1003,6 @@ class EvidenceLine(BaseModel):
     text: str
 
 
-#: What the report shows beside a ruling that applies a Control where its
-#: reason quotes no line of the Control's evidence, only the Control's name.
-#: :func:`quotes_control` lets such a ruling through, so the reader sees that
-#: the ruling rests on the name alone.
-NO_EVIDENCE_LINE = "No evidence line quoted"
-
-
 class SectionRuling(RowRuling):
     """One ruling on one row, with each evidence line its own reason quotes.
 
@@ -1020,7 +1013,7 @@ class SectionRuling(RowRuling):
     quoted: list[EvidenceLine]
     #: Whether the ruling applies the Control and its reason quotes no
     #: evidence line. The report page and the two exports show
-    #: :data:`NO_EVIDENCE_LINE` beside such a ruling.
+    #: :data:`~katra.report_marks.NO_EVIDENCE_LINE` beside such a ruling.
     unquoted: bool
 
 

@@ -58,12 +58,12 @@ from katra.frameworks.asvs.catalog import requirement_text
 from katra.job_controls import (
     FACT_MEANINGS,
     MATCH_MEANINGS,
-    NO_EVIDENCE_LINE,
     CopiedControl,
     controls_section,
 )
 from katra.jobs import JobRecord, PipelineCompleted
 from katra.owner_files import NO_TEXT, NOT_PLAIN_TEXT, NOT_UTF_8
+from katra.report_marks import NO_EVIDENCE_LINE
 from katra.sources import MAX_LABEL_CHARS, text_digest
 from katra.system_model import ELEMENT_ID_MAX_CHARS, ELEMENT_TYPE_NOUNS
 from tests import test_webapp
@@ -1619,7 +1619,7 @@ def name_and_line_section() -> tuple[object, list]:
 
 class TestTheEvidenceLineOfEachAppliedRuling:
     """Each ruling that applies a Control shows the evidence lines its own
-    reason quotes, or :data:`~katra.job_controls.NO_EVIDENCE_LINE` where it
+    reason quotes, or :data:`~katra.report_marks.NO_EVIDENCE_LINE` where it
     quotes only the Control's name."""
 
     def test_each_applied_ruling_holds_the_lines_its_own_reason_quotes(self):

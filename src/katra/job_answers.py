@@ -449,9 +449,7 @@ class Answerable:
                         record.answers.facts,
                         record.corrections,
                         self.checkpoint.system_model,
-                        None
-                        if self.checkpoint.assertions is None
-                        else self.checkpoint.assertions.catalog,
+                        self.checkpoint.assertion_catalog,
                         control_lines(state.control_facts),
                     )
                 ),
@@ -1137,11 +1135,7 @@ class JobAnswers:
                     parent.answers.facts,
                     corrections,
                     answerable.checkpoint.system_model,
-                    (
-                        None
-                        if answerable.checkpoint.assertions is None
-                        else answerable.checkpoint.assertions.catalog
-                    ),
+                    (answerable.checkpoint.assertion_catalog),
                     control_lines(state.control_facts),
                 )
             ),

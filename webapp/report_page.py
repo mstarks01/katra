@@ -10,7 +10,7 @@ value goes into the page through :func:`~webapp.page.script_json`.
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Collection, Iterable, Sequence
+from collections.abc import Collection, Sequence
 from functools import partial
 from pathlib import Path
 
@@ -50,7 +50,6 @@ from katra.fixes import fixes_by_framework
 from katra.frameworks import PACKAGES, package_for
 from katra.job_answers import Answerable, NoSuchJob, NotCompleted, Withheld
 from katra.job_controls import (
-    NO_EVIDENCE_LINE,
     RULING_LISTS,
     SectionEntry,
     control_lines,
@@ -65,6 +64,7 @@ from katra.questions import question_fallback
 from katra.report_changes import report_changes
 from katra.report_conditions import conditions, corrected_findings
 from katra.report_marks import (
+    NO_EVIDENCE_LINE,
     rest_only_lines,
     sources_by_claim,
     sources_line,
@@ -287,10 +287,10 @@ def render_report(
 
 
 def _marks_payload(report: Report) -> dict[str, object]:
-    """The words of each mark the page shows beside a thin judgement
-    (:mod:`katra.report_marks`): the "Based on" line of each claim, each
-    quote that left its grounds and the Sources some findings rest on alone,
-    by framework, each stated control no Source states, and the mark of a
+    """The words of each mark the page shows beside a judgement that code cannot prove
+    (:mod:`katra.report_marks`): the "Based on" line of each claim, the mark
+    of each entry of ``unverified_grounds`` in its order, and the Sources some
+    findings rest on alone, by framework, each stated control no Source states, and the mark of a
     ruling that quotes no evidence line."""
     sources = {
         block.framework: sources_by_claim(
@@ -305,10 +305,9 @@ def _marks_payload(report: Report) -> dict[str, object]:
             for framework, found in sources.items()
         },
         "unverified": {
-            block.framework: _lines_by_claim(
-                (mark.claim_id, unverified_line(mark))
-                for mark in block.unverified_grounds
-            )
+            block.framework: [
+                unverified_line(mark) for mark in block.unverified_grounds
+            ]
             for block in report.analyses
         },
         "rest_only": {
@@ -326,14 +325,6 @@ def _marks_payload(report: Report) -> dict[str, object]:
             for flag in report.unbased_controls or ()
         ],
     }
-
-
-def _lines_by_claim(lines: Iterable[tuple[str, str]]) -> dict[str, list[str]]:
-    """Each claim's lines, in order."""
-    found: dict[str, list[str]] = {}
-    for claim, line in lines:
-        found.setdefault(claim, []).append(line)
-    return found
 
 
 def _provenance_payload(

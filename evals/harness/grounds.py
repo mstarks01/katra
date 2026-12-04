@@ -65,6 +65,7 @@ from katra.claims import (
     GroundKind,
     RepairedQuote,
     UnverifiedGround,
+    without_copied,
 )
 from katra.fan_in import DraftJoinError
 from katra.frameworks import lane_of
@@ -369,11 +370,7 @@ def _kinds(draft: Claim, refused: Sequence[UnverifiedGround]) -> tuple[GroundKin
     carries, and a ``quote`` for each quote the fan-in refused. A draft that
     a run wrote before schema 4.2 still carries a refused quote, so a quote
     ground that a mark copies counts once."""
-    kept = tuple(
-        ground.kind
-        for ground in draft.grounds
-        if not any(mark.copies(ground) for mark in refused)
-    )
+    kept = tuple(ground.kind for ground in without_copied(draft.grounds, refused))
     refused_quote: GroundKind = "quote"
     return kept + (refused_quote,) * len(refused)
 

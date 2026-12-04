@@ -62,8 +62,10 @@ from katra.system_model import FLOW_ID_RULES
 class UnreadableReport(modes.EvalRunError):
     """An archived report that today's :class:`Report` refuses.
 
-    A report holds the schema of the day its sweep ran. No reader migrates an
-    archived report, so the harness refuses the file and names the field.
+    A report holds the schema of the day its sweep ran. The harness refuses a
+    file that today's :class:`Report` refuses, and names the field. Only the
+    archive readers of the schema read an older shape, such as
+    :meth:`~katra.claims.FrameworkAnalysis._archived_unverified`.
     """
 
 

@@ -64,6 +64,8 @@ from katra.claims import (
     UnresolvedMention,
     UnresolvedReference,
     UnverifiedGround,
+    shifted_index,
+    without_indexes,
 )
 from katra.coverage import build_coverage
 from katra.evidence import (
@@ -873,18 +875,13 @@ def _verify_quotes(claims: Sequence[Claim], sources: Mapping[str, str]) -> _Quot
             continue
         # Each refused quote leaves the grounds, so each repair's index moves
         # down by the refused entries before it.
-        kept = [ground for at, ground in enumerate(grounds) if at not in unverified]
         drafts.append(
-            claim.model_copy(update={"grounds": kept})
+            claim.model_copy(update={"grounds": without_indexes(grounds, unverified)})
             if repairs or unverified
             else claim
         )
         repaired += [
-            repair.model_copy(
-                update={
-                    "index": repair.index - sum(at < repair.index for at in unverified)
-                }
-            )
+            repair.model_copy(update={"index": shifted_index(repair.index, unverified)})
             for repair in repairs
         ]
         marks += [

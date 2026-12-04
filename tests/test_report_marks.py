@@ -1,4 +1,5 @@
-"""The marks a report shows beside a thin judgement (ADR 0157), end to end
+"""The marks a report shows beside a judgement that code cannot prove (ADR
+0157), end to end
 through a scripted job, and the report's own checks of them on load."""
 
 from __future__ import annotations
@@ -254,3 +255,20 @@ def test_the_tracked_baselines_show_each_mark_at_its_measured_rate_or_below():
     assert flagged <= reports / 100
     for framework, count in claims.items():
         assert refused[framework] <= count * 0.015, framework
+
+
+@pytest.mark.parametrize(
+    "broken",
+    [
+        {"claim_id": "S-99", "index": 0, "reason": "r"},
+        {"claim_id": "S-02", "index": 99, "reason": "r"},
+        {"claim_id": "S-02", "index": 4, "reason": "r"},
+    ],
+    ids=["no-claim", "past-the-grounds", "not-a-quote"],
+)
+def test_an_archived_mark_that_names_no_quote_fails_the_load(broken):
+    """The archive reader refuses a mark it cannot place, as a load issue."""
+    archived = json.loads(ARCHIVED.read_text(encoding="utf-8"))
+    archived["analyses"][0]["unverified_grounds"].append(broken)
+    with pytest.raises(ValueError, match="unverified ground"):
+        Report.model_validate(archived)

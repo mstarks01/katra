@@ -1,4 +1,5 @@
-"""What a report shows beside a thin judgement, and the words of each mark.
+"""What a report shows beside a judgement that code cannot prove, and the
+words of each mark.
 
 Code refuses only what it can prove wrong: a fact that does not exist, or a
 quote that its check does not find. Every other judgement that a model makes
@@ -28,14 +29,22 @@ from katra.evidence import ground_places
 from katra.system_model import ModelIndex, SystemModel
 
 __all__ = [
+    "NO_EVIDENCE_LINE",
     "UNBASED_CONTROL",
     "claim_sources",
     "rest_only_lines",
     "sources_by_claim",
     "sources_line",
     "unbased_line",
+    "unverified_by_claim",
     "unverified_line",
 ]
+
+#: The mark beside a ruling that applies a Control where its reason quotes
+#: no line of the Control's evidence, only the Control's name.
+#: :func:`~katra.job_controls.quotes_control` lets such a ruling through, so the
+#: reader sees that the ruling rests on the name alone.
+NO_EVIDENCE_LINE = "No evidence line quoted"
 
 #: The mark beside a stated control whose cited Source shares no word with
 #: it (:func:`~katra.basis.unbased_controls`).
@@ -53,6 +62,14 @@ def unbased_line(flag: UnbasedControl) -> str:
 def unverified_line(mark: UnverifiedGround) -> str:
     """The mark of a quote that its check did not find, with the quote."""
     return f"Quote removed from the grounds ({mark.reason}): {mark.text}"
+
+
+def unverified_by_claim(block: FrameworkAnalysis) -> dict[str, list[str]]:
+    """The mark of each quote that left a claim's grounds, by claim ID."""
+    found: dict[str, list[str]] = {}
+    for mark in block.unverified_grounds:
+        found.setdefault(mark.claim_id, []).append(unverified_line(mark))
+    return found
 
 
 def claim_sources(

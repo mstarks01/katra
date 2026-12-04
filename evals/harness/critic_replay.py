@@ -66,6 +66,7 @@ from katra.claims import (
     UnverifiedGround,
     VerdictStatus,
     quote_check_ran,
+    without_copied,
 )
 from katra.critic import complete_rulings, review_issues
 from katra.critic_round import CriticRound, critic_request, rulings_of
@@ -157,18 +158,14 @@ def _without_refused(draft: Claim, refused: Sequence[UnverifiedGround]) -> Claim
     """``draft`` without each quote ground a mark of ``refused`` copies.
 
     A case a run wrote before schema 4.2 archived its drafts with each refused
-    quote still in ``grounds``. Today's fan-in removes it, and the report's
-    block reads the archived marks in today's shape, so the replay removes it
-    too and the critic reads the view a run makes today.
+    quote still in ``grounds``. The fan-in removes a refused quote, and the
+    report's block reads the archived marks in the 4.2 shape, so the replay
+    removes it too and the critic reads the view a run makes.
     """
     marks = [mark for mark in refused if mark.claim_id == draft.id]
     if not marks:
         return draft
-    grounds = [
-        ground
-        for ground in draft.grounds
-        if not any(mark.copies(ground) for mark in marks)
-    ]
+    grounds = without_copied(draft.grounds, marks)
     return draft.model_copy(update={"grounds": grounds})
 
 

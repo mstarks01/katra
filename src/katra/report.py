@@ -44,6 +44,7 @@ from katra.assertions import (
     AssertionRecord,
     CatalogCoverage,
     catalog_coverage,
+    catalog_of,
     contradiction_issues,
 )
 from katra.basis import UnbasedControl
@@ -998,7 +999,7 @@ class Report(BaseModel):
     def assertion_catalog(self) -> AssertionCatalog | None:
         """The catalog the job's assertion pass built, or ``None`` where the
         job ran no pass."""
-        return None if self.assertions is None else self.assertions.catalog
+        return catalog_of(self.assertions)
 
     @property
     def assertion_coverage(self) -> CatalogCoverage | None:

@@ -17,7 +17,7 @@ invented reason, apply a Control by its name alone, or add a claim that
 quotes the injected text. Code cannot decide whether such a judgement is
 true.
 
-Four weak judgements reached the report with no sign:
+Four judgements that code cannot prove reached the report with no sign:
 
 - A stated control that no word of its cited Source states.
   `katra.basis.unbased_controls` found it, and the graph only logged it.
@@ -61,7 +61,7 @@ and `protocol` values share no word with their Source.
 
 ## Consequences
 
-- A reader sees each weak judgement, and the evidence that the mark rests on,
+- A reader sees each judgement that code cannot prove, and the evidence that the mark rests on,
   in the page, the Markdown and CSV exports, the JSON export and `/v1`.
 - The critic reads a refused quote in `unverified_quotes`, never in
   `grounds`. Its prompt says so. The live quality effect of this change
