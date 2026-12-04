@@ -472,6 +472,8 @@ def create_app(
                     script=client_scripts(
                         "sidebar.js",
                         "service_answer.js",
+                        "passkey.js",
+                        "recent_login.js",
                         "workspace.js",
                         "answer_editor.js",
                         "question_list.js",

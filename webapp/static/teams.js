@@ -32,6 +32,7 @@
   const change = async (url, init, fallback) => {
     show("");
     const answer = await fetch(url, init);
+    if (await recentLogin.refused(answer)) return;
     if (!answer.ok) show(await messageOf(answer, fallback));
     await load();
   };
@@ -125,5 +126,6 @@
     if (el("teams-problem").hidden) el("team-name").value = "";
   });
 
-  load();
+  // A page with recent-login writes asks for the login at open (ADR 0139).
+  load().then(() => recentLogin.atOpen(data));
 })();

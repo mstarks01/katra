@@ -199,7 +199,14 @@ def add_admin_page_routes(app: FastAPI, cell: Cell, gate: Access) -> None:
     @app.get("/teams", response_class=HTMLResponse)
     async def teams_page(request: Request) -> Response:
         """The Teams page: each Team and its members (ADR 0148)."""
-        return response(shown(await admin_page(_TEAMS_PAGE, "teams.js"), request))
+        return response(
+            shown(
+                await admin_page(
+                    _TEAMS_PAGE, "passkey.js", "recent_login.js", "teams.js"
+                ),
+                request,
+            )
+        )
 
     @app.get("/framework-access", response_class=HTMLResponse)
     async def framework_access_page(request: Request) -> Response:
@@ -207,7 +214,12 @@ def add_admin_page_routes(app: FastAPI, cell: Cell, gate: Access) -> None:
         with its audience (ADR 0148, #2426 D6)."""
         return response(
             shown(
-                await admin_page(_FRAMEWORK_ACCESS_PAGE, "framework_access.js"),
+                await admin_page(
+                    _FRAMEWORK_ACCESS_PAGE,
+                    "passkey.js",
+                    "recent_login.js",
+                    "framework_access.js",
+                ),
                 request,
             )
         )

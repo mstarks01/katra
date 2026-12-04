@@ -2832,6 +2832,12 @@ ONE_READERS: dict[str, _OneReader] = {
         },
         "",
     ),
+    "the recent-login rule of a permission (#2510)": _OneReader(
+        lambda node: _loads_attribute(node, "own_login"),
+        ("src/katra/authorization.py", "recent_login"),
+        {},
+        "",
+    ),
     "the free-text rule of model-written text (#2506)": _OneReader(
         lambda node: (
             _is_name(node, "ALLOWED_MAJOR_CATEGORIES", "ADDRESS_PATTERN")

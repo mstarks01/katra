@@ -8,7 +8,8 @@
   [ADR 0154](0154-the-first-release-builds-one-source-one-instance-and-no-live-network-change.md),
   [#2438](https://github.com/mstarks01/katra/issues/2438), by a ruling of the
   maintainer, [#2441](https://github.com/mstarks01/katra/issues/2441),
-  [ADR 0153](0153-each-instance-reads-the-deployment-settings-from-the-job-store.md)
+  [ADR 0153](0153-each-instance-reads-the-deployment-settings-from-the-job-store.md),
+  [#2510](https://github.com/mstarks01/katra/issues/2510), by a ruling of the maintainer
 
 ## Context
 
@@ -123,6 +124,18 @@ than 5 minutes remain. No other Deployment Setting needs a recent login.
 > ruling of the maintainer, an account delete also needs a login in the last
 > 15 minutes: the permission `accounts.delete` holds it.
 
+> **Amended by [#2510](https://github.com/mstarks01/katra/issues/2510).** By a ruling of the maintainer, each
+> administrator action needs a login in the last 15 minutes, except a read and
+> a revoke. So a change of any Deployment Setting needs one, such as a vendor
+> or an API key, because the change sends each later job to the account of
+> that vendor. A revoke of an Invitation, a Link Code or an API Key needs
+> none, so an administrator revokes a leaked credential at once. The end of
+> another account's sessions and the removal of its passkey are not revokes:
+> they take a person's login away, and they still need the recent login. Each
+> permission states its effect, a read, a change or a revoke, and code derives
+> the rule from the effect and the roles. So a new administrator permission
+> needs a recent login unless its row says otherwise.
+
 ## Documented deviations
 
 - **No new session ID at a role change.** The OWASP Session Management Cheat
@@ -147,6 +160,9 @@ than 5 minutes remain. No other Deployment Setting needs a recent login.
   it also ends the person's other company apps in that browser.
 - **A recent login for each Deployment Setting.** Rejected: ASVS puts it at
   level 3, and the maintainer wants the friendliest design within level 2.
+
+  > **Amended by [#2510](https://github.com/mstarks01/katra/issues/2510).** The maintainer chose this option: each
+  > administrator action but a read and a revoke needs a recent login.
 
 ## Consequences
 

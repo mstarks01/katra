@@ -875,6 +875,12 @@ session but this one. An administrator also sees "End each session of the
 install", which ends each session but the administrator's own. Each end needs
 a login in the last 15 minutes, and an end stops no job (ADR 0139).
 
+Each administrator change also needs a login in the last 15 minutes: a
+save on the Settings page, a Team, a Framework Restriction, a Limit Override,
+a Machine Account, and a change or a delete of another account's work. A
+revoke of an Invitation, a Link Code or an API Key needs none, so an
+administrator revokes a leaked credential at once (ADR 0139).
+
 A page with a change that needs a recent login asks for it when it opens and
 less than 5 minutes of the 15 remain: a banner shows "Confirm your login".
 The banner shows also after a change that the service refused for an old

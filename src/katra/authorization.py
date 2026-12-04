@@ -152,15 +152,14 @@ class PermissionRow:
     @property
     def recent_login(self) -> bool:
         """Whether the action needs a login in the last 15 minutes (ADR 0139):
-        a change of the caller's own login, and each ``change`` that only an
-        administrator holds. A read and a revoke need none, so an
-        administrator revokes a leaked credential at once (#2510). It is the
-        one reader of the rule."""
-        return self.own_login or (
-            self.effect == "change" and "member" not in self.roles
-        )
+        a change of the caller's own login, and each ``change`` that not every
+        role holds, such as each administrator change. A read and a revoke
+        need none, so an administrator revokes a leaked credential at once
+        (#2510). It is the one reader of the rule."""
+        return self.own_login or (self.effect == "change" and self.roles != _EVERY_ROLE)
 
 
+_EVERY_ROLE: frozenset[Role] = frozenset(get_args(Role))
 _BOTH: frozenset[Role] = frozenset({"administrator", "member"})
 _ADMIN: frozenset[Role] = frozenset({"administrator"})
 

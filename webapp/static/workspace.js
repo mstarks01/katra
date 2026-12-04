@@ -104,6 +104,12 @@ const workspace = (() => {
     const refused = [];
     for (const run of runs) {
       const response = await fetch("/workspace/runs/" + encodeURIComponent(run.run), {method: "DELETE"});
+      // An administrator's delete of another account's analysis needs a
+      // recent login (ADR 0139); the banner offers it.
+      if (await recentLogin.refused(response)) {
+        await library();
+        return;
+      }
       if (!response.ok) refused.push(run.name + ": " + await messageOf(response, "Could not delete it."));
     }
     await library();
@@ -125,6 +131,7 @@ const workspace = (() => {
     }
     if (response.status === 204) return {ended: true, text: "Stopped “" + run.name + "”."};
     if (response.status === 202) return {ended: false, text: "Stopping “" + run.name + "”. Its run ends after its current step."};
+    if (await recentLogin.refused(response)) return {ended: false, text: "Not stopped."};
     return {ended: false, text: "Not stopped. " + await messageOf(response, "Could not stop it.")};
   };
   const rename = (run, cell) => {
@@ -143,6 +150,7 @@ const workspace = (() => {
           method: "PUT", headers: {"Content-Type": "application/json"}, body: JSON.stringify({title: input.value}),
         }).catch(() => null);
         if (!response) refusal = "Not renamed. The connection was interrupted.";
+        else if (await recentLogin.refused(response)) refusal = "Not renamed.";
         else if (!response.ok) refusal = await messageOf(response, "Could not rename it.");
       }
       if (renaming === input) renaming = null;

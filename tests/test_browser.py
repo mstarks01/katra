@@ -6453,11 +6453,44 @@ def test_a_page_with_a_recent_login_write_asks_for_the_login_at_open(
         ("/sessions", "#sessions-list .row"),
         ("/accounts", "#accounts-list tr"),
         ("/accounts/operator", "#account:not([hidden])"),
+        ("/settings", "#settings-rows tr"),
+        ("/teams", "#teams p"),
+        ("/framework-access", "#frameworks section"),
     ):
         page.goto(path)
         page.wait_for_selector(ready)
         button = page.get_by_role("button", name="Confirm your login")
         assert button.is_visible() is asks, path
+
+
+def test_a_refused_change_asks_for_the_login_and_then_passes(account_pages):
+    """#2510: an administrator change needs a recent login. The page offers
+    the confirm after the refusal, and the same change passes after it."""
+    page, _, accounts = account_pages
+    _hex_handle(accounts, "operator")
+    _virtual_authenticator(page)
+    page.goto("/account")
+    page.wait_for_selector("#passkeys .row")
+    page.get_by_role("button", name="Add a passkey").click()
+    page.locator("#passkeys input").wait_for()
+    _logged_in_minutes_ago(accounts, 20)
+    page.goto("/teams")
+    page.wait_for_selector("#teams p")
+    page.get_by_role("button", name="Confirm your login").wait_for()
+
+    page.fill("#team-name", "Red")
+    page.get_by_role("button", name="Create a Team").click()
+    page.get_by_text("This change needs a recent login.").wait_for()
+    assert page.locator("#teams .card").count() == 0
+    confirm = page.get_by_role("button", name="Confirm your login")
+    confirm.click()
+    confirm.wait_for(state="hidden")
+    page.wait_for_selector("#teams p")
+    page.fill("#team-name", "Red")
+    page.get_by_role("button", name="Create a Team").click()
+
+    page.wait_for_selector("#teams .card h2")
+    assert page.inner_text("#teams .card h2") == "Red"
 
 
 def test_the_sessions_page_ends_another_session(account_pages):
