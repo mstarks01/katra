@@ -589,9 +589,8 @@ def _npm_licenses(reader: Path) -> dict[str, str]:
     return licenses
 
 
-def _installed_npm_licenses() -> dict[str, str]:
-    """:func:`_npm_licenses` of the diagram reader, with
-    :data:`NPM_LICENSE_FROM_TEXT` for each package that states none.
+def _reader_npm_licenses() -> dict[str, str]:
+    """:func:`_npm_licenses` of the diagram reader.
 
     Fails where the reader's packages are not installed, so a checkout
     without them does not pass the lint.
@@ -601,9 +600,15 @@ def _installed_npm_licenses() -> dict[str, str]:
             "the diagram reader's packages are not installed; run: "
             + " ".join(_install_argv())
         )
+    return _npm_licenses(DEFAULT_DIAGRAM_READER_DIR)
+
+
+def _installed_npm_licenses() -> dict[str, str]:
+    """:func:`_reader_npm_licenses`, with :data:`NPM_LICENSE_FROM_TEXT` for
+    each package that states none."""
     return {
         path: stated or NPM_LICENSE_FROM_TEXT.get(path, "")
-        for path, stated in _npm_licenses(DEFAULT_DIAGRAM_READER_DIR).items()
+        for path, stated in _reader_npm_licenses().items()
     }
 
 
@@ -615,8 +620,7 @@ def test_no_locked_npm_package_is_copyleft():
     assert not offenders, (
         f"copyleft in the diagram reader's locked packages: {offenders}. The"
         " container image ships each of them, so a copyleft package is a"
-        " licensing decision. Declare a package that the image does not ship"
-        " in DECLARED_COPYLEFT with that reason."
+        " licensing decision."
     )
 
 
@@ -634,7 +638,7 @@ def test_every_locked_npm_package_states_a_license():
 
 
 def test_each_npm_license_from_text_names_a_package_that_states_none():
-    stated = _npm_licenses(DEFAULT_DIAGRAM_READER_DIR)
+    stated = _reader_npm_licenses()
     needless = [path for path in NPM_LICENSE_FROM_TEXT if stated.get(path, "?")]
 
     assert not needless, f"locked no more, or state a licence now: {needless}"
