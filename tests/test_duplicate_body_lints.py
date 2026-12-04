@@ -89,11 +89,28 @@ def test_a_copied_body_is_seen_whatever_it_is_called():
     assert _body_key(ast.parse("def c():\n    return 1\n").body[0]) is None
 
 
-def test_the_floor_gives_one_answer_on_each_python_version():
-    """A body of 11 nodes is a copy on each version, although its dump is
-    257 characters on Python 3.12 and 214 on 3.13."""
-    body = ast.parse(
-        'def refuse(path):\n    raise PermissionError(13, "Permission denied", str(path))\n'
-    ).body[0]
+def _nodes(source: str) -> int:
+    """The count of nodes in the body of the one function in ``source``."""
+    function = ast.parse(source).body[0]
+    assert isinstance(function, ast.FunctionDef)
+    body = function.body
+    return sum(1 for _ in ast.walk(ast.Module(body=body, type_ignores=[]))) - 1
 
-    assert _body_key(body) is not None
+
+#: The smallest body that the lint compares: a helper that two tests shared.
+#: Its dump is 257 characters on Python 3.12 and 214 on 3.13.
+_COMPARED = (
+    'def refuse(path):\n    raise PermissionError(13, "Permission denied", str(path))\n'
+)
+
+#: The largest body that the lint leaves out: the delegation of a test fake,
+#: which several fakes write alike and which no rule owns.
+_LEFT_OUT = "def __getattr__(self, name):\n    return getattr(self._store, name)\n"
+
+
+def test_the_floor_counts_nodes_so_each_python_version_gives_one_answer():
+    """The floor sits between the two bodies by their count of nodes, which
+    each Python version gives alike."""
+    assert (_nodes(_LEFT_OUT), _nodes(_COMPARED)) == (FLOOR - 1, FLOOR)
+    assert _body_key(ast.parse(_COMPARED).body[0]) is not None
+    assert _body_key(ast.parse(_LEFT_OUT).body[0]) is None
