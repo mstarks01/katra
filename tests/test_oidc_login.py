@@ -1086,11 +1086,14 @@ class TestTheCallbackRefuses:
         ("claims", "iss"),
         [
             ({"nonce": "another-nonce"}, ISSUER),
+            ({"nonce": "n\u00e9"}, ISSUER),
+            ({"nonce": "\ud800"}, ISSUER),
             ({"iss": "https://idp.test/other"}, ISSUER),
             ({"aud": "another-client"}, ISSUER),
             ({"azp": "another-client"}, ISSUER),
             ({"exp": 1}, ISSUER),
             ({}, "https://evil.test"),
+            ({}, "https://idp.t\u00e9st"),
             ({}, None),
         ],
     )

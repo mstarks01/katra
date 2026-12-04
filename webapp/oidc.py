@@ -371,12 +371,21 @@ class LogoutTokenIds:
         return True
 
 
+def same_text(sent: str, held: str) -> bool:
+    """Whether ``sent`` is ``held``, in constant time. The compare reads the
+    UTF-8 bytes, and keeps a lone surrogate, which JSON can hold, so each
+    text is a value and none raises."""
+    return secrets.compare_digest(
+        sent.encode(errors="surrogatepass"), held.encode(errors="surrogatepass")
+    )
+
+
 def check_iss(endpoints: Endpoints, issuer: str, sent: str | None) -> None:
     """The RFC 9207 check of the callback: an ``iss`` parameter must name the
     issuer exactly, and a provider that states the parameter must send it."""
     if sent is None and not endpoints.iss_parameter:
         return
-    if sent is None or not secrets.compare_digest(sent, issuer):
+    if sent is None or not same_text(sent, issuer):
         raise LoginFailed("the iss parameter of the callback is not the issuer")
 
 
@@ -405,7 +414,7 @@ def id_token_claims(
         claims["sub"] = clean_sub(str(claims["sub"]))
     except AuthenticationError as exc:
         raise LoginFailed(f"the ID Token was refused: {exc}") from None
-    if not secrets.compare_digest(str(claims["nonce"]), nonce):
+    if not same_text(str(claims["nonce"]), nonce):
         raise LoginFailed("the nonce of the ID Token is not the login's")
     audience = claims["aud"]
     several = isinstance(audience, list) and len(audience) > 1
