@@ -2812,6 +2812,12 @@ ONE_READERS: dict[str, _OneReader] = {
         },
         "src/",
     ),
+    "the Sources a claim rests on (ADR 0157)": _OneReader(
+        lambda node: _calls(node, "ClaimSources"),
+        ("src/katra/report_marks.py", "claim_sources"),
+        {},
+        "",
+    ),
     "a route's body model": _OneReader(
         _validates_a_body_it_reads,
         ("webapp/page.py", "model_body"),

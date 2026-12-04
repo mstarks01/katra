@@ -24,6 +24,7 @@ from katra import graph
 from katra.assertions import AssertionCatalog, AssertionRecord
 from katra.claims import CLAIM_BOUND_MARKS, Severity, Verdict
 from katra.report import Report
+from katra.report_marks import claim_sources
 from tests.factories import repo_package_loaders, valid_model
 from tests.source_tree import REPO_ROOT
 from tests.test_assertion_use import ABSENCE, SHOPPERS
@@ -60,8 +61,8 @@ def _without_claim(report: Report) -> tuple[Report, str]:
     """``report`` with its last STRIDE claim gone and the block still consistent.
 
     A real omission would leave a report its own validators accept, so the
-    fixture removes the claim, every mark naming it, and recomputes the summary
-    with the block's own builder. The draft stays in the archived drafts file.
+    fixture removes the claim, every mark and Source entry naming it, and
+    recomputes the summary with the block's own builder. The draft stays in the archived drafts file.
     """
     block = report.analyses[0]
     gone = block.claims[-1].id
@@ -75,6 +76,9 @@ def _without_claim(report: Report) -> tuple[Report, str]:
         update={
             "claims": kept,
             "summary": type(block).summarize(kept, block.rejected_claims),
+            "claim_sources": [
+                entry for entry in block.claim_sources or () if entry.claim_id != gone
+            ],
             **marks,
         }
     )
@@ -251,10 +255,18 @@ def test_the_command_names_an_unreadable_report_and_reads_the_rest(
 
 
 def _rewritten(archive, case, rewrite) -> None:  # noqa: F811
-    """The archived report with its one block replaced by ``rewrite(block)``."""
+    """The archived report with its one block replaced by ``rewrite(block)``,
+    with the Sources of each claim as the assembly computes them."""
     path = _report_path(archive, case)
     report = Report.model_validate_json(path.read_text())
     block = rewrite(report.analyses[0])
+    block = block.model_copy(
+        update={
+            "claim_sources": claim_sources(
+                block.all_claims(), report.system_model, report.assertion_catalog
+            )
+        }
+    )
     path.write_text(report.model_copy(update={"analyses": [block]}).model_dump_json())
 
 
