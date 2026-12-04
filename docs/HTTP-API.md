@@ -370,8 +370,10 @@ your earlier jobs; the third is a deployment-wide bound that nothing you do
 clears, and it deliberately tells you nothing about any other caller.
 
 **The budget is in tokens, not currency.** A job reserves an estimate at
-admission — its own submitted tokens times every model call its framework
-selection implies — and that reservation is replaced by the measured usage the
+admission — its rendered sources times every model call its framework
+selection implies, plus the instruction of each model node, plus the evidence
+text of its Controls for the critic and its re-ask (see
+[Configuration](Configuration.md)) — and that reservation is replaced by the measured usage the
 moment the job reaches a terminal state. The estimate over-counts on purpose,
 because a bound that must hold before anything is spent has to err upward; a job
 that reserved a lot and cost little frees the difference as soon as it finishes.

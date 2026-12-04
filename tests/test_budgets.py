@@ -70,27 +70,29 @@ class TestTheEstimate:
         selection = [FrameworkSelection(name="stride", options={})]
         small = render_sources([Source.description("one two three")])
         large = render_sources([Source.description(" ".join(["word"] * 500))])
-        assert estimate(len(large), selection, 0) > estimate(len(small), selection, 0)
+        assert estimate(len(large), selection, 0, {}) > estimate(
+            len(small), selection, 0, {}
+        )
 
     def test_it_over_counts_rather_than_under(self):
         # A bound that must hold before anything is spent has to err upward: the
         # alternative is a gate that admits a job it cannot afford and finds out
         # at node nine.
         selection = [FrameworkSelection(name="stride", options={})]
-        assert estimate(1_000, selection, 0) > 1_000
+        assert estimate(1_000, selection, 0, {}) > 1_000
 
     def test_text_without_whitespace_reserves_by_its_size(self):
         # A tokenizer meters a whitespace-free blob near one token per byte, so
         # an estimate that counted words would admit it for almost nothing.
         selection = [FrameworkSelection(name="stride", options={})]
         dense = render_sources([Source.description("aZ9!@#" * 1666 + "aZ9!")])
-        assert estimate(len(dense.encode()), selection, 0) >= tokens_of(
+        assert estimate(len(dense.encode()), selection, 0, {}) >= tokens_of(
             10_000 * llm_calls_for(selection)
         )
 
     def test_each_instruction_byte_is_reserved(self):
         selection = [FrameworkSelection(name="stride", options={})]
-        assert estimate(100, selection, 5_000) == tokens_of(
+        assert estimate(100, selection, 5_000, {}) == tokens_of(
             100 * llm_calls_for(selection) + 5_000
         )
 

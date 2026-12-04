@@ -3321,7 +3321,7 @@ def build_pipeline(
             node_sampling=_node_sampling(llm_nodes, resolve_sampling, tier_nodes),
             instruction_sha256=instruction_digest(llm_nodes),
             node_instructions=sizes,
-            prompt_bounds=_prompt_bounds(sizes, binding, tier_nodes),
+            prompt_bounds=_prompt_bounds(sizes, binding, tier_nodes, frameworks),
             frameworks=tuple(frameworks),
             tier_nodes=tier_nodes,
             node_bindings={
@@ -3580,12 +3580,20 @@ def _prompt_bounds(
     sizes: Mapping[str, InstructionSize],
     binding: NodeBinding,
     tier_nodes: Mapping[str, str],
+    frameworks: Sequence[FrameworkName],
 ) -> PromptBounds:
-    """Each LLM node's binding, instruction bytes and input limit, by node.
+    """Each LLM node's binding, instruction bytes and input limit, by node,
+    and the framework whose Controls' evidence it reads.
 
     The input limit is the model's, less the output that the node asks for,
-    because a vendor can count both against one context window.
+    because a vendor can count both against one context window. The critic
+    and the re-ask of a framework read the evidence of its Controls.
     """
+    reviewers = {
+        FrameworkNodes(framework).node(role): framework
+        for framework in frameworks
+        for role in (CRITIC_ROLE, RECRITIC_ROLE)
+    }
     nodes = {}
     for name, size in sizes.items():
         tier_node = tier_nodes[name]
@@ -3595,6 +3603,7 @@ def _prompt_bounds(
             binding=binding.binding_of(tier_node),
             instruction_bytes=size.bytes,
             input_limit=None if limit is None else limit - output,
+            reads_evidence_of=reviewers.get(name),
         )
     return PromptBounds(nodes=nodes)
 

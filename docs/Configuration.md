@@ -984,7 +984,8 @@ limit as the backstop behind both.
 
 A job **reserves** an estimate at admission: one token per two bytes of its
 rendered sources, times every model call its framework selection implies, plus
-the instruction bytes of each model node of its graph. The call count comes
+the instruction bytes of each model node of its graph, plus the evidence text
+of its Controls for the critic and its re-ask. The call count comes
 from the package registry, so a framework added later moves it with no edit.
 The rendered sources hold the reading of each diagram, so a diagram reserves
 what Mermaid's reading of it adds (ADR 0156). A byte is the one unit a caller
