@@ -117,6 +117,7 @@ from katra.model_tiers import (
 )
 from katra.pipeline import AdkPipelineRunner
 from katra.principals import Identity
+from katra.prompt_bounds import PromptBounds
 from katra.provider import InProcessExecutor
 from katra.report import (
     FrameworkSelection,
@@ -1772,6 +1773,10 @@ def in_thread(work: Any) -> Any:
         return pool.submit(asyncio.run, work).result()
 
 
+#: The prompt bounds of a stand-in runner: no LLM node, so nothing to measure.
+NO_MODEL_NODES = PromptBounds(nodes=MappingProxyType({}))
+
+
 class StubPipelineRunner:
     """Stand-in runner: walks a few named nodes, returns an empty valid report.
 
@@ -1788,6 +1793,7 @@ class StubPipelineRunner:
     """
 
     nodes: tuple[str, ...] = ("extract", "validate", "prepare", "assemble")
+    prompt_bounds: PromptBounds = NO_MODEL_NODES
 
     async def run(self, job: JobRecord, on_node: NodeCallback) -> PipelineOutcome:
         for node in self.nodes:

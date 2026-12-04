@@ -61,8 +61,10 @@ from katra.claims import (
 )
 from katra.deployment import FrameworkNotCarried
 from katra.detected_facts import detected_facts
+from katra.diagrams import DiagramReaderMissing
 from katra.element_hues import element_hues
 from katra.errors import ConfigError, refusal_text
+from katra.execution import measured_input
 from katra.fact_answers import FactAnswer, fact_label
 from katra.fact_writes import LineageConflict
 from katra.graph import Entry
@@ -101,6 +103,7 @@ from katra.links import (
 )
 from katra.objects import CorruptObject
 from katra.pipeline import entry_of
+from katra.prompt_bounds import InputTooLarge
 from katra.questions import question_fallback
 from katra.report import Report
 from katra.report_conditions import corrected_findings
@@ -794,8 +797,9 @@ class JobAnswers:
         3. the source limits, which raise
            :class:`~katra.answer_state.SourcesOverLimit`;
         4. the carried answers, by :meth:`carried_from`;
-        5. the record, with the tokens the submission reserves;
-        6. the admission, by :meth:`admit`.
+        5. the record;
+        6. the admission, by :meth:`admit`, which measures the rendered
+           sources and reserves their tokens (:meth:`reservation`).
 
         The limits run before the admission because the call that reserves
         the slot is the call that inserts the record, and it needs the record.
@@ -834,7 +838,6 @@ class JobAnswers:
             ask_questions=submission.questions,
             continues_at_pause=bool(controls) and not submission.questions,
             assertion_pass=self.carries_catalog,
-            reserved_tokens=budgets.estimate(sources, selection),
         )
         return await self.admit(record, start=start)
 
@@ -999,9 +1002,6 @@ class JobAnswers:
             control_scopes=scopes,
             control_facts=outcome.control_facts,
             assertion_pass=parent.assertion_pass,
-            reserved_tokens=budgets.estimate(
-                outcome.sources, parent.whole_frameworks()
-            ),
         )
         return await self.admit(record, start=start)
 
@@ -1067,9 +1067,6 @@ class JobAnswers:
             carried=parent.held_answers(),
             controls=parent.controls,
             assertion_pass=self.carries_catalog,
-            reserved_tokens=budgets.estimate(
-                amended.sources, parent.whole_frameworks()
-            ),
         )
         return await self.admit(record, start=start)
 
@@ -1161,8 +1158,10 @@ class JobAnswers:
         that the store admits while every place of the install limit is held
         waits ``queued``, and nothing starts it here (ADR 0142).
 
-        A ``claimed`` job is a queued job that :meth:`claim` gave a free
-        place. Its admission checked its bounds already, so it reserves
+        A job that is not ``claimed`` first passes :meth:`reservation`, which
+        refuses a job too large for its models and gives the tokens it
+        reserves. A ``claimed`` job is a queued job that :meth:`claim` gave a
+        free place. Its admission checked its bounds already, so it reserves
         nothing again, and only its runner and the check below run under this
         Deployment before it starts (ADR 0153).
 
@@ -1192,23 +1191,23 @@ class JobAnswers:
             raise RunnerUnavailable() from None
         if not claimed:
             record = record.model_copy(update={"surface": self.surface})
+            # The bounds first with no tokens, so an account already over a
+            # limit is refused before its diagrams take a reader slot.
+            self._refuse_unless_admitted(
+                record,
+                await self.store.quota(
+                    record.model_copy(update={"reserved_tokens": 0}),
+                    ceiling=self.ceiling,
+                    budget=self.budget,
+                    places=self.places,
+                ),
+            )
+            reserved = await self.reservation(record, runner)
+            record = record.model_copy(update={"reserved_tokens": reserved})
             admission = await self.store.reserve(
                 record, ceiling=self.ceiling, budget=self.budget, places=self.places
             )
-            if admission.outcome != "admitted":
-                logger.warning(
-                    "owner %s refused (%s): %d in flight of %d, %d tokens of %d"
-                    " in this owner's window, %d of %d across the deployment",
-                    record.owner_id,
-                    admission.outcome,
-                    admission.active,
-                    admission.ceiling,
-                    admission.owner_tokens,
-                    admission.max_owner_tokens,
-                    admission.global_tokens,
-                    self.budget.global_max_tokens_per_window,
-                )
-                raise NotAdmitted(admission)
+            self._refuse_unless_admitted(record, admission)
             if admission.waits:
                 logger.info("job %s waits for a free place", record.id)
                 return Started(job_id=record.id, status=record.status)
@@ -1225,6 +1224,55 @@ class JobAnswers:
             raise
         start(record, runner)
         return Started(job_id=record.id, status=record.status)
+
+    def _refuse_unless_admitted(self, record: JobRecord, admission: Admission) -> None:
+        """Log and raise :class:`NotAdmitted` where ``admission`` refuses
+        ``record``. The log carries the deployment-wide figure that a
+        response withholds."""
+        if admission.outcome == "admitted":
+            return
+        logger.warning(
+            "owner %s refused (%s): %d in flight of %d, %d tokens of %d"
+            " in this owner's window, %d of %d across the deployment",
+            record.owner_id,
+            admission.outcome,
+            admission.active,
+            admission.ceiling,
+            admission.owner_tokens,
+            admission.max_owner_tokens,
+            admission.global_tokens,
+            self.budget.global_max_tokens_per_window,
+        )
+        raise NotAdmitted(admission)
+
+    async def reservation(self, record: JobRecord, runner: PipelineRunner) -> int:
+        """The tokens that ``record`` reserves, once its rendered sources pass
+        the checks of ``runner``'s prompt bounds (ADR 0156).
+
+        :func:`~katra.execution.measured_input` renders and checks the
+        sources. A diagram whose reading is over the multiple, and a prompt
+        over a node's input limit, raise
+        :class:`~katra.prompt_bounds.InputTooLarge` before any model runs. A
+        diagram reader that is not installed raises :class:`RunnerUnavailable`,
+        because no job with a diagram can run.
+        """
+        try:
+            input_bytes = await measured_input(
+                record.whole_sources(),
+                runner.prompt_bounds,
+                limits=self.limits,
+            )
+        except InputTooLarge as exc:
+            logger.warning("job %s not admitted: %s", record.id, exc)
+            raise
+        except DiagramReaderMissing as exc:
+            logger.error("cannot read a diagram of job %s: %s", record.id, exc)
+            raise RunnerUnavailable() from None
+        return budgets.estimate(
+            input_bytes,
+            record.whole_frameworks(),
+            runner.prompt_bounds.instruction_bytes(),
+        )
 
     async def _fail_unstarted(self, job_id: str) -> None:
         """Fail the admitted job ``job_id`` that did not start. Log an error

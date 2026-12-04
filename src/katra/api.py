@@ -132,6 +132,7 @@ from katra.links import (
 from katra.log_lines import REQUEST_ID, RequestIds
 from katra.network import trusted_proxies
 from katra.parsing import ascii_int
+from katra.prompt_bounds import InputTooLarge
 from katra.rate_limit import LimitedRoute, RateLimiter, client_address
 from katra.secret_key import LoadedKeys, load_keys
 from katra.selection import SelectionError
@@ -1009,6 +1010,7 @@ JOB_REFUSAL_STATUS: dict[type[Exception], int] = {
     JobDataMissing: 500,
     RunnerUnavailable: 503,
     FrameworkNotCarried: 422,
+    InputTooLarge: 422,
 }
 
 

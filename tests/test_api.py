@@ -20,7 +20,7 @@ from katra.api import (
     max_body_bytes,
 )
 from katra.auth import AuthenticationError
-from katra.budgets import BudgetPolicy
+from katra.budgets import BudgetPolicy, estimate
 from katra.claims import FrameworkName
 from katra.deployment import Deployment
 from katra.engine import DEFAULT_CALLER
@@ -39,14 +39,15 @@ from katra.jobs import (
 from katra.parsing import ascii_int
 from katra.pipeline import AdkPipelineRunner
 from katra.principals import Identity
-from katra.report import Report
-from katra.sources import Source, SourceLimits
+from katra.report import FrameworkSelection, Report
+from katra.sources import Source, SourceLimits, render_sources
 from katra.store_settings import StoreConfigError
 from katra.validation import ValidationIssue
 from katra.vendors import ProviderAuthError
 from tests.factories import (
     DEFAULT_FRAMEWORKS,
     MISSING_JOB,
+    NO_MODEL_NODES,
     SEEDING_BUDGET,
     TOKENS,
     LookupSpy,
@@ -75,6 +76,8 @@ class FakeVerifier:
 
 
 class RejectingRunner:
+    prompt_bounds = NO_MODEL_NODES
+
     async def run(self, job: JobRecord, on_node: NodeCallback) -> PipelineOutcome:
         return PipelineRejected(
             issues=[
@@ -87,6 +90,8 @@ class RejectingRunner:
 
 
 class FailingRunner:
+    prompt_bounds = NO_MODEL_NODES
+
     async def run(self, job: JobRecord, on_node: NodeCallback) -> PipelineOutcome:
         raise RuntimeError("db password hunter2 leaked in traceback")
 
@@ -1497,7 +1502,10 @@ class TestConsumptionBudgets:
         # The stub runner reports no usage, so a completed job settles to zero
         # and frees its whole reservation. That is reconciliation, and it is
         # what stops the coarse estimate from being a hard cap.
-        tiny = self.TIGHT.model_copy(update={"max_tokens_per_window": 400})
+        # Room for one reservation of this submission and not for two.
+        rendered = render_sources([Source.description("a web app storing orders")])
+        one = estimate(len(rendered.encode()), [FrameworkSelection(name="stride")], 0)
+        tiny = self.TIGHT.model_copy(update={"max_tokens_per_window": one * 3 // 2})
         client, _ = make_client(budget=tiny)
         first = client.post("/v1/jobs", json=submission(), headers=auth())
         assert first.status_code == 201

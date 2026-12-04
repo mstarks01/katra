@@ -65,6 +65,7 @@ from katra.validation import ValidationIssue
 from katra.vendors import join_served
 from tests.factories import (
     DEFAULT_FRAMEWORKS,
+    NO_MODEL_NODES,
     SAMPLE_INSTRUCTIONS,
     TEST_TIER_ENV,
     sample_analysis,
@@ -146,6 +147,8 @@ def node_run(node: str, **overrides: object) -> dict[str, object]:
 
 class StubRunner:
     """A pipeline runner that answers with whatever the test handed it."""
+
+    prompt_bounds = NO_MODEL_NODES
 
     def __init__(self, outcome: PipelineOutcome | Exception) -> None:
         self._outcome = outcome

@@ -3644,3 +3644,57 @@ class TestControlEvidenceObjects:
         )
         asyncio.run(objects.put(orphan, b"x"))
         assert asyncio.run(store.sweep_orphans(earlier(), asyncio.Event())) == 0
+
+
+def _quota(store, rec, **bounds) -> Admission:
+    """What the store's quota read answers for ``rec``, under the bounds of
+    :func:`reserving`."""
+    bounds = {"ceiling": 100, "budget": POLICY, "places": 100} | bounds
+    return asyncio.run(store.quota(rec, **bounds))
+
+
+#: Each admission state: the jobs held before the probe, as (owner, status,
+#: reserved tokens), and the ceiling.
+_QUOTA_STATES: dict[str, tuple[tuple[tuple[str, JobStatus, int], ...], int]] = {
+    "admitted": ((), 100),
+    "at_ceiling": ((("alice", "running", 0),), 1),
+    "over_rate": ((("alice", "rejected", 0),) * 3, 100),
+    "over_owner_budget": ((("alice", "running", 1_200),), 100),
+    "over_global_budget": (
+        (("alice", "running", 900), ("bob", "running", 1_200)),
+        100,
+    ),
+}
+
+
+class TestTheQuotaReadBeforeTheDiagramRead:
+    """The admission asks ``quota`` before it reads a job's diagrams, and
+    ``reserve`` after (ADR 0156). Both answer through
+    :func:`~katra.jobs.check_bounds`.
+
+    ``account_disabled`` has no row: the in-memory store keeps no account
+    state, and the SQL stores read the account for both through one helper.
+    """
+
+    @pytest.mark.parametrize("state", sorted(_QUOTA_STATES))
+    def test_the_quota_read_and_reserve_give_one_answer(self, store, state):
+        held, ceiling = _QUOTA_STATES[state]
+        for owner, status, reserved in held:
+            record = new_record(owner, reserved=reserved)
+            record.transition("running")
+            if status != "running":
+                record.transition(status)
+            asyncio.run(admit(store, record))
+        asyncio.run(seed_account(store, "alice"))
+        probe = new_record()
+        assert _quota(store, probe, ceiling=ceiling).outcome == state
+        assert reserve(store, probe, ceiling=ceiling).outcome == state
+
+    def test_a_refused_quota_read_is_a_refused_reserve_at_any_reservation(self, store):
+        for _ in range(3):
+            record = new_record()
+            record.transition("running")
+            record.transition("rejected")
+            asyncio.run(admit(store, record))
+        assert _quota(store, new_record()).outcome == "over_rate"
+        assert reserve(store, new_record(reserved=500)).outcome == "over_rate"

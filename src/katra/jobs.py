@@ -91,6 +91,7 @@ from katra.job_controls import (
 )
 from katra.links import MAX_HELD_LINKS
 from katra.owner_files import FileAdmission, OwnerFile
+from katra.prompt_bounds import PromptBounds
 from katra.report import (
     SCHEMA_VERSION,
     FrameworkSelection,
@@ -1028,6 +1029,20 @@ class JobStore(Protocol):
         ``queued`` (ADR 0142)."""
         ...
 
+    async def quota(
+        self,
+        record: JobRecord,
+        *,
+        ceiling: int,
+        budget: BudgetPolicy,
+        places: int,
+    ) -> Admission:
+        """What :func:`check_bounds` answers for ``record`` over the jobs that
+        :meth:`reserve` counts, now, with no insert. The admission asks it
+        before it reads a job's diagrams, so an account over its limits takes
+        no reader slot (ADR 0156). Only :meth:`reserve` admits a job."""
+        ...
+
     async def get(self, job_id: str) -> JobRecord | None: ...
 
     async def owned(self, job_id: str, owner_id: str) -> Envelope | None:
@@ -1653,7 +1668,14 @@ NodeCallback = Callable[[str], Awaitable[None]]
 
 
 class PipelineRunner(Protocol):
-    """Execution seam for the ADK analysis graph."""
+    """Execution seam for the ADK analysis graph.
+
+    ``prompt_bounds`` is what each LLM node of the graph is told and how much
+    input its model reads. The admission measures a job against it before the
+    job runs (ADR 0156); a stand-in that calls no model holds no node.
+    """
+
+    prompt_bounds: PromptBounds
 
     async def run(self, job: JobRecord, on_node: NodeCallback) -> PipelineOutcome: ...
 

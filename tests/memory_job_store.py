@@ -96,6 +96,26 @@ class InMemoryJobStore:
     async def close(self) -> None:
         """Nothing to release: this store holds no connection."""
 
+    async def quota(
+        self,
+        record: JobRecord,
+        *,
+        ceiling: int,
+        budget: BudgetPolicy,
+        places: int,
+    ) -> Admission:
+        """:func:`check_bounds` over this store's jobs, with no insert."""
+        records = self._records.values()
+        return check_bounds(
+            record,
+            self._rows(),
+            ceiling=ceiling,
+            budget=budget,
+            places=places,
+            running=sum(1 for held in records if holds_a_place(held)),
+            waiting=sum(1 for held in records if _waits(held)),
+        )
+
     async def reserve(
         self,
         record: JobRecord,
@@ -141,15 +161,8 @@ class InMemoryJobStore:
             if parent_record.revision != record.parent_revision:
                 return Admission(outcome="parent_stale", active=0)
 
-        records = self._records.values()
-        admission = check_bounds(
-            record,
-            self._rows(),
-            ceiling=ceiling,
-            budget=budget,
-            places=places,
-            running=sum(1 for held in records if holds_a_place(held)),
-            waiting=sum(1 for held in records if _waits(held)),
+        admission = await self.quota(
+            record, ceiling=ceiling, budget=budget, places=places
         )
         if admission.outcome == "admitted":
             if parent is not None:

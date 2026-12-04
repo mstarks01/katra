@@ -46,6 +46,7 @@ from typing import Any, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from katra.diagrams import DiagramReading, DiagramRefusal, DiagramStructure
 from katra.grounding import normalize
 
 # Closed and load-bearing: each kind names the register rendered around its
@@ -625,18 +626,68 @@ def render_fenced(value: Any) -> str:
 
 #: The line above a diagram's reading, by whether the parser read it. This
 #: module's bytes: the reading itself is caller words, so it sits in a fence.
-_READING_LINES = {
-    True: "Mermaid's parser read this structure from the diagram above:",
-    False: (
-        "Mermaid's parser did not read the diagram above, so read it as text."
-        " The parser said:"
-    ),
-}
+_READ_LINE = (
+    "Mermaid's parser read this structure from the diagram above. `labels`"
+    " holds each label once, and a row names a label by its index there. Each"
+    " row of `parts` is [type, ID, label, icon, group, line]: a node, a group or"
+    " a junction, with the index of the group part that holds it. A part with a"
+    " null label has no label but its ID. Each row of `edges` is [label, arrow,"
+    " line, ends]: the edges of one diagram line that share a label and an"
+    " arrow, and each pair in `ends` is the index of the source part and of the"
+    " target part. An arrow is forward from source to target, backward from"
+    " target to source, or both or none for either direction:"
+)
+_REFUSED_LINE = (
+    "Mermaid's parser did not read the diagram above, so read it as text."
+    " The parser said:"
+)
+
+
+def _row(value: Any) -> str:
+    """One row of a reading's table: JSON with no spaces."""
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+
+
+def _table(rows: Sequence[Any]) -> str:
+    """A list of rows as JSON, one row on each line."""
+    if not rows:
+        return "[]"
+    return "[\n" + ",\n".join(map(_row, rows)) + "]"
+
+
+def structure_text(structure: DiagramStructure) -> str:
+    """``structure`` as JSON with one row of each table on each line: the
+    one render of a structure.
+
+    Each table row is a list in the order that :data:`_READ_LINE` names, so a
+    key is written once for each table and not once for each row. The prompt
+    holds it in :func:`reading_block`, and the admission measures it against
+    its diagram (:meth:`~katra.prompt_bounds.PromptBounds.check`).
+    """
+    parts = [
+        [part.type, part.id, part.label, part.shape, part.group, part.line]
+        for part in structure.parts
+    ]
+    edges = [
+        [group.label, group.arrow, group.line, group.ends] for group in structure.edges
+    ]
+    return (
+        f'{{"kind":{_row(structure.kind)},\n"labels":{_table(structure.labels)},'
+        f'\n"parts":{_table(parts)},\n"edges":{_table(edges)}}}'
+    )
+
+
+def reading_block(reading: DiagramReading) -> str:
+    """What follows a diagram in its Source's block: a line of this module's
+    words, then the reading in a fence of its own (ADRs 0121, 0156)."""
+    if isinstance(reading, DiagramRefusal):
+        return f"{_REFUSED_LINE}\n\n{render_fenced(reading.refused)}"
+    return f"{_READ_LINE}\n\n{fenced(structure_text(reading))}"
 
 
 def render_sources(
     sources: Sequence[Source],
-    diagrams: Mapping[str, Mapping[str, Any]] = MappingProxyType({}),
+    diagrams: Mapping[str, DiagramReading] = MappingProxyType({}),
 ) -> str:
     """Render the job's sources as the untrusted-data section of a prompt.
 
@@ -645,9 +696,9 @@ def render_sources(
     sized to that block's own content, so nothing submitted can escape into
     instruction position (OWASP LLM01).
 
-    ``diagrams`` maps each ``diagram`` Source's label to its reading as JSON,
-    a :class:`~katra.diagrams.DiagramReading` dumped (ADR 0121). The
-    reading follows the diagram in its own block, in a fence of its own.
+    ``diagrams`` maps each ``diagram`` Source's label to its reading (ADR
+    0121). The reading follows the diagram in its own block, in the form
+    :func:`reading_block` gives.
 
     Raises :class:`ValueError` on an empty sequence: a job always has at least
     one source, and rendering nothing would hand a model a prompt whose input
@@ -666,9 +717,6 @@ def render_sources(
         if source.kind == "diagram":
             if source.label not in diagrams:
                 raise ValueError(f"the diagram {source.label!r} has no reading")
-            reading = diagrams[source.label]
-            read = "refused" not in reading
-            shown = reading if read else reading["refused"]
-            block += f"\n\n{_READING_LINES[read]}\n\n{render_fenced(shown)}"
+            block += f"\n\n{reading_block(diagrams[source.label])}"
         blocks.append(block)
     return "\n\n".join(blocks)

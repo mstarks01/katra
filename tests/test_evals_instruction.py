@@ -164,7 +164,7 @@ class TestOneNodeIsRecordedOnce:
         first = pipeline_for(*PACKAGES)
         altered = first.node_instructions | {
             "extract": type(first.node_instructions["extract"])(
-                tokens=1, sha256="0" * 64
+                tokens=1, sha256="0" * 64, bytes=1
             )
         }
         second = type(first)(
@@ -174,6 +174,7 @@ class TestOneNodeIsRecordedOnce:
             node_sampling=first.node_sampling,
             instruction_sha256=first.instruction_sha256,
             node_instructions=altered,
+            prompt_bounds=first.prompt_bounds,
             frameworks=first.frameworks,
             tier_nodes=first.tier_nodes,
             node_bindings=first.node_bindings,

@@ -371,10 +371,27 @@ def output_ceiling(vendor: Vendor, model: str) -> int | None:
     :func:`check_supported` carries: an unrecognised model is not gated, because
     the alternative is refusing to run a model the map has not caught up with.
     """
+    return _ceiling(vendor, model, "max_output_tokens")
+
+
+def input_ceiling(vendor: Vendor, model: str) -> int | None:
+    """The most input tokens this ``(vendor, model)`` reads, if known.
+
+    Asked of LiteLLM's local model table for the reason :func:`output_ceiling`
+    gives. The admission reads it, so a prompt over it is refused before any
+    model call (ADR 0156). ``None`` where the table has no entry: the
+    open-world residual of :func:`output_ceiling`.
+    """
+    return _ceiling(vendor, model, "max_input_tokens")
+
+
+def _ceiling(vendor: Vendor, model: str, key: str) -> int | None:
+    """The integer ``key`` of litellm's entry for this ``(vendor, model)``,
+    or ``None`` where the model is unmapped or the entry holds no integer."""
     info = model_info(vendor, model)
     if info is None:
         return None
-    ceiling = info.get("max_output_tokens")
+    ceiling = info.get(key)
     return ceiling if isinstance(ceiling, int) else None
 
 

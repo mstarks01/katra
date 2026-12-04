@@ -36,6 +36,7 @@ from katra.sources import MAX_SYSTEM_NAME_CHARS, Source, SourceLimits
 from tests.factories import (
     DEFAULT_FRAMEWORKS,
     DESCRIPTION_TEXT,
+    NO_MODEL_NODES,
     SCRIPTED_FRAMEWORKS,
     StubPipelineRunner,
     adk_runner,
@@ -47,6 +48,8 @@ from tests.test_pipeline import build, happy_replies
 
 class RecordingRunner:
     """Captures the job it is handed and the nodes it reports, then answers."""
+
+    prompt_bounds = NO_MODEL_NODES
 
     def __init__(self, outcome: PipelineOutcome | Exception) -> None:
         self._outcome = outcome
@@ -364,6 +367,8 @@ def test_engine_drives_the_real_graph_to_a_report():
 
 class StallingRunner:
     """Never finishes on its own — stands in for a wedged provider call."""
+
+    prompt_bounds = NO_MODEL_NODES
 
     async def run(self, job, on_node) -> PipelineOutcome:
         await asyncio.sleep(3600)
