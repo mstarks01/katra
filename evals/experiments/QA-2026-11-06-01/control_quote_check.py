@@ -7,7 +7,7 @@ controls_section calls for each ruling's quoted lines.
 """
 
 from katra.critic_round import Accepted
-from katra.job_controls import _quoted
+from katra.job_controls import _EvidenceLines
 from tests.test_critic_controls import DB_CONTROL, _db, _round, _row, _ruling
 
 REASONS = {
@@ -29,7 +29,9 @@ def main() -> None:
         )
         outcome = _round(control).first([ruling])
         accepted = isinstance(outcome, Accepted)
-        lines = [line.text for line in _quoted(reason, control.evidence)]
+        lines = [
+            line.text for line in _EvidenceLines(control.evidence).quoted([reason])
+        ]
         print(f"{label:18} seam accepts: {accepted!s:5}  report quotes: {lines}")
 
 

@@ -3596,7 +3596,7 @@ ONE_READERS: dict[str, _OneReader] = {
         lambda node: _calls(node, "isalnum"),
         ("src/katra/model_tiers.py", "is_lane_slug"),
         {
-            ("src/katra/job_controls.py", "_quoted"): (
+            ("src/katra/job_controls.py", "_raw"): (
                 "it asks whether a text holds any letter or digit at all, which"
                 " is no rule about the shape of a lane name"
             ),

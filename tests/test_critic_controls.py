@@ -31,8 +31,10 @@ from katra.frameworks.asvs.record import (
     RequirementProposals,
 )
 from katra.job_controls import (
+    MAX_QUOTATIONS,
     MIN_PART_WORDS,
     PART_WORDS_TEXT,
+    QUOTATIONS_TEXT,
     AppliedControl,
     ControlFact,
     ControlFacts,
@@ -456,6 +458,22 @@ class TestTheReviewSeam:
         reason = f'notes.md: "{quotation}"'
 
         assert quotes_control(reason, _with_evidence(" ".join(words))) is (extra >= 0)
+
+    @pytest.mark.parametrize("extra", [0, 1], ids=["the bound", "one more"])
+    def test_a_reason_quotes_in_at_most_the_bound_of_quotations(self, extra):
+        """Each quotation costs a scan of the evidence on each report read
+        (#2505), so a reason past the bound quotes nothing."""
+        others = "".join(f" `value{n}`" for n in range(MAX_QUOTATIONS - 1 + extra))
+        reason = f'rds.tf: "storage_encrypted = true"{others}'
+
+        quoted = quotes_control(reason, _with_evidence("storage_encrypted = true"))
+
+        assert quoted is (extra == 0)
+
+    def test_the_prompt_states_the_bound_of_quotations(self):
+        step = " ".join((REPO_ROOT / "prompts" / "critic.md").read_text().split())
+
+        assert f"or over {QUOTATIONS_TEXT} quotations" in step
 
     def test_a_curly_quote_quotes_a_straight_quoted_line(self):
         reason = "rds.tf: “kms_key_id = “alias/orders””"
