@@ -2786,6 +2786,27 @@ def test_the_body_model_lint_reads_each_spelling(source, found):
 
 #: Each rule a docstring calls "the one reader" of, by the rule's name.
 ONE_READERS: dict[str, _OneReader] = {
+    "the render of a diagram's structure (ADR 0156)": _OneReader(
+        lambda node: _calls(node, "structure_text"),
+        ("src/katra/sources.py", "reading_block"),
+        {
+            ("src/katra/prompt_bounds.py", "check"): (
+                "it measures the render that the prompt holds, and renders no"
+                " prompt"
+            ),
+        },
+        "src/",
+    ),
+    "the measure of a job's sources before it runs (ADR 0156)": _OneReader(
+        lambda node: _calls(node, "seed_off_the_loop"),
+        ("src/katra/execution.py", "measured_input"),
+        {
+            ("src/katra/execution.py", "run"): (
+                "the run renders the sources that it sends, after the measure"
+            ),
+        },
+        "src/",
+    ),
     "a route's body model": _OneReader(
         _validates_a_body_it_reads,
         ("webapp/page.py", "model_body"),

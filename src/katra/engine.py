@@ -44,6 +44,7 @@ from typing import Any, Self
 
 from katra.claims import FrameworkName
 from katra.deployment import Deployment
+from katra.execution import measured_input
 from katra.graph import ENTRY_EXTRACT
 from katra.job_answers import RunnerFor
 from katra.jobs import JobRecord, NodeCallback, PipelineOutcome
@@ -55,6 +56,7 @@ from katra.principals import (
     PrincipalTable,
     log_created,
 )
+from katra.prompt_bounds import InputTooLarge
 from katra.report import FrameworkSelection
 from katra.selection import SelectionError, resolve_selection
 from katra.sources import (
@@ -276,8 +278,21 @@ class Engine:
     async def _run(
         self, job: JobRecord, on_node: NodeCallback | None
     ) -> PipelineOutcome:
-        """One job on the runner its entry selects, bounded by the job deadline."""
+        """One job on the runner its entry selects, bounded by the job deadline.
+
+        The job's rendered sources are measured first, as the HTTP admission
+        measures them (ADR 0156), so a job too large for its models raises
+        :class:`EngineInputError` before any model runs.
+        """
         runner = self._runner_for(entry_of(job))
+        try:
+            await measured_input(
+                job.whole_sources(),
+                runner.prompt_bounds,
+                max_source_bytes=self._limits.max_total_bytes,
+            )
+        except InputTooLarge as exc:
+            raise EngineInputError(str(exc)) from exc
         started = time.monotonic()
         try:
             async with asyncio.timeout(self._deadline_seconds) as bound:

@@ -36,7 +36,9 @@ a process as a rectangle, as a person can use the wrong word in prose.
 **Mermaid's own parsers read the structure.** `diagram_reader/read.mjs` runs
 in Node. It reads a flowchart through Mermaid's flowchart grammar and an
 `architecture-beta` diagram through `@mermaid-js/parser`, and prints each
-group, node, junction and edge with the diagram line it came from. An
+group, node, junction and edge with the diagram line it came from. It writes
+each label and each diagram ID once, and an edge names them by index (ADR
+0156). An
 architecture service keeps its icon as written, because an icon names a
 component kind. A flowchart node carries no shape: a flowchart shape is a
 drawing choice with no fixed meaning, and the diagram text still shows it.

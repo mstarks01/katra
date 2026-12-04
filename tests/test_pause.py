@@ -35,6 +35,7 @@ from katra.report import NodeRun
 from katra.sources import Source
 from tests.factories import (
     DESCRIPTION_TEXT,
+    NO_MODEL_NODES,
     WEB_OWNER,
     adk_runner,
     emitted,
@@ -139,6 +140,8 @@ class TestThePausedRun:
 class TestTheWait:
     def test_a_paused_run_ends_in_awaiting_answers_with_its_checkpoint(self):
         class Pausing:
+            prompt_bounds = NO_MODEL_NODES
+
             async def run(self, job, on_node):
                 return PipelineAwaiting(
                     checkpoint=held(),

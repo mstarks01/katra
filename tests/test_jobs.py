@@ -35,6 +35,7 @@ from katra.store_backends import build_store
 from katra.store_settings import StoreConfigError
 from katra.validation import ValidationIssue
 from tests.factories import (
+    NO_MODEL_NODES,
     StubPipelineRunner,
     admit,
     sample_selection,
@@ -54,6 +55,8 @@ def make_record() -> JobRecord:
 
 
 class RejectingRunner:
+    prompt_bounds = NO_MODEL_NODES
+
     async def run(self, job: JobRecord, on_node: NodeCallback) -> PipelineOutcome:
         await on_node("extract")
         return PipelineRejected(
@@ -67,12 +70,16 @@ class RejectingRunner:
 
 
 class FailingRunner:
+    prompt_bounds = NO_MODEL_NODES
+
     async def run(self, job: JobRecord, on_node: NodeCallback) -> PipelineOutcome:
         raise RuntimeError("db password hunter2 leaked in traceback")
 
 
 class MidGraphFailingRunner:
     """A lane raised after extraction ran and was metered at ``tokens``."""
+
+    prompt_bounds = NO_MODEL_NODES
 
     def __init__(self, tokens: int = 100) -> None:
         self.tokens = tokens
@@ -231,6 +238,8 @@ class HangingRunner:
     "the work actually stopped" are different claims — a deadline that gives up
     on the await while the provider calls run on would free no worker.
     """
+
+    prompt_bounds = NO_MODEL_NODES
 
     def __init__(self, nodes: tuple[str, ...] = ()) -> None:
         self.nodes = nodes

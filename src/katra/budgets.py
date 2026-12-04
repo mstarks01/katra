@@ -26,22 +26,15 @@ exactly. A deployment that wants a dollar bound converts once, at the knob,
 where it can see the rate it used. The provider's own spend limit is the
 backstop behind both, and ``docs/Configuration.md`` says so.
 
-The estimate is deliberately coarse, and it is **lower** than the truth rather
-than higher. :func:`estimate` multiplies the submission's own byte count by
-every LLM call the selection implies. Two errors run in opposite directions and
-they do not cancel: not every call carries the whole input, which pulls the
-number up, and none of them counts the instruction text every call does carry,
-which pulls it down by far more. Measured, a small submission reserves 318 times
-less than it spends.
-
-Over-counting is the direction a bound that must hold before anything is spent
-should err in, and this does not, so it is a floor rather than a bound today.
-What keeps that from being an exposure is that ``max_jobs_per_window`` refuses an
-owner first at every shipped deployment. :func:`estimate` records what fixing
-it takes. The service replaces the
-reservation with the measured usage the moment the job reaches a terminal state,
-so a window's accounting converges on what happened rather than on what was
-feared.
+The estimate counts what the job puts in front of each model, before anything
+is spent. :func:`estimate` multiplies the rendered sources by every LLM call
+the selection implies, and adds the instruction of each node of the graph. The
+rendered sources hold each diagram's reading, which can be larger than the
+diagram (ADR 0156). The estimate still leaves out the job values that the graph
+writes during the run, such as the System Model that a lane reads. The service
+replaces the reservation with the measured usage the moment the job reaches a
+terminal state, so a window's accounting converges on what happened rather
+than on what was feared.
 
 A job that nothing measured keeps its reservation, and that is the direction
 that matters. A completed run settles from its report, and a rejected one
@@ -74,7 +67,6 @@ from katra.report import (
     FrameworkSelection,
     NodeRun,
 )
-from katra.sources import Source
 
 # Calls a job makes whatever it selects: one extraction, the repair that may
 # follow it, and the assertion pass. Each is counted whether or not it runs,
@@ -114,36 +106,26 @@ def widest_llm_calls() -> int:
 
 
 def estimate(
-    sources: Iterable[Source], frameworks: Sequence[FrameworkSelection]
+    input_bytes: int,
+    frameworks: Sequence[FrameworkSelection],
+    instruction_bytes: int,
 ) -> int:
     """The tokens a submission reserves before anything is spent.
 
-    One token per UTF-8 byte of the submission, times every call the selection
-    implies. A byte is the unit because it is the one thing a caller cannot
+    ``input_bytes`` is the job's rendered sources, which every call reads,
+    times every call the selection implies, plus ``instruction_bytes``, the
+    instruction of every LLM node of the job's graph. A byte counts as one
+    token. A byte is the unit because it is the one thing a caller cannot
     shrink. A word count would read a 100 KiB base64 blob as two tokens while a
     tokenizer meters it near one token per byte, so only a byte count
     over-counts every text a caller can send.
-    **It under-counts, and the direction was measured rather than reasoned.**
-    Assuming every call sees the whole input does not pull the number up harder
-    than ignoring instruction text pulls it down, wherever the submission is
-    small, which is the ordinary case:
-    a 133-byte submission naming both frameworks reserves 3,857 tokens against
-    1,225,788 bytes of real prompt, 318 times short, because 986,348 of those
-    bytes are instruction text the inputs cannot predict. At the largest
-    submission the service accepts it is still 1.24 times short.
 
-    What limits the damage today is that this is not the bound that binds:
-    ``max_jobs_per_window`` refuses an owner before ``max_tokens_per_window``
-    does, at every deployment shipped. So the bound the configuration names as
-    the spend bound is the inert one, which is worth fixing and is not an
-    exposure while that holds.
-
-    The fix is to derive the instruction bytes from ``PACKAGES`` the way
-    :func:`llm_calls_for` derives the call count, rather than to add a constant
-    somebody has to maintain. Until then this number is a floor, not a bound.
+    The rendered sources hold each diagram's reading, so a diagram that
+    Mermaid expands reserves what it expands to, and not only what the caller
+    sent (ADR 0156). The instruction comes from the built graph, so it is
+    composed from ``PACKAGES`` and the prompt files as each node reads it.
     """
-    submitted = sum(source.size_bytes() for source in sources)
-    return submitted * llm_calls_for(frameworks)
+    return input_bytes * llm_calls_for(frameworks) + instruction_bytes
 
 
 #: The most jobs that a Limit Override lets the web app keep for one account.

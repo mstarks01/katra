@@ -19,7 +19,7 @@ from katra.report import (
     Report,
     TokenUsage,
 )
-from katra.sources import Source
+from katra.sources import Source, render_sources
 from tests.factories import sample_report
 from tests.test_job_store import new_record
 
@@ -67,27 +67,29 @@ class TestTheEstimate:
 
     def test_a_longer_submission_reserves_more(self):
         selection = [FrameworkSelection(name="stride", options={})]
-        small = [Source.description("one two three")]
-        large = [Source.description(" ".join(["word"] * 500))]
-        assert estimate(large, selection) > estimate(small, selection)
+        small = render_sources([Source.description("one two three")])
+        large = render_sources([Source.description(" ".join(["word"] * 500))])
+        assert estimate(len(large), selection, 0) > estimate(len(small), selection, 0)
 
     def test_it_over_counts_rather_than_under(self):
         # A bound that must hold before anything is spent has to err upward: the
         # alternative is a gate that admits a job it cannot afford and finds out
         # at node nine.
         selection = [FrameworkSelection(name="stride", options={})]
-        sources = [Source.description(" ".join(["word"] * 100))]
-        submitted = estimate(sources, selection) / llm_calls_for(selection)
-        assert estimate(sources, selection) > submitted
+        assert estimate(1_000, selection, 0) > 1_000
 
     def test_text_without_whitespace_reserves_by_its_size(self):
         # A tokenizer meters a whitespace-free blob near one token per byte, so
         # an estimate that counted words would admit it for almost nothing.
         selection = [FrameworkSelection(name="stride", options={})]
-        prose = [Source.description("word " * 2000)]
-        dense = [Source.description("aZ9!@#" * 1666 + "aZ9!")]
-        assert estimate(dense, selection) >= estimate(prose, selection)
-        assert estimate(dense, selection) >= 10_000 * llm_calls_for(selection)
+        dense = render_sources([Source.description("aZ9!@#" * 1666 + "aZ9!")])
+        assert estimate(len(dense.encode()), selection, 0) >= 10_000 * llm_calls_for(
+            selection
+        )
+
+    def test_each_instruction_byte_is_reserved(self):
+        selection = [FrameworkSelection(name="stride", options={})]
+        assert estimate(100, selection, 5_000) == estimate(100, selection, 0) + 5_000
 
 
 class TestReconciliation:

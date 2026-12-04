@@ -77,6 +77,7 @@ from __future__ import annotations
 import os
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from functools import partial
 from typing import TYPE_CHECKING, Any, Self
 
 from katra.budgets import widest_llm_calls
@@ -95,6 +96,7 @@ from katra.model_gate import (
     NoThinkingLevel,
     assert_kwarg_supported,
     check_supported,
+    input_ceiling,
     output_ceiling,
     takes_thinking,
 )
@@ -669,6 +671,9 @@ class NodeBinding:
     #: Node -> the binding it runs on, from the same tier config as the two
     #: resolvers above. The report row of each node records it.
     binding_of: Callable[[str], Binding]
+    #: Node -> the most input tokens its model reads, or ``None`` where
+    #: litellm's local table does not hold the model (ADR 0156).
+    input_limit_of: Callable[[str], int | None]
     #: How far this deployment required criticism to sit from the analysis it
     #: checks. Carried through the binding because that is the value the tier
     #: config already travels in, and the report has to state it: a reader of a
@@ -694,5 +699,12 @@ class NodeBinding:
             resolve_sampling=make_resolve_sampling(sampling, tiers.binding_of),
             tier_sampling=sampling_by_binding(sampling, tiers.bindings),
             binding_of=tiers.binding_of,
+            input_limit_of=partial(_input_limit_of, tiers),
             review_independence=tiers.review_independence,
         )
+
+
+def _input_limit_of(tiers: ModelTierConfig, node: str) -> int | None:
+    """The input limit of the model that ``node`` runs on under ``tiers``."""
+    selection = tiers.resolve_model(node)
+    return input_ceiling(selection.vendor_entry, selection.model)

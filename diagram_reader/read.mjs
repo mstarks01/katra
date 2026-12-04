@@ -5,6 +5,14 @@
 // judgement. A flowchart shape is not printed: it is a drawing choice with no
 // fixed meaning, and the diagram text above the structure still shows it.
 //
+// The structure writes each label and each diagram ID once (ADR 0156).
+// `labels` holds each distinct label. `parts` holds each group, node and
+// junction, and a part names its label and the group that holds it by index.
+// Each entry of `edges` holds the edges of one line that share a label and an
+// arrow, and each of its `ends` is a pair of part indexes. So the structure
+// grows with the diagram text, also where `a & b --> c & d` makes one edge for
+// each pair.
+//
 // Output: {"structure": {...}} for a diagram it read, {"refused": "..."} for
 // one it cannot read. Exit code 3 means a package is missing, so the caller can
 // tell an install fault from a diagram fault.
@@ -74,6 +82,44 @@ async function useDom() {
   globalThis.document = dom.window.document;
 }
 
+// The structure under construction: each label and each part once.
+function table(kind) {
+  const labels = [];
+  const labelIndex = new Map();
+  const parts = [];
+  const partIndex = new Map();
+  const edges = new Map();
+  const label = (text) => {
+    if (!text) return null;
+    if (!labelIndex.has(text)) {
+      labelIndex.set(text, labels.length);
+      labels.push(text);
+    }
+    return labelIndex.get(text);
+  };
+  const part = (id) => {
+    if (!partIndex.has(id)) throw new Error(`the diagram names no part ${id}`);
+    return partIndex.get(id);
+  };
+  return {
+    // A part whose label is its ID has no label of its own.
+    add(type, id, text, shape, group, line) {
+      partIndex.set(id, parts.length);
+      parts.push({
+        type, id, label: text === id ? null : label(text), shape,
+        group: group == null ? null : part(group), line });
+    },
+    edge(source, target, text, arrow, line) {
+      const key = JSON.stringify([text, arrow, line]);
+      if (!edges.has(key)) edges.set(key, { label: label(text), arrow, line, ends: [] });
+      edges.get(key).ends.push([part(source), part(target)]);
+    },
+    structure() {
+      return { kind, labels, parts, edges: [...edges.values()] };
+    },
+  };
+}
+
 async function flowchart() {
   const { default: mermaid } = await import("mermaid");
   mermaid.initialize({ startOnLoad: false, securityLevel: "strict" });
@@ -84,19 +130,29 @@ async function flowchart() {
     for (const member of subgraph.nodes) if (!parentOf.has(member)) parentOf.set(member, subgraph.id);
   }
   const groupIds = new Set(subgraphs.map((subgraph) => subgraph.id));
-  return {
-    kind: "flowchart",
-    groups: subgraphs.map((subgraph) => ({
-      id: subgraph.id, label: plain(subgraph.title) || subgraph.id,
-      parent: parentOf.get(subgraph.id) ?? null, line: lineOf(subgraph.id) })),
-    nodes: [...db.getVertices().values()].filter((vertex) => !groupIds.has(vertex.id)).map((vertex) => ({
-      id: vertex.id, label: plain(vertex.text) || vertex.id, shape: null,
-      group: parentOf.get(vertex.id) ?? null, line: lineOf(vertex.id) })),
-    edges: db.getEdges().map((edge) => ({
-      source: edge.start, target: edge.end, label: plain(edge.text),
-      arrow: arrowOf(edge.type || "arrow_point"), line: lineOf(edge.start, edge.end) })),
-    junctions: [],
+  const read = table("flowchart");
+  // Mermaid lists a subgraph after the subgraphs it holds, so each parent
+  // goes in first.
+  const added = new Set();
+  const addGroup = (subgraph) => {
+    if (added.has(subgraph.id)) return;
+    added.add(subgraph.id);
+    const parent = subgraphs.find((other) => other.id === parentOf.get(subgraph.id));
+    if (parent) addGroup(parent);
+    read.add("group", subgraph.id, plain(subgraph.title) || subgraph.id, null,
+      parentOf.get(subgraph.id) ?? null, lineOf(subgraph.id));
   };
+  subgraphs.forEach(addGroup);
+  for (const vertex of db.getVertices().values()) {
+    if (groupIds.has(vertex.id)) continue;
+    read.add("node", vertex.id, plain(vertex.text) || vertex.id, null,
+      parentOf.get(vertex.id) ?? null, lineOf(vertex.id));
+  }
+  for (const edge of db.getEdges()) {
+    read.edge(edge.start, edge.end, plain(edge.text), arrowOf(edge.type || "arrow_point"),
+      lineOf(edge.start, edge.end));
+  }
+  return read.structure();
 }
 
 // The 1-based diagram line of an architecture AST node, from Langium's own
@@ -112,21 +168,30 @@ async function architecture() {
   const parentOf = new Map([...ast.services, ...ast.junctions].map((item) => [item.id, item.in ?? null]));
   // An end marked {group} is the group that holds the node, not the node.
   const end = (id, group) => (group && parentOf.get(id)) || id;
-  return {
-    kind: "architecture",
-    groups: ast.groups.map((group) => ({
-      id: group.id, label: plain(group.title) || group.id, parent: group.in ?? null,
-      line: astLine(group) })),
-    nodes: ast.services.map((service) => ({
-      id: service.id, label: plain(service.title) || service.id, shape: service.icon ?? "",
-      group: service.in ?? null, line: astLine(service) })),
-    junctions: ast.junctions.map((junction) => ({
-      id: junction.id, group: junction.in ?? null, line: astLine(junction) })),
-    edges: ast.edges.map((edge) => ({
-      source: end(edge.lhsId, edge.lhsGroup), target: end(edge.rhsId, edge.rhsGroup), label: plain(edge.title),
-      arrow: edge.lhsInto && edge.rhsInto ? "both" : edge.rhsInto ? "forward" : edge.lhsInto ? "backward" : "none",
-      line: astLine(edge) })),
+  const read = table("architecture");
+  const groupOf = new Map(ast.groups.map((group) => [group.id, group]));
+  const added = new Set();
+  const addGroup = (group) => {
+    if (added.has(group.id)) return;
+    added.add(group.id);
+    if (groupOf.has(group.in)) addGroup(groupOf.get(group.in));
+    read.add("group", group.id, plain(group.title) || group.id, null, group.in ?? null,
+      astLine(group));
   };
+  ast.groups.forEach(addGroup);
+  for (const service of ast.services) {
+    read.add("node", service.id, plain(service.title) || service.id, service.icon ?? "",
+      service.in ?? null, astLine(service));
+  }
+  for (const junction of ast.junctions) {
+    read.add("junction", junction.id, null, null, junction.in ?? null, astLine(junction));
+  }
+  for (const edge of ast.edges) {
+    read.edge(end(edge.lhsId, edge.lhsGroup), end(edge.rhsId, edge.rhsGroup), plain(edge.title),
+      edge.lhsInto && edge.rhsInto ? "both" : edge.rhsInto ? "forward" : edge.lhsInto ? "backward" : "none",
+      astLine(edge));
+  }
+  return read.structure();
 }
 
 const first = header();

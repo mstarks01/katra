@@ -216,6 +216,7 @@ from katra.model_tiers import (
     tier_key,
 )
 from katra.node_requests import node_instruction
+from katra.prompt_bounds import NodePrompt, PromptBounds
 from katra.prompt_cache import remember_stable_prefix, stable_prefix
 from katra.prompts import (
     CAPABILITY_TABLE_KEY,
@@ -2764,6 +2765,9 @@ class Pipeline:
     #: hash above says a prompt edit happened; this says which node moved and by
     #: how much, which is what a reader comparing two sweeps needs.
     node_instructions: dict[str, InstructionSize]
+    #: What each LLM node is told and how much input its model reads, which
+    #: the admission measures a job's rendered sources against (ADR 0156).
+    prompt_bounds: PromptBounds
     #: The selection this graph was built for, in block order. A driver needs it
     #: to stamp the job's own ``frameworks`` list, and the envelope checks the two
     #: agree — so it rides with the built graph rather than being passed beside it.
@@ -3316,6 +3320,7 @@ def build_pipeline(
             node_sampling=_node_sampling(llm_nodes, resolve_sampling, tier_nodes),
             instruction_sha256=instruction_digest(llm_nodes),
             node_instructions=instruction_sizes(llm_nodes),
+            prompt_bounds=_prompt_bounds(llm_nodes, binding, tier_nodes),
             frameworks=tuple(frameworks),
             tier_nodes=tier_nodes,
             node_bindings={
@@ -3564,6 +3569,23 @@ def instruction_sizes(llm_nodes: Sequence[LlmAgent]) -> dict[str, InstructionSiz
             sha256=text_digest(node.instruction),
         )
     return sizes
+
+
+def _prompt_bounds(
+    llm_nodes: Sequence[LlmAgent], binding: NodeBinding, tier_nodes: Mapping[str, str]
+) -> PromptBounds:
+    """Each LLM node's binding, instruction bytes and input limit. Built
+    after :func:`instruction_sizes`, which refuses a computed instruction."""
+    return PromptBounds(
+        nodes={
+            node.name: NodePrompt(
+                binding=binding.binding_of(tier_nodes[node.name]),
+                instruction_bytes=len(str(node.instruction).encode()),
+                input_limit=binding.input_limit_of(tier_nodes[node.name]),
+            )
+            for node in llm_nodes
+        }
+    )
 
 
 def instruction_digest(llm_nodes: Sequence[LlmAgent]) -> str:

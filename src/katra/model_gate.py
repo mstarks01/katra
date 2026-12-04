@@ -378,6 +378,21 @@ def output_ceiling(vendor: Vendor, model: str) -> int | None:
     return ceiling if isinstance(ceiling, int) else None
 
 
+def input_ceiling(vendor: Vendor, model: str) -> int | None:
+    """The most input tokens this ``(vendor, model)`` reads, if known.
+
+    Asked of LiteLLM's local model table for the reason :func:`output_ceiling`
+    gives. The admission reads it, so a prompt over it is refused before any
+    model call (ADR 0156). ``None`` where the table has no entry: the
+    open-world residual of :func:`output_ceiling`.
+    """
+    info = model_info(vendor, model)
+    if info is None:
+        return None
+    ceiling = info.get("max_input_tokens")
+    return ceiling if isinstance(ceiling, int) else None
+
+
 def emulates_structured_output(vendor: Vendor, model: str) -> bool:
     """Whether schema constraint reaches this model *emulated*, not natively.
 

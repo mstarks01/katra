@@ -982,12 +982,20 @@ re-priced after it has refused one. Convert to your own currency once, at the
 knob, where you can see the rate you used — and set the provider's own spend
 limit as the backstop behind both.
 
-A job **reserves** an estimate at admission: one token per submitted byte,
-times every model call its framework selection implies, derived from the package
-registry so a framework added later moves it with no edit. The estimate
-over-counts on purpose, because a bound that must hold before anything is spent
-has to err upward, and a byte is the one unit a caller cannot shrink: a word
-count would read whitespace-free text as a handful of tokens. The reservation
+A job **reserves** an estimate at admission: one token per byte of its
+rendered sources, times every model call its framework selection implies,
+plus the instruction bytes of each model node of its graph. The call count
+comes from the package registry, so a framework added later moves it with no
+edit. The rendered sources hold the reading of each diagram, so a diagram
+reserves what Mermaid's reading of it adds (ADR 0156). A byte is the one unit
+a caller cannot shrink: a word count would read whitespace-free text as a
+handful of tokens.
+
+The admission also refuses a job, with `422`, where a diagram's reading is
+larger than a multiple of the diagram, or where a prompt is larger than the
+input limit of its model. The multiple comes from the smallest context window
+of the job's models and from `max_source_bytes`, so a lower `max_source_bytes`
+gives a small context window a larger multiple. ADR 0156 has the arithmetic. The reservation
 is **replaced** by the measured usage the moment the job reaches a terminal
 state, so a job that reserved a lot and cost little frees the difference
 immediately. The measurement is each node's reported usage, plus its prompt

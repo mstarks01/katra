@@ -22,7 +22,12 @@ import pytest
 
 from katra import PipelineRejected, SourceLimits
 from katra.validation import ValidationIssue
-from tests.factories import StubPipelineRunner, sample_selection, stand_in_engine
+from tests.factories import (
+    NO_MODEL_NODES,
+    StubPipelineRunner,
+    sample_selection,
+    stand_in_engine,
+)
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
 
@@ -43,6 +48,8 @@ def load(name: str):
 class RejectingRunner:
     """A runner whose input never survives the validity gate."""
 
+    prompt_bounds = NO_MODEL_NODES
+
     async def run(self, job, on_node):
         await on_node("extract")
         return PipelineRejected(
@@ -57,6 +64,8 @@ class RejectingRunner:
 
 class ExplodingRunner:
     """A runner that fails internally, the way an exhausted retry would."""
+
+    prompt_bounds = NO_MODEL_NODES
 
     async def run(self, job, on_node):
         raise RuntimeError("the model gave up")

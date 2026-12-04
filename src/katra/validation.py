@@ -312,7 +312,7 @@ def validate(
 
 
 def _diagram_issues(
-    model: SystemModel, label: str, structure: DiagramStructure
+    model: SystemModel, source_label: str, structure: DiagramStructure
 ) -> list[ValidationIssue]:
     """Each node of a diagram is an element, and each edge a flow (ADR 0121).
 
@@ -329,42 +329,51 @@ def _diagram_issues(
     for element in model.zoned_elements():
         named.setdefault(_slug_or_none(element.name), set()).add(element.id)
     named.pop(None, None)
+    nodes = {
+        index: structure.name(index)
+        for index, part in enumerate(structure.parts)
+        if part.type == "node"
+    }
     ends = {
-        node.id: set().union(
-            *(named.get(_slug_or_none(name), set()) for name in node_names(node.label))
+        index: set().union(
+            *(named.get(_slug_or_none(name), set()) for name in node_names(label))
         )
-        for node in structure.nodes
+        for index, label in nodes.items()
     }
     issues = [
         ValidationIssue(
             code="diagram-node-missing",
-            message=f"node {node.label!r} on line {node.line} of {label!r} is not an"
-            f" element; model it as an External Entity, a Process or a Data Store"
-            f" named {' or '.join(map(repr, node_names(node.label)))}",
+            message=f"node {label!r} on line {structure.parts[index].line} of"
+            f" {source_label!r} is not an element; model it as an External Entity,"
+            f" a Process or a Data Store named"
+            f" {' or '.join(map(repr, node_names(label)))}",
         )
-        for node in structure.nodes
-        if not ends[node.id]
+        for index, label in nodes.items()
+        if not ends[index]
     ]
     pairs = {(flow.source, flow.destination) for flow in model.data_flows}
-    labels = {node.id: node.label for node in structure.nodes}
-    for edge in structure.edges:
-        sources, targets = ends.get(edge.source), ends.get(edge.target)
-        if not sources or not targets:
-            continue
-        ahead = any((a, b) in pairs for a in sources for b in targets)
-        behind = any((b, a) in pairs for a in sources for b in targets)
-        held = {"forward": ahead, "backward": behind}.get(edge.arrow, ahead or behind)
-        if not held:
-            start, end = labels[edge.source], labels[edge.target]
-            if edge.arrow == "backward":
+    for edges in structure.edges:
+        for source, target in edges.ends:
+            sources, targets = ends.get(source), ends.get(target)
+            if not sources or not targets:
+                continue
+            ahead = any((a, b) in pairs for a in sources for b in targets)
+            behind = any((b, a) in pairs for a in sources for b in targets)
+            held = {"forward": ahead, "backward": behind}.get(
+                edges.arrow, ahead or behind
+            )
+            if held:
+                continue
+            start, end = nodes[source], nodes[target]
+            if edges.arrow == "backward":
                 start, end = end, start
-            either = " in either direction" if edge.arrow in ("both", "none") else ""
+            either = " in either direction" if edges.arrow in ("both", "none") else ""
             issues.append(
                 ValidationIssue(
                     code="diagram-edge-missing",
-                    message=f"the edge on line {edge.line} of {label!r} has no data"
-                    f" flow from {start!r} to {end!r}{either}; model it as a flow"
-                    " between those elements",
+                    message=f"the edge on line {edges.line} of {source_label!r} has"
+                    f" no data flow from {start!r} to {end!r}{either}; model it as a"
+                    " flow between those elements",
                 )
             )
     return issues

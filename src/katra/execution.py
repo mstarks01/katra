@@ -39,7 +39,7 @@ from katra.claims import (
     Claim,
     FrameworkName,
 )
-from katra.diagrams import read_diagram
+from katra.diagrams import DiagramReading, read_diagram
 from katra.frameworks import package_for
 from katra.graph import (
     LANE_ARTIFACTS,
@@ -52,11 +52,13 @@ from katra.graph import (
     GraphProducedNothing,
     Pipeline,
     Rejected,
+    diagram_readings,
     result_of,
     revise_rounds,
 )
 from katra.identity import build_identity, execution_fingerprint
 from katra.ladder import SchemaPath, SchemaRefusal
+from katra.prompt_bounds import PromptBounds
 from katra.prompt_cache import CACHE_WRITE_METADATA_KEY
 from katra.provider import (
     ANSWER_UNWRAPPED_METADATA_KEY,
@@ -182,7 +184,7 @@ _DIAGRAM_READS = anyio.CapacityLimiter(2)
 _READS_IN_FLIGHT: set[asyncio.Task[dict[str, Any]]] = set()
 
 
-async def _seed_off_the_loop(
+async def seed_off_the_loop(
     sources: Sequence[Source], extra_state: Mapping[str, Any] | None
 ) -> dict[str, Any]:
     """:func:`seed_state` on a worker thread, under :data:`_DIAGRAM_READS`.
@@ -213,6 +215,31 @@ async def _seed_off_the_loop(
     return await asyncio.shield(read)
 
 
+async def measured_input(
+    sources: Sequence[Source], bounds: PromptBounds, *, max_source_bytes: int
+) -> int:
+    """The bytes of ``sources`` as every LLM node reads them, once they pass
+    :meth:`~katra.prompt_bounds.PromptBounds.check` (ADR 0156).
+
+    **The one measure of a job before it runs.** The sources are rendered by
+    :func:`seed_state`, as the run renders them, and the render is discarded:
+    the run renders them again. The admission of both HTTP surfaces and the
+    in-process engine call it. Raises
+    :class:`~katra.prompt_bounds.InputTooLarge`, and
+    :class:`~katra.diagrams.DiagramReaderMissing` where a diagram cannot be
+    read.
+    """
+    seed = await seed_off_the_loop(sources, None)
+    input_bytes = len(seed[STATE_INPUT_TEXT].encode())
+    bounds.check(
+        sources,
+        diagram_readings(seed[STATE_DIAGRAM_READINGS]),
+        input_bytes,
+        max_source_bytes=max_source_bytes,
+    )
+    return input_bytes
+
+
 def source_texts(sources: Sequence[Source]) -> dict[str, str]:
     """Each source's label against its text: what a quote's label resolves to.
 
@@ -221,6 +248,15 @@ def source_texts(sources: Sequence[Source]) -> dict[str, str]:
     calls this, and renders nothing and reads no diagram.
     """
     return {source.label: source.text for source in sources}
+
+
+def read_diagrams(sources: Sequence[Source]) -> dict[str, DiagramReading]:
+    """Each diagram Source's reading, by label: one Node run for each."""
+    return {
+        source.label: read_diagram(source.text)
+        for source in sources
+        if source.kind == "diagram"
+    }
 
 
 def seed_state(
@@ -241,13 +277,11 @@ def seed_state(
         )
     # Each diagram is read once, here, and the reading travels both ways the
     # sources do: rendered for the model, structured for the gate (ADR 0121).
-    readings = {
-        source.label: read_diagram(source.text).model_dump(mode="json")
-        for source in sources
-        if source.kind == "diagram"
-    }
+    readings = read_diagrams(sources)
     seed[STATE_INPUT_TEXT] = render_sources(sources, readings)
-    seed[STATE_DIAGRAM_READINGS] = readings
+    seed[STATE_DIAGRAM_READINGS] = {
+        label: reading.model_dump(mode="json") for label, reading in readings.items()
+    }
     # The same bytes, structured: the validity gate checks each element's
     # citation against these labels, and the draft fan-in checks each
     # finding's quote against the text under the label it names. Both travel
@@ -433,7 +467,7 @@ class GraphExecutor:
         run means, and nothing here converts a failure into a run that looks
         short or into one that looks free.
         """
-        seed = await _seed_off_the_loop(sources, extra_state)
+        seed = await seed_off_the_loop(sources, extra_state)
         rendered = seed[STATE_INPUT_TEXT]
 
         session = await self._session_service.create_session(

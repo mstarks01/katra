@@ -26,22 +26,21 @@ import json
 import re
 import subprocess
 from contextlib import suppress
-from typing import Literal
+from typing import Annotated, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from katra.errors import refusal_text
 
 __all__ = [
     "Arrow",
-    "DiagramEdge",
-    "DiagramGroup",
-    "DiagramJunction",
-    "DiagramNode",
+    "DiagramEdges",
+    "DiagramPart",
     "DiagramReaderMissing",
     "DiagramReading",
     "DiagramRefusal",
     "DiagramStructure",
+    "PartType",
     "install_reader",
     "node_names",
     "read_diagram",
@@ -68,52 +67,80 @@ class _Reading(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
 
-class DiagramGroup(_Reading):
-    """A flowchart subgraph or an architecture group."""
+#: What a part of a diagram is: a flowchart node or an architecture service, a
+#: flowchart subgraph or an architecture group, or an architecture junction.
+PartType = Literal["node", "group", "junction"]
 
+
+class DiagramPart(_Reading):
+    """One node, group or junction of a diagram, by its diagram ID.
+
+    ``label`` is the index of its label in :attr:`DiagramStructure.labels`,
+    and ``None`` where the diagram gives the part no label but its ID.
+    ``shape`` is the architecture icon as written, and ``None`` for every
+    other part. ``group`` is the index of the group part that holds it.
+    """
+
+    type: PartType
     id: str
-    label: str
-    parent: str | None
-    line: int | None
-
-
-class DiagramNode(_Reading):
-    """A flowchart node or an architecture service. ``shape`` is the
-    architecture icon as written, and ``None`` for a flowchart node."""
-
-    id: str
-    label: str
+    label: int | None = Field(ge=0)
     shape: str | None
-    group: str | None
+    group: int | None = Field(ge=0)
     line: int | None
 
 
-class DiagramJunction(_Reading):
-    """An architecture junction: a point where edges meet, never an element."""
+class DiagramEdges(_Reading):
+    """The edges of one diagram line that share a label and an arrow.
 
-    id: str
-    group: str | None
-    line: int | None
+    Each pair of ``ends`` is the index of the source part and of the target
+    part. ``label`` is an index into :attr:`DiagramStructure.labels`, and
+    ``None`` for an edge with no label.
+    """
 
-
-class DiagramEdge(_Reading):
-    """An edge between two nodes, groups or junctions, by their diagram IDs."""
-
-    source: str
-    target: str
-    label: str
+    label: int | None = Field(ge=0)
     arrow: Arrow
     line: int | None
+    ends: tuple[tuple[Annotated[int, Field(ge=0)], Annotated[int, Field(ge=0)]], ...]
 
 
 class DiagramStructure(_Reading):
-    """What Mermaid's parser read from a diagram."""
+    """What Mermaid's parser read from a diagram.
+
+    **Each label and each diagram ID is written once** (ADR 0156). A part
+    names its label and its group by index, and an edge names its label and
+    its two parts by index. So the structure grows with the diagram text,
+    also where Mermaid makes one edge for each pair of ``a & b --> c & d``.
+    """
 
     kind: Literal["flowchart", "architecture"]
-    groups: tuple[DiagramGroup, ...]
-    nodes: tuple[DiagramNode, ...]
-    junctions: tuple[DiagramJunction, ...]
-    edges: tuple[DiagramEdge, ...]
+    labels: tuple[str, ...]
+    parts: tuple[DiagramPart, ...]
+    edges: tuple[DiagramEdges, ...]
+
+    @model_validator(mode="after")
+    def _each_index_names_its_row(self) -> Self:
+        """Each index names a row of its table, and each group index a group."""
+        labels = [part.label for part in self.parts]
+        labels += [edges.label for edges in self.edges]
+        if any(index is not None and index >= len(self.labels) for index in labels):
+            raise ValueError("a label index names no label")
+        if any(
+            part.group is not None
+            and (
+                part.group >= len(self.parts) or self.parts[part.group].type != "group"
+            )
+            for part in self.parts
+        ):
+            raise ValueError("a group index names no group")
+        ends = (index for edges in self.edges for pair in edges.ends for index in pair)
+        if any(index >= len(self.parts) for index in ends):
+            raise ValueError("an edge end names no part")
+        return self
+
+    def name(self, index: int) -> str:
+        """The label of the part at ``index``, or its ID where it has none."""
+        part = self.parts[index]
+        return part.id if part.label is None else self.labels[part.label]
 
 
 class DiagramRefusal(_Reading):

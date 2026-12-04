@@ -379,6 +379,7 @@ DATA_WALKS: dict[str, str] = {
         (
             "tests/test_corpus_diagrams.py:test_each_diagram_is_what_the_generator_writes",
             "tests/test_sources.py:TestTheDiagramType.test_each_corpus_diagram_passes",
+            "tests/test_diagram_size.py:test_an_honest_diagram_reads_within_twice_its_size",
         ),
         "reads the corpus diagrams that a generator writes, which are case data",
     ),

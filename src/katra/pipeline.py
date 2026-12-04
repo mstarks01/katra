@@ -113,6 +113,7 @@ class AdkPipelineRunner:
         certification: CertificationGate | None,
     ) -> None:
         self._pipeline = pipeline
+        self.prompt_bounds = pipeline.prompt_bounds
         self._certification = certification
         self._executor = GraphExecutor(
             pipeline, app_name=app_name, session_service=session_service

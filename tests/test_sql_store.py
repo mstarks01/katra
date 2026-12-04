@@ -72,6 +72,7 @@ from katra.store_settings import StoreConfigError, holds_password
 from katra.validation import ValidationIssue
 from tests.factories import (
     DEFAULT_FRAMEWORKS,
+    NO_MODEL_NODES,
     SEEDING_BUDGET,
     TOKENS,
     WEB_OWNER,
@@ -1122,6 +1123,8 @@ def metered_report() -> Report:
 
 class CountingRunner:
     """A runner that completes with :func:`metered_report`, and counts its runs."""
+
+    prompt_bounds = NO_MODEL_NODES
 
     def __init__(self) -> None:
         self.runs = 0
