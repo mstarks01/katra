@@ -15,7 +15,6 @@ from fastapi.responses import (
     JSONResponse,
     PlainTextResponse,
     Response,
-    StreamingResponse,
 )
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 
@@ -26,7 +25,7 @@ from katra.answer_bodies import (
     read_answers,
     read_corrections,
 )
-from katra.api import FrameworkRequest, JobSubmission
+from katra.api import EventStreams, FrameworkRequest, JobSubmission, StreamsFull
 from katra.authorization import caller_of, granted_owner
 from katra.controls import CONTROL_ID, MAX_CONTROLS_CEILING
 from katra.errors import refusal_text
@@ -196,6 +195,7 @@ async def _stream(
     *,
     owner_id: str,
     check: Callable[[], Awaitable[StreamClose | None]],
+    gone: Callable[[], Awaitable[bool]],
 ) -> AsyncIterator[str]:
     """Every status event the store records for the job, as it records them,
     then one frame for how it ended. Where ``progress`` is given, each node
@@ -207,7 +207,8 @@ async def _stream(
     The store's event log is the one record of the run. The page acts on its
     end, so the last frame carries what the page shows for it: the questions
     a pause asks, where a report is, why a report is withheld, why a
-    description was refused, or why a run failed.
+    description was refused, or why a run failed. A refusal of ``check``,
+    or a client that left (``gone``), ends the stream with no such frame.
     """
 
     def frame(event: JobEvent) -> str | None:
@@ -219,7 +220,7 @@ async def _stream(
 
     if progress is not None:
         yield f"event: node\ndata: {json.dumps(progress([]))}\n\n"
-    refused = False
+    refused = left = False
 
     async def checked() -> StreamClose | None:
         nonlocal refused
@@ -227,11 +228,16 @@ async def _stream(
         refused = last is not None
         return last
 
+    async def leaves() -> bool:
+        nonlocal left
+        left = await gone()
+        return left
+
     async for written in event_frames(
-        workspace.store, run_id, frame=frame, check=checked
+        workspace.store, run_id, gone=leaves, frame=frame, check=checked
     ):
         yield written
-    if refused:
+    if refused or left:
         return
     try:
         record = await job_or_none(answers.envelope(run_id, owner_id))
@@ -288,6 +294,7 @@ def add_run_routes(app: FastAPI, cell: Cell, workspace: Workspace) -> None:
     """Add the routes of the runs of the workspace to ``app``: the list, the
     read, the stop, the delete and the title of an analysis, the submission,
     the answers, the amendment, the correction and the event stream."""
+    streams = EventStreams()
 
     def no_such_run() -> JSONResponse:
         return json_message(404, "This analysis is no longer available.")
@@ -594,20 +601,25 @@ def add_run_routes(app: FastAPI, cell: Cell, workspace: Workspace) -> None:
         )
         if record is None:
             return no_stream()
-        return StreamingResponse(
-            _stream(
-                workspace,
-                current.answers,
-                run_id,
-                # A job that ended before this request can be a record of an
-                # earlier build, with node names that no graph holds.
-                None if ended(record) else await _running_line(workspace, record),
-                owner_id=record.owner_id,
-                check=partial(check_stream, request, run_id),
-            ),
-            media_type="text/event-stream",
-            headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
+        frames = _stream(
+            workspace,
+            current.answers,
+            run_id,
+            # A job that ended before this request can be a record of an
+            # earlier build, with node names that no graph holds.
+            None if ended(record) else await _running_line(workspace, record),
+            owner_id=record.owner_id,
+            check=partial(check_stream, request, run_id),
+            gone=request.is_disconnected,
         )
+        try:
+            return streams.stream(
+                caller_of(request),
+                frames,
+                headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
+            )
+        except StreamsFull as full:
+            return json_message(429, str(full))
 
     @app.post("/correct/{run_id}")
     async def correct(run_id: str, request: Request) -> Response:

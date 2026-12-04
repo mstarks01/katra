@@ -65,6 +65,10 @@ class Sessions:
         Record.
         ``touch`` gives a live one a new last-use time; an event stream reads
         with ``touch=False``, so its reads do not keep the session alive.
+        A read with ``touch=False`` writes nothing, so on SQLite it never
+        waits for the write lock of the database (#2504). Only the end of
+        a session takes it, in a transaction of its own that reads the row
+        again, so two reads of one ended session write one Audit Record.
         """
         t = sql_tables()
         key = t.sessions.c.id_sha256 == id_sha256
@@ -82,34 +86,30 @@ class Sessions:
             is_passkey_source().label("on_passkey_source"),
             t.identity_sources.c.mfa_rule,
         ).where(key)
-        async with self._transaction(writes=True) as connection:
+        async with self._transaction(writes=touch) as connection:
             row = (await connection.execute(query)).one_or_none()
             if row is None:
                 return None, []
-            account = account_of(row)
-            cause = _end_cause(row, account, timeouts, now)
-            if cause is not None:
-                # The read took no row lock, so the ``install`` row comes
-                # before the session row, as in a disable.
-                await lock_install(connection)
-                rows = await end_sessions(
-                    connection, key, account.actor(None, None), cause
-                )
-                return None, rows
-            if touch:
+            cause = _end_cause(row, account_of(row), timeouts, now)
+            touched = touch and cause is None
+            if touched:
                 await connection.execute(
                     update(t.sessions).where(key).values(last_used_at=now)
                 )
+        if cause is not None:
+            row, ended = await self._end_if_ended(query, key, timeouts, now)
+            if row is None:
+                return None, ended
         view = SessionView(
             id_sha256=id_sha256,
-            account=account,
+            account=account_of(row),
             principal_id=row.principal_id,
             passkey_id=row.passkey_id,
             login_at=row.login_at,
             recent_login_at=recent_login_at(
                 row.login_at, row.auth_time, oidc=not row.on_passkey_source
             ),
-            last_used_at=now if touch else row.last_used_at,
+            last_used_at=now if touched else row.last_used_at,
             settings_revision=row.settings_revision,
             on_passkey_source=bool(row.on_passkey_source),
             source_id=row.source_id,
@@ -121,6 +121,32 @@ class Sessions:
             ),
         )
         return view, []
+
+    async def _end_if_ended(
+        self,
+        query: Select[Any],
+        key: ColumnElement[bool],
+        timeouts: SessionTimeouts,
+        now: datetime,
+    ) -> tuple[Row[Any] | None, list[AuditRow]]:
+        """End the session of ``key`` under the write lock where it still
+        ends at ``now``, and give the audit rows. A session that another
+        read ended writes none, and one that is live again gives its row of
+        ``query``."""
+        async with self._transaction(writes=True) as connection:
+            # The ``install`` row comes before the session row, as in a
+            # disable.
+            await lock_install(connection)
+            row = (await connection.execute(query)).one_or_none()
+            if row is None:
+                return None, []
+            account = account_of(row)
+            cause = _end_cause(row, account, timeouts, now)
+            if cause is None:
+                return row, []
+            return None, await end_sessions(
+                connection, key, account.actor(None, None), cause
+            )
 
     async def sessions_of(
         self, owner_id: str, timeouts: SessionTimeouts, *, rp_id: str

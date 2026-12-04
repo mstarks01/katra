@@ -894,7 +894,8 @@ BOUND_COPIES: list[tuple[Path, str, int]] = [
         max_body_bytes(SHIPPED_RESILIENCE.source_limits())
         // SHIPPED_RESILIENCE.max_source_bytes,
     ),
-    (HTTP_API, r"A token may hold at most (\d+) streams", MAX_EVENT_STREAMS_PER_OWNER),
+    (HTTP_API, r"An account may hold at most (\d+) streams", MAX_EVENT_STREAMS_PER_OWNER),
+    (WEB_APP, r"An account may hold at most (\d+) progress", MAX_EVENT_STREAMS_PER_OWNER),
     (HTTP_API, r"so a (\w+) stream gets `429`", MAX_EVENT_STREAMS_PER_OWNER + 1),
     (
         HTTP_API,

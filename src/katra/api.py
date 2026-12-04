@@ -208,10 +208,11 @@ def max_control_body_bytes(limits: ControlLimits) -> int:
     return max_body_bytes(whole) + items * _ITEM_FRAMING_BYTES
 
 
-#: How many event streams one owner may hold open at once. Each stream polls
-#: the store until its job is terminal, and a job that waits on answers is not,
-#: so a stream can stay open for as long as its caller keeps it. A page follows
-#: one job at a time; eight leaves room for a few tabs and a reconnect.
+#: How many event streams one account may hold open at once in one app. Each
+#: stream polls the store until its job is terminal, and a job that waits on
+#: answers is not, so a stream can stay open for as long as its caller keeps
+#: it. A page follows one job at a time; eight leaves room for a few tabs and a
+#: reconnect.
 MAX_EVENT_STREAMS_PER_OWNER = 8
 
 #: How long a ``Last-Event-ID`` may be. The shape itself is
@@ -599,10 +600,47 @@ class _CountedStream(StreamingResponse):
             self._release()
 
 
-def _release_stream(streams: Counter[str], owner_id: str) -> None:
-    streams[owner_id] -= 1
-    if streams[owner_id] <= 0:
-        del streams[owner_id]
+class StreamsFull(Exception):
+    """The account of a new event stream already holds
+    :data:`MAX_EVENT_STREAMS_PER_OWNER` open streams in the app."""
+
+
+class EventStreams:
+    """The event streams that each account holds open in one app."""
+
+    def __init__(self) -> None:
+        self._open: Counter[str] = Counter()
+
+    def stream(
+        self,
+        caller: Caller,
+        frames: AsyncIterator[str],
+        *,
+        headers: Mapping[str, str],
+    ) -> StreamingResponse:
+        """The response of ``frames``, which holds one stream of the account
+        of ``caller`` until it ends, or :class:`StreamsFull` where the account
+        holds the cap. **The one reader of the cap**
+        :data:`MAX_EVENT_STREAMS_PER_OWNER`: the event streams of ``/v1``
+        and of the web app call it."""
+        owner_id = caller.account.owner_id
+        if self._open[owner_id] >= MAX_EVENT_STREAMS_PER_OWNER:
+            raise StreamsFull(
+                f"{MAX_EVENT_STREAMS_PER_OWNER} event streams are open for this"
+                " account; close one first"
+            )
+        self._open[owner_id] += 1
+        return _CountedStream(
+            partial(self._release, owner_id),
+            frames,
+            media_type="text/event-stream",
+            headers=headers,
+        )
+
+    def _release(self, owner_id: str) -> None:
+        self._open[owner_id] -= 1
+        if self._open[owner_id] <= 0:
+            del self._open[owner_id]
 
 
 def _problem_response(
@@ -1189,7 +1227,7 @@ def create_app(
     app.state.limiter = RateLimiter()
     # A trusted proxy list that the check refuses stops the start (ADR 0141).
     app.state.proxies = trusted_proxies(os.environ)
-    app.state.event_streams = Counter()
+    app.state.event_streams = EventStreams()
     # The claims of free places, and the tasks of the jobs they start (ADR
     # 0153).
     app.state.claims = Claims(partial(_claim, app))
@@ -1435,14 +1473,6 @@ def create_app(
         job_id: str, request: Request, owner_id: str = Depends(granted_owner)
     ) -> StreamingResponse:
         await _answers(request).envelope(job_id, owner_id)
-        streams: Counter[str] = request.app.state.event_streams
-        if streams[owner_id] >= MAX_EVENT_STREAMS_PER_OWNER:
-            raise HTTPException(
-                status_code=429,
-                detail=f"{MAX_EVENT_STREAMS_PER_OWNER} event streams are open"
-                " for this token; close one first",
-            )
-        streams[owner_id] += 1
         last_event_id = request.headers.get("last-event-id", "")
         seen = ascii_int(last_event_id, max_digits=_LAST_EVENT_ID_DIGITS) or 0
         store: JobStore = request.app.state.store
@@ -1469,11 +1499,10 @@ def create_app(
             check=partial(stream_check, tables, caller_now, job_id, gone=None),
         )
 
-        return _CountedStream(
-            partial(_release_stream, streams, owner_id),
-            frames,
-            media_type="text/event-stream",
-            headers={"Cache-Control": "no-store"},
-        )
+        streams: EventStreams = request.app.state.event_streams
+        try:
+            return streams.stream(caller, frames, headers={"Cache-Control": "no-store"})
+        except StreamsFull as full:
+            raise HTTPException(status_code=429, detail=str(full)) from None
 
     return app

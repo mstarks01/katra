@@ -1773,9 +1773,13 @@
       else working(line.words);
     };
     const stream = new EventSource("/events/" + encodeURIComponent(runId));
+    // A stream that breaks, or that the service refuses because the account
+    // holds the most streams it may (429), leaves the run to the status
+    // answer, which the workspace reads every 1.5 seconds.
     stream.addEventListener("error", () => {
       stream.close();
-      fail("The progress connection was interrupted. Open Analyses to check this run before starting another.");
+      if (typeof workspace !== "undefined") workspace.open(runId);
+      else fail("The progress connection was interrupted. Open Analyses to check this run before starting another.");
     });
     stream.addEventListener("questions", (event) => {
       stream.close();

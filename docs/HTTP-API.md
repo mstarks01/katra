@@ -339,8 +339,8 @@ next one. See [ADR 0007](adr/0007-per-caller-concurrency-ceiling.md).
 
 ### How many event streams you may hold open
 
-A token may hold at most 8 streams from `GET /v1/jobs/{id}/events` open at
-once, over all its jobs. A stream stays open until its job reaches a terminal
+An account may hold at most 8 streams from `GET /v1/jobs/{id}/events` open
+at once, over all the jobs it reads. A stream stays open until its job reaches a terminal
 state, the service cannot read the job, or you close it, so a ninth stream
 gets `429`. Close a stream, or wait for
 its job to end, and open the next one.
