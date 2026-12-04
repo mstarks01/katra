@@ -38,6 +38,11 @@ FLOOR = 11
 _FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
 
 
+def _node_count(module: ast.Module) -> int:
+    """The count of the nodes of ``module``, without the module itself."""
+    return sum(1 for _ in ast.walk(module)) - 1
+
+
 def _body_key(node: ast.FunctionDef | ast.AsyncFunctionDef) -> str | None:
     body = node.body
     if (
@@ -47,8 +52,7 @@ def _body_key(node: ast.FunctionDef | ast.AsyncFunctionDef) -> str | None:
     ):
         body = body[1:]
     module = ast.Module(body=body, type_ignores=[])
-    nodes = sum(1 for _ in ast.walk(module)) - 1
-    return ast.dump(module) if nodes >= FLOOR else None
+    return ast.dump(module) if _node_count(module) >= FLOOR else None
 
 
 def duplicates() -> list[list[str]]:
@@ -93,8 +97,7 @@ def _nodes(source: str) -> int:
     """The count of nodes in the body of the one function in ``source``."""
     function = ast.parse(source).body[0]
     assert isinstance(function, ast.FunctionDef)
-    body = function.body
-    return sum(1 for _ in ast.walk(ast.Module(body=body, type_ignores=[]))) - 1
+    return _node_count(ast.Module(body=function.body, type_ignores=[]))
 
 
 #: The smallest body that the lint compares: a helper that two tests shared.
