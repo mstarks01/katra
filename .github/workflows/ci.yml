@@ -246,13 +246,18 @@ jobs:
       # Ubuntu mirror can hold that download for many minutes. The job keeps
       # the downloaded .deb files in the Actions cache, keyed by the runner
       # image and the locked Playwright version, and apt installs from them.
-      # Playwright runs apt-get, which keeps each file that it downloads in
-      # /var/cache/apt/archives. apt checks each cached file against the hashes in the mirror's signed
-      # package index, so a changed file fails the install. A file that the
-      # index no longer lists stays unused, and apt downloads its new version.
+      #
+      # apt takes a file in /var/cache/apt/archives on its size alone, with no
+      # hash check. So the install step copies a restored file there only
+      # where its SHA-256 is in the signed package index that apt-get update
+      # fetched; any other file stays out. Playwright runs apt-get, which keeps
+      # each file that it downloads, and apt-get autoclean removes each file
+      # that the index no longer lists before the save.
       - name: Name the browser package cache
         id: debs
         run: |
+          test "$(grep -c '^name = "playwright"$' uv.lock)" = 1 \
+            || { echo "::error::uv.lock must hold one playwright entry"; exit 1; }
           playwright=$(grep -A1 '^name = "playwright"$' uv.lock | sed -n 's/^version = "\(.*\)"$/\1/p')
           test -n "$playwright" || { echo "::error::no playwright version in uv.lock"; exit 1; }
           echo "key=apt-browser-$ImageOS-$ImageVersion-playwright-$playwright" >> "$GITHUB_OUTPUT"
@@ -272,9 +277,23 @@ jobs:
       - name: Install the browser
         run: |
           mkdir -p ~/apt-debs
-          sudo cp ~/apt-debs/*.deb /var/cache/apt/archives/ 2>/dev/null || true
+          sudo apt-get update -qq
+          # $(FILENAME) is apt's own placeholder, not a shell expansion.
+          # shellcheck disable=SC2016
+          apt-get indextargets --format '$(FILENAME)' 'Identifier: Packages' \
+            | xargs -r -n1 /usr/lib/apt/apt-helper cat-file \
+            | sed -n 's/^SHA256: //p' | sort -u > "$RUNNER_TEMP/index-sha256"
+          for deb in ~/apt-debs/*.deb; do
+            [ -e "$deb" ] || continue
+            sum=$(sha256sum "$deb" | cut -d' ' -f1)
+            if grep -qxF "$sum" "$RUNNER_TEMP/index-sha256"; then
+              sudo cp "$deb" /var/cache/apt/archives/
+            fi
+          done
           uv sync --locked --group browser
           uv run --group browser playwright install --with-deps chromium
+          sudo apt-get autoclean -qq
+          rm -f ~/apt-debs/*.deb
           cp /var/cache/apt/archives/*.deb ~/apt-debs/ 2>/dev/null || true
 
       - name: Save the browser packages
