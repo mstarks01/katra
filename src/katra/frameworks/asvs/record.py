@@ -306,9 +306,10 @@ class DraftRequirementRuling(Claim):
         return requirement_of(draft.id)
 
     @classmethod
-    def question_line(cls, draft: Claim) -> QuestionLine:
-        """The question line of the requirement a draft rules on."""
-        return QUESTION_LINES[cls.unit_of(draft)]
+    def question_line(cls, draft: Claim) -> QuestionLine | None:
+        """The question line of the requirement a draft rules on, or ``None``
+        for an ID that names no requirement, which a stored report can hold."""
+        return QUESTION_LINES.get(cls.unit_of(draft))
 
     @classmethod
     def unsupported(cls, proposal: Any) -> str:

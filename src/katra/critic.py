@@ -555,14 +555,17 @@ def _place_words(
     The element reads as a place (:func:`~katra.open_facts.place_words`).
     Words over ``room`` are cut with an ellipsis, so the question fits the
     ``subject`` field. Words that cannot sit in a quoted question, after the
-    cut, read as the element's ID.
+    cut, read as the element's ID, cut the same way.
     """
-    words = place_words(element_id, names, model)
-    if len(words) > room:
-        words = f"{words[: room - 1]}…"
+    words = _cut(place_words(element_id, names, model), room)
     if not quotable(words) or free_text_fault(words) is not None:
-        words = element_id
+        words = _cut(element_id, room)
     return words
+
+
+def _cut(words: str, room: int) -> str:
+    """``words`` in ``room`` characters or fewer, with an ellipsis where cut."""
+    return words if len(words) <= room else f"{words[: room - 1]}…"
 
 
 def _asked_from_lines(

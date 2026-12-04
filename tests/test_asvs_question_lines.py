@@ -38,7 +38,7 @@ EITHER = "V1.1.1"
 SYSTEM = "V2.1.1"
 
 
-def _review(requirement: str, *refs: UnknownRef):
+def _review(requirement: str, *refs: UnknownRef, model=None):
     draft = asvs_draft(
         id=asvs_claim_id(requirement),
         chapter=next(r.lane for r in REQUIREMENTS if r.id == requirement),
@@ -47,7 +47,7 @@ def _review(requirement: str, *refs: UnknownRef):
         id=draft.id,
         verdict=ProposedVerdict(reason="rests on it", related_unknowns=list(refs)),
     )
-    return review_issues([draft], [ruling], valid_model(), {}, ruled_in=())
+    return review_issues([draft], [ruling], model or valid_model(), {}, ruled_in=())
 
 
 def _asked(problems) -> list[str]:
@@ -107,6 +107,27 @@ def test_an_element_question_that_names_no_element_goes_to_the_re_ask(ref):
     assert [problem.kind for problem in problems.problems] == ["unresolved-unknown"]
     assert "names no element" in problems.messages[0]
     assert problems.repairable == {asvs_claim_id(ELEMENT)}
+
+
+def test_a_name_the_quote_rule_refuses_reads_as_its_id_and_fits_the_subject():
+    model = valid_model()
+    long_id = "store:" + "a" * 290
+    (store,) = [s for s in model.data_stores if s.id == "store:orders-db"]
+    renamed = store.model_copy(update={"id": long_id, "name": 'Orders "DB"'})
+    model = model.model_copy(
+        update={
+            "data_stores": [renamed if s is store else s for s in model.data_stores]
+        }
+    )
+    problems = _review(ELEMENT, UnknownRef(element_id=long_id), model=model)
+    (asked,) = _asked(problems)
+    assert len(asked) <= SUBJECT_MAX_CHARS
+    assert "store:aaa" in asked and '"' not in asked
+
+
+def test_a_claim_id_outside_the_catalog_has_no_line():
+    draft = asvs_draft(id="v5.0.0-99.9.9", chapter="authentication")
+    assert type(draft).question_line(draft) is None
 
 
 def test_an_element_the_model_lacks_goes_to_the_re_ask():
