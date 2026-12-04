@@ -74,6 +74,7 @@ from webapp.login import (
     limited,
     refused_attempt_counted,
     session_of,
+    session_owner,
     set_login_cookie,
     set_session_cookie,
 )
@@ -198,10 +199,12 @@ async def start_login(
     *,
     invitation_digest: str | None = None,
     return_page: str | None = None,
+    link_session: str | None = None,
     named: bool = False,
 ) -> Response:
     """Start a login through ``source``: a login record and the URL of the
-    provider, with the source's name where ``named``. A source whose secret
+    provider, with the source's name where ``named``. A recent login names
+    the Session that asked for it (``link_session``). A source whose secret
     does not decrypt is refused before any redirect (ADR 0150)."""
     state = oidc_state(request)
     client = source_client(source, state.keys())
@@ -225,6 +228,7 @@ async def start_login(
             source_id=source.id,
             return_page=return_page,
         ),
+        link_session=link_session,
     )
     if token is None:
         return await refused_attempt_counted(request, NO_INVITATION)
@@ -321,7 +325,9 @@ def add_oidc_login_routes(app: FastAPI) -> None:
         )
         if source is None or source.kind != "oidc" or not source.enabled:
             return json_message(409, "Your session has no provider to confirm with.")
-        return await start_login(request, source, "reauth", return_page=page)
+        return await start_login(
+            request, source, "reauth", return_page=page, link_session=session.id_sha256
+        )
 
     @app.get("/login/callback", response_class=HTMLResponse)
     async def callback(request: Request) -> Response:
@@ -544,6 +550,7 @@ OidcLoginRefusal = (
         "no-mapped-group",
         "sid-too-long",
         "userinfo-sub",
+        "other-account",
     ]
     | OidcAccountRefusal
     | OidcLoginWriteRefusal
@@ -618,6 +625,14 @@ async def _person_login(
     if _other_userinfo_sub(claims, info):
         owner = None if holder is None else holder.account
         return await _refuse_login(request, "userinfo-sub", owner)
+    # A recent login confirms only the account of the Session that asked for
+    # it (ADR 0139).
+    if record.link_session is not None and (
+        holder is None
+        or await session_owner(request, record.link_session) != holder.account.owner_id
+    ):
+        owner = None if holder is None else holder.account
+        return await _refuse_login(request, "other-account", owner)
     if holder is not None:
         account = holder.account
         reason: OidcLoginRefusal | None = None

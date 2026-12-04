@@ -414,7 +414,8 @@ class LoginRecord:
     nonce: str | None = None
     pkce_verifier: str | None = None
     source_id: str | None = None
-    #: The session that started a test login.
+    #: The session that started a test login or a passkey confirm of a
+    #: recent login.
     link_session: str | None = None
     #: The page that the login returns to.
     return_page: str | None = None

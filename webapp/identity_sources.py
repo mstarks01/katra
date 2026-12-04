@@ -523,9 +523,9 @@ def add_identity_source_routes(app: FastAPI) -> None:
                 nonce=begun.nonce,
                 pkce_verifier=begun.verifier,
                 source_id=source_id,
-                link_session=session_of(request).id_sha256,
                 return_page="/identity-sources",
             ),
+            link_session=session_of(request).id_sha256,
         )
         answer = JSONResponse({"next": begun.url})
         set_login_cookie(answer, token)

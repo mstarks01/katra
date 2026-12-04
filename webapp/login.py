@@ -147,8 +147,9 @@ Reason = Literal["setup-required", "login-required", "session-ended", "reauth-re
 #: :data:`~katra.sessions.SessionEnd`. The store's login write gives each
 #: :data:`~katra.passkeys.PasskeyLoginRefusal`: ``no-way-in`` names a passkey
 #: that :func:`katra.passkeys._passkey_logs_in` refuses at that write, or that
-#: is gone at that write.
-LoginRefusal = Literal["no-web-login", PasskeyLoginRefusal]
+#: is gone at that write. ``other-account`` names a passkey of another
+#: account than the Session that asked for a confirm of a recent login.
+LoginRefusal = Literal["no-web-login", "other-account", PasskeyLoginRefusal]
 
 _ID = "{run_id}"
 
@@ -1244,7 +1245,9 @@ def add_login_routes(app: FastAPI) -> None:
             return await refused_attempt_counted(
                 request, "The passkey was not accepted."
             )
-        return await _log_in(request, holder, body.credential, record.challenge)
+        return await _log_in(
+            request, holder, body.credential, record.challenge, record.link_session
+        )
 
     @app.post("/logout")
     async def logout(request: Request) -> Response:
@@ -1317,9 +1320,10 @@ def add_login_routes(app: FastAPI) -> None:
     @app.post("/account/confirm/options")
     async def confirm_options(request: Request) -> Response:
         """The options of the passkey login that confirms a recent login
-        (ADR 0139). They allow only the passkeys of the session's account, so
-        the confirm cannot end this session and log in another account. The
-        assertion then goes to ``POST /login``."""
+        (ADR 0139). They allow only the passkeys of the session's account. The
+        login record names this session, and ``POST /login`` refuses a
+        passkey of another account, so the confirm cannot end this session
+        and log in another account."""
         gate = access(request)
         caller = caller_of(request)
         if not session_of(request).on_passkey_source:
@@ -1336,7 +1340,7 @@ def add_login_routes(app: FastAPI) -> None:
         count_login_start(request)
         challenge = os.urandom(32)
         token = await gate.tables.login_records.add_login_record(
-            "login", challenge=challenge
+            "login", challenge=challenge, link_session=session_of(request).id_sha256
         )
         options = webauthn.generate_authentication_options(
             rp_id=gate.rp_id,
@@ -1411,8 +1415,12 @@ async def _log_in(
     holder: PasskeyHolder,
     credential: dict[str, Any],
     challenge: bytes,
+    confirms: str | None,
 ) -> Response:
     """Check the assertion of ``holder``'s passkey, and make the Session.
+
+    ``confirms`` is the Session that asked for a confirm of a recent login
+    (ADR 0139). Only a passkey of that Session's account confirms it.
 
     The library gets a stored count of zero, so it never refuses a login for
     its count. The store's login write applies the rule of ADR 0151 against
@@ -1439,6 +1447,10 @@ async def _log_in(
         return await refused_attempt_counted(request, "The passkey was not accepted.")
     if not holder.account.web_login:
         return await _refuse_passkey(request, holder, actor, "no-web-login")
+    if confirms is not None and await session_owner(request, confirms) != (
+        holder.account.owner_id
+    ):
+        return await _refuse_passkey(request, holder, actor, "other-account")
     earlier = request.cookies.get(SESSION_COOKIE)
     logged_in = await gate.tables.passkeys.log_in(
         holder.passkey_id,
@@ -1452,6 +1464,16 @@ async def _log_in(
         return await _refuse_passkey(request, holder, actor, logged_in)
     token, rows = logged_in
     return _session_answer(token, rows, "/")
+
+
+async def session_owner(request: Request, id_sha256: str) -> str | None:
+    """The owner ID of the live Session ``id_sha256``, or ``None``."""
+    gate = access(request)
+    session, ended = await gate.tables.sessions.session(
+        id_sha256, gate.timeouts, rp_id=gate.rp_id, touch=False
+    )
+    emit(ended)
+    return None if session is None else session.account.owner_id
 
 
 async def _refuse_passkey(

@@ -943,6 +943,28 @@ class TestARecentLogin:
         answer = client.get(back, follow_redirects=False)
         assert (answer.status_code, answer.headers["location"]) == (303, "/accounts")
 
+    @pytest.mark.parametrize("who", ["bob", "carol"])
+    def test_it_refuses_another_identity_and_keeps_the_session(
+        self, web, provider, who
+    ):
+        """The confirm record holds the session that asked for it, so an
+        identity of another account, or a new identity, does not log in, and
+        the session stays."""
+        client, store = web
+        source_id = source_for_people(client, store, provider, admits="open")
+        person_login(client, provider, source_id, "bob")
+        person_login(client, provider, source_id, "alice")
+        session = client.cookies.get(SESSION_COOKIE)
+        started = client.post(
+            "/account/confirm/oidc", json={"page": "/"}, headers=SAME_ORIGIN
+        )
+        back = provider.authorize(started.json()["next"], who)
+
+        assert client.get(back, follow_redirects=False).status_code == 403
+        assert client.cookies.get(SESSION_COOKIE) == session
+        assert account_of(store, "carol") is None
+        assert client.get("/account/detail").status_code == 200
+
     @pytest.mark.parametrize("page", ["//intranet", "https://evil.test/", "/a?b"])
     def test_a_return_page_that_leaves_the_app_returns_home(self, web, provider, page):
         client, store = web
