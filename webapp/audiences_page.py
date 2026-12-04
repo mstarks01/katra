@@ -25,7 +25,7 @@ from katra.audit import emit
 from katra.authorization import caller_of
 from katra.claims import FrameworkName
 from webapp.accounts_page import MAX_ACCOUNTS_BODY_BYTES, answer_change
-from webapp.login import access
+from webapp.login import access, recent_login_fields
 from webapp.page import json_message, model_body
 
 #: The most entries of one kind that an audience holds.
@@ -98,6 +98,7 @@ def add_audience_routes(
                     for account in await gate.tables.accounts.all_accounts()
                 ],
                 "max_name_chars": MAX_ACCOUNT_NAME_CHARS,
+                **recent_login_fields(caller_of(request)),
             }
         )
 
@@ -186,6 +187,7 @@ def add_audience_routes(
                     _account_row(account)
                     for account in await gate.tables.accounts.all_accounts()
                 ],
+                **recent_login_fields(caller_of(request)),
             }
         )
 

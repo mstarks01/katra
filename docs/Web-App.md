@@ -631,7 +631,8 @@ a login in the last 15 minutes. The page shows the link once, with "Copy":
 send it to the person. The link works once, for 7 days, and the service keeps
 only a digest of its code. The person opens the link, gives their own name and
 makes a passkey, and the service makes the account in the same step. The
-**Invitations** list shows each open Invitation, and "Revoke" deletes one. A
+**Invitations** list shows each open Invitation, and "Revoke" deletes one at
+once, with no recent login. A
 used, revoked or expired link gets the same refusal (ADR 0137). An Invitation
 goes to the source for people that is on. A source with a group mapping takes
 no Invitation, because the mapping gives the role. While the passkey source is
@@ -642,13 +643,15 @@ administrator logs in through it.
 pipeline, that submits jobs through `/v1`. A Machine Account has the `member`
 role and no web login: the service refuses its passkey login and ends each
 Session that names it (ADR 0146). Its credential on `/v1` is an API Key, or
-one Principal that a Link Code binds.
+one Principal that a Link Code binds. The create needs a login in the last
+15 minutes.
 
 Each Machine Account row holds its **API Keys**, at most 2. "Create an API
 Key" asks for a life of 30, 90 or 365 days, with 90 selected, and needs a login
 in the last 15 minutes. The page then shows the new key once, with "Copy";
 the service keeps only a digest and the last 4 characters as a hint. "Revoke"
-deletes a key, and the next request with it gets the answer of an unknown key.
+deletes a key at once, with no recent login, and the next request with it gets
+the answer of an unknown key.
 A banner lists each valid key that expires in the next 14 days, and the row of
 an expired key says that it expired (ADR 0151). The
 [HTTP API guide](HTTP-API.md#api-keys) gives the answers of `/v1` to a key.
@@ -664,12 +667,14 @@ the delete come last.
   another account's work writes an Audit Record before the read (ADR 0149).
   An answer, an Amendment or a continue by an administrator makes a job of the
   account that owns the analysis, and that job counts against the owner's
-  limits.
+  limits. A change and a delete of another account's work need a login in
+  the last 15 minutes.
 - **Limits.** "Save the limits" sets the account's Limit Override: the
   running jobs, the jobs in each window, the tokens in each window and the
   jobs that the web app keeps. An empty field uses the install value. The
   token bound across every account has no override (ADR 0142). The change
-  writes an Audit Record, and the account's next job reads it.
+  writes an Audit Record, and the account's next job reads it. The save
+  needs a login in the last 15 minutes.
 - **Role.** "Save the role" gives the account the `administrator` or the
   `member` role. It needs a login in the last 15 minutes, and it applies at
   the account's next request. A Machine Account always has the `member` role.
@@ -687,7 +692,7 @@ the delete come last.
   ([HTTP API guide](HTTP-API.md#link-an-oidc-identity)). Only the answer for a
   Machine Account holds the bare code. The code works once,
   for 7 days, and the service keeps only a digest of it. "Revoke" deletes an
-  open code, and a disable of the account deletes each of its codes (ADR
+  open code with no recent login, and a disable of the account deletes each of its codes (ADR
   0144). A person's Link Code adds a passkey, so a person who logs in through
   an OIDC source gets none, and the page does not show the card. A disabled
   account gets no Link Code.
@@ -875,6 +880,10 @@ session but this one. An administrator also sees "End each session of the
 install", which ends each session but the administrator's own. Each end needs
 a login in the last 15 minutes, and an end stops no job (ADR 0139).
 
+Each administrator change also needs a login in the last 15 minutes (ADR
+0139). A read needs none. A revoke of an Invitation, a Link Code or an API Key
+needs none, so an administrator revokes a leaked credential at once.
+
 A page with a change that needs a recent login asks for it when it opens and
 less than 5 minutes of the 15 remain: a banner shows "Confirm your login".
 The banner shows also after a change that the service refused for an old
@@ -949,6 +958,9 @@ carries. "Restrict…" opens the form of the audience, and "Add to the
 audience" adds a Team or an account. Each chip of the audience has a remove
 button. The page needs the carried frameworks, so it shows the diagnostic
 page while the engine is empty.
+
+Each change on the Teams page and on the Framework access page needs a login
+in the last 15 minutes.
 
 These rules apply:
 
@@ -1060,6 +1072,11 @@ with its old value and its new value. "Discard" drops them. "Reset to shipped"
 on a value from this page that has a shipped value deletes its row, so the
 shipped value applies again. A value from the process environment cannot change
 here: unset the variable first.
+
+A save needs a login in the last 15 minutes. After a refusal for an old
+login, "Confirm your login" confirms with a passkey and sends the save again,
+so the unsaved changes stay. A session of an OIDC source confirms through its
+provider, which opens the page again without the unsaved changes.
 
 A key field only writes. Type a key to save it, or to replace the saved key. The
 panel lists "a new key" and never the key.

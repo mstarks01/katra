@@ -637,6 +637,7 @@
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
       });
+      await recentLogin.refused(response);
       // A refusal can carry a contradiction beside its message, so the page
       // reads the body once here.
       const data = await jsonOf(response);
@@ -1191,6 +1192,7 @@
       }),
     });
     if (!response.ok) {
+      await recentLogin.refused(response);
       refuse(await messageOf(response, "The service did not keep this change."));
       return;
     }
@@ -1234,6 +1236,7 @@
           links: [], facts: [], save: true, skip: [], presented: presented(), revision, control_scopes: scopes,
         }),
       });
+      await recentLogin.refused(response);
       data = await jsonOf(response);
     } catch {
       answered();
@@ -1453,6 +1456,7 @@
         body: JSON.stringify({ text, revision }),
       });
       if (!amended.ok) {
+        await recentLogin.refused(amended);
         refuse(await messageOf(amended, "The service could not read the corrected description. Try again."));
         return;
       }
@@ -1690,6 +1694,7 @@
         body: JSON.stringify({ links: [], facts: [], presented: presented(), revision }),
       }).catch(() => null);
       if (resumed && !resumed.ok) {
+        await recentLogin.refused(resumed);
         refuse(await messageOf(resumed, "The service could not continue the analysis. Try again."));
         return;
       }

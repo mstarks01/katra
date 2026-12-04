@@ -157,6 +157,21 @@ def revision(client) -> int:
     return page_data(client.get("/settings"))["revision"]
 
 
+def age_the_sessions(store) -> None:
+    """Move the login of each Session 16 minutes back, past the recent-login
+    window."""
+
+    async def age() -> None:
+        async with store._transaction(writes=True) as connection:
+            await connection.execute(
+                update(sessions_table).values(
+                    login_at=datetime.now(UTC) - timedelta(minutes=16)
+                )
+            )
+
+    asyncio.run(age())
+
+
 def save(client, changes=None, remove=(), rev=None):
     body = {
         "revision": revision(client) if rev is None else rev,
@@ -572,6 +587,21 @@ class TestAKeySave:
         assert NEW_KEY.encode() not in sealed
         assert decrypt(KEY, ANTHROPIC, "ciphertext", sealed) == NEW_KEY
 
+    def test_a_stale_session_cannot_save_a_key(self, tmp_path):
+        """A save of a vendor key needs a recent login (ADR 0139)."""
+        app = App(tmp_path)
+        rev = revision(app.client)
+        age_the_sessions(app.store)
+
+        refused = save(app.client, {"credentials.anthropic.api_key": NEW_KEY}, rev=rev)
+
+        assert refused.status_code == 401
+        assert refused.json()["reason"] == "reauth-required"
+        assert (
+            decrypt(KEY, ANTHROPIC, "ciphertext", app.stored().ciphertexts[ANTHROPIC])
+            == TEST_KEYS[ANTHROPIC]
+        )
+
     def test_the_key_reaches_no_response_page_record_or_log(self, tmp_path, caplog):
         caplog.set_level(logging.DEBUG)
         app = App(tmp_path)
@@ -822,16 +852,8 @@ class TestTheReset:
     def test_it_needs_a_recent_login(self, tmp_path):
         app = self.lost(tmp_path)
 
-        async def age() -> None:
-            async with app.store._transaction(writes=True) as connection:
-                await connection.execute(
-                    update(sessions_table).values(
-                        login_at=datetime.now(UTC) - timedelta(minutes=16)
-                    )
-                )
-
         app.client.get("/settings")
-        asyncio.run(age())
+        age_the_sessions(app.store)
         refused = self.reset(app.client)
 
         assert (refused.status_code, refused.json()["reason"]) == (

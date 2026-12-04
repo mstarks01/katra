@@ -11,6 +11,7 @@
   [ADR 0145](0145-an-audit-record-is-a-chained-row-and-a-json-log-line.md),
   [ADR 0146](0146-v1-serves-only-machine-accounts.md),
   [ADR 0148](0148-a-framework-is-open-to-every-account-until-an-administrator-restricts-it.md)
+- **Amended by**: [#2510](https://github.com/mstarks01/katra/issues/2510)
 
 ## Context
 
@@ -34,6 +35,10 @@ verb that no route uses, so `files` has no `change` until a route edits a file.
 An administrative permission is a bare name with no `_own` or `_any` form,
 such as `teams.change`, and it acts on the whole install. Each permission row
 states whether the action needs a recent login (ADR 0139).
+
+> **Amended by [#2510](https://github.com/mstarks01/katra/issues/2510).** A permission row states the effect of its
+> action, a read, a change or a revoke, and the check derives the recent-login
+> rule from the effect and the roles (ADR 0139).
 
 **One check decides each access.** `authorize(caller, family, verb, target)`
 is the one entry point. A target is a kind and an ID, and the kind is `job`,

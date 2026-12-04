@@ -6453,11 +6453,70 @@ def test_a_page_with_a_recent_login_write_asks_for_the_login_at_open(
         ("/sessions", "#sessions-list .row"),
         ("/accounts", "#accounts-list tr"),
         ("/accounts/operator", "#account:not([hidden])"),
+        ("/settings", "#settings-rows tr"),
+        ("/teams", "#teams p"),
+        ("/framework-access", "#frameworks section"),
     ):
         page.goto(path)
         page.wait_for_selector(ready)
         button = page.get_by_role("button", name="Confirm your login")
         assert button.is_visible() is asks, path
+
+
+def _a_passkey_in_the_browser(page, accounts) -> None:
+    """Give ``operator`` a passkey of the browser's virtual authenticator, so
+    a confirm of a recent login answers at once."""
+    _hex_handle(accounts, "operator")
+    _virtual_authenticator(page)
+    page.goto("/account")
+    page.wait_for_selector("#passkeys .row")
+    page.get_by_role("button", name="Add a passkey").click()
+    page.locator("#passkeys input").wait_for()
+
+
+def test_a_refused_change_asks_for_the_login_and_then_passes(account_pages):
+    """#2510: an administrator change needs a recent login. The page offers
+    the confirm after the refusal, and sends the same change again after
+    it."""
+    page, _, accounts = account_pages
+    _a_passkey_in_the_browser(page, accounts)
+    _logged_in_minutes_ago(accounts, 20)
+    page.goto("/teams")
+    page.wait_for_selector("#teams p")
+    confirm = page.get_by_role("button", name="Confirm your login")
+    confirm.wait_for()
+
+    page.fill("#team-name", "Red")
+    page.get_by_role("button", name="Create a Team").click()
+    page.get_by_text("This change needs a recent login.").wait_for()
+    assert page.locator("#teams .card").count() == 0
+    confirm.click()
+
+    page.wait_for_selector("#teams .card h2")
+    assert page.inner_text("#teams .card h2") == "Red"
+    assert confirm.is_hidden()
+    assert page.input_value("#team-name") == ""
+
+
+def test_a_refused_settings_save_keeps_the_changes_and_saves_after_the_confirm(
+    account_pages,
+):
+    """#2510: the confirm sends the refused save again, so the unsaved
+    changes stay."""
+    page, _, accounts = account_pages
+    _a_passkey_in_the_browser(page, accounts)
+    _logged_in_minutes_ago(accounts, 20)
+    timeout = 'tr[data-key="resilience.timeout_ms"]'
+    page.goto("/settings")
+    page.wait_for_selector(f"{timeout} input")
+
+    page.locator(f"{timeout} input").fill("5000")
+    page.click("#save-changes")
+    page.get_by_text("This change needs a recent login.").wait_for()
+    page.get_by_role("button", name="Confirm your login").click()
+
+    page.wait_for_selector("#save-status", state="visible")
+    assert "next analysis uses the new settings" in page.inner_text("#save-status")
 
 
 def test_the_sessions_page_ends_another_session(account_pages):

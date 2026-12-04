@@ -28,7 +28,7 @@ from katra.settings_variables import build_revision, overridden
 from webapp.admin_pages import page_banners
 from webapp.cell import Cell, Startup, not_built
 from webapp.identity_sources import report_unreadable_secrets
-from webapp.login import Access, shown
+from webapp.login import Access, recent_login_fields, shown
 from webapp.page import (
     SIDEBAR,
     THEME_SCRIPT,
@@ -275,15 +275,20 @@ def add_settings_routes(
     @app.get("/settings", response_class=HTMLResponse)
     async def settings_page(request: Request) -> Response:
         """The Settings page. It serves also where the Deployment did not
-        build, with the error in a banner."""
-        data = await settings.page_data()
+        build, with the error in a banner. Its data holds the fields of its
+        recent-login banner (ADR 0139)."""
+        data = await settings.page_data() | recent_login_fields(caller_of(request))
         return response(
             shown(
                 render(
                     _SETTINGS_PAGE,
                     _SETTINGS_GRANTS,
                     script=client_scripts(
-                        "sidebar.js", "service_answer.js", "settings.js"
+                        "sidebar.js",
+                        "service_answer.js",
+                        "passkey.js",
+                        "recent_login.js",
+                        "settings.js",
                     ),
                     settings=script_json(data),
                     banners=await page_banners(gate, cell_empty=False),

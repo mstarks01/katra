@@ -20,6 +20,7 @@ from katra.link_codes import LinkCodes
 from katra.passkeys import Passkeys
 from katra.sql_store import accounts as accounts_table
 from katra.sql_store import audit_records as audit_records_table
+from katra.sql_store import invitations as invitations_table
 from katra.sql_store import link_codes as link_codes_table
 from katra.sql_store import login_records as login_records_table
 from katra.sql_store import passkeys as passkeys_table
@@ -30,7 +31,7 @@ from tests.factories import seed_machine
 from tests.passkeys import Authenticator, text64
 from tests.test_administration import accept, account_named, invite
 from tests.test_login import log_in, rows, write
-from tests.test_machine_accounts import SAME_ORIGIN, events, make_machine
+from tests.test_machine_accounts import SAME_ORIGIN, events, make_key, make_machine
 from tests.test_webapp import tiers  # noqa: F401
 from webapp.login import SESSION_COOKIE
 
@@ -831,3 +832,30 @@ class TestTheConfirmWithAPasskey:
         client, _ = web
         client.cookies.clear()
         assert confirm_options(client).status_code == 401
+
+
+def test_each_revoke_works_from_a_stale_session(web):
+    """A revoke needs no recent login, so an administrator revokes a leaked
+    credential at once (#2510)."""
+    client, store = web
+    owner_id, _ = person(client, store)
+    link_code(client, owner_id)
+    invite(client)
+    machine = make_machine(client)
+    key = make_key(client, machine)
+    [invitation] = rows(store, select(invitations_table.c.digest))
+    [code] = rows(store, select(link_codes_table.c.digest))
+    write(
+        store,
+        update(sessions_table).values(
+            login_at=datetime.now(UTC) - timedelta(minutes=20)
+        ),
+    )
+
+    for path in (
+        f"/accounts/invitations/{invitation.digest}",
+        f"/accounts/{owner_id}/link-codes/{code.digest}",
+        f"/accounts/{machine}/api-keys/{key['id']}",
+    ):
+        revoked = client.delete(path, headers=SAME_ORIGIN)
+        assert revoked.status_code == 204, (path, revoked.text)

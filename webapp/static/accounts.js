@@ -251,6 +251,10 @@
   el("machine-save").addEventListener("click", async () => {
     const answer = await fetch("/accounts/machines",
       {method: "POST", headers: send, body: JSON.stringify({name: el("machine-name").value})});
+    if (await recentLogin.refused(answer)) {
+      dialog.close();
+      return;
+    }
     if (!answer.ok) {
       show("machine-problem", await messageOf(answer, "The account was not made."));
       return;
