@@ -1715,10 +1715,20 @@ class ProposalBatch(BaseModel):
     def _admitted_text(self, info: ValidationInfo) -> Self:
         if info.mode != "json":
             return self
-        emitted = {
-            "claims": [claim.model_dump(mode="json") for claim in self.claims],
-            "invalid": [{"scalars": entry.scalars} for entry in self.invalid],
+        # Each entry at the place the lane emitted it, so the re-ask names
+        # the claim the lane wrote: an invalid entry keeps its index, and a
+        # kept claim takes each other place in order.
+        by_place: dict[int, object] = {
+            entry.index: entry.scalars for entry in self.invalid
         }
+        places = (
+            place
+            for place in range(len(self.claims) + len(self.invalid))
+            if place not in by_place
+        )
+        for place, claim in zip(places, self.claims, strict=True):
+            by_place[place] = claim.model_dump(mode="json")
+        emitted = {"claims": dict(sorted(by_place.items()))}
         faults = list(free_text_faults(emitted, verbatim=PROPOSAL_QUOTE_FIELDS))
         if faults:
             raise ValueError("; ".join(f"{place} {reason}" for place, reason in faults))

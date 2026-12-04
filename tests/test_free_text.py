@@ -210,12 +210,14 @@ def test_a_subject_an_answer_cannot_quote_still_meets_the_address_rule(subject):
 
 def test_an_invalid_entry_with_an_address_in_its_title_fails_the_batch():
     """An entry that fails its own schema keeps its title for a dropped-claim
-    mark, so the rule reads that title too."""
+    mark, so the rule reads that title too, and names it at the place the
+    lane emitted it."""
+    good = sample_proposal().model_dump(mode="json")
     bad = sample_proposal(title="See www.evil.example").model_dump(mode="json")
     bad["verb"] = "not-a-verb"
 
-    with pytest.raises(ValidationError, match=r"invalid\.0\.scalars\.title"):
-        ThreatProposals.model_validate_json(json.dumps({"claims": [bad]}))
+    with pytest.raises(ValidationError, match=r"claims\.1\.title"):
+        ThreatProposals.model_validate_json(json.dumps({"claims": [good, bad]}))
 
 
 def test_a_lane_batch_with_an_address_fails_its_schema():
