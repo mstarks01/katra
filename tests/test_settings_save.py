@@ -31,7 +31,7 @@ from katra.model_gate import tool_models
 from katra.secret_key import SecretKey, decrypt, encrypt, key_id_of
 from katra.sql_store import audit_records as audit_records_table
 from katra.sql_store import sessions as sessions_table
-from tests.factories import PROJECT_ROOT, TEST_TIER_ENV
+from tests.factories import PROJECT_ROOT, TEST_TIER_ENV, refuse_to_make_a_key
 from tests.test_runtime_certification import FP_A, CertifyingRunner
 from tests.test_settings_env import (
     KEY,
@@ -744,10 +744,7 @@ class TestTheFirstKey:
         """The operating system's reason reaches the page, and nothing is
         written."""
 
-        def refuse(path):
-            raise PermissionError(13, "Permission denied", str(path))
-
-        monkeypatch.setattr(secret_key, "generate_key", refuse)
+        monkeypatch.setattr(secret_key, "generate_key", refuse_to_make_a_key)
         app = App(tmp_path / "katra", store=seeded_store(hand_written()))
 
         refused = save(app.client, BOTH_KEYS)
