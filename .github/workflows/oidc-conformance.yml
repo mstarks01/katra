@@ -35,6 +35,7 @@ on:
       - webapp/main.py
       - webapp/cell.py
       - webapp/workspace.py
+      - webapp/deployment_settings.py
       - webapp/page.py
       - src/katra/sql_store.py
       - src/katra/secret_key.py
@@ -68,6 +69,7 @@ on:
       - webapp/main.py
       - webapp/cell.py
       - webapp/workspace.py
+      - webapp/deployment_settings.py
       - webapp/page.py
       - src/katra/sql_store.py
       - src/katra/secret_key.py

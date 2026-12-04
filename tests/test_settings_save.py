@@ -25,6 +25,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select, update
 
+from katra import secret_key
 from katra.certification import CertifyResult
 from katra.model_gate import tool_models
 from katra.secret_key import SecretKey, decrypt, encrypt, key_id_of
@@ -736,6 +737,26 @@ class TestTheFirstKey:
         assert saved.status_code == 200, saved.text
         assert not (tmp_path / "katra").exists()
         assert app.stored().key_id == SecretKey(b"n" * 32).key_id
+
+    def test_a_key_that_cannot_be_written_is_a_500_that_names_the_reason(
+        self, tmp_path, monkeypatch
+    ):
+        """The operating system's reason reaches the page, and nothing is
+        written."""
+
+        def refuse(path):
+            raise PermissionError(13, "Permission denied", str(path))
+
+        monkeypatch.setattr(secret_key, "generate_key", refuse)
+        app = App(tmp_path / "katra", store=seeded_store(hand_written()))
+
+        refused = save(app.client, BOTH_KEYS)
+
+        assert refused.status_code == 500, refused.text
+        assert refused.json()["message"] == (
+            "The secret key could not be made: Permission denied"
+        )
+        assert app.stored().key_id is None
 
 
 def key_file(path, key: SecretKey):
