@@ -91,6 +91,10 @@ UNWORDED_ISSUE_CODES: dict[str, str] = {
     # ``data_classification``, whose provider schema states its closed set.
     "ambiguous-control": "the schema states the closed set of the one text field"
     " it reads",
+    # An honest extraction writes no address and no control character; the
+    # text this refuses is what an injected source asks for.
+    "refused-text": "it refuses what an injected source asks for, which no"
+    " honest extraction writes",
 }
 
 #: The one source every citing element of a test model quotes.

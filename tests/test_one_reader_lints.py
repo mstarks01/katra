@@ -2806,6 +2806,15 @@ ONE_READERS: dict[str, _OneReader] = {
         },
         "",
     ),
+    "the free-text rule of model-written text (#2506)": _OneReader(
+        lambda node: (
+            _is_name(node, "ALLOWED_MAJOR_CATEGORIES", "ADDRESS_PATTERN")
+            and isinstance(getattr(node, "ctx", None), ast.Load)
+        ),
+        ("src/katra/free_text.py", "free_text_fault"),
+        {},
+        "",
+    ),
     "the cap of the event streams of an account (#2504)": _OneReader(
         lambda node: (
             _is_name(node, "MAX_EVENT_STREAMS_PER_ACCOUNT")

@@ -67,6 +67,7 @@ WORDS = {
     "verdict-shape": "is rejected for reasoning but also names open facts",
     "confirmed-ruled-out": "excludes its unit and is ruled confirmed",
     "unresolved-unknown": "which element",
+    "refused-text": "holds a web address or an e-mail address",
 }
 
 

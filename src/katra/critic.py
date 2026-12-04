@@ -62,6 +62,7 @@ from katra.claims import (
 )
 from katra.evidence import ground_gloss, held_value
 from katra.frameworks import FrameworkPackage, FrameworkSchemas
+from katra.free_text import free_text_fault, free_text_faults
 from katra.job_controls import (
     PART_WORDS_TEXT,
     QUOTATIONS_TEXT,
@@ -343,6 +344,48 @@ def _ruled_in_rejection_issues(
         for ruling in rulings
         if ruling.id in applied and ruling.verdict.rejected_because == "evidence"
     ]
+
+
+def _refused_text_issues(rulings: Iterable[Ruling]) -> list[UnreconciledRuling]:
+    """Every string of a ruling that the free-text rule refuses.
+
+    The rule reads each string of a ruling: the reason, the subject of a
+    question, a refused Control's reason and each note a package adds
+    (:mod:`katra.free_text`). A ``control`` rejection's reason quotes the
+    Control's name or a part of a line of its evidence (ADR 0126). Where that
+    line holds an address, the rule refuses the quotation, and the re-ask
+    quotes the name or another part of the line. A character that
+    :func:`_unresolved_unknown_ref_issues` reports in a subject is not
+    reported here again (:func:`_judged_text`).
+    """
+    return [
+        UnreconciledRuling.of(
+            claim_id=ruling.id,
+            kind="refused-text",
+            message=f"claim {ruling.id!r}: {place} {reason}",
+        )
+        for ruling in rulings
+        for place, reason in free_text_faults(_judged_text(ruling))
+    ]
+
+
+def _judged_text(ruling: Ruling) -> dict[str, Any]:
+    """``ruling`` as JSON, with each character the free-text rule refuses
+    taken out of each ``related_unknowns`` subject that
+    :func:`~katra.sources.quotable` refuses.
+
+    :func:`_unresolved_unknown_ref_issues` names those characters, so one
+    character gives one problem, and the address search still reads the
+    subject. A subject on a ref that is refused for its facets first meets
+    the ``quotable`` check on the second look, which fails closed.
+    """
+    data = ruling.model_dump(mode="json")
+    for ref in data["verdict"]["related_unknowns"]:
+        if not quotable(ref["subject"]):
+            ref["subject"] = "".join(
+                char for char in ref["subject"] if free_text_fault(char) is None
+            )
+    return data
 
 
 def _unresolved_unknown_ref_issues(
@@ -845,6 +888,7 @@ def review_issues(
         + _ruled_in_rejection_issues(drafts, rulings, ruled_in)
         + _unresolved_unknown_ref_issues(rulings, system_model)
         + _control_row_issues(rulings, shown)
+        + _refused_text_issues(rulings)
     )
     problems = [
         UnreconciledRuling.of(

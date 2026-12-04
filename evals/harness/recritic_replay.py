@@ -22,7 +22,8 @@ one fault of one shape (:data:`FaultShape`) on one draft:
 * ``confirmed-ruled-out`` — the ruling confirms a draft that rules its unit
   out;
 * ``unresolved-unknown`` — an open fact names an attribute its element does
-  not have.
+  not have;
+* ``refused-text`` — the ruling's reason holds a web address.
 
 The round's own check must name exactly the problems :data:`PROBLEMS_BY_SHAPE` gives
 the shape, or the command refuses the view before the call. The re-ask request
@@ -107,6 +108,7 @@ FaultShape = Literal[
     "verdict-shape",
     "confirmed-ruled-out",
     "unresolved-unknown",
+    "refused-text",
 ]
 
 #: The problems the round's check must name for each shape, in its order, each
@@ -125,6 +127,7 @@ PROBLEMS_BY_SHAPE: Mapping[FaultShape, tuple[UnreconciledKind, ...]] = MappingPr
         "verdict-shape": ("verdict-shape",),
         "confirmed-ruled-out": ("verdict-shape",),
         "unresolved-unknown": ("unresolved-unknown",),
+        "refused-text": ("refused-text",),
     }
 )
 
@@ -315,6 +318,9 @@ def inject(
     elif shape == "unresolved-unknown":
         unknowns = _unknowns_with_a_foreign_attribute(ruling, model)
         changed = [_with(ruling, related_unknowns=unknowns)]
+    elif shape == "refused-text":
+        reason = f"{ruling.verdict.reason} See https://example.com/notes.".strip()
+        changed = [_with(ruling, reason=reason)]
     else:
         assert_never(shape)
     return [*before, *changed, *after]

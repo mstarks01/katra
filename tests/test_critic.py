@@ -1437,6 +1437,7 @@ PRODUCERS = {
     "verdict-shape": ("_verdict_shape", "S-01"),
     "unresolved-unknown": ("_unresolved_unknown", "S-01"),
     "control-row": ("_control_row", "S-01"),
+    "refused-text": ("_refused_text", "S-01"),
     "unbriefed-change": ("_unbriefed_change", "S-01"),
 }
 
@@ -1508,6 +1509,14 @@ class TestEveryProblemCarriesItsClaimAndItsKind:
         ruling = sample_ruling(
             "S-01",
             verdict=ProposedVerdict(rejected_because="control", reason="it is covered"),
+        )
+        return review_issues(
+            [sample_draft("S-01")], [ruling], valid_model(), {}, ruled_in=()
+        ).problems
+
+    def _refused_text(self):
+        ruling = sample_ruling(
+            "S-01", verdict=ProposedVerdict(reason="See www.example.com for it.")
         )
         return review_issues(
             [sample_draft("S-01")], [ruling], valid_model(), {}, ruled_in=()
