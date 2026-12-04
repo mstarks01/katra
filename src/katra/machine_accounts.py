@@ -271,7 +271,8 @@ class MachineAccounts:
         """``credential`` with its Account as the store holds them now, or
         ``None`` where the key or the Principal is gone, the key expired or
         the Principal's source is off (:func:`_principal_credentials`). An
-        event stream reads it before each batch."""
+        event stream reads it before each batch and at least each
+        :data:`~katra.jobs.CHECK_SECONDS`."""
         t = sql_tables()
         async with self._transaction() as connection:
             if credential.kind == "api_key":
