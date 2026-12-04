@@ -350,6 +350,10 @@ DATA_WALKS: dict[str, str] = {
     "tests/test_free_text.py:_honest_texts": (
         "reads the model-written text of the tracked Baselines, which is run data"
     ),
+    "tests/test_report_marks.py:test_the_old_mark_shape_is_held_by_exactly_the_named_reports": (
+        "names the tracked experiment reports that hold the pre-4.2 mark shape,"
+        " which are run data"
+    ),
     "tests/test_report_marks.py:test_the_tracked_baselines_show_each_mark_at_its_measured_rate_or_below": (
         "counts the marks of the tracked Baselines over the corpus sources they"
         " name, which are run data"

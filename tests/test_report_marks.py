@@ -287,13 +287,13 @@ def test_an_archived_block_of_an_unreadable_shape_fails_the_load():
         Report.model_validate(archived)
 
 
-#: The tracked Baseline reports that still hold a block in the shape before
-#: schema 4.2: an ``UnverifiedGround`` with an ``index``, and the refused quote
-#: still in the claim's grounds.
-#: :meth:`~katra.claims.FrameworkAnalysis._archived_unverified` reads that
-#: shape on load only for these files. When this set is empty, remove the
-#: reader and this test.
-OLD_SHAPE_BASELINES = frozenset(
+#: The tracked report files that hold a block in the shape before schema
+#: 4.2: an ``UnverifiedGround`` with an ``index``, and the refused quote still
+#: in the claim's grounds. These are the tracked reports that need
+#: :meth:`~katra.claims.FrameworkAnalysis._archived_unverified` to load. When
+#: this set is empty, remove each site that serves the pre-4.2 shape (search
+#: for "before schema 4.2"), this set and this test.
+OLD_SHAPE_REPORTS = frozenset(
     {
         (
             "evals/baselines/2198870-gpt-5.6-terra-6cd39a95/mstarks01-e5d71171.reports"
@@ -303,29 +303,35 @@ OLD_SHAPE_BASELINES = frozenset(
             "evals/baselines/d4edd64-gpt-5.6-terra-fd1c49af/mstarks01-ab5d72fb.reports"
             "/08-sso-identity-broker.report.json"
         ),
+        "evals/experiments/QA-2026-10-11-01/analysis.report.json",
+        "evals/experiments/QA-2026-10-11-01/e2e.report.json",
     }
 )
 
 
-def test_the_old_mark_shape_is_held_by_exactly_the_named_baselines():
-    """Each tracked Baseline report that holds an indexed mark is named in
-    :data:`OLD_SHAPE_BASELINES`, and each named report still holds one. An
-    empty set means the archive reader has no file left to read."""
+def test_the_old_mark_shape_is_held_by_exactly_the_named_reports():
+    """Each tracked report under ``evals/`` that holds an indexed mark is
+    named in :data:`OLD_SHAPE_REPORTS`, and each named report still holds
+    one. An empty set means the pre-4.2 readers have no file left to read."""
+    reports = [
+        *BASELINE_REPORTS,
+        *sorted((REPO_ROOT / "evals/experiments").rglob("*.report.json")),
+    ]
     held = {
         path.relative_to(REPO_ROOT).as_posix()
-        for path in BASELINE_REPORTS
+        for path in reports
         if any(
             "index" in mark
             for block in json.loads(path.read_text(encoding="utf-8"))["analyses"]
             for mark in block.get("unverified_grounds") or ()
         )
     }
-    assert held == OLD_SHAPE_BASELINES, (
-        f"tracked Baselines in the pre-4.2 shape: {sorted(held)}; named:"
-        f" {sorted(OLD_SHAPE_BASELINES)}. Name each file that holds it, and"
+    assert held == OLD_SHAPE_REPORTS, (
+        f"tracked reports in the pre-4.2 shape: {sorted(held)}; named:"
+        f" {sorted(OLD_SHAPE_REPORTS)}. Name each file that holds it, and"
         " drop each file that no longer does."
     )
     assert held, (
-        "no tracked Baseline holds the pre-4.2 shape: remove"
-        " FrameworkAnalysis._archived_unverified, OLD_SHAPE_BASELINES and this test"
+        "no tracked report holds the pre-4.2 shape: remove each site that serves"
+        ' it (search for "before schema 4.2"), OLD_SHAPE_REPORTS and this test'
     )
