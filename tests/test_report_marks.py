@@ -292,7 +292,8 @@ def test_an_archived_block_of_an_unreadable_shape_fails_the_load():
 #: in the claim's grounds. These are the tracked reports that need
 #: :meth:`~katra.claims.FrameworkAnalysis._archived_unverified` to load. When
 #: this set is empty, remove each site that serves the pre-4.2 shape (search
-#: for "before schema 4.2"), this set and this test.
+#: for "before schema 4.2", "before 4.2" and "_archived_unverified"), this set
+#: and this test.
 OLD_SHAPE_REPORTS = frozenset(
     {
         (
@@ -333,5 +334,6 @@ def test_the_old_mark_shape_is_held_by_exactly_the_named_reports():
     )
     assert held, (
         "no tracked report holds the pre-4.2 shape: remove each site that serves"
-        ' it (search for "before schema 4.2"), OLD_SHAPE_REPORTS and this test'
+        ' it (search for "before schema 4.2", "before 4.2" and'
+        ' "_archived_unverified"), OLD_SHAPE_REPORTS and this test'
     )
