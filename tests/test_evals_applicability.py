@@ -46,6 +46,7 @@ from katra.claims import (
 from katra.frameworks import PACKAGES
 from katra.frameworks.asvs.catalog import requirements_for
 from katra.frameworks.asvs.record import RequirementRuling
+from tests.factories import asvs_claim_id
 
 CASE_ID = "01-payments-checkout"
 
@@ -91,7 +92,7 @@ def ruling(
     ``requirement_of`` rather than against a shape nothing produces.
     """
     return RequirementRuling(
-        id=f"v5.0.0-{requirement[1:]}",
+        id=asvs_claim_id(requirement),
         framework="asvs",
         framework_version="5.0.0",
         chapter="authentication",

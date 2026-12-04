@@ -7,19 +7,26 @@ that names none.
 
 from __future__ import annotations
 
-import json
-from typing import get_args
+from typing import Any, cast, get_args
 
 import pytest
 
 from katra.answer_forms import FormKind
-from katra.claims import ProposedVerdict, UnknownRef
-from katra.critic import review_issues
+from katra.claims import SUBJECT_MAX_CHARS, ProposedVerdict, UnknownRef
+from katra.critic import assemble_claims, review_issues
+from katra.frameworks import schemas_for
 from katra.frameworks.asvs.catalog import REQUIREMENTS
-from katra.frameworks.asvs.questions import _PATH, QUESTION_LINES
+from katra.frameworks.asvs.questions import QUESTION_LINES
 from katra.frameworks.asvs.record import RequirementRulingProposal
-from katra.question_lines import LINE_FORMS, SYSTEM_WORDS
-from tests.factories import asvs_draft, sample_draft, sample_ruling, valid_model
+from katra.question_lines import LINE_FORMS, LINE_MAX_CHARS, SYSTEM_WORDS
+from katra.questions import question_fallback
+from tests.factories import (
+    asvs_claim_id,
+    asvs_draft,
+    sample_draft,
+    sample_ruling,
+    valid_model,
+)
 
 #: Words that only a model wrote, so a question that carries them did not come
 #: from a line.
@@ -33,7 +40,7 @@ SYSTEM = "V2.1.1"
 
 def _review(requirement: str, *refs: UnknownRef):
     draft = asvs_draft(
-        id=f"v5.0.0-{requirement.removeprefix('V')}",
+        id=asvs_claim_id(requirement),
         chapter=next(r.lane for r in REQUIREMENTS if r.id == requirement),
     )
     ruling = RequirementRulingProposal(
@@ -58,8 +65,11 @@ def test_each_line_form_is_a_kind_of_answer_form():
 
 
 def test_the_table_keys_are_the_catalog_requirement_ids():
-    keys = json.loads(_PATH.read_text(encoding="utf-8")).keys()
-    assert list(keys) == [requirement.id for requirement in REQUIREMENTS]
+    assert list(QUESTION_LINES) == [requirement.id for requirement in REQUIREMENTS]
+
+
+def test_a_line_leaves_the_element_words_a_hundred_characters():
+    assert SUBJECT_MAX_CHARS - LINE_MAX_CHARS >= 100
 
 
 @pytest.mark.parametrize("requirement", [EITHER, SYSTEM])
@@ -96,7 +106,7 @@ def test_an_element_question_that_names_no_element_goes_to_the_re_ask(ref):
     problems = _review(ELEMENT, ref)
     assert [problem.kind for problem in problems.problems] == ["unresolved-unknown"]
     assert "names no element" in problems.messages[0]
-    assert problems.repairable == {f"v5.0.0-{ELEMENT.removeprefix('V')}"}
+    assert problems.repairable == {asvs_claim_id(ELEMENT)}
 
 
 def test_an_element_the_model_lacks_goes_to_the_re_ask():
@@ -124,3 +134,28 @@ def test_a_framework_with_no_lines_keeps_the_critic_s_subject():
         [sample_draft("S-01")], [ruling], valid_model(), {}, ruled_in=()
     )
     assert _asked(problems) == [MODEL_WORDS]
+
+
+class _Block:
+    """A block that holds only its claims, which is all the count reads."""
+
+    def __init__(self, claims: list[Any]) -> None:
+        self.claims = claims
+
+    def all_claims(self) -> list[Any]:
+        return self.claims
+
+
+def test_a_line_question_counts_as_typed_and_not_as_free_text():
+    draft = asvs_draft(id=asvs_claim_id(EITHER), chapter="encoding-and-sanitization")
+    ruling = RequirementRulingProposal(
+        id=draft.id,
+        verdict=ProposedVerdict(
+            reason="rests on it", related_unknowns=[UnknownRef(subject=MODEL_WORDS)]
+        ),
+    )
+    claims, _ = assemble_claims(
+        [draft], [ruling], valid_model(), schemas_for("asvs"), {}, ruled_in=()
+    )
+    counted = question_fallback([cast(Any, _Block(claims))])
+    assert (counted.typed, counted.free_text) == (1, 0)

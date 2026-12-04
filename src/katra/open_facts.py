@@ -194,13 +194,28 @@ def _attribute_questions(attribute: str) -> tuple[str, str]:
 def flow_words(flow: DataFlow, names: Mapping[str, str]) -> str:
     """How a **Data Flow** reads as a place: the connection its source initiates.
 
-    The one wording of a flow as a place; every label that names one calls
-    this. The direction is the flow's own (``GLOSSARY.md``): the source starts
-    the connection.
+    The one wording of a flow as a place; :func:`place_words` calls this.
+    The direction is the flow's own (``GLOSSARY.md``): the source starts the
+    connection.
     """
     source = names.get(flow.source, flow.source)
     destination = names.get(flow.destination, flow.destination)
     return f"the connection initiated by {source} to {destination}"
+
+
+def place_words(
+    element_id: str, names: Mapping[str, str], model: SystemModel | None
+) -> str:
+    """How one element reads as a place: a flow as its connection
+    (:func:`flow_words`), and any other element by its name.
+
+    The one wording of an element as a place; every label that names one
+    calls this.
+    """
+    element = model.get(element_id) if model is not None else None
+    if isinstance(element, DataFlow):
+        return flow_words(element, names)
+    return names.get(element_id, element_id)
 
 
 def assertion_label(
@@ -246,12 +261,11 @@ def label_of(
     :attr:`~katra.claims.UnknownRef.kind`. An assertion is worded
     from ``catalog`` (:func:`assertion_label`).
     """
-    where = names.get(ref.element_id, ref.element_id)
+    where = place_words(ref.element_id, names, model)
     flow = model.get(ref.element_id) if model is not None else None
     if isinstance(flow, DataFlow):
         source = names.get(flow.source, flow.source)
         destination = names.get(flow.destination, flow.destination)
-        where = flow_words(flow, names)
         if ref.kind == "attribute":
             match ref.attribute:
                 case "authentication":

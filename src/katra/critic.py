@@ -72,11 +72,12 @@ from katra.job_controls import (
     quotes_control,
     shown_controls,
 )
-from katra.open_facts import element_names, flow_words
+from katra.open_facts import element_names, place_words
 from katra.question_kinds import parse_question_kind
+from katra.question_lines import PLACEHOLDER
 from katra.references import snap
 from katra.sources import quotable
-from katra.system_model import DataFlow, ModelIndex, SystemModel, attribute_names
+from katra.system_model import ModelIndex, SystemModel, attribute_names
 
 # Most severe first — the order a graded framework's ``claims`` array carries.
 # The service holds the order because it holds
@@ -546,24 +547,22 @@ def _asks_the_line(ref: UnknownRef) -> bool:
     )
 
 
-def _place_words(element_id: str, model: SystemModel, room: int) -> str:
+def _place_words(
+    element_id: str, names: Mapping[str, str], model: SystemModel, room: int
+) -> str:
     """How a question line names one element, in ``room`` characters or fewer.
 
-    A flow reads as its connection (:func:`~katra.open_facts.flow_words`) and
-    every other element by its name. A name that cannot sit in a quoted
-    question reads as its ID, and words over ``room`` are cut with an
-    ellipsis, so the question fits the ``subject`` field.
+    The element reads as a place (:func:`~katra.open_facts.place_words`).
+    Words over ``room`` are cut with an ellipsis, so the question fits the
+    ``subject`` field. Words that cannot sit in a quoted question, after the
+    cut, read as the element's ID.
     """
-    names = element_names(model)
-    flow = model.get(element_id)
-    words = (
-        flow_words(flow, names)
-        if isinstance(flow, DataFlow)
-        else names.get(element_id, element_id)
-    )
+    words = place_words(element_id, names, model)
+    if len(words) > room:
+        words = f"{words[: room - 1]}…"
     if not quotable(words) or free_text_fault(words) is not None:
         words = element_id
-    return words if len(words) <= room else f"{words[: room - 1]}…"
+    return words
 
 
 def _asked_from_lines(
@@ -582,8 +581,8 @@ def _asked_from_lines(
     re-ask, and the ruling drops it. A draft with no line keeps its entries.
     """
     lines = {draft.id: type(draft).question_line(draft) for draft in drafts}
+    names = element_names(system_model)
     element_ids = {element.id for element in system_model.elements()}
-    room = SUBJECT_MAX_CHARS
     worded: list[Ruling] = []
     issues: list[UnreconciledRuling] = []
     for ruling in rulings:
@@ -603,7 +602,8 @@ def _asked_from_lines(
                     " model: give the element_id of an element of this model"
                 )
             else:
-                words = _place_words(element_id, system_model, room - len(line.line))
+                room = SUBJECT_MAX_CHARS - len(line.line) + len(PLACEHOLDER)
+                words = _place_words(element_id, names, system_model, room)
                 asked = line.asked_of(words if element_id else "")
                 if asked is not None:
                     refs.append(UnknownRef(subject=asked))

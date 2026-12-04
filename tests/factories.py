@@ -1030,6 +1030,12 @@ def sample_draft(
     )
 
 
+def asvs_claim_id(requirement: str) -> str:
+    """The composed ASVS claim ID of a requirement: ``V1.2.4`` gives
+    ``v5.0.0-1.2.4``."""
+    return f"v5.0.0-{requirement.removeprefix('V')}"
+
+
 def asvs_draft(**overrides: Any) -> DraftRequirementRuling:
     """One ASVS lane's draft on requirement 6.2.1, built from sample_draft()."""
     threat = sample_draft("S-01").model_dump(

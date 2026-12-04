@@ -343,12 +343,13 @@ def a_needs_info_threat_reads_low():
 
 @decides
 def an_element_question_that_names_no_element_comes_back_to_the_critic():
+    from tests.factories import asvs_claim_id
     from tests.test_asvs_question_lines import ELEMENT, _review
 
     problems = _review(ELEMENT, UnknownRef())
 
     assert [problem.kind for problem in problems.problems] == ["unresolved-unknown"]
-    assert problems.repairable == {f"v5.0.0-{ELEMENT.removeprefix('V')}"}
+    assert problems.repairable == {asvs_claim_id(ELEMENT)}
 
 
 @decides

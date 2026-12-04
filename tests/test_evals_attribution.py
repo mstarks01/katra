@@ -30,6 +30,7 @@ from evals.harness.critic_yield import UNSTATED
 from katra.claims import ScopeEntry, UnreconciledRuling
 from katra.sources import CARRIED_EVIDENCE_KINDS
 from tests.eval_factories import corpus_case
+from tests.factories import asvs_claim_id
 from tests.test_evals_applicability import Block, Scoped, deferred, ruling
 
 CASE_ID = "01-payments-checkout"
@@ -278,7 +279,7 @@ class TestARuleFromARepairIsChargedApartFromOneTheCriticArgued:
 
     def _fumbled(self, requirement, kind="dropped"):
         return UnreconciledRuling.of(
-            claim_id=f"v5.0.0-{requirement[1:]}",
+            claim_id=asvs_claim_id(requirement),
             kind=kind,
             message="the first pass got this wrong",
         )

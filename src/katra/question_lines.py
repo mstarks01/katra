@@ -25,6 +25,9 @@ LINE_FORMS: tuple[LineForm, ...] = get_args(LineForm)
 
 #: Where an ``element`` or ``either`` line puts the element's words.
 PLACEHOLDER = "{element}"
+#: The longest line. It leaves the element's words at least 100 characters
+#: of :data:`~katra.claims.SUBJECT_MAX_CHARS`, and a test holds the two.
+LINE_MAX_CHARS = 200
 #: The words an ``either`` line puts at its placeholder when it names no
 #: element.
 SYSTEM_WORDS = "the application"
@@ -37,18 +40,23 @@ class QuestionLine:
     scope: QuestionScope
     form: LineForm
     line: str
+    #: Who accepted the line's wording, its scope and its form; ``None``
+    #: until the maintainer reads it.
+    reviewed_by: str | None
 
-    def placeholder_fault(self) -> str | None:
-        """Why the line's placeholders do not fit its scope, or ``None``.
+    def shape_fault(self) -> str | None:
+        """Why the line does not fit its scope or its length, or ``None``.
 
         A ``system`` line holds no placeholder; an ``element`` or ``either``
-        line holds one.
+        line holds one. No line is longer than :data:`LINE_MAX_CHARS`.
         """
         holes = self.line.count(PLACEHOLDER)
         wanted = 0 if self.scope == "system" else 1
-        if holes == wanted:
-            return None
-        return f"a {self.scope} line holds {wanted} {PLACEHOLDER}, not {holes}"
+        if holes != wanted:
+            return f"a {self.scope} line holds {wanted} {PLACEHOLDER}, not {holes}"
+        if len(self.line) > LINE_MAX_CHARS:
+            return f"the line is longer than {LINE_MAX_CHARS} characters"
+        return None
 
     def asked_of(self, place: str) -> str | None:
         """The question about ``place``, an element's words, or ``""`` for none.
