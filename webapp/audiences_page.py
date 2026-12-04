@@ -22,7 +22,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from katra.account_model import MAX_ACCOUNT_NAME_CHARS, Account, Audience, TeamName
 from katra.audiences import AudienceRefusal
 from katra.audit import emit
-from katra.authorization import Caller
+from katra.authorization import caller_of
 from katra.claims import FrameworkName
 from webapp.accounts_page import MAX_ACCOUNTS_BODY_BYTES, answer_change
 from webapp.login import access
@@ -105,7 +105,7 @@ def add_audience_routes(
     async def make_team(request: Request) -> Response:
         """Make a Team with no member."""
         body = await model_body(request, _TeamBody, MAX_ACCOUNTS_BODY_BYTES, _NAME_RULE)
-        caller: Caller = request.state.caller
+        caller = caller_of(request)
         made = await access(request).audiences.make_team(body.name, caller.actor)
         if not isinstance(made, tuple):
             status, message = _REFUSED[made]
@@ -118,7 +118,7 @@ def add_audience_routes(
     async def rename_team(team_id: str, request: Request) -> Response:
         """Rename a Team."""
         body = await model_body(request, _TeamBody, MAX_ACCOUNTS_BODY_BYTES, _NAME_RULE)
-        caller: Caller = request.state.caller
+        caller = caller_of(request)
         return answer_change(
             await access(request).audiences.rename_team(
                 team_id, body.name, caller.actor
@@ -129,7 +129,7 @@ def add_audience_routes(
     @app.put("/teams/{team_id}/members/{owner_id}")
     async def add_member(team_id: str, owner_id: str, request: Request) -> Response:
         """Put an account in a Team."""
-        caller: Caller = request.state.caller
+        caller = caller_of(request)
         return answer_change(
             await access(request).audiences.add_member(team_id, owner_id, caller.actor),
             _REFUSED,
@@ -138,7 +138,7 @@ def add_audience_routes(
     @app.delete("/teams/{team_id}/members/{owner_id}")
     async def remove_member(team_id: str, owner_id: str, request: Request) -> Response:
         """Take an account out of a Team. Its work stays."""
-        caller: Caller = request.state.caller
+        caller = caller_of(request)
         rows = await access(request).audiences.remove_member(
             team_id, owner_id, caller.actor
         )
@@ -151,7 +151,7 @@ def add_audience_routes(
     async def delete_team(team_id: str, request: Request) -> Response:
         """Delete a Team. Each restriction whose audience named it stays,
         also where the delete leaves its audience empty (ADR 0148)."""
-        caller: Caller = request.state.caller
+        caller = caller_of(request)
         rows = await access(request).audiences.delete_team(team_id, caller.actor)
         if rows is None:
             return json_message(404, "No Team has this ID.")
@@ -202,7 +202,7 @@ def add_audience_routes(
         )
         if framework not in carried():
             return json_message(404, "This install does not carry the framework.")
-        caller: Caller = request.state.caller
+        caller = caller_of(request)
         audience = Audience(
             teams=frozenset(body.teams), accounts=frozenset(body.accounts)
         )
@@ -219,7 +219,7 @@ def add_audience_routes(
         every account again: the one action that does so (ADR 0148)."""
         if framework not in carried():
             return json_message(404, "This install does not carry the framework.")
-        caller: Caller = request.state.caller
+        caller = caller_of(request)
         rows = await access(request).audiences.remove_restriction(
             framework, caller.actor
         )

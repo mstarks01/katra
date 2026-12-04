@@ -56,7 +56,7 @@ from katra.account_model import (
 )
 from katra.account_tables import AccountTables
 from katra.audit import SERVICE, AuditEntry, emit
-from katra.authorization import Caller
+from katra.authorization import caller_of
 from katra.identity_sources import SourceRefusal
 from katra.login_records import OidcStart
 from katra.secret_key import (
@@ -73,7 +73,7 @@ from katra.source_requests import SourceRequests
 from katra.sources import plain_name
 from webapp import oidc
 from webapp.accounts_page import answer_change
-from webapp.login import access, recent_login_fields, set_login_cookie
+from webapp.login import access, recent_login_fields, session_of, set_login_cookie
 from webapp.page import json_message, model_body
 
 logger = logging.getLogger(__name__)
@@ -291,7 +291,7 @@ async def _sealed(request: Request, source_id: str, secret: str) -> bytes:
 
 
 async def _test_claims(request: Request) -> tuple[str, LoginClaims] | None:
-    session = request.state.session
+    session = session_of(request)
     return await access(request).tables.identity_sources.test_claims(session.id_sha256)
 
 
@@ -353,7 +353,7 @@ def add_identity_source_routes(app: FastAPI) -> None:
                     ).tables.identity_sources.identity_sources()
                 ],
                 "redirect_uri": redirect_uri(request),
-                **recent_login_fields(request.state.caller),
+                **recent_login_fields(caller_of(request)),
             }
         )
 
@@ -385,7 +385,7 @@ def add_identity_source_routes(app: FastAPI) -> None:
         sealed = (
             None if client is None else await _sealed(request, source_id, client.secret)
         )
-        caller: Caller = request.state.caller
+        caller = caller_of(request)
         made = await access(request).tables.identity_sources.add_source(
             source_id,
             issuer=body.issuer,
@@ -445,7 +445,7 @@ def add_identity_source_routes(app: FastAPI) -> None:
             if body.client_secret
             else None
         )
-        caller: Caller = request.state.caller
+        caller = caller_of(request)
         return answer_change(
             await gate.tables.identity_sources.change_source(
                 source_id,
@@ -477,7 +477,7 @@ def add_identity_source_routes(app: FastAPI) -> None:
         keys = oidc_state(request).keys()
         if body.enabled and row.client_id is not None and not plain_secret(row, keys):
             return json_message(409, _UNREADABLE)
-        caller: Caller = request.state.caller
+        caller = caller_of(request)
         return answer_change(
             await gate.tables.identity_sources.set_source_enabled(
                 source_id, body.enabled, actor=caller.actor, rp_id=gate.rp_id
@@ -488,7 +488,7 @@ def add_identity_source_routes(app: FastAPI) -> None:
     @app.delete("/identity-sources/{source_id}")
     async def remove_source(source_id: str, request: Request) -> Response:
         gate = access(request)
-        caller: Caller = request.state.caller
+        caller = caller_of(request)
         return answer_change(
             await gate.tables.identity_sources.remove_source(
                 source_id, actor=caller.actor, rp_id=gate.rp_id
@@ -522,7 +522,7 @@ def add_identity_source_routes(app: FastAPI) -> None:
                 nonce=begun.nonce,
                 pkce_verifier=begun.verifier,
                 source_id=source_id,
-                link_session=request.state.session.id_sha256,
+                link_session=session_of(request).id_sha256,
                 return_page="/identity-sources",
             ),
         )

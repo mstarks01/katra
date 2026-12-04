@@ -870,6 +870,46 @@ def test_a_served_report_has_one_reader():
     ]
 
 
+def _reads_request_state(attr: str) -> Callable[[ast.AST], bool]:
+    """Whether a node reads ``attr`` of the state of a request, as an
+    attribute (``request.state.caller``) or through ``getattr``."""
+
+    def reads(node: ast.AST) -> bool:
+        attribute = (
+            isinstance(node, ast.Attribute)
+            and node.attr == attr
+            and isinstance(node.ctx, ast.Load)
+            and isinstance(node.value, ast.Attribute)
+            and node.value.attr == "state"
+        )
+        through_getattr = (
+            _calls(node, "getattr")
+            and len(node.args) >= 2
+            and isinstance(node.args[0], ast.Attribute)
+            and node.args[0].attr == "state"
+            and isinstance(node.args[1], ast.Constant)
+            and node.args[1].value == attr
+        )
+        return attribute or through_getattr
+
+    return reads
+
+
+@pytest.mark.parametrize(
+    ("attr", "reader"),
+    [
+        ("caller", ("src/katra/authorization.py", "caller_of")),
+        ("grant", ("src/katra/authorization.py", "granted_owner")),
+        ("session", ("webapp/login.py", "session_of")),
+    ],
+)
+def test_each_value_that_a_guard_keeps_on_a_request_has_one_reader(attr, reader):
+    """Only one function reads each value that the guard of an app keeps on
+    the request: the caller, the grant and the web app's Session. Each guard
+    writes it, and each route reads it through that function."""
+    assert _sites(_reads_request_state(attr)) == [reader]
+
+
 def test_a_known_mark_has_one_reader():
     """Only ``unknown_marks`` gathers the keys that name a recorded finding."""
 

@@ -27,7 +27,7 @@ from katra.answer_bodies import (
     read_corrections,
 )
 from katra.api import FrameworkRequest, JobSubmission
-from katra.authorization import Caller, granted_owner
+from katra.authorization import caller_of, granted_owner
 from katra.controls import CONTROL_ID, MAX_CONTROLS_CEILING
 from katra.errors import refusal_text
 from katra.job_answers import (
@@ -60,10 +60,10 @@ from katra.sources import (
 from katra.store_backends import audited_delete, requested_cause
 from webapp.cell import Cell, Current
 from webapp.job_refusals import REFUSAL_STATUS, refusal_key
-from webapp.login import caller_of, check_stream
+from webapp.login import check_stream
 from webapp.page import fields_refusal, json_body, json_message, model_body
 from webapp.progress import progress_line
-from webapp.workspace import Workspace
+from webapp.workspace import Workspace, job_or_none
 
 _STILL_RUNNING = "This analysis is still running. Stop it, then delete it."
 
@@ -234,7 +234,7 @@ async def _stream(
     if refused:
         return
     try:
-        record = await workspace.envelope(answers, run_id, owner_id)
+        record = await job_or_none(answers.envelope(run_id, owner_id))
     except UnreadableSchema as refusal:
         yield _frame("failed", {"message": str(refusal)})
         return
@@ -306,7 +306,7 @@ def add_run_routes(app: FastAPI, cell: Cell, workspace: Workspace) -> None:
         current = cell.read()
         answers = current.answers
         store = workspace.store
-        record = await workspace.owned(answers, run_id, granted_owner(request))
+        record = await job_or_none(answers.owned(run_id, granted_owner(request)))
         if record is None:
             return no_such_run()
         owner_id = record.owner_id
@@ -315,7 +315,7 @@ def add_run_routes(app: FastAPI, cell: Cell, workspace: Workspace) -> None:
             if locked is None:
                 break
             record = locked
-        record = await workspace.parsable(answers, record.id, owner_id)
+        record = await job_or_none(answers.parsable(record.id, owner_id))
         if record is None:
             return no_such_run()
         state = await workspace.state(record)
@@ -396,7 +396,7 @@ def add_run_routes(app: FastAPI, cell: Cell, workspace: Workspace) -> None:
         if not all(ended(job) for job in group):
             return json_message(409, _STILL_RUNNING)
         deleted: list[str] = []
-        caller: Caller = request.state.caller
+        caller = caller_of(request)
         for job in reversed(group):
             removed = await audited_delete(
                 workspace.store,
@@ -589,8 +589,8 @@ def add_run_routes(app: FastAPI, cell: Cell, workspace: Workspace) -> None:
             return PlainTextResponse("no such run", status_code=404)
 
         current = cell.read()
-        record = await workspace.envelope(
-            current.answers, run_id, granted_owner(request)
+        record = await job_or_none(
+            current.answers.envelope(run_id, granted_owner(request))
         )
         if record is None:
             return no_stream()

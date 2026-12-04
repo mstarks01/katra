@@ -73,6 +73,7 @@ from webapp.login import (
     count_login_start,
     limited,
     refused_attempt_counted,
+    session_of,
     set_login_cookie,
     set_session_cookie,
 )
@@ -314,7 +315,7 @@ def add_oidc_login_routes(app: FastAPI) -> None:
         count_login_start(request)
         body = await model_body(request, _Page, MAX_START_BODY_BYTES, NOT_VALID)
         page = body.page if _RETURN_PAGE.fullmatch(body.page) else "/"
-        session = request.state.session
+        session = session_of(request)
         source = await access(request).tables.identity_sources.identity_source(
             session.source_id
         )

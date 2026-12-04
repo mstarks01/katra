@@ -143,6 +143,7 @@ from katra.answer_state import (
 from katra.assertions import FACET_ANSWERS
 from katra.audit import emit
 from katra.authorization import (
+    caller_of,
     granted_owner,
     held,
 )
@@ -200,7 +201,6 @@ from webapp.login import (
     HostCheck,
     add_login_routes,
     answered,
-    caller_of,
     guard,
     open_setup_at_start,
     recovery_number,

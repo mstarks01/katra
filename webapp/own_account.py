@@ -17,10 +17,10 @@ from pydantic import BaseModel, ConfigDict
 
 from katra.account_model import MAX_PASSKEY_NAME_CHARS, MAX_PASSKEYS, PasskeyName
 from katra.audit import emit
-from katra.authorization import Caller, granted_owner, held
+from katra.authorization import caller_of, granted_owner, held
 from katra.sessions import SessionEnd
 from webapp.accounts_page import MAX_ACCOUNTS_BODY_BYTES
-from webapp.login import access, recent_login_fields
+from webapp.login import access, recent_login_fields, session_of
 from webapp.page import json_message, model_body
 
 
@@ -34,7 +34,7 @@ def _ended_by(request: Request, owner_id: str | None) -> SessionEnd:
     """The cause of an end that the caller asked for: ``person-ended`` for the
     caller's own account, ``administrator-ended`` for another or for the
     install."""
-    caller: Caller = request.state.caller
+    caller = caller_of(request)
     if owner_id == caller.account.owner_id:
         return "person-ended"
     return "administrator-ended"
@@ -47,7 +47,7 @@ def add_own_account_routes(app: FastAPI) -> None:
     async def own_detail(request: Request) -> Response:
         """The caller's own account, as its page shows it: its passkeys, the
         passkey of this session, and the number of other sessions."""
-        caller: Caller = request.state.caller
+        caller = caller_of(request)
         gate = access(request)
         detail = await gate.tables.accounts.account_detail(caller.account.owner_id)
         if detail is None:
@@ -56,7 +56,7 @@ def add_own_account_routes(app: FastAPI) -> None:
             caller.account.owner_id, gate.timeouts, rp_id=gate.rp_id
         )
         emit(ended)
-        session = request.state.session
+        session = session_of(request)
         return JSONResponse(
             {
                 "owner_id": caller.account.owner_id,
@@ -97,7 +97,7 @@ def add_own_account_routes(app: FastAPI) -> None:
             MAX_ACCOUNTS_BODY_BYTES,
             f"Send a name of 1 to {MAX_PASSKEY_NAME_CHARS} characters on one line.",
         )
-        caller: Caller = request.state.caller
+        caller = caller_of(request)
         rows = await access(request).tables.passkeys.rename_passkey(
             granted_owner(request), passkey_id, body.name, caller.actor
         )
@@ -110,13 +110,13 @@ def add_own_account_routes(app: FastAPI) -> None:
     async def session_list(request: Request) -> Response:
         """Each live session of the caller's account, newest login first, and
         which one is the caller's."""
-        caller: Caller = request.state.caller
+        caller = caller_of(request)
         gate = access(request)
         live, ended = await gate.tables.sessions.sessions_of(
             caller.account.owner_id, gate.timeouts, rp_id=gate.rp_id
         )
         emit(ended)
-        mine = request.state.session.id_sha256
+        mine = session_of(request).id_sha256
         return JSONResponse(
             {
                 "owner_id": caller.account.owner_id,
@@ -140,11 +140,11 @@ def add_own_account_routes(app: FastAPI) -> None:
     @app.delete("/sessions/{session_id}")
     async def end_one(session_id: str, request: Request) -> Response:
         """End one session of the caller's account."""
-        caller: Caller = request.state.caller
+        caller = caller_of(request)
         owner = granted_owner(request)
         rows = await access(request).tables.sessions.end_sessions_of(
             owner,
-            keep=request.state.session.id_sha256,
+            keep=session_of(request).id_sha256,
             cause=_ended_by(request, owner),
             actor=caller.actor,
             session_id=session_id,
@@ -166,10 +166,10 @@ def add_own_account_routes(app: FastAPI) -> None:
 
 
 async def _end(request: Request, owner_id: str | None) -> Response:
-    caller: Caller = request.state.caller
+    caller = caller_of(request)
     rows = await access(request).tables.sessions.end_sessions_of(
         owner_id,
-        keep=request.state.session.id_sha256,
+        keep=session_of(request).id_sha256,
         cause=_ended_by(request, owner_id),
         actor=caller.actor,
     )

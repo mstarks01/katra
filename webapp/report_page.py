@@ -76,7 +76,7 @@ from webapp.page import (
 )
 from webapp.page_words import REPORT_WORDS, change_line, island_tables
 from webapp.report_export import report_csv, report_markdown
-from webapp.workspace import Workspace, name_of, served
+from webapp.workspace import Workspace, job_or_none, name_of, served
 
 VIEWER = Path(__file__).resolve().parent / "report_view.html"
 
@@ -461,7 +461,7 @@ def add_report_routes(app: FastAPI, cell: Cell, workspace: Workspace) -> None:
         parent = (
             None
             if resumption is None
-            else await workspace.owned(answers, resumption.parent_id, owner_id)
+            else await job_or_none(answers.owned(resumption.parent_id, owner_id))
         )
         previous = None
         if parent is not None and served(answers, parent):

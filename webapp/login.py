@@ -71,6 +71,7 @@ from katra.account_model import (
     PasskeyHolder,
     Role,
     SessionTimeouts,
+    SessionView,
     TargetKind,
     digest,
 )
@@ -86,6 +87,7 @@ from katra.authorization import (
     Target,
     Verb,
     authorize,
+    caller_of,
     confirm_login,
     held,
     record_refusal,
@@ -470,6 +472,13 @@ def access(request: Request) -> Access:
     return request.app.state.access
 
 
+def session_of(request: Request) -> SessionView:
+    """The Session that the guard read for ``request`` and keeps on it: the
+    one source of a route's Session."""
+    session: SessionView = request.state.session
+    return session
+
+
 def _address(request: Request) -> str | None:
     """The client address of ``request`` under the trusted proxy list."""
     return client_address(request, access(request).network.proxies)
@@ -639,12 +648,6 @@ def sidebar_for(sidebar: str, role: Role) -> str:
     return _EMPTY_GROUP.sub("", _LINK.sub(kept, sidebar))
 
 
-def caller_of(request: Request) -> Caller:
-    """The caller that the guard read for ``request``."""
-    caller: Caller = request.state.caller
-    return caller
-
-
 def shown(page: RenderedPage, request: Request) -> RenderedPage:
     """``page`` with the sidebar of the caller: each link only where the
     caller's role holds the permission of the route that it opens (ADR 0149)."""
@@ -672,11 +675,11 @@ async def check_stream(request: Request, job_id: str) -> StreamClose | None:
     Session and the Account as the store holds them now
     (:func:`~katra.authorization.stream_check`)."""
     gate = access(request)
-    caller: Caller = request.state.caller
+    caller = caller_of(request)
 
     async def caller_now() -> Caller | None:
         session, ended = await gate.tables.sessions.session(
-            request.state.session.id_sha256,
+            session_of(request).id_sha256,
             gate.timeouts,
             rp_id=gate.rp_id,
             touch=False,
@@ -1243,8 +1246,8 @@ def add_login_routes(app: FastAPI) -> None:
 
     @app.post("/logout")
     async def logout(request: Request) -> Response:
-        session = request.state.session
-        caller: Caller = request.state.caller
+        session = session_of(request)
+        caller = caller_of(request)
         emit(
             await access(request).tables.sessions.end_session(
                 session.id_sha256, caller.actor
@@ -1257,14 +1260,12 @@ def add_login_routes(app: FastAPI) -> None:
     @app.post("/account/passkeys/options")
     async def passkey_options(request: Request) -> Response:
         gate = access(request)
-        caller: Caller = request.state.caller
+        caller = caller_of(request)
         challenge = os.urandom(32)
         # One WebAuthn user handle for each account: the passkey Principal's
         # ``sub``. Each passkey the account holds is excluded, so one device
         # does not register twice.
-        user = await gate.tables.passkeys.passkey_user(
-            request.state.session.principal_id
-        )
+        user = await gate.tables.passkeys.passkey_user(session_of(request).principal_id)
         if user is None:
             return _not_passkey_principal()
         user_handle, credential_ids = user
@@ -1298,9 +1299,9 @@ def add_login_routes(app: FastAPI) -> None:
             return JSONResponse(
                 {"message": "The passkey was not accepted."}, status_code=400
             )
-        caller: Caller = request.state.caller
+        caller = caller_of(request)
         added = await gate.tables.passkeys.add_passkey(
-            request.state.session.principal_id, passkey, caller.actor
+            session_of(request).principal_id, passkey, caller.actor
         )
         # The bound check of the options step does not stop two registrations
         # that start at once; the transaction of add_passkey does.
@@ -1318,8 +1319,8 @@ def add_login_routes(app: FastAPI) -> None:
         the confirm cannot end this session and log in another account. The
         assertion then goes to ``POST /login``."""
         gate = access(request)
-        caller: Caller = request.state.caller
-        if not request.state.session.on_passkey_source:
+        caller = caller_of(request)
+        if not session_of(request).on_passkey_source:
             # An OIDC session confirms through its provider
             # (``POST /account/confirm/oidc``).
             return JSONResponse({"provider": True})
