@@ -199,8 +199,11 @@ class DeploymentSettings:
         (:func:`~webapp.settings_save.apply_save`). A save that passes keeps
         its keys, writes its Audit Record and holds the session timeouts of
         the new rows, and the save gives the data of the Settings page from
-        the same read of the rows. A refused save gives its refusal. Raises :class:`SecretKeyNotMade` where the save needs a new
-        secret key and the file of the key cannot be written."""
+        the same read of the rows. A save over a moved revision gives
+        :class:`~webapp.settings_save.SaveConflict`, and a refused save gives
+        :class:`~webapp.settings_save.SaveRefused`. Raises
+        :class:`SecretKeyNotMade` where the save needs a new secret key and the
+        file of the key cannot be written."""
 
         def swap(built: Startup, revision: int) -> None:
             self._cell.swap(
