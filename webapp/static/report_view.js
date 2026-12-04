@@ -1340,6 +1340,7 @@
   };
   // The list each ruling sits under, from the service (RULING_LISTS).
   const RULING_LISTS = JSON.parse(document.getElementById("ruling_lists").textContent);
+  const NO_EVIDENCE_LINE = JSON.parse(document.getElementById("no_evidence_line").textContent);
   const controlRow = (row) => {
     const open = el("details", "control-row");
     const summary = el("summary", null, `${row.title}${row.label ? ` · ${row.label}` : ""} `);
@@ -1354,12 +1355,15 @@
       for (const ruling of rulings) {
         const item = el("li", null);
         item.append(code(ruling.claim), ": ", ruling.reason);
+        // Each evidence line this ruling's own reason quotes, or the mark of
+        // a ruling that quotes only the Control's name (NO_EVIDENCE_LINE).
+        for (const quoted of ruling.quoted) {
+          item.append(el("p", "meta", `${quoted.file} · ${quoted.class} · line ${quoted.line}`), el("blockquote", "excerpt", quoted.text));
+        }
+        if (ruling.unquoted) item.append(el("p", "meta", NO_EVIDENCE_LINE));
         items.append(item);
       }
       open.append(el("p", "ruling-heading", heading), items);
-    }
-    for (const quoted of row.quoted) {
-      open.append(el("p", "meta", `${quoted.file} · ${quoted.class} · line ${quoted.line}`), el("blockquote", "excerpt", quoted.text));
     }
     open.append(el("p", "meta", row.meaning));
     return open;

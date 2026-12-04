@@ -50,6 +50,7 @@ from katra.fixes import fixes_by_framework
 from katra.frameworks import PACKAGES, package_for
 from katra.job_answers import Answerable, NoSuchJob, NotCompleted, Withheld
 from katra.job_controls import (
+    NO_EVIDENCE_LINE,
     RULING_LISTS,
     SectionEntry,
     control_lines,
@@ -202,6 +203,7 @@ def render_report(
         controls=script_json([entry.model_dump(mode="json") for entry in controls]),
         controls_summary=script_json(section_summary(controls)),
         ruling_lists=script_json(dict(RULING_LISTS)),
+        no_evidence_line=script_json(NO_EVIDENCE_LINE),
         units=script_json(unit_rows(report)),
         fixes=script_json(
             fixes_by_framework(

@@ -30,7 +30,12 @@ from katra.claims import (
     Verdict,
 )
 from katra.frameworks import lane_of
-from katra.job_controls import RULING_LISTS, SectionEntry, section_summary
+from katra.job_controls import (
+    NO_EVIDENCE_LINE,
+    RULING_LISTS,
+    SectionEntry,
+    section_summary,
+)
 from katra.open_facts import element_names
 
 #: The characters that start Markdown markup or an HTML tag inline.
@@ -117,16 +122,19 @@ def controls_markdown(section: Sequence[SectionEntry]) -> list[str]:
                 f"- Row: {_text(row.title)}{label} — {tally}{_text(row.meaning)}"
             )
             for verdict, heading in RULING_LISTS.items():
-                lines += [
-                    f"  - {heading}: {_text(ruling.claim)}. {_text(ruling.reason)}"
-                    for ruling in row.rulings
-                    if ruling.ruling == verdict
-                ]
-            for line in row.quoted:
-                lines.append(
-                    f"  - Evidence: {_text(line.file)} ({line.evidence_class}),"
-                    f" line {line.line}: {_text(line.text)}"
-                )
+                for ruling in row.rulings:
+                    if ruling.ruling != verdict:
+                        continue
+                    lines.append(
+                        f"  - {heading}: {_text(ruling.claim)}. {_text(ruling.reason)}"
+                    )
+                    lines += [
+                        f"    - Evidence: {_text(line.file)} ({line.evidence_class}),"
+                        f" line {line.line}: {_text(line.text)}"
+                        for line in ruling.quoted
+                    ]
+                    if ruling.unquoted:
+                        lines.append(f"    - {NO_EVIDENCE_LINE}.")
         lines.append("")
     return lines
 
@@ -215,7 +223,9 @@ def report_csv(report: Report, section: Sequence[SectionEntry]) -> str:
     The category is the claim's lane, as :func:`lane_of` reads it. The
     severity and the mitigation come from :func:`judgement_cells`. The
     controls cell names each Control row that ruled on the finding, as
-    ``Control name (unit, version X): ruling``.
+    ``Control name (unit, version X): ruling``, with
+    :data:`~katra.job_controls.NO_EVIDENCE_LINE` in brackets after an
+    ``unquoted`` ruling.
     """
     names = element_names(report.system_model)
     rulings: dict[tuple[str, str], list[str]] = {}
@@ -223,7 +233,9 @@ def report_csv(report: Report, section: Sequence[SectionEntry]) -> str:
         for row in entry.rows:
             for ruling in row.rulings:
                 rulings.setdefault((row.framework, ruling.claim), []).append(
-                    f"{entry.name} ({row.unit}, version {row.version}): {ruling.ruling}"
+                    f"{entry.name} ({row.unit}, version {row.version}):"
+                    f" {ruling.ruling}"
+                    + (f" ({NO_EVIDENCE_LINE})" if ruling.unquoted else "")
                 )
     out = io.StringIO()
     writer = csv.writer(out)

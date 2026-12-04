@@ -58,6 +58,7 @@ from katra.frameworks.asvs.catalog import requirement_text
 from katra.job_controls import (
     FACT_MEANINGS,
     MATCH_MEANINGS,
+    NO_EVIDENCE_LINE,
     CopiedControl,
     controls_section,
 )
@@ -754,14 +755,16 @@ class TestTheReportSection:
             "applied",
             "applied",
         ]
-        assert rows["spoofing"]["quoted"] == [
-            {"file": "WAF.yaml", "class": "config", "line": 1, "text": "WAF: on"}
-        ]
+        assert [one["quoted"] for one in rows["spoofing"]["rulings"]] == [
+            [{"file": "WAF.yaml", "class": "config", "line": 1, "text": "WAF: on"}]
+        ] * 2
         assert rows["tampering"]["rulings"] == [
             {
                 "claim": "stride-returned",
                 "ruling": "refused",
                 "reason": "It shows no <b>signing</b> at https://evil.example.",
+                "quoted": [],
+                "unquoted": False,
             }
         ]
         assert rows["repudiation"]["meaning"].startswith("No finding")
@@ -789,8 +792,8 @@ class TestTheReportSection:
 
         from katra.job_controls import (
             RowOutcome,
-            RowRuling,
             SectionEntry,
+            SectionRuling,
         )
         from webapp.report_export import controls_markdown
 
@@ -805,13 +808,24 @@ class TestTheReportSection:
                     "title": f"stride {outcome} (version {template.version})",
                     "outcome": outcome,
                     "meaning": f"The sentence of {outcome}.",
-                    "quoted": [],
                     "tally": "Ruled out: 1 · Refused: 1"
                     if outcome == "partly-applied"
                     else "",
                     "rulings": [
-                        RowRuling(claim="A-1", ruling="applied", reason="yes"),
-                        RowRuling(claim="A-2", ruling="refused", reason="no"),
+                        SectionRuling(
+                            claim="A-1",
+                            ruling="applied",
+                            reason="yes",
+                            quoted=[],
+                            unquoted=True,
+                        ),
+                        SectionRuling(
+                            claim="A-2",
+                            ruling="refused",
+                            reason="no",
+                            quoted=[],
+                            unquoted=False,
+                        ),
                     ]
                     if outcome == "partly-applied"
                     else [],
@@ -1446,7 +1460,7 @@ PADDED_HEAD = "MFA is enforced on every login through the identity provider poli
 def padded_section_seconds(reason: str, rulings: int = 20) -> tuple[float, list]:
     """The time of one Controls section of a Control at the shipped evidence
     limits, each file padded with one-letter lines, with ``rulings`` drafts
-    that apply it for ``reason``, and the row's quoted lines."""
+    that apply it for ``reason``, and each line a ruling of the row quotes, once."""
     limits = SHIPPED_RESILIENCE.control_limits()
     text = PADDED_HEAD + "b\n" * ((limits.max_evidence_bytes - len(PADDED_HEAD)) // 2)
     files = [
@@ -1486,7 +1500,12 @@ def padded_section_seconds(reason: str, rulings: int = 20) -> tuple[float, list]
     block = sample_analysis([], rejected_threats=threats)
     start = time.perf_counter()
     [entry] = controls_section([copy], None, None, valid_model(), [block])
-    return time.perf_counter() - start, entry.rows[0].quoted
+    lines = {
+        (line.file, line.line): line
+        for ruling in entry.rows[0].rulings
+        for line in ruling.quoted
+    }
+    return time.perf_counter() - start, list(lines.values())
 
 
 def test_a_padded_control_s_section_reads_each_distinct_line_once():
@@ -1546,3 +1565,87 @@ def test_the_evidence_index_quotes_each_line_that_quotes_admits():
             and _quotes(_compared_form(line), quotation)
         }
         assert evidence._quoted_by(quotation) == expected, quotation
+
+
+def name_and_line_section() -> tuple[object, list]:
+    """One block and the Controls section of one Control that two of its
+    drafts apply: one reason quotes only the Control's name, and one quotes a
+    line of its evidence."""
+    control_id = "control-" + "e" * 32
+    document = ControlDocument.model_validate(
+        {
+            "id": control_id,
+            "name": "Control e",
+            "scope": {"type": "application", "name": ""},
+            "facts": [],
+            "rows": [row("spoofing", framework="stride", version="1.0")],
+            "evidence": [
+                {
+                    "id": f"evidence-{'e' * 32}",
+                    "name": "waf.yaml",
+                    "class": "config",
+                    "sha256": text_digest(EVIDENCE),
+                    "size_bytes": len(EVIDENCE.encode()),
+                }
+            ],
+        }
+    )
+    copy = CopiedControl.of(
+        Control.create(owner_id="o", document=document),
+        {f"evidence-{'e' * 32}": EVIDENCE},
+    )
+    reasons = {
+        "S-01": 'The draft is covered by "Control e".',
+        "S-02": 'The file says "waf: enabled".',
+    }
+    threats = [
+        sample_threat(claim_id).model_copy(
+            update={
+                "verdict": Verdict(
+                    status="rejected",
+                    reason=reason,
+                    rejected_because="control",
+                    control_row=ControlRowRef(control=control_id, unit="spoofing"),
+                )
+            }
+        )
+        for claim_id, reason in reasons.items()
+    ]
+    block = sample_analysis([], rejected_threats=threats)
+    return block, controls_section([copy], None, None, valid_model(), [block])
+
+
+class TestTheEvidenceLineOfEachAppliedRuling:
+    """Each ruling that applies a Control shows the evidence lines its own
+    reason quotes, or :data:`~katra.job_controls.NO_EVIDENCE_LINE` where it
+    quotes only the Control's name."""
+
+    def test_each_applied_ruling_holds_the_lines_its_own_reason_quotes(self):
+        _, [entry] = name_and_line_section()
+        name_only, line = entry.rows[0].rulings
+        assert (name_only.claim, name_only.quoted) == ("S-01", [])
+        assert [(one.line, one.text) for one in line.quoted] == [(4, "waf: enabled")]
+
+    def test_the_markdown_export_shows_each_ruling_s_line_or_the_mark(self):
+        from webapp.report_export import controls_markdown
+
+        _, section = name_and_line_section()
+        text = "\n".join(controls_markdown(section))
+        assert (
+            '  - Ruled out: S-01. The draft is covered by "Control e".\n'
+            f"    - {NO_EVIDENCE_LINE}.\n"
+            '  - Ruled out: S-02. The file says "waf: enabled".\n'
+            "    - Evidence: waf.yaml (config), line 4: waf: enabled"
+        ) in text
+
+    def test_the_csv_cell_marks_a_ruling_that_quotes_no_line(self):
+        block, section = name_and_line_section()
+        report = sound_report("stride").model_copy(update={"analyses": [block]})
+        rows = {
+            one["id"]: one["controls"]
+            for one in csv.DictReader(io.StringIO(report_csv(report, section)))
+        }
+        assert rows["S-01"] == (
+            f"Control e (spoofing, version 1.0): applied ({NO_EVIDENCE_LINE})"
+        )
+        assert rows["S-02"] == "Control e (spoofing, version 1.0): applied"

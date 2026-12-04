@@ -1003,9 +1003,30 @@ class EvidenceLine(BaseModel):
     text: str
 
 
+#: What the report shows beside a ruling that applies a Control where its
+#: reason quotes no line of the Control's evidence, only the Control's name.
+#: :func:`quotes_control` lets such a ruling through, so the reader sees that
+#: the ruling rests on the name alone.
+NO_EVIDENCE_LINE = "No evidence line quoted"
+
+
+class SectionRuling(RowRuling):
+    """One ruling on one row, with each evidence line its own reason quotes.
+
+    ``quoted`` is empty for a ``refused`` ruling, and for an ``applied``
+    ruling whose reason quotes only the Control's name.
+    """
+
+    quoted: list[EvidenceLine]
+    #: Whether the ruling applies the Control and its reason quotes no
+    #: evidence line. The report page and the two exports show
+    #: :data:`NO_EVIDENCE_LINE` beside such a ruling.
+    unquoted: bool
+
+
 class SectionRow(BaseModel):
     """One row of a Control in the report: its unit, its outcome over the
-    job, each ruling and each evidence line a ruling quotes."""
+    job, and each ruling with the evidence lines its reason quotes."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -1026,8 +1047,7 @@ class SectionRow(BaseModel):
     #: The count of rulings in each list of :data:`RULING_LISTS` that holds
     #: one, as in "Ruled out: 2 · Refused: 1"; empty where none does.
     tally: str
-    rulings: list[RowRuling]
-    quoted: list[EvidenceLine]
+    rulings: list[SectionRuling]
 
 
 class SectionFact(BaseModel):
@@ -1357,6 +1377,17 @@ class _EvidenceLines:
         ]
 
 
+def _section_ruling(ruling: RowRuling, evidence: _EvidenceLines) -> SectionRuling:
+    """``ruling`` with the evidence lines its reason quotes, where it applies
+    the Control."""
+    quoted = evidence.quoted([ruling.reason]) if ruling.ruling == "applied" else []
+    return SectionRuling(
+        **ruling.model_dump(),
+        quoted=quoted,
+        unquoted=ruling.ruling == "applied" and not quoted,
+    )
+
+
 def controls_section(
     copies: Sequence[CopiedControl],
     scopes: Sequence[ControlResolution] | None,
@@ -1432,10 +1463,7 @@ def controls_section(
                         for verdict, heading in RULING_LISTS.items()
                         if counts[verdict]
                     ),
-                    rulings=ruled,
-                    quoted=evidence.quoted(
-                        ruling.reason for ruling in ruled if ruling.ruling == "applied"
-                    ),
+                    rulings=[_section_ruling(ruling, evidence) for ruling in ruled],
                 )
             )
         entry = written.get(copy.id)
