@@ -1024,7 +1024,7 @@ class TestTheReportSection:
                 for _ in range(2):
                     group.start_soon(section_of, record("slow-owner", ["slow"]), report)
                 # One slow read holds its thread; the other waits for a slot.
-                await anyio.to_thread.run_sync(started.wait, 5)
+                assert await anyio.to_thread.run_sync(started.wait, 5)
                 await wait_all_tasks_blocked()
                 with anyio.fail_after(5):
                     other = await section_of(record("other-owner", ["fast"]), report)
