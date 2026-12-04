@@ -31,15 +31,10 @@ from katra.resilience import load_resilience
 from katra.sampling import SamplingConfigError
 from katra.settings_variables import deployment_variables, secret_vars
 from katra.sql_store import DATABASE_CREDENTIALS, DATABASES
-from katra.store_backends import (
-    CLOSED_SETTINGS,
-    RETENTION_DAYS_VAR,
-    retention_days,
-)
+from katra.store_backends import CLOSED_SETTINGS
 from katra.store_settings import (
     DATABASE_PASSWORD_FILE_VAR,
     DATABASE_VARIABLES,
-    StoreConfigError,
 )
 from katra.vendors import VENDORS, CredentialMode, vendor_for
 from tests.factories import PROJECT_ROOT, TEST_TIER_ENV, declared_env
@@ -56,12 +51,11 @@ def test_numeric_controls_follow_the_loader_parsers():
     assert _CONTROLS["resilience.retry_budget_ratio"]["numeric"] == "decimal"
 
 
-def test_the_retention_control_takes_whole_days_as_the_loader_does():
-    assert SETTINGS["store.retention_days"].variable == RETENTION_DAYS_VAR
-    assert _CONTROLS["store.retention_days"]["numeric"] == "integer"
-    assert retention_days({RETENTION_DAYS_VAR: "7"}) == 7
-    with pytest.raises(StoreConfigError):
-        retention_days({RETENTION_DAYS_VAR: "1.5"})
+def test_each_number_bound_belongs_to_a_row_that_the_page_changes():
+    """The page builds a number input only for a row that it changes, so the
+    bound of any other row has no reader."""
+    bounded = {key for key, control in _CONTROLS.items() if "numeric" in control}
+    assert {key for key in bounded if SETTINGS[key].mark != "changes"} == set()
 
 
 class TestSecretVars:

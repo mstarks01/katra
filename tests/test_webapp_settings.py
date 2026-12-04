@@ -91,13 +91,6 @@ class TestTheRows:
 
     def test_each_numeric_entry_carries_the_bounds_the_loader_takes(self, tmp_path):
         from katra.config_files import MAX_VALUE_CHARS
-        from katra.store_backends import (
-            MAX_RETENTION_DAYS,
-            MIN_RETENTION_DAYS,
-            RETENTION_DAYS_VAR,
-            StoreConfigError,
-            retention_days,
-        )
 
         data = page_data(client_for(tmp_path, hand_written()).get("/settings"))
         rows = {row["key"]: row for row in data["rows"]}
@@ -106,13 +99,6 @@ class TestTheRows:
         assert [rows["resilience.attempts"][key] for key in bounds] == [1, None, 10]
         ratio = [rows["resilience.retry_budget_ratio"][key] for key in bounds]
         assert ratio == [None, 0, 1]
-        retention = [rows["store.retention_days"][key] for key in bounds]
-        assert retention == [MIN_RETENTION_DAYS, None, MAX_RETENTION_DAYS]
-        audit = [rows["store.audit_retention_days"][key] for key in bounds]
-        assert audit == [MIN_RETENTION_DAYS, None, MAX_RETENTION_DAYS]
-        assert retention_days({RETENTION_DAYS_VAR: str(MIN_RETENTION_DAYS)}) == 1
-        with pytest.raises(StoreConfigError):
-            retention_days({RETENTION_DAYS_VAR: str(MIN_RETENTION_DAYS - 1)})
         assert all(
             row["max"] is not None for row in rows.values() if row.get("numeric")
         )

@@ -86,8 +86,6 @@ from katra.store_backends import (
     CLOSED_SETTINGS,
     JOB_STORE_VAR,
     JOB_STORES,
-    MAX_RETENTION_DAYS,
-    MIN_RETENTION_DAYS,
     RETENTION_DAYS_VAR,
     WorkStore,
     build_store,
@@ -390,15 +388,6 @@ def _controls() -> dict[str, Mapping[str, object]]:
         }
         for key, setting in SETTINGS.items()
         if setting.variable in TIMEOUT_RANGES
-    }
-    numeric |= {
-        key: {
-            "numeric": "integer",
-            "min": MIN_RETENTION_DAYS,
-            "above": None,
-            "max": MAX_RETENTION_DAYS,
-        }
-        for key in ("store.retention_days", "store.audit_retention_days")
     }
     return {
         **numeric,
