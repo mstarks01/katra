@@ -74,7 +74,7 @@ from katra.source_requests import SourceRequests
 from katra.sources import plain_name
 from webapp import oidc
 from webapp.accounts_page import answer_change
-from webapp.login import access, recent_login_fields, set_login_cookie
+from webapp.login import access, recent_login_fields, session_of, set_login_cookie
 from webapp.page import json_message, model_body
 
 logger = logging.getLogger(__name__)
@@ -292,7 +292,7 @@ async def _sealed(request: Request, source_id: str, secret: str) -> bytes:
 
 
 async def _test_claims(request: Request) -> tuple[str, LoginClaims] | None:
-    session = request.state.session
+    session = session_of(request)
     return await access(request).tables.identity_sources.test_claims(session.id_sha256)
 
 
@@ -523,7 +523,7 @@ def add_identity_source_routes(app: FastAPI) -> None:
                 nonce=begun.nonce,
                 pkce_verifier=begun.verifier,
                 source_id=source_id,
-                link_session=request.state.session.id_sha256,
+                link_session=session_of(request).id_sha256,
                 return_page="/identity-sources",
             ),
         )

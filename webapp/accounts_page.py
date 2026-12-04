@@ -49,7 +49,7 @@ from katra.jobs import WorkStore
 from katra.passkeys import PasskeyRefusal
 from katra.sources import plain_name
 from katra.store_backends import audited_account_delete
-from webapp.login import access, recent_login_fields
+from webapp.login import access, recent_login_fields, session_of
 from webapp.page import json_message, model_body
 
 #: The most bytes that a body of a route of an administration page holds.
@@ -440,7 +440,7 @@ def add_account_routes(
             owner, gate.timeouts, rp_id=gate.rp_id
         )
         emit(ended)
-        mine = request.state.session.id_sha256
+        mine = session_of(request).id_sha256
         own = owner == caller.account.owner_id
         return JSONResponse(
             {

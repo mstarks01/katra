@@ -20,7 +20,7 @@ from katra.audit import emit
 from katra.authorization import caller_of, granted_owner, held
 from katra.sessions import SessionEnd
 from webapp.accounts_page import MAX_ACCOUNTS_BODY_BYTES
-from webapp.login import access, recent_login_fields
+from webapp.login import access, recent_login_fields, session_of
 from webapp.page import json_message, model_body
 
 
@@ -56,7 +56,7 @@ def add_own_account_routes(app: FastAPI) -> None:
             caller.account.owner_id, gate.timeouts, rp_id=gate.rp_id
         )
         emit(ended)
-        session = request.state.session
+        session = session_of(request)
         return JSONResponse(
             {
                 "owner_id": caller.account.owner_id,
@@ -116,7 +116,7 @@ def add_own_account_routes(app: FastAPI) -> None:
             caller.account.owner_id, gate.timeouts, rp_id=gate.rp_id
         )
         emit(ended)
-        mine = request.state.session.id_sha256
+        mine = session_of(request).id_sha256
         return JSONResponse(
             {
                 "owner_id": caller.account.owner_id,
@@ -144,7 +144,7 @@ def add_own_account_routes(app: FastAPI) -> None:
         owner = granted_owner(request)
         rows = await access(request).tables.sessions.end_sessions_of(
             owner,
-            keep=request.state.session.id_sha256,
+            keep=session_of(request).id_sha256,
             cause=_ended_by(request, owner),
             actor=caller.actor,
             session_id=session_id,
@@ -169,7 +169,7 @@ async def _end(request: Request, owner_id: str | None) -> Response:
     caller = caller_of(request)
     rows = await access(request).tables.sessions.end_sessions_of(
         owner_id,
-        keep=request.state.session.id_sha256,
+        keep=session_of(request).id_sha256,
         cause=_ended_by(request, owner_id),
         actor=caller.actor,
     )
