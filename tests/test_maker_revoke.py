@@ -1,6 +1,6 @@
-"""The open Invitations and Link Codes that an account made end when the
-account's role changes, when it is disabled and when it is deleted, through
-the routes of the web app (ADRs 0137, 0143, 0144).
+"""The open Invitations and Link Codes that an account made end when an
+administrator changes its role, disables it or deletes it, through the routes
+of the web app (ADRs 0137, 0143, 0144).
 
 The ``web`` fixture logs the client in as the seeded administrator
 ``operator``. The administrator ``bob`` makes the codes.
@@ -140,3 +140,34 @@ def test_the_account_pages_name_the_maker_of_each_open_code(web):
     assert [item["made_by"] for item in listed] == [bob.name]
     detail = client.get(f"/accounts/{owner_id}/detail").json()
     assert [code["made_by"] for code in detail["link_codes"]] == [bob.name]
+
+
+@pytest.mark.parametrize(
+    ("change", "body", "cause"),
+    [
+        ("status", {"enabled": False}, "account-disabled"),
+        ("", {"jobs": 0}, "account-deleted"),
+    ],
+)
+def test_a_disable_and_a_delete_record_each_link_code_of_the_account(
+    web, change, body, cause
+):
+    client, store = web
+    owner_id, _ = person(client, store)
+    link_code(client, owner_id)
+    method = "PUT" if change else "DELETE"
+    path = f"/accounts/{owner_id}/{change}".rstrip("/")
+    assert (
+        client.request(method, path, json=body, headers=SAME_ORIGIN).status_code == 200
+    )
+    assert rows(store, select(link_codes_table)) == []
+    [revoked] = rows(
+        store,
+        select(audit_records_table.c.target_id, audit_records_table.c.detail).where(
+            audit_records_table.c.event == "link_code_revoked"
+        ),
+    )
+    assert (revoked.target_id, json.loads(revoked.detail)) == (
+        owner_id,
+        {"cause": cause},
+    )

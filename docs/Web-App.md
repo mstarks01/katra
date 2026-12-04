@@ -693,9 +693,10 @@ the delete come last.
   its OIDC token to `POST /v1/account/link`
   ([HTTP API guide](HTTP-API.md#link-an-oidc-identity)). Only the answer for a
   Machine Account holds the bare code. The code works once,
-  for 7 days, and the service keeps only a digest of it. "Revoke" deletes an
-  open code with no recent login, and a disable of the account deletes each of its codes (ADR
-  0144). A person's Link Code adds a passkey, so a person who logs in through
+  for 7 days, and the service keeps only a digest of it. Each open code shows
+  the account that made it. "Revoke" deletes an open code with no recent
+  login, and a disable or a delete of the account revokes each of its open
+  codes, with an Audit Record for each (ADR 0144). A person's Link Code adds a passkey, so a person who logs in through
   an OIDC source gets none, and the page does not show the card. A disabled
   account gets no Link Code.
 - **Sessions.** "End each session" ends each session of the account. It
@@ -734,7 +735,9 @@ offboarding of its holder, because the provider does not end it (ADR 0151).
 The service writes an Audit Record when an administrator makes a Machine
 Account, makes or revokes a key, makes or revokes an Invitation, changes a
 role, disables, re-enables or deletes an account, makes or revokes a Link
-Code, and when a person uses an Invitation or a Link Code. Each passkey add,
+Code, and when a person uses an Invitation or a Link Code. A role change, a
+disable and a delete write one revoke record for each code that they revoke,
+with the cause. Each passkey add,
 rename and removal and each end of a session writes one too.
 
 ### A Link Code

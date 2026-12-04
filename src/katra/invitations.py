@@ -18,7 +18,13 @@ from katra.account_model import (
     digest,
     new_token,
 )
-from katra.account_rows import Transaction, invitation_open, lock_install, sql_tables
+from katra.account_rows import (
+    Transaction,
+    invitation_open,
+    lock_install,
+    sql_tables,
+    with_maker,
+)
 from katra.audit import Actor, AuditEntry, AuditRow
 from katra.audit_records import append
 from katra.authorization import PASSKEY_SOURCE_OFF_ROLES
@@ -94,6 +100,7 @@ class Invitations:
         of the account that made it."""
         t = sql_tables()
         held = t.invitations.c
+        made_by, joined = with_maker(t.invitations)
         async with self._transaction() as connection:
             found = await connection.execute(
                 select(
@@ -102,13 +109,9 @@ class Invitations:
                     held.note,
                     held.created_at,
                     held.expires_at,
-                    t.accounts.c.name.label("made_by"),
+                    made_by,
                 )
-                .select_from(
-                    t.invitations.outerjoin(
-                        t.accounts, t.accounts.c.owner_id == held.created_by
-                    )
-                )
+                .select_from(joined)
                 .where(invitation_open(datetime.now(UTC)))
                 .order_by(held.created_at, held.digest)
             )

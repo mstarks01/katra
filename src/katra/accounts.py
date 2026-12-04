@@ -32,6 +32,7 @@ from katra.account_rows import (
     link_code_serves,
     lock_install,
     sql_tables,
+    with_maker,
 )
 from katra.audit import Actor, AuditEntry, AuditRow
 from katra.audit_records import append
@@ -123,18 +124,10 @@ class Accounts:
                 .where(t.sessions.c.owner_id == owner_id)
             )
             code = t.link_codes.c
+            made_by, joined = with_maker(t.link_codes)
             open_codes = await connection.execute(
-                select(
-                    code.digest,
-                    code.created_at,
-                    code.expires_at,
-                    t.accounts.c.name.label("made_by"),
-                )
-                .select_from(
-                    t.link_codes.outerjoin(
-                        t.accounts, t.accounts.c.owner_id == code.created_by
-                    )
-                )
+                select(code.digest, code.created_at, code.expires_at, made_by)
+                .select_from(joined)
                 .where(code.owner_id == owner_id, link_code_open(datetime.now(UTC)))
                 .order_by(code.created_at, code.digest)
             )
@@ -210,7 +203,8 @@ class Accounts:
         an administrator who can log in (ADR 0143). A Machine Account keeps
         the ``member`` role (ADR 0146). Each request reads the account again,
         so the change applies at the next request. The change revokes each
-        open code that the account made (:func:`revoke_codes_made_by`)."""
+        open Invitation and Link Code that the account made
+        (:func:`revoke_codes_made_by`)."""
         t = sql_tables()
         which = t.accounts.c.owner_id == owner_id
         try:
@@ -254,7 +248,7 @@ class Accounts:
 
         A disable deletes each session of the account, under the guard of an
         administrator who can log in. It revokes each open Link Code of the
-        account, and each open code that the account made
+        account, and each open Invitation and Link Code that the account made
         (:func:`revoke_codes_made_by`). The web app then fails each queued job
         of the account; the store touches no job. A re-enable restores the
         logins only.
@@ -368,9 +362,10 @@ async def remove_account(
     connection: AsyncConnection, owner_id: str, *, actor: Actor, rp_id: str, jobs: int
 ) -> list[AuditRow]:
     """Delete the row of the account ``owner_id``, and return the Audit
-    Records: one for each session that ends, one for each open code that the
-    account made (:func:`revoke_codes_made_by`), and the ``account_deleted``
-    record with the count of deleted jobs.
+    Records: one for each session that ends, one for each open Link Code of
+    the account, one for each open Invitation and Link Code that the account
+    made (:func:`revoke_codes_made_by`), and the ``account_deleted`` record
+    with the count of deleted jobs.
 
     The delete is hard. Each row that names the account by a ``CASCADE``
     foreign key goes with it, and ``usage_rows`` and ``audit_records`` keep
@@ -382,7 +377,15 @@ async def remove_account(
     ended = await end_sessions(
         connection, t.sessions.c.owner_id == owner_id, actor, "account-deleted"
     )
-    revoked = await revoke_codes_made_by(connection, owner_id, actor, "account-deleted")
+    revoked = await revoke_link_codes(
+        connection,
+        (t.link_codes.c.owner_id == owner_id) & link_code_open(datetime.now(UTC)),
+        actor,
+        "account-deleted",
+    )
+    revoked += await revoke_codes_made_by(
+        connection, owner_id, actor, "account-deleted"
+    )
     await connection.execute(
         delete(t.accounts).where(t.accounts.c.owner_id == owner_id)
     )

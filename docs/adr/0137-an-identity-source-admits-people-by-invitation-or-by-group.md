@@ -48,7 +48,7 @@ types their own name when the invitation is used.
 > in the transaction of the change, and each one writes an Audit Record with
 > the cause. So a code never admits a person after its maker loses the right
 > to make it. The Accounts page and the account page show the maker of each
-> open code.
+> open Invitation and Link Code.
 
 **A refused person sees a plain refusal page, and the service stores nothing
 about them.**

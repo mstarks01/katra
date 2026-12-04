@@ -198,7 +198,7 @@ class IdentitySources:
         ``source`` (ADR 0137). The directory decides the role, so the guard
         of ADR 0143 does not run: a change that leaves no ``administrator``
         who can log in is marked for an alert, with a ``WARNING`` line. A
-        role change revokes each open code that the account made
+        role change revokes each open Invitation and Link Code that the account made
         (:func:`~katra.code_revokes.revoke_codes_made_by`).
         ``ends`` is the digest of the caller's earlier session."""
         t = sql_tables()

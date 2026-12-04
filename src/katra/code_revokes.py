@@ -2,7 +2,8 @@
 
 :func:`revoke_invitations` and :func:`revoke_link_codes` are the one writer
 of each revoke. An administrator revokes one code, and a change of an account
-revokes each open code that the account made (:func:`revoke_codes_made_by`).
+revokes each open Invitation and Link Code that the account made
+(:func:`revoke_codes_made_by`).
 """
 
 from __future__ import annotations
@@ -17,9 +18,10 @@ from katra.account_rows import invitation_open, link_code_open, sql_tables
 from katra.audit import Actor, AuditEntry, AuditRow
 from katra.audit_records import append
 
-#: Why a code ends before its use: an administrator revokes it, or the
-#: account that made it changes role, is disabled or is deleted. A disable
-#: also revokes the Link Codes of the account.
+#: Why a code ends before its use: an administrator revokes it, or an
+#: administrator changes the role of the account that made it, disables that
+#: account or deletes it. A disable and a delete also revoke the Link Codes of
+#: the account.
 CodeRevoke = Literal[
     "administrator-revoked", "role-changed", "account-disabled", "account-deleted"
 ]
