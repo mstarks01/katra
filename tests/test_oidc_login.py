@@ -1115,6 +1115,22 @@ class TestTheCallbackRefuses:
         assert answer.status_code == 400
         assert account_of(store, "mallory") is None
 
+    def test_a_wrong_state_does_not_cancel_the_login(self, web, provider):
+        """A link from another site with a wrong state leaves the login
+        record and its cookie, so the provider's own callback still logs the
+        person in."""
+        client, store = web
+        source_id = source_for_people(client, store, provider, admits="open")
+        client.cookies.clear()
+        started = client.post(f"/login/sources/{source_id}", headers=SAME_ORIGIN)
+        back = provider.authorize(started.json()["next"], "alice")
+
+        forged = client.get("/login/callback?state=x", follow_redirects=False)
+
+        assert forged.status_code == 400
+        assert client.get(back, follow_redirects=False).status_code == 303
+        assert account_of(store, "alice") is not None
+
     def test_a_login_record_is_used_once(self, web, provider):
         client, store = web
         source_id = source_for_people(client, store, provider, admits="open")

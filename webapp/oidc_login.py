@@ -35,7 +35,6 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
-import secrets
 from html import escape
 from typing import Any, Literal
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
@@ -132,10 +131,12 @@ _LOGGED_OUT_PAGE = """<!doctype html>
 """
 
 
-def _refusal_page(status: int = 403) -> HTMLResponse:
-    """The plain refusal page (ADR 0137). It names no reason and no person."""
+def _refusal_page(status: int = 403, *, ends_login: bool = True) -> HTMLResponse:
+    """The plain refusal page (ADR 0137). It names no reason and no person.
+    It deletes the login cookie unless ``ends_login`` is false."""
     answer = response(render(_REFUSAL_PAGE, _PLAIN_PAGE), status)
-    answer.delete_cookie(LOGIN_COOKIE, path="/", secure=True, httponly=True)
+    if ends_login:
+        answer.delete_cookie(LOGIN_COOKIE, path="/", secure=True, httponly=True)
     return answer
 
 
@@ -331,22 +332,19 @@ def add_oidc_login_routes(app: FastAPI) -> None:
 
     @app.get("/login/callback", response_class=HTMLResponse)
     async def callback(request: Request) -> Response:
-        """The redirect URI of each source."""
+        """The redirect URI of each source. Only a callback with the state of
+        the login takes its login record, so a link from another site with
+        another state does not cancel a login that has started."""
         await limited(request)
         gate = access(request)
         record = await gate.tables.login_records.take_login_record(
-            request.cookies.get(LOGIN_COOKIE, ""), OIDC_PURPOSES
+            request.cookies.get(LOGIN_COOKIE, ""),
+            OIDC_PURPOSES,
+            state=request.query_params.get("state", ""),
         )
-        query = request.query_params
-        sent_state = query.get("state", "")
-        if (
-            record is None
-            or record.state is None
-            or record.source_id is None
-            or not secrets.compare_digest(sent_state.encode(), record.state.encode())
-        ):
+        if record is None or record.source_id is None:
             await refused_attempt_counted(request, "")
-            return _refusal_page(400)
+            return _refusal_page(400, ends_login=False)
         source = await gate.tables.identity_sources.identity_source(record.source_id)
         # A source that is off gets no code exchange and no UserInfo request.
         # A test login runs on a source that is off.

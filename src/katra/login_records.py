@@ -141,15 +141,22 @@ class LoginRecords:
         return token
 
     async def take_login_record(
-        self, token: str, purpose: LoginPurpose | Collection[LoginPurpose]
+        self,
+        token: str,
+        purpose: LoginPurpose | Collection[LoginPurpose],
+        *,
+        state: str | None = None,
     ) -> LoginRecord | None:
         """The login record of ``token`` for ``purpose``, or for one of the
         purposes of a collection, deleted in the same transaction, so its
         challenge is accepted once. ``None`` for an unknown, expired or other
         record. Only the delete that removes the row returns it, so of two
-        takes at once, one gets the record."""
+        takes at once, one gets the record. With ``state``, only the record
+        of that OIDC state is taken, and a record of another state stays."""
         t = sql_tables()
         key = t.login_records.c.id_sha256 == digest(token)
+        if state is not None:
+            key &= t.login_records.c.state == state
         async with self._transaction(writes=True) as connection:
             row = (
                 await connection.execute(
