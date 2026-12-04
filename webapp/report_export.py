@@ -39,6 +39,7 @@ from katra.job_controls import (
 from katra.open_facts import element_names
 from katra.report_marks import (
     NO_EVIDENCE_LINE,
+    refused_count_line,
     rest_only_lines,
     sources_by_claim,
     sources_line,
@@ -89,6 +90,8 @@ def _findings(report: Report) -> list[str]:
             lines += [f"  - {_text(line)}" for line in refused.get(claim.id, [])]
         if not block.claims:
             lines.append("No finding.")
+        if block.unverified_grounds:
+            lines += ["", f"{refused_count_line(len(block.unverified_grounds))}."]
         rest = rest_only_lines(block.claims, list(sources.values()))
         if rest:
             lines += ["", *(f"- {_text(line)}." for line in rest)]

@@ -2930,6 +2930,16 @@ class FrameworkAnalysis(BaseModel):
         grounds, a ground that is not a quote, or a list that mixes the two
         shapes is a ``ValueError``, so the load refuses the block.
         """
+        try:
+            return cls._lifted(data)
+        except (KeyError, IndexError, TypeError) as error:
+            raise ValueError(
+                f"unverified ground of an unreadable shape: {error!r}"
+            ) from error
+
+    @staticmethod
+    def _lifted(data: Any) -> Any:
+        """The body of :meth:`_archived_unverified`."""
         if not isinstance(data, dict):
             return data
         marks = data.get("unverified_grounds") or []

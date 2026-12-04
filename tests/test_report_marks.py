@@ -272,3 +272,15 @@ def test_an_archived_mark_that_names_no_quote_fails_the_load(broken):
     archived["analyses"][0]["unverified_grounds"].append(broken)
     with pytest.raises(ValueError, match="unverified ground"):
         Report.model_validate(archived)
+
+
+def test_an_archived_block_of_an_unreadable_shape_fails_the_load():
+    """A mark list that is not a list is a load issue, never a crash."""
+    archived = json.loads(ARCHIVED.read_text(encoding="utf-8"))
+    archived["analyses"][0]["unverified_grounds"].append(
+        {"claim_id": "S-02", "index": 0, "reason": "r"}
+    )
+    [claim] = [one for one in archived["analyses"][0]["claims"] if one["id"] == "S-02"]
+    claim["grounds"] = {"0": "not a list"}
+    with pytest.raises(ValueError, match="unverified ground"):
+        Report.model_validate(archived)

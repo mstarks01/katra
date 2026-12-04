@@ -32,6 +32,7 @@ __all__ = [
     "NO_EVIDENCE_LINE",
     "UNBASED_CONTROL",
     "claim_sources",
+    "refused_count_line",
     "rest_only_lines",
     "sources_by_claim",
     "sources_line",
@@ -70,6 +71,15 @@ def unverified_by_claim(block: FrameworkAnalysis) -> dict[str, list[str]]:
     for mark in block.unverified_grounds:
         found.setdefault(mark.claim_id, []).append(unverified_line(mark))
     return found
+
+
+def refused_count_line(count: int) -> str:
+    """The line that counts the quotes of one block that left their grounds."""
+    quotes = "quote" if count == 1 else "quotes"
+    return (
+        f"{count} {quotes} not found in the named source, so removed from the"
+        " grounds; each sits under its finding"
+    )
 
 
 def claim_sources(

@@ -130,6 +130,7 @@ from katra.assertions import (
     AssertionCatalog,
     AssertionRecord,
     CatalogProposal,
+    catalog_of,
 )
 from katra.basis import UnbasedControl, unbased_controls
 from katra.candidates import (
@@ -1786,7 +1787,7 @@ def prepare_analysis(
         or (assertions == SEEDED and state.get(STATE_ASSERTION_CATALOG) is not None)
         else None
     )
-    held = None if record is None else record.catalog
+    held = catalog_of(record)
     # What the rules would read with no catalog, for ``catalog_leads``.
     unprojected = model
     if held is not None:
@@ -1982,7 +1983,9 @@ def held_controls(state: SessionState) -> list[AppliedControl]:
 def held_assertions(state: SessionState) -> AssertionCatalog | None:
     """The catalog ``prepare`` parked, or ``None`` on a graph that ran no pass."""
     record = state.get(STATE_ASSERTION_CATALOG)
-    return None if record is None else AssertionRecord.model_validate(record).catalog
+    return catalog_of(
+        None if record is None else AssertionRecord.model_validate(record)
+    )
 
 
 def prepare_node(
@@ -2431,7 +2434,7 @@ def assemble_report(
         return {"assembled": False, "pending_frameworks": pending}
     record = state.get(STATE_ASSERTION_CATALOG)
     assertions = None if record is None else AssertionRecord.model_validate(record)
-    catalog = None if assertions is None else assertions.catalog
+    catalog = catalog_of(assertions)
     blocks = []
     for name in frameworks:
         block = _framework_block(

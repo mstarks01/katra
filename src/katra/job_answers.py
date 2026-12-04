@@ -1135,7 +1135,7 @@ class JobAnswers:
                     parent.answers.facts,
                     corrections,
                     answerable.checkpoint.system_model,
-                    (answerable.checkpoint.assertion_catalog),
+                    answerable.checkpoint.assertion_catalog,
                     control_lines(state.control_facts),
                 )
             ),

@@ -56,7 +56,7 @@ from evals.harness.node_call import NodeCall, node_call, node_route, spent_line
 from evals.harness.provenance import REPO_ROOT
 from evals.harness.reference import CorpusError, load_case, refuse_holdout
 from evals.harness.run_record import loaded, run_record_for
-from katra.assertions import AssertionRecord
+from katra.assertions import AssertionRecord, catalog_of
 from katra.claims import (
     AnalysisMarks,
     Claim,
@@ -217,7 +217,7 @@ def round_of(archived: Archived, controls: Sequence[AppliedControl]) -> CriticRo
         archived.model,
         archived.drafts,
         archived.marks,
-        None if record is None else record.catalog,
+        catalog_of(record),
         controls,
         quotes_checked=archived.quotes_checked,
         ruled_in=ruled_in_of(archived),

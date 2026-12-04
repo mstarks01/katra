@@ -221,14 +221,9 @@
   // carries two frameworks.
   function marksOf(block) {
     // Each claim's quotes that the service looked for in their named source
-    // and could not find, so removed from its grounds. The service writes the
-    // mark of each entry of `unverified_grounds`, in its order.
-    const unverifiedWords = MARK_WORDS.unverified[block.framework] || [];
-    const unverified = new Map();
-    (block.unverified_grounds || []).forEach((u, i) => {
-      if (!unverified.has(u.claim_id)) unverified.set(u.claim_id, []);
-      unverified.get(u.claim_id).push(unverifiedWords[i]);
-    });
+    // and could not find, so removed from its grounds, in the service's words
+    // (unverified_by_claim).
+    const unverified = new Map(Object.entries(MARK_WORDS.unverified[block.framework] || {}));
     // Quotes the service rewrote to the source's own nearest span. The ground
     // shows the submitter's words; this carries what the agent wrote.
     const repaired = new Map(
@@ -1539,6 +1534,11 @@
       });
       note.append(list);
       notes.append(note);
+    }
+    // The count of this block's quotes that left their grounds, in the
+    // service's words (refused_count_line).
+    if ((block.unverified_grounds || []).length) {
+      notes.append(el("p", "meta", MARK_WORDS.refused_count[block.framework]));
     }
     if (marks.groundless.length) {
       const note = el("div", "dropped");
