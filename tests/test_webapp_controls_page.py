@@ -20,7 +20,9 @@ from types import SimpleNamespace
 from typing import cast
 
 import anyio
+import anyio.to_thread
 import pytest
+from anyio import wait_all_tasks_blocked
 from fastapi.testclient import TestClient
 
 from katra import PACKAGES, Report
@@ -993,10 +995,11 @@ class TestTheReportSection:
     ):
         """One owner's slow sections queue behind each other, and never in
         front of another owner's report read (#2505)."""
-        release = threading.Event()
+        started, release = threading.Event(), threading.Event()
 
         def computing(controls, *args):
             if controls == ["slow"]:
+                started.set()
                 release.wait(10)
             return controls
 
@@ -1020,7 +1023,9 @@ class TestTheReportSection:
             async with anyio.create_task_group() as group:
                 for _ in range(2):
                     group.start_soon(section_of, record("slow-owner", ["slow"]), report)
-                await anyio.sleep(0.2)
+                # One slow read holds its thread; the other waits for a slot.
+                await anyio.to_thread.run_sync(started.wait, 5)
+                await wait_all_tasks_blocked()
                 with anyio.fail_after(5):
                     other = await section_of(record("other-owner", ["fast"]), report)
                 release.set()
