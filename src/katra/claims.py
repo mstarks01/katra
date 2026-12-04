@@ -1658,10 +1658,9 @@ class ProposalBatch(BaseModel):
     entry, because an invalid entry's title reaches the report as a dropped
     claim. So the node's schema re-ask (ADR 0058) asks the lane once more,
     with the place and the reason. A quote is the submitter's words, and the
-    rule does not read it. The rule reads only an emission, so a batch read
-    back from state keeps what the node admitted. It reads ``claims`` and
-    the ``scalars`` of each ``invalid`` entry, which are the lane's words,
-    and not the ``error``, which the service writes.
+    rule does not read it. The rule reads only an emission, before the
+    salvage, so a batch read back from state keeps what the node admitted. It
+    reads each emitted item whole, valid or not, at its emitted place.
 
     **``claims`` carries no length bound**, and that is deliberate rather than
     an omission. :data:`MAX_CLAIMS_PER_BATCH` still holds, enforced by
@@ -1699,6 +1698,16 @@ class ProposalBatch(BaseModel):
             or "invalid" in data
         ):
             return handler(data)
+        if emitted:
+            faults = list(
+                free_text_faults(
+                    {"claims": data["claims"]}, verbatim=PROPOSAL_QUOTE_FIELDS
+                )
+            )
+            if faults:
+                raise ValueError(
+                    "; ".join(f"{place} {reason}" for place, reason in faults)
+                )
         (item_type,) = get_args(cls.model_fields["claims"].annotation)
         kept: list[Any] = []
         invalid: list[InvalidProposal] = []
@@ -1710,29 +1719,6 @@ class ProposalBatch(BaseModel):
             else:
                 kept.append(item)
         return handler({**data, "claims": kept, "invalid": invalid})
-
-    @model_validator(mode="after")
-    def _admitted_text(self, info: ValidationInfo) -> Self:
-        if info.mode != "json":
-            return self
-        # Each entry at the place the lane emitted it, so the re-ask names
-        # the claim the lane wrote: an invalid entry keeps its index, and a
-        # kept claim takes each other place in order.
-        by_place: dict[int, object] = {
-            entry.index: entry.scalars for entry in self.invalid
-        }
-        places = (
-            place
-            for place in range(len(self.claims) + len(self.invalid))
-            if place not in by_place
-        )
-        for place, claim in zip(places, self.claims, strict=True):
-            by_place[place] = claim.model_dump(mode="json")
-        emitted = {"claims": dict(sorted(by_place.items()))}
-        faults = list(free_text_faults(emitted, verbatim=PROPOSAL_QUOTE_FIELDS))
-        if faults:
-            raise ValueError("; ".join(f"{place} {reason}" for place, reason in faults))
-        return self
 
 
 class Ruling(BaseModel):
