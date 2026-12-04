@@ -1504,7 +1504,9 @@ class TestConsumptionBudgets:
         # what stops the coarse estimate from being a hard cap.
         # Room for one reservation of this submission and not for two.
         rendered = render_sources([Source.description("a web app storing orders")])
-        one = estimate(len(rendered.encode()), [FrameworkSelection(name="stride")], 0)
+        one = estimate(
+            len(rendered.encode()), [FrameworkSelection(name="stride")], 0, {}
+        )
         tiny = self.TIGHT.model_copy(update={"max_tokens_per_window": one * 3 // 2})
         client, _ = make_client(budget=tiny)
         first = client.post("/v1/jobs", json=submission(), headers=auth())

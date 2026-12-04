@@ -76,6 +76,7 @@ from katra.job_controls import (
     changes_nothing,
     control_lines,
     control_offer,
+    critic_evidence_bytes,
     not_for_this_analysis,
     resolve_scopes,
 )
@@ -1250,17 +1251,21 @@ class JobAnswers:
         the checks of ``runner``'s prompt bounds (ADR 0156).
 
         :func:`~katra.execution.measured_input` renders and checks the
-        sources. A diagram whose reading is over the multiple, and a prompt
-        over a node's input limit, raise
+        sources, and counts the evidence text of the job's Controls in each
+        critic prompt (:func:`~katra.job_controls.critic_evidence_bytes`). A
+        diagram whose reading is over the multiple, and a prompt over a node's
+        input limit, raise
         :class:`~katra.prompt_bounds.InputTooLarge` before any model runs. A
         diagram reader that is not installed raises :class:`RunnerUnavailable`,
         because no job with a diagram can run.
         """
+        evidence = critic_evidence_bytes(record.controls)
         try:
             input_bytes = await measured_input(
                 record.whole_sources(),
                 runner.prompt_bounds,
                 limits=self.limits,
+                evidence=evidence,
             )
         except InputTooLarge as exc:
             logger.warning("job %s not admitted: %s", record.id, exc)
@@ -1272,6 +1277,7 @@ class JobAnswers:
             input_bytes,
             record.whole_frameworks(),
             runner.prompt_bounds.instruction_bytes(),
+            evidence,
         )
 
     async def _fail_unstarted(self, job_id: str) -> None:

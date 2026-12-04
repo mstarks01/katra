@@ -53,9 +53,16 @@ both surfaces:
    diagram again and can read a structure that the check did not measure.
 2. The rendered sources and each node's instruction must fit the input limit
    of the node's model. The message names the model setting and its limit.
+   A critic and its re-ask also read the evidence text of the job's Controls,
+   so their check counts it too (`katra.job_controls.critic_evidence_bytes`).
+   One critic prompt holds each distinct evidence file once, of each copied
+   Control with a ticked row on the critic's framework, as a JSON string. The
+   count takes each copy, because a copy's match is not known at the
+   admission.
 
 **The reservation counts what each model reads**: the rendered sources times
-the calls, plus the instruction bytes of each LLM node of the job's graph.
+the calls, plus the instruction bytes of each LLM node of the job's graph,
+plus the evidence bytes of each framework times its two review calls.
 
 **Two bytes for each token.** The checks and the reservation count the bytes
 of a prompt as tokens through `budgets.tokens_of`, at `BYTES_PER_TOKEN` = 2.0.
@@ -97,8 +104,14 @@ not checked.
 
 - No prompt that the admission measures can go over a known input limit.
 - The count leaves out the job values that the graph writes during the run,
-  such as the System Model that a lane reads. A prompt can still go over its
+  such as the System Model that a lane reads, and the draft view around the
+  evidence text in a critic prompt. A prompt can still go over its
   limit at the vendor by those.
+- Beside the largest rendered sources, the ASVS critic's prompt takes about
+  1,720,000 bytes of evidence on a 1M-token model with a 64,000-token output,
+  and about 123,000 bytes on a 200k-token model. One evidence file can hold
+  `max_source_bytes`, so a job of many Controls can get a `422` that names
+  the critic's model setting.
 - A lane on a 200k-token model admits each corpus diagram at the shipped
   limits (multiple 0.97); a test holds this.
 - A lane on a 128k-token model, with its 64,000-token output, has a multiple

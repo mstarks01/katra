@@ -12,6 +12,7 @@ admission therefore renders the sources first, and then applies two checks:
    of each node's model.
 2. **Each prompt fits its model.** The rendered sources and a node's
    instruction must fit the input limit of the model that the node runs on.
+   A critic and its re-ask also read the evidence text of the job's Controls.
 
 A refusal of either check is :class:`InputTooLarge`, before any model runs.
 
@@ -36,6 +37,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 from katra.budgets import tokens_of
+from katra.claims import FrameworkName
 from katra.diagrams import (
     READ_TIMEOUT_SECONDS,
     DiagramReading,
@@ -77,11 +79,15 @@ class NodePrompt:
     that the node asks for: litellm's ``max_input_tokens`` less the node's
     ``max_output_tokens``, because a vendor can count both against one window.
     It is ``None`` where litellm's local table does not hold the model.
+    ``reads_evidence_of`` is the framework whose Controls' evidence text the
+    node reads: a critic's or a re-ask's framework, and ``None`` for each
+    other node.
     """
 
     binding: Binding
     instruction_bytes: int
     input_limit: int | None
+    reads_evidence_of: FrameworkName | None
 
 
 @dataclass(frozen=True)
@@ -124,10 +130,14 @@ class PromptBounds:
         input_bytes: int,
         *,
         limits: SourceLimits,
+        evidence: Mapping[str, int],
     ) -> None:
         """Raise :class:`InputTooLarge` where a diagram's reading is over its
-        bound, or where ``input_bytes`` of rendered sources and a node's
-        instruction are over the node's input limit.
+        bound, or where ``input_bytes`` of rendered sources, a node's
+        instruction and the evidence bytes that the node reads are over the
+        node's input limit. ``evidence`` holds the evidence bytes of one
+        critic prompt by framework
+        (:func:`~katra.job_controls.critic_evidence_bytes`).
 
         A diagram's bound is the multiple times its bytes, plus
         :data:`STRUCTURE_ALLOWANCE`. A refused diagram is not measured: its
@@ -168,12 +178,18 @@ class PromptBounds:
         for node in self.nodes.values():
             if node.input_limit is None:
                 continue
-            total = input_bytes + node.instruction_bytes
+            read = 0
+            if node.reads_evidence_of is not None:
+                read = evidence.get(node.reads_evidence_of, 0)
+            total = input_bytes + node.instruction_bytes + read
             if tokens_of(total) > node.input_limit:
+                remedy = "Submit less text"
+                if read:
+                    remedy += ", or fewer Controls"
                 raise InputTooLarge(
                     f"The analysis is too large for the model of the"
                     f" {node.binding!r} setting: one of its prompts holds"
                     f" {total:,} bytes, which count as {tokens_of(total):,}"
                     f" tokens, and the model reads at most"
-                    f" {node.input_limit:,} tokens. Submit less text."
+                    f" {node.input_limit:,} tokens. {remedy}."
                 )

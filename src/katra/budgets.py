@@ -28,7 +28,8 @@ backstop behind both, and ``docs/Configuration.md`` says so.
 
 The estimate counts what the job puts in front of each model, before anything
 is spent. :func:`estimate` multiplies the rendered sources by every LLM call
-the selection implies, and adds the instruction of each node of the graph. The
+the selection implies, and adds the instruction of each node of the graph and
+the evidence text of the job's Controls for each critic call that reads it. The
 rendered sources hold each diagram's reading, which can be larger than the
 diagram (ADR 0156). The estimate leaves out the job values that the graph
 writes during the run, such as the System Model that a lane reads. The service
@@ -58,7 +59,7 @@ or subtracted from anything.
 from __future__ import annotations
 
 import math
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from datetime import UTC, datetime, timedelta
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -130,14 +131,18 @@ def estimate(
     input_bytes: int,
     frameworks: Sequence[FrameworkSelection],
     instruction_bytes: int,
+    evidence: Mapping[str, int],
 ) -> int:
     """The tokens a submission reserves before anything is spent.
 
     ``input_bytes`` is the size of the job's rendered sources, which every
     call reads. ``instruction_bytes`` is the size of the instructions of every
-    LLM node of the job's graph. The result is the rendered sources times
-    every call the selection implies, plus the instructions, counted in tokens
-    by :func:`tokens_of`.
+    LLM node of the job's graph. ``evidence`` is the evidence bytes of the
+    job's Controls that one critic prompt of each framework holds
+    (:func:`~katra.job_controls.critic_evidence_bytes`). The result is the
+    rendered sources times every call the selection implies, plus the
+    instructions, plus each framework's evidence times its review calls,
+    counted in tokens by :func:`tokens_of`.
 
     A byte count is the base because a word count would read a 100 KiB
     base64 blob as two tokens. :data:`BYTES_PER_TOKEN` is below every prompt
@@ -150,7 +155,12 @@ def estimate(
     sent (ADR 0156). The instructions come from the built graph, so they are
     composed from ``PACKAGES`` and the prompt files as each node reads them.
     """
-    return tokens_of(input_bytes * llm_calls_for(frameworks) + instruction_bytes)
+    reviewed = sum(evidence.get(selection.name, 0) for selection in frameworks)
+    return tokens_of(
+        input_bytes * llm_calls_for(frameworks)
+        + instruction_bytes
+        + reviewed * _PER_FRAMEWORK_REVIEW_CALLS
+    )
 
 
 #: The most jobs that a Limit Override lets the web app keep for one account.

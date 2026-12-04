@@ -71,7 +71,7 @@ from katra.links import ControlLines
 from katra.open_facts import open_attribute, prepared_model
 from katra.owner_files import text_lines
 from katra.parsing import Sha256Hex
-from katra.sources import EvidenceClass
+from katra.sources import EvidenceClass, render
 from katra.system_model import (
     ELEMENT_ID,
     ELEMENT_ID_MAX_CHARS,
@@ -597,6 +597,25 @@ def applied_controls(
         )
         if isinstance(resolution, AppliedScope)
     ]
+
+
+def critic_evidence_bytes(copies: Sequence[CopiedControl]) -> dict[str, int]:
+    """The most bytes of evidence text that one critic prompt holds, by
+    framework, before any draft exists.
+
+    A critic prompt holds the text of each distinct file (by ``sha256``) of
+    each applied Control with a ticked row on the critic's framework, as
+    :func:`~katra.critic.critic_view` renders it: one JSON string. Each copy
+    counts here, because the match of each copy is not known at the
+    admission.
+    """
+    shown: dict[str, dict[str, int]] = {}
+    for copy in copies:
+        for framework in {row.framework for row in copy.rows if row.ticked}:
+            files = shown.setdefault(framework, {})
+            for file in copy.evidence:
+                files[file.sha256] = len(render(file.text).encode())
+    return {framework: sum(files.values()) for framework, files in shown.items()}
 
 
 def shown_controls(
