@@ -19,6 +19,7 @@ from katra.secret_key import (
     encrypting_key,
     generate_key,
     key_id_of,
+    key_not_made,
     load_keys,
 )
 
@@ -201,3 +202,10 @@ class TestTheEncryptingKey:
         with pytest.raises(SecretKeyError):
             encrypting_key(None, keys)
         assert (tmp_path / "secret.key").read_bytes() == data
+
+
+def test_a_key_failure_with_no_reason_names_the_error_and_no_path():
+    """An ``OSError`` with no error number has no ``strerror``. The words then
+    name the error type, and never the path of the file."""
+    words = key_not_made(OSError(None, None, "/private/secret.key"))
+    assert words == "The secret key could not be made: OSError"

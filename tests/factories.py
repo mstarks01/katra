@@ -1876,3 +1876,9 @@ class GatedRunner(StubPipelineRunner):
         while not self.gate.is_set():
             await asyncio.sleep(0.01)
         return await super().run(job, on_node)
+
+
+def refuse_to_make_a_key(path):
+    """A ``generate_key`` that the operating system refuses, as where the
+    directory of ``secret.key`` cannot be written."""
+    raise PermissionError(13, "Permission denied", str(path))

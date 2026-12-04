@@ -15,12 +15,13 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select, update
 
+from katra import secret_key
 from katra.config_files import SETTINGS_DIR_VAR
 from katra.secret_key import CLIENT_SECRET_FIELD, decrypt, generate_key, load_keys
 from katra.sql_store import accounts as accounts_table
 from katra.sql_store import identity_sources as identity_sources_table
 from katra.sql_store import sessions as sessions_table
-from tests.factories import memory_store
+from tests.factories import memory_store, refuse_to_make_a_key
 from tests.oidc_provider import CLIENT_ID, CLIENT_SECRET, ISSUER, FakeProvider
 from tests.test_login import rows, write
 from tests.test_machine_accounts import SAME_ORIGIN, SECURE, events
@@ -131,6 +132,18 @@ class TestTheSave:
         refused = add_source(client)
         assert refused.status_code == 422, refused.text
         assert "32 bytes" in refused.json()["message"]
+        assert oidc_rows(store) == []
+
+    def test_a_key_that_cannot_be_written_names_the_reason(self, web, monkeypatch):
+        """The words are those of the Settings save (``key_not_made``)."""
+
+        monkeypatch.setattr(secret_key, "generate_key", refuse_to_make_a_key)
+        client, store = web
+        refused = add_source(client)
+        assert refused.status_code == 500, refused.text
+        assert refused.json()["message"] == (
+            "The secret key could not be made: Permission denied"
+        )
         assert oidc_rows(store) == []
 
     def test_the_page_never_shows_the_secret(self, web):

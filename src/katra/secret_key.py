@@ -220,6 +220,15 @@ def generate_key(path: Path) -> SecretKey:
     return key
 
 
+def key_not_made(error: OSError) -> str:
+    """What a page says where a new secret key could not be written: the one
+    wording of that failure, with the reason of the operating system, or the
+    name of the error where it gives no reason. The path of the file stays in
+    the log line."""
+    reason = error.strerror or type(error).__name__
+    return f"The secret key could not be made: {reason}"
+
+
 def encrypting_key(stored_key_id: str | None, keys: LoadedKeys) -> SecretKey | None:
     """The key that encrypts a new secret, or ``None`` where neither the
     loaded key nor ``secret.key`` matches ``stored_key_id``, the key ID that

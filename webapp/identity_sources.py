@@ -68,6 +68,7 @@ from katra.secret_key import (
     encrypt,
     encrypting_key,
     key_id_of,
+    key_not_made,
 )
 from katra.source_requests import SourceRequests
 from katra.sources import plain_name
@@ -278,7 +279,7 @@ async def _sealed(request: Request, source_id: str, secret: str) -> bytes:
         key = encrypting_key(stored, keys)
     except OSError as exc:
         logger.error("the secret key could not be made: %s", exc)
-        raise _Refused(500, "The secret key could not be made.") from None
+        raise _Refused(500, key_not_made(exc)) from None
     except SecretKeyError as exc:
         logger.error("the secret key file fails its rules: %s", exc)
         raise _Refused(422, str(exc)) from None

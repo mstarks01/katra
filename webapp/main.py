@@ -141,7 +141,6 @@ from katra.answer_state import (
     ANSWER_LIMITS,
 )
 from katra.assertions import FACET_ANSWERS
-from katra.audit import emit
 from katra.authorization import (
     caller_of,
     granted_owner,
@@ -155,13 +154,8 @@ from katra.model_tiers import ModelTierConfig
 from katra.network import HSTS, NetworkSettings, network_settings
 from katra.rate_limit import RateLimiter
 from katra.secret_key import (
-    SECRET_OLD_KEY_FILE_VAR,
-    LoadedKeys,
-    SecretUnreadable,
     load_keys,
 )
-from katra.settings_rows import SettingsRows
-from katra.settings_variables import build_revision, overridden
 from katra.source_requests import SourceRequests
 from katra.sources import (
     MAX_SYSTEM_NAME_CHARS,
@@ -177,7 +171,7 @@ from katra.vendors import (
     vendor_for,
 )
 from webapp.accounts_page import add_account_routes
-from webapp.admin_pages import add_admin_page_routes, page_banners
+from webapp.admin_pages import add_admin_page_routes
 from webapp.audiences_page import add_audience_routes
 from webapp.audit_page import add_audit_routes
 from webapp.cell import (
@@ -188,11 +182,11 @@ from webapp.cell import (
     not_built,
 )
 from webapp.controls_page import add_control_routes
+from webapp.deployment_settings import DeploymentSettings, add_settings_routes
 from webapp.files_page import add_file_routes, file_refusals
 from webapp.identity_sources import (
     OidcState,
     add_identity_source_routes,
-    report_unreadable_secrets,
 )
 from webapp.job_refusals import add_refusal_handlers
 from webapp.login import (
@@ -222,8 +216,6 @@ from webapp.page import (
     body_unread,
     client_scripts,
     escape,
-    json_body,
-    json_message,
     render,
     response,
     script_json,
@@ -234,20 +226,8 @@ from webapp.page_words import (
 )
 from webapp.report_page import add_report_routes
 from webapp.runs import add_run_routes
-from webapp.settings_save import (
-    MAX_SAVE_BYTES,
-    Refusal,
-    SaveConflict,
-    Saved,
-    SaveRefused,
-    apply_save,
-    parse_save,
-)
 from webapp.settings_view import (
-    RESET_WORDS,
     build_app_store,
-    lost_secrets,
-    settings_view,
 )
 from webapp.uploads import PAGE_SOURCE_LABELS, SOURCE_FORMATS, UPLOAD_ACCEPT
 from webapp.workspace import Workspace
@@ -273,9 +253,6 @@ _FORM_GRANTS = Grants(script=True, style=True, connect=True)
 #: carry the grant that would authorise one.
 _DIAGNOSTIC_GRANTS = Grants(style=True)
 
-#: The Settings page draws its table from the data in the page, and posts a
-#: save to ``/settings``.
-_SETTINGS_GRANTS = Grants(script=True, style=True, connect=True)
 
 #: The plain page of a ``member`` while the cell is empty runs only the
 #: sidebar script, for "Log out".
@@ -291,45 +268,6 @@ _MEMORY_STORE_NOTE = (
     "This app keeps your runs in memory, so a restart clears them."
     " To keep them, reset the job store on the Settings page."
 )
-
-
-def _refused_save(found: Sequence[Refusal]) -> JSONResponse:
-    return JSONResponse(
-        {
-            "message": "The settings were not saved.",
-            "errors": [{"key": item.key, "message": item.message} for item in found],
-        },
-        status_code=422,
-    )
-
-
-_RELOAD_MESSAGE = (
-    "The settings changed after this page loaded. Reload the page, then make"
-    " the change again."
-)
-
-
-async def _rotate_key(settings: SettingsRows, keys: LoadedKeys) -> None:
-    """Re-encrypt each stored secret from the key of
-    ``KATRA_SECRET_OLD_KEY_FILE`` to the current key where the start loads
-    both (ADR 0150). A secret that fails its check
-    stops the change, which then changes nothing, and the start goes on."""
-    if keys.old is None or keys.current is None:
-        return
-    try:
-        rotated = await settings.rotate(keys.old, keys.current)
-    except SecretUnreadable:
-        logger.error(
-            "the key change did not run: a stored secret fails its check under"
-            " the old key, so nothing changed"
-        )
-        return
-    emit(rotated)
-    if rotated:
-        logger.warning(
-            "each stored secret is now under the new key; remove %s",
-            SECRET_OLD_KEY_FILE_VAR,
-        )
 
 
 def create_app(
@@ -406,52 +344,19 @@ def create_app(
         network=network,
         limiter=RateLimiter(),
         timeouts=session_timeouts(process_env),
-        on_revision=lambda revision: load(revision),
+        on_revision=lambda revision: deployment_settings.load(revision),
     )
-
-    def apply_timeouts(rows: Mapping[str, str]) -> None:
-        """Hold the session timeouts of ``rows`` under the process
-        environment. A value outside its range takes the strictest value and
-        writes an error line (ADR 0152)."""
-        gate.timeouts = session_timeouts(overridden(process_env, rows))
-        for var in gate.timeouts.refused:
-            logger.error(
-                "%s is outside its range, so each session takes the strictest"
-                " value; correct it on the Settings page",
-                var,
-            )
-
-    async def load(revision: int) -> None:
-        """Build the cell of the stored revision where ``revision`` is newer
-        than the cell's, once for each revision, under the cell's lock
-        (:func:`~katra.settings_variables.build_revision`). A revision that does
-        not build empties the cell (ADR 0153)."""
-        nonlocal keys
-        if cell.revision is None and startup is not None:
-            # An injected startup holds the revision of its first read, and
-            # the session timeouts of the rows of that revision.
-            stored = await settings.read()
-            cell.revision = stored.revision
-            apply_timeouts(stored.values)
-        if cell.revision is not None and revision <= cell.revision:
-            return
-        async with cell.lock:
-            result = await build_revision(
-                settings,
-                process_env,
-                keys,
-                build,
-                after=cell.revision,
-                error_of=lambda built: built.error,
-            )
-            if result is None:
-                return
-            apply_timeouts(result.values)
-            keys = result.keys
-            built = (
-                result.built if result.built is not None else not_built(result.error)
-            )
-            cell.swap(built, result.env, workspace.store, audiences, result.revision)
+    deployment_settings = DeploymentSettings(
+        rows=settings,
+        process_env=process_env,
+        keys=keys,
+        cell=cell,
+        gate=gate,
+        build=build,
+        startup=startup,
+        store=workspace.store,
+        audiences=audiences,
+    )
 
     async def not_ready(request: Request, _: Exception | None = None) -> Response:
         """The answer of a route that needs the Deployment while the cell is
@@ -499,9 +404,7 @@ def create_app(
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         async with store_lifespan(workspace.store, process_env, "web"):
             await open_setup_at_start(tables, gate.rp_id, gate.origin, process_env)
-            await _rotate_key(settings, keys)
-            await report_unreadable_secrets(tables, keys)
-            await load(await settings.revision())
+            await deployment_settings.start()
             await workspace.fail_queued_of(
                 {
                     account.owner_id
@@ -523,16 +426,12 @@ def create_app(
     app.state.cell = cell
     app.state.access = gate
 
-    def keep_keys(made: LoadedKeys) -> None:
-        nonlocal keys
-        keys = made
-
     requests = sources if sources is not None else SourceRequests()
     app.state.oidc = OidcState(
         requests=requests,
         source_keys=SourceKeys(requests),
-        keys=lambda: keys,
-        keep_keys=keep_keys,
+        keys=deployment_settings.keys,
+        keep_keys=deployment_settings.keep_keys,
     )
     app.exception_handler(Answer)(answered)
     add_login_routes(app)
@@ -611,111 +510,12 @@ def create_app(
             )
         )
 
-    @app.get("/settings", response_class=HTMLResponse)
-    async def settings_page(request: Request) -> Response:
-        """The Settings page. It serves also where the Deployment did not
-        build, with the error in a banner."""
-        data = settings_view(process_env, await settings.read(), keys, cell.error())
-        return response(
-            shown(
-                render(
-                    _SETTINGS_PAGE,
-                    _SETTINGS_GRANTS,
-                    script=client_scripts(
-                        "sidebar.js", "service_answer.js", "settings.js"
-                    ),
-                    settings=script_json(data),
-                    banners=await page_banners(gate, cell_empty=False),
-                    workspace_style=WORKSPACE_STYLE,
-                    sidebar=SIDEBAR,
-                    theme=THEME_SCRIPT,
-                ),
-                request,
-            )
-        )
-
-    @app.post("/settings")
-    async def save_settings(request: Request) -> Response:
-        """Check a save, write it and swap the cell (ADRs 0093, 0153).
-
-        :func:`~webapp.settings_save.apply_save` runs the save under the lock
-        and swaps the cell to the Deployment that its check built. A refused
-        save is a 422 that holds one message for each refusal, and a revision
-        that moved is a 409; each of them changes nothing. The response holds
-        the new page data.
-        """
-        nonlocal keys
-        try:
-            save = parse_save(await json_body(request, MAX_SAVE_BYTES))
-        except ValueError:
-            return json_message(
-                400,
-                "Expected a JSON object with a 'revision' number, a 'changes'"
-                " object and a 'remove' list.",
-            )
-
-        def swap(built: Startup, revision: int) -> None:
-            cell.swap(built, process_env, workspace.store, audiences, revision)
-
-        try:
-            outcome = await apply_save(
-                cell.lock,
-                settings,
-                save,
-                process_env=process_env,
-                keys=keys,
-                actor=caller_of(request).actor,
-                build=build,
-                swap=swap,
-            )
-        except OSError as exc:
-            logger.error("the secret key could not be made: %s", exc)
-            return json_message(
-                500, f"The secret key could not be made: {exc.strerror}"
-            )
-        match outcome:
-            case SaveConflict():
-                return json_message(409, _RELOAD_MESSAGE)
-            case SaveRefused(found):
-                return _refused_save(found)
-            case Saved(revision, saved_keys, audit):
-                keys = saved_keys
-                emit(audit)
-                logger.info(
-                    "settings saved at revision %d: %s",
-                    revision,
-                    ", ".join([*save.changes, *save.remove]),
-                )
-                stored = await settings.read()
-                apply_timeouts(stored.values)
-                return JSONResponse(
-                    {"settings": settings_view(process_env, stored, keys, None)}
-                )
-
-    @app.delete("/settings/secrets")
-    async def reset_secrets(request: Request) -> Response:
-        """Clear each vendor key and each client secret, and the stored key ID,
-        where no loaded key matches the stored key ID (ADRs 0153, 0154). The
-        body types :data:`RESET_WORDS`, and the route's permission needs a
-        recent login."""
-        body = await json_body(request, MAX_SAVE_BYTES)
-        if not isinstance(body, dict) or body.get("confirm") != RESET_WORDS:
-            return json_message(400, f"Type '{RESET_WORDS}' to confirm the reset.")
-        if not lost_secrets(await settings.read(), keys):
-            return json_message(
-                409, "A loaded key matches the stored key ID, so no secret is lost."
-            )
-        emit(await settings.reset_secrets(caller_of(request).actor))
-        logger.warning("the lost secrets were reset")
-        await load(await settings.revision())
-        data = settings_view(process_env, await settings.read(), keys, cell.error())
-        return JSONResponse({"settings": data})
-
     @app.get("/example", response_class=PlainTextResponse)
     async def example() -> Response:
         """The sample description, read from the file the examples also run."""
         return PlainTextResponse(SAMPLE.read_text(encoding="utf-8"))
 
+    add_settings_routes(app, deployment_settings, gate)
     add_admin_page_routes(app, cell, gate)
     add_file_routes(app, cell, workspace.store)
     add_control_routes(app, cell, workspace.store)
@@ -943,7 +743,6 @@ _STYLE = """
 """
 
 _FORM_PAGE = (Path(__file__).parent / "workspace.html").read_text(encoding="utf-8")
-_SETTINGS_PAGE = (Path(__file__).parent / "settings.html").read_text(encoding="utf-8")
 _NOT_READY_PAGE = (Path(__file__).parent / "not_ready.html").read_text(encoding="utf-8")
 
 #: The question toggle. Every install can pause: one with no catalog asks its

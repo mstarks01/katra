@@ -1,0 +1,341 @@
+"""The **Deployment Setting**s of the web app: the secret keys, the build of
+each stored settings revision into the cell, and the Settings page with its
+save and its reset of the lost secrets (ADRs 0093, 0150, 0153)."""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Callable, Mapping, Sequence
+from pathlib import Path
+from typing import Any
+
+from fastapi import FastAPI, Request
+from fastapi.responses import HTMLResponse, JSONResponse, Response
+
+from katra.account_model import session_timeouts
+from katra.audiences import AudienceStore
+from katra.audit import Actor, emit
+from katra.authorization import caller_of
+from katra.jobs import WorkStore
+from katra.secret_key import (
+    SECRET_OLD_KEY_FILE_VAR,
+    LoadedKeys,
+    SecretUnreadable,
+    key_not_made,
+)
+from katra.settings_rows import SettingsRows
+from katra.settings_variables import build_revision, overridden
+from webapp.admin_pages import page_banners
+from webapp.cell import Cell, Startup, not_built
+from webapp.identity_sources import report_unreadable_secrets
+from webapp.login import Access, shown
+from webapp.page import (
+    SIDEBAR,
+    THEME_SCRIPT,
+    WORKSPACE_STYLE,
+    Grants,
+    client_scripts,
+    json_body,
+    json_message,
+    render,
+    response,
+    script_json,
+)
+from webapp.settings_save import (
+    MAX_SAVE_BYTES,
+    Refusal,
+    Save,
+    SaveConflict,
+    Saved,
+    SaveRefused,
+    apply_save,
+    parse_save,
+)
+from webapp.settings_view import RESET_WORDS, lost_secrets, settings_view
+
+logger = logging.getLogger("webapp")
+
+#: The Settings page draws its table from the data in the page, and posts a
+#: save to ``/settings``.
+_SETTINGS_GRANTS = Grants(script=True, style=True, connect=True)
+_SETTINGS_PAGE = (Path(__file__).parent / "settings.html").read_text(encoding="utf-8")
+
+_RELOAD_MESSAGE = (
+    "The settings changed after this page loaded. Reload the page, then make"
+    " the change again."
+)
+
+
+class SecretKeyNotMade(Exception):
+    """A save needed a new secret key, and the file of the key could not be
+    written. The message is the page's words, with the reason of the operating
+    system (:func:`~katra.secret_key.key_not_made`)."""
+
+
+async def _rotate_key(settings: SettingsRows, keys: LoadedKeys) -> None:
+    """Re-encrypt each stored secret from the key of
+    ``KATRA_SECRET_OLD_KEY_FILE`` to the current key where the start loads
+    both (ADR 0150). A secret that fails its check
+    stops the change, which then changes nothing, and the start goes on."""
+    if keys.old is None or keys.current is None:
+        return
+    try:
+        rotated = await settings.rotate(keys.old, keys.current)
+    except SecretUnreadable:
+        logger.error(
+            "the key change did not run: a stored secret fails its check under"
+            " the old key, so nothing changed"
+        )
+        return
+    emit(rotated)
+    if rotated:
+        logger.warning(
+            "each stored secret is now under the new key; remove %s",
+            SECRET_OLD_KEY_FILE_VAR,
+        )
+
+
+class DeploymentSettings:
+    """The **Deployment Setting**s of the app: the secret keys, the build of
+    each stored settings revision into the cell, and the save and the reset of
+    the Settings page (ADRs 0093, 0150, 0153).
+
+    It holds the loaded secret keys, which come from the key files and are not
+    Deployment Settings themselves: each stored secret needs them. A build of a
+    revision and a save read and replace them here. The OIDC routes read them
+    through :meth:`keys` and keep a key that they make through
+    :meth:`keep_keys`.
+    """
+
+    def __init__(
+        self,
+        *,
+        rows: SettingsRows,
+        process_env: Mapping[str, str],
+        keys: LoadedKeys,
+        cell: Cell,
+        gate: Access,
+        build: Callable[[Mapping[str, str]], Startup],
+        startup: Startup | None,
+        store: WorkStore,
+        audiences: AudienceStore,
+    ) -> None:
+        self._rows = rows
+        self._process_env = process_env
+        self._keys = keys
+        self._cell = cell
+        self._gate = gate
+        self._build = build
+        self._startup = startup
+        self._store = store
+        self._audiences = audiences
+
+    def keys(self) -> LoadedKeys:
+        """The secret keys that the app holds now."""
+        return self._keys
+
+    def keep_keys(self, made: LoadedKeys) -> None:
+        """Hold ``made``, the keys after a change that made a new key."""
+        self._keys = made
+
+    async def start(self) -> None:
+        """At the start of the app: re-encrypt the stored secrets where the
+        start loads an old key beside the current key, report each stored
+        secret that no loaded key opens, and build the cell of the stored
+        revision."""
+        await _rotate_key(self._rows, self._keys)
+        await report_unreadable_secrets(self._gate.tables, self._keys)
+        await self.load(await self._rows.revision())
+
+    def _apply_timeouts(self, rows: Mapping[str, str]) -> None:
+        """Hold the session timeouts of ``rows`` under the process
+        environment. A value outside its range takes the strictest value and
+        writes an error line (ADR 0152)."""
+        gate = self._gate
+        gate.timeouts = session_timeouts(overridden(self._process_env, rows))
+        for var in gate.timeouts.refused:
+            logger.error(
+                "%s is outside its range, so each session takes the strictest"
+                " value; correct it on the Settings page",
+                var,
+            )
+
+    async def load(self, revision: int) -> None:
+        """Build the cell of the stored revision where ``revision`` is newer
+        than the cell's, once for each revision, under the cell's lock
+        (:func:`~katra.settings_variables.build_revision`). A revision that does
+        not build empties the cell (ADR 0153)."""
+        cell = self._cell
+        if cell.revision is None and self._startup is not None:
+            # An injected startup holds the revision of its first read, and
+            # the session timeouts of the rows of that revision.
+            stored = await self._rows.read()
+            cell.revision = stored.revision
+            self._apply_timeouts(stored.values)
+        if cell.revision is not None and revision <= cell.revision:
+            return
+        async with cell.lock:
+            result = await build_revision(
+                self._rows,
+                self._process_env,
+                self._keys,
+                self._build,
+                after=cell.revision,
+                error_of=lambda built: built.error,
+            )
+            if result is None:
+                return
+            self._apply_timeouts(result.values)
+            self._keys = result.keys
+            built = (
+                result.built if result.built is not None else not_built(result.error)
+            )
+            cell.swap(built, result.env, self._store, self._audiences, result.revision)
+
+    async def save(
+        self, save: Save, actor: Actor
+    ) -> SaveConflict | SaveRefused | dict[str, Any]:
+        """Check ``save``, write it and swap the cell
+        (:func:`~webapp.settings_save.apply_save`). A save that passes keeps
+        its keys, writes its Audit Record and holds the session timeouts of
+        the new rows, and the save gives the data of the Settings page from
+        the same read of the rows. A save over a moved revision gives
+        :class:`~webapp.settings_save.SaveConflict`, and a refused save gives
+        :class:`~webapp.settings_save.SaveRefused`. Raises
+        :class:`SecretKeyNotMade` where the save needs a new secret key and the
+        file of the key cannot be written."""
+
+        def swap(built: Startup, revision: int) -> None:
+            self._cell.swap(
+                built, self._process_env, self._store, self._audiences, revision
+            )
+
+        try:
+            outcome = await apply_save(
+                self._cell.lock,
+                self._rows,
+                save,
+                process_env=self._process_env,
+                keys=self._keys,
+                actor=actor,
+                build=self._build,
+                swap=swap,
+            )
+        except OSError as exc:
+            logger.error("the secret key could not be made: %s", exc)
+            raise SecretKeyNotMade(key_not_made(exc)) from exc
+        if isinstance(outcome, Saved):
+            self._keys = outcome.keys
+            emit(outcome.audit)
+            logger.info(
+                "settings saved at revision %d: %s",
+                outcome.revision,
+                ", ".join([*save.changes, *save.remove]),
+            )
+            stored = await self._rows.read()
+            self._apply_timeouts(stored.values)
+            return settings_view(self._process_env, stored, self._keys, None)
+        return outcome
+
+    async def reset_lost_secrets(self, actor: Actor) -> bool:
+        """Clear each vendor key and each client secret, and the stored key
+        ID, where no loaded key matches the stored key ID, then build the cell
+        again (ADRs 0153, 0154). False, and no change, where a loaded key
+        matches."""
+        if not lost_secrets(await self._rows.read(), self._keys):
+            return False
+        emit(await self._rows.reset_secrets(actor))
+        logger.warning("the lost secrets were reset")
+        await self.load(await self._rows.revision())
+        return True
+
+    async def page_data(self) -> dict[str, Any]:
+        """The data of the Settings page, with the error of the cell in its
+        banner where the Deployment did not build."""
+        stored = await self._rows.read()
+        return settings_view(self._process_env, stored, self._keys, self._cell.error())
+
+
+def _refused_save(found: Sequence[Refusal]) -> JSONResponse:
+    return JSONResponse(
+        {
+            "message": "The settings were not saved.",
+            "errors": [{"key": item.key, "message": item.message} for item in found],
+        },
+        status_code=422,
+    )
+
+
+def add_settings_routes(
+    app: FastAPI, settings: DeploymentSettings, gate: Access
+) -> None:
+    """Add the Settings page, its save and its reset of the lost secrets to
+    ``app``."""
+
+    @app.get("/settings", response_class=HTMLResponse)
+    async def settings_page(request: Request) -> Response:
+        """The Settings page. It serves also where the Deployment did not
+        build, with the error in a banner."""
+        data = await settings.page_data()
+        return response(
+            shown(
+                render(
+                    _SETTINGS_PAGE,
+                    _SETTINGS_GRANTS,
+                    script=client_scripts(
+                        "sidebar.js", "service_answer.js", "settings.js"
+                    ),
+                    settings=script_json(data),
+                    banners=await page_banners(gate, cell_empty=False),
+                    workspace_style=WORKSPACE_STYLE,
+                    sidebar=SIDEBAR,
+                    theme=THEME_SCRIPT,
+                ),
+                request,
+            )
+        )
+
+    @app.post("/settings")
+    async def save_settings(request: Request) -> Response:
+        """Check a save, write it and swap the cell (ADRs 0093, 0153).
+
+        :meth:`DeploymentSettings.save` runs the save under the lock and swaps
+        the cell to the Deployment that its check built. A refused save is a
+        422 that holds one message for each refusal, and a revision that
+        moved is a 409; each of them changes nothing. The response holds the
+        new page data.
+        """
+        try:
+            save = parse_save(await json_body(request, MAX_SAVE_BYTES))
+        except ValueError:
+            return json_message(
+                400,
+                "Expected a JSON object with a 'revision' number, a 'changes'"
+                " object and a 'remove' list.",
+            )
+        try:
+            outcome = await settings.save(save, caller_of(request).actor)
+        except SecretKeyNotMade as exc:
+            return json_message(500, str(exc))
+        match outcome:
+            case SaveConflict():
+                return json_message(409, _RELOAD_MESSAGE)
+            case SaveRefused(found):
+                return _refused_save(found)
+            case dict() as data:
+                return JSONResponse({"settings": data})
+
+    @app.delete("/settings/secrets")
+    async def reset_secrets(request: Request) -> Response:
+        """Clear each vendor key and each client secret, and the stored key ID,
+        where no loaded key matches the stored key ID (ADRs 0153, 0154). The
+        body types :data:`RESET_WORDS`, and the route's permission needs a
+        recent login."""
+        body = await json_body(request, MAX_SAVE_BYTES)
+        if not isinstance(body, dict) or body.get("confirm") != RESET_WORDS:
+            return json_message(400, f"Type '{RESET_WORDS}' to confirm the reset.")
+        if not await settings.reset_lost_secrets(caller_of(request).actor):
+            return json_message(
+                409, "A loaded key matches the stored key ID, so no secret is lost."
+            )
+        return JSONResponse({"settings": await settings.page_data()})
