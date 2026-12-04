@@ -32,7 +32,7 @@ from katra.account_model import ApiSource
 from katra.analysis import CONTROL_ATTRIBUTES
 from katra.answer_forms import max_length_of
 from katra.answer_state import EARLY_RULES, POLICY_VERSION
-from katra.api import MAX_EVENT_STREAMS_PER_OWNER, max_body_bytes
+from katra.api import MAX_EVENT_STREAMS_PER_ACCOUNT, max_body_bytes
 from katra.assertions import Basis
 from katra.auth import (
     ACCEPTED_ALGORITHMS,
@@ -62,7 +62,7 @@ from katra.fact_answers import (
 )
 from katra.fan_in import BOUND_HOPS
 from katra.frameworks import SCHEMAS
-from katra.jobs import TERMINAL_STATUSES
+from katra.jobs import CHECK_SECONDS, TERMINAL_STATUSES
 from katra.ladder import Rung
 from katra.links import MAX_LINK_ANSWERS
 from katra.log_lines import LOG_CONFIG
@@ -894,8 +894,22 @@ BOUND_COPIES: list[tuple[Path, str, int]] = [
         max_body_bytes(SHIPPED_RESILIENCE.source_limits())
         // SHIPPED_RESILIENCE.max_source_bytes,
     ),
-    (HTTP_API, r"A token may hold at most (\d+) streams", MAX_EVENT_STREAMS_PER_OWNER),
-    (HTTP_API, r"so a (\w+) stream gets `429`", MAX_EVENT_STREAMS_PER_OWNER + 1),
+    (
+        HTTP_API,
+        r"An account may hold at most (\d+) streams",
+        MAX_EVENT_STREAMS_PER_ACCOUNT,
+    ),
+    (
+        HTTP_API,
+        r"at least every (\d+) seconds while no event comes",
+        int(CHECK_SECONDS),
+    ),
+    (
+        WEB_APP,
+        r"An account may hold at most (\d+) progress",
+        MAX_EVENT_STREAMS_PER_ACCOUNT,
+    ),
+    (HTTP_API, r"so a (\w+) stream gets `429`", MAX_EVENT_STREAMS_PER_ACCOUNT + 1),
     (
         HTTP_API,
         r"must be unique within the job, at most (\d+) characters",

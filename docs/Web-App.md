@@ -1306,7 +1306,10 @@ view as the page scrolls.
 **Description**, **Questions** and **Reports** belong to the same analysis.
 Use **Analyses** to reopen a paused analysis or review its retained reports.
 Reopening a running analysis polls a read-only snapshot, leaving its original
-progress stream alone. An analysis that the app cannot read, because another
+progress stream alone. An account may hold at most 8 progress streams open at
+once. The app refuses one more with `429` and a message that gives the count,
+and the page then polls the snapshot of the analysis instead. A broken stream
+also makes the page poll the snapshot. An analysis that the app cannot read, because another
 schema version stored it or a stored value is one the app no longer lists,
 stays in the list. A run whose stored value the app no longer lists shows as
 **Cannot be read**. Its pages return `409` and ask you to submit it again. Names are limited to 200 characters on one line.

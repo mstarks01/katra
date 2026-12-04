@@ -653,36 +653,98 @@ class TestAnEndedSession:
             == 1
         )
 
+    def test_a_stream_check_reads_while_another_writer_holds_the_lock(self, started):
+        """A stream check reads the Session while another connection holds
+        the SQLite write lock, so open streams never make the job saves of
+        other accounts wait for the lock (#2504)."""
+        import sqlite3
+
+        from webapp.login import check_stream
+
+        client, store = started(KATRA_SETUP_CODE=CODE)
+        set_up(client)
+        request = self.stream_request(client, store)
+        job = self.foreign_job(store)
+        writer = sqlite3.connect(
+            store._engine.url.database, isolation_level=None, timeout=0
+        )
+        try:
+            writer.execute("BEGIN IMMEDIATE")
+            assert asyncio.run(check_stream(request, job)) is None
+        finally:
+            writer.close()
+
+    def test_a_stream_check_ends_a_timed_out_session_with_one_record(self, started):
+        """The check takes the write lock only to end a session, and it reads
+        the row again under the lock: two checks of one timed-out session
+        write one Audit Record."""
+        from webapp.login import SESSION_ENDED_FRAME, check_stream
+
+        client, store = started(KATRA_SETUP_CODE=CODE)
+        set_up(client)
+        request = self.stream_request(client, store)
+        job = self.foreign_job(store)
+        write(
+            store,
+            update(sessions_table).values(
+                last_used_at=datetime.now(UTC) - timedelta(hours=2)
+            ),
+        )
+
+        async def both():
+            return await asyncio.gather(
+                check_stream(request, job), check_stream(request, job)
+            )
+
+        assert asyncio.run(both()) == [StreamClose(SESSION_ENDED_FRAME)] * 2
+        assert rows(store, select(sessions_table)) == []
+        ended = [row for row in events(store) if row[0] == "session_ended"]
+        assert ended == [("session_ended", '{"cause": "idle-timeout"}')]
+
 
 class TestTheEventFrames:
-    def test_the_check_runs_before_each_batch_and_its_frame_ends_the_stream(self):
-        """ADR 0139: the stream reads the session before each batch of events,
-        each poll, which is far more often than each 30 seconds."""
-        from katra.jobs import event_frames
-        from tests.factories import admit
-        from tests.memory_job_store import InMemoryJobStore
-        from tests.test_job_store import new_record
+    def test_the_check_runs_before_each_batch_and_each_30_seconds(self, monkeypatch):
+        """ADR 0139: the stream reads the session before each batch of events
+        and every 30 seconds, never at each poll with no new event (#2504).
+        Each read of the stand-in store gives the batch and the clock of its
+        row."""
+        from katra.jobs import CHECK_SECONDS, JobEvent, event_frames
 
-        store = InMemoryJobStore()
-        record = new_record("alice")
-        record.transition("running")
-        asyncio.run(admit(store, record))
-        calls = []
+        now = datetime.now(UTC)
+        node = JobEvent(seq=1, kind="node", at=now, node="extract")
+        done = JobEvent(seq=2, kind="status", at=now, status="completed")
+        script = [
+            ([node], 0.0),
+            ([], 1.0),
+            ([], CHECK_SECONDS + 0.5),
+            ([], CHECK_SECONDS + 1.0),
+            ([done], CHECK_SECONDS + 1.5),
+        ]
+        clock = [0.0]
+        reads, checks = [], []
+
+        class Store:
+            async def events_after(self, job_id, seen):
+                batch, clock[0] = script[len(reads)]
+                reads.append(seen)
+                return ("completed" if batch == [done] else "running"), batch
 
         async def check():
-            calls.append(len(calls))
-            if len(calls) == 3:
-                return StreamClose("event: session-ended\ndata: {}\n\n")
-            return None
+            checks.append(len(reads))
+
+        async def stays():
+            return False
+
+        monkeypatch.setattr("katra.jobs.POLL_SECONDS", 0)
+        monkeypatch.setattr("katra.jobs.monotonic", lambda: clock[0])
 
         async def read():
-            return [
-                frame async for frame in event_frames(store, record.id, check=check)
-            ]
+            frames = event_frames(Store(), "j", gone=stays, check=check)
+            return [frame async for frame in frames]
 
         frames = asyncio.run(read())
-        assert len(calls) == 3
-        assert frames[-1].startswith("event: session-ended")
+        assert checks == [1, 3, 5]
+        assert frames[0].startswith("id: 1") and frames[-1].startswith("id: 2")
 
 
 def events(store) -> list[tuple[str, str]]:

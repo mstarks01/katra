@@ -460,5 +460,5 @@ const workspace = (() => {
       }
     }).catch(() => message("Recent analyses are unavailable. You can still start a new analysis."));
   });
-  return {show, track, grouped, processing};
+  return {show, track, grouped, processing, open};
 })();

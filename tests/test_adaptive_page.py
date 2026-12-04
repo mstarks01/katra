@@ -477,6 +477,22 @@ await ids.continue.listeners.click(); await settle();
     assert seen["asked"] is False
 
 
+def test_a_refused_stream_follows_the_run_through_the_status_answer():
+    """#2504: the service refuses a stream past the cap of open streams with
+    a 429, and the page sees only ``error``. The page then reads the run's
+    status answer through the workspace, and shows no failure."""
+    steps = """
+const opened = [];
+globalThis.workspace = { open: (id) => opened.push(id), show() {}, track() {}, processing() {} };
+await ids.analyze.listeners.submit({ preventDefault() {} }); await settle();
+streams[0].listeners.error();
+calls.push({ url: "after the error", body: { opened, problem: ids.problem.hidden } });
+"""
+    seen = _run_form_script(steps)
+    assert seen["streams"] == ["/events/r1"]
+    assert seen["calls"][-1]["body"] == {"opened": ["r1"], "problem": True}
+
+
 def test_a_focused_editor_survives_another_answer_s_save():
     """The submitter is typing in one row while another row's save brings the
     list back changed: the typed row keeps its node, its text and the focus,
