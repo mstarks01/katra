@@ -72,6 +72,7 @@ from katra.authorization import (
     Verb,
     authorize,
     bounded_record,
+    caller_of,
     granted_owner,
     record_refusal,
     refused_attempt,
@@ -1355,7 +1356,7 @@ def create_app(
         # is a shape fault, so it takes the status the input ladder answers
         # shape faults with. Each other refusal is answered by a handler:
         # the source limits by rung, the typed refusals by the table.
-        caller: Caller = request.state.caller
+        caller = caller_of(request)
         try:
             started = await _answers(request).submit(
                 owner_id,
@@ -1400,7 +1401,7 @@ def create_app(
         """
         await _answers(request).owned(job_id, owner_id)
         store: JobStore = request.app.state.store
-        caller: Caller = request.state.caller
+        caller = caller_of(request)
         removed = await audited_delete(
             store,
             job_id,
@@ -1445,7 +1446,7 @@ def create_app(
         last_event_id = request.headers.get("last-event-id", "")
         seen = ascii_int(last_event_id, max_digits=_LAST_EVENT_ID_DIGITS) or 0
         store: JobStore = request.app.state.store
-        caller: Caller = request.state.caller
+        caller = caller_of(request)
 
         tables = _account_tables(request)
 

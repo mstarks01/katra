@@ -36,7 +36,7 @@ from katra.audit import (
     AuditRow,
     emit,
 )
-from katra.authorization import ID_PATTERNS, Caller
+from katra.authorization import ID_PATTERNS, caller_of
 from webapp.login import access
 from webapp.page import json_message
 
@@ -76,7 +76,7 @@ async def record_read(
     """Write the ``audit_read`` Audit Record of a request to the Audit page,
     with the route path and ``detail``. A write that fails raises, so the
     request gets no answer (ADR 0145: no row, no action)."""
-    caller: Caller = request.state.caller
+    caller = caller_of(request)
     route = getattr(request.scope.get("route"), "path", request.url.path)
     entry = AuditEntry(
         event="audit_read",
@@ -206,7 +206,7 @@ def add_audit_routes(app: FastAPI) -> None:
             return json_message(409, "A chain check runs now. Try again later.")
         async with checking:
             await record_read(request)
-            caller: Caller = request.state.caller
+            caller = caller_of(request)
             broken, written = await access(request).tables.audit_records.check_audit(
                 caller.actor, "page"
             )

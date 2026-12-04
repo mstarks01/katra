@@ -38,7 +38,11 @@ from katra.account_model import (
 )
 from katra.accounts import AccountRefusal
 from katra.audit import AuditRow, emit
-from katra.authorization import PASSKEY_SOURCE_OFF_ROLES, Caller, granted_owner
+from katra.authorization import (
+    PASSKEY_SOURCE_OFF_ROLES,
+    caller_of,
+    granted_owner,
+)
 from katra.budgets import LimitOverride
 from katra.invitations import InvitationTargetRefusal
 from katra.jobs import WorkStore
@@ -252,7 +256,7 @@ def add_account_routes(
                 "invitation_days": INVITATION_LIFE.days,
                 "max_note_chars": MAX_NOTE_CHARS,
                 "max_name_chars": MAX_ACCOUNT_NAME_CHARS,
-                **recent_login_fields(request.state.caller),
+                **recent_login_fields(caller_of(request)),
             }
         )
 
@@ -267,7 +271,7 @@ def add_account_routes(
             f"Send only a name of 1 to {MAX_ACCOUNT_NAME_CHARS} characters"
             " on one line.",
         )
-        caller: Caller = request.state.caller
+        caller = caller_of(request)
         owner_id, rows = await access(request).tables.machine_accounts.make_machine(
             body.name, caller.actor
         )
@@ -284,7 +288,7 @@ def add_account_routes(
             MAX_ACCOUNTS_BODY_BYTES,
             f"A key expires after {', '.join(first)} or {last} days.",
         )
-        caller: Caller = request.state.caller
+        caller = caller_of(request)
         made = await access(request).tables.machine_accounts.issue_api_key(
             owner_id, days=body.days, actor=caller.actor
         )
@@ -314,7 +318,7 @@ def add_account_routes(
     async def revoke_key(owner_id: str, key_id: str, request: Request) -> Response:
         """Revoke an API Key. The next request with it gets the refusal of an
         unknown key."""
-        caller: Caller = request.state.caller
+        caller = caller_of(request)
         rows = await access(request).tables.machine_accounts.revoke_api_key(
             owner_id, key_id, caller.actor
         )
@@ -333,7 +337,7 @@ def add_account_routes(
             "Send a role, administrator or member, and an optional note of"
             f" at most {MAX_NOTE_CHARS} characters on one line.",
         )
-        caller: Caller = request.state.caller
+        caller = caller_of(request)
         gate = access(request)
         made = await gate.tables.invitations.invite(
             body.role, body.note, caller.actor, body.source_id
@@ -355,7 +359,7 @@ def add_account_routes(
     @app.delete("/accounts/invitations/{invitation_id}")
     async def revoke_invitation(invitation_id: str, request: Request) -> Response:
         """Revoke an Invitation. Its link then reads as an unknown code."""
-        caller: Caller = request.state.caller
+        caller = caller_of(request)
         rows = await access(request).tables.invitations.revoke_invitation(
             invitation_id, caller.actor
         )
@@ -367,7 +371,7 @@ def add_account_routes(
     @app.post("/accounts/{owner_id}/link-codes")
     async def make_link_code(owner_id: str, request: Request) -> Response:
         """Make a Link Code, and show its link once (ADR 0144)."""
-        caller: Caller = request.state.caller
+        caller = caller_of(request)
         gate = access(request)
         made = await gate.tables.link_codes.make_link_code(owner_id, caller.actor)
         if not isinstance(made, tuple):
@@ -395,7 +399,7 @@ def add_account_routes(
         owner_id: str, link_code_id: str, request: Request
     ) -> Response:
         """Revoke a Link Code. Its link then reads as an unknown code."""
-        caller: Caller = request.state.caller
+        caller = caller_of(request)
         rows = await access(request).tables.link_codes.revoke_link_code(
             owner_id, link_code_id, caller.actor
         )
@@ -418,7 +422,7 @@ def add_account_routes(
         can end the caller's session, since a session names a passkey of its
         own account.
         """
-        caller: Caller = request.state.caller
+        caller = caller_of(request)
         owner = granted_owner(request)
         gate = access(request)
         made = await gate.tables.passkeys.remove_passkey(
@@ -475,7 +479,7 @@ def add_account_routes(
                 "takes_link_code": detail.takes_link_code,
                 "jobs": detail.jobs,
                 "limits": limits.model_dump(),
-                **recent_login_fields(request.state.caller),
+                **recent_login_fields(caller_of(request)),
                 "principals": [
                     {
                         "source": principal.source_name,
@@ -506,7 +510,7 @@ def add_account_routes(
             MAX_ACCOUNTS_BODY_BYTES,
             "Send a role: administrator or member.",
         )
-        caller: Caller = request.state.caller
+        caller = caller_of(request)
         gate = access(request)
         return answer_change(
             await gate.tables.accounts.change_role(
@@ -522,7 +526,7 @@ def add_account_routes(
         body = await model_body(
             request, _NewStatus, MAX_ACCOUNTS_BODY_BYTES, "Send enabled: true or false."
         )
-        caller: Caller = request.state.caller
+        caller = caller_of(request)
         gate = access(request)
         made = await gate.tables.accounts.set_enabled(
             owner_id, body.enabled, actor=caller.actor, rp_id=gate.rp_id
@@ -543,7 +547,7 @@ def add_account_routes(
             MAX_ACCOUNTS_BODY_BYTES,
             "Type the job count of the account.",
         )
-        caller: Caller = request.state.caller
+        caller = caller_of(request)
         gate = access(request)
         deleted = await audited_account_delete(
             store,
@@ -569,7 +573,7 @@ def add_account_routes(
             "Send each limit as a whole number in its range, or null for"
             " the install value.",
         )
-        caller: Caller = request.state.caller
+        caller = caller_of(request)
         return answer_change(
             await access(request).tables.accounts.set_limits(
                 owner_id, body, actor=caller.actor

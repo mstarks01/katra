@@ -870,6 +870,23 @@ def test_a_served_report_has_one_reader():
     ]
 
 
+def test_the_caller_of_a_request_has_one_reader():
+    """Only ``caller_of`` reads the caller that the guard of each app keeps on
+    the request. Each guard writes it, and each route reads it through
+    ``caller_of``."""
+
+    def reads_the_caller(node: ast.AST) -> bool:
+        return (
+            isinstance(node, ast.Attribute)
+            and node.attr == "caller"
+            and isinstance(node.ctx, ast.Load)
+            and isinstance(node.value, ast.Attribute)
+            and node.value.attr == "state"
+        )
+
+    assert _sites(reads_the_caller) == [("src/katra/authorization.py", "caller_of")]
+
+
 def test_a_known_mark_has_one_reader():
     """Only ``unknown_marks`` gathers the keys that name a recorded finding."""
 

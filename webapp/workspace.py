@@ -6,10 +6,11 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections import defaultdict
-from collections.abc import AsyncIterator, Collection, Iterable
+from collections.abc import AsyncIterator, Awaitable, Collection, Iterable
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from functools import partial
+from typing import TypeVar
 
 from katra import FrameworkSelection
 from katra.job_answers import (
@@ -229,42 +230,6 @@ class Workspace:
             await asyncio.wait(tasks, timeout=STOP_WAIT_SECONDS)
         return bool(tasks)
 
-    async def owned(
-        self, answers: JobAnswers, job_id: str, owner_id: str
-    ) -> Envelope | None:
-        """The job ``job_id`` of ``owner_id``, as an envelope, or ``None``.
-        ``owner_id`` comes from the request's grant."""
-        try:
-            return await answers.owned(job_id, owner_id)
-        except NoSuchJob:
-            return None
-
-    async def envelope(
-        self, answers: JobAnswers, job_id: str, owner_id: str
-    ) -> JobRecord | None:
-        """The job ``job_id`` of ``owner_id``, as an envelope that parses, or
-        ``None``. Raises :class:`~katra.job_answers.UnreadableSchema` where it
-        does not parse."""
-        try:
-            return await answers.envelope(job_id, owner_id)
-        except NoSuchJob:
-            return None
-
-    async def parsable(
-        self, answers: JobAnswers, job_id: str, owner_id: str
-    ) -> JobRecord | None:
-        """The job ``job_id`` of ``owner_id``, as an envelope, or ``None``.
-        Raises :class:`~katra.job_answers.UnreadableSchema` where this app
-        cannot parse the record."""
-        try:
-            return await answers.parsable(job_id, owner_id)
-        except NoSuchJob:
-            return None
-
-    async def jobs(self, owner_id: str) -> list[Envelope]:
-        """Every job of ``owner_id``, as envelopes, oldest first."""
-        return await self.store.owned_jobs(owner_id)
-
     @asynccontextmanager
     async def make_room(
         self, answers: JobAnswers, owner_id: str, *, answering: str | None = None
@@ -301,7 +266,11 @@ class Workspace:
             )
             limit = kept + (answering is not None)
             chosen_at = datetime.now(UTC)
-            held = [job for job in await self.jobs(owner_id) if job.surface == "web"]
+            held = [
+                job
+                for job in await self.store.owned_jobs(owner_id)
+                if job.surface == "web"
+            ]
             removable = [
                 job
                 for job in held
@@ -363,7 +332,7 @@ class Workspace:
         group = await self.workspace_id(record)
         return [
             item
-            for item in await self.jobs(record.owner_id)
+            for item in await self.store.owned_jobs(record.owner_id)
             if await self.workspace_id(item) == group
         ]
 
@@ -373,7 +342,7 @@ class Workspace:
         """Latest retained job per analysis of ``owner_id``, with its retained
         reports, newest first."""
         grouped: dict[str, list[Envelope]] = {}
-        for record in await self.jobs(owner_id):
+        for record in await self.store.owned_jobs(owner_id):
             grouped.setdefault(await self.workspace_id(record), []).append(record)
         snapshots = []
         for records in reversed(list(grouped.values())):
@@ -399,7 +368,7 @@ class Workspace:
             group = await self.workspace_id(record)
             related = [
                 item
-                for item in await self.jobs(record.owner_id)
+                for item in await self.store.owned_jobs(record.owner_id)
                 if await self.workspace_id(item) == group
             ]
         return {
@@ -425,6 +394,21 @@ class Workspace:
                 if served(answers, item)
             ],
         }
+
+
+#: What a read of a job gives.
+_Read = TypeVar("_Read")
+
+
+async def job_or_none(read: Awaitable[_Read]) -> _Read | None:
+    """What ``read`` gives, or ``None`` where the job does not exist or the
+    caller's account does not own it (:class:`~katra.job_answers.NoSuchJob`).
+    Each other refusal of ``read``, such as
+    :class:`~katra.job_answers.UnreadableSchema`, passes through."""
+    try:
+        return await read
+    except NoSuchJob:
+        return None
 
 
 def served(answers: JobAnswers, record: Envelope) -> bool:

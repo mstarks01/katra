@@ -86,6 +86,7 @@ from katra.authorization import (
     Target,
     Verb,
     authorize,
+    caller_of,
     confirm_login,
     held,
     record_refusal,
@@ -639,12 +640,6 @@ def sidebar_for(sidebar: str, role: Role) -> str:
     return _EMPTY_GROUP.sub("", _LINK.sub(kept, sidebar))
 
 
-def caller_of(request: Request) -> Caller:
-    """The caller that the guard read for ``request``."""
-    caller: Caller = request.state.caller
-    return caller
-
-
 def shown(page: RenderedPage, request: Request) -> RenderedPage:
     """``page`` with the sidebar of the caller: each link only where the
     caller's role holds the permission of the route that it opens (ADR 0149)."""
@@ -672,7 +667,7 @@ async def check_stream(request: Request, job_id: str) -> StreamClose | None:
     Session and the Account as the store holds them now
     (:func:`~katra.authorization.stream_check`)."""
     gate = access(request)
-    caller: Caller = request.state.caller
+    caller = caller_of(request)
 
     async def caller_now() -> Caller | None:
         session, ended = await gate.tables.sessions.session(
@@ -1244,7 +1239,7 @@ def add_login_routes(app: FastAPI) -> None:
     @app.post("/logout")
     async def logout(request: Request) -> Response:
         session = request.state.session
-        caller: Caller = request.state.caller
+        caller = caller_of(request)
         emit(
             await access(request).tables.sessions.end_session(
                 session.id_sha256, caller.actor
@@ -1257,7 +1252,7 @@ def add_login_routes(app: FastAPI) -> None:
     @app.post("/account/passkeys/options")
     async def passkey_options(request: Request) -> Response:
         gate = access(request)
-        caller: Caller = request.state.caller
+        caller = caller_of(request)
         challenge = os.urandom(32)
         # One WebAuthn user handle for each account: the passkey Principal's
         # ``sub``. Each passkey the account holds is excluded, so one device
@@ -1298,7 +1293,7 @@ def add_login_routes(app: FastAPI) -> None:
             return JSONResponse(
                 {"message": "The passkey was not accepted."}, status_code=400
             )
-        caller: Caller = request.state.caller
+        caller = caller_of(request)
         added = await gate.tables.passkeys.add_passkey(
             request.state.session.principal_id, passkey, caller.actor
         )
@@ -1318,7 +1313,7 @@ def add_login_routes(app: FastAPI) -> None:
         the confirm cannot end this session and log in another account. The
         assertion then goes to ``POST /login``."""
         gate = access(request)
-        caller: Caller = request.state.caller
+        caller = caller_of(request)
         if not request.state.session.on_passkey_source:
             # An OIDC session confirms through its provider
             # (``POST /account/confirm/oidc``).

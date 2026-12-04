@@ -56,7 +56,7 @@ from katra.account_model import (
 )
 from katra.account_tables import AccountTables
 from katra.audit import SERVICE, AuditEntry, emit
-from katra.authorization import Caller
+from katra.authorization import caller_of
 from katra.identity_sources import SourceRefusal
 from katra.login_records import OidcStart
 from katra.secret_key import (
@@ -353,7 +353,7 @@ def add_identity_source_routes(app: FastAPI) -> None:
                     ).tables.identity_sources.identity_sources()
                 ],
                 "redirect_uri": redirect_uri(request),
-                **recent_login_fields(request.state.caller),
+                **recent_login_fields(caller_of(request)),
             }
         )
 
@@ -385,7 +385,7 @@ def add_identity_source_routes(app: FastAPI) -> None:
         sealed = (
             None if client is None else await _sealed(request, source_id, client.secret)
         )
-        caller: Caller = request.state.caller
+        caller = caller_of(request)
         made = await access(request).tables.identity_sources.add_source(
             source_id,
             issuer=body.issuer,
@@ -445,7 +445,7 @@ def add_identity_source_routes(app: FastAPI) -> None:
             if body.client_secret
             else None
         )
-        caller: Caller = request.state.caller
+        caller = caller_of(request)
         return answer_change(
             await gate.tables.identity_sources.change_source(
                 source_id,
@@ -477,7 +477,7 @@ def add_identity_source_routes(app: FastAPI) -> None:
         keys = oidc_state(request).keys()
         if body.enabled and row.client_id is not None and not plain_secret(row, keys):
             return json_message(409, _UNREADABLE)
-        caller: Caller = request.state.caller
+        caller = caller_of(request)
         return answer_change(
             await gate.tables.identity_sources.set_source_enabled(
                 source_id, body.enabled, actor=caller.actor, rp_id=gate.rp_id
@@ -488,7 +488,7 @@ def add_identity_source_routes(app: FastAPI) -> None:
     @app.delete("/identity-sources/{source_id}")
     async def remove_source(source_id: str, request: Request) -> Response:
         gate = access(request)
-        caller: Caller = request.state.caller
+        caller = caller_of(request)
         return answer_change(
             await gate.tables.identity_sources.remove_source(
                 source_id, actor=caller.actor, rp_id=gate.rp_id

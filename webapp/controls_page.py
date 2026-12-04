@@ -27,7 +27,7 @@ from fastapi.responses import (
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from katra.api import max_control_body_bytes
-from katra.authorization import granted_owner
+from katra.authorization import caller_of, granted_owner
 from katra.claims import FrameworkName, UnknownRef
 from katra.controls import (
     ALIASES_FULL,
@@ -69,7 +69,7 @@ from katra.system_model import (
     attribute_names,
 )
 from webapp.cell import Cell, Current
-from webapp.login import caller_of, shown
+from webapp.login import shown
 from webapp.page import (
     SIDEBAR,
     THEME_SCRIPT,

@@ -234,6 +234,13 @@ def granted_owner(request: HTTPConnection) -> str:
     return grant.owner_id
 
 
+def caller_of(request: HTTPConnection) -> Caller:
+    """The caller that the guard of each app read for ``request`` and keeps on
+    it: the one source of a route's caller."""
+    caller: Caller = request.state.caller
+    return caller
+
+
 def held(role: Role) -> frozenset[Permission]:
     """The permissions that ``role`` holds. A page shows a link or a button
     only where this set holds the permission of its route."""
