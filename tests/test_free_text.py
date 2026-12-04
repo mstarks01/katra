@@ -109,6 +109,9 @@ def test_the_allowlist_refuses_control_and_format_characters(text):
         "See https://evil.example/verify",
         "Read file:///etc/passwd",
         "Post to http://[::1]/hook",
+        "Reset it at http://@evil.example/reset",
+        "Open https://%65vil.example/verify",
+        "Open https://-evil.example",
         "Open hxxp+x://host",
         "Visit www.evil.example today",
         "Mail ops@evil.example now",
@@ -129,6 +132,7 @@ def test_an_address_is_refused(text):
         "A no-break\u00a0space",
         "Annotate with @Transactional.",
         "Callback URLs can start with http:// as well as https://.",
+        "Name the scheme (use http://), or http://, https://",
     ],
 )
 def test_honest_text_passes(text):
