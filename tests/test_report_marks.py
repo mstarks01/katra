@@ -31,6 +31,7 @@ from tests.factories import (
 )
 from tests.factories import scripted_pipeline as build
 from tests.source_tree import REPO_ROOT
+from tests.test_framework_units import BASELINE_REPORTS
 from tests.test_pipeline import block, happy_replies, job, run
 from webapp.report_export import report_csv, report_markdown
 
@@ -284,3 +285,47 @@ def test_an_archived_block_of_an_unreadable_shape_fails_the_load():
     claim["grounds"] = {"0": "not a list"}
     with pytest.raises(ValueError, match="unverified ground"):
         Report.model_validate(archived)
+
+
+#: The tracked Baseline reports that still hold a block in the shape before
+#: schema 4.2: an ``UnverifiedGround`` with an ``index``, and the refused quote
+#: still in the claim's grounds.
+#: :meth:`~katra.claims.FrameworkAnalysis._archived_unverified` reads that
+#: shape on load only for these files. When this set is empty, remove the
+#: reader and this test.
+OLD_SHAPE_BASELINES = frozenset(
+    {
+        (
+            "evals/baselines/2198870-gpt-5.6-terra-6cd39a95/mstarks01-e5d71171.reports"
+            "/11-sparse-shift-scheduling.report.json"
+        ),
+        (
+            "evals/baselines/d4edd64-gpt-5.6-terra-fd1c49af/mstarks01-ab5d72fb.reports"
+            "/08-sso-identity-broker.report.json"
+        ),
+    }
+)
+
+
+def test_the_old_mark_shape_is_held_by_exactly_the_named_baselines():
+    """Each tracked Baseline report that holds an indexed mark is named in
+    :data:`OLD_SHAPE_BASELINES`, and each named report still holds one. An
+    empty set means the archive reader has no file left to read."""
+    held = {
+        path.relative_to(REPO_ROOT).as_posix()
+        for path in BASELINE_REPORTS
+        if any(
+            "index" in mark
+            for block in json.loads(path.read_text(encoding="utf-8"))["analyses"]
+            for mark in block.get("unverified_grounds") or ()
+        )
+    }
+    assert held == OLD_SHAPE_BASELINES, (
+        f"tracked Baselines in the pre-4.2 shape: {sorted(held)}; named:"
+        f" {sorted(OLD_SHAPE_BASELINES)}. Name each file that holds it, and"
+        " drop each file that no longer does."
+    )
+    assert held, (
+        "no tracked Baseline holds the pre-4.2 shape: remove"
+        " FrameworkAnalysis._archived_unverified, OLD_SHAPE_BASELINES and this test"
+    )

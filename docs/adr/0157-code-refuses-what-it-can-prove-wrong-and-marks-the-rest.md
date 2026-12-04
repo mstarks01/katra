@@ -45,8 +45,11 @@ measured rate.
 - **A quote that fails its check leaves the claim's grounds.** Its
   `UnverifiedGround` mark keeps the agent's words and the Source they named,
   and the critic reads the mark. A report written before schema 4.2 holds an
-  index into the grounds, and the block reads it once, on load, in today's
-  shape. Rate: 0.8% of ASVS claims and 1.5% of STRIDE claims.
+  index into the grounds, and the block reads it once, on load, in the 4.2
+  shape. Two tracked Baseline reports hold that shape.
+  `OLD_SHAPE_BASELINES` in `tests/test_report_marks.py` names them, and the
+  reader stays only while that set holds a file. Rate: 0.8% of ASVS claims
+  and 1.5% of STRIDE claims.
 - **"Based on".** Each block carries `claim_sources`: for each claim, the
   Sources that its quotes name, and the Sources of the excerpts of the
   elements that its other grounds cite ("element cited from"). One line for
