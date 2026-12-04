@@ -247,10 +247,11 @@ jobs:
       # the downloaded .deb files in the Actions cache, keyed by the runner
       # image and the locked Playwright version, and apt installs from them.
       #
-      # apt takes a file in /var/cache/apt/archives on its size alone, with no
-      # hash check. So the install step copies a restored file there only
-      # where its SHA-256 is in the signed package index that apt-get update
-      # fetched; any other file stays out. Playwright runs apt-get, which keeps
+      # apt takes a file in /var/cache/apt/archives by its name and on its
+      # size alone, with no hash check. So the install step copies a restored
+      # file there only where its name and its SHA-256 are the file name and
+      # the SHA-256 of one entry of the signed package index that apt-get
+      # update fetched; any other file stays out. Playwright runs apt-get, which keeps
       # each file that it downloads, and apt-get autoclean removes each file
       # that the index no longer lists before the save.
       - name: Name the browser package cache
@@ -282,11 +283,14 @@ jobs:
           # shellcheck disable=SC2016
           apt-get indextargets --format '$(FILENAME)' 'Identifier: Packages' \
             | xargs -r -n1 /usr/lib/apt/apt-helper cat-file \
-            | sed -n 's/^SHA256: //p' | sort -u > "$RUNNER_TEMP/index-sha256"
+            | awk '/^Filename: /{n=$2; sub(".*/", "", n)} /^SHA256: /{h=$2}
+                   /^$/{if (n && h) print n " " h; n = h = ""}
+                   END{if (n && h) print n " " h}' \
+            | sort -u > "$RUNNER_TEMP/index-files"
           for deb in ~/apt-debs/*.deb; do
             [ -e "$deb" ] || continue
             sum=$(sha256sum "$deb" | cut -d' ' -f1)
-            if grep -qxF "$sum" "$RUNNER_TEMP/index-sha256"; then
+            if grep -qxF "$(basename "$deb") $sum" "$RUNNER_TEMP/index-files"; then
               sudo cp "$deb" /var/cache/apt/archives/
             fi
           done
