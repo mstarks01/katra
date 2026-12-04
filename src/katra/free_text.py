@@ -44,10 +44,12 @@ ALLOWED_MAJOR_CATEGORIES: frozenset[MajorCategory] = frozenset(
 #: The space separator, which holds the space and the no-break spaces.
 SPACE_CATEGORY = "Zs"
 
-#: A scheme URL, a ``www.`` name or an e-mail address. Each branch starts
-#: where its run starts, so one search stays linear in the text.
+#: A scheme URL, a ``www.`` name or an e-mail address. A scheme URL names
+#: something after its ``://``, so a scheme named alone, as in "callback URLs
+#: can start with http://", passes. Each branch starts where its run starts,
+#: so one search stays linear in the text.
 ADDRESS_PATTERN = re.compile(
-    r"(?<![a-z0-9+.-])[a-z][a-z0-9+.-]*://"
+    r"(?<![a-z0-9+.-])[a-z][a-z0-9+.-]*://[\w/\[]"
     r"|(?<![\w.-])www\."
     r"|(?<![\w.+-])[\w.+-]+@[\w-]+(?:\.[\w-]+)+",
     re.IGNORECASE,
