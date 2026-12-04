@@ -1243,7 +1243,7 @@ class JobAnswers:
             input_bytes = await measured_input(
                 record.whole_sources(),
                 runner.prompt_bounds,
-                max_source_bytes=self.limits.max_total_bytes,
+                limits=self.limits,
             )
         except InputTooLarge as exc:
             logger.warning("job %s not admitted: %s", record.id, exc)

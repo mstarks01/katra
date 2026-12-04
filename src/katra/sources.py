@@ -650,7 +650,9 @@ def _row(value: Any) -> str:
 
 def _table(rows: Sequence[Any]) -> str:
     """A list of rows as JSON, one row on each line."""
-    return "[\n" + ",\n".join(map(_row, rows)) + "]" if rows else "[]"
+    if not rows:
+        return "[]"
+    return "[\n" + ",\n".join(map(_row, rows)) + "]"
 
 
 def structure_text(structure: DiagramStructure) -> str:
@@ -667,7 +669,7 @@ def structure_text(structure: DiagramStructure) -> str:
         for part in structure.parts
     ]
     edges = [
-        [edges.label, edges.arrow, edges.line, edges.ends] for edges in structure.edges
+        [group.label, group.arrow, group.line, group.ends] for group in structure.edges
     ]
     return (
         f'{{"kind":{_row(structure.kind)},\n"labels":{_table(structure.labels)},'

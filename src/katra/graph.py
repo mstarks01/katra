@@ -3313,14 +3313,15 @@ def build_pipeline(
 
     def pipeline(workflow: Workflow, llm_nodes: list[LlmAgent]) -> Pipeline:
         """The metadata every entry shape attests to, composed once."""
+        sizes = instruction_sizes(llm_nodes)
         return Pipeline(
             workflow=workflow,
             node_models={node.name: _model_name(node.model) for node in llm_nodes},
             tier_sampling=dict(binding.tier_sampling),
             node_sampling=_node_sampling(llm_nodes, resolve_sampling, tier_nodes),
             instruction_sha256=instruction_digest(llm_nodes),
-            node_instructions=instruction_sizes(llm_nodes),
-            prompt_bounds=_prompt_bounds(llm_nodes, binding, tier_nodes),
+            node_instructions=sizes,
+            prompt_bounds=_prompt_bounds(sizes, binding, tier_nodes),
             frameworks=tuple(frameworks),
             tier_nodes=tier_nodes,
             node_bindings={
@@ -3545,6 +3546,9 @@ class InstructionSize:
 
     tokens: int
     sha256: str
+    #: The instruction's UTF-8 bytes, which the admission counts as tokens
+    #: (ADR 0156).
+    bytes: int
 
 
 def instruction_sizes(llm_nodes: Sequence[LlmAgent]) -> dict[str, InstructionSize]:
@@ -3567,25 +3571,32 @@ def instruction_sizes(llm_nodes: Sequence[LlmAgent]) -> dict[str, InstructionSiz
         sizes[node.name] = InstructionSize(
             tokens=estimate_tokens(node.instruction),
             sha256=text_digest(node.instruction),
+            bytes=len(node.instruction.encode()),
         )
     return sizes
 
 
 def _prompt_bounds(
-    llm_nodes: Sequence[LlmAgent], binding: NodeBinding, tier_nodes: Mapping[str, str]
+    sizes: Mapping[str, InstructionSize],
+    binding: NodeBinding,
+    tier_nodes: Mapping[str, str],
 ) -> PromptBounds:
-    """Each LLM node's binding, instruction bytes and input limit. Built
-    after :func:`instruction_sizes`, which refuses a computed instruction."""
-    return PromptBounds(
-        nodes={
-            node.name: NodePrompt(
-                binding=binding.binding_of(tier_nodes[node.name]),
-                instruction_bytes=len(str(node.instruction).encode()),
-                input_limit=binding.input_limit_of(tier_nodes[node.name]),
-            )
-            for node in llm_nodes
-        }
-    )
+    """Each LLM node's binding, instruction bytes and input limit, by node.
+
+    The input limit is the model's, less the output that the node asks for,
+    because a vendor can count both against one context window.
+    """
+    nodes = {}
+    for name, size in sizes.items():
+        tier_node = tier_nodes[name]
+        limit = binding.input_limit_of(tier_node)
+        output = binding.resolve_sampling(tier_node).max_output_tokens or 0
+        nodes[name] = NodePrompt(
+            binding=binding.binding_of(tier_node),
+            instruction_bytes=size.bytes,
+            input_limit=None if limit is None else limit - output,
+        )
+    return PromptBounds(nodes=nodes)
 
 
 def instruction_digest(llm_nodes: Sequence[LlmAgent]) -> str:

@@ -289,7 +289,7 @@ class Engine:
             await measured_input(
                 job.whole_sources(),
                 runner.prompt_bounds,
-                max_source_bytes=self._limits.max_total_bytes,
+                limits=self._limits,
             )
         except InputTooLarge as exc:
             raise EngineInputError(str(exc)) from exc

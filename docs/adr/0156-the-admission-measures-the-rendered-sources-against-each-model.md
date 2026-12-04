@@ -41,12 +41,16 @@ It runs `seed_state`, as the run does, and discards the result. Then it
 applies two checks from `katra.prompt_bounds`, and each refusal is a `422` on
 both surfaces:
 
-1. A diagram's structure may take at most a multiple of the diagram's bytes.
-   The multiple comes from the context windows: the source limit of sources,
-   with each reading at the multiple, must fit beside each node's instruction
-   in the input limit of the node's model. On a model that reads 1M tokens,
-   with the largest shipped instruction and the shipped source limit, the
-   multiple is 8.2.
+1. A diagram's structure may take at most a multiple of the diagram's bytes,
+   plus a fixed allowance of 1,024 bytes. A small diagram's structure is
+   mostly the fixed text of its tables, and the allowance holds it. The
+   multiple comes from the context windows: the source limit of sources, with
+   each reading at its bound, must fit beside each node's instruction in the
+   input limit of the node's model. On a model that reads 1M tokens, with a
+   64,000-token output, the largest shipped instruction and the shipped
+   source limits, the multiple is 7.5.
+   A reading that runs out of time is refused too, because the run reads the
+   diagram again and can read a structure that the check did not measure.
 2. The rendered sources and each node's instruction must fit the input limit
    of the node's model. The message names the model setting and its limit.
 
@@ -58,9 +62,11 @@ token, the unit that `budgets.estimate` already used. No tokenizer that the
 service reaches makes more than one token of one byte, so a prompt that fits by
 this count fits its model.
 
-The input limit of a model is litellm's `max_input_tokens`, from the local
-model table (`model_gate.input_ceiling`). A model that the table does not hold
-has no limit, and its nodes are not checked.
+The input limit of a node is litellm's `max_input_tokens` for its model, from
+the local model table (`model_gate.input_ceiling`), less the node's
+`max_output_tokens`, because a vendor can count both against one context
+window. A model that the table does not hold has no limit, and its nodes are
+not checked.
 
 ## Consequences
 
@@ -70,12 +76,13 @@ has no limit, and its nodes are not checked.
   limit at the vendor by those.
 - A byte is a larger count than a token of prose, so a small context window
   refuses some jobs that its model could read. On a 200k-token model the
-  multiple is below 1 at the shipped source limit, under the 0.84 to 1.51 that
-  the corpus diagrams measure, so each diagram that the parser reads is
-  refused there. Lower `max_source_bytes` to give such a model a larger
-  multiple.
+  multiple is 0 at the shipped source limit, so a diagram passes there only
+  where its structure fits the 1,024-byte allowance. None of the corpus
+  diagrams does. Lower `max_source_bytes` to give such a model a multiple.
 - A job with a diagram runs the diagram reader twice: at the admission and at
-  the run.
+  the run. The admission read runs before the store checks the account's
+  limits, so a job that the limits refuse still costs a read. A job with no
+  diagram takes no reader slot.
 - The diagram reader becomes a dependency of the admission. Where it is not
   installed, a job with a diagram is refused as the runner is unavailable.
 - The live effect of the new reading format on extraction quality is not

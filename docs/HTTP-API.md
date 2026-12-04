@@ -294,7 +294,7 @@ when a deployment changes vendor. Shape is checked before size:
 | `422` | `frameworks` names a framework that a Framework Restriction keeps from the Machine Account (ADR 0148). The answer is the one of a framework that the deployment does not carry, and the message lists only the frameworks that the account can run. An administrator puts the account, or a Team that holds it, in the audience. |
 | `422` | The body has a `controls` key or a `control_scopes` key. Only the web app applies Controls, so a `/v1` job holds no Controls and its report has no Controls section (ADR 0127). |
 | `422` | Two sources share a `label`. Refused at any size — a label is a citation key, so a repeated one leaves every excerpt naming it ambiguous. The message names the repeated labels. |
-| `422` | A diagram's reading is larger than this deployment allows for a diagram of its size. The message names the bound in bytes of structure for each byte of diagram (ADR 0156). |
+| `422` | A diagram's reading is larger than this deployment allows for a diagram of its size, or Mermaid's parser runs out of time on it. The message names the bound in bytes of structure for each byte of diagram (ADR 0156). |
 | `422` | A prompt of the job is larger than the input limit of a model that the job runs on. The message names the model setting and its limit. A byte counts as one token (ADR 0156). |
 | `413` | More sources than the deployment allows. The message names the count and the limit. |
 | `413` | The sources total more bytes than allowed. There is no per-source cap, so the message names **no** culprit — it carries a per-label byte breakdown instead, because the overspend belongs to the sum. |

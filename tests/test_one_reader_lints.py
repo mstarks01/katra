@@ -2791,8 +2791,7 @@ ONE_READERS: dict[str, _OneReader] = {
         ("src/katra/sources.py", "reading_block"),
         {
             ("src/katra/prompt_bounds.py", "check"): (
-                "it measures the render that the prompt holds, and renders no"
-                " prompt"
+                "it measures the render that the prompt holds, and renders no prompt"
             ),
         },
         "src/",

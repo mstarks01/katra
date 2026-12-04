@@ -29,13 +29,18 @@ CROSS = Source(
 )
 
 
-def reading_of(input_text: str) -> dict:
+def structure_of(input_text: str) -> str:
     """The structure that the input text holds after its one diagram: the
-    JSON body of the last fenced block."""
+    body of the last fenced block."""
     lines = input_text.splitlines()
     fence = lines[-1]
     opening = len(lines) - 2 - lines[-2::-1].index(fence)
-    return json.loads("\n".join(lines[opening + 1 : -1]))
+    return "\n".join(lines[opening + 1 : -1])
+
+
+def reading_of(input_text: str) -> dict:
+    """The structure after the input's one diagram, parsed."""
+    return json.loads(structure_of(input_text))
 
 
 class TestACrossProductOfEdges:
@@ -63,10 +68,9 @@ class TestACrossProductOfEdges:
     "path", sorted(Path("evals/diagrams").glob("*.mmd")), ids=lambda path: path.stem
 )
 def test_an_honest_diagram_reads_within_twice_its_size(path):
-    """The corpus diagrams measure 0.84 to 1.09 bytes of structure for each
-    byte of diagram, so twice the size holds a margin. The bound that the
+    """The 20 corpus diagrams measure 0.84 to 1.09 bytes of structure for
+    each byte of diagram, so twice the size holds a margin. The bound that the
     admission applies comes from the context windows (ADR 0156)."""
     source = Source(kind="diagram", label="d", text=path.read_text())
-    reading = reading_of(seed_state([source])[STATE_INPUT_TEXT])
-    size = len(json.dumps(reading, ensure_ascii=False, separators=(",", ":")).encode())
-    assert size <= 2 * source.size_bytes()
+    structure = structure_of(seed_state([source])[STATE_INPUT_TEXT])
+    assert len(structure.encode()) <= 2 * source.size_bytes()

@@ -30,7 +30,7 @@ The estimate counts what the job puts in front of each model, before anything
 is spent. :func:`estimate` multiplies the rendered sources by every LLM call
 the selection implies, and adds the instruction of each node of the graph. The
 rendered sources hold each diagram's reading, which can be larger than the
-diagram (ADR 0156). The estimate still leaves out the job values that the graph
+diagram (ADR 0156). The estimate leaves out the job values that the graph
 writes during the run, such as the System Model that a lane reads. The service
 replaces the reservation with the measured usage the moment the job reaches a
 terminal state, so a window's accounting converges on what happened rather
@@ -112,18 +112,21 @@ def estimate(
 ) -> int:
     """The tokens a submission reserves before anything is spent.
 
-    ``input_bytes`` is the job's rendered sources, which every call reads,
-    times every call the selection implies, plus ``instruction_bytes``, the
-    instruction of every LLM node of the job's graph. A byte counts as one
-    token. A byte is the unit because it is the one thing a caller cannot
-    shrink. A word count would read a 100 KiB base64 blob as two tokens while a
+    ``input_bytes`` is the size of the job's rendered sources, which every
+    call reads. ``instruction_bytes`` is the size of the instructions of every
+    LLM node of the job's graph. The result is the rendered sources times
+    every call the selection implies, plus the instructions, with one token
+    for each byte.
+
+    A byte is the unit because it is the one thing a caller cannot shrink. A
+    word count would read a 100 KiB base64 blob as two tokens while a
     tokenizer meters it near one token per byte, so only a byte count
     over-counts every text a caller can send.
 
     The rendered sources hold each diagram's reading, so a diagram that
     Mermaid expands reserves what it expands to, and not only what the caller
-    sent (ADR 0156). The instruction comes from the built graph, so it is
-    composed from ``PACKAGES`` and the prompt files as each node reads it.
+    sent (ADR 0156). The instructions come from the built graph, so they are
+    composed from ``PACKAGES`` and the prompt files as each node reads them.
     """
     return input_bytes * llm_calls_for(frameworks) + instruction_bytes
 

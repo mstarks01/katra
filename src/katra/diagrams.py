@@ -33,6 +33,8 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_valida
 from katra.errors import refusal_text
 
 __all__ = [
+    "READ_TIMEOUT_SECONDS",
+    "TIMED_OUT",
     "Arrow",
     "DiagramEdges",
     "DiagramPart",
@@ -51,6 +53,9 @@ __all__ = [
 #: Mermaid's own limit of 500 edges bounds the work far below both.
 READ_TIMEOUT_SECONDS = 20
 READ_MEMORY_MB = 256
+
+#: The reason of a reading that ran past :data:`READ_TIMEOUT_SECONDS`.
+TIMED_OUT = f"the reading took longer than {READ_TIMEOUT_SECONDS} s"
 
 #: The exit code ``read.mjs`` gives when a package is missing.
 _MISSING_PACKAGE = 3
@@ -208,9 +213,7 @@ def read_diagram(text: str) -> DiagramReading:
             " install of Node"
         ) from exc
     except subprocess.TimeoutExpired:
-        return DiagramRefusal(
-            refused=f"the reading took longer than {READ_TIMEOUT_SECONDS} s"
-        )
+        return DiagramRefusal(refused=TIMED_OUT)
     if done.returncode == _MISSING_PACKAGE:
         raise DiagramReaderMissing(
             f"the diagram reader's packages are not installed; run: {install}"

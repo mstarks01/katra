@@ -74,7 +74,7 @@ from katra.report import (
     TokenUsage,
 )
 from katra.retry import ATTEMPTS_METADATA_KEY
-from katra.sources import Source, render_sources
+from katra.sources import Source, SourceLimits, render_sources
 from katra.vendors import join_served
 
 # Awaited with each node name as it lands. Structurally the same callable as
@@ -216,7 +216,7 @@ async def seed_off_the_loop(
 
 
 async def measured_input(
-    sources: Sequence[Source], bounds: PromptBounds, *, max_source_bytes: int
+    sources: Sequence[Source], bounds: PromptBounds, *, limits: SourceLimits
 ) -> int:
     """The bytes of ``sources`` as every LLM node reads them, once they pass
     :meth:`~katra.prompt_bounds.PromptBounds.check` (ADR 0156).
@@ -229,13 +229,17 @@ async def measured_input(
     :class:`~katra.diagrams.DiagramReaderMissing` where a diagram cannot be
     read.
     """
-    seed = await seed_off_the_loop(sources, None)
+    if any(source.kind == "diagram" for source in sources):
+        seed = await seed_off_the_loop(sources, None)
+    else:
+        # No diagram, so no Node process: the render takes no reader slot.
+        seed = seed_state(sources)
     input_bytes = len(seed[STATE_INPUT_TEXT].encode())
     bounds.check(
         sources,
         diagram_readings(seed[STATE_DIAGRAM_READINGS]),
         input_bytes,
-        max_source_bytes=max_source_bytes,
+        limits=limits,
     )
     return input_bytes
 

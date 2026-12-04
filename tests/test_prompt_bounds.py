@@ -9,12 +9,17 @@ from types import MappingProxyType
 import pytest
 
 from katra.budgets import estimate, llm_calls_for
-from katra.diagrams import read_diagram
+from katra.diagrams import TIMED_OUT, DiagramRefusal, read_diagram
 from katra.engine import EngineInputError
 from katra.execution import seed_state
 from katra.graph import STATE_INPUT_TEXT
 from katra.jobs import JobRecord, NodeCallback, PipelineOutcome
-from katra.prompt_bounds import InputTooLarge, NodePrompt, PromptBounds
+from katra.prompt_bounds import (
+    STRUCTURE_ALLOWANCE,
+    InputTooLarge,
+    NodePrompt,
+    PromptBounds,
+)
 from katra.report import FrameworkSelection
 from katra.sources import Source, SourceLimits, structure_text
 from tests.factories import (
@@ -26,8 +31,15 @@ from tests.factories import (
 from tests.test_api import auth, make_client, one_framework
 from tests.test_diagram_size import CROSS, LABEL
 
-#: The source limit the shipped ``resilience.toml`` sets.
-MAX_SOURCE_BYTES = 102_400
+#: The source limits that the shipped ``resilience.toml`` sets.
+LIMITS = SourceLimits(max_total_bytes=102_400, max_sources=10)
+
+#: The smallest fan-out: 47 bytes that make 16 edges.
+FAN_OUT = Source(
+    kind="diagram",
+    label="Fan",
+    text="flowchart LR\n  a & b & c & d --> e & f & g & h\n",
+)
 
 
 def bounds(limit: int | None, instruction_bytes: int = 60_000) -> PromptBounds:
@@ -46,33 +58,36 @@ def bounds(limit: int | None, instruction_bytes: int = 60_000) -> PromptBounds:
     )
 
 
+def check(limit: int, source: Source, input_bytes: int = 0) -> None:
+    """The check of one diagram Source on a model that reads ``limit`` tokens."""
+    bounds(limit).check(
+        [source], {source.label: read_diagram(source.text)}, input_bytes, limits=LIMITS
+    )
+
+
 class TestTheMultiple:
-    def test_it_is_the_room_beside_the_largest_input(self):
-        multiple = bounds(1_000_000).reading_multiple(MAX_SOURCE_BYTES)
-        assert multiple == pytest.approx(940_000 / 102_400 - 1)
-        assert (1 + multiple) * MAX_SOURCE_BYTES + 60_000 == pytest.approx(1_000_000)
+    def test_the_largest_input_fits_beside_the_largest_instruction(self):
+        multiple = bounds(1_000_000).reading_multiple(LIMITS)
+        assert multiple is not None
+        # The shipped limits: 102,400 bytes in at most 10 sources.
+        largest = (1 + multiple) * 102_400 + 10 * STRUCTURE_ALLOWANCE + 60_000
+        assert largest == pytest.approx(1_000_000)
+        assert round(multiple, 1) == 8.1
 
     def test_a_limit_too_small_for_the_sources_gives_zero(self):
-        assert bounds(150_000).reading_multiple(MAX_SOURCE_BYTES) == 0.0
+        assert bounds(150_000).reading_multiple(LIMITS) == 0.0
 
     def test_no_known_limit_gives_none(self):
-        assert bounds(None).reading_multiple(MAX_SOURCE_BYTES) is None
+        assert bounds(None).reading_multiple(LIMITS) is None
 
     def test_the_cross_product_reads_within_it_with_every_edge(self):
         """Admitted: 6,342 bytes of structure for 1,267 bytes of diagram,
-        5.0 times, under 8.18 on a model that reads 1M tokens."""
+        5.0 times, under 8.1 on a model that reads 1M tokens."""
         reading = read_diagram(CROSS.text)
-        size = len(structure_text(reading).encode())
-        multiple = bounds(1_000_000).reading_multiple(MAX_SOURCE_BYTES)
-        assert size <= multiple * CROSS.size_bytes()
+        assert len(structure_text(reading).encode()) == 6_342
         assert sum(len(edges.ends) for edges in reading.edges) == 500
         input_text = seed_state([CROSS])[STATE_INPUT_TEXT]
-        bounds(1_000_000).check(
-            [CROSS],
-            {CROSS.label: reading},
-            len(input_text.encode()),
-            max_source_bytes=MAX_SOURCE_BYTES,
-        )
+        check(1_000_000, CROSS, len(input_text.encode()))
 
     def test_a_short_label_on_the_cross_product_is_over_it(self):
         """Refused: 5,352 bytes of structure for 277 bytes of diagram, 19.3
@@ -80,13 +95,27 @@ class TestTheMultiple:
         short = Source(
             kind="diagram", label="Cross", text=CROSS.text.replace(LABEL, "x" * 10)
         )
-        with pytest.raises(InputTooLarge, match="8.2 bytes of structure"):
-            bounds(1_000_000).check(
-                [short],
-                {short.label: read_diagram(short.text)},
-                0,
-                max_source_bytes=MAX_SOURCE_BYTES,
-            )
+        with pytest.raises(InputTooLarge, match="8.1 bytes of structure"):
+            check(1_000_000, short)
+
+    def test_a_small_diagram_reads_within_the_allowance(self):
+        """421 bytes of structure for 47 bytes of diagram, 9.0 times, is
+        mostly the fixed text of the tables, which the allowance holds."""
+        assert len(structure_text(read_diagram(FAN_OUT.text)).encode()) == 421
+        check(1_000_000, FAN_OUT)
+        check(
+            500_000,
+            Source(kind="diagram", label="Two", text="flowchart LR\n  a --> b\n"),
+        )
+
+    def test_a_model_with_no_room_names_the_source_limit(self):
+        with pytest.raises(InputTooLarge, match="lower max_source_bytes"):
+            check(150_000, CROSS)
+
+    def test_a_reading_that_ran_out_of_time_is_refused(self):
+        reading = DiagramRefusal(refused=TIMED_OUT)
+        with pytest.raises(InputTooLarge, match="took longer than 20 s"):
+            bounds(1_000_000).check([FAN_OUT], {"Fan": reading}, 0, limits=LIMITS)
 
 
 class Bounded(StubPipelineRunner):
@@ -105,7 +134,7 @@ class Bounded(StubPipelineRunner):
 def post(runner: Bounded, text: str, kind: str = "description"):
     client, _ = make_client(
         runner=runner,
-        limits=SourceLimits(max_total_bytes=MAX_SOURCE_BYTES, max_sources=3),
+        limits=LIMITS,
     )
     return client.post(
         "/v1/jobs",
@@ -154,7 +183,7 @@ class TestTheEstimate:
         runner = Bounded(limit=1_000_000)
         client, store = make_client(
             runner=runner,
-            limits=SourceLimits(max_total_bytes=MAX_SOURCE_BYTES, max_sources=3),
+            limits=LIMITS,
         )
         response = client.post(
             "/v1/jobs",
@@ -187,7 +216,7 @@ def test_the_engine_refuses_a_job_too_large_for_a_tier_before_it_runs():
     runner = Bounded(limit=4_000)
     engine = stand_in_engine(
         runner,
-        limits=SourceLimits(max_total_bytes=MAX_SOURCE_BYTES, max_sources=3),
+        limits=LIMITS,
         deadline_seconds=30.0,
         frameworks=sample_selection(),
     )
