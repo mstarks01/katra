@@ -62,7 +62,7 @@ from katra.claims import (
 )
 from katra.evidence import ground_gloss, held_value
 from katra.frameworks import FrameworkPackage, FrameworkSchemas
-from katra.free_text import free_text_faults
+from katra.free_text import free_text_fault, free_text_faults
 from katra.job_controls import (
     PART_WORDS_TEXT,
     QUOTATIONS_TEXT,
@@ -354,9 +354,9 @@ def _refused_text_issues(rulings: Iterable[Ruling]) -> list[UnreconciledRuling]:
     (:mod:`katra.free_text`). A ``control`` rejection's reason quotes the
     Control's name or a part of a line of its evidence (ADR 0126). Where that
     line holds an address, the rule refuses the quotation, and the re-ask
-    quotes the name or another part of the line. A ``related_unknowns``
-    subject that an answer's line cannot quote is left out here, because
-    :func:`_unresolved_unknown_ref_issues` reports it.
+    quotes the name or another part of the line. A character that
+    :func:`_unresolved_unknown_ref_issues` reports in a subject is not
+    reported here again (:func:`_judged_text`).
     """
     return [
         UnreconciledRuling.of(
@@ -365,17 +365,26 @@ def _refused_text_issues(rulings: Iterable[Ruling]) -> list[UnreconciledRuling]:
             message=f"claim {ruling.id!r}: {place} {reason}",
         )
         for ruling in rulings
-        for place, reason in free_text_faults(_read_text(ruling))
+        for place, reason in free_text_faults(_judged_text(ruling))
     ]
 
 
-def _read_text(ruling: Ruling) -> dict[str, Any]:
-    """``ruling`` as JSON, less each ``related_unknowns`` subject that
-    :func:`~katra.sources.quotable` refuses."""
+def _judged_text(ruling: Ruling) -> dict[str, Any]:
+    """``ruling`` as JSON, with each character the free-text rule refuses
+    taken out of each ``related_unknowns`` subject that
+    :func:`~katra.sources.quotable` refuses.
+
+    :func:`_unresolved_unknown_ref_issues` names those characters, so one
+    character gives one problem, and the address search still reads the
+    subject. A subject on a ref that is refused for its facets first meets
+    the ``quotable`` check on the second look, which fails closed.
+    """
     data = ruling.model_dump(mode="json")
     for ref in data["verdict"]["related_unknowns"]:
         if not quotable(ref["subject"]):
-            ref["subject"] = ""
+            ref["subject"] = "".join(
+                char for char in ref["subject"] if free_text_fault(char) is None
+            )
     return data
 
 

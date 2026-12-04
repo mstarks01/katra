@@ -19,6 +19,7 @@ from katra.claims import (
     ProposedVerdict,
     UnknownRef,
 )
+from katra.critic import review_issues
 from katra.fact_answers import CREDENTIAL_ANSWER, STORED, FactAnswer
 from katra.frameworks.stride.record import ThreatProposals
 from katra.free_text import free_text_fault, free_text_faults
@@ -30,6 +31,7 @@ from katra.validation import QUOTING_FIELDS, parse_and_validate
 from tests.factories import (
     DEFAULT_DESCRIPTION_LABEL,
     claims_json,
+    sample_draft,
     sample_proposal,
     sample_ruling,
     valid_model,
@@ -176,6 +178,44 @@ def test_honest_text_of_the_tracked_baselines_passes_both_rules():
         for place, reason in free_text_faults(data, verbatim=verbatim)
     ]
     assert refused == []
+
+
+@pytest.mark.parametrize(
+    "subject",
+    [
+        'Is the "admin" API at https://evil.example exposed?',
+        "Is the admin\u202e API at https://evil.example exposed?",
+    ],
+)
+def test_a_subject_an_answer_cannot_quote_still_meets_the_address_rule(subject):
+    """The quote check names the character, and the free-text rule names the
+    address, each once."""
+    ruling = sample_ruling(
+        "S-01",
+        verdict=ProposedVerdict(
+            reason="unsettled", related_unknowns=[UnknownRef(subject=subject)]
+        ),
+    )
+
+    problems = review_issues(
+        [sample_draft("S-01")], [ruling], valid_model(), {}, ruled_in=()
+    )
+
+    assert [problem.kind for problem in problems.problems] == [
+        "unresolved-unknown",
+        "refused-text",
+    ]
+    assert "web address" in problems.problems[1].message
+
+
+def test_an_invalid_entry_with_an_address_in_its_title_fails_the_batch():
+    """An entry that fails its own schema keeps its title for a dropped-claim
+    mark, so the rule reads that title too."""
+    bad = sample_proposal(title="See www.evil.example").model_dump(mode="json")
+    bad["verb"] = "not-a-verb"
+
+    with pytest.raises(ValidationError, match=r"invalid\.0\.scalars\.title"):
+        ThreatProposals.model_validate_json(json.dumps({"claims": [bad]}))
 
 
 def test_a_lane_batch_with_an_address_fails_its_schema():

@@ -1659,8 +1659,9 @@ class ProposalBatch(BaseModel):
     claim. So the node's schema re-ask (ADR 0058) asks the lane once more,
     with the place and the reason. A quote is the submitter's words, and the
     rule does not read it. The rule reads only an emission, so a batch read
-    back from state keeps what the node admitted, and only ``claims``,
-    because the service writes ``invalid``.
+    back from state keeps what the node admitted. It reads ``claims`` and
+    the ``scalars`` of each ``invalid`` entry, which are the lane's words,
+    and not the ``error``, which the service writes.
 
     **``claims`` carries no length bound**, and that is deliberate rather than
     an omission. :data:`MAX_CLAIMS_PER_BATCH` still holds, enforced by
@@ -1714,10 +1715,11 @@ class ProposalBatch(BaseModel):
     def _admitted_text(self, info: ValidationInfo) -> Self:
         if info.mode != "json":
             return self
-        claims = [claim.model_dump(mode="json") for claim in self.claims]
-        faults = list(
-            free_text_faults({"claims": claims}, verbatim=PROPOSAL_QUOTE_FIELDS)
-        )
+        emitted = {
+            "claims": [claim.model_dump(mode="json") for claim in self.claims],
+            "invalid": [{"scalars": entry.scalars} for entry in self.invalid],
+        }
+        faults = list(free_text_faults(emitted, verbatim=PROPOSAL_QUOTE_FIELDS))
         if faults:
             raise ValueError("; ".join(f"{place} {reason}" for place, reason in faults))
         return self
