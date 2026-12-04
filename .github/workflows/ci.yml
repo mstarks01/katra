@@ -245,8 +245,18 @@ jobs:
       # The browser tests' dependency group, and headless Chromium with the
       # system libraries it needs. REQUIRE_BROWSER on the test step makes a
       # missing browser fail the suite rather than skip its tests.
+      #
+      # Playwright installs the system libraries with apt. With apt's default
+      # 120 s timeout, a stalled mirror holds each download for minutes. The
+      # apt settings below end a stalled download after 15 s and try it again.
+      # The step limit ends a run that stalls anyway, in minutes, not at the
+      # job's limit.
       - name: Install the browser
+        timeout-minutes: 8
         run: |
+          printf '%s\n' 'Acquire::Retries "5";' 'Acquire::http::Timeout "15";' \
+            'Acquire::https::Timeout "15";' \
+            | sudo tee /etc/apt/apt.conf.d/80-ci-retries > /dev/null
           uv sync --locked --group browser
           uv run --group browser playwright install --with-deps chromium
 
