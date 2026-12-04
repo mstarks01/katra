@@ -29,9 +29,16 @@ from webapp import login
 from webapp.main import create_app
 from webapp.workspace import Workspace
 
-#: The permissions that need a recent login (#2432): the ten of ticket 1 and
-#: the reset of the lost secrets (ADR 0153).
+#: The permissions that need a recent login: each change of a way in (#2432),
+#: the reset of the lost secrets (ADR 0153), and each administrator action
+#: that is not a read or a revoke (#2510).
 RECENT_LOGIN = {
+    "work.change_any",
+    "work.delete_any",
+    "controls.change_any",
+    "controls.delete_any",
+    "files.delete_any",
+    "settings.change",
     "settings.delete",
     "identity_sources.change",
     "principals.change_own",
@@ -42,12 +49,20 @@ RECENT_LOGIN = {
     "invitations.create",
     "link_codes.create",
     "api_keys.create",
+    "accounts.create",
     "accounts.role.change",
     # The disable and the re-enable, by the ruling of #2438.
     "accounts.status.change",
     # The account delete, which deletes the work (ADRs 0143, 0154).
     "accounts.delete",
+    "framework_restrictions.change",
+    "teams.change",
+    "accounts.limits.change",
 }
+
+#: The administrator actions that only revoke a credential that an
+#: administrator issued (#2510).
+REVOKES = {"invitations.delete", "link_codes.delete", "api_keys.delete"}
 
 
 def routes(app) -> set[tuple[str, str]]:
@@ -80,6 +95,25 @@ def test_each_permission_that_needs_a_recent_login():
     assert {name for name, row in PERMISSIONS.items() if row.recent_login} == (
         RECENT_LOGIN
     )
+
+
+def test_each_administrator_action_but_a_revoke_needs_a_recent_login():
+    """Each permission that only an administrator holds needs a recent login,
+    except a read and a revoke (#2510)."""
+    for name, row in PERMISSIONS.items():
+        verb = name.rsplit(".", 1)[1]
+        if "member" in row.roles or verb.startswith("read"):
+            continue
+        assert row.recent_login is (name not in REVOKES), name
+
+
+def test_the_effect_of_each_permission_agrees_with_its_verb():
+    """A row is a ``read`` where its name's verb is ``read``, and a
+    ``revoke`` only where its name is one of :data:`REVOKES`."""
+    for name, row in PERMISSIONS.items():
+        verb = name.rsplit(".", 1)[1]
+        assert (row.effect == "read") is verb.startswith("read"), name
+        assert (row.effect == "revoke") is (name in REVOKES), name
 
 
 def test_the_end_of_each_session_of_the_install_checks_the_any_permission():

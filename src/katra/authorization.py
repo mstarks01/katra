@@ -11,7 +11,7 @@ ID only from a grant.
   object reads as one that does not exist (:class:`NotFound`). With it, the
   check writes an Audit Record before the route reads the object, and
   refuses where that write fails.
-* A permission whose row sets :attr:`PermissionRow.recent_login` needs a
+* A permission whose row answers :attr:`PermissionRow.recent_login` needs a
   login in the last :data:`~katra.account_model.RECENT_LOGIN`
   (:class:`ReauthRequired`).
 
@@ -131,75 +131,99 @@ Permission = Literal[
 ]
 
 
+#: What an action does. A ``read`` shows a thing. A ``revoke`` withdraws a
+#: credential that an administrator issued, an Invitation, a Link Code or an
+#: API Key, and ends no Session. A ``change`` makes, changes or deletes any
+#: other thing.
+Effect = Literal["read", "change", "revoke"]
+
+
 @dataclass(frozen=True)
 class PermissionRow:
     """One row of :data:`PERMISSIONS`."""
 
-    #: Whether the action needs a login in the last 15 minutes (ADR 0139).
-    recent_login: bool
     #: The roles that hold the permission.
     roles: frozenset[Role]
+    effect: Effect
+    #: Whether the action changes the caller's own passkeys or ends the
+    #: caller's own Sessions (ADR 0139), which a ``member`` also does.
+    own_login: bool = False
+
+    @property
+    def recent_login(self) -> bool:
+        """Whether the action needs a login in the last 15 minutes (ADR 0139):
+        a change of the caller's own login, and each ``change`` that only an
+        administrator holds. A read and a revoke need none, so an
+        administrator revokes a leaked credential at once (#2510). It is the
+        one reader of the rule."""
+        return self.own_login or (
+            self.effect == "change" and "member" not in self.roles
+        )
 
 
 _BOTH: frozenset[Role] = frozenset({"administrator", "member"})
 _ADMIN: frozenset[Role] = frozenset({"administrator"})
 
-#: Each permission, with its recent-login rule and its roles (ADR 0149). The
-#: table answers for every name of :data:`Permission`.
+#: Each permission, with its roles and its effect (ADR 0149). The table
+#: answers for every name of :data:`Permission`.
 PERMISSIONS: dict[Permission, PermissionRow] = {
-    "work.create": PermissionRow(recent_login=False, roles=_BOTH),
-    "work.read_own": PermissionRow(recent_login=False, roles=_BOTH),
-    "work.read_any": PermissionRow(recent_login=False, roles=_ADMIN),
-    "work.change_own": PermissionRow(recent_login=False, roles=_BOTH),
-    "work.change_any": PermissionRow(recent_login=False, roles=_ADMIN),
-    "work.delete_own": PermissionRow(recent_login=False, roles=_BOTH),
-    "work.delete_any": PermissionRow(recent_login=False, roles=_ADMIN),
-    "controls.create": PermissionRow(recent_login=False, roles=_BOTH),
-    "controls.read_own": PermissionRow(recent_login=False, roles=_BOTH),
-    "controls.read_any": PermissionRow(recent_login=False, roles=_ADMIN),
-    "controls.change_own": PermissionRow(recent_login=False, roles=_BOTH),
-    "controls.change_any": PermissionRow(recent_login=False, roles=_ADMIN),
-    "controls.delete_own": PermissionRow(recent_login=False, roles=_BOTH),
-    "controls.delete_any": PermissionRow(recent_login=False, roles=_ADMIN),
-    "files.create": PermissionRow(recent_login=False, roles=_BOTH),
-    "files.read_own": PermissionRow(recent_login=False, roles=_BOTH),
-    "files.read_any": PermissionRow(recent_login=False, roles=_ADMIN),
-    "files.delete_own": PermissionRow(recent_login=False, roles=_BOTH),
-    "files.delete_any": PermissionRow(recent_login=False, roles=_ADMIN),
-    "settings.read": PermissionRow(recent_login=False, roles=_ADMIN),
-    "settings.change": PermissionRow(recent_login=False, roles=_ADMIN),
+    "work.create": PermissionRow(roles=_BOTH, effect="change"),
+    "work.read_own": PermissionRow(roles=_BOTH, effect="read"),
+    "work.read_any": PermissionRow(roles=_ADMIN, effect="read"),
+    "work.change_own": PermissionRow(roles=_BOTH, effect="change"),
+    "work.change_any": PermissionRow(roles=_ADMIN, effect="change"),
+    "work.delete_own": PermissionRow(roles=_BOTH, effect="change"),
+    "work.delete_any": PermissionRow(roles=_ADMIN, effect="change"),
+    "controls.create": PermissionRow(roles=_BOTH, effect="change"),
+    "controls.read_own": PermissionRow(roles=_BOTH, effect="read"),
+    "controls.read_any": PermissionRow(roles=_ADMIN, effect="read"),
+    "controls.change_own": PermissionRow(roles=_BOTH, effect="change"),
+    "controls.change_any": PermissionRow(roles=_ADMIN, effect="change"),
+    "controls.delete_own": PermissionRow(roles=_BOTH, effect="change"),
+    "controls.delete_any": PermissionRow(roles=_ADMIN, effect="change"),
+    "files.create": PermissionRow(roles=_BOTH, effect="change"),
+    "files.read_own": PermissionRow(roles=_BOTH, effect="read"),
+    "files.read_any": PermissionRow(roles=_ADMIN, effect="read"),
+    "files.delete_own": PermissionRow(roles=_BOTH, effect="change"),
+    "files.delete_any": PermissionRow(roles=_ADMIN, effect="change"),
+    "settings.read": PermissionRow(roles=_ADMIN, effect="read"),
+    "settings.change": PermissionRow(roles=_ADMIN, effect="change"),
     # The reset of the lost secrets (ADR 0153).
-    "settings.delete": PermissionRow(recent_login=True, roles=_ADMIN),
-    "identity_sources.read": PermissionRow(recent_login=False, roles=_ADMIN),
-    "identity_sources.change": PermissionRow(recent_login=True, roles=_ADMIN),
-    "principals.change_own": PermissionRow(recent_login=True, roles=_BOTH),
-    "principals.delete_own": PermissionRow(recent_login=True, roles=_BOTH),
-    "principals.delete_any": PermissionRow(recent_login=True, roles=_ADMIN),
-    "sessions.delete_own": PermissionRow(recent_login=True, roles=_BOTH),
-    "sessions.delete_any": PermissionRow(recent_login=True, roles=_ADMIN),
-    "invitations.create": PermissionRow(recent_login=True, roles=_ADMIN),
-    "invitations.delete": PermissionRow(recent_login=False, roles=_ADMIN),
-    "link_codes.create": PermissionRow(recent_login=True, roles=_ADMIN),
-    "link_codes.delete": PermissionRow(recent_login=False, roles=_ADMIN),
-    "api_keys.create": PermissionRow(recent_login=True, roles=_ADMIN),
-    "api_keys.delete": PermissionRow(recent_login=False, roles=_ADMIN),
-    "accounts.read": PermissionRow(recent_login=False, roles=_ADMIN),
-    "accounts.create": PermissionRow(recent_login=False, roles=_ADMIN),
-    "accounts.role.change": PermissionRow(recent_login=True, roles=_ADMIN),
+    "settings.delete": PermissionRow(roles=_ADMIN, effect="change"),
+    "identity_sources.read": PermissionRow(roles=_ADMIN, effect="read"),
+    "identity_sources.change": PermissionRow(roles=_ADMIN, effect="change"),
+    "principals.change_own": PermissionRow(
+        roles=_BOTH, effect="change", own_login=True
+    ),
+    "principals.delete_own": PermissionRow(
+        roles=_BOTH, effect="change", own_login=True
+    ),
+    "principals.delete_any": PermissionRow(roles=_ADMIN, effect="change"),
+    "sessions.delete_own": PermissionRow(roles=_BOTH, effect="change", own_login=True),
+    "sessions.delete_any": PermissionRow(roles=_ADMIN, effect="change"),
+    "invitations.create": PermissionRow(roles=_ADMIN, effect="change"),
+    "invitations.delete": PermissionRow(roles=_ADMIN, effect="revoke"),
+    "link_codes.create": PermissionRow(roles=_ADMIN, effect="change"),
+    "link_codes.delete": PermissionRow(roles=_ADMIN, effect="revoke"),
+    "api_keys.create": PermissionRow(roles=_ADMIN, effect="change"),
+    "api_keys.delete": PermissionRow(roles=_ADMIN, effect="revoke"),
+    "accounts.read": PermissionRow(roles=_ADMIN, effect="read"),
+    "accounts.create": PermissionRow(roles=_ADMIN, effect="change"),
+    "accounts.role.change": PermissionRow(roles=_ADMIN, effect="change"),
     # The disable and the re-enable (ADR 0143).
-    "accounts.status.change": PermissionRow(recent_login=True, roles=_ADMIN),
+    "accounts.status.change": PermissionRow(roles=_ADMIN, effect="change"),
     # The account delete, which deletes the work (ADRs 0143, 0154).
-    "accounts.delete": PermissionRow(recent_login=True, roles=_ADMIN),
+    "accounts.delete": PermissionRow(roles=_ADMIN, effect="change"),
     # The Audit page: its list, its export and its chain check (ADR 0145).
-    "audit.read": PermissionRow(recent_login=False, roles=_ADMIN),
+    "audit.read": PermissionRow(roles=_ADMIN, effect="read"),
     # A Framework Restriction and its audience, and a Team and its members
     # (ADR 0148).
-    "framework_restrictions.read": PermissionRow(recent_login=False, roles=_ADMIN),
-    "framework_restrictions.change": PermissionRow(recent_login=False, roles=_ADMIN),
-    "teams.read": PermissionRow(recent_login=False, roles=_ADMIN),
-    "teams.change": PermissionRow(recent_login=False, roles=_ADMIN),
+    "framework_restrictions.read": PermissionRow(roles=_ADMIN, effect="read"),
+    "framework_restrictions.change": PermissionRow(roles=_ADMIN, effect="change"),
+    "teams.read": PermissionRow(roles=_ADMIN, effect="read"),
+    "teams.change": PermissionRow(roles=_ADMIN, effect="change"),
     # The Limit Override of an account (ADR 0142).
-    "accounts.limits.change": PermissionRow(recent_login=False, roles=_ADMIN),
+    "accounts.limits.change": PermissionRow(roles=_ADMIN, effect="change"),
 }
 
 #: The roles whose passkeys log in also while the passkey source is off
