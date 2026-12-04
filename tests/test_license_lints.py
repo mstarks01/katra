@@ -42,6 +42,8 @@ from pathlib import Path
 
 import pytest
 
+from katra.deployment import DEFAULT_DIAGRAM_READER_DIR
+from katra.diagrams import _install_argv
 from katra.frameworks import CONTENT_LICENSE
 from tests.source_tree import WHOLE_TREE, held_files, matching
 
@@ -180,6 +182,8 @@ THIRD_PARTY: dict[str, ThirdPartyWork] = {
 COPYLEFT = ("AGPL", "GPL", "SSPL", "EUPL", "OSL-", "CPAL", "CDDL")
 
 #: A locked dependency under a copyleft licence, and why it is carried anyway.
+#: A key is a distribution's name in ``uv.lock``, or a package's path in
+#: ``diagram_reader/package-lock.json``.
 #:
 #: **Empty, and that is the state rather than an omission.** Nothing this repo
 #: locks is copyleft today. A legitimate entry exists -- a development tool is
@@ -187,6 +191,24 @@ COPYLEFT = ("AGPL", "GPL", "SSPL", "EUPL", "OSL-", "CPAL", "CDDL")
 #: but it must be written down, because the check cannot see which group a
 #: distribution arrived in.
 DECLARED_COPYLEFT: dict[str, str] = {}
+
+#: A locked npm package whose installed ``package.json`` states no licence, by
+#: its path in ``diagram_reader/package-lock.json``, to the SPDX identifier of
+#: the licence text that the package ships.
+NPM_LICENSE_FROM_TEXT: dict[str, str] = {
+    # The package's `license` file is the MIT text.
+    "node_modules/khroma": "MIT",
+}
+
+
+def _copyleft(licenses: dict[str, str]) -> dict[str, str]:
+    """Each package in ``licenses`` whose licence holds a :data:`COPYLEFT`
+    token and that :data:`DECLARED_COPYLEFT` does not declare."""
+    return {
+        name: stated
+        for name, stated in licenses.items()
+        if name not in DECLARED_COPYLEFT and any(token in stated for token in COPYLEFT)
+    }
 
 
 def fingerprints(text: str) -> set[tuple[str, ...]]:
@@ -491,12 +513,9 @@ def test_no_locked_dependency_is_copyleft():
     ``uv.lock`` rather than the live environment, because the lock is what a
     build resolves and a developer's virtual environment may hold anything.
     """
-    offenders = {
-        name: declared
-        for name in _locked_packages()
-        if name not in DECLARED_COPYLEFT
-        and any(token in (declared := _declared_license(name)) for token in COPYLEFT)
-    }
+    offenders = _copyleft(
+        {name: _declared_license(name) for name in _locked_packages()}
+    )
 
     assert not offenders, (
         f"copyleft in the locked dependencies: {offenders}. If the distribution"
@@ -524,6 +543,141 @@ def test_every_locked_dependency_states_a_license():
     ]
 
     assert not silent, f"locked and state no licence: {silent}"
+
+
+def _spdx_of(stated: object) -> list[str]:
+    """The licences in one ``license`` or ``licenses`` value of a
+    ``package.json``.
+
+    npm writes an SPDX string, an object with a ``type``, or a list of either.
+    ``SEE LICENSE IN <file>`` and ``UNLICENSED`` name no licence that the lint
+    can read, and each other shape reads as none.
+    """
+    if isinstance(stated, list):
+        return [spdx for item in stated for spdx in _spdx_of(item)]
+    if isinstance(stated, dict):
+        stated = stated.get("type")
+    if not isinstance(stated, str) or stated == "UNLICENSED":
+        return []
+    return [] if stated.startswith("SEE LICENSE IN") else [stated]
+
+
+def _npm_licenses(reader: Path) -> dict[str, str]:
+    """The licence that each package of ``reader``'s ``package-lock.json``
+    states in its installed ``package.json``, by its lockfile path.
+
+    The lockfile itself states a licence for few of its packages, so the
+    installed ``package.json`` is the source. A package with no installed
+    ``package.json`` states ``""``.
+    """
+    lock = json.loads((reader / "package-lock.json").read_text())
+    licenses = {}
+    for path in lock["packages"]:
+        if not path:  # The root entry is the reader's own package.json.
+            continue
+        manifest_path = reader / path / "package.json"
+        manifest = (
+            json.loads(manifest_path.read_text()) if manifest_path.is_file() else {}
+        )
+        stated = [
+            spdx
+            for field in ("license", "licenses")
+            if isinstance(manifest, dict)
+            for spdx in _spdx_of(manifest.get(field))
+        ]
+        licenses[path] = " ".join(stated)
+    return licenses
+
+
+def _installed_npm_licenses() -> dict[str, str]:
+    """:func:`_npm_licenses` of the diagram reader, with
+    :data:`NPM_LICENSE_FROM_TEXT` for each package that states none.
+
+    Fails where the reader's packages are not installed, so a checkout
+    without them does not pass the lint.
+    """
+    if not (DEFAULT_DIAGRAM_READER_DIR / "node_modules").is_dir():
+        pytest.fail(
+            "the diagram reader's packages are not installed; run: "
+            + " ".join(_install_argv())
+        )
+    return {
+        path: stated or NPM_LICENSE_FROM_TEXT.get(path, "")
+        for path, stated in _npm_licenses(DEFAULT_DIAGRAM_READER_DIR).items()
+    }
+
+
+def test_no_locked_npm_package_is_copyleft():
+    """The container image ships the diagram reader's packages, so a copyleft
+    package there puts a condition on the image."""
+    offenders = _copyleft(_installed_npm_licenses())
+
+    assert not offenders, (
+        f"copyleft in the diagram reader's locked packages: {offenders}. The"
+        " container image ships each of them, so a copyleft package is a"
+        " licensing decision. Declare a package that the image does not ship"
+        " in DECLARED_COPYLEFT with that reason."
+    )
+
+
+def test_every_locked_npm_package_states_a_license():
+    """A package with no licence that the lint can read fails, by its path.
+
+    Read its licence text, and record the SPDX identifier of that text in
+    NPM_LICENSE_FROM_TEXT.
+    """
+    silent = [path for path, stated in _installed_npm_licenses().items() if not stated]
+
+    assert not silent, (
+        f"locked, and no installed package.json states a licence: {silent}"
+    )
+
+
+def test_each_npm_license_from_text_names_a_package_that_states_none():
+    stated = _npm_licenses(DEFAULT_DIAGRAM_READER_DIR)
+    needless = [path for path in NPM_LICENSE_FROM_TEXT if stated.get(path, "?")]
+
+    assert not needless, f"locked no more, or state a licence now: {needless}"
+
+
+@pytest.mark.parametrize(
+    ("manifest", "stated"),
+    [
+        ({"license": "GPL-3.0-only"}, "GPL-3.0-only"),
+        ({"license": {"type": "MIT", "url": "https://example.org"}}, "MIT"),
+        ({"licenses": [{"type": "MIT"}, "Apache-2.0"]}, "MIT Apache-2.0"),
+        ({"license": "SEE LICENSE IN LICENSE.txt"}, ""),
+        ({"license": "UNLICENSED"}, ""),
+        ({"license": 3}, ""),
+        ({}, ""),
+        ([], ""),
+        (None, ""),
+    ],
+)
+def test_the_npm_lint_reads_each_shape_of_a_manifest(tmp_path, manifest, stated):
+    """npm writes a licence in three shapes, and each other shape reads as none.
+
+    ``None`` stands for a locked package with no installed ``package.json``.
+    """
+    lock = {"packages": {"": {}, "node_modules/a": {}}}
+    (tmp_path / "package-lock.json").write_text(json.dumps(lock))
+    if manifest is not None:
+        (tmp_path / "node_modules" / "a").mkdir(parents=True)
+        (tmp_path / "node_modules/a/package.json").write_text(json.dumps(manifest))
+
+    assert _npm_licenses(tmp_path) == {"node_modules/a": stated}
+
+
+def test_the_npm_lint_names_a_copyleft_package(tmp_path):
+    lock = {"packages": {"": {}, "node_modules/a": {}, "node_modules/b": {}}}
+    (tmp_path / "package-lock.json").write_text(json.dumps(lock))
+    for name, licence in (("a", "GPL-3.0-only"), ("b", "MIT")):
+        (tmp_path / "node_modules" / name).mkdir(parents=True)
+        (tmp_path / "node_modules" / name / "package.json").write_text(
+            json.dumps({"license": licence})
+        )
+
+    assert _copyleft(_npm_licenses(tmp_path)) == {"node_modules/a": "GPL-3.0-only"}
 
 
 def test_the_wheel_ships_every_license_text_it_names():

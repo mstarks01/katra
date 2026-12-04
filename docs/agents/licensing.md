@@ -72,6 +72,15 @@ A development tool is run rather than shipped, so its licence puts no condition
 on the wheel. The check cannot see which dependency group a distribution arrived
 in, so declare that case in `DECLARED_COPYLEFT` with the reason.
 
+`test_no_locked_npm_package_is_copyleft` applies the same tokens and the same
+`DECLARED_COPYLEFT` table to `diagram_reader/package-lock.json`. The container
+image ships each of these packages. The lint reads each licence from the
+installed `package.json` under `diagram_reader/node_modules/`, because the
+lockfile states a licence for few packages. A package with no licence that the
+lint can read fails it. Read the licence text that the package ships, and
+record its SPDX identifier in `NPM_LICENSE_FROM_TEXT`. Where `node_modules` is
+absent, the lint fails and names the install step.
+
 ## What the lints do not decide
 
 Whether the code licence stays Apache-2.0. That is open by decision and gets
