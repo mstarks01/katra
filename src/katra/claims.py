@@ -51,6 +51,7 @@ from katra.capabilities import (
     CapabilityNeed,
     StatedPresence,
 )
+from katra.free_text import free_text_faults
 from katra.grounding import MovedKind, meaning_moved
 from katra.question_kinds import ALL_FACET_IDS, MAX_FACETS, QUESTION_KINDS
 from katra.sources import MAX_LABEL_CHARS
@@ -1648,6 +1649,13 @@ class ProposalBatch(BaseModel):
     objects is a batch read back from state, and one that carries ``invalid``
     is validated as it stands.
 
+    **A string the free-text rule refuses fails the whole batch**
+    (:mod:`katra.free_text`). The salvage does not keep it as an invalid
+    entry, because an invalid entry's title reaches the report as a dropped
+    claim. So the node's schema re-ask (ADR 0058) asks the lane once more,
+    with the place and the reason. A quote is the submitter's words, and the
+    rule does not read it.
+
     **``claims`` carries no length bound**, and that is deliberate rather than
     an omission. :data:`MAX_CLAIMS_PER_BATCH` still holds, enforced by
     :func:`~katra.fan_in.fan_in` before it reads a row: a root-level
@@ -1695,6 +1703,15 @@ class ProposalBatch(BaseModel):
             else:
                 kept.append(item)
         return handler({**data, "claims": kept, "invalid": invalid})
+
+    @model_validator(mode="after")
+    def _admitted_text(self) -> Self:
+        faults = list(
+            free_text_faults(self.model_dump(mode="json"), verbatim={"quotes"})
+        )
+        if faults:
+            raise ValueError("; ".join(f"{place} {reason}" for place, reason in faults))
+        return self
 
 
 class Ruling(BaseModel):
@@ -2155,6 +2172,8 @@ UNNAMED_CLAIM = "(unnamed)"
 #:   a reason that quotes neither the Control's name nor a line of its
 #:   evidence or that carries more than ``MAX_QUOTATIONS`` quotations, or
 #:   leaves a shown row unanswered (ADR 0126);
+#: * ``refused-text`` — a string of a ruling holds a character or an address
+#:   that the free-text rule refuses (:func:`~katra.free_text.free_text_fault`);
 #: * ``unbriefed-change`` — the re-ask changed a ruling no problem named, and
 #:   the first pass's ruling was kept.
 #:
@@ -2175,6 +2194,7 @@ UnreconciledKind = Literal[
     "verdict-shape",
     "unresolved-unknown",
     "control-row",
+    "refused-text",
     "unbriefed-change",
 ]
 

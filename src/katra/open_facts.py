@@ -303,6 +303,9 @@ def group_of(ref: UnknownRef) -> tuple[str, str]:
     The kind is read through :attr:`~katra.claims.UnknownRef.kind`.
     An assertion and a free-text subject each ask their own question, so every
     assertion shares one group, and every subject shares another.
+    Only the critic writes a free-text subject, and the subject's heading
+    says so: the page shows the question as the critic's words, not as a
+    request from the service.
     """
     match ref.kind:
         case "capability":
@@ -310,7 +313,7 @@ def group_of(ref: UnknownRef) -> tuple[str, str]:
         case "assertion":
             return "assertions", "What the description leaves open"
         case "subject":
-            return "subjects", "Other questions"
+            return "subjects", "Asked by the critic"
         case "question" if (name := parse_question_kind(ref.question)) is not None:
             return ref.question, kind_words(QUESTION_KINDS[name].template)
         case "attribute":

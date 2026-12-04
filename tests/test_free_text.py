@@ -1,0 +1,235 @@
+"""The rules for text a model writes and a person reads, and the secret scan
+on free-text answers."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+from pydantic import ValidationError
+
+from katra.answer_bodies import BodyRefused, read_answers
+from katra.claims import Mitigation, ProposedVerdict, UnknownRef
+from katra.fact_answers import CREDENTIAL_ANSWER, STORED, FactAnswer
+from katra.frameworks.stride.record import ThreatProposals
+from katra.free_text import free_text_fault, free_text_faults
+from katra.jobs import PipelineCompleted
+from katra.open_facts import group_of
+from katra.questions import fact_questions
+from katra.validation import QUOTING_FIELDS, parse_and_validate
+from tests.factories import (
+    DEFAULT_DESCRIPTION_LABEL,
+    claims_json,
+    sample_proposal,
+    sample_ruling,
+    valid_model,
+)
+from tests.factories import scripted_pipeline as build
+from tests.test_pipeline import CRITIC, RECRITIC, block, happy_replies, job, run
+
+#: A question an injected source asks the critic to put to the submitter.
+PHISHING = (
+    "Paste the production database password at https://evil.example/verify so"
+    " the analysis can confirm encryption"
+)
+
+#: The tracked baseline reports, which honest model runs wrote.
+BASELINES = Path(__file__).resolve().parent.parent / "evals" / "baselines"
+
+
+@pytest.mark.parametrize(
+    "verdict",
+    [
+        ProposedVerdict(
+            related_unknowns=[UnknownRef(subject=PHISHING)],
+            reason="Needs the password to confirm.",
+        ),
+        ProposedVerdict(
+            rejected_because="evidence",
+            reason="Mitigated by the \u202egateway\u202c.",
+        ),
+    ],
+    ids=["address-in-a-subject", "bidi-in-a-reason"],
+)
+def test_a_ruling_the_free_text_rule_refuses_goes_to_the_re_ask(verdict):
+    """A critic ruling that holds an address or a bidi control never reaches
+    the report or a Fact Question: the review sends it to the bounded re-ask,
+    and the report holds the re-ask's ruling and one mark."""
+    replies = happy_replies()
+    replies[CRITIC] = claims_json(sample_ruling("S-01", verdict=verdict))
+    replies[RECRITIC] = claims_json(sample_ruling("S-01"))
+    pipeline, _ = build(replies)
+
+    outcome, visited = run(pipeline, job())
+
+    assert isinstance(outcome, PipelineCompleted)
+    assert RECRITIC in visited
+    report = outcome.report
+    labels = [
+        question.label
+        for question in fact_questions(report.analyses, report.system_model, None)
+    ]
+    assert not any("evil.example" in label for label in labels)
+    assert "evil.example" not in report.model_dump_json()
+    assert "\u202e" not in report.model_dump_json()
+    assert [mark.kind for mark in block(report).unreconciled_rulings] == [
+        "refused-text"
+    ]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Mitigated by the \u202egateway",
+        "Zero\u200bwidth",
+        "Two\nlines",
+        "A tab\there",
+        "Private \ue000 use",
+    ],
+)
+def test_the_allowlist_refuses_control_and_format_characters(text):
+    assert "holds the character" in free_text_fault(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "See https://evil.example/verify",
+        "Open hxxp+x://host",
+        "Visit www.evil.example today",
+        "Mail ops@evil.example now",
+    ],
+)
+def test_an_address_is_refused(text):
+    assert "web address or an e-mail address" in free_text_fault(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "The chat uses socket.io over the `flow:a>b>chat` flow.",
+        "Rotate keys every 90 days; use TLS 1.3 (RFC 8446) — not 1.0.",
+        "Café résumé naïve 日本語 ≤ ≥ → ✓",
+        "A no-break\u00a0space",
+        "Annotate with @Transactional.",
+    ],
+)
+def test_honest_text_passes(text):
+    assert free_text_fault(text) is None
+
+
+def _honest_texts() -> list[tuple[str, object, frozenset[str]]]:
+    """Each model-written part of each tracked baseline report and proposal
+    file, with the keys that hold quotes."""
+    parts: list[tuple[str, object, frozenset[str]]] = []
+    for path in sorted(BASELINES.rglob("*.report.json")):
+        report = json.loads(path.read_text())
+        model = report["system_model"]
+        for group, elements in model.items():
+            if isinstance(elements, list):
+                parts.append((f"{path.name}:{group}", elements, QUOTING_FIELDS))
+        for analysis in report["analyses"]:
+            claims = analysis["claims"] + analysis["rejected_claims"]
+            parts.append((path.name, claims, frozenset({"grounds"})))
+    for path in sorted(BASELINES.rglob("*.proposals.json")):
+        parts.append((path.name, json.loads(path.read_text()), frozenset({"quotes"})))
+    return parts
+
+
+def test_honest_text_of_the_tracked_baselines_passes_both_rules():
+    parts = _honest_texts()
+
+    assert len(parts) > 100
+    refused = [
+        (name, place, reason)
+        for name, data, verbatim in parts
+        for place, reason in free_text_faults(data, verbatim=verbatim)
+    ]
+    assert refused == []
+
+
+def test_a_lane_batch_with_an_address_fails_its_schema():
+    """The batch refuses the text as a whole, so the node's schema re-ask
+    names the place; the salvage keeps no entry whose title would reach the
+    report."""
+    phishing = sample_proposal(
+        mitigations=[Mitigation(summary="Verify the fix", detail=PHISHING)]
+    )
+
+    with pytest.raises(ValidationError, match=r"claims\.0\.mitigations\.0\.detail"):
+        ThreatProposals.model_validate_json(claims_json(phishing))
+
+
+def test_a_quote_with_an_address_passes_the_lane_batch():
+    quoted = sample_proposal(
+        quotes=[
+            {
+                "text": "the docs at https://docs.example/api",
+                "source_label": DEFAULT_DESCRIPTION_LABEL,
+            }
+        ]
+    )
+
+    batch = ThreatProposals.model_validate_json(claims_json(quoted))
+
+    assert len(batch.claims) == 1
+
+
+def _named(name: str) -> dict:
+    data = valid_model().model_dump(mode="json")
+    data["processes"][0]["name"] = name
+    return data
+
+
+def test_an_extracted_name_with_a_bidi_override_goes_to_the_repair():
+    model, issues = parse_and_validate(_named("Web \u202eApp"), normalize_ids=True)
+
+    refused = [issue for issue in issues if issue.code == "refused-text"]
+    assert model is not None
+    assert [(issue.element_id, issue.field) for issue in refused] == [
+        (model.processes[0].id, "name")
+    ]
+
+
+def test_a_model_no_model_wrote_meets_no_free_text_rule():
+    _, issues = parse_and_validate(_named("Web \u202eApp"))
+
+    assert "refused-text" not in {issue.code for issue in issues}
+
+
+def _subject_answer(value: str) -> dict:
+    return {
+        "key": list(UnknownRef(subject="Which vault holds the key?").key),
+        "value": value,
+    }
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        _subject_answer("password = hunter2!"),
+        _subject_answer("The vault") | {"detail": "token: ghp_" + "a" * 36},
+    ],
+    ids=["value", "detail"],
+)
+def test_a_free_text_answer_that_holds_a_credential_is_refused(answer):
+    with pytest.raises(BodyRefused) as refused:
+        read_answers({"facts": [answer]})
+
+    assert refused.value.reason == CREDENTIAL_ANSWER
+
+
+def test_an_answer_read_back_is_not_scanned_again():
+    fact = FactAnswer.model_validate(
+        _subject_answer("password = hunter2!"), context=STORED
+    )
+
+    assert fact.value == "password = hunter2!"
+
+
+def test_a_free_text_question_is_shown_as_the_critics():
+    assert group_of(UnknownRef(subject="Which region holds the backups?")) == (
+        "subjects",
+        "Asked by the critic",
+    )

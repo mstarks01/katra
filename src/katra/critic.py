@@ -62,6 +62,7 @@ from katra.claims import (
 )
 from katra.evidence import ground_gloss, held_value
 from katra.frameworks import FrameworkPackage, FrameworkSchemas
+from katra.free_text import free_text_faults
 from katra.job_controls import (
     PART_WORDS_TEXT,
     QUOTATIONS_TEXT,
@@ -342,6 +343,24 @@ def _ruled_in_rejection_issues(
         )
         for ruling in rulings
         if ruling.id in applied and ruling.verdict.rejected_because == "evidence"
+    ]
+
+
+def _refused_text_issues(rulings: Iterable[Ruling]) -> list[UnreconciledRuling]:
+    """Every string of a ruling that the free-text rule refuses.
+
+    A ruling holds no verbatim quote of a source, so the rule reads each of
+    its strings: the reason, the subject of a question, a refused Control's
+    reason and each note a package adds (:mod:`katra.free_text`).
+    """
+    return [
+        UnreconciledRuling.of(
+            claim_id=ruling.id,
+            kind="refused-text",
+            message=f"claim {ruling.id!r}: {place} {reason}",
+        )
+        for ruling in rulings
+        for place, reason in free_text_faults(ruling.model_dump(mode="json"))
     ]
 
 
@@ -845,6 +864,7 @@ def review_issues(
         + _ruled_in_rejection_issues(drafts, rulings, ruled_in)
         + _unresolved_unknown_ref_issues(rulings, system_model)
         + _control_row_issues(rulings, shown)
+        + _refused_text_issues(rulings)
     )
     problems = [
         UnreconciledRuling.of(

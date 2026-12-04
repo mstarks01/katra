@@ -88,6 +88,7 @@ from katra.system_model import (
 from katra.validation import ambiguous_lead
 
 __all__ = [
+    "CREDENTIAL_ANSWER",
     "FACT_VALUE_MAX_CHARS",
     "MAX_FACT_ANSWERS",
     "MAX_HELD_FACTS",
@@ -171,6 +172,12 @@ def read_back(info: ValidationInfo) -> bool:
 
 #: The longest value of one answer to an open fact.
 FACT_VALUE_MAX_CHARS = 1000
+
+#: The refusal of a submitted answer that holds a credential shape.
+CREDENTIAL_ANSWER = (
+    "This answer looks like a credential. Katra does not keep secrets in"
+    " answers. Describe the control instead."
+)
 
 
 def answered_control(value: str) -> ElementControl:
@@ -309,6 +316,23 @@ class FactAnswer(BaseModel):
     @classmethod
     def _one_line_detail(cls, detail: str) -> str:
         return plain_name(detail) if detail.strip() else ""
+
+    @field_validator("value", "detail")
+    @classmethod
+    def _holds_no_credential(cls, text: str, info: ValidationInfo) -> str:
+        """Refuse a submitted answer that holds a credential shape.
+
+        The answer becomes a line of the answers Source, which the next run
+        sends to the model vendor and the job store keeps. The scan is the
+        Control evidence scan (:func:`~katra.controls.credential_hit`), and
+        an answer read back keeps what the service admitted.
+        """
+        # Imported here: katra.controls imports this module.
+        from katra.controls import credential_hit
+
+        if not read_back(info) and credential_hit(text, name=ANSWERS_LABEL):
+            raise ValueError(CREDENTIAL_ANSWER)
+        return text
 
     @property
     def kind(self) -> FactKind:

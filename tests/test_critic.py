@@ -316,7 +316,11 @@ class TestAssembleThreats:
         problems = review_issues(
             [sample_draft("S-01")], [ruling], model, {}, ruled_in=()
         )
-        assert [problem.kind for problem in problems.problems] == ["unresolved-unknown"]
+        kinds = [problem.kind for problem in problems.problems]
+        # A formatting character also breaks the free-text rule.
+        assert [kind for kind in kinds if kind != "refused-text"] == [
+            "unresolved-unknown"
+        ]
         assert "one line" in problems.messages[0]
 
     def test_a_bad_attribute_names_the_ones_the_element_does_have(self, model):
@@ -1437,6 +1441,7 @@ PRODUCERS = {
     "verdict-shape": ("_verdict_shape", "S-01"),
     "unresolved-unknown": ("_unresolved_unknown", "S-01"),
     "control-row": ("_control_row", "S-01"),
+    "refused-text": ("_refused_text", "S-01"),
     "unbriefed-change": ("_unbriefed_change", "S-01"),
 }
 
@@ -1508,6 +1513,14 @@ class TestEveryProblemCarriesItsClaimAndItsKind:
         ruling = sample_ruling(
             "S-01",
             verdict=ProposedVerdict(rejected_because="control", reason="it is covered"),
+        )
+        return review_issues(
+            [sample_draft("S-01")], [ruling], valid_model(), {}, ruled_in=()
+        ).problems
+
+    def _refused_text(self):
+        ruling = sample_ruling(
+            "S-01", verdict=ProposedVerdict(reason="See www.example.com for it.")
         )
         return review_issues(
             [sample_draft("S-01")], [ruling], valid_model(), {}, ruled_in=()
