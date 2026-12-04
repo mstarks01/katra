@@ -47,7 +47,6 @@ from webapp.settings_save import (
     Save,
     SaveConflict,
     Saved,
-    SaveOutcome,
     SaveRefused,
     apply_save,
     parse_save,
@@ -195,13 +194,12 @@ class DeploymentSettings:
 
     async def save(
         self, save: Save, actor: Actor
-    ) -> tuple[SaveOutcome, dict[str, Any] | None]:
+    ) -> SaveConflict | SaveRefused | dict[str, Any]:
         """Check ``save``, write it and swap the cell
         (:func:`~webapp.settings_save.apply_save`). A save that passes keeps
         its keys, writes its Audit Record and holds the session timeouts of
-        the new rows. With the outcome comes the data of the Settings page
-        from the same read of the rows, for a save that passes, and else
-        ``None``. Raises :class:`SecretKeyNotMade` where the save needs a new
+        the new rows, and the save gives the data of the Settings page from
+        the same read of the rows. A refused save gives its refusal. Raises :class:`SecretKeyNotMade` where the save needs a new
         secret key and the file of the key cannot be written."""
 
         def swap(built: Startup, revision: int) -> None:
@@ -233,8 +231,8 @@ class DeploymentSettings:
             )
             stored = await self._rows.read()
             self._apply_timeouts(stored.values)
-            return outcome, settings_view(self._process_env, stored, self._keys, None)
-        return outcome, None
+            return settings_view(self._process_env, stored, self._keys, None)
+        return outcome
 
     async def reset_lost_secrets(self, actor: Actor) -> bool:
         """Clear each vendor key and each client secret, and the stored key
@@ -313,7 +311,7 @@ def add_settings_routes(
                 " object and a 'remove' list.",
             )
         try:
-            outcome, saved = await settings.save(save, caller_of(request).actor)
+            outcome = await settings.save(save, caller_of(request).actor)
         except SecretKeyNotMade as exc:
             return json_message(500, str(exc))
         match outcome:
@@ -321,8 +319,8 @@ def add_settings_routes(
                 return json_message(409, _RELOAD_MESSAGE)
             case SaveRefused(found):
                 return _refused_save(found)
-            case Saved():
-                return JSONResponse({"settings": saved})
+            case dict() as data:
+                return JSONResponse({"settings": data})
 
     @app.delete("/settings/secrets")
     async def reset_secrets(request: Request) -> Response:
