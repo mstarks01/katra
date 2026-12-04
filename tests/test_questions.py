@@ -73,6 +73,7 @@ from tests.factories import (
     severity,
     valid_model,
 )
+from tests.test_evals_follow_up_policies import key
 
 DESCRIPTION = Source.description(DESCRIPTION_TEXT)
 
@@ -127,7 +128,6 @@ class TestTheRanking:
 
         Asking the most cited fact first asks A and completes none.
         """
-        key = lambda name: ("", "", "", name, "", "")
         waiting = {
             ("stride", f"T-{i}"): {key("A"), key("B"), key("C")} for i in range(10)
         }
@@ -140,7 +140,6 @@ class TestTheRanking:
 
     def test_one_finding_in_a_higher_band_comes_before_many_below_it(self):
         """One critical finding before three low ones (#1289, design note A)."""
-        key = lambda name: ("", "", "", name, "", "")
         waiting = {("stride", "C-1"): {key("X")}}
         waiting.update({("stride", f"L-{i}"): {key("Y")} for i in range(3)})
         band = {finding: 0 for finding in waiting} | {("stride", "C-1"): 3}
@@ -148,7 +147,6 @@ class TestTheRanking:
         assert _by_band(waiting, band, {}) == [key("X"), key("Y")]
 
     def test_with_nothing_to_complete_the_highest_band_s_facts_come_first(self):
-        key = lambda name: ("", "", "", name, "", "")
         waiting = {
             ("stride", "low"): {key("A"), key("E")},
             ("stride", "high"): {key("B"), key("C")},
@@ -161,19 +159,18 @@ class TestTheRanking:
     def test_the_nearest_finding_counts_only_the_facets_it_needs(self):
         """A finding that needs one facet of a four-facet kind is nearer than
         one that waits on a whole two-facet kind (ADR 0073, ADR 0112)."""
-        subject = lambda name: ("", "", "", name, "", "")
         limits = ("store:orders-db", "", "", "", "capacity-limits", "")
         audit = ("store:orders-db", "", "", "", "audit-evidence", "")
         waiting = {
-            ("stride", "size"): {limits, subject("A")},
-            ("stride", "audit"): {audit, subject("B")},
+            ("stride", "size"): {limits, key("A")},
+            ("stride", "audit"): {audit, key("B")},
         }
         band = dict.fromkeys(waiting, 0)
         needed = {("stride", "size"): {limits: ("size",)}}
 
         every = set(_by_band(waiting, band, {})[:2])
-        assert every == {audit, subject("B")}, "a positive check: every facet"
-        assert set(_by_band(waiting, band, needed)[:2]) == {limits, subject("A")}
+        assert every == {audit, key("B")}, "a positive check: every facet"
+        assert set(_by_band(waiting, band, needed)[:2]) == {limits, key("A")}
 
     def test_each_question_names_the_highest_band_that_waits_on_it(self, report):
         from katra.frameworks import PACKAGES
@@ -1334,10 +1331,6 @@ class TestTheMostImportantFindingsFirst:
     """The #1289 review's cases for what "most important first" means (ADR 0056)."""
 
     @staticmethod
-    def key(name: str) -> tuple[str, ...]:
-        return ("", "", "", name, "", "")
-
-    @staticmethod
     def needs(evidence, *, named=None, waiting=None, bands):
         from katra.bands import Band
         from katra.questions import FollowUpNeeds
@@ -1357,7 +1350,7 @@ class TestTheMostImportantFindingsFirst:
         return [(basis, k[3]) for basis, k in follow_up_order(needs)]
 
     def test_a_critical_pair_comes_before_a_low_singleton(self):
-        a, b, c = (self.key(n) for n in "ABC")
+        a, b, c = (key(n) for n in "ABC")
         needs = self.needs(
             {("stride", "crit"): {a, b}, ("stride", "low"): {c}},
             bands={("stride", "crit"): 0, ("stride", "low"): -3},
@@ -1365,7 +1358,7 @@ class TestTheMostImportantFindingsFirst:
         assert [k for _, k in self.order(needs)] == ["A", "B", "C"]
 
     def test_a_critic_only_critical_fact_comes_first_and_keeps_its_basis(self):
-        a, c = self.key("A"), self.key("C")
+        a, c = key("A"), key("C")
         needs = self.needs(
             {("stride", "low"): {c}},
             named={("stride", "crit"): {a}},
@@ -1374,7 +1367,7 @@ class TestTheMostImportantFindingsFirst:
         assert self.order(needs) == [("critic", "A"), ("evidence", "C")]
 
     def test_a_fact_two_frameworks_share_counts_each_finding_it_completes(self):
-        s, t = self.key("S"), self.key("T")
+        s, t = key("S"), key("T")
         needs = self.needs(
             {
                 ("stride", "T-1"): {s},
@@ -1389,7 +1382,7 @@ class TestTheMostImportantFindingsFirst:
         """Every package's highest band ranks equal (ADR 0055), and a finding
         counts as one whatever its framework: a stated policy, not a measured
         equivalence of a requirement and a threat."""
-        x, y = self.key("X"), self.key("Y")
+        x, y = key("X"), key("Y")
         evidence = {("asvs", f"V{i}"): {x} for i in range(3)}
         evidence[("stride", "T-1")] = {y}
         needs = self.needs(evidence, bands=dict.fromkeys(evidence, 0))
@@ -1398,7 +1391,7 @@ class TestTheMostImportantFindingsFirst:
     def test_a_finding_no_answer_can_complete_does_not_lead(self):
         """A critical draft that waits on a fact answered "I don't know" is not
         conditional, so its facts follow the waiting findings'."""
-        c, d = self.key("C"), self.key("D")
+        c, d = key("C"), key("D")
         needs = self.needs(
             {("stride", "stuck"): {d}, ("stride", "low"): {c}},
             waiting={("stride", "low"): {c}},
@@ -1407,7 +1400,7 @@ class TestTheMostImportantFindingsFirst:
         assert [k for _, k in self.order(needs)] == ["C", "D"]
 
     def test_the_order_of_the_frameworks_changes_nothing(self):
-        a, b, c = (self.key(n) for n in "ABC")
+        a, b, c = (key(n) for n in "ABC")
         forward = {("asvs", "V1"): {a, b}, ("stride", "T-1"): {c}}
         bands = {("asvs", "V1"): 0, ("stride", "T-1"): 0}
         backward = dict(reversed(forward.items()))

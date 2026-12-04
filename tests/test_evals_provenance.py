@@ -33,12 +33,10 @@ from katra.deployment import (
     BLESSED_FINGERPRINTS_VAR,
     SAMPLING_VAR,
 )
-from katra.graph import tier_node_by_graph_node
 from katra.identity import build_identity
 from katra.report import NodeRun
 from katra.sampling import load_sampling
 from tests.factories import (
-    DEFAULT_FRAMEWORKS,
     EVAL_MODEL,
     SAMPLE_INSTRUCTIONS,
     TEST_TIER_ENV,
@@ -46,10 +44,9 @@ from tests.factories import (
     sample_fingerprint,
     served_route,
 )
+from tests.test_evals_certify import tier_of
 from tests.test_evals_run_grounds import CASE_DIR
 from tests.test_evals_run_grounds import sweep as drive_sweep
-
-TIER_NODE_BY_GRAPH_NODE = tier_node_by_graph_node(DEFAULT_FRAMEWORKS)
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SAMPLING_PATH = REPO_ROOT / "config" / "sampling.toml"
@@ -59,12 +56,6 @@ BASE_REQUESTED = "openai/gpt-4.1-mini"
 BASE_SERVED = "openai/gpt-4.1-mini-2026-04-01"
 STRONG_REQUESTED = "vertex_ai/gemini-2.5-pro"
 STRONG_SERVED = "vertex_ai/gemini-2.5-pro-002"
-
-_TIER_OF = repo_tiers().binding_of
-
-
-def tier_of(graph_node: str) -> str:
-    return _TIER_OF(TIER_NODE_BY_GRAPH_NODE[graph_node])
 
 
 @pytest.fixture

@@ -1,9 +1,8 @@
-"""The administration pages of the web app and the pages of the caller's own
-account, with the banners that an administration page shows."""
+"""The administration pages of the web app, with the banners that an
+administration page shows."""
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable
 from datetime import timedelta
 from pathlib import Path
 from typing import get_args
@@ -44,10 +43,6 @@ _TEAMS_PAGE = (Path(__file__).parent / "teams.html").read_text(encoding="utf-8")
 _FRAMEWORK_ACCESS_PAGE = (Path(__file__).parent / "framework_access.html").read_text(
     encoding="utf-8"
 )
-_OWN_ACCOUNT_PAGE = (Path(__file__).parent / "own_account.html").read_text(
-    encoding="utf-8"
-)
-_SESSIONS_PAGE = (Path(__file__).parent / "sessions.html").read_text(encoding="utf-8")
 
 
 def admin_banners(
@@ -126,8 +121,8 @@ async def _pending_sources(tables: AccountTables) -> int:
 
 
 def add_admin_page_routes(app: FastAPI, cell: Cell, gate: Access) -> None:
-    """Add the administration pages and the pages of the caller's own account
-    to ``app``. Each page reads its data from its own JSON routes."""
+    """Add the administration pages to ``app``. Each page reads its data from
+    its own JSON routes."""
 
     async def admin_page(template: str, *scripts: str, **fields: str) -> RenderedPage:
         """An administration page with its banners (ADRs 0144, 0145, 0152),
@@ -200,42 +195,6 @@ def add_admin_page_routes(app: FastAPI, cell: Cell, gate: Access) -> None:
                 request,
             )
         )
-
-    def own_page(
-        template: str, script: str
-    ) -> Callable[[Request], Awaitable[Response]]:
-        """A page of the caller's own account, which reads its data from a
-        JSON route of :mod:`webapp.own_account`."""
-
-        async def page(request: Request) -> Response:
-            return response(
-                shown(
-                    render(
-                        template,
-                        _ACCOUNTS_GRANTS,
-                        script=client_scripts(
-                            "sidebar.js",
-                            "service_answer.js",
-                            "passkey.js",
-                            "recent_login.js",
-                            script,
-                        ),
-                        workspace_style=WORKSPACE_STYLE,
-                        sidebar=SIDEBAR,
-                        theme=THEME_SCRIPT,
-                    ),
-                    request,
-                )
-            )
-
-        return page
-
-    app.get("/account", response_class=HTMLResponse)(
-        own_page(_OWN_ACCOUNT_PAGE, "own_account.js")
-    )
-    app.get("/sessions", response_class=HTMLResponse)(
-        own_page(_SESSIONS_PAGE, "sessions.js")
-    )
 
     @app.get("/teams", response_class=HTMLResponse)
     async def teams_page(request: Request) -> Response:

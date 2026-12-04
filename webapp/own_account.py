@@ -11,8 +11,11 @@ sessions of any account; the end of each session of the install checks
 
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
+from pathlib import Path
+
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, Response
 from pydantic import BaseModel, ConfigDict
 
 from katra.account_model import MAX_PASSKEY_NAME_CHARS, MAX_PASSKEYS, PasskeyName
@@ -20,8 +23,18 @@ from katra.audit import emit
 from katra.authorization import caller_of, granted_owner, held
 from katra.sessions import SessionEnd
 from webapp.accounts_page import MAX_ACCOUNTS_BODY_BYTES
-from webapp.login import access, recent_login_fields, session_of
-from webapp.page import json_message, model_body
+from webapp.login import access, recent_login_fields, session_of, shown
+from webapp.page import (
+    SIDEBAR,
+    THEME_SCRIPT,
+    WORKSPACE_STYLE,
+    Grants,
+    client_scripts,
+    json_message,
+    model_body,
+    render,
+    response,
+)
 
 
 class _NewName(BaseModel):
@@ -40,8 +53,52 @@ def _ended_by(request: Request, owner_id: str | None) -> SessionEnd:
     return "administrator-ended"
 
 
+#: The two pages call their own JSON routes, below.
+_OWN_PAGE_GRANTS = Grants(script=True, style=True, connect=True)
+_OWN_ACCOUNT_PAGE = (Path(__file__).parent / "own_account.html").read_text(
+    encoding="utf-8"
+)
+_SESSIONS_PAGE = (Path(__file__).parent / "sessions.html").read_text(encoding="utf-8")
+
+
+def _own_page(template: str, script: str) -> Callable[[Request], Awaitable[Response]]:
+    """A page of the caller's own account, which reads its data from a JSON
+    route of this module."""
+
+    async def page(request: Request) -> Response:
+        return response(
+            shown(
+                render(
+                    template,
+                    _OWN_PAGE_GRANTS,
+                    script=client_scripts(
+                        "sidebar.js",
+                        "service_answer.js",
+                        "passkey.js",
+                        "recent_login.js",
+                        script,
+                    ),
+                    workspace_style=WORKSPACE_STYLE,
+                    sidebar=SIDEBAR,
+                    theme=THEME_SCRIPT,
+                ),
+                request,
+            )
+        )
+
+    return page
+
+
 def add_own_account_routes(app: FastAPI) -> None:
-    """Add the JSON routes of the Sessions page to ``app``."""
+    """Add the account page and the Sessions page of the caller, and their
+    JSON routes, to ``app``."""
+
+    app.get("/account", response_class=HTMLResponse)(
+        _own_page(_OWN_ACCOUNT_PAGE, "own_account.js")
+    )
+    app.get("/sessions", response_class=HTMLResponse)(
+        _own_page(_SESSIONS_PAGE, "sessions.js")
+    )
 
     @app.get("/account/detail")
     async def own_detail(request: Request) -> Response:
