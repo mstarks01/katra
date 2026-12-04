@@ -423,27 +423,35 @@ def _earlier_payload(
 #: The limiter of each owner's report reads: one read computes the Controls
 #: section of the owner's jobs at a time. The section reads each evidence
 #: line of the job, so each read runs in a thread, and the reads of one owner
-#: cannot hold the reads of another.
+#: wait behind each other and not in front of the reads of another.
 _SECTION_THREADS: defaultdict[str, anyio.CapacityLimiter] = defaultdict(
     lambda: anyio.CapacityLimiter(1)
 )
+
+#: How many sections of all owners compute at one time. Each is Python work
+#: in a thread, so a small count leaves the event loop its share of the
+#: interpreter.
+_ALL_SECTIONS = anyio.CapacityLimiter(2)
 
 
 async def controls_section_of(record: JobRecord, report: Report) -> list[SectionEntry]:
     """The report's Controls section, from the job's copy and the report's
     rulings (ADR 0127), computed off the event loop. ``record`` holds the
     copy that :meth:`~katra.job_answers.JobAnswers.answerable` read."""
-    return await anyio.to_thread.run_sync(
-        partial(
-            controls_section,
-            record.controls,
-            record.control_scopes,
-            record.control_facts,
-            report.system_model,
-            report.analyses,
-        ),
-        limiter=_SECTION_THREADS[record.owner_id],
-    )
+    # A read takes its owner's slot first, so that it holds no slot of all
+    # owners while it waits for its owner's.
+    async with _SECTION_THREADS[record.owner_id]:
+        return await anyio.to_thread.run_sync(
+            partial(
+                controls_section,
+                record.controls,
+                record.control_scopes,
+                record.control_facts,
+                report.system_model,
+                report.analyses,
+            ),
+            limiter=_ALL_SECTIONS,
+        )
 
 
 def add_report_routes(app: FastAPI, cell: Cell, workspace: Workspace) -> None:

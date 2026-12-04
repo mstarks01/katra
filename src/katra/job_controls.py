@@ -1198,11 +1198,11 @@ def _quotes(line: str, quotation: str) -> bool:
     and is at least the :data:`_WHOLE_SHARE` of it, or the quotation stands
     in the line and holds at least :data:`MIN_PART_WORDS` words. A quotation
     that spans two lines quotes neither."""
-    parts, whole_parts = _WHOLE_SHARE
+    share, whole = _WHOLE_SHARE
     short, long = sorted((line, quotation), key=len)
-    whole = short in long and whole_parts * len(short) >= parts * len(long)
+    covers = short in long and whole * len(short) >= share * len(long)
     part = quotation in line and len(quotation.split()) >= MIN_PART_WORDS
-    return whole or part
+    return covers or part
 
 
 def _quotations(reason: str) -> list[str]:
@@ -1288,12 +1288,12 @@ class _EvidenceLines:
         the :data:`_WHOLE_SHARE`, or a text of any length for a quotation of
         :data:`MIN_PART_WORDS` words or more."""
         size, lengths, starts = len(quotation), self._lengths, self._starts
-        parts, whole_parts = _WHOLE_SHARE
+        share, whole = _WHOLE_SHARE
         first = bisect_left(lengths, size)
         last = (
             len(lengths)
             if len(quotation.split()) >= MIN_PART_WORDS
-            else bisect_right(lengths, size * whole_parts // parts)
+            else bisect_right(lengths, size * whole // share)
         )
         found: set[str] = set()
         if first >= last:
@@ -1311,13 +1311,13 @@ class _EvidenceLines:
         each text of such a length, or each part of the quotation of such a
         length."""
         size, lengths = len(quotation), self._lengths
-        parts, whole_parts = _WHOLE_SHARE
-        shortest = -(-size * parts // whole_parts)
+        share, whole = _WHOLE_SHARE
+        shortest = -(-size * share // whole)
         shorter = self._texts[
             bisect_left(lengths, shortest) : bisect_left(lengths, size)
         ]
-        parts = (size - shortest + 1) ** 2
-        if len(shorter) <= parts:
+        substrings = (size - shortest + 1) ** 2
+        if len(shorter) <= substrings:
             return {text for text in shorter if text in quotation}
         return {
             part

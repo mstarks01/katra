@@ -14,8 +14,12 @@ import random
 import re
 import shutil
 import subprocess
+import threading
 import time
+from types import SimpleNamespace
+from typing import cast
 
+import anyio
 import pytest
 from fastapi.testclient import TestClient
 
@@ -55,7 +59,7 @@ from katra.job_controls import (
     CopiedControl,
     controls_section,
 )
-from katra.jobs import PipelineCompleted
+from katra.jobs import JobRecord, PipelineCompleted
 from katra.owner_files import NO_TEXT, NOT_PLAIN_TEXT, NOT_UTF_8
 from katra.sources import MAX_LABEL_CHARS, text_digest
 from katra.system_model import ELEMENT_ID_MAX_CHARS, ELEMENT_TYPE_NOUNS
@@ -984,12 +988,46 @@ class TestTheReportSection:
         for path in ("export.md", "export.json", "export.csv"):
             assert owner.client.get(f"/report/job-missing/{path}").status_code == 404
 
-    def test_each_owner_s_report_reads_take_a_thread_of_their_own(self):
+    def test_one_owner_s_slow_section_leaves_another_owner_s_read_free(
+        self, monkeypatch
+    ):
         """One owner's slow sections queue behind each other, and never in
         front of another owner's report read (#2505)."""
-        one, other = (report_page._SECTION_THREADS[owner] for owner in "ab")
-        assert one is not other
-        assert one.total_tokens == other.total_tokens == 1
+        release = threading.Event()
+
+        def computing(controls, *args):
+            if controls == ["slow"]:
+                release.wait(10)
+            return controls
+
+        monkeypatch.setattr(report_page, "controls_section", computing)
+
+        def record(owner_id: str, controls: list[str]) -> JobRecord:
+            return cast(
+                JobRecord,
+                SimpleNamespace(
+                    owner_id=owner_id,
+                    controls=controls,
+                    control_scopes=None,
+                    control_facts=None,
+                ),
+            )
+
+        report = cast(Report, SimpleNamespace(system_model=None, analyses=[]))
+        section_of = report_page.controls_section_of
+
+        async def scenario() -> list:
+            async with anyio.create_task_group() as group:
+                for _ in range(2):
+                    group.start_soon(section_of, record("slow-owner", ["slow"]), report)
+                await anyio.sleep(0.2)
+                with anyio.fail_after(5):
+                    other = await section_of(record("other-owner", ["fast"]), report)
+                release.set()
+            return other
+
+        assert anyio.run(scenario) == ["fast"]
+        assert report_page._ALL_SECTIONS.total_tokens == 2
 
     @pytest.mark.parametrize("path", ["", "/export.md", "/export.json", "/export.csv"])
     def test_the_section_is_computed_off_the_event_loop(self, ruled, monkeypatch, path):
