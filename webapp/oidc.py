@@ -20,6 +20,7 @@ from __future__ import annotations
 import json
 import logging
 import secrets
+import time
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -347,6 +348,27 @@ class SourceKeys:
         if jwks_url not in self._clients:
             self._clients[jwks_url] = signing_keys(jwks_url, self._requests)
         return self._clients[jwks_url]
+
+
+class LogoutTokenIds:
+    """The ``jti`` of each back-channel logout token that the service
+    accepted, kept until the token's ``exp``, so that a second use of a token
+    is refused (OpenID Connect Back-Channel Logout 1.0, section 2.6). The
+    process keeps them: the first release runs one instance (ADR 0154)."""
+
+    def __init__(self) -> None:
+        self._held: dict[tuple[str, str], float] = {}
+
+    def first_use(self, claims: Mapping[str, Any]) -> bool:
+        """Keep the ``iss`` and ``jti`` of checked logout token claims, and
+        whether no kept token had them. It drops each expired entry first."""
+        now = time.time()
+        self._held = {key: exp for key, exp in self._held.items() if exp > now}
+        key = (str(claims["iss"]), str(claims["jti"]))
+        if key in self._held:
+            return False
+        self._held[key] = float(claims["exp"])
+        return True
 
 
 def check_iss(endpoints: Endpoints, issuer: str, sent: str | None) -> None:

@@ -399,6 +399,10 @@ def add_oidc_login_routes(app: FastAPI) -> None:
             logger.info("refused a back-channel logout: %s", failed)
             await refused_attempt_counted(request, "")
             return _no_store(400, {"error": "invalid_request"})
+        if not oidc_state(request).logout_ids.first_use(claims):
+            logger.info("refused a back-channel logout: the token was used before")
+            await refused_attempt_counted(request, "")
+            return _no_store(400, {"error": "invalid_request"})
         emit(
             await gate.tables.sessions.end_provider_sessions(
                 source_id,

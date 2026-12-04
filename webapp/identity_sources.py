@@ -86,11 +86,13 @@ MAX_SOURCE_BODY_BYTES = 32 * 1024
 @dataclass
 class OidcState:
     """What the OIDC routes share, kept on ``app.state.oidc``: the request
-    function of the sources, the key client of each JWKS, and the secret keys
-    of the app, which a save can make."""
+    function of the sources, the key client of each JWKS, the ``jti`` of each
+    accepted logout token, and the secret keys of the app, which a save can
+    make."""
 
     requests: SourceRequests
     source_keys: oidc.SourceKeys
+    logout_ids: oidc.LogoutTokenIds
     keys: Callable[[], LoadedKeys]
     keep_keys: Callable[[LoadedKeys], None]
 
