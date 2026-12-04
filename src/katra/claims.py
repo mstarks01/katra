@@ -1811,7 +1811,7 @@ class UnverifiedGround(BaseModel):
     **A copy, because the claim does not carry the quote.** Code can prove
     that the named source does not hold the quote, so the fan-in removes it
     from the claim's ``grounds`` and this mark keeps the agent's words and the
-    Source they named (ADR 0156). A reader sees what the agent cited and that
+    Source they named (ADR 0157). A reader sees what the agent cited and that
     it supports nothing.
 
     Marked per entry, dropped per claim: a claim with one bad quote beside good
@@ -2369,7 +2369,7 @@ class ClaimSources(BaseModel):
     """Which Sources one claim rests on, as code reads its grounds.
 
     A report shows it beside each claim as "Based on: <Source>", and it is
-    never a warning (ADR 0156). :func:`~katra.report_marks.claim_sources`
+    never a warning (ADR 0157). :func:`~katra.report_marks.claim_sources`
     computes it, and the report checks it against that reader on load.
     """
 

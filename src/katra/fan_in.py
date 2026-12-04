@@ -769,7 +769,7 @@ def _verify_quotes(claims: Sequence[Claim], sources: Mapping[str, str]) -> _Quot
     :class:`~katra.claims.RepairedQuote` keeps what the agent wrote.
     Otherwise the quote leaves the claim's grounds, because the check proves
     the source does not hold it, and an :class:`~katra.claims.UnverifiedGround`
-    keeps the agent's words beside the claim (ADR 0156). The job goes on: 0
+    keeps the agent's words beside the claim (ADR 0157). The job goes on: 0
     failures in 206 measured excerpts is not evidence of zero, and the Rule of
     Three puts the 95% bound at 1.46% per quote — which at the corpus mean of
     18.7 claims per job is a 24% chance that some job dies on a single

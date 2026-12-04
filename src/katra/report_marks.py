@@ -3,7 +3,7 @@
 Code refuses only what it can prove wrong: a fact that does not exist, or a
 quote that its check does not find. Every other judgement that a model makes
 and that code cannot prove keeps its place in the report, with a mark and
-the evidence for the mark (ADR 0156). No mark here is a warning.
+the evidence for the mark (ADR 0157). No mark here is a warning.
 
 This module computes the Sources each claim rests on, and writes the words
 of each mark once. The report page and the Markdown and CSV exports read

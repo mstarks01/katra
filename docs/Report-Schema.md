@@ -468,7 +468,7 @@ class UnverifiedGround:
 A quote that could not be found **leaves the claim's grounds, and this mark
 keeps it**: the check proves the named source does not hold it, so it supports
 nothing, and the reader still sees what the agent cited
-([ADR 0156](adr/0156-code-refuses-what-it-can-prove-wrong-and-marks-the-rest.md)).
+([ADR 0157](adr/0157-code-refuses-what-it-can-prove-wrong-and-marks-the-rest.md)).
 A report written before 4.2 kept the quote in `grounds` and held its `index`
 there. A load reads that shape once, in this one. A claim
 where *nothing* verified is dropped and recorded in
@@ -724,7 +724,7 @@ cites (`katra.basis.unbased_controls`). A value that shares no word with that
 Source gets this mark, which the report page shows beside the attribute as
 "No source states this control". It is a mark and never a refusal: a word
 match is not proof, so a person judges it
-([ADR 0156](adr/0156-code-refuses-what-it-can-prove-wrong-and-marks-the-rest.md)).
+([ADR 0157](adr/0157-code-refuses-what-it-can-prove-wrong-and-marks-the-rest.md)).
 The report keeps a mark only where `system_model` still states that value, and
 its load check refuses any other mark. It is `null` where no gate read the
 job's sources: a report written before 4.2, or a run that started from a
@@ -1407,7 +1407,7 @@ version before it. Read it when you load an archived report.
   and its `unverified_grounds` mark holds the quote's `text` and
   `source_label` in place of an `index`. The envelope carries
   `unbased_controls`, and each block carries `claim_sources`
-  ([ADR 0156](adr/0156-code-refuses-what-it-can-prove-wrong-and-marks-the-rest.md)).
+  ([ADR 0157](adr/0157-code-refuses-what-it-can-prove-wrong-and-marks-the-rest.md)).
   Not additive: a consumer that read the `index` reads the copy now. A route
   that parses a stored 4.1 job record answers `409` (see
   [HTTP-API](HTTP-API.md#a-job-from-an-older-schema-version)).

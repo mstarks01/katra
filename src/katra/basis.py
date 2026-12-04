@@ -25,7 +25,7 @@ share a word with its source and still misread it, and a correct value can be
 worded from the reader's vocabulary rather than the writer's. So no route
 branches on a flag and no repair pass is asked for. The report carries each
 flag as a mark beside the attribute it names, with the words it searched for,
-and a person judges it (ADR 0156). Promotion to a gate is a separate decision
+and a person judges it (ADR 0157). Promotion to a gate is a separate decision
 with its own evidence (#470), and this module does not make it.
 
 **The cost is submitted text times submitted text**, which is the one thing

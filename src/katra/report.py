@@ -230,7 +230,7 @@ from katra.vendors import ServedTrust, vendor_for_route
 # Version 4.2: a quote that fails its check leaves the claim's grounds, and
 # its ``UnverifiedGround`` holds the quote's text and Source in place of an
 # index. The envelope carries ``unbased_controls`` and each block carries
-# ``claim_sources`` (ADR 0156). A stored 4.1 job record gets 409
+# ``claim_sources`` (ADR 0157). A stored 4.1 job record gets 409
 # ``UnreadableSchema``.
 SCHEMA_VERSION = "4.2"
 
@@ -868,7 +868,7 @@ class Report(BaseModel):
     shared_element_names: list[SharedElementName] = Field(default_factory=list)
     # Each stated control of the model that no word of its cited source
     # echoes (:func:`~katra.basis.unbased_controls`): a mark beside the
-    # attribute, never a refusal (ADR 0156). About the shared model, like
+    # attribute, never a refusal (ADR 0157). About the shared model, like
     # ``shared_element_names``. ``None`` where no gate read the job's sources:
     # a report written before schema 4.2, or a run seeded with a model.
     unbased_controls: list[UnbasedControl] | None = None

@@ -1,4 +1,4 @@
-# 156. Code refuses what it can prove wrong, and marks the rest
+# 157. Code refuses what it can prove wrong, and marks the rest
 
 - **Status**: accepted
 - **Date**: 2026-12-04
