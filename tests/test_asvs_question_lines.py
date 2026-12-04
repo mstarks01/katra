@@ -1,8 +1,9 @@
 """Each ASVS question comes from the requirement's question line.
 
-The critic chooses only the element. Code words the question from the line of
-the requirement the draft rules on, and refuses a question about one element
-that names none.
+The critic chooses only the element; where it chooses none, the claim's
+elements fill it. Code words the question from the line of the requirement the
+draft rules on, and refuses a question about one element that reaches none or
+several.
 """
 
 from __future__ import annotations
@@ -43,10 +44,13 @@ EITHER = "V1.1.1"
 SYSTEM = "V2.1.1"
 
 
-def _review(requirement: str, *refs: UnknownRef, model=None):
+def _review(requirement: str, *refs: UnknownRef, model=None, elements=()):
+    """Review one ruling on a draft of ``requirement`` that affects
+    ``elements``."""
     draft = asvs_draft(
         id=asvs_claim_id(requirement),
         chapter=next(r.lane for r in REQUIREMENTS if r.id == requirement),
+        affected_element_ids=list(elements),
     )
     ruling = RequirementRulingProposal(
         id=draft.id,
@@ -231,3 +235,66 @@ def test_a_line_question_counts_as_typed_and_not_as_free_text():
     )
     counted = question_fallback([cast(Any, _Block(claims))])
     assert (counted.typed, counted.free_text) == (1, 0)
+
+
+CUSTOMER, WEB_APP, ORDERS_DB = "entity:customer", "process:web-app", "store:orders-db"
+LOGIN = "flow:entity:customer>process:web-app>login"
+
+
+def test_the_critic_s_element_wins_over_the_claim_s():
+    ref = UnknownRef(element_id=ORDERS_DB)
+    problems = _review(ELEMENT, ref, elements=(WEB_APP, CUSTOMER))
+    assert not problems
+    assert _asked(problems) == [QUESTION_LINES[ELEMENT].asked_of("Orders DB")]
+
+
+@pytest.mark.parametrize("requirement", [ELEMENT, EITHER])
+def test_the_claim_s_one_element_fills_a_question_with_no_element(requirement):
+    problems = _review(requirement, UnknownRef(), elements=(ORDERS_DB,))
+    assert not problems
+    assert _asked(problems) == [QUESTION_LINES[requirement].asked_of("Orders DB")]
+
+
+@pytest.mark.parametrize(
+    ("elements", "words"),
+    [
+        ((CUSTOMER, WEB_APP), "Customer and Web App"),
+        ((CUSTOMER, WEB_APP, ORDERS_DB), "Customer, Web App and Orders DB"),
+    ],
+)
+def test_an_either_line_names_two_or_three_claim_elements_in_order(elements, words):
+    problems = _review(EITHER, UnknownRef(), elements=elements)
+    assert _asked(problems) == [QUESTION_LINES[EITHER].asked_of(words)]
+
+
+def test_an_either_line_reads_the_application_past_three_elements():
+    elements = (CUSTOMER, WEB_APP, ORDERS_DB, LOGIN)
+    problems = _review(EITHER, UnknownRef(), elements=elements)
+    assert _asked(problems) == [QUESTION_LINES[EITHER].asked_of("")]
+
+
+def test_an_either_line_reads_the_application_where_the_list_is_too_long():
+    model = valid_model()
+    long = {
+        element.id: element.model_copy(update={"name": element.name + " x" * 60})
+        for element in (*model.external_entities, *model.processes)
+    }
+    model = model.model_copy(
+        update={
+            "external_entities": [long[e.id] for e in model.external_entities],
+            "processes": [long[e.id] for e in model.processes],
+        }
+    )
+    problems = _review(EITHER, UnknownRef(), model=model, elements=(CUSTOMER, WEB_APP))
+    assert _asked(problems) == [QUESTION_LINES[EITHER].asked_of("")]
+
+
+def test_an_element_line_on_a_claim_of_several_elements_goes_to_the_re_ask():
+    problems = _review(ELEMENT, UnknownRef(), elements=(CUSTOMER, WEB_APP))
+    assert [problem.kind for problem in problems.problems] == ["unresolved-unknown"]
+    assert "affects several" in problems.messages[0]
+
+
+def test_a_system_line_ignores_the_claim_s_elements():
+    problems = _review(SYSTEM, UnknownRef(), elements=(ORDERS_DB,))
+    assert _asked(problems) == [QUESTION_LINES[SYSTEM].asked_of("")]

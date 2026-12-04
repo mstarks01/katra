@@ -17,7 +17,7 @@ it, so it cannot drift from the verdicts it describes.
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
 from katra.analysis import ControlAttribute, held_state, held_text
@@ -216,6 +216,17 @@ def place_words(
     if isinstance(element, DataFlow):
         return flow_words(element, names)
     return names.get(element_id, element_id)
+
+
+def places_words(
+    element_ids: Sequence[str], names: Mapping[str, str], model: SystemModel | None
+) -> str:
+    """How elements read as one place, in their order: each as
+    :func:`place_words` words it, joined as "A and B" or "A, B and C"."""
+    words = [place_words(element_id, names, model) for element_id in element_ids]
+    if len(words) < 2:
+        return "".join(words)
+    return f"{', '.join(words[:-1])} and {words[-1]}"
 
 
 def assertion_label(

@@ -72,9 +72,9 @@ from katra.job_controls import (
     quotes_control,
     shown_controls,
 )
-from katra.open_facts import element_names, place_words
+from katra.open_facts import element_names, place_words, places_words
 from katra.question_kinds import parse_question_kind
-from katra.question_lines import PLACEHOLDER
+from katra.question_lines import PLACEHOLDER, QuestionLine
 from katra.references import snap
 from katra.sources import quotable
 from katra.system_model import ModelIndex, SystemModel, attribute_names
@@ -568,6 +568,51 @@ def _cut(words: str, room: int) -> str:
     return words if len(words) <= room else f"{words[: room - 1]}…"
 
 
+#: The most elements a line question names in one place phrase, from its
+#: claim, where the critic names none (the maintainer's ruling of 2026-12-04).
+MAX_LISTED_ELEMENTS = 3
+
+
+def _claimed_elements(draft: Claim, element_ids: Collection[str]) -> tuple[str, ...]:
+    """The elements a draft affects that the model holds, once each, in order."""
+    snapped = (
+        snap(element_id, element_ids) for element_id in draft.affected_element_ids
+    )
+    return tuple(dict.fromkeys(e for e in snapped if e in element_ids))
+
+
+def _line_question(
+    line: QuestionLine,
+    targets: Sequence[str],
+    names: Mapping[str, str],
+    model: SystemModel,
+) -> str | None:
+    """The line's question about ``targets``, or ``None`` where it cannot ask.
+
+    A ``system`` line names no element. One target is the element's words,
+    cut to the room the line leaves. An ``element`` line asks about one
+    element only, so it cannot ask about none or about several. An ``either``
+    line names two to :data:`MAX_LISTED_ELEMENTS` targets in one place phrase
+    (:func:`~katra.open_facts.places_words`) where the phrase fits the room
+    and the quote rule, and reads "the application" otherwise.
+    """
+    room = SUBJECT_MAX_CHARS - len(line.worded()) + len(PLACEHOLDER)
+    if line.scope == "system":
+        return line.asked_of("")
+    if len(targets) == 1:
+        return line.asked_of(_place_words(targets[0], names, model, room))
+    if line.scope == "element":
+        return None
+    words = places_words(targets, names, model)
+    fits = (
+        len(targets) <= MAX_LISTED_ELEMENTS
+        and len(words) <= room
+        and quotable(words)
+        and free_text_fault(words) is None
+    )
+    return line.asked_of(words if targets and fits else "")
+
+
 def _asked_from_lines(
     drafts: Sequence[Claim], rulings: Sequence[Ruling], system_model: SystemModel
 ) -> tuple[list[Ruling], list[UnreconciledRuling]]:
@@ -576,16 +621,20 @@ def _asked_from_lines(
     A draft whose package holds a question line
     (:meth:`~katra.claims.Claim.question_line`) asks that line in each
     ``related_unknowns`` entry that names no field, assertion, question kind,
-    capability or facet. The critic chooses only the element, in
-    ``element_id``, or none. Code words the question from the line and the
-    element's words into ``subject``, and the entry keeps no element and no
-    words of the critic's own. An entry on a line about one element that names
-    none, or that names an element the model lacks, goes to the bounded
-    re-ask, and the ruling drops it. A draft with no line keeps its entries.
+    capability or facet. The critic chooses the element, in ``element_id``.
+    Where it chooses none, the line asks about the elements the claim
+    affects (:func:`_line_question`). Code words the question from the line
+    and the elements' words into ``subject``, and the entry keeps no element
+    and no words of the critic's own: an element and a subject in one entry
+    are two spellings. An entry on a line about one element that reaches no
+    element or several, or that names an element the model lacks, goes to the
+    bounded re-ask, and the ruling drops it. A draft with no line keeps its
+    entries.
     """
-    lines = {draft.id: type(draft).question_line(draft) for draft in drafts}
     names = element_names(system_model)
     element_ids = {element.id for element in system_model.elements()}
+    lines = {draft.id: type(draft).question_line(draft) for draft in drafts}
+    claimed = {draft.id: _claimed_elements(draft, element_ids) for draft in drafts}
     worded: list[Ruling] = []
     issues: list[UnreconciledRuling] = []
     for ruling in rulings:
@@ -598,23 +647,24 @@ def _asked_from_lines(
             if not _asks_the_line(ref):
                 refs.append(ref)
                 continue
-            element_id = snap(ref.element_id, element_ids) if ref.element_id else ""
-            if element_id and element_id not in element_ids:
+            chosen = snap(ref.element_id, element_ids) if ref.element_id else ""
+            if chosen and chosen not in element_ids:
                 message = (
-                    f"names element {element_id!r}, which is not in the system"
+                    f"names element {chosen!r}, which is not in the system"
                     " model: give the element_id of an element of this model"
                 )
             else:
-                room = SUBJECT_MAX_CHARS - len(line.worded()) + len(PLACEHOLDER)
-                words = _place_words(element_id, names, system_model, room)
-                asked = line.asked_of(words if element_id else "")
+                targets = (chosen,) if chosen else claimed[ruling.id]
+                asked = _line_question(line, targets, names, system_model)
                 if asked is not None:
                     refs.append(UnknownRef(subject=asked))
                     continue
                 message = (
                     "asks its requirement's question, which is about one"
-                    " element, and names no element: give the element_id of"
-                    " the element the question is about"
+                    " element, and names no element"
+                    + (", and the claim affects several" if targets else "")
+                    + ": give the element_id of the element the question is"
+                    " about"
                 )
             issues.append(
                 UnreconciledRuling.of(
