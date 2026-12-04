@@ -1571,6 +1571,10 @@ class Proposal(BaseModel):
         return self
 
 
+#: The fields of a :class:`Proposal` that quote a source, which the
+#: free-text rule does not read: a quote must match its source.
+PROPOSAL_QUOTE_FIELDS: frozenset[Literal["quotes"]] = frozenset({"quotes"})
+
 # How many top-level fields an invalid proposal keeps as text. A proposal has
 # under ten; the bound is against an emission that is not a proposal at all.
 SCALARS_MAX = 20
@@ -1654,7 +1658,9 @@ class ProposalBatch(BaseModel):
     entry, because an invalid entry's title reaches the report as a dropped
     claim. So the node's schema re-ask (ADR 0058) asks the lane once more,
     with the place and the reason. A quote is the submitter's words, and the
-    rule does not read it.
+    rule does not read it. The rule reads only an emission, so a batch read
+    back from state keeps what the node admitted, and only ``claims``,
+    because the service writes ``invalid``.
 
     **``claims`` carries no length bound**, and that is deliberate rather than
     an omission. :data:`MAX_CLAIMS_PER_BATCH` still holds, enforced by
@@ -1705,9 +1711,12 @@ class ProposalBatch(BaseModel):
         return handler({**data, "claims": kept, "invalid": invalid})
 
     @model_validator(mode="after")
-    def _admitted_text(self) -> Self:
+    def _admitted_text(self, info: ValidationInfo) -> Self:
+        if info.mode != "json":
+            return self
+        claims = [claim.model_dump(mode="json") for claim in self.claims]
         faults = list(
-            free_text_faults(self.model_dump(mode="json"), verbatim={"quotes"})
+            free_text_faults({"claims": claims}, verbatim=PROPOSAL_QUOTE_FIELDS)
         )
         if faults:
             raise ValueError("; ".join(f"{place} {reason}" for place, reason in faults))

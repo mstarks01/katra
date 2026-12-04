@@ -25,7 +25,7 @@ from __future__ import annotations
 
 from collections.abc import Collection, Mapping, Sequence
 from types import MappingProxyType
-from typing import Any, Literal
+from typing import Any, Literal, get_args
 
 from pydantic import BaseModel, ConfigDict, ValidationError
 
@@ -925,7 +925,7 @@ def parse_and_validate(
 #: The fields of an element that quote a source, which the free-text rule
 #: does not read: a quote must match its source, and a source can hold an
 #: address.
-QUOTING_FIELDS = frozenset({"source_excerpt", "source_label", "source_speaker"})
+QUOTING_FIELDS: frozenset[ElementSourceField] = frozenset(get_args(ElementSourceField))
 
 
 def refused_text_issues(model: SystemModel) -> list[ValidationIssue]:

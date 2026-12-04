@@ -349,9 +349,14 @@ def _ruled_in_rejection_issues(
 def _refused_text_issues(rulings: Iterable[Ruling]) -> list[UnreconciledRuling]:
     """Every string of a ruling that the free-text rule refuses.
 
-    A ruling holds no verbatim quote of a source, so the rule reads each of
-    its strings: the reason, the subject of a question, a refused Control's
-    reason and each note a package adds (:mod:`katra.free_text`).
+    The rule reads each string of a ruling: the reason, the subject of a
+    question, a refused Control's reason and each note a package adds
+    (:mod:`katra.free_text`). A ``control`` rejection's reason quotes the
+    Control's name or a part of a line of its evidence (ADR 0126). Where that
+    line holds an address, the rule refuses the quotation, and the re-ask
+    quotes the name or another part of the line. A ``related_unknowns``
+    subject that an answer's line cannot quote is left out here, because
+    :func:`_unresolved_unknown_ref_issues` reports it.
     """
     return [
         UnreconciledRuling.of(
@@ -360,8 +365,18 @@ def _refused_text_issues(rulings: Iterable[Ruling]) -> list[UnreconciledRuling]:
             message=f"claim {ruling.id!r}: {place} {reason}",
         )
         for ruling in rulings
-        for place, reason in free_text_faults(ruling.model_dump(mode="json"))
+        for place, reason in free_text_faults(_read_text(ruling))
     ]
+
+
+def _read_text(ruling: Ruling) -> dict[str, Any]:
+    """``ruling`` as JSON, less each ``related_unknowns`` subject that
+    :func:`~katra.sources.quotable` refuses."""
+    data = ruling.model_dump(mode="json")
+    for ref in data["verdict"]["related_unknowns"]:
+        if not quotable(ref["subject"]):
+            ref["subject"] = ""
+    return data
 
 
 def _unresolved_unknown_ref_issues(

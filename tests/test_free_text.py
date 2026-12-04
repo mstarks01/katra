@@ -4,19 +4,28 @@ on free-text answers."""
 from __future__ import annotations
 
 import json
+import sys
+import unicodedata
 from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
 
 from katra.answer_bodies import BodyRefused, read_answers
-from katra.claims import Mitigation, ProposedVerdict, UnknownRef
+from katra.claims import (
+    PROPOSAL_QUOTE_FIELDS,
+    Mitigation,
+    Proposal,
+    ProposedVerdict,
+    UnknownRef,
+)
 from katra.fact_answers import CREDENTIAL_ANSWER, STORED, FactAnswer
 from katra.frameworks.stride.record import ThreatProposals
 from katra.free_text import free_text_fault, free_text_faults
 from katra.jobs import PipelineCompleted
 from katra.open_facts import group_of
 from katra.questions import fact_questions
+from katra.sources import FORMATTING_CATEGORIES
 from katra.validation import QUOTING_FIELDS, parse_and_validate
 from tests.factories import (
     DEFAULT_DESCRIPTION_LABEL,
@@ -99,6 +108,8 @@ def test_the_allowlist_refuses_control_and_format_characters(text):
         "Open hxxp+x://host",
         "Visit www.evil.example today",
         "Mail ops@evil.example now",
+        "Mail ops\uff20evil\uff0eexample now",
+        "See https\uff1a\uff0f\uff0fevil.example",
     ],
 )
 def test_an_address_is_refused(text):
@@ -117,6 +128,24 @@ def test_an_address_is_refused(text):
 )
 def test_honest_text_passes(text):
     assert free_text_fault(text) is None
+
+
+def test_the_allowlist_refuses_each_character_a_label_refuses():
+    """The label rule of :mod:`katra.sources` refuses each control and
+    formatting character and each line terminator; the free-text rule
+    refuses each of them too."""
+    refused_by_labels = [
+        char
+        for char in map(chr, range(sys.maxunicode + 1))
+        if unicodedata.category(char) in FORMATTING_CATEGORIES
+        or f"a{char}b".splitlines() != [f"a{char}b"]
+    ]
+
+    assert [char for char in refused_by_labels if free_text_fault(char) is None] == []
+
+
+def test_the_quote_fields_name_a_proposal_field():
+    assert PROPOSAL_QUOTE_FIELDS <= Proposal.model_fields.keys()
 
 
 def _honest_texts() -> list[tuple[str, object, frozenset[str]]]:
@@ -159,6 +188,16 @@ def test_a_lane_batch_with_an_address_fails_its_schema():
 
     with pytest.raises(ValidationError, match=r"claims\.0\.mitigations\.0\.detail"):
         ThreatProposals.model_validate_json(claims_json(phishing))
+
+
+def test_a_batch_read_back_from_state_is_not_judged_again():
+    phishing = sample_proposal(
+        mitigations=[Mitigation(summary="Verify the fix", detail=PHISHING)]
+    )
+
+    batch = ThreatProposals.model_validate(json.loads(claims_json(phishing)))
+
+    assert len(batch.claims) == 1
 
 
 def test_a_quote_with_an_address_passes_the_lane_batch():

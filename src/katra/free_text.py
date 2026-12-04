@@ -15,7 +15,8 @@ The rule has two parts, and :func:`free_text_fault` is the one reader of both:
   or unassigned code point.
 * **No address.** The text holds no scheme URL, no ``www.`` name and no e-mail
   address. A bare domain passes, because honest text names libraries such as
-  ``socket.io``.
+  ``socket.io``.  The search reads the text's NFKC form, so a fullwidth ``＠`` or ``：／／``
+  counts as the ASCII one.
 
 Over the archived reports, no honest question, title, mitigation or reason
 holds an address; #2506 gives the counts. A text the rule refuses goes to the bounded re-ask
@@ -68,7 +69,7 @@ def free_text_fault(text: str) -> str | None:
                 " write letters, digits, punctuation, symbols and spaces only,"
                 " on one line"
             )
-    if ADDRESS_PATTERN.search(text):
+    if ADDRESS_PATTERN.search(unicodedata.normalize("NFKC", text)):
         return (
             "holds a web address or an e-mail address; name the thing it"
             " points to in words, with no address"

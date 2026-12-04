@@ -316,11 +316,7 @@ class TestAssembleThreats:
         problems = review_issues(
             [sample_draft("S-01")], [ruling], model, {}, ruled_in=()
         )
-        kinds = [problem.kind for problem in problems.problems]
-        # A formatting character also breaks the free-text rule.
-        assert [kind for kind in kinds if kind != "refused-text"] == [
-            "unresolved-unknown"
-        ]
+        assert [problem.kind for problem in problems.problems] == ["unresolved-unknown"]
         assert "one line" in problems.messages[0]
 
     def test_a_bad_attribute_names_the_ones_the_element_does_have(self, model):
