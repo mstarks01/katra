@@ -23,6 +23,7 @@ from katra.budgets import (
 from katra.diagrams import DiagramRefusal, read_diagram
 from katra.engine import EngineInputError
 from katra.execution import seed_state
+from katra.frameworks import PACKAGES
 from katra.graph import CRITIC_ROLE, RECRITIC_ROLE, STATE_INPUT_TEXT, FrameworkNodes
 from katra.job_controls import critic_evidence_bytes
 from katra.jobs import JobRecord, NodeCallback, PipelineOutcome
@@ -466,13 +467,10 @@ class TestTheControlEvidence:
     def test_each_framework_has_as_many_evidence_readers_as_review_calls(self):
         """The check marks as many evidence readers of each framework as the
         reservation counts review calls."""
-        pipeline, _ = scripted_pipeline({}, frameworks=("stride", "asvs"))
+        pipeline, _ = scripted_pipeline({}, frameworks=tuple(PACKAGES))
         readers = Counter(
             node.reads_evidence_of
             for node in pipeline.prompt_bounds.nodes.values()
             if node.reads_evidence_of is not None
         )
-        assert readers == {
-            "stride": _PER_FRAMEWORK_REVIEW_CALLS,
-            "asvs": _PER_FRAMEWORK_REVIEW_CALLS,
-        }
+        assert readers == {name: _PER_FRAMEWORK_REVIEW_CALLS for name in PACKAGES}
