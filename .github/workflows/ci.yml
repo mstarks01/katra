@@ -242,13 +242,77 @@ jobs:
       - name: Install the diagram reader
         run: npm ci --ignore-scripts --prefix diagram_reader
 
+      # Playwright installs Chromium's system libraries with apt, and a slow
+      # Ubuntu mirror can hold that download for many minutes. The job keeps
+      # the downloaded .deb files in the Actions cache, keyed by the runner
+      # image and the locked Playwright version, and apt installs from them.
+      #
+      # apt takes a file in /var/cache/apt/archives by its name and on its
+      # size alone, with no hash check. It names the file
+      # Package_Version_Arch.deb, with ":" as "%3a" and the variant, where
+      # there is one, as Arch. So the install step copies a restored file
+      # there only where its name and its SHA-256 are the name and the
+      # SHA-256 of one entry of the signed package index that apt-get update
+      # fetched; any other file stays out. Playwright runs apt-get, which keeps
+      # each file that it downloads, and apt-get autoclean removes each file
+      # that the index no longer lists before the save.
+      - name: Name the browser package cache
+        id: debs
+        run: |
+          test "$(grep -c '^name = "playwright"$' uv.lock)" = 1 \
+            || { echo "::error::uv.lock must hold one playwright entry"; exit 1; }
+          playwright=$(grep -A1 '^name = "playwright"$' uv.lock | sed -n 's/^version = "\(.*\)"$/\1/p')
+          test -n "$playwright" || { echo "::error::no playwright version in uv.lock"; exit 1; }
+          echo "key=apt-browser-$ImageOS-$ImageVersion-playwright-$playwright" >> "$GITHUB_OUTPUT"
+          echo "prefix=apt-browser-$ImageOS-" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the browser packages
+        id: restore-debs
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/apt-debs
+          key: ${{ steps.debs.outputs.key }}
+          restore-keys: ${{ steps.debs.outputs.prefix }}
+
       # The browser tests' dependency group, and headless Chromium with the
       # system libraries it needs. REQUIRE_BROWSER on the test step makes a
       # missing browser fail the suite rather than skip its tests.
       - name: Install the browser
         run: |
+          mkdir -p ~/apt-debs
+          sudo apt-get update -qq
+          # $(FILENAME) is apt's own placeholder, not a shell expansion.
+          # shellcheck disable=SC2016
+          apt-get indextargets --format '$(FILENAME)' 'Identifier: Packages' \
+            | xargs -r -n1 /usr/lib/apt/apt-helper cat-file \
+            | awk '
+                /^Package: /{p = $2}
+                /^Version: /{v = $2; gsub(":", "%3a", v)}
+                /^Architecture: /{a = $2}
+                /^Architecture-Variant: /{a = $2}
+                /^SHA256: /{h = $2}
+                /^$/{if (p && v && a && h) print p "_" v "_" a ".deb " h; p = v = a = h = ""}
+                END{if (p && v && a && h) print p "_" v "_" a ".deb " h}' \
+            | sort -u > "$RUNNER_TEMP/index-files"
+          for deb in ~/apt-debs/*.deb; do
+            [ -e "$deb" ] || continue
+            sum=$(sha256sum "$deb" | cut -d' ' -f1)
+            if grep -qxF "$(basename "$deb") $sum" "$RUNNER_TEMP/index-files"; then
+              sudo cp "$deb" /var/cache/apt/archives/
+            fi
+          done
           uv sync --locked --group browser
           uv run --group browser playwright install --with-deps chromium
+          sudo apt-get autoclean -qq
+          rm -f ~/apt-debs/*.deb
+          cp /var/cache/apt/archives/*.deb ~/apt-debs/ 2>/dev/null || true
+
+      - name: Save the browser packages
+        if: steps.restore-debs.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/apt-debs
+          key: ${{ steps.debs.outputs.key }}
 
       # One worker per CPU. The flag is here and not in `addopts`, because
       # worker start-up makes a small local run twice as slow. Each part runs
