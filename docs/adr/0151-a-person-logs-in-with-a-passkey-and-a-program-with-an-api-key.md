@@ -178,6 +178,13 @@ in the log lines, and the build spec documents a log query that finds it.
 > post past the bound gets `429` with a `Retry-After`, and the row writes no
 > Audit Record. The table of each row holds at most 100,000 keys: addresses,
 > or owner IDs on this row.
+>
+> The row limits the count of posts and does not bound their CPU. At the
+> ceiling of the answers that one job holds, one answer check takes about
+> 1.2 s of CPU, so one account at the bound can keep the process busy for
+> the whole window. The maintainer ruled on 2026-12-05 to keep this bound:
+> an account must hold a login, and it must first store about 1,000 answers
+> before one check costs that much.
 
 **The passkey source meets ASVS 6.3.3 at level 2.** The person holds the
 device, and the device checks the person's PIN, fingerprint or face before it
