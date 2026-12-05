@@ -14,12 +14,14 @@ dependencies. The final stage installs nothing and copies only the result of
 the build stages.
 """
 
+import ast
 import re
 import sys
 from pathlib import Path
 
 import pytest
 
+from image_cuts import read_cuts
 from katra import deployment
 from tests.source_tree import (
     PYTHON,
@@ -28,6 +30,7 @@ from tests.source_tree import (
     closure_files,
     held_files,
     import_closure,
+    parse,
     source_files,
     without,
     workflow_paths,
@@ -91,7 +94,7 @@ STAGES: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
             ),
             (
                 r"COPY pyproject\.toml uv\.lock LICENSE LICENSE-CC-BY-SA-4\.0\.txt"
-                r" NOTICE \./"
+                r" NOTICE src/image_cuts\.py \./"
             ),
             (
                 r"RUN mkdir -p src/katra config diagram_reader domains frameworks"
@@ -100,16 +103,8 @@ STAGES: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
                 r' do set -- "\$@" --extra "\$extra"; done'
                 r" && uv sync --frozen --no-cache --no-default-groups --group web"
                 r' "\$@"'
-                # The build deletes each listed path (ADR 0161). `rm` without
-                # `-f` stops the build on a listed path that does not exist.
-                + re.escape(
-                    " && .venv/bin/python -c 'import sysconfig, tomllib;"
-                    ' site = sysconfig.get_path("purelib");'
-                    ' cuts = tomllib.load(open("pyproject.toml", "rb"))'
-                    '["tool"]["katra"]["image-cuts"];'
-                    ' print(*(f"{site}/{cut}" for cut in cuts), sep="\\n")\''
-                    " > /tmp/cuts && xargs -d '\\n' rm -r -- < /tmp/cuts"
-                )
+                # The build deletes each listed path (ADR 0161).
+                r" && \.venv/bin/python image_cuts\.py"
             ),
         ),
         (
@@ -985,3 +980,30 @@ def test_the_compose_file_publishes_on_loopback_only():
 
 def test_the_compose_file_keeps_each_state_directory_of_the_image():
     assert set(STATE_VOLUMES.values()) <= set(_IMAGE_USER.split())
+
+
+def _aws_services() -> set[str]:
+    """Each AWS service that the app makes a client for: the first argument
+    of each call ``<session>.client("<service>", ...)``."""
+    return {
+        node.args[0].value
+        for path in source_files(*PYTHON)
+        for node in ast.walk(parse(path))
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr == "client"
+        and node.args
+        and isinstance(node.args[0], ast.Constant)
+        and isinstance(node.args[0].value, str)
+    }
+
+
+def test_the_image_keeps_the_model_of_each_aws_service_that_the_app_calls():
+    """A client of an AWS service loads its botocore model, so the image
+    keeps the folder of each service that the app makes a client for
+    (ADR 0161)."""
+    match read_cuts(REPO_ROOT / "pyproject.toml")["botocore/data"]:
+        case {"keep": dict() as keep}:
+            assert {"s3", "rds"} <= _aws_services() <= set(keep)
+        case entry:
+            pytest.fail(f"botocore/data has no keep table: {entry!r}")

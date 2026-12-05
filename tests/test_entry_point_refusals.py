@@ -163,6 +163,11 @@ SERVICE_ENTRY_POINTS: dict[str, str] = {
         "reads no setting: its inputs are named files, and it refuses an"
         " unreadable keyring, report or attestation in one line with exit 2"
     ),
+    "image_cuts": (
+        "reads no setting: the image build runs it after uv sync, and it stops"
+        " the build with FileNotFoundError where a listed path or a kept"
+        " folder is not installed"
+    ),
     "katra.frameworks.asvs.roster": (
         "reads no setting: it rewrites the ASVS lane skills from the catalog"
         " the package holds"

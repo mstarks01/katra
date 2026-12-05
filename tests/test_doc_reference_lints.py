@@ -135,6 +135,21 @@ DELIBERATE: dict[tuple[str, str], str] = {
         )
         for name in ("NOTICES.txt", "dist/sbom.cdx.json", "read.mjs.LEGAL.txt")
     },
+    **{
+        (
+            "docs/adr/0161-the-image-deletes-the-package-files-that-the-app-does-not-load.md",
+            name,
+        ): (
+            "a file at the root of botocore/data in the installed botocore"
+            " package, which the image keeps (ADR 0161)."
+        )
+        for name in (
+            "_retry.json",
+            "endpoints.json",
+            "partitions.json",
+            "sdk-default-configuration.json",
+        )
+    },
     (
         "frameworks/stride/critic.md",
         "audit.yaml",

@@ -167,13 +167,31 @@ override-dependencies = [
 
 [tool.katra.image-cuts]
 # The listed paths: the files of installed packages that the image deletes
-# after `uv sync` (ADR 0161). Each key is a path under `site-packages`, and
-# its value is the reason that the app does not need it. The build stops when
-# a key names no file. `tests/image_checks.py` checks the built image.
+# after `uv sync` (ADR 0161). Each key is a path under `site-packages`. Its
+# value is the reason that the app does not need it, or a table of `reason`
+# and `keep`: then the key lists each folder inside that folder, except the
+# kept names. `src/image_cuts.py` is the one reader. The build stops when a
+# key or a kept name names no installed path. `tests/image_checks.py` checks
+# the built image.
 "litellm/rust_bridge/_native.abi3.so" = "litellm's optional Rust code. The chat route of litellm runs Python only, LITELLM_RUST is unset, and get_native_bridge returns None when the file is absent. Only OCR and Bedrock transcription need it, and katra calls neither"
 "litellm/proxy/_experimental/out" = "the built admin web UI of the litellm proxy server, which katra does not run"
 "litellm/proxy/swagger" = "the Swagger UI files of the litellm proxy server, which katra does not run"
 "google/adk/cli/browser" = "the ADK developer web UI, which only the adk web command serves; katra does not run the ADK command line"
+"huggingface_hub" = "the Hugging Face Hub client, through tokenizers and litellm. Only a download of a tokenizer (tokenizers from_pretrained) and litellm's huggingface provider import it. No reference model of a vendor selects a tokenizer to download, and a failed import gives the tiktoken count. katra does not use the huggingface provider"
+"hf_xet" = "the Xet storage client of huggingface_hub, which the image deletes"
+"fsspec" = "the file-system layer of huggingface_hub, which the image deletes"
+"tqdm" = "the progress bars of huggingface_hub, which the image deletes. openai requires it, but no openai module imports it"
+
+[tool.katra.image-cuts."botocore/data"]
+reason = "the API models of the AWS services that katra does not call. A model loads only when a client of its service starts, and a new service model of a botocore update is cut too. The files at the root of the folder stay"
+
+[tool.katra.image-cuts."botocore/data".keep]
+s3 = "the s3 object store"
+rds = "the rds IAM token of the database"
+sts = "the web identity of the iam mode: botocore exchanges the token for credentials through sts"
+sso = "an SSO profile in the credential chain of the iam mode of Bedrock"
+sso-oidc = "the token refresh of an SSO profile"
+signin = "a login profile in the credential chain of the iam mode of Bedrock"
 
 [tool.hatch.build.targets.wheel]
 # `src/katra/py.typed` rides along inside the package, which is what
