@@ -908,11 +908,12 @@ npm run build --prefix diagram_reader
 
 `npm ci` installs only the versions that `package-lock.json` locks, and
 `--ignore-scripts` runs no package's own install script. `npm run build`
-writes `diagram_reader/dist/read.mjs`, the file that Node runs (ADR 0160).
-Run the build again after a change to `read.mjs` or to the lock file. A
-wheel install holds the reader's source and lock file at
-`katra/_bundled/diagram_reader`, in the directory of the installed package. Give that directory to `--prefix`, as a
-user that can write to it. This command prints it:
+writes `diagram_reader/dist/read.mjs`, the file that Node runs (ADR 0160). Run
+the build again after a change to `read.mjs` or to the lock file. A wheel
+install holds the reader's source and lock file at
+`katra/_bundled/diagram_reader`, in the directory of the installed package.
+Give that directory to `--prefix`, as a user that can write to it. This
+command prints it:
 
 ```bash
 python -c "from katra.deployment import DEFAULT_DIAGRAM_READER_DIR as d; print(d)"

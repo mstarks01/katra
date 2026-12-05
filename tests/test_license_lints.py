@@ -566,8 +566,8 @@ def _npm_licenses(reader: Path) -> dict[str, str]:
     """The licence that each package of ``reader``'s ``package-lock.json``
     states in its installed ``package.json``, by its lockfile path.
 
-    The lockfile states a licence for few of its older packages, so the
-    installed ``package.json`` is the source. npm installs no optional package
+    The lockfile does not state a licence for each package, so the installed
+    ``package.json`` is the source. npm installs no optional package
     of another platform, such as an esbuild binary, so for a package with no
     installed ``package.json`` the source is its lockfile entry, and an entry
     with no licence states ``""``.
@@ -619,8 +619,8 @@ def _installed_npm_licenses() -> dict[str, str]:
 def test_no_locked_npm_package_is_copyleft():
     """The container image ships the diagram reader's bundle, which holds the
     code of its packages, so a copyleft package there puts a condition on the
-    image. A development package such as esbuild is held to the same rule,
-    because the lint cannot see which package reaches the bundle."""
+    image. The lint holds a development package such as esbuild to the same
+    rule, because it cannot see which package reaches the bundle."""
     offenders = _copyleft(_installed_npm_licenses())
 
     assert not offenders, (

@@ -2,8 +2,8 @@
 // dist/ holds:
 // - read.mjs, with each package it imports in one file;
 // - read.mjs.LEGAL.txt, the licence comments that esbuild takes out of the code;
-// - NOTICES.txt, the stated licence and each licence file of each package in
-//   the bundle;
+// - NOTICES.txt, the name, the version and each licence file of each package
+//   in the bundle;
 // - xhr-sync-worker.js, which jsdom resolves by its path beside the bundle.
 //
 // elkjs is replaced by elk-stub.mjs. The build fails where any elkjs file
@@ -45,11 +45,11 @@ if (elk.length) {
 }
 
 const notices = packages.map((dir) => {
-  const { name, version, license } = JSON.parse(readFileSync(`${here}/${dir}/package.json`, "utf8"));
+  const { name, version } = JSON.parse(readFileSync(`${here}/${dir}/package.json`, "utf8"));
   const texts = readdirSync(`${here}/${dir}`)
     .filter((file) => /^(licen[cs]e|copying|notice)/i.test(file))
     .map((file) => readFileSync(`${here}/${dir}/${file}`, "utf8").trim());
-  return [`${name} ${version}: ${license ?? "no licence stated"}`, ...texts].join("\n\n");
+  return [`${name} ${version}`, ...texts].join("\n\n");
 });
 writeFileSync(`${here}/dist/NOTICES.txt`, `${notices.join("\n\n\n")}\n`);
 

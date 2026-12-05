@@ -77,12 +77,12 @@ in, so declare that case in `DECLARED_COPYLEFT` with the reason.
 image ships the reader as one bundle that holds the code of the production
 packages (ADR 0160), and the lint holds the development packages to the same
 rule. The lint reads each licence from the installed `package.json` under
-`diagram_reader/node_modules/`, because the lockfile states a licence for few
-older packages. npm installs no optional package of another platform, so for
-such a package the lint reads the licence from its lockfile entry. A package with no licence that the
-lint can read fails it. Read the licence text that the package ships, and
-record its SPDX identifier in `NPM_LICENSE_FROM_TEXT`. Where `node_modules` is
-absent, the lint fails and names the install step.
+`diagram_reader/node_modules/`, because the lockfile does not state a licence
+for each package. npm installs no optional package of another platform, so for
+such a package the lint reads the licence from its lockfile entry. A package
+with no licence that the lint can read fails it. Read the licence text that
+the package ships, and record its SPDX identifier in `NPM_LICENSE_FROM_TEXT`.
+Where `node_modules` is absent, the lint fails and names the install step.
 
 ## What the lints do not decide
 

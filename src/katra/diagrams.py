@@ -17,11 +17,10 @@ write the wrong word.
 **Two readings, and an install fault that is neither.** A diagram the parsers
 read is a :class:`DiagramStructure`. One they cannot read, through a syntax
 error or another diagram type, is a :class:`DiagramRefusal`, and extraction
-reads that diagram as text. A missing reader, Node or package, or a Node that
-cannot run, raises :class:`DiagramReaderMissing`, because reading the diagram
-another way would make the same job run two ways on two deployments. A
-missing bundle is an install fault too, and its message names the install
-and the build.
+reads that diagram as text. A missing bundle, a missing file beside it, a
+missing Node, or a Node that cannot run, raises :class:`DiagramReaderMissing`,
+because reading the diagram another way would make the same job run two ways
+on two deployments. Its message names the install and the build.
 """
 
 from __future__ import annotations
@@ -66,6 +65,9 @@ READ_MEMORY_MB = 256
 #: The reader's bundle, under the reader's directory. ``npm run build`` writes
 #: it.
 BUNDLE = Path("dist", "read.mjs")
+
+#: The exit code ``read.mjs`` gives when a file of the reader is missing.
+_MISSING_FILE = 3
 
 #: The longest the install of the locked packages, or the build, may take.
 INSTALL_TIMEOUT_SECONDS = 300
@@ -182,15 +184,15 @@ def node_names(label: str) -> tuple[str, ...]:
 
 
 class DiagramReaderMissing(RuntimeError):
-    """An install fault: the reader, Node or the reader's packages are not
+    """An install fault: the reader's bundle, a file beside it or Node is not
     installed, or Node cannot run."""
 
 
 def read_diagram(text: str) -> DiagramReading:
     """The structure of one diagram, or why it has none.
 
-    Raises :class:`DiagramReaderMissing` where the reader's bundle or Node is
-    missing, or where Node cannot run. A reading that runs past
+    Raises :class:`DiagramReaderMissing` where the reader's bundle, a file
+    beside it or Node is missing, or where Node cannot run. A reading that runs past
     :data:`READ_TIMEOUT_SECONDS`, or that Node ends with no JSON object on its
     last line, is a refusal: the fault is in the diagram, and extraction can
     still read its text. A structure of a shape that :class:`DiagramStructure`
@@ -234,6 +236,10 @@ def read_diagram(text: str) -> DiagramReading:
         return DiagramRefusal(
             refused=f"the reading took longer than {READ_TIMEOUT_SECONDS} s",
             cause="timeout",
+        )
+    if done.returncode == _MISSING_FILE:
+        raise DiagramReaderMissing(
+            f"a file of the diagram reader is missing; run: {install}"
         )
     try:
         found = json.loads(done.stdout.strip().splitlines()[-1])

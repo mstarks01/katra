@@ -6,7 +6,7 @@
 - **Relates to**: [ADR 0121](0121-mermaid-s-own-parsers-read-a-diagram-s-structure.md),
   whose reader this builds;
   [ADR 0122](0122-the-first-run-app-installs-the-diagram-reader.md), whose
-  install step now also builds;
+  install step also builds the bundle;
   [ADR 0141](0141-the-public-origin-decides-the-network-posture.md), whose image
   ships the bundle
 
@@ -31,13 +31,15 @@ It writes `diagram_reader/dist/`:
 - `read.mjs`, with each package that `read.mjs` imports in one file;
 - `read.mjs.LEGAL.txt`, the licence comments that esbuild takes out of the
   code;
-- `NOTICES.txt`, the licence that each bundled package states and each
-  licence file that it ships;
+- `NOTICES.txt`, the name, the version and each licence file of each
+  bundled package;
 - `xhr-sync-worker.js`.
 
 `katra.diagrams` runs `dist/read.mjs` with the same time limit, memory limit
 and environment as before. Where the bundle is missing, the reading raises
 `DiagramReaderMissing`, and the message names the install and the build.
+Where a file beside the bundle is missing, `read.mjs` exits with code 3, and
+the reading raises the same fault.
 Git does not hold `dist/`: `package.json` and `package-lock.json` stay the
 source, and each build reads them.
 
@@ -58,14 +60,18 @@ writes `dist/sbom.cdx.json`, a CycloneDX SBOM of the locked production
 packages, with `npm sbom --omit dev`. An image scanner reads each bundled
 package and its version from it. The image job reads one flowchart with the
 bundled reader, checks that the image holds no `node_modules` for the
-reader, and checks that the SBOM lists mermaid, dompurify and jsdom at their
-locked versions.
+reader and that the bundle holds no `org.eclipse.elk` text, and checks that
+the SBOM lists mermaid, dompurify and jsdom at their locked versions. The
+build reads the input files of the bundle, and the image job reads the
+bundle itself, so a fault in one check does not hide elkjs code.
 
 ## Consequences
 
-- One reading takes about 0.60 s, against 0.89 s with `node_modules`. Peak
-  memory is about 174 MB, against 150 MB. The memory limit of 256 MB stays.
-- `dist/` holds 7.2 MB, in place of 215 MB of `node_modules`.
+- Measured on 2026-12-05 with esbuild 0.28.2, one reading takes about
+  0.60 s, against 0.89 s with `node_modules`. Peak memory is about 174 MB,
+  against 150 MB. The memory limit of 256 MB stays.
+- `dist/` holds 7.2 MB with the SBOM. A local install of the same lock file
+  holds 215 MB of `node_modules`.
 - The SBOM lists the whole locked production tree, elkjs too, although the
   bundle holds no elkjs code. A scanner can report an elkjs fault that does
   not apply to the image.

@@ -115,8 +115,9 @@ jobs:
 
       # The diagram reader reads one flowchart at the start, and logs a
       # warning when Node or its bundle cannot read it. The image holds the
-      # reader as one bundle and no node_modules (ADR 0160), and the bundled
-      # reader reads a flowchart.
+      # reader as one bundle and no node_modules (ADR 0160). The bundle holds
+      # no code of elkjs, whose layout options all start with org.eclipse.elk,
+      # and the bundled reader reads a flowchart.
       - name: Check that the bundled diagram reader runs
         run: |
           docker exec katra node --version
@@ -124,6 +125,9 @@ jobs:
             exit 1
           fi
           docker exec katra test ! -e /app/diagram_reader/node_modules
+          if docker exec katra grep -q org.eclipse.elk /app/diagram_reader/dist/read.mjs; then
+            exit 1
+          fi
           docker exec katra python -c '
           from katra.diagrams import DiagramStructure, read_diagram
           reading = read_diagram("flowchart LR\n  a --> b\n")

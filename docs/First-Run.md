@@ -13,10 +13,11 @@ cd katra
 uv sync
 ```
 
-The app reads Mermaid diagrams with Mermaid's own parsers, which need Node 22.12
-or newer. At its first start, the app installs the parsers' locked packages
-and builds the reader from them, so that start needs a network connection. Where the install fails, the app
-logs a warning that names the command to run.
+The app reads Mermaid diagrams with Mermaid's own parsers, which need
+Node 22.12 or newer. At its first start, the app installs the parsers' locked
+packages and builds the reader from them, so that start needs a network
+connection. Where the install fails, the app logs a warning that names the
+command to run.
 
 ## 2. Select models and provide credentials
 

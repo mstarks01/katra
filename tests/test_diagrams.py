@@ -114,6 +114,7 @@ FAULTS = {
         "wrong shape",
     ),
     "a missing node": (_ran(raises=FileNotFoundError("node")), "install Node"),
+    "a missing file of the reader": (_ran(code=3), "npm run build"),
     "a node that cannot run": (
         _ran(raises=PermissionError(13, "Permission denied")),
         "Permission denied",
@@ -411,7 +412,9 @@ class TestTheReader:
     ):
         shutil.copy(deployment.DEFAULT_DIAGRAM_READER_DIR / "read.mjs", tmp_path)
         monkeypatch.setattr(deployment, "DEFAULT_DIAGRAM_READER_DIR", tmp_path)
-        assert "npm run build" in reader_fault()
+        fault = reader_fault()
+        assert "npm ci --ignore-scripts" in fault
+        assert "npm run build" in fault
 
     def test_the_startup_check_passes_where_the_reader_runs(self):
         assert reader_fault() is None
@@ -429,6 +432,17 @@ class TestTheReader:
             ["npm", "ci", "--ignore-scripts", *prefix],
             ["npm", "run", "build", *prefix],
         ]
+
+    def test_a_bundle_with_no_jsdom_worker_beside_it_is_an_install_fault(
+        self, tmp_path, monkeypatch
+    ):
+        """jsdom resolves ``xhr-sync-worker.js`` beside the bundle when it
+        loads, so the bundle alone reads no diagram."""
+        (tmp_path / BUNDLE).parent.mkdir()
+        shutil.copy(deployment.DEFAULT_DIAGRAM_READER_DIR / BUNDLE, tmp_path / BUNDLE)
+        monkeypatch.setattr(deployment, "DEFAULT_DIAGRAM_READER_DIR", tmp_path)
+        with pytest.raises(DiagramReaderMissing, match="npm run build"):
+            read_diagram("flowchart LR\n  a --> b\n")
 
     def test_a_failed_install_runs_no_build(self, monkeypatch):
         calls = []
