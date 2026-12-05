@@ -650,6 +650,22 @@ def test_the_conformance_filter_holds_each_module_of_tests_that_its_run_reads(ev
     )
 
 
+@pytest.mark.parametrize("event", ["push", "pull_request"])
+def test_the_conformance_filter_holds_the_whole_source_tree(event):
+    """The conformance run reads most files of ``src/katra`` and ``webapp``,
+    and also templates, data files and migrations that no import names. So the
+    path filter of each event names the two trees by a glob, and no single file
+    under them."""
+    text = (REPO_ROOT / ".github" / "workflows" / "oidc-conformance.yml").read_text()
+    source = {
+        path
+        for path in workflow_paths(text, event)
+        if path.startswith(("src/", "webapp/"))
+    }
+
+    assert source == {"src/katra/**", "webapp/**"}
+
+
 def test_the_conformance_host_name_resolves_to_the_runner_before_any_request():
     """The conformance suite's public host name resolves through public DNS
     unless the runner pins it. A step writes ``SUITE_HOST`` with

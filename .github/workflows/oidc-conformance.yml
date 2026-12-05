@@ -3,10 +3,10 @@
 # a bad response on purpose for each module of the Basic RP plan, and
 # tests/test_oidc_conformance.py checks that the login refuses each one.
 #
-# A path filter runs the job only when the OIDC login code changes, or a
-# file of tests that the pytest run reads. tests/test_workflow_lints.py
-# holds the tests entries equal to the import closure of the test and of
-# tests/conftest.py.
+# A path filter runs the job when a file that the pytest run reads changes:
+# any file of src/katra or webapp, and each file of tests in the import
+# closure of the test and of tests/conftest.py. tests/test_workflow_lints.py
+# holds both parts of the filter.
 #
 # The suite's three images are pinned by digest: release-v5.3.5 of the suite
 # and its nginx front, and mongo 6.0.13, the database version that the
@@ -17,35 +17,8 @@ on:
   push:
     branches: [main]
     paths:
-      - webapp/oidc.py
-      - webapp/oidc_login.py
-      - webapp/identity_sources.py
-      - src/katra/auth.py
-      - src/katra/source_requests.py
-      - src/katra/accounts.py
-      - src/katra/account_rows.py
-      - src/katra/machine_accounts.py
-      - src/katra/link_codes.py
-      - src/katra/invitations.py
-      - src/katra/code_revokes.py
-      - src/katra/identity_sources.py
-      - src/katra/login_records.py
-      - src/katra/install_setup.py
-      - src/katra/passkeys.py
-      - src/katra/sessions.py
-      - src/katra/account_tables.py
-      - src/katra/audit_records.py
-      - src/katra/account_model.py
-      - webapp/login.py
-      - webapp/main.py
-      - webapp/cell.py
-      - webapp/workspace.py
-      - webapp/deployment_settings.py
-      - webapp/page.py
-      - src/katra/sql_store.py
-      - src/katra/secret_key.py
-      - src/katra/authorization.py
-      - src/katra/sources.py
+      - src/katra/**
+      - webapp/**
       - tests/__init__.py
       - tests/conftest.py
       - tests/factories.py
@@ -86,35 +59,8 @@ on:
       - .github/workflows/oidc-conformance.yml
   pull_request:
     paths:
-      - webapp/oidc.py
-      - webapp/oidc_login.py
-      - webapp/identity_sources.py
-      - src/katra/auth.py
-      - src/katra/source_requests.py
-      - src/katra/accounts.py
-      - src/katra/account_rows.py
-      - src/katra/machine_accounts.py
-      - src/katra/link_codes.py
-      - src/katra/invitations.py
-      - src/katra/code_revokes.py
-      - src/katra/identity_sources.py
-      - src/katra/login_records.py
-      - src/katra/install_setup.py
-      - src/katra/passkeys.py
-      - src/katra/sessions.py
-      - src/katra/account_tables.py
-      - src/katra/audit_records.py
-      - src/katra/account_model.py
-      - webapp/login.py
-      - webapp/main.py
-      - webapp/cell.py
-      - webapp/workspace.py
-      - webapp/deployment_settings.py
-      - webapp/page.py
-      - src/katra/sql_store.py
-      - src/katra/secret_key.py
-      - src/katra/authorization.py
-      - src/katra/sources.py
+      - src/katra/**
+      - webapp/**
       - tests/__init__.py
       - tests/conftest.py
       - tests/factories.py
