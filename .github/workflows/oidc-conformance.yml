@@ -3,7 +3,9 @@
 # a bad response on purpose for each module of the Basic RP plan, and
 # tests/test_oidc_conformance.py checks that the login refuses each one.
 #
-# A path filter runs the job only when the OIDC login code changes. The
+# A path filter runs the job only when the OIDC login code changes, or a
+# file of tests that a run of the test reads. tests/test_workflow_lints.py
+# holds the tests entries equal to the import closure of the test. The
 # suite's three images are pinned by digest: release-v5.3.5 of the suite and
 # its nginx front, and mongo 6.0.13, the database version that the suite's
 # own compose file names.
@@ -42,7 +44,39 @@ on:
       - src/katra/secret_key.py
       - src/katra/authorization.py
       - src/katra/sources.py
+      - tests/__init__.py
+      - tests/factories.py
+      - tests/memory_job_store.py
+      - tests/passkeys.py
+      - tests/source_tree.py
+      - tests/sql_stores.py
+      - tests/test_api.py
+      - tests/test_compact.py
+      - tests/test_contradicted_answers.py
+      - tests/test_controls.py
+      - tests/test_critic_controls.py
+      - tests/test_cross_predicate_conflicts.py
+      - tests/test_deployment.py
+      - tests/test_evals_follow_up_policies.py
+      - tests/test_evidence.py
+      - tests/test_graph.py
+      - tests/test_job_store.py
+      - tests/test_links.py
+      - tests/test_login.py
+      - tests/test_machine_accounts.py
       - tests/test_oidc_conformance.py
+      - tests/test_open_facts.py
+      - tests/test_parsing.py
+      - tests/test_part_rows.py
+      - tests/test_pause.py
+      - tests/test_questions.py
+      - tests/test_report_page.py
+      - tests/test_resume.py
+      - tests/test_route_tables.py
+      - tests/test_structural_readers.py
+      - tests/test_validation.py
+      - tests/test_webapp.py
+      - tests/test_webapp_questions.py
       - pyproject.toml
       - uv.lock
       - .github/workflows/oidc-conformance.yml
@@ -77,7 +111,39 @@ on:
       - src/katra/secret_key.py
       - src/katra/authorization.py
       - src/katra/sources.py
+      - tests/__init__.py
+      - tests/factories.py
+      - tests/memory_job_store.py
+      - tests/passkeys.py
+      - tests/source_tree.py
+      - tests/sql_stores.py
+      - tests/test_api.py
+      - tests/test_compact.py
+      - tests/test_contradicted_answers.py
+      - tests/test_controls.py
+      - tests/test_critic_controls.py
+      - tests/test_cross_predicate_conflicts.py
+      - tests/test_deployment.py
+      - tests/test_evals_follow_up_policies.py
+      - tests/test_evidence.py
+      - tests/test_graph.py
+      - tests/test_job_store.py
+      - tests/test_links.py
+      - tests/test_login.py
+      - tests/test_machine_accounts.py
       - tests/test_oidc_conformance.py
+      - tests/test_open_facts.py
+      - tests/test_parsing.py
+      - tests/test_part_rows.py
+      - tests/test_pause.py
+      - tests/test_questions.py
+      - tests/test_report_page.py
+      - tests/test_resume.py
+      - tests/test_route_tables.py
+      - tests/test_structural_readers.py
+      - tests/test_validation.py
+      - tests/test_webapp.py
+      - tests/test_webapp_questions.py
       - pyproject.toml
       - uv.lock
       - .github/workflows/oidc-conformance.yml

@@ -25,10 +25,12 @@ from tests.source_tree import (
     PYTHON,
     REPO_ROOT,
     WORKFLOWS,
+    closure_files,
     import_closure,
     imported_modules,
     matching,
     source_files,
+    workflow_paths,
 )
 
 pytestmark = pytest.mark.lint
@@ -627,6 +629,19 @@ def test_the_dockerfile_scan_reads_a_continued_line_and_skips_a_flag():
 def test_the_dockerfile_scan_fails_on_an_instruction_that_it_does_not_read(line):
     with pytest.raises(AssertionError):
         _dependency_copies(f"{line}\nCOPY . /app\n")
+
+
+@pytest.mark.parametrize("event", ["push", "pull_request"])
+def test_the_conformance_filter_holds_each_module_of_tests_that_its_run_reads(event):
+    """The conformance job runs ``tests/test_oidc_conformance.py``. So the path
+    filter of each event holds each file of ``tests`` that a run of it reads,
+    and no other file of ``tests``."""
+    text = (REPO_ROOT / ".github" / "workflows" / "oidc-conformance.yml").read_text()
+    filtered = {
+        path for path in workflow_paths(text, event) if path.startswith("tests/")
+    }
+
+    assert filtered == closure_files(REPO_ROOT / "tests" / "test_oidc_conformance.py")
 
 
 def test_the_conformance_host_name_resolves_to_the_runner_before_any_request():

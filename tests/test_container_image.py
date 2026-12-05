@@ -25,11 +25,12 @@ from tests.source_tree import (
     PYTHON,
     REPO_ROOT,
     WHOLE_TREE,
+    closure_files,
     held_files,
     import_closure,
-    module_file,
     source_files,
     without,
+    workflow_paths,
 )
 
 pytestmark = pytest.mark.lint
@@ -830,33 +831,6 @@ def test_a_dockerignore_that_lets_in_another_path_fails(old, new, fault):
     assert any(fault in found for found in faults), faults
 
 
-def workflow_paths(text: str, event: str) -> list[str]:
-    """The ``paths`` filter of ``event`` in the workflow ``text``, in order."""
-    block = re.search(
-        rf"^  {event}:\n(?:    .*\n)*?    paths:\n((?:      - .*\n)+)",
-        text,
-        re.MULTILINE,
-    )
-    if block is None:
-        raise ValueError(f"the workflow has no paths filter for {event}")
-    return [line.split("- ", 1)[1].strip() for line in block[1].splitlines()]
-
-
-def image_check_files() -> set[str]:
-    """The file ``tests/image_checks.py``, which the image job runs, the
-    ``__init__`` of ``tests``, which Python runs first, and the file of each
-    module of ``tests`` that the script imports, at any depth."""
-    source = REPO_ROOT / "tests" / "image_checks.py"
-    modules = {"tests", "tests.image_checks"} | import_closure(
-        [source], "tests", REPO_ROOT
-    )
-    return {
-        path.relative_to(REPO_ROOT).as_posix()
-        for module in modules
-        if (path := module_file(module, REPO_ROOT)) is not None
-    }
-
-
 def test_the_walk_reads_each_import_shape(tmp_path):
     """Each import shape that ``tests`` code writes reaches the closure."""
     shapes = {
@@ -878,7 +852,7 @@ def test_the_walk_reads_each_import_shape(tmp_path):
 
 def test_the_image_checks_import_a_module_of_tests():
     """Guards the closure: a walk that finds no import agrees with any filter."""
-    assert image_check_files() >= {
+    assert closure_files(REPO_ROOT / "tests" / "image_checks.py") >= {
         "tests/__init__.py",
         "tests/image_checks.py",
         "tests/factories.py",
@@ -896,7 +870,7 @@ def test_the_image_workflow_runs_on_each_path_that_the_image_uses(event):
         "Dockerfile",
         ".dockerignore",
         ".github/workflows/image.yml",
-        *image_check_files(),
+        *closure_files(REPO_ROOT / "tests" / "image_checks.py"),
     }
     expected = files | {
         path if (REPO_ROOT / path).is_file() else f"{path}/**" for path in CONTEXT
