@@ -6,7 +6,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections import defaultdict
-from collections.abc import AsyncIterator, Awaitable, Collection, Iterable
+from collections.abc import AsyncIterator, Awaitable, Collection, Iterable, Sequence
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from functools import partial
@@ -308,18 +308,32 @@ class Workspace:
             return parent_of(record.model_copy(update={"resumption": resumption}))
         return parent_of(record) if isinstance(record, JobRecord) else None
 
-    async def workspace_id(self, record: Envelope) -> str:
-        """The analysis this job belongs to: the root of its parent chain.
+    async def workspace_ids(self, records: Sequence[Envelope]) -> dict[str, str]:
+        """The analysis of each of ``records``, by job ID: the root of its
+        parent chain.
 
-        A parent deleted since still names the root, so the group holds.
+        ``records`` are every job of one owner. A parent that ``records`` do
+        not hold, such as a deleted one, still names the root, so the group
+        holds. Each record takes one read of its parent
+        (:meth:`parent_of`), so the reads grow with the jobs, not with the
+        jobs times the depth of a chain.
         """
-        current = record
-        while (parent := await self.parent_of(current)) is not None:
-            above = await self.store.owned(parent, current.owner_id)
-            if above is None:
-                return parent
-            current = above
-        return current.id
+        parents = {record.id: await self.parent_of(record) for record in records}
+        roots: dict[str, str] = {}
+        for record in records:
+            path: list[str] = []
+            current = record.id
+            while current not in roots:
+                parent = parents.get(current)
+                if current not in parents or parent is None or current in path:
+                    break
+                path.append(current)
+                current = parent
+            root = roots.get(current, current)
+            for job_id in path:
+                roots[job_id] = root
+            roots.setdefault(record.id, root)
+        return roots
 
     async def analysis(self, job_id: str, owner_id: str) -> list[Envelope]:
         """Every job of the analysis that holds ``job_id``, oldest first, or
@@ -329,21 +343,25 @@ class Workspace:
             record = await owned_job(self.store, job_id, owner_id)
         except NoSuchJob:
             return []
-        group = await self.workspace_id(record)
-        return [
-            item
-            for item in await self.store.owned_jobs(record.owner_id)
-            if await self.workspace_id(item) == group
-        ]
+        return await self._related(record)
+
+    async def _related(self, record: Envelope) -> list[Envelope]:
+        """Every job of the analysis that holds ``record``, oldest first."""
+        records = await self.store.owned_jobs(record.owner_id)
+        roots = await self.workspace_ids(records)
+        group = roots.get(record.id, record.id)
+        return [item for item in records if roots[item.id] == group]
 
     async def snapshots(
         self, answers: JobAnswers, owner_id: str
     ) -> list[dict[str, object]]:
         """Latest retained job per analysis of ``owner_id``, with its retained
         reports, newest first."""
+        records = await self.store.owned_jobs(owner_id)
+        roots = await self.workspace_ids(records)
         grouped: dict[str, list[Envelope]] = {}
-        for record in await self.store.owned_jobs(owner_id):
-            grouped.setdefault(await self.workspace_id(record), []).append(record)
+        for record in records:
+            grouped.setdefault(roots[record.id], []).append(record)
         snapshots = []
         for records in reversed(list(grouped.values())):
             shown = records[-1]
@@ -365,12 +383,7 @@ class Workspace:
         """Public workspace metadata; descriptions only on the detail route.
         ``state`` is the Job State of ``record``."""
         if related is None:
-            group = await self.workspace_id(record)
-            related = [
-                item
-                for item in await self.store.owned_jobs(record.owner_id)
-                if await self.workspace_id(item) == group
-            ]
+            related = await self._related(record)
         return {
             "run": record.id,
             "name": name_of(record),

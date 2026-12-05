@@ -3,21 +3,24 @@
 import asyncio
 import logging
 import time
+from collections import Counter
 from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import update
 
-from katra.sources import MAX_SYSTEM_NAME_CHARS
+from katra.budgets import MAX_KEPT_JOBS
+from katra.jobs import JobRecord
+from katra.sources import MAX_SYSTEM_NAME_CHARS, Source
 from katra.sql_store import sessions as sessions_table
 from tests import test_webapp_questions as web
-from tests.factories import in_thread, memory_store, seed_login
+from tests.factories import in_thread, memory_store, sample_selection, seed_login
 from tests.test_login import write
 from tests.test_webapp import BREAKOUT, LOOPBACK, SAME_ORIGIN, posted
 from webapp.login import SESSION_COOKIE
 from webapp.progress import STEP_WORDS, run_stages
-from webapp.workspace import DEFAULT_NAME
+from webapp.workspace import DEFAULT_NAME, Workspace
 
 tiers = web.tiers
 
@@ -566,3 +569,66 @@ async def usage_ids(store) -> set[str]:
 
     async with store._transaction() as connection:
         return set((await connection.execute(select(usage_rows.c.job_id))).scalars())
+
+
+class _CountingStore:
+    """The three reads that group the jobs of one owner, each counted."""
+
+    def __init__(self, records):
+        self.records = {record.id: record for record in records}
+        self.reads = Counter()
+
+    async def owned_jobs(self, owner_id):
+        self.reads["owned_jobs"] += 1
+        return list(self.records.values())
+
+    async def owned(self, job_id, owner_id):
+        self.reads["owned"] += 1
+        return self.records.get(job_id)
+
+    async def resumption(self, job_id, owner_id):
+        self.reads["resumption"] += 1
+
+
+def _chain(length):
+    """``length`` jobs of one owner, each the amendment of the one before."""
+    records, parent = [], None
+    for _ in range(length):
+        record = JobRecord.create(
+            caller_role="member",
+            assertion_pass=True,
+            owner_id="alice",
+            sources=[Source.description("a web app storing orders")],
+            frameworks=sample_selection(),
+            amends=parent,
+            parent_revision=0 if parent else None,
+        )
+        records.append(record)
+        parent = record.id
+    return records
+
+
+class TestTheReadsOfOneAnalysis:
+    """The group of a job is the root of its parent chain. The workspace reads
+    the parent of each job once, so the reads grow with the kept jobs and not
+    with the kept jobs times the depth of a chain."""
+
+    def test_a_chain_at_the_kept_jobs_ceiling_reads_each_parent_once(self):
+        records = _chain(MAX_KEPT_JOBS)
+        store = _CountingStore(records)
+        workspace = Workspace(store=store)
+
+        group = asyncio.run(workspace.analysis(records[-1].id, "alice"))
+
+        assert [record.id for record in group] == [record.id for record in records]
+        assert store.reads["resumption"] == MAX_KEPT_JOBS
+        assert store.reads["owned_jobs"] == 1
+        assert store.reads["owned"] <= 1
+
+    def test_a_deleted_parent_still_names_the_root(self):
+        first, deleted, last = _chain(3)
+        workspace = Workspace(store=_CountingStore([first, last]))
+
+        roots = asyncio.run(workspace.workspace_ids([first, last]))
+
+        assert roots == {first.id: first.id, last.id: deleted.id}
