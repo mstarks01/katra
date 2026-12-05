@@ -308,9 +308,9 @@ class Workspace:
             return parent_of(record.model_copy(update={"resumption": resumption}))
         return parent_of(record) if isinstance(record, JobRecord) else None
 
-    async def workspace_ids(self, records: Sequence[Envelope]) -> dict[str, str]:
-        """The analysis of each of ``records``, by job ID: the root of its
-        parent chain.
+    async def analysis_roots(self, records: Sequence[Envelope]) -> dict[str, str]:
+        """The root of the analysis of each of ``records``, by job ID: the
+        first job of its parent chain.
 
         ``records`` are every job of one owner. A parent that ``records`` do
         not hold, such as a deleted one, still names the root, so the group
@@ -325,7 +325,7 @@ class Workspace:
             current = record.id
             while current not in roots:
                 parent = parents.get(current)
-                if current not in parents or parent is None or current in path:
+                if parent is None:
                     break
                 path.append(current)
                 current = parent
@@ -348,7 +348,7 @@ class Workspace:
     async def _related(self, record: Envelope) -> list[Envelope]:
         """Every job of the analysis that holds ``record``, oldest first."""
         records = await self.store.owned_jobs(record.owner_id)
-        roots = await self.workspace_ids(records)
+        roots = await self.analysis_roots(records)
         group = roots.get(record.id, record.id)
         return [item for item in records if roots[item.id] == group]
 
@@ -358,7 +358,7 @@ class Workspace:
         """Latest retained job per analysis of ``owner_id``, with its retained
         reports, newest first."""
         records = await self.store.owned_jobs(owner_id)
-        roots = await self.workspace_ids(records)
+        roots = await self.analysis_roots(records)
         grouped: dict[str, list[Envelope]] = {}
         for record in records:
             grouped.setdefault(roots[record.id], []).append(record)

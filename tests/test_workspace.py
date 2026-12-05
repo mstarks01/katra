@@ -623,12 +623,12 @@ class TestTheReadsOfOneAnalysis:
         assert [record.id for record in group] == [record.id for record in records]
         assert store.reads["resumption"] == MAX_KEPT_JOBS
         assert store.reads["owned_jobs"] == 1
-        assert store.reads["owned"] <= 1
+        assert store.reads["owned"] == 1
 
     def test_a_deleted_parent_still_names_the_root(self):
         first, deleted, last = _chain(3)
         workspace = Workspace(store=_CountingStore([first, last]))
 
-        roots = asyncio.run(workspace.workspace_ids([first, last]))
+        roots = asyncio.run(workspace.analysis_roots([first, last]))
 
         assert roots == {first.id: first.id, last.id: deleted.id}
