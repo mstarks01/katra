@@ -24,7 +24,7 @@ from evals.harness.verbs import ACTION_VERBS, unknown_verbs
 #: and another gaining them cannot cancel out.
 CLAIMS_PER_CASE: dict[str, int] = {
     "01-payments-checkout": 19,
-    "02-iot-fleet-telemetry": 16,
+    "02-iot-fleet-telemetry": 17,
     "03-batch-data-pipeline": 17,
     "04-ml-inference-service": 17,
     "05-cookbook-queue-webapp": 19,

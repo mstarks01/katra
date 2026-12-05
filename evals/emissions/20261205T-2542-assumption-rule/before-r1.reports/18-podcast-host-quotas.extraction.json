@@ -1,0 +1,966 @@
+{
+  "raw": {
+    "external_entities": [
+      {
+        "id": "entity:podcaster",
+        "name": "podcaster",
+        "description": "A podcaster who publishes shows and uploads episode audio.",
+        "assets": [
+          "credentials"
+        ],
+        "source_excerpt": "Podcasters sign in with an email address and a password.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The source refers to podcasters in the plural.",
+        "kind": "human",
+        "trust_zone": "boundary:outside"
+      },
+      {
+        "id": "entity:listeners-podcast-app",
+        "name": "listeners' podcast app",
+        "description": "An app used by listeners to fetch RSS feeds and download smaller audio versions.",
+        "assets": [],
+        "source_excerpt": "listeners' podcast apps fetch each show's RSS feed from the feed service",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The source refers to listeners' podcast apps in the plural.",
+        "kind": "external-system",
+        "trust_zone": "boundary:outside"
+      },
+      {
+        "id": "entity:ad-partner",
+        "name": "ad partner",
+        "description": "An external partner that sends nightly files of download counts.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "Every night our ad partner sends us files of download counts.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "kind": "external-system",
+        "trust_zone": "boundary:outside"
+      }
+    ],
+    "processes": [
+      {
+        "id": "process:upload-api",
+        "name": "upload API",
+        "description": "Accepts episode audio uploads, enforces the per-show storage limit, and stores audio and episode details.",
+        "assets": [
+          "business-critical-data",
+          "credentials"
+        ],
+        "source_excerpt": "A podcaster uploads each episode's audio file through the upload API, which is on the internet.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "Leo says the upload API probably also has a size limit on a single file, but he would have to check.",
+        "technology": "unknown",
+        "trust_zone": "boundary:hosting-account",
+        "exposure": "internet-facing",
+        "interface_kind": "unknown"
+      },
+      {
+        "id": "process:transcoder",
+        "name": "transcoder",
+        "description": "Picks up audio files and makes smaller versions for listeners' apps.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "The transcoder picks up each new audio file from the media store and makes the smaller versions that listeners' apps download.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "Each transcoder runs at most two jobs at once.",
+        "technology": "unknown",
+        "trust_zone": "boundary:hosting-account",
+        "exposure": "unknown",
+        "interface_kind": "unknown"
+      },
+      {
+        "id": "process:feed-service",
+        "name": "feed service",
+        "description": "Builds each show's RSS feed from the show database.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "Listeners' podcast apps fetch each show's RSS feed from the feed service, which is public.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The service is not rate limited.",
+        "technology": "unknown",
+        "trust_zone": "boundary:hosting-account",
+        "exposure": "internet-facing",
+        "interface_kind": "unknown"
+      },
+      {
+        "id": "process:stats-importer",
+        "name": "stats importer",
+        "description": "Starts an import job for every incoming download-count file.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "The stats importer starts a new import job for every file that arrives",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "There is no cap on how many import jobs run together.",
+        "technology": "unknown",
+        "trust_zone": "boundary:hosting-account",
+        "exposure": "unknown",
+        "interface_kind": "unknown"
+      },
+      {
+        "id": "process:import-job",
+        "name": "import job",
+        "description": "Processes an incoming file of download counts and writes the counts to the stats database.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "writes the counts to the stats database.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "A new import job is started for every file that arrives.",
+        "technology": "unknown",
+        "trust_zone": "boundary:hosting-account",
+        "exposure": "unknown",
+        "interface_kind": "unknown"
+      }
+    ],
+    "data_stores": [
+      {
+        "id": "store:media-store",
+        "name": "media store",
+        "description": "Stores episode audio files.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "The upload API stores the audio in the media store",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "technology": "unknown",
+        "trust_zone": "boundary:hosting-account",
+        "data_classification": "unknown",
+        "encryption_at_rest": {
+          "state": "unknown",
+          "detail": ""
+        }
+      },
+      {
+        "id": "store:show-database",
+        "name": "show database",
+        "description": "Stores episode details and is read by the feed service to build RSS feeds.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "the episode details in the show database.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "technology": "unknown",
+        "trust_zone": "boundary:hosting-account",
+        "data_classification": "unknown",
+        "encryption_at_rest": {
+          "state": "unknown",
+          "detail": ""
+        }
+      },
+      {
+        "id": "store:stats-database",
+        "name": "stats database",
+        "description": "Stores download counts received from the ad partner.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "writes the counts to the stats database.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "technology": "unknown",
+        "trust_zone": "boundary:hosting-account",
+        "data_classification": "unknown",
+        "encryption_at_rest": {
+          "state": "unknown",
+          "detail": ""
+        }
+      }
+    ],
+    "data_flows": [
+      {
+        "id": "flow:entity:podcaster>process:upload-api>upload-audio",
+        "name": "upload audio",
+        "description": "A podcaster uploads an episode audio file to the upload API.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "A podcaster uploads each episode's audio file through the upload API",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "entity:podcaster",
+        "destination": "process:upload-api",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "stated",
+          "detail": "email address and password"
+        },
+        "data_description": "episode audio file",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "operations": "write"
+      },
+      {
+        "id": "flow:process:upload-api>store:media-store>store-audio",
+        "name": "store audio",
+        "description": "The upload API stores uploaded audio in the media store.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "The upload API stores the audio in the media store",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "process:upload-api",
+        "destination": "store:media-store",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "data_description": "episode audio",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "operations": "write"
+      },
+      {
+        "id": "flow:process:upload-api>store:show-database>store-episode-details",
+        "name": "store episode details",
+        "description": "The upload API stores episode details in the show database.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "the episode details in the show database.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "process:upload-api",
+        "destination": "store:show-database",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "data_description": "episode details",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "operations": "write"
+      },
+      {
+        "id": "flow:process:transcoder>store:media-store>pick-up-audio",
+        "name": "pick up audio",
+        "description": "The transcoder picks up new audio files from the media store.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "The transcoder picks up each new audio file from the media store",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "process:transcoder",
+        "destination": "store:media-store",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "data_description": "new audio file",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "operations": "read"
+      },
+      {
+        "id": "flow:entity:listeners-podcast-app>process:transcoder>download-versions",
+        "name": "download versions",
+        "description": "Listeners' podcast apps download smaller audio versions made by the transcoder.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "the smaller versions that listeners' apps download.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "entity:listeners-podcast-app",
+        "destination": "process:transcoder",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "data_description": "smaller audio versions",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "operations": "read"
+      },
+      {
+        "id": "flow:entity:listeners-podcast-app>process:feed-service>fetch-rss-feed",
+        "name": "fetch RSS feed",
+        "description": "Listeners' podcast apps fetch each show's RSS feed from the feed service.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "Listeners' podcast apps fetch each show's RSS feed from the feed service",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "entity:listeners-podcast-app",
+        "destination": "process:feed-service",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "data_description": "RSS feed",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "operations": "read"
+      },
+      {
+        "id": "flow:process:feed-service>store:show-database>read-show-data",
+        "name": "read show data",
+        "description": "The feed service reads the show database to build each feed.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "The feed service reads the show database to build each feed.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "process:feed-service",
+        "destination": "store:show-database",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "data_description": "show data and episode details",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "operations": "read"
+      },
+      {
+        "id": "flow:entity:ad-partner>process:stats-importer>send-download-counts",
+        "name": "send download counts",
+        "description": "The ad partner sends files of download counts to the stats importer.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "our ad partner sends us files of download counts.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "entity:ad-partner",
+        "destination": "process:stats-importer",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "data_description": "files of download counts",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "operations": "write"
+      },
+      {
+        "id": "flow:process:stats-importer>process:import-job>start-import-job",
+        "name": "start import job",
+        "description": "The stats importer starts a new import job for each arriving file.",
+        "assets": [],
+        "source_excerpt": "The stats importer starts a new import job for every file that arrives",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "process:stats-importer",
+        "destination": "process:import-job",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "data_description": "import job invocation",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "operations": "unknown"
+      },
+      {
+        "id": "flow:process:import-job>store:stats-database>write-counts",
+        "name": "write counts",
+        "description": "The import job writes download counts to the stats database.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "writes the counts to the stats database.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "process:import-job",
+        "destination": "store:stats-database",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "data_description": "download counts",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "operations": "write"
+      }
+    ],
+    "trust_boundaries": [
+      {
+        "id": "boundary:hosting-account",
+        "name": "hosting account",
+        "description": "The hosting account in which the system runs.",
+        "assets": [],
+        "source_excerpt": "All of this runs in one hosting account.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "kind": "network"
+      },
+      {
+        "id": "boundary:outside",
+        "name": "outside",
+        "description": "The zone outside the hosting account containing podcasters, listeners' apps, and the ad partner.",
+        "assets": [],
+        "source_excerpt": "The podcasters, the listeners' apps and the ad partner are outside it.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "kind": "tenant"
+      }
+    ],
+    "assumptions": [
+      {
+        "assumption": "The feed service is internet-facing because the source describes it as public.",
+        "element_id": "process:feed-service",
+        "attribute": "exposure",
+        "basis": "The source states that the feed service is public."
+      },
+      {
+        "assumption": "The hosting account is a network trust boundary because the source places all system components in one hosting account.",
+        "element_id": "boundary:hosting-account",
+        "attribute": "kind",
+        "basis": "The source states: \"All of this runs in one hosting account.\""
+      },
+      {
+        "assumption": "The outside zone is a tenant trust boundary because it contains parties outside the hosting account's control.",
+        "element_id": "boundary:outside",
+        "attribute": "kind",
+        "basis": "The source states that the podcasters, listeners' apps, and ad partner are outside the hosting account."
+      }
+    ]
+  },
+  "normalized": {
+    "external_entities": [
+      {
+        "id": "entity:podcaster",
+        "name": "podcaster",
+        "description": "A podcaster who publishes shows and uploads episode audio.",
+        "assets": [
+          "credentials"
+        ],
+        "source_excerpt": "Podcasters sign in with an email address and a password.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The source refers to podcasters in the plural.",
+        "kind": "human",
+        "trust_zone": "boundary:outside"
+      },
+      {
+        "id": "entity:listeners-podcast-app",
+        "name": "listeners' podcast app",
+        "description": "An app used by listeners to fetch RSS feeds and download smaller audio versions.",
+        "assets": [],
+        "source_excerpt": "listeners' podcast apps fetch each show's RSS feed from the feed service",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The source refers to listeners' podcast apps in the plural.",
+        "kind": "external-system",
+        "trust_zone": "boundary:outside"
+      },
+      {
+        "id": "entity:ad-partner",
+        "name": "ad partner",
+        "description": "An external partner that sends nightly files of download counts.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "Every night our ad partner sends us files of download counts.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "kind": "external-system",
+        "trust_zone": "boundary:outside"
+      }
+    ],
+    "processes": [
+      {
+        "id": "process:upload-api",
+        "name": "upload API",
+        "description": "Accepts episode audio uploads, enforces the per-show storage limit, and stores audio and episode details.",
+        "assets": [
+          "business-critical-data",
+          "credentials"
+        ],
+        "source_excerpt": "A podcaster uploads each episode's audio file through the upload API, which is on the internet.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "Leo says the upload API probably also has a size limit on a single file, but he would have to check.",
+        "technology": "unknown",
+        "trust_zone": "boundary:hosting-account",
+        "exposure": "internet-facing",
+        "interface_kind": "unknown"
+      },
+      {
+        "id": "process:transcoder",
+        "name": "transcoder",
+        "description": "Picks up audio files and makes smaller versions for listeners' apps.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "The transcoder picks up each new audio file from the media store and makes the smaller versions that listeners' apps download.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "Each transcoder runs at most two jobs at once.",
+        "technology": "unknown",
+        "trust_zone": "boundary:hosting-account",
+        "exposure": "unknown",
+        "interface_kind": "unknown"
+      },
+      {
+        "id": "process:feed-service",
+        "name": "feed service",
+        "description": "Builds each show's RSS feed from the show database.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "Listeners' podcast apps fetch each show's RSS feed from the feed service, which is public.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The service is not rate limited.",
+        "technology": "unknown",
+        "trust_zone": "boundary:hosting-account",
+        "exposure": "internet-facing",
+        "interface_kind": "unknown"
+      },
+      {
+        "id": "process:stats-importer",
+        "name": "stats importer",
+        "description": "Starts an import job for every incoming download-count file.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "The stats importer starts a new import job for every file that arrives",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "There is no cap on how many import jobs run together.",
+        "technology": "unknown",
+        "trust_zone": "boundary:hosting-account",
+        "exposure": "unknown",
+        "interface_kind": "unknown"
+      },
+      {
+        "id": "process:import-job",
+        "name": "import job",
+        "description": "Processes an incoming file of download counts and writes the counts to the stats database.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "writes the counts to the stats database.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "A new import job is started for every file that arrives.",
+        "technology": "unknown",
+        "trust_zone": "boundary:hosting-account",
+        "exposure": "unknown",
+        "interface_kind": "unknown"
+      }
+    ],
+    "data_stores": [
+      {
+        "id": "store:media-store",
+        "name": "media store",
+        "description": "Stores episode audio files.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "The upload API stores the audio in the media store",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "technology": "unknown",
+        "trust_zone": "boundary:hosting-account",
+        "data_classification": "unknown",
+        "encryption_at_rest": {
+          "state": "unknown",
+          "detail": ""
+        }
+      },
+      {
+        "id": "store:show-database",
+        "name": "show database",
+        "description": "Stores episode details and is read by the feed service to build RSS feeds.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "the episode details in the show database.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "technology": "unknown",
+        "trust_zone": "boundary:hosting-account",
+        "data_classification": "unknown",
+        "encryption_at_rest": {
+          "state": "unknown",
+          "detail": ""
+        }
+      },
+      {
+        "id": "store:stats-database",
+        "name": "stats database",
+        "description": "Stores download counts received from the ad partner.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "writes the counts to the stats database.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "technology": "unknown",
+        "trust_zone": "boundary:hosting-account",
+        "data_classification": "unknown",
+        "encryption_at_rest": {
+          "state": "unknown",
+          "detail": ""
+        }
+      }
+    ],
+    "data_flows": [
+      {
+        "id": "flow:entity:podcaster>process:upload-api>upload-audio",
+        "name": "upload audio",
+        "description": "A podcaster uploads an episode audio file to the upload API.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "A podcaster uploads each episode's audio file through the upload API",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "entity:podcaster",
+        "destination": "process:upload-api",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "stated",
+          "detail": "email address and password"
+        },
+        "data_description": "episode audio file",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "operations": "write"
+      },
+      {
+        "id": "flow:process:upload-api>store:media-store>store-audio",
+        "name": "store audio",
+        "description": "The upload API stores uploaded audio in the media store.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "The upload API stores the audio in the media store",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "process:upload-api",
+        "destination": "store:media-store",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "data_description": "episode audio",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "operations": "write"
+      },
+      {
+        "id": "flow:process:upload-api>store:show-database>store-episode-details",
+        "name": "store episode details",
+        "description": "The upload API stores episode details in the show database.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "the episode details in the show database.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "process:upload-api",
+        "destination": "store:show-database",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "data_description": "episode details",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "operations": "write"
+      },
+      {
+        "id": "flow:process:transcoder>store:media-store>pick-up-audio",
+        "name": "pick up audio",
+        "description": "The transcoder picks up new audio files from the media store.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "The transcoder picks up each new audio file from the media store",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "process:transcoder",
+        "destination": "store:media-store",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "data_description": "new audio file",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "operations": "read"
+      },
+      {
+        "id": "flow:entity:listeners-podcast-app>process:transcoder>download-versions",
+        "name": "download versions",
+        "description": "Listeners' podcast apps download smaller audio versions made by the transcoder.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "the smaller versions that listeners' apps download.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "entity:listeners-podcast-app",
+        "destination": "process:transcoder",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "data_description": "smaller audio versions",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "operations": "read"
+      },
+      {
+        "id": "flow:entity:listeners-podcast-app>process:feed-service>fetch-rss-feed",
+        "name": "fetch RSS feed",
+        "description": "Listeners' podcast apps fetch each show's RSS feed from the feed service.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "Listeners' podcast apps fetch each show's RSS feed from the feed service",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "entity:listeners-podcast-app",
+        "destination": "process:feed-service",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "data_description": "RSS feed",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "operations": "read"
+      },
+      {
+        "id": "flow:process:feed-service>store:show-database>read-show-data",
+        "name": "read show data",
+        "description": "The feed service reads the show database to build each feed.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "The feed service reads the show database to build each feed.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "process:feed-service",
+        "destination": "store:show-database",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "data_description": "show data and episode details",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "operations": "read"
+      },
+      {
+        "id": "flow:entity:ad-partner>process:stats-importer>send-download-counts",
+        "name": "send download counts",
+        "description": "The ad partner sends files of download counts to the stats importer.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "our ad partner sends us files of download counts.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "entity:ad-partner",
+        "destination": "process:stats-importer",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "data_description": "files of download counts",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "operations": "write"
+      },
+      {
+        "id": "flow:process:stats-importer>process:import-job>start-import-job",
+        "name": "start import job",
+        "description": "The stats importer starts a new import job for each arriving file.",
+        "assets": [],
+        "source_excerpt": "The stats importer starts a new import job for every file that arrives",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "process:stats-importer",
+        "destination": "process:import-job",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "data_description": "import job invocation",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "operations": "unknown"
+      },
+      {
+        "id": "flow:process:import-job>store:stats-database>write-counts",
+        "name": "write counts",
+        "description": "The import job writes download counts to the stats database.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "writes the counts to the stats database.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "process:import-job",
+        "destination": "store:stats-database",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "data_description": "download counts",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "operations": "write"
+      }
+    ],
+    "trust_boundaries": [
+      {
+        "id": "boundary:hosting-account",
+        "name": "hosting account",
+        "description": "The hosting account in which the system runs.",
+        "assets": [],
+        "source_excerpt": "All of this runs in one hosting account.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "kind": "network"
+      },
+      {
+        "id": "boundary:outside",
+        "name": "outside",
+        "description": "The zone outside the hosting account containing podcasters, listeners' apps, and the ad partner.",
+        "assets": [],
+        "source_excerpt": "The podcasters, the listeners' apps and the ad partner are outside it.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "kind": "tenant"
+      }
+    ],
+    "assumptions": [
+      {
+        "assumption": "The feed service is internet-facing because the source describes it as public.",
+        "element_id": "process:feed-service",
+        "attribute": "exposure",
+        "basis": "The source states that the feed service is public."
+      },
+      {
+        "assumption": "The hosting account is a network trust boundary because the source places all system components in one hosting account.",
+        "element_id": "boundary:hosting-account",
+        "attribute": "kind",
+        "basis": "The source states: \"All of this runs in one hosting account.\""
+      },
+      {
+        "assumption": "The outside zone is a tenant trust boundary because it contains parties outside the hosting account's control.",
+        "element_id": "boundary:outside",
+        "attribute": "kind",
+        "basis": "The source states that the podcasters, listeners' apps, and ad partner are outside the hosting account."
+      }
+    ],
+    "capabilities": [],
+    "excerpt_repairs": []
+  },
+  "issues": [],
+  "repair": null
+}

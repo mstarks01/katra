@@ -52,3 +52,9 @@ value and their quote, and `reviewed_by` stays the maintainer's.
 |---|---|---|
 | `store:device-registry` | `stated` | `inferred` |
 | `store:telemetry-lake` | `stated` | `inferred` |
+
+## Ruling of 2026-12-05 (#2542): a bucket poll states no transport
+
+| # | Path | Before | After | Ruling |
+|---|---|---|---|---|
+| 8 | `flow:entity:sensor-node>store:firmware-bucket>poll-firmware.protocol` | `HTTPS` | `unknown` | The source names a Cloud Storage bucket and no transport, so HTTPS is an inference. `encryption_in_transit` stays `unknown`. The note of the spoofing claim on this flow no longer says that the poll runs over HTTPS. |

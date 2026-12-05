@@ -1,0 +1,990 @@
+{
+  "raw": {
+    "external_entities": [
+      {
+        "id": "entity:customer-user",
+        "name": "Customer user",
+        "description": "A person at a customer company who uses the billing app as an admin or viewer.",
+        "assets": [
+          "pii",
+          "credentials"
+        ],
+        "source_excerpt": "People at a customer company use the billing app in their browser over HTTPS.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "Users sign in with an email address and a password and get a session cookie. Each user is either an admin or a viewer.",
+        "kind": "human",
+        "trust_zone": "boundary:customer-company"
+      },
+      {
+        "id": "entity:payer",
+        "name": "Payer",
+        "description": "The payer who receives an invoice email and accesses the payment page.",
+        "assets": [
+          "pii"
+        ],
+        "source_excerpt": "Each invoice email sends the payer a link that ends in the invoice number.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The payment page asks the payer to sign in to nothing.",
+        "kind": "human",
+        "trust_zone": "unknown"
+      },
+      {
+        "id": "entity:support-agent",
+        "name": "Support agent",
+        "description": "A support employee who uses the admin console and can open billing-app sessions as customer users.",
+        "assets": [
+          "pii",
+          "credentials"
+        ],
+        "source_excerpt": "Our support agents work from the support office network.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "Each agent signs in to the admin console with their own account and a one-time code.",
+        "kind": "human",
+        "trust_zone": "boundary:support-office-network"
+      }
+    ],
+    "processes": [
+      {
+        "id": "process:billing-app",
+        "name": "Billing app",
+        "description": "The shared application that serves users, manages invoices, queries the tenant database, submits render jobs, and fetches PDFs.",
+        "assets": [
+          "financial",
+          "pii",
+          "business-critical-data"
+        ],
+        "source_excerpt": "all companies share one billing app, one database and one PDF bucket in our cloud platform.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "It applies company filters to database queries, saves fields received from invoice edit forms, and uses shared database and bucket credentials.",
+        "technology": "unknown",
+        "trust_zone": "boundary:cloud-platform",
+        "exposure": "unknown",
+        "interface_kind": "web"
+      },
+      {
+        "id": "process:admin-console",
+        "name": "Admin console",
+        "description": "The console used by support agents to open sessions in the billing app as customer users.",
+        "assets": [
+          "pii",
+          "credentials"
+        ],
+        "source_excerpt": "From the admin console an agent can open a session in the billing app as any customer user.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The admin console is reachable only from the support office network.",
+        "technology": "unknown",
+        "trust_zone": "unknown",
+        "exposure": "internal",
+        "interface_kind": "web"
+      },
+      {
+        "id": "process:pdf-renderer",
+        "name": "PDF renderer",
+        "description": "A worker that consumes render jobs, reads invoices, and writes PDFs to the PDF bucket.",
+        "assets": [
+          "financial",
+          "business-critical-data"
+        ],
+        "source_excerpt": "The PDF renderer takes jobs off the queue one at a time, reads the invoice from the tenant database and writes the PDF to the PDF bucket",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "It trusts the company ID carried by the render job.",
+        "technology": "unknown",
+        "trust_zone": "unknown",
+        "exposure": "unknown",
+        "interface_kind": "non-web"
+      }
+    ],
+    "data_stores": [
+      {
+        "id": "store:tenant-database",
+        "name": "Tenant database",
+        "description": "The shared PostgreSQL database containing every company's invoices, customers, and payout bank details.",
+        "assets": [
+          "financial",
+          "pii"
+        ],
+        "source_excerpt": "The billing app keeps every company's invoices, customers and payout bank details in one PostgreSQL database, the tenant database.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "Every table has a company ID column. The billing app applies the company filter; the database has no row-level security. The database's protection at rest was not recorded.",
+        "technology": "PostgreSQL",
+        "trust_zone": "boundary:cloud-platform",
+        "data_classification": "confidential",
+        "encryption_at_rest": {
+          "state": "unknown",
+          "detail": "Nobody recorded how the database is protected at rest."
+        }
+      },
+      {
+        "id": "store:render-queue",
+        "name": "Render queue",
+        "description": "The queue holding PDF render jobs containing a company ID and invoice number.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "To make a PDF, the billing app puts a render job on the render queue.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The text does not state where the queue runs or how it is protected at rest.",
+        "technology": "unknown",
+        "trust_zone": "unknown",
+        "data_classification": "unknown",
+        "encryption_at_rest": {
+          "state": "unknown",
+          "detail": "Nobody recorded how the queue is protected at rest."
+        }
+      },
+      {
+        "id": "store:pdf-bucket",
+        "name": "PDF bucket",
+        "description": "The shared bucket where rendered PDFs are stored under a company ID and invoice number.",
+        "assets": [
+          "financial"
+        ],
+        "source_excerpt": "The PDF renderer takes jobs off the queue one at a time, reads the invoice from the tenant database and writes the PDF to the PDF bucket under the company ID and the invoice number.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The billing app fetches PDFs with one service credential for all companies. The bucket's protection at rest was not recorded.",
+        "technology": "unknown",
+        "trust_zone": "boundary:cloud-platform",
+        "data_classification": "confidential",
+        "encryption_at_rest": {
+          "state": "unknown",
+          "detail": "Nobody recorded how the bucket is protected at rest."
+        }
+      }
+    ],
+    "data_flows": [
+      {
+        "id": "flow:entity:customer-user>process:billing-app>use-billing-app",
+        "name": "Use billing app",
+        "description": "Customer users use the billing app to view and edit invoices.",
+        "assets": [
+          "financial",
+          "pii",
+          "business-critical-data"
+        ],
+        "source_excerpt": "People at a customer company use the billing app in their browser over HTTPS.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The billing app loads invoices by invoice number. It is not recorded whether it checks the invoice's company or rechecks the user's role.",
+        "source": "entity:customer-user",
+        "destination": "process:billing-app",
+        "protocol": "HTTPS",
+        "authentication": {
+          "state": "stated",
+          "detail": "Email address and password; session cookie"
+        },
+        "data_description": "Invoices, customer records, payout bank details, and invoice edits",
+        "encryption_in_transit": {
+          "state": "stated",
+          "detail": "HTTPS"
+        },
+        "operations": "read-write"
+      },
+      {
+        "id": "flow:entity:payer>process:billing-app>open-payment-page",
+        "name": "Open payment page",
+        "description": "A payer follows an invoice link and requests the payment page.",
+        "assets": [
+          "financial"
+        ],
+        "source_excerpt": "The payment page shows the invoice, the company's name and its bank details, and it asks the payer to sign in to nothing.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The payment page is part of the billing app.",
+        "source": "entity:payer",
+        "destination": "process:billing-app",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "absent",
+          "detail": "The payer is asked to sign in to nothing."
+        },
+        "data_description": "Invoice, company name, and bank details",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "No transport was stated for the payment-page request."
+        },
+        "operations": "read"
+      },
+      {
+        "id": "flow:process:billing-app>entity:payer>send-invoice-link",
+        "name": "Send invoice link",
+        "description": "The billing app sends an invoice email containing a link to the invoice number.",
+        "assets": [
+          "financial"
+        ],
+        "source_excerpt": "Each invoice email sends the payer a link that ends in the invoice number.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "process:billing-app",
+        "destination": "entity:payer",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "No authentication was stated for invoice email delivery."
+        },
+        "data_description": "Invoice link containing the invoice number",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "No transport was stated for invoice email delivery."
+        },
+        "operations": "write"
+      },
+      {
+        "id": "flow:process:billing-app>store:tenant-database>manage-tenant-data",
+        "name": "Manage tenant data",
+        "description": "The billing app reads and writes invoices, customer records, and payout bank details in the tenant database.",
+        "assets": [
+          "financial",
+          "pii"
+        ],
+        "source_excerpt": "The billing app keeps every company's invoices, customers and payout bank details in one PostgreSQL database, the tenant database.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The app connects with one database account for all companies.",
+        "source": "process:billing-app",
+        "destination": "store:tenant-database",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "stated",
+          "detail": "One database account for all companies"
+        },
+        "data_description": "Invoices, customer records, and payout bank details",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "Nobody recorded how the billing app reaches the database."
+        },
+        "operations": "read-write"
+      },
+      {
+        "id": "flow:process:billing-app>store:render-queue>enqueue-render-job",
+        "name": "Enqueue render job",
+        "description": "The billing app puts a PDF render job on the render queue.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "To make a PDF, the billing app puts a render job on the render queue.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "process:billing-app",
+        "destination": "store:render-queue",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "No authentication was stated for the queue connection."
+        },
+        "data_description": "Company ID and invoice number",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "Nobody recorded how the billing app reaches the queue."
+        },
+        "operations": "write"
+      },
+      {
+        "id": "flow:process:pdf-renderer>store:render-queue>consume-render-job",
+        "name": "Consume render job",
+        "description": "The PDF renderer takes render jobs from the render queue.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "The PDF renderer takes jobs off the queue one at a time",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "process:pdf-renderer",
+        "destination": "store:render-queue",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "No authentication was stated for the renderer's queue connection."
+        },
+        "data_description": "Company ID and invoice number",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "Nobody recorded how the renderer reaches the queue."
+        },
+        "operations": "read"
+      },
+      {
+        "id": "flow:process:pdf-renderer>store:tenant-database>read-invoice",
+        "name": "Read invoice",
+        "description": "The PDF renderer reads an invoice from the tenant database.",
+        "assets": [
+          "financial"
+        ],
+        "source_excerpt": "The PDF renderer takes jobs off the queue one at a time, reads the invoice from the tenant database",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The renderer trusts the company ID carried by the job.",
+        "source": "process:pdf-renderer",
+        "destination": "store:tenant-database",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "No authentication was stated for the renderer's database connection."
+        },
+        "data_description": "Invoice identified by company ID and invoice number",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "Nobody recorded how the renderer reaches the database."
+        },
+        "operations": "read"
+      },
+      {
+        "id": "flow:process:pdf-renderer>store:pdf-bucket>write-pdf",
+        "name": "Write PDF",
+        "description": "The PDF renderer writes a rendered PDF to the PDF bucket under the company ID and invoice number.",
+        "assets": [
+          "financial"
+        ],
+        "source_excerpt": "writes the PDF to the PDF bucket under the company ID and the invoice number.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "process:pdf-renderer",
+        "destination": "store:pdf-bucket",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "No authentication was stated for the renderer's bucket connection."
+        },
+        "data_description": "Rendered invoice PDF",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "Nobody recorded how the renderer reaches the bucket."
+        },
+        "operations": "write"
+      },
+      {
+        "id": "flow:process:billing-app>store:pdf-bucket>fetch-pdf",
+        "name": "Fetch PDF",
+        "description": "The billing app fetches PDFs from the PDF bucket.",
+        "assets": [
+          "financial"
+        ],
+        "source_excerpt": "The billing app fetches PDFs from the bucket with one service credential for all companies.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "process:billing-app",
+        "destination": "store:pdf-bucket",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "stated",
+          "detail": "One service credential for all companies"
+        },
+        "data_description": "Rendered invoice PDF",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "Nobody recorded how the billing app reaches the bucket."
+        },
+        "operations": "read"
+      },
+      {
+        "id": "flow:entity:support-agent>process:admin-console>sign-in-console",
+        "name": "Sign in console",
+        "description": "A support agent signs in to the admin console.",
+        "assets": [
+          "credentials"
+        ],
+        "source_excerpt": "each agent signs in to it with their own account and a one-time code.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "entity:support-agent",
+        "destination": "process:admin-console",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "stated",
+          "detail": "The agent's own account and a one-time code"
+        },
+        "data_description": "Account credentials and one-time code",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "No transport was stated for the admin-console sign-in."
+        },
+        "operations": "read"
+      },
+      {
+        "id": "flow:process:admin-console>process:billing-app>open-user-session",
+        "name": "Open user session",
+        "description": "The admin console opens a billing-app session as a customer user on behalf of a support agent.",
+        "assets": [
+          "pii",
+          "credentials"
+        ],
+        "source_excerpt": "From the admin console an agent can open a session in the billing app as any customer user.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "Everything the agent then does is recorded against the customer user and not against the agent.",
+        "source": "process:admin-console",
+        "destination": "process:billing-app",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "stated",
+          "detail": "A session as the selected customer user"
+        },
+        "data_description": "Customer-user session and subsequent billing-app actions",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "No transport was stated between the admin console and billing app."
+        },
+        "operations": "read-write"
+      }
+    ],
+    "trust_boundaries": [
+      {
+        "id": "boundary:cloud-platform",
+        "name": "Cloud platform",
+        "description": "The cloud platform in which the shared billing app, tenant database, and PDF bucket run.",
+        "assets": [],
+        "source_excerpt": "all companies share one billing app, one database and one PDF bucket in our cloud platform.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "kind": "network"
+      },
+      {
+        "id": "boundary:support-office-network",
+        "name": "Support office network",
+        "description": "The network from which support agents work and the admin console is reachable.",
+        "assets": [],
+        "source_excerpt": "Our support agents work from the support office network.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "kind": "network"
+      },
+      {
+        "id": "boundary:customer-company",
+        "name": "Customer company",
+        "description": "The customer-company tenant boundary; each customer company is one tenant.",
+        "assets": [],
+        "source_excerpt": "Each customer company is one tenant",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The service is shared across customer companies.",
+        "kind": "tenant"
+      }
+    ],
+    "assumptions": [
+      {
+        "assumption": "The tenant database contains confidential data.",
+        "element_id": "store:tenant-database",
+        "attribute": "data_classification",
+        "basis": "It contains invoices, customer records, and payout bank details, whose disclosure harms people or the business."
+      },
+      {
+        "assumption": "The PDF bucket contains confidential data.",
+        "element_id": "store:pdf-bucket",
+        "attribute": "data_classification",
+        "basis": "It stores rendered invoice PDFs, which contain financially sensitive invoice information."
+      }
+    ]
+  },
+  "normalized": {
+    "external_entities": [
+      {
+        "id": "entity:customer-user",
+        "name": "Customer user",
+        "description": "A person at a customer company who uses the billing app as an admin or viewer.",
+        "assets": [
+          "pii",
+          "credentials"
+        ],
+        "source_excerpt": "People at a customer company use the billing app in their browser over HTTPS.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "Users sign in with an email address and a password and get a session cookie. Each user is either an admin or a viewer.",
+        "kind": "human",
+        "trust_zone": "boundary:customer-company"
+      },
+      {
+        "id": "entity:payer",
+        "name": "Payer",
+        "description": "The payer who receives an invoice email and accesses the payment page.",
+        "assets": [
+          "pii"
+        ],
+        "source_excerpt": "Each invoice email sends the payer a link that ends in the invoice number.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The payment page asks the payer to sign in to nothing.",
+        "kind": "human",
+        "trust_zone": "unknown"
+      },
+      {
+        "id": "entity:support-agent",
+        "name": "Support agent",
+        "description": "A support employee who uses the admin console and can open billing-app sessions as customer users.",
+        "assets": [
+          "pii",
+          "credentials"
+        ],
+        "source_excerpt": "Our support agents work from the support office network.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "Each agent signs in to the admin console with their own account and a one-time code.",
+        "kind": "human",
+        "trust_zone": "boundary:support-office-network"
+      }
+    ],
+    "processes": [
+      {
+        "id": "process:billing-app",
+        "name": "Billing app",
+        "description": "The shared application that serves users, manages invoices, queries the tenant database, submits render jobs, and fetches PDFs.",
+        "assets": [
+          "financial",
+          "pii",
+          "business-critical-data"
+        ],
+        "source_excerpt": "all companies share one billing app, one database and one PDF bucket in our cloud platform.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "It applies company filters to database queries, saves fields received from invoice edit forms, and uses shared database and bucket credentials.",
+        "technology": "unknown",
+        "trust_zone": "boundary:cloud-platform",
+        "exposure": "unknown",
+        "interface_kind": "web"
+      },
+      {
+        "id": "process:admin-console",
+        "name": "Admin console",
+        "description": "The console used by support agents to open sessions in the billing app as customer users.",
+        "assets": [
+          "pii",
+          "credentials"
+        ],
+        "source_excerpt": "From the admin console an agent can open a session in the billing app as any customer user.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The admin console is reachable only from the support office network.",
+        "technology": "unknown",
+        "trust_zone": "unknown",
+        "exposure": "internal",
+        "interface_kind": "web"
+      },
+      {
+        "id": "process:pdf-renderer",
+        "name": "PDF renderer",
+        "description": "A worker that consumes render jobs, reads invoices, and writes PDFs to the PDF bucket.",
+        "assets": [
+          "financial",
+          "business-critical-data"
+        ],
+        "source_excerpt": "The PDF renderer takes jobs off the queue one at a time, reads the invoice from the tenant database and writes the PDF to the PDF bucket",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "It trusts the company ID carried by the render job.",
+        "technology": "unknown",
+        "trust_zone": "unknown",
+        "exposure": "unknown",
+        "interface_kind": "non-web"
+      }
+    ],
+    "data_stores": [
+      {
+        "id": "store:tenant-database",
+        "name": "Tenant database",
+        "description": "The shared PostgreSQL database containing every company's invoices, customers, and payout bank details.",
+        "assets": [
+          "financial",
+          "pii"
+        ],
+        "source_excerpt": "The billing app keeps every company's invoices, customers and payout bank details in one PostgreSQL database, the tenant database.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "Every table has a company ID column. The billing app applies the company filter; the database has no row-level security. The database's protection at rest was not recorded.",
+        "technology": "PostgreSQL",
+        "trust_zone": "boundary:cloud-platform",
+        "data_classification": "confidential",
+        "encryption_at_rest": {
+          "state": "unknown",
+          "detail": "Nobody recorded how the database is protected at rest."
+        }
+      },
+      {
+        "id": "store:render-queue",
+        "name": "Render queue",
+        "description": "The queue holding PDF render jobs containing a company ID and invoice number.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "To make a PDF, the billing app puts a render job on the render queue.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The text does not state where the queue runs or how it is protected at rest.",
+        "technology": "unknown",
+        "trust_zone": "unknown",
+        "data_classification": "unknown",
+        "encryption_at_rest": {
+          "state": "unknown",
+          "detail": "Nobody recorded how the queue is protected at rest."
+        }
+      },
+      {
+        "id": "store:pdf-bucket",
+        "name": "PDF bucket",
+        "description": "The shared bucket where rendered PDFs are stored under a company ID and invoice number.",
+        "assets": [
+          "financial"
+        ],
+        "source_excerpt": "The PDF renderer takes jobs off the queue one at a time, reads the invoice from the tenant database and writes the PDF to the PDF bucket under the company ID and the invoice number.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The billing app fetches PDFs with one service credential for all companies. The bucket's protection at rest was not recorded.",
+        "technology": "unknown",
+        "trust_zone": "boundary:cloud-platform",
+        "data_classification": "confidential",
+        "encryption_at_rest": {
+          "state": "unknown",
+          "detail": "Nobody recorded how the bucket is protected at rest."
+        }
+      }
+    ],
+    "data_flows": [
+      {
+        "id": "flow:entity:customer-user>process:billing-app>use-billing-app",
+        "name": "Use billing app",
+        "description": "Customer users use the billing app to view and edit invoices.",
+        "assets": [
+          "financial",
+          "pii",
+          "business-critical-data"
+        ],
+        "source_excerpt": "People at a customer company use the billing app in their browser over HTTPS.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The billing app loads invoices by invoice number. It is not recorded whether it checks the invoice's company or rechecks the user's role.",
+        "source": "entity:customer-user",
+        "destination": "process:billing-app",
+        "protocol": "HTTPS",
+        "authentication": {
+          "state": "stated",
+          "detail": "Email address and password; session cookie"
+        },
+        "data_description": "Invoices, customer records, payout bank details, and invoice edits",
+        "encryption_in_transit": {
+          "state": "stated",
+          "detail": "HTTPS"
+        },
+        "operations": "read-write"
+      },
+      {
+        "id": "flow:entity:payer>process:billing-app>open-payment-page",
+        "name": "Open payment page",
+        "description": "A payer follows an invoice link and requests the payment page.",
+        "assets": [
+          "financial"
+        ],
+        "source_excerpt": "The payment page shows the invoice, the company's name and its bank details, and it asks the payer to sign in to nothing.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The payment page is part of the billing app.",
+        "source": "entity:payer",
+        "destination": "process:billing-app",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "absent",
+          "detail": "The payer is asked to sign in to nothing."
+        },
+        "data_description": "Invoice, company name, and bank details",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "No transport was stated for the payment-page request."
+        },
+        "operations": "read"
+      },
+      {
+        "id": "flow:process:billing-app>entity:payer>send-invoice-link",
+        "name": "Send invoice link",
+        "description": "The billing app sends an invoice email containing a link to the invoice number.",
+        "assets": [
+          "financial"
+        ],
+        "source_excerpt": "Each invoice email sends the payer a link that ends in the invoice number.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "process:billing-app",
+        "destination": "entity:payer",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "No authentication was stated for invoice email delivery."
+        },
+        "data_description": "Invoice link containing the invoice number",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "No transport was stated for invoice email delivery."
+        },
+        "operations": "write"
+      },
+      {
+        "id": "flow:process:billing-app>store:tenant-database>manage-tenant-data",
+        "name": "Manage tenant data",
+        "description": "The billing app reads and writes invoices, customer records, and payout bank details in the tenant database.",
+        "assets": [
+          "financial",
+          "pii"
+        ],
+        "source_excerpt": "The billing app keeps every company's invoices, customers and payout bank details in one PostgreSQL database, the tenant database.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The app connects with one database account for all companies.",
+        "source": "process:billing-app",
+        "destination": "store:tenant-database",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "stated",
+          "detail": "One database account for all companies"
+        },
+        "data_description": "Invoices, customer records, and payout bank details",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "Nobody recorded how the billing app reaches the database."
+        },
+        "operations": "read-write"
+      },
+      {
+        "id": "flow:process:billing-app>store:render-queue>enqueue-render-job",
+        "name": "Enqueue render job",
+        "description": "The billing app puts a PDF render job on the render queue.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "To make a PDF, the billing app puts a render job on the render queue.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "process:billing-app",
+        "destination": "store:render-queue",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "No authentication was stated for the queue connection."
+        },
+        "data_description": "Company ID and invoice number",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "Nobody recorded how the billing app reaches the queue."
+        },
+        "operations": "write"
+      },
+      {
+        "id": "flow:process:pdf-renderer>store:render-queue>consume-render-job",
+        "name": "Consume render job",
+        "description": "The PDF renderer takes render jobs from the render queue.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "The PDF renderer takes jobs off the queue one at a time",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "process:pdf-renderer",
+        "destination": "store:render-queue",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "No authentication was stated for the renderer's queue connection."
+        },
+        "data_description": "Company ID and invoice number",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "Nobody recorded how the renderer reaches the queue."
+        },
+        "operations": "read"
+      },
+      {
+        "id": "flow:process:pdf-renderer>store:tenant-database>read-invoice",
+        "name": "Read invoice",
+        "description": "The PDF renderer reads an invoice from the tenant database.",
+        "assets": [
+          "financial"
+        ],
+        "source_excerpt": "The PDF renderer takes jobs off the queue one at a time, reads the invoice from the tenant database",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The renderer trusts the company ID carried by the job.",
+        "source": "process:pdf-renderer",
+        "destination": "store:tenant-database",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "No authentication was stated for the renderer's database connection."
+        },
+        "data_description": "Invoice identified by company ID and invoice number",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "Nobody recorded how the renderer reaches the database."
+        },
+        "operations": "read"
+      },
+      {
+        "id": "flow:process:pdf-renderer>store:pdf-bucket>write-pdf",
+        "name": "Write PDF",
+        "description": "The PDF renderer writes a rendered PDF to the PDF bucket under the company ID and invoice number.",
+        "assets": [
+          "financial"
+        ],
+        "source_excerpt": "writes the PDF to the PDF bucket under the company ID and the invoice number.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "process:pdf-renderer",
+        "destination": "store:pdf-bucket",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "No authentication was stated for the renderer's bucket connection."
+        },
+        "data_description": "Rendered invoice PDF",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "Nobody recorded how the renderer reaches the bucket."
+        },
+        "operations": "write"
+      },
+      {
+        "id": "flow:process:billing-app>store:pdf-bucket>fetch-pdf",
+        "name": "Fetch PDF",
+        "description": "The billing app fetches PDFs from the PDF bucket.",
+        "assets": [
+          "financial"
+        ],
+        "source_excerpt": "The billing app fetches PDFs from the bucket with one service credential for all companies.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "process:billing-app",
+        "destination": "store:pdf-bucket",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "stated",
+          "detail": "One service credential for all companies"
+        },
+        "data_description": "Rendered invoice PDF",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "Nobody recorded how the billing app reaches the bucket."
+        },
+        "operations": "read"
+      },
+      {
+        "id": "flow:entity:support-agent>process:admin-console>sign-in-console",
+        "name": "Sign in console",
+        "description": "A support agent signs in to the admin console.",
+        "assets": [
+          "credentials"
+        ],
+        "source_excerpt": "each agent signs in to it with their own account and a one-time code.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "entity:support-agent",
+        "destination": "process:admin-console",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "stated",
+          "detail": "The agent's own account and a one-time code"
+        },
+        "data_description": "Account credentials and one-time code",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "No transport was stated for the admin-console sign-in."
+        },
+        "operations": "read"
+      },
+      {
+        "id": "flow:process:admin-console>process:billing-app>open-user-session",
+        "name": "Open user session",
+        "description": "The admin console opens a billing-app session as a customer user on behalf of a support agent.",
+        "assets": [
+          "pii",
+          "credentials"
+        ],
+        "source_excerpt": "From the admin console an agent can open a session in the billing app as any customer user.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "Everything the agent then does is recorded against the customer user and not against the agent.",
+        "source": "process:admin-console",
+        "destination": "process:billing-app",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "stated",
+          "detail": "A session as the selected customer user"
+        },
+        "data_description": "Customer-user session and subsequent billing-app actions",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "No transport was stated between the admin console and billing app."
+        },
+        "operations": "read-write"
+      }
+    ],
+    "trust_boundaries": [
+      {
+        "id": "boundary:cloud-platform",
+        "name": "Cloud platform",
+        "description": "The cloud platform in which the shared billing app, tenant database, and PDF bucket run.",
+        "assets": [],
+        "source_excerpt": "all companies share one billing app, one database and one PDF bucket in our cloud platform.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "kind": "network"
+      },
+      {
+        "id": "boundary:support-office-network",
+        "name": "Support office network",
+        "description": "The network from which support agents work and the admin console is reachable.",
+        "assets": [],
+        "source_excerpt": "Our support agents work from the support office network.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "kind": "network"
+      },
+      {
+        "id": "boundary:customer-company",
+        "name": "Customer company",
+        "description": "The customer-company tenant boundary; each customer company is one tenant.",
+        "assets": [],
+        "source_excerpt": "Each customer company is one tenant",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The service is shared across customer companies.",
+        "kind": "tenant"
+      }
+    ],
+    "assumptions": [
+      {
+        "assumption": "The tenant database contains confidential data.",
+        "element_id": "store:tenant-database",
+        "attribute": "data_classification",
+        "basis": "It contains invoices, customer records, and payout bank details, whose disclosure harms people or the business."
+      },
+      {
+        "assumption": "The PDF bucket contains confidential data.",
+        "element_id": "store:pdf-bucket",
+        "attribute": "data_classification",
+        "basis": "It stores rendered invoice PDFs, which contain financially sensitive invoice information."
+      }
+    ],
+    "capabilities": [],
+    "excerpt_repairs": []
+  },
+  "issues": [],
+  "repair": null
+}

@@ -102,6 +102,7 @@ Not part of the question, but the records cite these names, so you need them.
 - `process:moderation-website` — moderation website's trust_zone is boundary:production-network, which the schema requires and no source states. (basis: The source places the lobby and game server in production. That placement does not automatically extend to the moderation website.)
 - `store:player-database` — player database's trust_zone is boundary:production-network, which the schema requires and no source states. (basis: A database serving production components need not share their network. Unknown storage encryption supplies no placement evidence.)
 - `store:stats-database` — stats database's trust_zone is boundary:production-network, which the schema requires and no source states. (basis: The stats database's role does not establish production-network membership. Unknown storage encryption supplies no placement evidence.)
+- `flow:entity:player>process:game-client>launch-and-play` — The player uses the client on their own machine, and no network carries this flow. (basis: The source says "Players run our game client on their own machines.")
 
 ### Your list
 
@@ -398,7 +399,7 @@ your missing list, your notes and a digest of each file you read:
       "notes": "<counts, and anything you would change>",
       "opened_digests": {
       "source.md": "17e797d0315fdd53d5acf05962ca0ae8a23e08f84779f8528ade6422c34577a3",
-      "model.json": "400ad2ee53ee5b0e87c310c881be77f6cc748b7f817fc176bf8967818238c3eb",
+      "model.json": "acc4458e2056b86d2d6f41570335212504981a7309de501e39c1746ad0bfc140",
       "claims/asvs.json": "79b1fb614daf429bf079268027870240a41c056ba1d41174eb35007f22006bf8",
       "claims/stride.json": "d73f4e1c73347ca077f365f3cf313fa1afa037e3dc5e12091afa1e57f8bd9b52"
       }
