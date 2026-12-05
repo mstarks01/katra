@@ -776,6 +776,30 @@ class TestAMappedSource:
         assert client.get(back, follow_redirects=False).status_code == 403
         assert account_of(store, "mallory") is None
 
+    def test_a_role_change_revokes_the_codes_the_account_made(self, web, provider):
+        client, store = web
+        source_id = self.mapped(client, store, provider)
+        person_login(client, provider, source_id, "bob", groups=["katra-admins"])
+        made = client.post(
+            "/accounts/invitations",
+            json={"role": "administrator", "source_id": passkey_source_id(store)},
+            headers=SAME_ORIGIN,
+        )
+        assert made.status_code == 201, made.text
+        person_login(client, provider, source_id, "bob", groups=["katra-users"])
+        assert account_of(store, "bob").role == "member"
+        assert rows(store, select(invitations_table)) == []
+        [revoked] = rows(
+            store,
+            select(audit_records_table.c.detail).where(
+                audit_records_table.c.event == "invitation_revoked"
+            ),
+        )
+        assert json.loads(revoked.detail) == {
+            "role": "administrator",
+            "cause": "role-changed",
+        }
+
     def test_a_token_with_no_mapped_group_is_refused(self, web, provider):
         client, store = web
         source_id = self.mapped(client, store, provider)

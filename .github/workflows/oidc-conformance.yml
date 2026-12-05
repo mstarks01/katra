@@ -23,6 +23,7 @@ on:
       - src/katra/machine_accounts.py
       - src/katra/link_codes.py
       - src/katra/invitations.py
+      - src/katra/code_revokes.py
       - src/katra/identity_sources.py
       - src/katra/login_records.py
       - src/katra/install_setup.py
@@ -57,6 +58,7 @@ on:
       - src/katra/machine_accounts.py
       - src/katra/link_codes.py
       - src/katra/invitations.py
+      - src/katra/code_revokes.py
       - src/katra/identity_sources.py
       - src/katra/login_records.py
       - src/katra/install_setup.py

@@ -4,6 +4,7 @@
 - **Date**: 2026-11-27
 - **Effort**: [#2406](https://github.com/mstarks01/katra/issues/2406), on the
   multi-user accounts map [#2404](https://github.com/mstarks01/katra/issues/2404)
+- **Amended by**: [#2514](https://github.com/mstarks01/katra/issues/2514), by a ruling of the maintainer
 
 ## Context
 
@@ -40,6 +41,14 @@ email. An invitation can carry an optional note, such as "Priya, new analyst",
 that only administrators see in the Invitations list, so that they can tell
 waiting invitations apart. The note is not the account's name: the person
 types their own name when the invitation is used.
+
+> **Amended by [#2514](https://github.com/mstarks01/katra/issues/2514).** By a ruling of the maintainer, a
+> change of the role of an account, its disable and its delete revoke each open
+> Invitation and each open Link Code that the account made. The revokes commit
+> in the transaction of the change, and each one writes an Audit Record with
+> the cause. So a code never admits a person after its maker loses the right
+> to make it. The Accounts page and the account page show the maker of each
+> open Invitation and Link Code.
 
 **A refused person sees a plain refusal page, and the service stores nothing
 about them.**

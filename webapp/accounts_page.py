@@ -229,6 +229,7 @@ def add_account_routes(
                         "id": invitation.digest,
                         "role": invitation.role,
                         "note": invitation.note,
+                        "made_by": invitation.made_by,
                         "created_at": invitation.created_at.isoformat(),
                         "expires_at": invitation.expires_at.isoformat(),
                     }
@@ -470,6 +471,7 @@ def add_account_routes(
                 "link_codes": [
                     {
                         "id": code.digest,
+                        "made_by": code.made_by,
                         "created_at": code.created_at.isoformat(),
                         "expires_at": code.expires_at.isoformat(),
                     }

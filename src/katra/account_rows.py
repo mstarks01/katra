@@ -91,6 +91,16 @@ def link_code_open(now: datetime) -> ColumnElement[bool]:
     return sql_tables().link_codes.c.expires_at > now
 
 
+def with_maker(codes: Any) -> tuple[Any, Any]:
+    """The name of the account that made each row of the code table
+    ``codes``, as the column ``made_by``, and the join that reads it. The
+    name is ``None`` where no account made the row."""
+    accounts = sql_tables().accounts
+    return accounts.c.name.label("made_by"), codes.outerjoin(
+        accounts, accounts.c.owner_id == codes.c.created_by
+    )
+
+
 class NoAdministrator(Exception):
     """The guard refused a change: after it, no administrator could log in.
     It rolls back the transaction of the change."""
