@@ -10,7 +10,7 @@ const startPrototype = () => {
     A: "Rows: a table for parts, groups and flows",
     B: "Canvas: drag parts between zone boxes",
     C: "Doubts first: walk only the doubtful items",
-    D: "Report-style drawing, image behind a button, then the tools",
+    D: "Report-style drawing, image as a thumbnail, then the tools",
     E: "Edit in the drawing: no tool panels",
   };
   const SCENARIOS = {
@@ -487,8 +487,14 @@ const startPrototype = () => {
         h("span", { class: "hint" }, ` ${d.why}`)), d.id)));
       return h("div", {}, tally(),
         h("div", { class: "stacked" },
-          h("details", { class: "my-image", open: imageOpen, on: { toggle: (ev) => { imageOpen = ev.target.open; } } },
-            h("summary", {}, imageOpen ? "Hide my image" : "Show my image"), imagePane()),
+          h("div", { class: `thumb${imageOpen ? " pinned" : ""}`, tabindex: 0, role: "button",
+            "aria-label": `Your image ${original.file}. Hover or focus to enlarge, click to keep it open.`,
+            on: {
+              click: () => { imageOpen = !imageOpen; rerender(); },
+              keydown: (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); imageOpen = !imageOpen; rerender(); } },
+            } },
+            h("div", { class: "thumb-small" }, drawImage(), h("span", { class: "hint" }, "Your image")),
+            h("div", { class: "thumb-large" }, imagePane(), h("span", { class: "hint" }, imageOpen ? "Click to close" : "Click to keep open"))),
           reportDrawing()),
         h("div", { class: "tools" },
           h("section", {}, h("h3", {}, "Selected"), inspector()),
