@@ -28,11 +28,12 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
+from collections import defaultdict
 from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from contextlib import asynccontextmanager, suppress
 from dataclasses import asdict, dataclass, replace
 from functools import partial
-from typing import Any, NoReturn, cast
+from typing import Any, NoReturn, TypeVar, cast
 
 import anyio.to_thread
 from pydantic import ValidationError
@@ -136,6 +137,7 @@ __all__ = [
     "Submission",
     "UnreadableSchema",
     "Withheld",
+    "built_off_loop",
 ]
 
 #: How often an instance reads the queue for a free place (ADR 0153).
@@ -547,6 +549,33 @@ class Corrected:
     revision: int
 
 
+#: The limiter of each owner's reads of a report or its questions: one read
+#: of the owner's jobs builds at a time. A read derives parts that grow
+#: faster than the report, such as the Controls section, the findings that a
+#: correction reaches and the order of the questions, so each read runs in a
+#: thread, and the reads of one owner wait behind each other and not in front
+#: of the reads of another.
+_OWNER_READS: defaultdict[str, anyio.CapacityLimiter] = defaultdict(
+    lambda: anyio.CapacityLimiter(1)
+)
+
+#: How many reads of all owners build at one time. Each is Python work in a
+#: thread, so a small count leaves the event loop its share of the
+#: interpreter.
+_ALL_READS = anyio.CapacityLimiter(2)
+
+_Built = TypeVar("_Built")
+
+
+async def built_off_loop(owner_id: str, build: Callable[[], _Built]) -> _Built:
+    """What ``build`` returns, built in a thread under the limiter of the
+    owner ``owner_id`` and the limiter of all owners."""
+    # A read takes its owner's slot first, so that it holds no slot of all
+    # owners while it waits for its owner's.
+    async with _OWNER_READS[owner_id]:
+        return await anyio.to_thread.run_sync(build, limiter=_ALL_READS)
+
+
 async def owned_job(store: WorkStore, job_id: str, owner_id: str) -> Envelope:
     """The job of ``store`` that the owner owns, without its heavy fields, or
     :class:`NoSuchJob`.
@@ -768,7 +797,7 @@ class JobAnswers:
     async def payload_of(answerable: Answerable) -> dict[str, Any]:
         """Every question that ``answerable`` asks. The derivation grows with
         the report, so it runs off the event loop."""
-        return await anyio.to_thread.run_sync(answerable.payload)
+        return await built_off_loop(answerable.record.owner_id, answerable.payload)
 
     async def submit(
         self,

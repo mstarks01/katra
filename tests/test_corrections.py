@@ -254,7 +254,7 @@ def test_a_report_export_is_derived_off_the_event_loop(tiers, monkeypatch, path)
     }
 
 
-def test_a_correction_derives_nothing_on_the_event_loop(tiers, monkeypatch):
+def test_a_correction_derives_no_corrected_findings(tiers, monkeypatch):
     """A correction saves the corrections and answers with the run, so the
     findings it reaches are derived only where a report or its questions
     are read."""
@@ -269,7 +269,7 @@ def test_a_correction_derives_nothing_on_the_event_loop(tiers, monkeypatch):
     corrected = correct(client, job, ANSWER.model_copy(update={"value": "unknown"}))
 
     assert corrected.status_code == 200, corrected.text
-    assert all(loop is None for loop in loops)
+    assert loops == []
 
 
 def test_the_web_app_reads_a_follow_up_s_report_as_final(tiers):

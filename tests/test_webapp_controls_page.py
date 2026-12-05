@@ -26,7 +26,7 @@ import pytest
 from anyio import wait_all_tasks_blocked
 from fastapi.testclient import TestClient
 
-from katra import PACKAGES, Report
+from katra import PACKAGES, Report, job_answers
 from katra.api import max_body_bytes, max_control_body_bytes
 from katra.claims import (
     UNKNOWN_KEY_FIELDS,
@@ -1036,7 +1036,7 @@ class TestTheReportSection:
         report = cast(Report, SimpleNamespace(system_model=None, analyses=[]))
 
         async def section_of(record: JobRecord, report: Report) -> list:
-            return await report_page.built_off_loop(
+            return await job_answers.built_off_loop(
                 record.owner_id, partial(report_page._section, record, report)
             )
 
@@ -1053,7 +1053,7 @@ class TestTheReportSection:
             return other
 
         assert anyio.run(scenario) == ["fast"]
-        assert report_page._ALL_READS.total_tokens == 2
+        assert job_answers._ALL_READS.total_tokens == 2
 
     @pytest.mark.parametrize("path", ["", "/export.md", "/export.json", "/export.csv"])
     def test_the_section_is_computed_off_the_event_loop(self, ruled, monkeypatch, path):

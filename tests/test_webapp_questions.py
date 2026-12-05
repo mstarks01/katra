@@ -20,10 +20,11 @@ from types import MappingProxyType
 import pytest
 from fastapi.testclient import TestClient
 
+from katra import job_answers
 from katra.answer_bodies import BodyRefused, read_answers
 from katra.answer_sets import AnswerSet, SentAnswers
 from katra.answer_shares import SharedAnswer
-from katra.answer_state import ANSWER_LIMITS
+from katra.answer_state import ANSWER_LIMITS, AnswerState
 from katra.assertions import FACET_ANSWERS, AssertionRecord
 from katra.claims import UnknownRef
 from katra.fact_answers import (
@@ -3360,6 +3361,63 @@ def test_a_refused_answer_to_a_skipped_question_names_it(tiers):
 
     assert refused.status_code == 400
     assert f'The answer to "{first["label"]}"' in refused.json()["message"]
+
+
+def _question_reads(monkeypatch) -> list[tuple[bool, int]]:
+    """For each build of a job's questions, whether an event loop runs on its
+    thread, and how many reads of all owners hold a slot at that time."""
+    reads: list[tuple[bool, int]] = []
+    build = AnswerState._question_set
+
+    def recording(state, answers):
+        try:
+            asyncio.get_running_loop()
+            on_loop = True
+        except RuntimeError:
+            on_loop = False
+        reads.append((on_loop, job_answers._ALL_READS.borrowed_tokens))
+        return build(state, answers)
+
+    monkeypatch.setattr(AnswerState, "_question_set", recording)
+    return reads
+
+
+def test_the_questions_are_read_under_the_limiters_of_a_read(tiers, monkeypatch):
+    """The order of the questions grows faster than the report, so a read of
+    the questions builds them in a thread under the limiters of a read."""
+    client = client_for(tiers, PausingRunner(catalog=False), catalog=False)
+    paused = start(client, questions=True)
+    assert shown_list(client, paused)["early_questions"]
+    reads = _question_reads(monkeypatch)
+
+    assert served_questions(client, paused)["early_questions"]
+
+    assert reads == [(False, 1)]
+
+
+def test_a_refused_answer_labels_its_question_under_the_limiters_of_a_read(
+    tiers, monkeypatch
+):
+    """The label of a refused answer reads the job's questions, so the
+    refusal builds them in a thread under the limiters of a read."""
+    client = client_for(tiers, PausingRunner(catalog=False), catalog=False)
+    paused = start(client, questions=True)
+    first = shown_list(client, paused)["early_questions"][0]
+    reads = _question_reads(monkeypatch)
+
+    refused = client.post(
+        f"/answer/{paused}",
+        json={
+            "links": [],
+            "facts": [{"key": first["key"], "value": "x" * 1001}],
+            "revision": 0,
+        },
+        headers=SAME_ORIGIN,
+    )
+
+    assert refused.status_code == 400
+    assert f'The answer to "{first["label"]}"' in refused.json()["message"]
+    assert reads == [(False, 1)]
 
 
 @pytest.mark.parametrize("save", [True, False], ids=["save", "start"])

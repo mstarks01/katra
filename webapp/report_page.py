@@ -9,14 +9,9 @@ value goes into the page through :func:`~webapp.page.script_json`.
 
 from __future__ import annotations
 
-from collections import defaultdict
-from collections.abc import Callable, Collection, Sequence
-from functools import partial
+from collections.abc import Collection, Sequence
 from pathlib import Path
-from typing import TypeVar
 
-import anyio
-import anyio.to_thread
 from fastapi import FastAPI, Request
 from fastapi.responses import (
     HTMLResponse,
@@ -49,7 +44,13 @@ from katra.fact_answers import (
 )
 from katra.fixes import fixes_by_framework
 from katra.frameworks import PACKAGES, package_for
-from katra.job_answers import Answerable, NoSuchJob, NotCompleted, Withheld
+from katra.job_answers import (
+    Answerable,
+    NoSuchJob,
+    NotCompleted,
+    Withheld,
+    built_off_loop,
+)
 from katra.job_controls import (
     RULING_LISTS,
     SectionEntry,
@@ -476,33 +477,6 @@ def _earlier_payload(
     }
 
 
-#: The limiter of each owner's report reads: one read builds the page or an
-#: export of the owner's reports at a time. A read derives parts that grow
-#: faster than the report, such as the Controls section, the findings that a
-#: correction reaches and the order of the questions, so each read runs in a
-#: thread, and the reads of one owner wait behind each other and not in front
-#: of the reads of another.
-_OWNER_READS: defaultdict[str, anyio.CapacityLimiter] = defaultdict(
-    lambda: anyio.CapacityLimiter(1)
-)
-
-#: How many report reads of all owners build at one time. Each is Python work
-#: in a thread, so a small count leaves the event loop its share of the
-#: interpreter.
-_ALL_READS = anyio.CapacityLimiter(2)
-
-_Built = TypeVar("_Built")
-
-
-async def built_off_loop(owner_id: str, build: Callable[[], _Built]) -> _Built:
-    """What ``build`` returns, built in a thread under the limiter of the
-    owner ``owner_id`` and the limiter of all owners."""
-    # A read takes its owner's slot first, so that it holds no slot of all
-    # owners while it waits for its owner's.
-    async with _OWNER_READS[owner_id]:
-        return await anyio.to_thread.run_sync(build, limiter=_ALL_READS)
-
-
 def _section(record: JobRecord, report: Report) -> list[SectionEntry]:
     """The report's Controls section, from the job's copy and the report's
     rulings (ADR 0127). ``record`` holds the copy that
@@ -569,7 +543,7 @@ def add_report_routes(app: FastAPI, cell: Cell, workspace: Workspace) -> None:
         if parent is not None and served(answers, parent):
             previous = await workspace.store.report(parent.id, owner_id)
         page = await built_off_loop(
-            owner_id, partial(_page, answerable, report, previous)
+            owner_id, lambda: _page(answerable, report, previous)
         )
         return response(shown(page, request))
 
