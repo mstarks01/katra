@@ -729,38 +729,15 @@ class TestTheAdministratorsReads:
             client.get("/workspace/runs", params={"account": "bob"})
 
     def test_a_demotion_closes_the_stream_of_another_account_s_job(self, web):
-        from types import SimpleNamespace
-
-        from katra.account_model import Account
-        from katra.authorization import Caller
         from katra.jobs import StreamClose
-        from tests.test_login import TestAnEndedSession
+        from tests.test_login import TestAnEndedSession, stream_request
         from webapp.login import check_stream
 
         client, store = web
         admin = client.cookies[SESSION_COOKIE]
         ada = act_as(client, store, "ada", role="administrator")
         job = TestAnEndedSession().foreign_job(store)
-        request = SimpleNamespace(
-            app=client.app,
-            state=SimpleNamespace(
-                session=SimpleNamespace(id_sha256=digest(ada)),
-                caller=Caller(
-                    account=Account(
-                        owner_id="ada",
-                        kind="person",
-                        role="administrator",
-                        name="ada",
-                        email=None,
-                        disabled_at=None,
-                        made_by_recovery=False,
-                    ),
-                    recent_login_at=datetime.now(UTC),
-                    client_address="127.0.0.1",
-                    request_id=None,
-                ),
-            ),
-        )
+        request = stream_request(client, ada)
         assert asyncio.run(check_stream(request, job)) is None
         client.cookies.set(SESSION_COOKIE, admin)
         assert _demote(client, "ada").status_code == 200

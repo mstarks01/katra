@@ -136,8 +136,6 @@ def table(headers: list[str], rows: list[list[str]]) -> str:
     return "\n".join(out)
 
 
-#: One model group per row: the key it lives under in ``model.json``, the
-#: caption a reader sees, the column headers, and the cells one element fills.
 def _control(value: object) -> str:
     """A control field of a corpus model, as one line of text.
 
@@ -149,6 +147,8 @@ def _control(value: object) -> str:
     return control_text(read_control(value))
 
 
+#: One model group per row: the key it lives under in ``model.json``, the
+#: caption a reader sees, the column headers, and the cells one element fills.
 #: A table rather than five near-identical blocks, so a group added to the
 #: model reaches both surfaces through one row. Order is the reading order.
 MODEL_TABLES: list[tuple[str, str, list[str], Callable[[dict], list[str]]]] = [

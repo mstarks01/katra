@@ -19,7 +19,7 @@ from jwt.algorithms import ECAlgorithm, OKPAlgorithm, RSAAlgorithm
 from sqlalchemy import delete, select, update
 
 import webapp.oidc_login
-from katra.account_model import Actor, NewPasskey, Role, SourceSettings, digest
+from katra.account_model import Actor, NewPasskey, Role, SourceSettings
 from katra.account_rows import can_log_in
 from katra.identity_sources import IdentitySources
 from katra.invitations import Invitations, _passkey_accepts
@@ -810,6 +810,15 @@ class TestAMappedSource:
 
 
 class TestTheMfaRule:
+    def stricter(self, store, source_id):
+        """Give ``source_id`` an MFA rule that no test login meets."""
+        write(
+            store,
+            update(identity_sources_table)
+            .where(identity_sources_table.c.id == source_id)
+            .values(mfa_rule=json.dumps({"claim": "amr", "values": ["hwk"]})),
+        )
+
     def rule(self, client, source_id, values=("mfa",)):
         return client.put(
             f"/identity-sources/{source_id}",
@@ -897,12 +906,7 @@ class TestTheMfaRule:
         assert client.get("/accounts/list").status_code == 200
         # A stricter rule: the login of the session no longer meets it.
         client.cookies.set(SESSION_COOKIE, operator)
-        write(
-            store,
-            update(identity_sources_table)
-            .where(identity_sources_table.c.id == source_id)
-            .values(mfa_rule=json.dumps({"claim": "amr", "values": ["hwk"]})),
-        )
+        self.stricter(store, source_id)
         client.cookies.set(SESSION_COOKIE, root)
         refused = client.get("/accounts/list")
         assert (refused.status_code, refused.json()["reason"]) == (
@@ -922,12 +926,8 @@ class TestTheMfaRule:
         session's source again, so an administrator session that no longer
         meets it acts as a member and its stream on another account's job
         closes with no frame (ADR 0139)."""
-        from types import SimpleNamespace
-
-        from katra.account_model import Account
-        from katra.authorization import Caller
         from katra.jobs import StreamClose
-        from tests.test_login import TestAnEndedSession
+        from tests.test_login import TestAnEndedSession, stream_request
         from webapp.login import check_stream
 
         client, store = web
@@ -937,38 +937,10 @@ class TestTheMfaRule:
         set_enabled(client, passkey_source_id(store), False)
         set_enabled(client, source_id, True)
         person_login(client, provider, source_id, "root", groups=["katra-admins"])
-        root = account_of(store, "root")
         job = TestAnEndedSession().foreign_job(store)
-        request = SimpleNamespace(
-            app=client.app,
-            state=SimpleNamespace(
-                session=SimpleNamespace(
-                    id_sha256=digest(client.cookies[SESSION_COOKIE])
-                ),
-                caller=Caller(
-                    account=Account(
-                        owner_id=root.owner_id,
-                        kind=root.kind,
-                        role=root.role,
-                        name=root.name,
-                        email=None,
-                        disabled_at=None,
-                        made_by_recovery=False,
-                    ),
-                    recent_login_at=datetime.now(UTC),
-                    client_address="127.0.0.1",
-                    request_id=None,
-                    mfa_met=True,
-                ),
-            ),
-        )
+        request = stream_request(client, client.cookies[SESSION_COOKIE])
         assert asyncio.run(check_stream(request, job)) is None
-        write(
-            store,
-            update(identity_sources_table)
-            .where(identity_sources_table.c.id == source_id)
-            .values(mfa_rule=json.dumps({"claim": "amr", "values": ["hwk"]})),
-        )
+        self.stricter(store, source_id)
         assert asyncio.run(check_stream(request, job)) == StreamClose(None)
 
     def test_a_session_that_fails_a_stricter_rule_runs_no_restricted_framework(
@@ -988,12 +960,7 @@ class TestTheMfaRule:
         root = client.cookies[SESSION_COOKIE]
         client.cookies.set(SESSION_COOKIE, operator)
         restrict(client)
-        write(
-            store,
-            update(identity_sources_table)
-            .where(identity_sources_table.c.id == source_id)
-            .values(mfa_rule=json.dumps({"claim": "amr", "values": ["hwk"]})),
-        )
+        self.stricter(store, source_id)
         client.cookies.set(SESSION_COOKIE, root)
         assert RESTRICTED not in picked(client)
         assert OPEN in picked(client)

@@ -516,7 +516,7 @@ async def _session_caller(request: Request) -> Caller:
     request.state.session = session
     if (on_revision := access(request).on_revision) is not None:
         await on_revision(session.settings_revision)
-    return Caller.of_session(session, _address(request), REQUEST_ID.get())
+    return Caller.of_session(session, client_actor(request))
 
 
 #: The refusal of a missing target, by its kind. The table answers for every
@@ -680,7 +680,7 @@ async def check_stream(request: Request, job_id: str) -> StreamClose | None:
         session = await live_session(request, session_of(request).id_sha256)
         if session is None:
             return None
-        return Caller.of_session(session, caller.client_address, caller.request_id)
+        return Caller.of_session(session, caller.actor)
 
     return await stream_check(gate.tables, caller_now, job_id, gone=SESSION_ENDED_FRAME)
 

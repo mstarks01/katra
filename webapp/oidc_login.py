@@ -520,9 +520,7 @@ async def _test_login(
     session = await live_session(request, record.link_session)
     if session is None:
         return _refusal_page()
-    caller = Caller.of_session(
-        session, client_actor(request).client_address, REQUEST_ID.get()
-    )
+    caller = Caller.of_session(session, client_actor(request))
     try:
         await authorize(gate.tables, caller, "identity_sources", "change", None)
     except Refusal:

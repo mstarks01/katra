@@ -570,6 +570,24 @@ class TestTheRateLimit:
         assert int(limited.headers["Retry-After"]) > 0
 
 
+def stream_request(client, token: str):
+    """The request of an open event stream of the Session ``token``, as the
+    guard leaves it: the Session's ID and the origin of the request that
+    opened the stream. The test client gives a whole stream at once, so a
+    test drives the check as the stream drives it."""
+    from types import SimpleNamespace
+
+    from katra.account_model import Actor
+
+    return SimpleNamespace(
+        app=client.app,
+        state=SimpleNamespace(
+            session=SimpleNamespace(id_sha256=digest(token)),
+            caller=SimpleNamespace(actor=Actor(client_address="127.0.0.1")),
+        ),
+    )
+
+
 class TestAnEndedSession:
     def test_the_job_runs_on(self, tiers):  # noqa: F811
         runner = GatedRunner()
@@ -595,42 +613,6 @@ class TestAnEndedSession:
         [(status,)] = rows(store, select(jobs_table.c.status))
         assert status == "completed"
 
-    def stream_request(self, client, store):
-        """The request of an open event stream of the logged-in caller, as
-        the guard leaves it. The test client gives a whole stream at once,
-        so a test drives the check as the stream drives it."""
-        from types import SimpleNamespace
-
-        from katra.account_model import Account
-        from katra.authorization import Caller
-
-        [session] = rows(store, select(sessions_table))
-        [row] = rows(
-            store,
-            select(accounts_table).where(accounts_table.c.owner_id == session.owner_id),
-        )
-        account = Account(
-            owner_id=row.owner_id,
-            kind=row.kind,
-            role=row.role,
-            name=row.name,
-            email=None,
-            disabled_at=None,
-            made_by_recovery=False,
-        )
-        return SimpleNamespace(
-            app=client.app,
-            state=SimpleNamespace(
-                session=SimpleNamespace(id_sha256=session.id_sha256),
-                caller=Caller(
-                    account=account,
-                    recent_login_at=session.login_at,
-                    client_address="127.0.0.1",
-                    request_id=None,
-                ),
-            ),
-        )
-
     def foreign_job(self, store) -> str:
         """A job of another account, admitted to ``store``, which ended."""
         from tests.factories import admit
@@ -647,7 +629,7 @@ class TestAnEndedSession:
 
         client, store = started(KATRA_SETUP_CODE=CODE)
         set_up(client)
-        request = self.stream_request(client, store)
+        request = stream_request(client, client.cookies[SESSION_COOKIE])
         job = self.foreign_job(store)
         assert asyncio.run(check_stream(request, job)) is None
         write(store, sessions_table.delete())
@@ -660,7 +642,7 @@ class TestAnEndedSession:
 
         client, store = started(KATRA_SETUP_CODE=CODE)
         set_up(client)
-        request = self.stream_request(client, store)
+        request = stream_request(client, client.cookies[SESSION_COOKIE])
         job = self.foreign_job(store)
         write(store, update(accounts_table).values(disabled_at=datetime.now(UTC)))
         assert asyncio.run(check_stream(request, job)) == StreamClose(
@@ -672,7 +654,7 @@ class TestAnEndedSession:
 
         client, store = started(KATRA_SETUP_CODE=CODE)
         set_up(client)
-        request = self.stream_request(client, store)
+        request = stream_request(client, client.cookies[SESSION_COOKIE])
         job = self.foreign_job(store)
         assert asyncio.run(check_stream(request, job)) is None
         write(store, update(accounts_table).values(role="member"))
@@ -695,7 +677,7 @@ class TestAnEndedSession:
         assert len(reads) == 1
         from webapp.login import check_stream
 
-        request = self.stream_request(client, store)
+        request = stream_request(client, client.cookies[SESSION_COOKIE])
         for _ in range(20):
             assert asyncio.run(check_stream(request, job)) is None
         assert (
@@ -718,7 +700,7 @@ class TestAnEndedSession:
 
         client, store = started(KATRA_SETUP_CODE=CODE)
         set_up(client)
-        request = self.stream_request(client, store)
+        request = stream_request(client, client.cookies[SESSION_COOKIE])
         job = self.foreign_job(store)
         with another_writer(store):
             assert asyncio.run(check_stream(request, job)) is None
@@ -731,7 +713,7 @@ class TestAnEndedSession:
 
         client, store = started(KATRA_SETUP_CODE=CODE)
         set_up(client)
-        request = self.stream_request(client, store)
+        request = stream_request(client, client.cookies[SESSION_COOKIE])
         job = self.foreign_job(store)
         write(
             store,
