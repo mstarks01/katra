@@ -26,6 +26,7 @@ on:
       - examples/orders.md
       - frameworks/**
       - prompts/**
+      - tests/image_checks.py
       - .github/workflows/image.yml
   pull_request:
     paths:
@@ -44,6 +45,7 @@ on:
       - examples/orders.md
       - frameworks/**
       - prompts/**
+      - tests/image_checks.py
       - .github/workflows/image.yml
   workflow_dispatch:
 
@@ -154,6 +156,18 @@ jobs:
       # into the build context under the first rule `*`.
       - name: Check that the image holds the example
         run: docker run --rm katra-web:ci test -f /app/examples/orders.md
+
+      # The build deletes the package files of `[tool.katra.image-cuts]` in
+      # pyproject.toml (ADR 0161). tests/image_checks.py checks that each one
+      # is absent. Then it runs the paths of the app that a cut file can
+      # break: a scripted job, a diagram read, a Bedrock request and an S3
+      # request. The container has no network, and the two requests go to a
+      # stub transport, so no request reaches a vendor.
+      - name: Check that the image runs without the cut files
+        run: |
+          docker image inspect --format 'image size: {{.Size}} bytes' katra-web:ci
+          docker run --rm --network none -e KATRA_OFFLINE=1 \
+            -v "$PWD/tests:/app/tests:ro" katra-web:ci python -m tests.image_checks
 
       # The build argument KATRA_EXTRAS adds extras to the Python
       # dependencies layer. Its layer cache has a scope of its own, so it does

@@ -87,6 +87,16 @@ STAGES: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
                 r' do set -- "\$@" --extra "\$extra"; done'
                 r" && uv sync --frozen --no-cache --no-default-groups --group web"
                 r' "\$@"'
+                # The deletes of the cut list (ADR 0161). `rm` without `-f`
+                # stops the build on a listed path that does not exist.
+                + re.escape(
+                    " && .venv/bin/python -c 'import sysconfig, tomllib;"
+                    ' site = sysconfig.get_path("purelib");'
+                    ' cuts = tomllib.load(open("pyproject.toml", "rb"))'
+                    '["tool"]["katra"]["image-cuts"];'
+                    ' print(*(f"{site}/{cut}" for cut in cuts), sep="\\n")\''
+                    " > /tmp/cuts && xargs -d '\\n' rm -r -- < /tmp/cuts"
+                )
             ),
         ),
         (
@@ -809,7 +819,13 @@ def test_the_image_workflow_runs_on_each_path_that_the_image_uses(event):
     """The ``.dockerignore`` and the path filter of the image workflow are two
     readers of one list, so this test holds them together."""
     text = (REPO_ROOT / ".github/workflows/image.yml").read_text(encoding="utf-8")
-    files = {"Dockerfile", ".dockerignore", ".github/workflows/image.yml"}
+    files = {
+        "Dockerfile",
+        ".dockerignore",
+        ".github/workflows/image.yml",
+        # The image job runs this file in the image (ADR 0161).
+        "tests/image_checks.py",
+    }
     expected = files | {
         path if (REPO_ROOT / path).is_file() else f"{path}/**" for path in CONTEXT
     }

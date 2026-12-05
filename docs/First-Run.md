@@ -440,6 +440,15 @@ log says `install katra[<extra>]`, build the image again with that extra.
 Then start a new container from the new image, with the same volumes, so that
 it keeps the runs, the accounts and the settings.
 
+The build deletes some package files that the app does not load, such as
+litellm's Rust library and the web UI files of litellm's proxy server and of
+ADK. `[tool.katra.image-cuts]` in [`pyproject.toml`](../pyproject.toml) lists
+each path with its reason
+([ADR 0161](adr/0161-the-image-deletes-the-package-files-that-the-app-does-not-load.md)).
+The RECORD file of each such package still lists the deleted files, so a tool
+that checks a package against its RECORD file, and some image scanners, can
+report them as missing.
+
 `docker stop` sends `SIGTERM`, and the app stops. A job that runs at that time
 does not continue: the next start fails it with a message, and keeps each
 queued job.

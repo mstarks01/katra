@@ -21,6 +21,9 @@ RUN npm ci --ignore-scripts && npm cache clean --force
 # The empty directories let the build backend record the `katra`
 # distribution, whose version the execution identity reads. The code comes
 # into the final stage in the last layer.
+# Then the build deletes each path of `[tool.katra.image-cuts]` in
+# pyproject.toml: package files that the app does not load (ADR 0161). `rm`
+# stops the build when a listed path does not exist.
 FROM python:3.13-slim-bookworm@sha256:f0fa218d5b06f9b9235024fa061cde2cb141f726de52134471053d2d9b5324a3 AS python-deps
 COPY --from=ghcr.io/astral-sh/uv:0.11.29@sha256:eb2843a1e56fd9e30c7276ce1a52cba86e64c7b385f5e3279a0e08e02dd058fc /uv /usr/local/bin/uv
 ARG KATRA_EXTRAS=""
@@ -29,7 +32,9 @@ WORKDIR /app
 COPY pyproject.toml uv.lock LICENSE LICENSE-CC-BY-SA-4.0.txt NOTICE ./
 RUN mkdir -p src/katra config diagram_reader domains frameworks prompts \
     && for extra in $KATRA_EXTRAS; do set -- "$@" --extra "$extra"; done \
-    && uv sync --frozen --no-cache --no-default-groups --group web "$@"
+    && uv sync --frozen --no-cache --no-default-groups --group web "$@" \
+    && .venv/bin/python -c 'import sysconfig, tomllib; site = sysconfig.get_path("purelib"); cuts = tomllib.load(open("pyproject.toml", "rb"))["tool"]["katra"]["image-cuts"]; print(*(f"{site}/{cut}" for cut in cuts), sep="\n")' > /tmp/cuts \
+    && xargs -d '\n' rm -r -- < /tmp/cuts
 
 # The image. The base image already holds libstdc++6 and libgcc-s1, which the
 # Node runtime needs, so this layer installs no package. It makes the user of
