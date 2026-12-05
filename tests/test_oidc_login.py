@@ -7,6 +7,7 @@ test that logs a person in clears the cookies first, as a new browser does.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import time
 from datetime import UTC, datetime
@@ -809,6 +810,15 @@ class TestAMappedSource:
 
 
 class TestTheMfaRule:
+    def stricter(self, store, source_id):
+        """Give ``source_id`` an MFA rule that no test login meets."""
+        write(
+            store,
+            update(identity_sources_table)
+            .where(identity_sources_table.c.id == source_id)
+            .values(mfa_rule=json.dumps({"claim": "amr", "values": ["hwk"]})),
+        )
+
     def rule(self, client, source_id, values=("mfa",)):
         return client.put(
             f"/identity-sources/{source_id}",
@@ -896,12 +906,7 @@ class TestTheMfaRule:
         assert client.get("/accounts/list").status_code == 200
         # A stricter rule: the login of the session no longer meets it.
         client.cookies.set(SESSION_COOKIE, operator)
-        write(
-            store,
-            update(identity_sources_table)
-            .where(identity_sources_table.c.id == source_id)
-            .values(mfa_rule=json.dumps({"claim": "amr", "values": ["hwk"]})),
-        )
+        self.stricter(store, source_id)
         client.cookies.set(SESSION_COOKIE, root)
         refused = client.get("/accounts/list")
         assert (refused.status_code, refused.json()["reason"]) == (
@@ -913,6 +918,30 @@ class TestTheMfaRule:
         )
         assert (page.status_code, page.headers["location"]) == (303, "/login")
         assert client.get("/workspace/runs").status_code == 200
+
+    def test_a_stricter_rule_closes_a_stream_of_another_account_s_job(
+        self, web, provider
+    ):
+        """The check of an open event stream reads the MFA rule of the
+        session's source again, so an administrator session that no longer
+        meets it acts as a member and its stream on another account's job
+        closes with no frame (ADR 0139)."""
+        from katra.jobs import StreamClose
+        from tests.test_login import TestAnEndedSession, stream_request
+        from webapp.login import check_stream
+
+        client, store = web
+        source_id = add_source(client).json()["id"]
+        run_test_login(client, provider, source_id)
+        assert self.rule(client, source_id).status_code == 200
+        set_enabled(client, passkey_source_id(store), False)
+        set_enabled(client, source_id, True)
+        person_login(client, provider, source_id, "root", groups=["katra-admins"])
+        job = TestAnEndedSession().foreign_job(store)
+        request = stream_request(client, client.cookies[SESSION_COOKIE])
+        assert asyncio.run(check_stream(request, job)) is None
+        self.stricter(store, source_id)
+        assert asyncio.run(check_stream(request, job)) == StreamClose(None)
 
     def test_a_session_that_fails_a_stricter_rule_runs_no_restricted_framework(
         self, web, provider
@@ -931,12 +960,7 @@ class TestTheMfaRule:
         root = client.cookies[SESSION_COOKIE]
         client.cookies.set(SESSION_COOKIE, operator)
         restrict(client)
-        write(
-            store,
-            update(identity_sources_table)
-            .where(identity_sources_table.c.id == source_id)
-            .values(mfa_rule=json.dumps({"claim": "amr", "values": ["hwk"]})),
-        )
+        self.stricter(store, source_id)
         client.cookies.set(SESSION_COOKIE, root)
         assert RESTRICTED not in picked(client)
         assert OPEN in picked(client)
