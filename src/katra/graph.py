@@ -111,10 +111,11 @@ from __future__ import annotations
 
 import functools
 import json
+import logging
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Any, Literal, get_args
+from typing import TYPE_CHECKING, Any, Literal, TypeVar, get_args
 
 import anyio.to_thread
 from google.adk.agents import LlmAgent
@@ -132,7 +133,12 @@ from katra.assertions import (
     CatalogProposal,
     catalog_of,
 )
-from katra.basis import UnbasedControl, unbased_controls
+from katra.basis import (
+    UnbasedAttribute,
+    UnbasedControl,
+    read_attributes,
+    unbased_controls,
+)
 from katra.candidates import (
     CandidateSet,
     catalog_leads,
@@ -273,6 +279,8 @@ if TYPE_CHECKING:
 # runs on. A ``BaseLlm`` instance is accepted so tests can drive the whole
 # graph without a Vertex endpoint.
 ModelResolver = Callable[[str], str | BaseLlm]
+
+logger = logging.getLogger(__name__)
 
 # --- Node names -------------------------------------------------------------
 
@@ -802,6 +810,10 @@ STATE_MODEL_REPAIR = "model_repair"
 # (:func:`~katra.basis.unbased_controls`), written by ``validate`` over the
 # model extraction wrote, and carried onto the report by ``assemble``.
 STATE_UNBASED_CONTROLS = "unbased_controls"
+# Each stated ``technology`` or ``protocol`` that no word of its cited source
+# echoes and no Assumption covers (:func:`~katra.basis.read_attributes`),
+# written by ``validate`` beside :data:`STATE_UNBASED_CONTROLS`.
+STATE_UNBASED_ATTRIBUTES = "unbased_attributes"
 
 STATE_EXTRACTED_MODEL = "extracted_model"
 # What ``extract`` emitted, kept apart from the key it arrived in. ``repair``
@@ -972,6 +984,7 @@ SHARED_STRUCTURED_KEYS: frozenset[str] = frozenset(
         STATE_REPAIR_BASELINE,
         STATE_MODEL_REPAIR,
         STATE_UNBASED_CONTROLS,
+        STATE_UNBASED_ATTRIBUTES,
     }
 )
 
@@ -1207,6 +1220,10 @@ class Analysis:
     # Each stated control the gate found no source word for, that the model
     # still states; ``None`` where no gate read this run's sources.
     unbased_controls: list[UnbasedControl] | None = None
+    # Each stated technology or protocol the gate found no source word for,
+    # that the model still states with no Assumption; ``None`` where no gate
+    # read this run's sources.
+    unbased_attributes: list[UnbasedAttribute] | None = None
 
     def context(self, instruction_sha256: str) -> AnalysisContext:
         """This analysis's context block, given the built graph's digest.
@@ -1258,6 +1275,7 @@ class Analysis:
             model_repair=self.model_repair,
             assertions=self.assertions,
             unbased_controls=self.unbased_controls,
+            unbased_attributes=self.unbased_attributes,
             disclaimer=disclaimer_for(self.assertions),
             analysis_context=self.context(pipeline.instruction_sha256),
             execution=ExecutionEnvelope(
@@ -1297,6 +1315,11 @@ class Analysis:
                 if self.unbased_controls is None
                 else [flag.model_dump(mode="json") for flag in self.unbased_controls]
             ),
+            "unbased_attributes": (
+                None
+                if self.unbased_attributes is None
+                else [flag.model_dump(mode="json") for flag in self.unbased_attributes]
+            ),
         }
 
     @classmethod
@@ -1332,19 +1355,26 @@ class Analysis:
                 if data["assertions"] is None
                 else AssertionRecord.model_validate(data["assertions"])
             ),
-            unbased_controls=_unbased_of(data["unbased_controls"], None),
+            unbased_controls=_flags_of(UnbasedControl, data["unbased_controls"], None),
+            unbased_attributes=_flags_of(
+                UnbasedAttribute, data["unbased_attributes"], None
+            ),
         )
 
 
-def _unbased_of(
-    stored: Sequence[Any] | None, model: SystemModel | None
-) -> list[UnbasedControl] | None:
-    """The flags :data:`STATE_UNBASED_CONTROLS` holds, or ``None`` where no
-    gate wrote them. With ``model``, only the flags it still states
-    (:meth:`~katra.basis.UnbasedControl.stated_in`)."""
+_Flag = TypeVar("_Flag", UnbasedControl, UnbasedAttribute)
+
+
+def _flags_of(
+    flag_type: type[_Flag], stored: Sequence[Any] | None, model: SystemModel | None
+) -> list[_Flag] | None:
+    """The source-check flags a state key holds, or ``None`` where no gate
+    wrote them. With ``model``, only the flags it still states
+    (:meth:`~katra.basis.UnbasedControl.stated_in`,
+    :meth:`~katra.basis.UnbasedAttribute.stated_in`)."""
     if stored is None:
         return None
-    flags = [UnbasedControl.model_validate(flag) for flag in stored]
+    flags = [flag_type.model_validate(flag) for flag in stored]
     return [flag for flag in flags if model is None or flag.stated_in(model)]
 
 
@@ -1601,6 +1631,18 @@ def validate_extraction(
     state.put(
         STATE_UNBASED_CONTROLS,
         [flag.model_dump(mode="json") for flag in unbased_controls(model, sources)],
+    )
+    attribute_flags, attributes_read = read_attributes(model, sources)
+    state.put(
+        STATE_UNBASED_ATTRIBUTES,
+        [flag.model_dump(mode="json") for flag in attribute_flags],
+    )
+    # Counts only: the rate of the mark in honest reports is measured from
+    # this line, and a value or an element name is the submitter's text.
+    logger.info(
+        "stated-attribute source check read %d values and marked %d",
+        attributes_read,
+        len(attribute_flags),
     )
     model = after_gate(model)
     state.put(STATE_VALID_MODEL, model.model_dump(mode="json"))
@@ -2455,7 +2497,12 @@ def assemble_report(
         domain_packs=list(domain_packs or []),
         model_repair=None if repair is None else ModelRepair.model_validate(repair),
         assertions=assertions,
-        unbased_controls=_unbased_of(state.get(STATE_UNBASED_CONTROLS), model),
+        unbased_controls=_flags_of(
+            UnbasedControl, state.get(STATE_UNBASED_CONTROLS), model
+        ),
+        unbased_attributes=_flags_of(
+            UnbasedAttribute, state.get(STATE_UNBASED_ATTRIBUTES), model
+        ),
     )
     state.put(STATE_ANALYSIS, analysis.to_state())
     return {
@@ -3757,7 +3804,15 @@ GraphResult = Analysis | Rejected
 
 def paused_at(
     final_state: Mapping[str, Any],
-) -> tuple[SystemModel, AssertionRecord | None, list[UnbasedControl] | None] | Rejected:
+) -> (
+    tuple[
+        SystemModel,
+        AssertionRecord | None,
+        list[UnbasedControl] | None,
+        list[UnbasedAttribute] | None,
+    ]
+    | Rejected
+):
     """What a head-only drive left: the valid model, its gated catalog and the
     gate's marks on the model.
 
@@ -3782,7 +3837,8 @@ def paused_at(
     return (
         held,
         None if record is None else AssertionRecord.model_validate(record),
-        _unbased_of(final_state.get(STATE_UNBASED_CONTROLS), held),
+        _flags_of(UnbasedControl, final_state.get(STATE_UNBASED_CONTROLS), held),
+        _flags_of(UnbasedAttribute, final_state.get(STATE_UNBASED_ATTRIBUTES), held),
     )
 
 

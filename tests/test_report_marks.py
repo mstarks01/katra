@@ -5,21 +5,24 @@ through a scripted job, and the report's own checks of them on load."""
 from __future__ import annotations
 
 import json
+import logging
 from collections import Counter
 
 import pytest
 
 from katra import Report, graph
-from katra.basis import unbased_controls
+from katra.basis import unbased_attributes, unbased_controls
 from katra.claims import ClaimSources
 from katra.grounding import meaning_moved
 from katra.jobs import Checkpoint, PipelineCompleted, Resumption
 from katra.pipeline import _seeded_state
 from katra.report_marks import (
+    UNBASED_ATTRIBUTE,
     UNBASED_CONTROL,
     claim_sources,
     rest_only_lines,
     sources_line,
+    unbased_attribute_line,
     unverified_line,
 )
 from katra.sources import DEFAULT_DESCRIPTION_LABEL, text_digest
@@ -34,8 +37,10 @@ from tests.source_tree import REPO_ROOT
 from tests.test_framework_units import BASELINE_REPORTS
 from tests.test_pipeline import block, happy_replies, job, run
 from webapp.report_export import report_csv, report_markdown
+from webapp.report_page import _marks_payload
 
 SPOOFING = graph.Lane("stride", "spoofing").node_name
+JOB_SOURCES = {DEFAULT_DESCRIPTION_LABEL: DESCRIPTION_TEXT}
 
 
 def report_of(replies: dict[str, str]) -> Report:
@@ -98,8 +103,92 @@ class TestAControlNoSourceStates:
                 flag.model_dump(mode="json") for flag in flags
             ],
         }
-        _, _, held = graph.paused_at(state)
+        _, _, held, _ = graph.paused_at(state)
         assert held == flags
+
+
+class TestAValueNoSourceStates:
+    """A stated ``technology`` or ``protocol`` whose cited Source shares no
+    word with it, and that no Assumption covers, is a mark beside its
+    attribute (:func:`~katra.basis.read_attributes`)."""
+
+    def test_the_report_carries_each_flag_of_the_gate(self):
+        report = report_of(happy_replies())
+        expected = unbased_attributes(valid_model(), JOB_SOURCES)
+        assert expected
+        assert report.unbased_attributes == expected
+
+    def test_the_markdown_export_shows_each_flag(self):
+        report = report_of(happy_replies())
+        text = report_markdown("Order Service", report, [])
+        assert (
+            f"protocol: HTTPS. {UNBASED_ATTRIBUTE}: none of https appears in"
+            " System description." in text
+        )
+
+    def test_the_page_shows_each_flag_beside_its_attribute(self):
+        report = report_of(happy_replies())
+        [flag] = report.unbased_attributes
+        assert {
+            "element_id": flag.element_id,
+            "attribute": "protocol",
+            "line": unbased_attribute_line(flag),
+        } in _marks_payload(report)["unbased"]
+
+    def test_a_flag_on_a_value_the_model_does_not_state_fails_the_load(self):
+        payload = report_of(happy_replies()).model_dump(mode="json")
+        payload["unbased_attributes"][0]["value"] = "a value nobody wrote"
+        with pytest.raises(ValueError, match="does not state"):
+            Report.model_validate(payload)
+
+    def test_a_flag_on_a_value_the_model_assumes_fails_the_load(self):
+        payload = report_of(happy_replies()).model_dump(mode="json")
+        flag = payload["unbased_attributes"][0]
+        payload["system_model"]["assumptions"].append(
+            {
+                "assumption": "The login runs over HTTPS.",
+                "element_id": flag["element_id"],
+                "attribute": "protocol",
+                "basis": "A browser login to a web app.",
+            }
+        )
+        with pytest.raises(ValueError, match="one it assumes"):
+            Report.model_validate(payload)
+
+    def test_a_resumed_run_starts_from_the_flags_of_its_checkpoint(self):
+        flags = unbased_attributes(valid_model(), JOB_SOURCES)
+        record = job()
+        held = Checkpoint(
+            system_model=valid_model(), assertions=None, unbased_attributes=flags
+        )
+        record.resumption = Resumption(
+            parent_id="parent", checkpoint=held, follow_up=False
+        )
+        seeded = _seeded_state(record)
+        assert seeded[graph.STATE_UNBASED_ATTRIBUTES] == [
+            flag.model_dump(mode="json") for flag in flags
+        ]
+
+    def test_a_head_only_drive_hands_its_flags_to_the_checkpoint(self):
+        flags = unbased_attributes(valid_model(), JOB_SOURCES)
+        state = {
+            graph.STATE_VALID_MODEL: valid_model().model_dump(mode="json"),
+            graph.STATE_UNBASED_ATTRIBUTES: [
+                flag.model_dump(mode="json") for flag in flags
+            ],
+        }
+        *_, held = graph.paused_at(state)
+        assert held == flags
+
+    def test_each_job_logs_two_counts_and_no_submitted_text(self, caplog):
+        with caplog.at_level(logging.INFO, logger="katra.graph"):
+            report_of(happy_replies())
+        [line] = [
+            record.getMessage()
+            for record in caplog.records
+            if "stated-attribute source check" in record.getMessage()
+        ]
+        assert line == "stated-attribute source check read 4 values and marked 1"
 
 
 class TestTheSourcesOfEachClaim:

@@ -31,14 +31,19 @@ from pathlib import Path
 import pytest
 
 from katra.assertions import ABSENT, Assertion, AssertionCatalog, Subject
-from katra.jobs import Checkpoint, PipelineAwaiting
+from katra.basis import unbased_attributes
+from katra.jobs import Checkpoint, PipelineAwaiting, PipelineCompleted
 from katra.owner_files import NOT_UTF_8
+from katra.report_marks import UNBASED_ATTRIBUTE
+from katra.sources import DEFAULT_DESCRIPTION_LABEL
 from katra.system_model import (
+    Assumption,
     SystemModel,
     derive_element_id,
     make_element_id,
 )
 from tests import test_webapp_questions as web
+from tests.factories import DESCRIPTION_TEXT
 from tests.test_webapp import CARRIED
 from webapp.progress import STEP_WORDS
 
@@ -7343,3 +7348,76 @@ def test_the_setup_asks_which_source_logs_other_people_in(browser, tiers, second
         context.close()
         next(served, None)
     assert errors == [], f"the page raised: {errors}"
+
+
+#: The factory model's login flow, whose stated protocol "HTTPS" no word of
+#: the description states.
+LOGIN = "flow:entity:customer>process:web-app>login"
+
+
+class MarkingRunner(web.PausingRunner):
+    """Completes a job on ``model``, with the attribute marks the job's reader
+    gives that model."""
+
+    def __init__(self, model: SystemModel) -> None:
+        super().__init__(catalog=False)
+        self.model = model
+
+    async def run(self, job, on_node):
+        outcome = await super().run(job, on_node)
+        if not isinstance(outcome, PipelineCompleted):
+            return outcome
+        flags = unbased_attributes(
+            self.model, {DEFAULT_DESCRIPTION_LABEL: DESCRIPTION_TEXT}
+        )
+        report = outcome.report.model_copy(
+            update={
+                "system_model": self.model,
+                "boundary_crossings": self.model.boundary_crossings(),
+                "unbased_attributes": flags,
+            }
+        )
+        return PipelineCompleted(report=report)
+
+
+def _login_protocol_cell(browser, tiers, model: SystemModel) -> tuple[str, list[str]]:
+    """The text of the login flow's protocol cell, and the text of each mark in
+    it, in About the analysis of the report that a job on ``model`` writes."""
+    for base in serve(web.app_for(tiers, MarkingRunner(model), catalog=False)):
+        context = _new_context(browser, base)
+        page = context.new_page()
+        page.goto("/")
+        pause(page)
+        page.click("#continue")
+        page.wait_for_url("**/report/**")
+        page.get_by_role("link", name="About the analysis").click()
+        page.wait_for_url("**?view=about")
+        table = page.locator("#elements table", has_text="Protocol")
+        cell = table.locator("tr", has_text="Login").locator("td").nth(2)
+        found = cell.text_content(), cell.locator("span.meta").all_text_contents()
+        context.close()
+    return found
+
+
+def test_a_marked_protocol_shows_the_mark_beside_it_as_text(browser, tiers):
+    """The login flow states "HTTPS", and the description names no transport,
+    so its protocol cell shows the value and then the mark, as text."""
+    text, marks = _login_protocol_cell(browser, tiers, web.HELD.system_model)
+    line = f"{UNBASED_ATTRIBUTE}: none of https appears in System description."
+    assert text.startswith("HTTPS")
+    assert [mark.strip() for mark in marks] == [line]
+
+
+def test_an_assumed_protocol_shows_no_mark(browser, tiers):
+    """An Assumption on the login flow's protocol says the value is inferred,
+    so its cell shows the value alone."""
+    model = web.HELD.system_model
+    entry = Assumption(
+        assumption="The login runs over HTTPS.",
+        element_id=LOGIN,
+        attribute="protocol",
+        basis="A browser login to a web app.",
+    )
+    assumed = model.model_copy(update={"assumptions": [*model.assumptions, entry]})
+    text, marks = _login_protocol_cell(browser, tiers, assumed)
+    assert (text, marks) == ("HTTPS", [])

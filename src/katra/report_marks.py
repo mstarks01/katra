@@ -17,7 +17,7 @@ from collections import Counter
 from collections.abc import Iterable, Sequence
 
 from katra.assertions import AssertionCatalog, assertion_id
-from katra.basis import UnbasedControl
+from katra.basis import UnbasedAttribute, UnbasedControl
 from katra.claims import (
     ASSERTION_GROUNDS,
     Claim,
@@ -30,12 +30,14 @@ from katra.system_model import ModelIndex, SystemModel
 
 __all__ = [
     "NO_EVIDENCE_LINE",
+    "UNBASED_ATTRIBUTE",
     "UNBASED_CONTROL",
     "claim_sources",
     "refused_count_line",
     "rest_only_lines",
     "sources_by_claim",
     "sources_line",
+    "unbased_attribute_line",
     "unbased_line",
     "unverified_by_claim",
     "unverified_line",
@@ -56,6 +58,20 @@ def unbased_line(flag: UnbasedControl) -> str:
     """The mark of ``flag``, with the words the check searched for."""
     return (
         f"{UNBASED_CONTROL}: none of {', '.join(flag.tokens)} appears in"
+        f" {flag.source_label}."
+    )
+
+
+#: The mark beside a stated ``technology`` or ``protocol`` whose cited Source
+#: shares no word with it and that no Assumption covers
+#: (:func:`~katra.basis.read_attributes`).
+UNBASED_ATTRIBUTE = "No source states this value"
+
+
+def unbased_attribute_line(flag: UnbasedAttribute) -> str:
+    """The mark of ``flag``, with the words the check searched for."""
+    return (
+        f"{UNBASED_ATTRIBUTE}: none of {', '.join(flag.tokens)} appears in"
         f" {flag.source_label}."
     )
 

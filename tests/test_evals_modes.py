@@ -385,11 +385,13 @@ def test_an_eval_report_carries_every_field_production_stamps(case):
         "model_repair",
         "assertions",
         "unbased_controls",
+        "unbased_attributes",
     }
-    # The decision for ``unbased_controls``: an eval run enters the graph past
-    # extraction, so no validity gate read the sources, and the envelope says
-    # so with ``None``.
+    # The decision for ``unbased_controls`` and ``unbased_attributes``: an eval
+    # run enters the graph past extraction, so no validity gate read the
+    # sources, and the envelope says so with ``None``.
     assert run.report.unbased_controls is None
+    assert run.report.unbased_attributes is None
     # The decision for ``model_repair``: an eval run enters the graph past
     # extraction, so no repair pass ran and the envelope says so with ``None``,
     # which is a fact about this run rather than a field the seam forgot.
@@ -2283,6 +2285,31 @@ class TestTheFalsificationFixtures:
         assert score.control_state_agreement == 1.0
         assert len(score.unbased) == 5
         assert score.basis_coverage.flagged == 5
+
+    def test_a_sweep_emits_the_attribute_mark_a_report_would_carry(self):
+        """The extraction score reads a stated protocol through the job's
+        reader, and writes each flag under ``unbased_attributes``."""
+        case = self.case_01()
+        model = case.model.model_copy(deep=True)
+        flow = next(
+            flow for flow in model.data_flows if held_state(flow.protocol) == "stated"
+        )
+        flow.protocol = "zzqx"
+
+        score = self.score(case, model)
+
+        [flag] = score.unbased_attributes
+        assert (flag.element_id, flag.attribute, flag.value) == (
+            flow.id,
+            "protocol",
+            "zzqx",
+        )
+        emitted = score.to_json()
+        assert emitted["unbased_attributes"] == [flag.model_dump(mode="json")]
+        assert emitted["attributes_read"] == score.attributes_read > 0
+        blessed = self.score(case, case.model)
+        assert blessed.unbased_attributes == ()
+        assert blessed.attributes_read == score.attributes_read
 
 
 class TestThePartitionFigureIsReadThreeWays:

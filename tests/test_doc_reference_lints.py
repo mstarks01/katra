@@ -128,6 +128,13 @@ ROLES_LEFT_OUT: dict[str, str] = {
 #: with the reason. Not an exemption list to grow past its reasons — a stale
 #: entry fails.
 DELIBERATE: dict[tuple[str, str], str] = {
+    **{
+        ("docs/adr/0160-the-diagram-reader-ships-as-one-bundle.md", name): (
+            "a file that `npm run build` or the image build writes into"
+            " diagram_reader/dist/, which git does not hold (ADR 0160)."
+        )
+        for name in ("NOTICES.txt", "dist/sbom.cdx.json", "read.mjs.LEGAL.txt")
+    },
     (
         "frameworks/stride/critic.md",
         "audit.yaml",

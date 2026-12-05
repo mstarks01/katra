@@ -710,8 +710,8 @@ def _sdk_item(vendor: VendorName) -> str:
 
 
 def prepare_diagram_reader() -> None:
-    """Install the diagram reader's packages where the reader cannot read a
-    valid flowchart, then read one again (ADR 0122).
+    """Install the diagram reader's packages and build its bundle where the
+    reader cannot read a valid flowchart, then read one again (ADR 0122).
 
     Where the second reading also fails, it logs a warning that names the
     fault, and it returns, so the app still starts: a job with no diagram
@@ -719,7 +719,7 @@ def prepare_diagram_reader() -> None:
     """
     if reader_fault() is None:
         return
-    logger.info("installing the diagram reader's packages")
+    logger.info("installing and building the diagram reader")
     install_reader()
     if fault := reader_fault():
         logger.warning("the diagram reader cannot read a diagram Source: %s", fault)

@@ -238,9 +238,12 @@ jobs:
 
       # The diagram reader runs Mermaid's own parsers in Node (ADR 0121). npm ci
       # installs the reviewed package-lock.json exactly, and no package runs an
-      # install script.
-      - name: Install the diagram reader
-        run: npm ci --ignore-scripts --prefix diagram_reader
+      # install script. The build writes the bundle that the image ships, and
+      # the diagram tests run against it (ADR 0160).
+      - name: Install and build the diagram reader
+        run: |
+          npm ci --ignore-scripts --prefix diagram_reader
+          npm run build --prefix diagram_reader
 
       # Playwright installs Chromium's system libraries with apt, and a slow
       # Ubuntu mirror can hold that download for many minutes. The job keeps

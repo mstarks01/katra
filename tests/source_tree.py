@@ -62,9 +62,10 @@ _FROZEN = frozenset({"research"})
 #: run leaves its probe scripts beside them, so a lint that reads that directory
 #: judges a file the tree does not hold (PR #944). ``.claude/worktrees`` holds whole
 #: checkouts at other revisions, while ``.claude/skills`` beside it is tracked
-#: prose. Anchored rather than added to :data:`_SKIPPED`, so a future module
-#: directory that happens to be called ``runs`` stays under every lint.
-_SKIPPED_PATHS = ("evals/runs", ".claude/worktrees")
+#: prose. ``diagram_reader/dist`` holds the reader's bundle, which ``npm run
+#: build`` writes. Anchored rather than added to :data:`_SKIPPED`, so a future
+#: module directory that happens to be called ``runs`` stays under every lint.
+_SKIPPED_PATHS = ("evals/runs", ".claude/worktrees", "diagram_reader/dist")
 
 #: Trees whose prose records a state the repository has left, so no prose
 #: lint holds them to the live tree. ``docs/research/`` is frozen evidence,

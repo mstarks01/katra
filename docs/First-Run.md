@@ -13,10 +13,11 @@ cd katra
 uv sync
 ```
 
-The app reads Mermaid diagrams with Mermaid's own parsers, which need Node 22.12
-or newer. At its first start, the app installs the parsers' locked packages,
-so that start needs a network connection. Where the install fails, the app
-logs a warning that names the command to run.
+The app reads Mermaid diagrams with Mermaid's own parsers, which need
+Node 22.12 or newer. At its first start, the app installs the parsers' locked
+packages and builds the reader from them, so that start needs a network
+connection. Where the install fails, the app logs a warning that names the
+command to run.
 
 ## 2. Select models and provide credentials
 
@@ -336,7 +337,7 @@ instead of the analysis form. The page links to the
 ### Run the app in a container
 
 The [`Dockerfile`](../Dockerfile) builds an image of the app, with Python, the
-web app's locked dependencies, Node and the diagram reader's locked packages.
+web app's locked dependencies, Node and the diagram reader as one bundle.
 No registry holds the image, so build it from the clone. The
 [`compose.yaml`](../compose.yaml) of the clone builds the image `katra-web`
 and starts it:

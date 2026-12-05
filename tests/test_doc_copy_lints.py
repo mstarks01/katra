@@ -52,7 +52,7 @@ from katra.controls import (
     MAX_CONTROL_ROWS,
 )
 from katra.deployment import ConfigPaths
-from katra.diagrams import _install_argv
+from katra.diagrams import _install_steps
 from katra.fact_answers import (
     MAX_DETAIL_CHARS,
     MAX_FACT_ANSWERS,
@@ -824,21 +824,27 @@ def test_the_rung_table_is_every_rung():
     assert [backticked(row[0])[0] for row in rows] == list(get_args(Rung))
 
 
-# The diagram reader step: the install argv and the directory a wheel bundles.
+# The diagram reader step: the install and build argvs and the directory a
+# wheel bundles.
 
 
 def test_the_diagram_reader_step_is_the_install_the_app_runs():
-    """The ``/v1`` deploy step runs :func:`_install_argv` from a checkout, and
-    names the directory that ``force-include`` bundles the reader in."""
+    """The ``/v1`` deploy step runs each of :func:`_install_steps` from a
+    checkout, and names the directory that ``force-include`` bundles the
+    reader in."""
     text = section(HTTP_API, "#### The diagram reader step")
     fences = re.findall(r"^```bash\n(.*?)\n```", text, re.DOTALL | re.MULTILINE)
     manifest = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text("utf-8"))
     included = manifest["tool"]["hatch"]["build"]["targets"]["wheel"]["force-include"]
-    *install, prefix = _install_argv()
+    steps = _install_steps()
+    prefix = steps[0][-1]
     directory = Path(prefix).name
 
     assert len(fences) == 2
-    assert fences[0].split() == [*install, directory]
+    assert [line.split() for line in fences[0].splitlines()] == [
+        [*step[:-1], directory] for step in steps
+    ]
+    assert {step[-1] for step in steps} == {prefix}
     assert f"`{included[directory]}`" in flat(text)
     assert "import DEFAULT_DIAGRAM_READER_DIR as d" in fences[1]
     assert Path(prefix) == deployment.DEFAULT_DIAGRAM_READER_DIR
