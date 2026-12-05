@@ -1,0 +1,87 @@
+# 164. A reading is a row in both uploads
+
+- **Status**: accepted
+- **Date**: 2026-12-05
+- **Effort**: the image-upload map [#2573](https://github.com/mstarks01/katra/issues/2573),
+  ticket [#2571](https://github.com/mstarks01/katra/issues/2571)
+- **Relates to**: [ADR 0119](0119-a-source-names-the-owner-file-it-copies.md),
+  whose job copies a Source and keeps the report version;
+  [ADR 0142](0142-the-install-limit-queues-a-job-and-the-account-limit-refuses-it.md),
+  whose Account limits bound the spend;
+  [ADR 0162](0162-a-confirmed-image-reading-is-a-typed-field-of-its-source.md),
+  whose service is the one writer of a reading's field
+
+## Context
+
+A person can upload a diagram image in two places. The Files upload stores the
+image as an Owner File and gives the reading a review page. The direct upload
+on the analysis form reads the image at once, shows the same review component
+on the form, and puts nothing into the Files section. The person confirms the
+reading before the submission.
+
+ADR 0162 makes the service the one writer of a reading's field, and the
+service refuses a field that a caller submits. A Files reading has a store row
+that the service can read. A direct upload has no Owner File, so nothing holds
+its reading between the model call and the submission.
+
+A report also must tell its reader that a diagram text came from a model's
+reading of an image, and not from a person's hand.
+
+## Decision
+
+**A reading is a row in both uploads.** The model call writes a reading row
+for the Account. A Files reading's row names its Owner File, and a direct
+upload's row names none. The edits and the confirmation write to the row. The
+form submits the reading ID, and the server builds the Source from the row.
+`/analyze` and `/v1` both refuse a submitted field.
+
+**A job keeps no image bytes.** The reading's field holds the SHA-256 of the
+decoded PNG, the model that read it, and the Account and the time of the
+confirmation. A person who wants to keep the image uses the Files upload.
+
+**The report names the image, not the Account.** `SourceRef` gets one
+optional field, `image`, with the PNG's SHA-256 and the model. The report page
+shows "Read from an image" and the digest beside the label. A shared report
+does not name an Account, for the reason that ADR 0119 keeps `owner_file_id`
+out of `SourceRef`. The field defaults to `None`, so `SCHEMA_VERSION` stays
+`"4.2"`, as in ADR 0119.
+
+**A direct upload's row expires at a fixed age.** The server deletes the row
+24 hours after it creates it, whether a job used it or not. A submission that
+names an expired row gets the refusal for a missing Owner File.
+
+**A reading spends from the Account's token window.** The server checks the
+window before the model call, and adds the call's tokens after it. No count
+limit of rows applies.
+
+## Considered options
+
+- **The job keeps the PNG as a fourth object.** Rejected: the analysis reads
+  only the confirmed text and field, so the image is evidence for no claim. The
+  object would add a binary type to the job store, a byte limit for images,
+  and a choice about images in a shared report.
+- **A direct upload also saves an Owner File.** Rejected: the person did not
+  ask to keep the file, and the Files section would fill with images.
+- **The report does not change.** Rejected: a shared report would then hide
+  that a model wrote the diagram text, and that fact changes how much a reader
+  trusts each element.
+- **The browser holds the reading, and a signed token carries the digest and
+  the model.** Rejected: the server would then trust the client for the typed
+  DFD and need a signing key, against ADR 0162.
+- **The submission deletes the row.** Rejected: a submission that fails after
+  the copy would lose the confirmed reading, and the person would pay for a
+  second model call.
+- **A count limit of unexpired rows.** Rejected: the rows expire within a day
+  and are small, so the limit would guard almost nothing.
+
+## Consequences
+
+- A direct upload writes state before the submission, so a sweep deletes the
+  expired rows.
+- For up to 24 hours a used row and its job hold the same reading. One reading
+  ID can start more than one job.
+- After the job runs, nobody can see the image that the person confirmed
+  against. The digest proves which image it was.
+- An Account can use most of its token window on readings, and then has less
+  for the analysis.
+- A deployment that sets only `max_jobs_per_window` has no bound on readings.
