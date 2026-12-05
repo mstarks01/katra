@@ -421,10 +421,9 @@ def _install_permission(family: Family, verb: Verb) -> Permission:
 
 def owns(caller: Caller, owner_id: str | None) -> bool:
     """Whether the caller's account owns an object of the account
-    ``owner_id``. It is the one reader of ownership: the scope of a
-    permission, the Audit Record of an access, the cause of a delete and the
-    cause of an end of a session read it. ``tests/test_one_reader_lints.py``
-    holds this rule."""
+    ``owner_id``. It is the one reader of ownership: every comparison of an
+    owner with the caller's account calls it.
+    ``tests/test_one_reader_lints.py`` holds this rule."""
     return owner_id == caller.account.owner_id
 
 

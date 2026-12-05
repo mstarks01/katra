@@ -4595,20 +4595,30 @@ def _names_a_scope(node: ast.AST) -> bool:
     return node.value in ("_own", "_any") or own_permission
 
 
+#: Each site that spells a scope and chooses none, with what it does.
+NOT_A_SCOPE_CHOICE: dict[Site, str] = {
+    ("src/katra/authorization.py", MODULE_OWNER): "the table of permissions",
+    ("src/katra/authorization.py", "_install_permission"): (
+        "the install form of a route with no target"
+    ),
+    ("src/katra/authorization.py", "_permission"): (
+        "the type of the scope that it takes"
+    ),
+    ("src/katra/authorization.py", "permissions"): (
+        "the forms that a route row can check"
+    ),
+}
+
+
 def test_the_scope_of_a_permission_has_one_reader():
     """Only ``scoped_permission`` chooses the ``_own`` or the ``_any`` form
-    of a permission, and every other site calls it. Four other sites spell
-    the scope and choose nothing: the table of permissions, the type of the
-    scope that ``_permission`` takes, the install form of
-    ``_install_permission``, and the forms that ``RouteRow.permissions``
-    lists."""
-    assert _sites(_names_a_scope) == [
-        ("src/katra/authorization.py", MODULE_OWNER),
-        ("src/katra/authorization.py", "_install_permission"),
-        ("src/katra/authorization.py", "_permission"),
-        ("src/katra/authorization.py", "permissions"),
-        ("src/katra/authorization.py", "scoped_permission"),
-    ]
+    of a permission, and every other site calls it."""
+    found = set(_sites(_names_a_scope)) - NOT_A_SCOPE_CHOICE.keys()
+    assert found == {("src/katra/authorization.py", "scoped_permission")}
+
+
+def test_each_declared_spelling_of_a_scope_is_still_one():
+    assert NOT_A_SCOPE_CHOICE.keys() <= set(_sites(_names_a_scope))
 
 
 def _compares_with_the_caller_s_account(node: ast.AST) -> bool:
@@ -4637,9 +4647,8 @@ NOT_OWNERSHIP: dict[Site, str] = {
 
 
 def test_ownership_has_one_reader():
-    """Only ``owns`` compares an owner with the caller's account; the scope
-    of a permission, the Audit Record of an access, the cause of a delete
-    and the cause of an end of a session call it."""
+    """Only ``owns`` compares an owner with the caller's account; every
+    other comparison of an owner with the caller's account calls it."""
     found = set(_sites(_compares_with_the_caller_s_account)) - NOT_OWNERSHIP.keys()
     assert found == {("src/katra/authorization.py", "owns")}
 
