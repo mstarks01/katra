@@ -6519,6 +6519,63 @@ def test_a_refused_settings_save_keeps_the_changes_and_saves_after_the_confirm(
     assert "next analysis uses the new settings" in page.inner_text("#save-status")
 
 
+def _final_report_of_bob(page, app, accounts) -> str:
+    """The path of a final report of the account ``bob``, made in a new
+    Session of ``bob``, which the browser then keeps."""
+    from tests.factories import in_thread, seed_login
+
+    app.state.test_session = in_thread(seed_login(accounts, "bob"))
+    page.goto("/")
+    return final_report(page)
+
+
+def _save_a_correction(page) -> None:
+    row = earlier_answers(page).first
+    row.locator("button", has_text="Change").click()
+    row.locator("select").select_option("unknown")
+    page.click("text=Save corrections")
+
+
+def test_an_administrator_confirms_the_login_and_saves_a_correction_of_another_account(
+    account_pages,
+):
+    """An administrator correction on another account's report needs a recent
+    login. The report page asks for the login at open, offers the confirm
+    after the refusal, and sends the same correction again after it."""
+    page, app, accounts = account_pages
+    operator = app.state.test_session
+    report = _final_report_of_bob(page, app, accounts)
+    app.state.test_session = operator
+    _a_passkey_in_the_browser(page, accounts)
+    _logged_in_minutes_ago(accounts, 20)
+    page.goto(report)
+    confirm = page.get_by_role("button", name="Confirm your login")
+    confirm.wait_for()
+
+    _save_a_correction(page)
+    page.get_by_text("This change needs a recent login.").wait_for()
+    confirm.click()
+
+    page.wait_for_selector("text=Corrected after this report", state="attached")
+
+
+def test_the_owner_saves_a_correction_of_the_own_report_with_an_old_login(
+    account_pages,
+):
+    """A correction of the owner's own report needs no recent login, so the
+    report page asks for none."""
+    page, app, accounts = account_pages
+    report = _final_report_of_bob(page, app, accounts)
+    _logged_in_minutes_ago(accounts, 20)
+    page.goto(report)
+    page.wait_for_selector("#questions-title", state="attached")
+
+    _save_a_correction(page)
+
+    page.wait_for_selector("text=Corrected after this report", state="attached")
+    assert page.get_by_role("button", name="Confirm your login").is_hidden()
+
+
 def test_the_sessions_page_ends_another_session(account_pages):
     page, app, _ = account_pages
     current = app.state.test_session
