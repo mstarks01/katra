@@ -11,6 +11,8 @@ from __future__ import annotations
 from typing import get_args
 from unittest import mock
 
+import pytest
+
 from evals import verify_corpus
 from evals.harness.reference import load_case
 from katra import basis
@@ -92,9 +94,12 @@ def test_a_value_sharing_one_word_with_its_source_is_not_marked():
     assert ("store:orders-db", "technology") not in _marked(valid_model())
 
 
-def test_unknown_states_nothing_and_is_never_marked():
-    model = _with(LOGIN, "protocol", "unknown")
-    assert _marked(model) == []
+@pytest.mark.parametrize("value", ["unknown", "Unknown (not stated)", "none"])
+def test_a_value_that_states_nothing_is_never_read(value):
+    """``unknown``, a hedge that starts with it, and the absence ``none``
+    are read by their leading token, as every other attribute is."""
+    flags, read = read_attributes(_with(LOGIN, "protocol", value), SOURCES)
+    assert (flags, read) == ([], 3)
 
 
 def test_a_value_with_no_content_token_is_not_read():
@@ -147,3 +152,19 @@ def test_the_corpus_runs_clean_through_the_shipped_reader():
         marked.extend(unbased_attributes(case.model, sources))
 
     assert marked == []
+
+
+def test_the_corpus_reads_in_full_on_a_three_hundredth_of_the_budget():
+    """The worst corpus case spends 20,028 source characters, so a budget 300
+    times smaller still reads every value the full budget reads."""
+
+    def reads(budget: int) -> int:
+        total = 0
+        with mock.patch.object(basis, "MAX_SCAN_WORK", budget):
+            for case_dir in verify_corpus.case_dirs():
+                case = load_case(case_dir)
+                sources = {source.label: source.text for source in case.sources}
+                total += read_attributes(case.model, sources)[1]
+        return total
+
+    assert reads(basis.MAX_SCAN_WORK // 300) == reads(basis.MAX_SCAN_WORK)

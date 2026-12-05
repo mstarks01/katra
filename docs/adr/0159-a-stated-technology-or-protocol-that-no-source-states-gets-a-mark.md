@@ -11,7 +11,7 @@
 ADR 0157 marks a stated control that no word of its cited Source states. It
 left the same check for the other stated attributes open, because the first
 count was not rare: 149 of 1,549 stated `technology` and `protocol` values in
-the archived reports share no word with their Source.
+the archived reports share no word with the excerpt of the Source they cite.
 
 The #2542 work sorted those values into four classes:
 
@@ -33,13 +33,15 @@ The check follows ADR 0157 in each other respect.
 
 - **The rule.** A value is marked where its cited Source holds none of its
   content tokens and none of their equivalent names, and no Assumption covers
-  that element and that attribute. `katra.basis.read_attributes` is the one
-  reader. A value that is `unknown` states nothing and is not read.
+  that element and that attribute. The check reads the whole cited Source,
+  not the excerpt. `katra.basis.read_attributes` is the one reader. A value
+  that `held_state` does not read as `stated`, such as `unknown`, a hedge that
+  starts with it, or `none`, is not read.
 - **The table of equivalent names.** `ATTRIBUTE_EQUIVALENTS` is a closed table
   keyed by the two attributes. A row is a general kind name or a short form
-  that a writer uses for the same product. An encryption word is not a row
-  for an application protocol: "TLS" does not state "HTTPS" (corpus ruling
-  01#7).
+  that a writer uses for the same product, and each row has its reverse. An
+  encryption word is not a row for an application protocol: "TLS" does not
+  state "HTTPS" (row 7 of `evals/corpus/01-payments-checkout/corrections.md`).
 - **The mark.** The report carries each flag in `unbased_attributes`, beside
   the attribute, as "No source states this value", with the words the check
   searched for. The page, the Markdown export, the JSON export and `/v1` show
@@ -47,17 +49,19 @@ The check follows ADR 0157 in each other respect.
   keeps a flag only where its model still states the value with no
   Assumption, and its load check refuses any other flag.
 - **The bound.** The check spends its own `MAX_SCAN_WORK`, so the two source
-  checks of one job read at most twice that budget. A value that the stopped
-  scan reaches is neither read nor marked.
+  checks of one job read at most twice that budget. The worst corpus case
+  spends 20,028 source characters, about 1,000 times under the budget. A value
+  that the stopped scan reaches is neither read nor marked.
 - **The rate.** Each job writes one log line with two counts: the values the
   check read and the values it marked. The line holds no value, no element
   name and no source text.
 
 **The measured rate.** Over 5 fresh extraction sweeps of the 21 corpus cases
 (QA-2026-12-05-01, the before arm), the check marks 2 of 342 values (0.6%). On
-the blessed corpus models it marks none of 75 values, and a test holds that. Over
-the archived reports, it marks 129 of 1,549 values (8.3%); most of those
-reports ran on earlier extraction prompts. The live rate on submitted
+the blessed corpus models it marks none of 75 values, and a test holds that.
+The #2542 script read the archived reports with the same table and the same
+Assumption rule, and marked 129 of 1,549 values (8.3%); most of those reports
+ran on earlier extraction prompts. The live rate on submitted
 descriptions is unmeasured, and the log line measures it.
 
 ## Consequences

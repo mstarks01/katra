@@ -1,4 +1,5 @@
-"""Does a stated control share any word with the source it cites?
+"""Does a stated control, technology or protocol share any word with the
+source it cites?
 
 A **diagnostic**, never a gate. :mod:`katra.grounding` proves a
 quoted span is present in a source; it cannot prove the span supports the claim
@@ -501,11 +502,11 @@ def coverage(model: SystemModel, sources: Mapping[str, str]) -> Coverage:
 StatedAttribute = Literal["technology", "protocol"]
 
 #: Equivalent names: a content token of a stated value, and the Source words
-#: that name the same thing. **A closed table with one reader**,
-#: :func:`read_attributes`. A row is a general kind name, or a short form, that a
-#: writer commonly uses for the same product. An encryption word is not a row
-#: for an application protocol: "TLS" does not state "HTTPS" (corpus ruling
-#: 01#7).
+#: that name the same thing. :func:`read_attributes` is its one reader. A row is
+#: a general kind name, or a short form, that a writer commonly uses for the
+#: same product, and each row has its reverse. An encryption word is not a row
+#: for an application protocol: "TLS" does not state "HTTPS" (row 7 of
+#: ``evals/corpus/01-payments-checkout/corrections.md``).
 ATTRIBUTE_EQUIVALENTS: Mapping[StatedAttribute, Mapping[str, tuple[str, ...]]] = (
     MappingProxyType(
         {
@@ -516,11 +517,13 @@ ATTRIBUTE_EQUIVALENTS: Mapping[StatedAttribute, Mapping[str, tuple[str, ...]]] =
                     "kubernetes": ("k8s",),
                     "k8s": ("kubernetes",),
                     "object": ("bucket",),
+                    "bucket": ("object",),
                 }
             ),
             "protocol": MappingProxyType(
                 {
                     "object": ("bucket",),
+                    "bucket": ("object",),
                     "postgresql": ("postgres",),
                     "postgres": ("postgresql",),
                 }
@@ -553,12 +556,16 @@ class UnbasedAttribute(BaseModel):
         Assumption. The assembly keeps a flag only where this holds, and the
         report's load check refuses a flag where it does not.
         """
-        element = model.get(self.element_id)
-        assumed = any(
-            entry.element_id == self.element_id and entry.attribute == self.attribute
-            for entry in model.assumptions
+        held = getattr(model.get(self.element_id), self.attribute, None)
+        return held == self.value and (self.element_id, self.attribute) not in _assumed(
+            model
         )
-        return getattr(element, self.attribute, None) == self.value and not assumed
+
+
+def _assumed(model: SystemModel) -> set[tuple[str, str]]:
+    """Each element and attribute that an Assumption of ``model`` covers: the
+    one reader of that question for the stated-attribute check."""
+    return {(entry.element_id, entry.attribute) for entry in model.assumptions}
 
 
 def read_attributes(
@@ -566,7 +573,9 @@ def read_attributes(
 ) -> tuple[list[UnbasedAttribute], int]:
     """The flags, and how many stated values the check decided.
 
-    A value is read where it is stated (not ``unknown``), its element cites a
+    A value is read where :func:`~katra.analysis.held_state` reads it as
+    ``stated`` (so neither ``unknown`` nor ``none`` by its leading token), its
+    element cites a
     source the job carried, it holds a content token, and no Assumption
     covers it. It is flagged where the cited source holds none of its tokens
     and none of their equivalent names (:data:`ATTRIBUTE_EQUIVALENTS`).
@@ -576,7 +585,7 @@ def read_attributes(
     read nor flagged.
     """
     scan = _Scan(sources, "stated-attribute source check")
-    assumed = {(entry.element_id, entry.attribute) for entry in model.assumptions}
+    assumed = _assumed(model)
     flags: list[UnbasedAttribute] = []
     read = 0
     for element in model.elements():
@@ -584,7 +593,7 @@ def read_attributes(
             continue
         for attribute in get_args(StatedAttribute):
             value = getattr(element, attribute, None)
-            if not isinstance(value, str) or value in ("", "unknown"):
+            if not isinstance(value, str) or held_state(value) != "stated":
                 continue
             tokens = content_tokens(value)
             if not tokens or (element.id, attribute) in assumed:
@@ -633,8 +642,8 @@ class _Scan:
     of each is the length of the source it is searched against — both set by
     submitted text. :data:`MAX_SCAN_WORK` is the bound. A flag is a mark and
     never a refusal, so stopping is affordable: a job that runs out of budget
-    loses marks and keeps every guarantee it had — and every control the
-    stopped scan reaches is reported as unmeasured, never as read clean.
+    loses marks and keeps every guarantee it had — and every value the
+    stopped scan reaches is left unmeasured, never read as clean.
     """
 
     def __init__(self, sources: Mapping[str, str], check: str) -> None:
@@ -649,7 +658,7 @@ class _Scan:
         """Whether the source ``label`` names carries none of ``tokens``.
 
         ``None`` where the budget ran out before a search settled it: a
-        token found present decides the control as echoed, every token
+        token found present decides the value as echoed, every token
         searched and absent decides it as flagged, and a token the scan
         could not search leaves it undecided. A memoized token costs nothing
         and still decides, because it was searched once.
@@ -671,7 +680,7 @@ class _Scan:
         source = self._lowered[label]
         if self._work + len(source) > MAX_SCAN_WORK:
             self._stop()
-            # Undecided, so the control is counted as unmeasured and never
+            # Undecided, so the value is left unmeasured and never
             # flagged: a diagnostic that ran out of budget must not start
             # accusing, and must not claim to have read what it did not.
             return None

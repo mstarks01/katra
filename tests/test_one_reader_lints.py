@@ -3393,13 +3393,19 @@ ONE_READERS: dict[str, _OneReader] = {
         {},
         "",
     ),
+    "the equivalent names of a stated attribute": _OneReader(
+        lambda node: _loads(node, "ATTRIBUTE_EQUIVALENTS"),
+        ("src/katra/basis.py", "read_attributes"),
+        {},
+        "",
+    ),
     "whether a flow's protocol is a basis": _OneReader(
         _finds_a_stated_protocol,
         ("src/katra/protocol_defaults.py", "stated_protocol_flows"),
         {
             ("src/katra/basis.py", "<module>"): (
-                "``StatedAttribute`` names the two attributes the source check"
-                " reads, and reads no Assumption"
+                "the ``StatedAttribute`` literal names the two attributes the"
+                " source check reads, and reads no Assumption"
             ),
         },
         "",

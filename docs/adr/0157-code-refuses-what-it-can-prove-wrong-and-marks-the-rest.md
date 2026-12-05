@@ -4,6 +4,8 @@
 - **Date**: 2026-12-04
 - **Amends**: [ADR 0009](0009-a-bad-reference-costs-its-entry.md), whose
   quote that fails its check stayed in the claim's grounds.
+- **Amended by**: [ADR 0159](0159-a-stated-technology-or-protocol-that-no-source-states-gets-a-mark.md),
+  which adds the source check of a stated `technology` and `protocol`.
 - **Relates to**: [ADR 0002](0002-finding-level-attribution.md),
   [ADR 0126](0126-the-critic-judges-each-control-row-in-a-control-step.md),
   and [#2508](https://github.com/mstarks01/katra/issues/2508)
@@ -59,9 +61,10 @@ measured rate.
 - **Each ruling that applies a Control** shows the evidence lines its reason
   quotes, or "No evidence line quoted".
 
-A source check for each stated attribute other than a control waits for its
-own decision. Its first count is not rare: 149 of 1,549 stated `technology`
-and `protocol` values share no word with their Source.
+[ADR 0159](0159-a-stated-technology-or-protocol-that-no-source-states-gets-a-mark.md)
+decides the source check of a stated `technology` and `protocol`. Its first
+count was not rare: 149 of 1,549 such values share no word with the excerpt of
+the Source they cite.
 
 ## Consequences
 

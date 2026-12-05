@@ -115,7 +115,7 @@ import logging
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Any, Literal, get_args
+from typing import TYPE_CHECKING, Any, Literal, TypeVar, get_args
 
 import anyio.to_thread
 from google.adk.agents import LlmAgent
@@ -1355,32 +1355,26 @@ class Analysis:
                 if data["assertions"] is None
                 else AssertionRecord.model_validate(data["assertions"])
             ),
-            unbased_controls=_unbased_of(data["unbased_controls"], None),
-            unbased_attributes=_attributes_of(data["unbased_attributes"], None),
+            unbased_controls=_flags_of(UnbasedControl, data["unbased_controls"], None),
+            unbased_attributes=_flags_of(
+                UnbasedAttribute, data["unbased_attributes"], None
+            ),
         )
 
 
-def _unbased_of(
-    stored: Sequence[Any] | None, model: SystemModel | None
-) -> list[UnbasedControl] | None:
-    """The flags :data:`STATE_UNBASED_CONTROLS` holds, or ``None`` where no
-    gate wrote them. With ``model``, only the flags it still states
-    (:meth:`~katra.basis.UnbasedControl.stated_in`)."""
-    if stored is None:
-        return None
-    flags = [UnbasedControl.model_validate(flag) for flag in stored]
-    return [flag for flag in flags if model is None or flag.stated_in(model)]
+_Flag = TypeVar("_Flag", UnbasedControl, UnbasedAttribute)
 
 
-def _attributes_of(
-    stored: Sequence[Any] | None, model: SystemModel | None
-) -> list[UnbasedAttribute] | None:
-    """The flags :data:`STATE_UNBASED_ATTRIBUTES` holds, or ``None`` where no
-    gate wrote them. With ``model``, only the flags it still states with no
-    Assumption (:meth:`~katra.basis.UnbasedAttribute.stated_in`)."""
+def _flags_of(
+    flag_type: type[_Flag], stored: Sequence[Any] | None, model: SystemModel | None
+) -> list[_Flag] | None:
+    """The source-check flags a state key holds, or ``None`` where no gate
+    wrote them. With ``model``, only the flags it still states
+    (:meth:`~katra.basis.UnbasedControl.stated_in`,
+    :meth:`~katra.basis.UnbasedAttribute.stated_in`)."""
     if stored is None:
         return None
-    flags = [UnbasedAttribute.model_validate(flag) for flag in stored]
+    flags = [flag_type.model_validate(flag) for flag in stored]
     return [flag for flag in flags if model is None or flag.stated_in(model)]
 
 
@@ -2503,8 +2497,12 @@ def assemble_report(
         domain_packs=list(domain_packs or []),
         model_repair=None if repair is None else ModelRepair.model_validate(repair),
         assertions=assertions,
-        unbased_controls=_unbased_of(state.get(STATE_UNBASED_CONTROLS), model),
-        unbased_attributes=_attributes_of(state.get(STATE_UNBASED_ATTRIBUTES), model),
+        unbased_controls=_flags_of(
+            UnbasedControl, state.get(STATE_UNBASED_CONTROLS), model
+        ),
+        unbased_attributes=_flags_of(
+            UnbasedAttribute, state.get(STATE_UNBASED_ATTRIBUTES), model
+        ),
     )
     state.put(STATE_ANALYSIS, analysis.to_state())
     return {
@@ -3839,8 +3837,8 @@ def paused_at(
     return (
         held,
         None if record is None else AssertionRecord.model_validate(record),
-        _unbased_of(final_state.get(STATE_UNBASED_CONTROLS), held),
-        _attributes_of(final_state.get(STATE_UNBASED_ATTRIBUTES), held),
+        _flags_of(UnbasedControl, final_state.get(STATE_UNBASED_CONTROLS), held),
+        _flags_of(UnbasedAttribute, final_state.get(STATE_UNBASED_ATTRIBUTES), held),
     )
 
 
