@@ -633,15 +633,21 @@ def test_the_dockerfile_scan_fails_on_an_instruction_that_it_does_not_read(line)
 
 @pytest.mark.parametrize("event", ["push", "pull_request"])
 def test_the_conformance_filter_holds_each_module_of_tests_that_its_run_reads(event):
-    """The conformance job runs ``tests/test_oidc_conformance.py``. So the path
-    filter of each event holds each file of ``tests`` that a run of it reads,
-    and no other file of ``tests``."""
+    """The conformance job runs one test module of ``tests`` with pytest, which
+    reads ``tests/conftest.py`` first. So the path filter of each event holds
+    each file of ``tests`` that the run reads, and no other file of ``tests``."""
     text = (REPO_ROOT / ".github" / "workflows" / "oidc-conformance.yml").read_text()
+    runs = re.findall(
+        r"^\s+run: uv run .*pytest .*?(tests/\S+\.py)$", text, re.MULTILINE
+    )
+    assert len(runs) == 1, f"the workflow runs {runs}, not one test module"
     filtered = {
         path for path in workflow_paths(text, event) if path.startswith("tests/")
     }
 
-    assert filtered == closure_files(REPO_ROOT / "tests" / "test_oidc_conformance.py")
+    assert filtered == closure_files(
+        REPO_ROOT / runs[0], REPO_ROOT / "tests" / "conftest.py"
+    )
 
 
 def test_the_conformance_host_name_resolves_to_the_runner_before_any_request():

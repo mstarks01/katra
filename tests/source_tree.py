@@ -366,14 +366,15 @@ def import_closure(sources: Iterable[Path], package: str, root: Path) -> set[str
     return reached
 
 
-def closure_files(script: Path) -> set[str]:
-    """The files that a run of the module ``script`` of ``tests`` reads, relative
-    to :data:`REPO_ROOT`: the script, the ``__init__`` of ``tests``, which Python
-    runs first, and the file of each module of ``tests`` that the script
-    imports, at any depth. A path filter of a workflow that runs ``script``
-    holds each of them."""
-    modules = {"tests", module_name(script)} | import_closure(
-        [script], "tests", REPO_ROOT
+def closure_files(*scripts: Path) -> set[str]:
+    """The files that a run of the modules ``scripts`` of ``tests`` reads,
+    relative to :data:`REPO_ROOT`: each script, the ``__init__`` of ``tests``,
+    which Python runs first, and the file of each module of ``tests`` that a
+    script imports, at any depth. A pytest run reads ``tests/conftest.py`` too,
+    so the caller names it as a script. A path filter of a workflow that runs
+    the scripts holds each of the files."""
+    modules = {"tests", *map(module_name, scripts)} | import_closure(
+        scripts, "tests", REPO_ROOT
     )
     return {
         path.relative_to(REPO_ROOT).as_posix()

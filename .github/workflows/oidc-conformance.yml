@@ -4,11 +4,13 @@
 # tests/test_oidc_conformance.py checks that the login refuses each one.
 #
 # A path filter runs the job only when the OIDC login code changes, or a
-# file of tests that a run of the test reads. tests/test_workflow_lints.py
-# holds the tests entries equal to the import closure of the test. The
-# suite's three images are pinned by digest: release-v5.3.5 of the suite and
-# its nginx front, and mongo 6.0.13, the database version that the suite's
-# own compose file names.
+# file of tests that the pytest run reads. tests/test_workflow_lints.py
+# holds the tests entries equal to the import closure of the test and of
+# tests/conftest.py.
+#
+# The suite's three images are pinned by digest: release-v5.3.5 of the suite
+# and its nginx front, and mongo 6.0.13, the database version that the
+# suite's own compose file names.
 name: OIDC conformance
 
 on:
@@ -45,8 +47,10 @@ on:
       - src/katra/authorization.py
       - src/katra/sources.py
       - tests/__init__.py
+      - tests/conftest.py
       - tests/factories.py
       - tests/memory_job_store.py
+      - tests/ocsf_schema.py
       - tests/passkeys.py
       - tests/source_tree.py
       - tests/sql_stores.py
@@ -112,8 +116,10 @@ on:
       - src/katra/authorization.py
       - src/katra/sources.py
       - tests/__init__.py
+      - tests/conftest.py
       - tests/factories.py
       - tests/memory_job_store.py
+      - tests/ocsf_schema.py
       - tests/passkeys.py
       - tests/source_tree.py
       - tests/sql_stores.py
