@@ -2866,6 +2866,19 @@ def _builds_a_caller_from_a_session(node: ast.AST) -> bool:
     return reads_mfa or keeps_the_caller or _calls(node, "Caller")
 
 
+def _shows_a_code_point(node: ast.AST) -> bool:
+    """Whether ``node`` spells the visible form ``<U+`` of a code point, or
+    reads a set or the table of :mod:`katra.visible_text`."""
+    spells = (
+        isinstance(node, ast.Constant)
+        and isinstance(node.value, str)
+        and "<U+" in node.value
+    )
+    return spells or any(
+        _loads(node, name) for name in ("BIDI_CONTROLS", "ZERO_WIDTH", "_CODE_POINTS")
+    )
+
+
 #: Each rule a docstring calls "the one reader" of, by the rule's name.
 ONE_READERS: dict[str, _OneReader] = {
     "the bytes that one token counts (ADR 0156)": _OneReader(
@@ -4189,6 +4202,19 @@ ONE_READERS: dict[str, _OneReader] = {
         ("src/image_cuts.py", "read_cuts"),
         {},
         "",
+    ),
+    "the visible form of a bidi control or a zero-width character (#2562)": (
+        _OneReader(
+            _shows_a_code_point,
+            ("src/katra/visible_text.py", "visible"),
+            {
+                ("src/katra/visible_text.py", MODULE_OWNER): (
+                    "the module builds the table of code points once, and only"
+                    " the reader reads it"
+                ),
+            },
+            "",
+        )
     ),
 }
 
