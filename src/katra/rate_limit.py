@@ -3,7 +3,7 @@
 :func:`client_address` gives the client address of a request: the TCP
 peer, or an address of ``X-Forwarded-For`` where the peer is a trusted proxy.
 
-:class:`RateLimiter` counts, for each address in a sliding window, the calls
+:class:`RateLimiter` counts, for each caller key in a sliding window, the calls
 that each row of :data:`LIMITS` names: refused attempts for the ``login`` and
 ``v1`` rows, each options call for the ``login_options`` row, and each
 refusal of a known caller for the ``access`` row. The ``answer_posts`` row
@@ -169,7 +169,7 @@ class RateLimiter:
 
     def hit(self, route: LimitedRoute, caller: str | None) -> int:
         """Count one call of ``caller`` on ``route``, and give how many calls
-        of the caller the window holds now. A request with no address
+        of the caller the window holds now. A request with no caller key
         counts nothing and gives 0."""
         key = _counted(route, caller)
         if key is None:
