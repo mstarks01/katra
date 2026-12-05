@@ -77,8 +77,20 @@
   .model-diagram .zone.drop .zone-box { fill: color-mix(in srgb, var(--accent) 18%, transparent); stroke: var(--accent); }
   .model-diagram .zone.picked .zone-box { stroke: var(--accent); stroke-width: 2.5; }
   .model-diagram .flows path { pointer-events: stroke; }
-  button.link { border:0; background:none; padding:0; color:var(--accent); text-decoration:underline; cursor:pointer; font:inherit; }
-  .inspector label { display:block; }
+  button.link { border:0; background:none; padding:0; min-height:0; height:auto; line-height:1.4; text-align:left; color:var(--accent); text-decoration:underline; cursor:pointer; font:inherit; }
+  .inspector { display:grid; gap:12px; padding:14px; }
+  .inspector .field { display:grid; gap:4px; margin:0; }
+  .inspector .field-name { font-size:12px; font-weight:600; color:var(--muted); }
+  .inspector .field-row { display:grid; grid-template-columns:repeat(auto-fit, minmax(9rem, 1fr)); gap:10px; }
+  .inspector input, .inspector select { width:100%; }
+  .inspector .hint { margin:-6px 0 0; }
+  .segmented { display:inline-flex; flex-wrap:wrap; }
+  .segmented button { border-radius:0; margin:0 0 0 -1px; }
+  .segmented button:first-child { border-radius:6px 0 0 6px; margin-left:0; }
+  .segmented button:last-child { border-radius:0 6px 6px 0; }
+  .segmented button.on { background:var(--accent); color:var(--on-accent); border-color:var(--accent); position:relative; }
+  .flow-list { list-style:none; margin:0 0 4px; padding:0; display:grid; gap:2px; }
+  .actions { display:flex; justify-content:space-between; align-items:center; gap:12px; border-top:1px solid var(--line); padding-top:12px; }
   .model-diagram { position: relative; }
   .label-edit { position:absolute; z-index:15; display:flex; gap:4px; background:var(--canvas); padding:3px; border-radius:6px; box-shadow:0 4px 14px rgba(0,0,0,.25); }
   .label-edit input { font-size:13px; padding:4px 6px; min-width:0; flex:1; }

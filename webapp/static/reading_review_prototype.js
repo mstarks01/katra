@@ -434,53 +434,62 @@ const startPrototype = () => {
         h("button", { type: "button", on: { click: () => addGroup("") } }, "+ Zone")),
       h("div", { class: "children" }, reading.nodes.filter((n) => !n.group).map(chip))), "");
 
+    // One field per row: its name above its control. A choice from a closed
+    // set is a joined row of buttons. The actions sit last, split left and right.
+    const field = (name, control) => h("label", { class: "field" }, h("span", { class: "field-name" }, name), control);
+    const segmented = (name, options, value, pick) => h("div", { class: "field", role: "group", "aria-label": name },
+      h("span", { class: "field-name" }, name),
+      h("div", { class: "segmented" }, options.map(([k, v]) =>
+        h("button", { type: "button", class: value === k ? "on" : "", "aria-pressed": String(value === k), on: { click: () => pick(k) } }, v))));
+    const actions = (left, right) => h("div", { class: "actions" }, h("div", {}, left), right);
+    const flowText = (e) => `${endName(e.from)} ${DIRECTIONS[e.direction].split(" ")[0]} ${endName(e.to)}`
+      + (e.data || e.protocol ? `: ${[e.data, e.protocol].filter(Boolean).join(" (")}${e.data && e.protocol ? ")" : ""}` : "");
     const inspector = () => {
       const n = nodeOf(selected);
       const g = groupOf(selected);
+      const e = reading.edges.find((x) => x.id === selected);
       if (n) {
+        const others = Object.fromEntries([["", "+ Flow to…"], ...Object.entries(endOptions()).filter(([k]) => k !== n.id)]);
         return h("div", { class: "inspector" }, h("b", {}, "Part"),
-          h("label", {}, "Name ", input(n.name, (v) => { n.name = v; n.name_stated = true; rerender(); }, "Name")),
-          h("label", {}, "Technology ", input(n.technology, (v) => { n.technology = v; rerender(); }, "Technology", "none stated")),
-          h("div", { class: "choices" }, Object.entries(TYPES).map(([k, v]) =>
-            h("button", { type: "button", class: n.type === k ? "on" : "", on: { click: () => { n.type = k; rerender(); } } }, v))),
-          h("label", {}, "Inside ", select(groupOptions(), n.group, (v) => { n.group = v; rerender(); }, "Inside")),
-          h("p", { class: "hint" }, "Trust zone: ", zoneOf(n), "."),
-          h("h4", {}, "Flows of this part"),
-          h("ul", {}, reading.edges.filter((e) => e.from === n.id || e.to === n.id).map((e) => h("li", {},
-            h("button", { type: "button", class: "link", title: "Edit this flow", on: { click: () => { selected = e.id; rerender(); } } },
-              `${endName(e.from)} ${DIRECTIONS[e.direction].split(" ")[0]} ${endName(e.to)}`, e.data || e.protocol ? `: ${[e.data, e.protocol].filter(Boolean).join(" (")}${e.data && e.protocol ? ")" : ""}` : ""),
-            " ", h("button", { type: "button", on: { click: () => { reading.edges = reading.edges.filter((x) => x !== e); rerender(); } } }, "Delete")))),
-          h("p", {}, "Add a flow from this part to ",
-            select(Object.fromEntries([["", "(pick a part)"], ...Object.entries(endOptions()).filter(([k]) => k !== n.id)]), "", (v) => {
+          field("Name", input(n.name, (v) => { n.name = v; n.name_stated = true; rerender(); }, "Name")),
+          field("Technology", input(n.technology, (v) => { n.technology = v; rerender(); }, "Technology", "none stated")),
+          segmented("Type", Object.entries(TYPES), n.type, (k) => { n.type = k; rerender(); }),
+          field("Inside", select(groupOptions(), n.group, (v) => { n.group = v; rerender(); }, "Inside")),
+          h("p", { class: "hint" }, "Trust zone: ", zoneOf(n)),
+          h("div", { class: "field" }, h("span", { class: "field-name" }, "Flows"),
+            h("ul", { class: "flow-list" }, reading.edges.filter((x) => x.from === n.id || x.to === n.id).map((x) => h("li", {},
+              h("button", { type: "button", class: "link", on: { click: () => { selected = x.id; rerender(); } } }, flowText(x))))),
+            select(others, "", (v) => {
               if (!v) return;
               made += 1;
               reading.edges.push({ id: `new-e${made}`, from: n.id, to: v, data: "", protocol: "", direction: "one", added: true });
+              selected = `new-e${made}`;
               rerender();
             }, "Add a flow to")),
-          h("button", { type: "button", class: "danger", on: { click: () => { removeNode(n.id); selected = null; rerender(); } } }, "Delete this part"));
+          actions(null, h("button", { type: "button", class: "danger", on: { click: () => { removeNode(n.id); selected = null; rerender(); } } }, "Delete part")));
       }
       if (g) {
-        return h("div", { class: "inspector" }, h("b", {}, "Zone or group"),
-          h("label", {}, "Name ", input(g.name, (v) => { g.name = v; g.name_stated = true; rerender(); }, "Name")),
-          h("div", { class: "choices" }, [["trust_zone", "Trust zone"], ["group", "Group only"]].map(([k, v]) =>
-            h("button", { type: "button", class: g.kind === k ? "on" : "", on: { click: () => { g.kind = k; rerender(); } } }, v))),
-          h("label", {}, "Inside ", select(groupOptions(g.id), g.parent, (v) => { g.parent = v; rerender(); }, "Inside")),
-          h("button", { type: "button", on: { click: () => addPart(g.id) } }, "+ Part in this box"),
-          h("button", { type: "button", class: "danger", on: { click: () => { removeGroup(g.id); selected = null; rerender(); } } }, "Delete this box, keep its parts"));
+        return h("div", { class: "inspector" }, h("b", {}, g.kind === "trust_zone" ? "Trust zone" : "Group"),
+          field("Name", input(g.name, (v) => { g.name = v; g.name_stated = true; rerender(); }, "Name")),
+          segmented("Kind", [["trust_zone", "Trust zone"], ["group", "Group only"]], g.kind, (k) => { g.kind = k; rerender(); }),
+          field("Inside", select(groupOptions(g.id), g.parent, (v) => { g.parent = v; rerender(); }, "Inside")),
+          actions(h("button", { type: "button", on: { click: () => addPart(g.id) } }, "+ Part"),
+            h("button", { type: "button", class: "danger", title: "Its parts stay, one level up", on: { click: () => { removeGroup(g.id); selected = null; rerender(); } } }, "Delete box")));
       }
-      const e = reading.edges.find((x) => x.id === selected);
       if (e) {
         const groupEnd = isGroupEnd(e.from) || isGroupEnd(e.to);
-        return h("div", { class: "inspector" }, h("b", {}, "Flow"), " ", added(e),
+        return h("div", { class: "inspector" }, h("b", {}, "Flow"), added(e),
           groupEnd ? h("p", { class: "flag" }, "One end is a group, so the gate does not check this flow, and the drawing does not show it.") : null,
-          h("label", {}, "From ", select(endOptions(), e.from, (v) => { e.from = v; rerender(); }, "From")),
-          h("label", {}, "Direction ", select(DIRECTIONS, e.direction, (v) => { e.direction = v; rerender(); }, "Direction")),
-          h("label", {}, "To ", select(endOptions(), e.to, (v) => { e.to = v; rerender(); }, "To")),
-          h("label", {}, "Data ", input(e.data, (v) => { e.data = v; rerender(); }, "Data", "none stated")),
-          h("label", {}, "Protocol ", input(e.protocol, (v) => { e.protocol = v; rerender(); }, "Protocol", "none stated")),
-          h("button", { type: "button", class: "danger", on: { click: () => { reading.edges = reading.edges.filter((x) => x !== e); selected = null; rerender(); } } }, "Delete this flow"));
+          h("div", { class: "field-row" },
+            field("From", select(endOptions(), e.from, (v) => { e.from = v; rerender(); }, "From")),
+            field("Direction", select(DIRECTIONS, e.direction, (v) => { e.direction = v; rerender(); }, "Direction")),
+            field("To", select(endOptions(), e.to, (v) => { e.to = v; rerender(); }, "To"))),
+          h("div", { class: "field-row" },
+            field("Data", input(e.data, (v) => { e.data = v; rerender(); }, "Data", "none stated")),
+            field("Protocol", input(e.protocol, (v) => { e.protocol = v; rerender(); }, "Protocol", "none stated"))),
+          actions(null, h("button", { type: "button", class: "danger", on: { click: () => { reading.edges = reading.edges.filter((x) => x !== e); selected = null; rerender(); } } }, "Delete flow")));
       }
-      return h("div", { class: "inspector hint" }, "Select a part or a box to edit it. Drag a part into a box to change its zone.");
+      return h("div", { class: "inspector hint" }, "Select a part, a zone or a flow to edit it.");
     };
     const flows = h("details", {}, h("summary", {}, `All flows (${reading.edges.length})`),
       h("ul", {}, reading.edges.map((e) => hoverable(h("li", {}, `${endName(e.from)} ${DIRECTIONS[e.direction].split(" ")[0]} ${endName(e.to)}`,
@@ -526,11 +535,19 @@ const startPrototype = () => {
   // A second press on the same label within 400 ms opens it for editing.
   let labelEdit = null;
   let lastTap = null;
-  const tapped = (kind, id) => {
+  // A click on the item that is already selected clears the selection, after
+  // 400 ms, so that the second click of a double-click can still open the editor.
+  let clearing = null;
+  const tapped = (kind, id, wasSelected) => {
     const now = Date.now();
     const twice = lastTap && lastTap.kind === kind && lastTap.id === id && now - lastTap.t < 400;
     lastTap = twice ? null : { kind, id, t: now };
-    if (twice) labelEdit = { kind, id };
+    clearTimeout(clearing);
+    if (twice) {
+      labelEdit = { kind, id };
+    } else if (wasSelected) {
+      clearing = setTimeout(() => { if (selected === id && !labelEdit) { selected = null; rerender(); } }, 400);
+    }
   };
   const reportDrawing = () => {
     const note = (n) => [!n.name_stated && "name made up", n.added && "added by you"].filter(Boolean).join(", ");
@@ -627,8 +644,8 @@ const startPrototype = () => {
       const flow = ev.target.closest && ev.target.closest("[data-flow]");
       if (!dragging) {
         const zone = ev.target.closest && ev.target.closest("g.zone");
-        if (flow) { selected = flow.dataset.flow; tapped("flow", selected); }
-        else if (zone && zone.dataset.zone) { selected = zone.dataset.zone; tapped("zone", selected); }
+        if (flow) { const was = selected === flow.dataset.flow; selected = flow.dataset.flow; tapped("flow", selected, was); }
+        else if (zone && zone.dataset.zone) { const was = selected === zone.dataset.zone; selected = zone.dataset.zone; tapped("zone", selected, was); }
         else return;
         rerender();
         return;
@@ -638,7 +655,7 @@ const startPrototype = () => {
       const n = nodeOf(dragging.id);
       dragging = null;
       if (moved && zone && zone.dataset.zone !== nearestZoneId(n)) n.group = zone.dataset.zone;
-      else { selected = n.id; tapped("part", n.id); }
+      else { const was = selected === n.id; selected = n.id; tapped("part", n.id, was); }
       rerender();
     });
 
