@@ -3,8 +3,9 @@
 - **Status**: accepted
 - **Date**: 2026-12-05
 - **Effort**: the image-upload map [#2573](https://github.com/mstarks01/katra/issues/2573),
-  tickets [#2569](https://github.com/mstarks01/katra/issues/2569) and
-  [#2572](https://github.com/mstarks01/katra/issues/2572)
+  tickets [#2569](https://github.com/mstarks01/katra/issues/2569),
+  [#2572](https://github.com/mstarks01/katra/issues/2572) and
+  [#2578](https://github.com/mstarks01/katra/issues/2578)
 - **Relates to**: [ADR 0001](0001-sources-replace-description.md), whose
   Sources carry equal weight and whose extraction alone writes elements;
   [ADR 0119](0119-a-source-names-the-owner-file-it-copies.md), whose
@@ -39,6 +40,16 @@ drops each plain group, moves an edge end at a plain group to that group's
 nearest `trust_zone` group, and makes each trust zone stand alone. The reading
 that the person checks and confirms holds flat trust zones only. A fixed rule
 over known facts places each node, so code applies it, and the model does not.
+
+**Each edge end is a node before the person confirms.** A System Model data
+flow ends at an element, never at a trust boundary. Code points an edge end at
+a trust zone to the one node in that zone. When the zone holds no node, code
+adds a node of type `unknown` in the zone, named after it, and points the end
+there. When the zone holds two or more nodes, the person points the end at one
+of them, or adds a node of type `unknown` in the zone. The page lists each such
+end for the person to check, and it refuses a confirm while an end is a zone.
+The reading records no field for the origin of an end: a confirmed end is the
+person's claim.
 
 **The typed DFD is a field of the Source.** A `diagram` Source from a
 confirmed reading carries the typed DFD beside its text. Code writes the
@@ -84,8 +95,11 @@ asks about it.
 - A type conflict reaches the report only, after the analysis.
 - The model's output schema keeps `parent` and the `group` kind, which the
   stored reading drops. Each reading pays their tokens.
-- An edge to a plain group ends at a trust zone after the flattening, and the
-  gate does not check an edge with a zone end.
+- Each edge of a confirmed reading ends at a node, so the gate checks each
+  edge. A node that code adds for a zone end has type `unknown`, so the gate
+  checks its zone and not its type.
+- The report cannot show that the image drew an end to a zone, because the
+  reading records no origin for an end and a direct upload keeps no image.
 
 ## Considered options
 
