@@ -1717,6 +1717,28 @@ def test_a_held_phrase_is_written_only_in_its_own_file():
     assert [site for site in sites if site[0] not in own] == []
 
 
+def _resolves_a_dotted_module(node: ast.AST) -> bool:
+    """A call that builds a path from the parts of a dotted module name, such
+    as ``root.joinpath(*name.split("."))``."""
+    return isinstance(node, ast.Call) and any(
+        isinstance(arg, ast.Starred)
+        and isinstance(arg.value, ast.Call)
+        and isinstance(arg.value.func, ast.Attribute)
+        and arg.value.func.attr == "split"
+        and [ast.unparse(part) for part in arg.value.args] == ["'.'"]
+        for arg in node.args
+    )
+
+
+def test_an_import_reaches_its_file_through_module_file():
+    """``tests.source_tree.import_closure`` walks the imports of a path filter,
+    and ``module_file`` finds the file of each module. So no other function
+    walks an import closure with its own rule for a module file."""
+    sites = _sites(_resolves_a_dotted_module, (*FILES, *source_files(*TESTS)))
+
+    assert sites == [("tests/source_tree.py", "module_file")]
+
+
 _PATH_PARSE = re.compile(r"location\.pathname\??\.(?:split|match)\(")
 
 
