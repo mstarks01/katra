@@ -87,7 +87,7 @@ Not part of the question, but the records cite these names, so you need them.
 | flow:entity:sensor-node>process:device-gateway>publish-readings | entity:sensor-node | process:device-gateway | MQTT | fleet-wide pre-shared key, shared by every device and never rotated | unknown |
 | flow:process:device-gateway>store:device-registry>look-up-device | process:device-gateway | store:device-registry | Firestore API | unknown | unknown |
 | flow:process:telemetry-normalizer>store:telemetry-lake>load-readings | process:telemetry-normalizer | store:telemetry-lake | BigQuery API | unknown | unknown |
-| flow:entity:sensor-node>store:firmware-bucket>poll-firmware | entity:sensor-node | store:firmware-bucket | HTTPS | none; the bucket is public read | unknown |
+| flow:entity:sensor-node>store:firmware-bucket>poll-firmware | entity:sensor-node | store:firmware-bucket | unknown | none; the bucket is public read | unknown |
 | flow:entity:field-technician>entity:sensor-node>local-service-session | entity:field-technician | entity:sensor-node | local serial console | unknown | unknown |
 | flow:entity:fleet-operator>store:telemetry-lake>query-dashboards | entity:fleet-operator | store:telemetry-lake | BigQuery API | company SSO | unknown |
 | flow:process:device-gateway>store:pub-sub>forward-readings | process:device-gateway | store:pub-sub | unknown | unknown | unknown |
@@ -350,7 +350,7 @@ your missing list, your notes and a digest of each file you read:
       "notes": "<counts, and anything you would change>",
       "opened_digests": {
       "source.md": "fc745e273aff8be740a814f0a9b4a45d6f3c6fe39dc7c8efa2b879d4f270ac74",
-      "model.json": "fbe6f9b1304f947a2efe454df07391e4a430acf808055be11c5b3bb7911995a4",
+      "model.json": "813efdcb4f1c937096475bc51e68a74f51059430ea8daf2e4e82e5f0734be07a",
       "claims/stride.json": "bbfeb0506efa547ce96225331ee0cd2b845d7fb7a23e3be94995949c88b8f5a4"
       }
     }

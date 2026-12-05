@@ -59,6 +59,16 @@ from evals.review_submission import REPO_ROOT, unreviewed_cases
 #: merged submissions — so an entry here only ever says what an unread case
 #: leaves unchecked, and an entry for a case a submission clears is obsolete.
 UNREVIEWED: dict[str, str] = {
+    "02-iot-fleet-telemetry": (
+        "the #2542 ruling of 2026-12-05 changed the firmware poll's protocol in"
+        " model.json from HTTPS to unknown; the reader read a model that stated"
+        " HTTPS, and no reference claim changed"
+    ),
+    "06-cookbook-online-game": (
+        "the #2542 ruling of 2026-12-05 added an assumption on the player's"
+        " launch-and-play protocol to model.json; the value stays local, only"
+        " the digest moved, and no reference claim changed"
+    ),
     "21-partner-export-api": (
         "written for #744 by an agent as a fresh holdout; no reader has read the"
         " source, the model or either reference set"

@@ -312,6 +312,12 @@
       "element_id": "store:stats-database",
       "attribute": "trust_zone",
       "basis": "The stats database's role does not establish production-network membership. Unknown storage encryption supplies no placement evidence."
+    },
+    {
+      "assumption": "The player uses the client on their own machine, and no network carries this flow.",
+      "element_id": "flow:entity:player>process:game-client>launch-and-play",
+      "attribute": "protocol",
+      "basis": "The source says \"The player launches the client and plays through it.\""
     }
   ]
 }
