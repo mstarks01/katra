@@ -95,7 +95,9 @@ env:
   MONGO_IMAGE: mongo@sha256:b415b12f638e2685d06c58ab7fb5943577c50fadec6d9340ef67d21aeac72070
   # The suite's public host name. The runner pins it to 127.0.0.1 in
   # /etc/hosts, so the suite is on a loopback address of the runner whatever
-  # the public DNS record says. Each other value names the host through it.
+  # the public DNS record says. The steps name the host through it. SUITE_URL
+  # spells the host again, because one workflow env value cannot read
+  # another; tests/test_workflow_lints.py holds the two equal.
   SUITE_HOST: localhost.emobix.co.uk
   SUITE_URL: https://localhost.emobix.co.uk:8443/
 

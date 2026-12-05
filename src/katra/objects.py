@@ -334,7 +334,7 @@ def _folders_lock(root: Path, *, exclusive: bool) -> Iterator[None]:
     descriptor = os.open(root, _DIRECTORY)
     try:
         fcntl.flock(
-            descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB if exclusive else fcntl.LOCK_SH
+            descriptor, (fcntl.LOCK_EX | fcntl.LOCK_NB) if exclusive else fcntl.LOCK_SH
         )
         yield
     finally:
