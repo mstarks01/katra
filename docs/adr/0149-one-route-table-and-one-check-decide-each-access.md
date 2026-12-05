@@ -28,7 +28,8 @@ take it as new rows, with no edit of a route or a template.
 
 **Three families of work permissions, with only the verbs that a route uses.**
 `work` covers jobs, `controls` covers Controls and `files` covers **Owner
-File**s. A family takes its verbs from `create`, `read`, `change` and `delete`.
+File**s. A family takes its verbs from `create`, `read`, `change`, `delete`
+and `stop`. Only `work` has `stop`: the stop of a running job.
 `create` has no scope, because a new object always belongs to the caller's
 account. Each other verb has an `_own` form and an `_any` form. A family has no
 verb that no route uses, so `files` has no `change` until a route edits a file.
@@ -38,7 +39,12 @@ states whether the action needs a recent login (ADR 0139).
 
 > **Amended by [#2510](https://github.com/mstarks01/katra/issues/2510).** A permission row states the effect of its
 > action, a read, a change or a revoke, and the check derives the recent-login
-> rule from the effect and the roles (ADR 0139).
+> rule from the effect and the roles (ADR 0139). By a ruling of the maintainer
+> (2026-12-05), the stop of a job has its own permissions, `work.stop_own` and
+> `work.stop_any`, and each is a revoke. So an administrator stops another
+> account's running job with no recent login, because the job spends paid
+> model calls until it ends (ADR 0152). Each other change of another account's
+> work is `work.change_any` or `work.delete_any`, and needs a recent login.
 
 **One check decides each access.** `authorize(caller, family, verb, target)`
 is the one entry point. A target is a kind and an ID, and the kind is `job`,

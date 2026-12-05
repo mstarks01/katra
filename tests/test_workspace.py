@@ -3,14 +3,18 @@
 import asyncio
 import logging
 import time
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import update
 
 from katra.sources import MAX_SYSTEM_NAME_CHARS
+from katra.sql_store import sessions as sessions_table
 from tests import test_webapp_questions as web
-from tests.factories import memory_store
+from tests.factories import in_thread, memory_store, seed_login
 from tests.test_webapp import BREAKOUT, LOOPBACK, SAME_ORIGIN, posted
+from webapp.login import SESSION_COOKIE
 from webapp.progress import STEP_WORDS, run_stages
 from webapp.workspace import DEFAULT_NAME
 
@@ -273,6 +277,63 @@ class TestTheStop:
             assert _stop(client, run, headers=CROSS_SITE).status_code == 403
             assert client.get("/workspace/runs").json()[0]["status"] == "running"
             assert _stop(client, run).status_code == 204
+
+
+class TestAnotherAccountsRunFromAStaleSession:
+    """An administrator whose login is older than the recent-login window
+    stops another account's running analysis, because a running job spends
+    paid model calls until it ends (ADR 0152). Each other change of that
+    analysis still needs a recent login (ADR 0139)."""
+
+    def run_of_another_account(self, client) -> str:
+        """A running analysis of the client's account. The client's cookie
+        then holds a stale administrator Session of a second account."""
+        run = web.start(client, questions=False)
+        accounts = client.app.state.access.tables.accounts
+        client.cookies.set(
+            SESSION_COOKIE, in_thread(seed_login(accounts, "second-administrator"))
+        )
+        in_thread(
+            _stale_sessions(accounts, datetime.now(UTC) - timedelta(minutes=20))
+        )
+        return run
+
+    def test_the_stop_works(self, tiers):
+        from tests.test_jobs import HangingRunner
+
+        client, workspace = _workspace_client(tiers, HangingRunner())
+        with client:
+            run = self.run_of_another_account(client)
+            stopped = _stop(client, run)
+            assert stopped.status_code == 204, stopped.text
+            assert asyncio.run(workspace.store.get(run)).status == "stopped"
+
+    @pytest.mark.parametrize(
+        ("method", "tail", "body"),
+        [("PUT", "/title", {"title": "Renamed"}), ("DELETE", "", None)],
+    )
+    def test_a_rename_and_a_delete_are_refused(self, tiers, method, tail, body):
+        from tests.test_jobs import HangingRunner
+
+        client, workspace = _workspace_client(tiers, HangingRunner())
+        with client:
+            run = self.run_of_another_account(client)
+            refused = client.request(
+                method, f"/workspace/runs/{run}{tail}", json=body, headers=SAME_ORIGIN
+            )
+            assert (refused.status_code, refused.json()["reason"]) == (
+                401,
+                "reauth-required",
+            )
+            # The runner task sets "running" on its own schedule.
+            job = asyncio.run(workspace.store.get(run))
+            assert job.status in ("queued", "running")
+            assert job.title is None
+
+
+async def _stale_sessions(store, login_at: datetime) -> None:
+    async with store._transaction(writes=True) as connection:
+        await connection.execute(update(sessions_table).values(login_at=login_at))
 
 
 class TestTheTitle:

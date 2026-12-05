@@ -670,7 +670,8 @@ the delete come last.
   An answer, an Amendment or a continue by an administrator makes a job of the
   account that owns the analysis, and that job counts against the owner's
   limits. A change and a delete of another account's work need a login in
-  the last 15 minutes.
+  the last 15 minutes. A stop of another account's running analysis needs
+  none, because a running job spends paid model calls until it ends.
 - **Limits.** "Save the limits" sets the account's Limit Override: the
   running jobs, the jobs in each window, the tokens in each window and the
   jobs that the web app keeps. An empty field uses the install value. The
@@ -887,7 +888,9 @@ a login in the last 15 minutes, and an end stops no job (ADR 0139).
 
 Each administrator change also needs a login in the last 15 minutes (ADR
 0139). A read needs none. A revoke of an Invitation, a Link Code or an API Key
-needs none, so an administrator revokes a leaked credential at once.
+needs none, so an administrator revokes a leaked credential at once. A stop
+of another account's running analysis needs none, so an administrator stops
+its paid model calls at once.
 
 A page with a change that needs a recent login asks for it when it opens and
 less than 5 minutes of the 15 remain: a banner shows "Confirm your login".

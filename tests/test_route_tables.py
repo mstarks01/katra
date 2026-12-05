@@ -60,9 +60,15 @@ RECENT_LOGIN = {
     "accounts.limits.change",
 }
 
-#: The administrator actions that only revoke a credential that an
-#: administrator issued (#2510).
-REVOKES = {"invitations.delete", "link_codes.delete", "api_keys.delete"}
+#: The actions that only revoke a credential that an administrator issued,
+#: or stop a running job, which spends paid model calls until it ends.
+REVOKES = {
+    "invitations.delete",
+    "link_codes.delete",
+    "api_keys.delete",
+    "work.stop_own",
+    "work.stop_any",
+}
 
 
 def routes(app) -> set[tuple[str, str]]:
