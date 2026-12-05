@@ -325,7 +325,7 @@ const startPrototype = () => {
     if (host === "files") {
       return [h("h1", {}, "Files"), h("h2", {}, "Check the reading of ", h("q", {}, original.file)),
         h("p", { class: "muted" }, variant === "D"
-          ? "Check each element against the image. Click an element, a trust boundary or a data flow to edit it, double-click a name to rename it, drag an element into another trust boundary to move it, and drag a trust boundary to reorder the trust boundaries. Then confirm. An analysis uses only what you confirm."
+          ? "Check each element against the image. Click an element, a trust boundary or a data flow to edit it, and press Delete to remove it. Double-click a name to rename it. Drag an element into another trust boundary to move it, and drag a trust boundary to reorder them. Drag from a connection point on an element to another element to add a data flow, and drag the end of a selected data flow to attach it elsewhere. Then confirm. An analysis uses only what you confirm."
           : "Check each part against the image, correct what is wrong, then confirm. An analysis uses only what you confirm.")];
     }
     return [h("h1", {}, "New analysis"),
@@ -556,7 +556,7 @@ const startPrototype = () => {
     const element = (n) => ({ id: n.id, name: n.name, trust_zone: nearestZoneId(n), note: note(n) });
     const of = (type) => reading.nodes.filter((n) => n.type === type).map(element);
     const flows = reading.edges.filter((e) => nodeOf(e.from) && nodeOf(e.to))
-      .map((e) => ({ id: e.id, name: flowName(e), source: e.from, destination: e.to }));
+      .map((e) => ({ id: e.id, name: flowName(e), source: e.from, destination: e.to, direction: e.direction }));
     const model = {
       external_entities: of("external_entity"), processes: of("process"), data_stores: of("data_store"), unknowns: of("unknown"),
       data_flows: flows, trust_boundaries: reading.groups.filter((g) => g.kind === "trust_zone").map((g) => ({ id: g.id, name: g.name })),
@@ -644,6 +644,38 @@ const startPrototype = () => {
     };
     requestAnimationFrame(overlay);
 
+    // Connectors, as in Visio. Each element has four connection points, shown
+    // on hover and on the selected element; a drag from one to another element
+    // draws a new data flow. A selected data flow shows a handle at each end; a
+    // drag of a handle onto another element moves that end there.
+    const toSvg = (cx, cy) => { const m = root.getScreenCTM(); return { x: (cx - m.e) / m.a, y: (cy - m.f) / m.d }; };
+    const wireLine = s("line", { class: "wire-draft", visibility: "hidden" });
+    const decorate = () => {
+      for (const g of root.querySelectorAll("g[data-element]")) {
+        const b = g.querySelector(".element-box, .element-fill").getBBox();
+        const ports = s("g", { class: `ports${g.dataset.element === selected ? " show" : ""}`, "data-ports-of": g.dataset.element });
+        [[b.x + b.width / 2, b.y], [b.x + b.width, b.y + b.height / 2], [b.x + b.width / 2, b.y + b.height], [b.x, b.y + b.height / 2]]
+          .forEach(([cx, cy]) => ports.append(s("circle", { cx, cy, r: 6, class: "port", "data-port-of": g.dataset.element })));
+        root.append(ports);
+      }
+      const path = selected && root.querySelector(`path.flow[data-flow="${selected}"]`);
+      if (path) {
+        const len = path.getTotalLength();
+        [["from", path.getPointAtLength(0)], ["to", path.getPointAtLength(len)]].forEach(([end, pt]) =>
+          root.append(s("circle", { cx: pt.x, cy: pt.y, r: 7, class: "end-handle", "data-end": end, "data-flow-end": selected })));
+      }
+      root.append(wireLine);
+    };
+    requestAnimationFrame(decorate);
+    root.addEventListener("pointerover", (ev) => {
+      const host = ev.target.closest && (ev.target.closest("[data-element]") || ev.target.closest("[data-ports-of]"));
+      const id = host && (host.dataset.element || host.dataset.portsOf);
+      for (const ports of root.querySelectorAll("g.ports")) ports.classList.toggle("show", ports.dataset.portsOf === id || ports.dataset.portsOf === selected);
+    });
+    const elementAt = (ev) => document.elementsFromPoint(ev.clientX, ev.clientY)
+      .map((el) => el.closest && (el.closest("g[data-element]") || el.closest("[data-ports-of]"))).find(Boolean);
+    const idOf = (el) => el && (el.dataset.element || el.dataset.portsOf);
+
     // A press on a part or on a zone column starts a drag. A part dropped on
     // another zone column moves into that zone. A zone dropped on another zone
     // column takes that column's place. A release where the press started is a
@@ -652,6 +684,21 @@ const startPrototype = () => {
     let over = null;
     const zoneAt = (ev) => document.elementsFromPoint(ev.clientX, ev.clientY).map((el) => el.closest && el.closest("g.zone")).find(Boolean);
     root.addEventListener("pointerdown", (ev) => {
+      const port = ev.target.closest(".port");
+      const handle = ev.target.closest(".end-handle");
+      if (port || handle) {
+        const start = port ? { x: Number(port.getAttribute("cx")), y: Number(port.getAttribute("cy")) } : null;
+        if (port) dragging = { kind: "connect", from: port.dataset.portOf, start };
+        else {
+          const other = root.querySelector(`.end-handle[data-flow-end="${handle.dataset.flowEnd}"]:not([data-end="${handle.dataset.end}"])`);
+          dragging = { kind: "reattach", flow: handle.dataset.flowEnd, end: handle.dataset.end,
+            start: { x: Number(other.getAttribute("cx")), y: Number(other.getAttribute("cy")) } };
+        }
+        Object.assign(dragging, { x: ev.clientX, y: ev.clientY });
+        root.setPointerCapture(ev.pointerId);
+        ev.preventDefault();
+        return;
+      }
       if (ev.target.closest("[data-flow]")) return;
       const part = ev.target.closest("[data-element]");
       const zone = ev.target.closest("g.zone");
@@ -679,6 +726,17 @@ const startPrototype = () => {
     root.addEventListener("pointermove", (ev) => {
       if (!dragging || Math.hypot(ev.clientX - dragging.x, ev.clientY - dragging.y) <= 6) return;
       root.classList.add("dragging");
+      if (dragging.kind === "connect" || dragging.kind === "reattach") {
+        const pt = toSvg(ev.clientX, ev.clientY);
+        Object.entries({ x1: dragging.start.x, y1: dragging.start.y, x2: pt.x, y2: pt.y, visibility: "visible" })
+          .forEach(([k, v]) => wireLine.setAttribute(k, v));
+        const target = elementAt(ev);
+        for (const g of root.querySelectorAll("g.connect-target")) g.classList.remove("connect-target");
+        const tid = idOf(target);
+        const g = tid && root.querySelector(`g[data-element="${tid}"]`);
+        if (g && tid !== dragging.from) g.classList.add("connect-target");
+        return;
+      }
       if (dragging.kind === "zone") {
         const ctm = root.getScreenCTM();
         const moving = root.querySelector(`g.zone[data-zone="${dragging.id}"]`);
@@ -715,6 +773,25 @@ const startPrototype = () => {
       }
       const { kind, id } = dragging;
       const moved = Math.hypot(ev.clientX - dragging.x, ev.clientY - dragging.y) > 6;
+      if (kind === "connect" || kind === "reattach") {
+        const target = idOf(elementAt(ev));
+        const drag = dragging;
+        dragging = null;
+        root.classList.remove("dragging");
+        if (kind === "connect" && target && target !== drag.from) {
+          made += 1;
+          const flowId = `new-e${made}`;
+          reading.edges.push({ id: flowId, from: drag.from, to: target, data: "", protocol: "", direction: "one", added: true });
+          selected = flowId;
+          labelEdit = { kind: "flow", id: flowId };
+        } else if (kind === "reattach" && target) {
+          const e = reading.edges.find((x) => x.id === drag.flow);
+          const other = drag.end === "from" ? e.to : e.from;
+          if (target !== other) e[drag.end] = target;
+        }
+        rerender();
+        return;
+      }
       const zone = zoneAt(ev);
       dragging = null;
       root.classList.remove("dragging");
@@ -1001,6 +1078,15 @@ const startPrototype = () => {
     window.addEventListener("resize", () => window.protoResize());
   }
   window.protoRerender = rerender;
+  window.protoDelete = () => {
+    if (!selected) return false;
+    if (nodeOf(selected)) removeNode(selected);
+    else if (groupOf(selected)) removeGroup(selected);
+    else reading.edges = reading.edges.filter((x) => x.id !== selected);
+    selected = null;
+    rerender();
+    return true;
+  };
   return cycle;
 };
 
@@ -1009,6 +1095,7 @@ const startPrototype = () => {
   window.addEventListener("hashchange", () => { cycle = startPrototype(); });
   document.addEventListener("keydown", (ev) => {
     if (ev.target.closest("input, textarea, select, [contenteditable]")) return;
+    if ((ev.key === "Delete" || ev.key === "Backspace") && window.protoDelete && window.protoDelete()) { ev.preventDefault(); return; }
     if (ev.key === "ArrowLeft") cycle(-1);
     if (ev.key === "ArrowRight") cycle(1);
   });

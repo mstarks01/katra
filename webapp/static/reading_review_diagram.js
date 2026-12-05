@@ -318,10 +318,14 @@ const drawReadingModel = (() => {
       const kind = crossing.get(r.f.id) || "";
       const [first] = r.curves[0];
       const d = `M${first.x},${first.y}` + r.curves.map(([, c1, c2, q]) => ` C${c1.x},${c1.y} ${c2.x},${c2.y} ${q.x},${q.y}`).join("");
+      // The arrowheads show the direction: one at the destination, one at each
+      // end for two ways, none for no direction.
+      const head = kind === "crosses" ? "url(#model-arrow-crosses)" : "url(#model-arrow)";
       const path = svg("path", { d, class: `flow ${kind}${R.picked === r.f.id ? " picked" : ""}`.trim(), "data-flow": r.f.id,
-        "marker-end": kind === "crosses" ? "url(#model-arrow-crosses)" : "url(#model-arrow)" });
+        "marker-end": r.f.direction === "none" ? "" : head, "marker-start": r.f.direction === "two" ? head : "" });
       path.append(svg("title", {}, `${r.f.name}: ${NAMES[r.f.id] || r.f.id}`));
-      lines.append(path);
+      // A wide line that nobody sees takes the clicks, so a thin flow is easy to hit.
+      lines.append(path, svg("path", { d, class: "flow-hit", "data-flow": r.f.id }));
       const text = clip(r.f.name, 22);
       const w = text.length * 6.2 + 10;
       const main = r.curves[Math.floor(r.curves.length / 2)];
