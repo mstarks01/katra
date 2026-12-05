@@ -208,7 +208,7 @@ def refused_in_a_name(char: str) -> bool:
     return unicodedata.category(char) in FORMATTING_CATEGORIES or invisible(char)
 
 
-def _carries_formatting(value: str) -> bool:
+def _carries_a_refused_character(value: str) -> bool:
     """Whether ``value`` holds a character that :func:`refused_in_a_name`
     refuses."""
     return any(map(refused_in_a_name, value))
@@ -522,7 +522,7 @@ def plain_name(value: str) -> str:
     """
     if carries_line_break(value):
         raise ValueError("carries a line break")
-    if _carries_formatting(value):
+    if _carries_a_refused_character(value):
         raise ValueError("carries a control, formatting or invisible character")
     return value
 
@@ -532,14 +532,14 @@ def quotable(value: str) -> bool:
 
     **The one rule of a quoted phrase.** A line of the answers Source quotes
     a question, and a lane quotes that line with the submitter's authority. A
-    phrase that holds a line break, a control, formatting or invisible character, or a
-    character that the grounding ladder reads as a double quote could close
-    its quote and add a sentence that nobody wrote.
+    phrase that holds a line break, a control, formatting or invisible
+    character, or a character that the grounding ladder reads as a double
+    quote could close its quote and add a sentence that nobody wrote.
     """
     return (
         '"' not in normalize(value)
         and not carries_line_break(value)
-        and not _carries_formatting(value)
+        and not _carries_a_refused_character(value)
     )
 
 

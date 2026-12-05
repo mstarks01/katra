@@ -77,7 +77,7 @@ from katra.grounding import normalize
 from katra.open_facts import element_names, label_of, routed
 from katra.parsing import table_entry
 from katra.question_kinds import QUESTION_KINDS, Facet, parse_question_kind
-from katra.sources import ANSWERS_LABEL, refused_in_a_name, plain_name, quotable
+from katra.sources import ANSWERS_LABEL, plain_name, quotable, refused_in_a_name
 from katra.system_model import (
     ABSENT_WORD,
     ElementControl,
