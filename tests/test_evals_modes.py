@@ -2286,6 +2286,31 @@ class TestTheFalsificationFixtures:
         assert len(score.unbased) == 5
         assert score.basis_coverage.flagged == 5
 
+    def test_a_sweep_emits_the_attribute_mark_a_report_would_carry(self):
+        """The extraction score reads a stated protocol through the job's
+        reader, and writes each flag under ``unbased_attributes``."""
+        case = self.case_01()
+        model = case.model.model_copy(deep=True)
+        flow = next(
+            flow for flow in model.data_flows if held_state(flow.protocol) == "stated"
+        )
+        flow.protocol = "zzqx"
+
+        score = self.score(case, model)
+
+        [flag] = score.unbased_attributes
+        assert (flag.element_id, flag.attribute, flag.value) == (
+            flow.id,
+            "protocol",
+            "zzqx",
+        )
+        emitted = score.to_json()
+        assert emitted["unbased_attributes"] == [flag.model_dump(mode="json")]
+        assert emitted["attributes_read"] == score.attributes_read > 0
+        blessed = self.score(case, case.model)
+        assert blessed.unbased_attributes == ()
+        assert blessed.attributes_read == score.attributes_read
+
 
 class TestThePartitionFigureIsReadThreeWays:
     """The partition figure says which kind of pair a run loses.
