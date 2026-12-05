@@ -324,7 +324,7 @@ const startPrototype = () => {
   const hostHead = () => {
     if (host === "files") {
       return [h("h1", {}, "Files"), h("h2", {}, "Check the reading of ", h("q", {}, original.file)),
-        h("p", { class: "muted" }, "A model read this image once. Check each part against the image, correct what is wrong, then confirm. An analysis uses only what you confirm.")];
+        h("p", { class: "muted" }, "Check each part against the image, correct what is wrong, then confirm. An analysis uses only what you confirm.")];
     }
     return [h("h1", {}, "New analysis"),
       h("p", { class: "muted" }, "Description · Transcripts · ", h("b", {}, "Diagram"), " · Frameworks"),
@@ -523,6 +523,15 @@ const startPrototype = () => {
             } },
             h("div", { class: "thumb-small", title: "Your image" }, drawImage()),
             h("div", { class: "thumb-large" }, imagePane(), h("span", { class: "hint" }, imageOpen ? "Click to close" : "Click to keep open")));
+  // A second press on the same label within 400 ms opens it for editing.
+  let labelEdit = null;
+  let lastTap = null;
+  const tapped = (kind, id) => {
+    const now = Date.now();
+    const twice = lastTap && lastTap.kind === kind && lastTap.id === id && now - lastTap.t < 400;
+    lastTap = twice ? null : { kind, id, t: now };
+    if (twice) labelEdit = { kind, id };
+  };
   const reportDrawing = () => {
     const note = (n) => [!n.name_stated && "name made up", n.added && "added by you"].filter(Boolean).join(", ");
     const element = (n) => ({ id: n.id, name: n.name, trust_zone: nearestZoneId(n), note: note(n) });
@@ -549,6 +558,52 @@ const startPrototype = () => {
     for (const zone of root.querySelectorAll("g.zone")) if (selected && zone.dataset.zone === selected) zone.classList.add("picked");
     figure.append(root);
 
+    // The label being edited gets an input over it, where the label is drawn.
+    const overlay = () => {
+      if (!labelEdit) return;
+      const { kind, id } = labelEdit;
+      const target = {
+        part: () => root.querySelector(`g[data-element="${id}"] .element-box, g[data-element="${id}"] .element-fill`),
+        zone: () => root.querySelector(`g.zone[data-zone="${id}"] .zone-label`),
+        flow: () => root.querySelector(`rect.flow-label-box[data-flow="${id}"]`),
+      }[kind]();
+      if (!target) { labelEdit = null; return; }
+      const box = target.getBoundingClientRect();
+      const base = figure.getBoundingClientRect();
+      let closed = false;
+      const close = (save) => {
+        if (closed) return;
+        closed = true;
+        if (save) save();
+        labelEdit = null;
+        rerender();
+      };
+      const field = (value, label, placeholder, apply) => h("input", {
+        type: "text", value, "aria-label": label, placeholder, maxlength: label === "Data" ? 1000 : 200,
+        on: { keydown: (ev) => {
+          if (ev.key === "Enter") close(() => apply(ev.target.value.trim()));
+          if (ev.key === "Escape") close(null);
+        } },
+      });
+      let fields;
+      let save;
+      if (kind === "flow") {
+        const e = reading.edges.find((x) => x.id === id);
+        save = () => { e.data = fields[0].value.trim(); e.protocol = fields[1].value.trim(); };
+        fields = [field(e.data, "Data", "data", () => save()), field(e.protocol, "Protocol", "protocol", () => save())];
+      } else {
+        const item = kind === "part" ? nodeOf(id) : groupOf(id);
+        save = () => { const v = fields[0].value.trim(); if (v) { item.name = v; item.name_stated = true; } };
+        fields = [field(item.name, "Name", "name", () => save())];
+      }
+      const editor = h("div", { class: "label-edit", style: `left:${box.left - base.left}px; top:${box.top - base.top}px; min-width:${Math.max(box.width, 140)}px`,
+        on: { focusout: (ev) => { if (!editor.contains(ev.relatedTarget)) close(save); } } }, fields);
+      figure.append(editor);
+      fields[0].focus();
+      fields[0].select();
+    };
+    requestAnimationFrame(overlay);
+
     // A press on a part starts a drag; a release over another zone column moves
     // the part there, and a release where it started selects it.
     let dragging = null;
@@ -572,8 +627,8 @@ const startPrototype = () => {
       const flow = ev.target.closest && ev.target.closest("[data-flow]");
       if (!dragging) {
         const zone = ev.target.closest && ev.target.closest("g.zone");
-        if (flow) selected = flow.dataset.flow;
-        else if (zone && zone.dataset.zone) selected = zone.dataset.zone;
+        if (flow) { selected = flow.dataset.flow; tapped("flow", selected); }
+        else if (zone && zone.dataset.zone) { selected = zone.dataset.zone; tapped("zone", selected); }
         else return;
         rerender();
         return;
@@ -583,7 +638,7 @@ const startPrototype = () => {
       const n = nodeOf(dragging.id);
       dragging = null;
       if (moved && zone && zone.dataset.zone !== nearestZoneId(n)) n.group = zone.dataset.zone;
-      else selected = n.id;
+      else { selected = n.id; tapped("part", n.id); }
       rerender();
     });
 
@@ -595,7 +650,7 @@ const startPrototype = () => {
         h("button", { type: "button", on: { click: () => addGroup("") } }, "+ Zone"),
         h("button", { type: "button", on: { click: () => addPart(into) } }, into ? `+ Part in ${groupOf(into).name}` : "+ Part"),
         select(boxes, "", (v) => { if (v) { selected = v; rerender(); } }, "Edit a zone or group"),
-        h("span", { class: "hint" }, "Click a part, a zone or a flow to edit it. Drag a part into another zone to move it.")),
+        h("span", { class: "hint" }, "Click a part, a zone or a flow to edit it. Double-click a name or a flow label to rename it. Drag a part into another zone to move it.")),
       figure,
       reading.groups.some((g) => g.kind === "group") || reading.edges.some((e) => isGroupEnd(e.from) || isGroupEnd(e.to))
         ? h("p", { class: "hint" }, "The drawing shows trust zones only, as the report does. A plain group and a flow with a group end are in the lists below.")
