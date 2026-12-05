@@ -299,10 +299,14 @@ def holding_label(quote: str, folded: Mapping[str, str]) -> str:
     model writes the label of the source it quoted, and code can find it:
     where exactly one source holds the quote, that source is the one. Where
     several hold it, code cannot say which, so this answers nothing and the
-    caller keeps only what the model's own label supports.
+    caller keeps only what the model's own label supports. The quote is
+    folded once for all the sources.
     """
+    parts = folded_fragments(quote)
     holders = [
-        label for label, text in folded.items() if verify_normalized(quote, text)
+        label
+        for label, text in folded.items()
+        if _match_folded(parts, text) is not None
     ]
     return holders[0] if len(holders) == 1 else ""
 

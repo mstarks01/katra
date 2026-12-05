@@ -28,7 +28,7 @@ it cannot drift from the rows it asks about.
 from __future__ import annotations
 
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from itertools import combinations
@@ -47,7 +47,7 @@ from katra.assertions import (
     PredicateName,
     Subject,
     SupportSpan,
-    answer,
+    answers_of,
     disagree,
     settled,
     subjects_of,
@@ -341,14 +341,16 @@ def link_questions(
     rows: dict[str, int] = defaultdict(int)
     first: dict[str, str] = {}
     linked: set[str] = set()
+    answer_at = answers_of(catalog)
+    settled_of = Counter(row.subject for row in settled(catalog))
     for subject in catalog.subjects:
         if subject.type != "principal":
             continue
         key = fold_principal(subject.label)
-        if answer(catalog, subject.id, "represented-by").settled:
+        if answer_at(subject.id, "represented-by").settled:
             linked.add(key)
             continue
-        facts = sum(1 for row in settled(catalog) if row.subject == subject.id)
+        facts = settled_of[subject.id]
         if facts:
             rows[key] += facts
             first.setdefault(key, subject.label)

@@ -54,6 +54,7 @@ RecurringClass = Literal[
     "A default only a test omits",
     "A type that says the wrong thing",
     "A name for the wrong thing",
+    "Unbounded work",
 ]
 
 #: Each class that comes back in fixes, in the order of its table.

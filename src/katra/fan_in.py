@@ -97,6 +97,17 @@ logger = logging.getLogger(__name__)
 
 _NO_TEXTS: Mapping[str, str] = MappingProxyType({})
 
+#: The most quote grounds that one join checks. The check searches the source
+#: that a quote names once for each quote, so its work is this count times the
+#: source, which ``max_source_bytes`` bounds. A lane can emit
+#: :data:`~katra.claims.MAX_CLAIMS_PER_BATCH` claims of
+#: :data:`~katra.claims.MAX_QUOTES_PER_PROPOSAL` quotes, and a package has up
+#: to 17 lanes, so the lane bounds alone admit 136,000 quotes. The largest
+#: archived join holds 196. At this count and the 100 KiB source limit, the
+#: check took 0.42 s for short quotes that the source does not hold and 0.9 s
+#: for 1,000-character quotes that the source almost holds at each place.
+MAX_QUOTES_PER_JOIN = 4000
+
 
 class FanIn(NamedTuple):
     """What one framework's fan-in produced, as one value.
@@ -962,6 +973,9 @@ def join_drafts(
     on one. ``assertions`` is what
     :func:`fan_in` was handed, so an assertion ground resolves against the
     same catalog the agent selected from.
+
+    Raises :class:`DraftJoinError` where the drafts hold more than
+    :data:`MAX_QUOTES_PER_JOIN` quote grounds and ``sources`` is not empty.
     """
     # One index for the whole fan-in. Each check below asks the model who
     # carries an ID and what a flow runs between, once per claim and once per
@@ -985,6 +999,14 @@ def join_drafts(
     targeted, untargeted = _drop_untargeted(bounded.drafts)
     scoped = _scope_grounds(targeted, index, assertions)
     quotes_checked = bool(sources)
+    quotes = sum(
+        ground.kind == "quote" for draft in scoped.drafts for ground in draft.grounds
+    )
+    if quotes_checked and quotes > MAX_QUOTES_PER_JOIN:
+        raise DraftJoinError(
+            f"the {package.name} lane agents quoted {quotes} times, and one join"
+            f" checks at most {MAX_QUOTES_PER_JOIN} quotes"
+        )
     checked = (
         _verify_quotes(scoped.drafts, sources)
         if quotes_checked

@@ -10,10 +10,12 @@ one it deliberately does not.
 
 import re
 from typing import get_args
+from unittest.mock import Mock
 
 import pytest
 from pydantic import BaseModel, ValidationError
 
+from katra import assertions, grounding
 from katra.analysis import held_state
 from katra.assertions import (
     _QUALIFIED_BECAUSE,
@@ -77,7 +79,8 @@ from katra.assertions import (
 from katra.claims import Ground
 from katra.deployment import DEFAULT_PROMPTS_DIR
 from katra.evidence import evidence_catalog, unknown_evidence_ref
-from katra.sources import ANSWERS_LABEL
+from katra.grounding import normalize
+from katra.sources import ANSWERS_LABEL, MAX_SOURCES_CEILING
 from katra.system_model import (
     ABSENT_WORD,
     CONTROL_VALUE_MAX_CHARS,
@@ -2680,6 +2683,28 @@ def test_a_row_quote_two_sources_hold_finds_no_span_under_a_wrong_label():
     )
 
     assert record.catalog.entries == []
+
+
+def test_the_search_for_the_source_that_holds_a_quote_folds_the_quote_once(
+    monkeypatch,
+):
+    """A row quote under the wrong label is searched for in every source. The
+    quote is folded a fixed number of times, whatever the count of sources,
+    so the work grows with the quotes times the source bytes only. A proposal
+    holds at most ``MAX_ASSERTIONS`` rows of ``MAX_SPANS`` quotes."""
+    quote = QuoteProposal(source_label="A call nobody held", quote="absent words")
+
+    def folds(sources):
+        prepared = assertions._prepare(
+            {f"source {at}": "sign in with email" for at in range(sources)}
+        )
+        counted = Mock(wraps=normalize)
+        monkeypatch.setattr(grounding, "normalize", counted)
+        assert assertions._spans(quote, prepared) == ()
+        monkeypatch.undo()
+        return counted.call_count
+
+    assert folds(MAX_SOURCES_CEILING) == folds(1)
 
 
 @pytest.mark.parametrize("attribute", ["authentication", "data_classification"])

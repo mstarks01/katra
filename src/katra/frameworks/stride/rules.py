@@ -61,10 +61,11 @@ from katra.analysis import (
 )
 from katra.assertions import (
     ABSENT,
+    AnswerAt,
     Assertion,
     AssertionCatalog,
     PredicateName,
-    answer,
+    answers_of,
 )
 from katra.candidates import Fact, Match, Rule, clip_fact, with_rule_tables
 from katra.frameworks import NoRule, PredicateReader
@@ -157,7 +158,7 @@ def _second_factor_stated_absent(
     MFA becoming a control — and it is a spoofing lead rather than a report of
     a contradiction, because the two facts agree: there is one factor.
 
-    It asks :func:`~katra.assertions.answer` rather than walking the
+    It asks :func:`~katra.assertions.answers_of` rather than walking the
     rows, so which rows count is ``settled``'s rule and not a second one here.
     An absence is a positive claim about the world, so ``basis`` rides in the
     facts: what the source stated and what this service inferred are different
@@ -172,9 +173,10 @@ def _second_factor_stated_absent(
     service infer. The lead then lands on every flow out of
     that element, because that is where a single factor is presented.
     """
+    answer_at = answers_of(catalog)
     for flow in model.data_flows:
-        stated_on = answer(catalog, flow.id, "mfa-requirement").holding(ABSENT)
-        held = stated_on or _principal_absence(catalog, flow.source)
+        stated_on = answer_at(flow.id, "mfa-requirement").holding(ABSENT)
+        held = stated_on or _principal_absence(catalog, answer_at, flow.source)
         if not held:
             continue
         yield (
@@ -189,7 +191,9 @@ def _second_factor_stated_absent(
         )
 
 
-def _principals_of(catalog: AssertionCatalog, element_id: str) -> tuple[str, ...]:
+def _principals_of(
+    catalog: AssertionCatalog, answer_at: AnswerAt, element_id: str
+) -> tuple[str, ...]:
     """The principals the sources say this element stands for.
 
     The identification is read from the catalog and never guessed here: a
@@ -204,25 +208,24 @@ def _principals_of(catalog: AssertionCatalog, element_id: str) -> tuple[str, ...
         for subject in catalog.subjects
         if subject.type == "principal"
         and element_id
-        in {
-            entry.value
-            for entry in answer(catalog, subject.id, "represented-by").settled
-        }
+        in {entry.value for entry in answer_at(subject.id, "represented-by").settled}
     )
 
 
 def _principal_absence(
-    catalog: AssertionCatalog, element_id: str
+    catalog: AssertionCatalog, answer_at: AnswerAt, element_id: str
 ) -> tuple[Assertion, ...]:
     """Rows saying a principal this element stands for needs no second factor."""
     return tuple(
         row
-        for principal in _principals_of(catalog, element_id)
-        for row in answer(catalog, principal, "mfa-requirement").holding(ABSENT)
+        for principal in _principals_of(catalog, answer_at, element_id)
+        for row in answer_at(principal, "mfa-requirement").holding(ABSENT)
     )
 
 
-def _presented_on(catalog: AssertionCatalog, flow: DataFlow) -> frozenset[str]:
+def _presented_on(
+    catalog: AssertionCatalog, answer_at: AnswerAt, flow: DataFlow
+) -> frozenset[str]:
     """The credentials the sources say this flow presents.
 
     Read from ``credential-presented`` on the flow itself, and on each
@@ -231,11 +234,11 @@ def _presented_on(catalog: AssertionCatalog, flow: DataFlow) -> frozenset[str]:
     sources usually take: they say who holds a key more often than which call
     carries it.
     """
-    subjects = (flow.id, *_principals_of(catalog, flow.source))
+    subjects = (flow.id, *_principals_of(catalog, answer_at, flow.source))
     return frozenset(
         entry.value
         for subject in subjects
-        for entry in answer(catalog, subject, "credential-presented").settled
+        for entry in answer_at(subject, "credential-presented").settled
     )
 
 
@@ -249,12 +252,13 @@ def _credential_rows(
     ``weak`` pairs a credential predicate with the value that makes it a lead.
     A flow that presents no such credential is not yielded.
     """
+    answer_at = answers_of(catalog)
     for flow in model.data_flows:
         rows = tuple(
             row
-            for credential in sorted(_presented_on(catalog, flow))
+            for credential in sorted(_presented_on(catalog, answer_at, flow))
             for predicate, value in weak
-            for row in answer(catalog, credential, predicate).holding(value)
+            for row in answer_at(credential, predicate).holding(value)
         )
         if rows:
             yield flow, rows
@@ -280,8 +284,9 @@ def _stated_on_flow(predicate: str) -> Callable[..., Iterator[Match]]:
     """
 
     def find(model: SystemModel, catalog: AssertionCatalog) -> Iterator[Match]:
+        answer_at = answers_of(catalog)
         for flow in model.data_flows:
-            rows = answer(catalog, flow.id, predicate).holding(ABSENT)
+            rows = answer_at(flow.id, predicate).holding(ABSENT)
             if rows:
                 yield (flow.id, flow.source, flow.destination), _stated(rows)
 
@@ -421,11 +426,12 @@ def _record_names_intermediary(
     component and every flow into it, because the principal the record loses
     is at the far end of one of those flows.
     """
+    answer_at = answers_of(catalog)
     for element in model.elements():
         rows = tuple(
             row
             for value in ("intermediary", ABSENT)
-            for row in answer(catalog, element.id, "record-attribution").holding(value)
+            for row in answer_at(element.id, "record-attribution").holding(value)
         )
         if rows:
             writers = tuple(flow.id for flow in inbound_flows(model, element.id))

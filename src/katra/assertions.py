@@ -60,7 +60,7 @@ from __future__ import annotations
 
 import json
 from collections import defaultdict
-from collections.abc import Collection, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Literal, NamedTuple, Self, get_args
@@ -139,6 +139,7 @@ __all__ = [
     "SPAN_REFUSALS",
     "UNIVERSAL_TERMS",
     "Answer",
+    "AnswerAt",
     "Assertion",
     "AssertionCatalog",
     "AssertionProposal",
@@ -173,6 +174,7 @@ __all__ = [
     "admissible",
     "answer",
     "answered",
+    "answers_of",
     "apply_projection",
     "assertion_id",
     "catalog_coverage",
@@ -2181,6 +2183,11 @@ class Answer:
         return tuple(entry for entry in self.settled if entry.value == value)
 
 
+#: The :class:`Answer` of one subject and one predicate of a catalog, as
+#: :func:`answers_of` gives it.
+AnswerAt = Callable[[str, str], Answer]
+
+
 def disputed(catalog: AssertionCatalog) -> tuple[Assertion, ...]:
     """Every row that would be settled but for a disagreement, in catalog order.
 
@@ -2327,26 +2334,37 @@ def answer(catalog: AssertionCatalog, subject: str, predicate: str) -> Answer:
     never suppress an unknown on another, and a mechanism can never imply a
     second factor, a grant or a rotation.
     """
-    rows = tuple(
-        entry
-        for entry in catalog.entries
-        if entry.subject == subject and entry.predicate == predicate
-    )
-    return Answer(
-        subject=subject,
-        predicate=predicate,
-        rows=rows,
-        settled=tuple(
-            entry
-            for entry in settled(catalog)
-            if entry.subject == subject and entry.predicate == predicate
-        ),
-        conflicts=tuple(
-            conflict
-            for conflict in conflicts(catalog)
-            if conflict.subject == subject and conflict.predicate == predicate
-        ),
-    )
+    return answers_of(catalog)(subject, predicate)
+
+
+def answers_of(catalog: AssertionCatalog) -> AnswerAt:
+    """:func:`answer` for each subject and predicate of ``catalog``.
+
+    It groups the rows, the settled rows and the conflicts by place once. So
+    a caller that asks of many places reads the catalog once, and not once
+    for each place. The answers read ``catalog`` as it is at the call.
+    """
+    rows: defaultdict[tuple[str, str], list[Assertion]] = defaultdict(list)
+    for entry in catalog.entries:
+        rows[entry.subject, entry.predicate].append(entry)
+    held: defaultdict[tuple[str, str], list[Assertion]] = defaultdict(list)
+    for entry in settled(catalog):
+        held[entry.subject, entry.predicate].append(entry)
+    disagreements: defaultdict[tuple[str, str], list[Conflict]] = defaultdict(list)
+    for conflict in conflicts(catalog):
+        disagreements[conflict.subject, conflict.predicate].append(conflict)
+
+    def at(subject: str, predicate: str) -> Answer:
+        place = (subject, predicate)
+        return Answer(
+            subject=subject,
+            predicate=predicate,
+            rows=tuple(rows.get(place, ())),
+            settled=tuple(held.get(place, ())),
+            conflicts=tuple(disagreements.get(place, ())),
+        )
+
+    return at
 
 
 def catalog_issues(

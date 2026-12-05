@@ -4301,7 +4301,7 @@ def test_the_rows_that_make_a_value_have_one_reader():
 #: that holds a model and asks which rows are facts against it reads
 #: ``uncontradicted`` instead.
 SETTLED_CALLERS: dict[tuple[str, str], str] = {
-    ("src/katra/assertions.py", "answer"): (
+    ("src/katra/assertions.py", "answers_of"): (
         "the typed query over the catalog, which holds no model"
     ),
     ("src/katra/assertions.py", "catalog_coverage"): (
@@ -4323,8 +4323,8 @@ SETTLED_CALLERS: dict[tuple[str, str], str] = {
 def test_each_caller_of_settled_has_a_reason():
     """``settled`` reads the catalog alone, so a new direct caller must state
     why it does not read ``uncontradicted``. The callers of ``answer(...)``
-    read ``Answer.settled`` through the ``answer`` row; this test does not
-    reach them."""
+    and ``answers_of(...)`` read ``Answer.settled`` through the
+    ``answers_of`` row; this test does not reach them."""
     assert _sites(_calls_settled) == sorted(SETTLED_CALLERS)
 
 

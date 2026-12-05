@@ -16,12 +16,18 @@ from katra.assertions import (
 from katra.claims import (
     MAX_ABSENT_PER_PROPOSAL,
     MAX_CLAIMS_PER_BATCH,
+    MAX_GROUNDS_PER_CLAIM,
     MENTION_MAX_CHARS,
     Ground,
     Mitigation,
     QuoteCandidate,
 )
-from katra.fan_in import DraftJoinError, join_drafts, snap_drafts
+from katra.fan_in import (
+    MAX_QUOTES_PER_JOIN,
+    DraftJoinError,
+    join_drafts,
+    snap_drafts,
+)
 from katra.frameworks import PACKAGES, agent_writes_key, schemas_for
 from katra.frameworks.asvs.record import RequirementProposal, requirement_of
 from katra.frameworks.stride import STRIDE
@@ -739,6 +745,49 @@ class TestQuoteVerification:
 
         assert time.thread_time() - started < 1.5
         assert len(joined.marks.dropped_claims) == 3
+
+    @staticmethod
+    def quoted(count):
+        """Spoofing drafts that hold ``count`` quote grounds in all."""
+        ground = Ground(kind="quote", text="log in to the web app", source_label=LABEL)
+        sizes = [MAX_GROUNDS_PER_CLAIM] * (count // MAX_GROUNDS_PER_CLAIM)
+        sizes += (
+            [count % MAX_GROUNDS_PER_CLAIM] if count % MAX_GROUNDS_PER_CLAIM else []
+        )
+        return {
+            "spoofing": [
+                sample_draft(f"S-{at + 1:02d}", grounds=[ground] * size)
+                for at, size in enumerate(sizes)
+            ]
+        }
+
+    def test_a_join_checks_the_quotes_up_to_its_bound(self, model):
+        joined = join_drafts(
+            self.quoted(MAX_QUOTES_PER_JOIN), STRIDE, model, SOURCES, assertions=None
+        )
+
+        assert sum(len(draft.grounds) for draft in joined.drafts) == MAX_QUOTES_PER_JOIN
+
+    def test_a_join_over_its_quote_bound_is_refused_before_a_quote_is_checked(
+        self, model, monkeypatch
+    ):
+        """Each quote is one search of its source, so the work of the check is
+        the count of quotes times the source. The count is bounded here, and
+        the source by ``max_source_bytes``."""
+        checked = []
+        monkeypatch.setattr(
+            fan_in, "verify_normalized", lambda *args: checked.append(args) or True
+        )
+
+        with pytest.raises(DraftJoinError, match=str(MAX_QUOTES_PER_JOIN)):
+            join_drafts(
+                self.quoted(MAX_QUOTES_PER_JOIN + 1),
+                STRIDE,
+                model,
+                SOURCES,
+                assertions=None,
+            )
+        assert checked == []
 
     def test_a_refused_quote_near_the_source_is_repaired_and_marked(self, model):
         """The ground carries the submitter's words, and the mark carries
