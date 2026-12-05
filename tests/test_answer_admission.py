@@ -252,9 +252,9 @@ class TestOnlyAnAskedFactTakesAnAnswer:
         for element in valid_model().elements():
             for name, kind in QUESTION_KINDS.items():
                 key = (element.id, "", "", "", name, "")
-                if key not in asked and kind.answer == "yes-no":
+                if key not in asked and kind.answer == "choice":
                     return key
-        pytest.fail("every yes-no kind is asked of every element")
+        pytest.fail("every choice kind is asked of every element")
 
     def test_the_route_serves_exactly_the_facts_the_check_admits(self, tiers):
         """Two readers of "what did this job ask", held against each other."""

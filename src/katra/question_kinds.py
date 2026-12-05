@@ -20,7 +20,7 @@ question that opens with "Are", "Can" or "Does" asks whether something holds.
 A compound question is answered in its facets, which the maintainer reviewed
 with the kinds on 2026-09-29 (#1289).
 
-**Each part is a predicate** (ADR 0117). A facet, and a ``yes-no`` kind, names
+**Each part is a predicate** (ADR 0117). A facet, and a ``choice`` kind, names
 the :data:`~katra.assertions.REGISTRY` row that holds its question,
 the protection a Control states and the row each answer writes. A kind is the
 group of predicates that a page asks together about one element.
@@ -46,11 +46,16 @@ __all__ = [
     "MAX_FACETS",
     "QUESTION_KINDS",
     "Facet",
+    "KindAnswer",
     "QuestionKind",
     "QuestionKindName",
     "parse_question_kind",
 ]
 
+
+#: How a question kind is answered. Each is a kind of
+#: :data:`~katra.answer_forms.FormKind`, and a test holds the two together.
+KindAnswer = Literal["choice", "facets", "text"]
 
 #: The name of each kind of :data:`QUESTION_KINDS`.
 QuestionKindName = Literal[
@@ -113,13 +118,13 @@ class QuestionKind:
     topic: str
     #: Who reviewed the wording, or ``None`` where nobody has.
     reviewed_by: str | None
-    #: How the question is answered: ``yes-no`` where it asks whether one
+    #: How the question is answered: ``choice`` where it asks whether one
     #: thing holds, so a page offers yes, no or "I don't know"; ``facets``
     #: where it asks several things, each a :class:`Facet`; ``text`` where it
     #: asks who, what or how and no facet fits. No default, so a new row says
     #: which.
-    answer: Literal["yes-no", "facets", "text"]
-    #: The predicate an answer to a ``yes-no`` kind writes, and ``None`` for
+    answer: KindAnswer
+    #: The predicate an answer to a ``choice`` kind writes, and ``None`` for
     #: every other: a ``facets`` kind names one for each facet.
     predicate: PredicateName | None
     #: The parts a ``facets`` kind is answered in, and empty for every other.
@@ -128,7 +133,7 @@ class QuestionKind:
     @property
     def parts(self) -> tuple[tuple[str | None, PredicateName], ...]:
         """Each part of the kind: a facet's ID and its predicate, or ``None``
-        and the predicate of a ``yes-no`` kind, which is its own one part.
+        and the predicate of a ``choice`` kind, which is its own one part.
 
         **The one reader of which predicate each part of a kind writes.**
         """
@@ -138,13 +143,13 @@ class QuestionKind:
 
     @property
     def statement(self) -> str | None:
-        """The protection a Control states of a ``yes-no`` kind, and ``None``
+        """The protection a Control states of a ``choice`` kind, and ``None``
         for every other: a ``facets`` kind states each facet's."""
         return None if self.predicate is None else _asked(self.predicate).statement
 
     @property
     def protects(self) -> ProtectiveAnswer | None:
-        """The answer to a ``yes-no`` kind that makes it a protection, and
+        """The answer to a ``choice`` kind that makes it a protection, and
         ``None`` for every other."""
         return None if self.predicate is None else _asked(self.predicate).protects
 
@@ -208,7 +213,7 @@ QUESTION_KINDS: Mapping[QuestionKindName, QuestionKind] = MappingProxyType(
             covers="integrity of backups, snapshots, restores and stored media",
             topic="Backup integrity",
             reviewed_by="mstarks01",
-            answer="yes-no",
+            answer="choice",
             predicate="stored-copy-integrity",
             facets=(),
         ),
@@ -254,7 +259,7 @@ QUESTION_KINDS: Mapping[QuestionKindName, QuestionKind] = MappingProxyType(
             covers="loaders, build steps or parsers that execute supplied content",
             topic="Code execution",
             reviewed_by="mstarks01",
-            answer="yes-no",
+            answer="choice",
             predicate="code-execution",
             facets=(),
         ),
@@ -264,7 +269,7 @@ QUESTION_KINDS: Mapping[QuestionKindName, QuestionKind] = MappingProxyType(
             covers="devices and hosts outside the operator's physical control",
             topic="Physical access",
             reviewed_by="mstarks01",
-            answer="yes-no",
+            answer="choice",
             predicate="physical-access",
             facets=(),
         ),
@@ -287,7 +292,7 @@ QUESTION_KINDS: Mapping[QuestionKindName, QuestionKind] = MappingProxyType(
             covers="delivery to the right party, stale or altered destinations",
             topic="Delivery",
             reviewed_by="mstarks01",
-            answer="yes-no",
+            answer="choice",
             predicate="destination",
             facets=(),
         ),

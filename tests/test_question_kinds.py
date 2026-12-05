@@ -10,9 +10,11 @@ report asks, the answers, and the fallback count to one another.
 from __future__ import annotations
 
 import re
+from typing import get_args
 
 import pytest
 
+from katra.answer_forms import FormKind
 from katra.assertions import AssertionCatalog, AssertionRecord
 from katra.claims import ProposedVerdict, UnknownRef
 from katra.critic import review_issues, snap_rulings
@@ -22,7 +24,7 @@ from katra.jobs import Checkpoint
 from katra.links import with_link_answers
 from katra.open_facts import element_names, label_of
 from katra.prompts import compose_critic_prompt, compose_recritic_prompt
-from katra.question_kinds import QUESTION_KINDS
+from katra.question_kinds import QUESTION_KINDS, KindAnswer
 from katra.questions import question_fallback
 from katra.sources import Source
 from katra.system_model import UNKNOWN
@@ -209,10 +211,10 @@ class TestTheFacets:
             for facet in kind.facets:
                 assert facet.question.endswith("?")
 
-    def test_a_yes_no_kind_states_its_own_protection_and_no_other_does(self):
+    def test_a_choice_kind_states_its_own_protection_and_no_other_does(self):
         for name, kind in QUESTION_KINDS.items():
             stated = kind.statement is not None and kind.protects is not None
-            assert stated == (kind.answer == "yes-no"), name
+            assert stated == (kind.answer == "choice"), name
 
     def test_every_statement_is_a_sentence_and_no_question(self):
         statements = [kind.statement for kind in QUESTION_KINDS.values()] + [
@@ -384,3 +386,9 @@ def test_a_question_left_out_is_not_settled_by_a_closed_attribute():
     reason = _left_out(question, {"stride": "satisfied"}, {}, model, None)
 
     assert reason == "no-longer-needed-by-selected-units"
+
+
+def test_each_answer_of_a_kind_is_a_kind_of_answer_form():
+    """A question kind names its answer with the name of the page form that
+    takes it, so one form has one name."""
+    assert set(get_args(KindAnswer)) <= set(get_args(FormKind))

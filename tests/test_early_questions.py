@@ -407,20 +407,20 @@ class TestTheGroups:
         assert len(groups) <= len(QUESTION_KINDS) + len(all_attribute_names())
 
 
-class TestTheYesNoKinds:
-    def test_a_yes_no_kind_opens_with_a_verb_that_asks_whether(self):
+class TestTheChoiceKinds:
+    def test_a_choice_kind_opens_with_a_verb_that_asks_whether(self):
         """The field follows the reviewed wording, so the two cannot drift.
 
         A kind that asks whether several things hold is answered in facets.
         """
         for name, kind in QUESTION_KINDS.items():
             asks_whether = kind.template.split()[0] in {"Are", "Can", "Does"}
-            if kind.answer == "yes-no":
+            if kind.answer == "choice":
                 assert asks_whether, name
             if asks_whether:
-                assert kind.answer in {"yes-no", "facets"}, name
+                assert kind.answer in {"choice", "facets"}, name
 
-    def test_a_yes_no_kind_takes_yes_no_or_unknown(self):
+    def test_a_choice_kind_takes_yes_no_or_unknown(self):
         key = UnknownRef(element_id=STORE, question="stored-copy-integrity").key
         assert answer_choices(key, valid_model(), None) == YES_NO
         for value in (*YES_NO, "unknown"):

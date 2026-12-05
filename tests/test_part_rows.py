@@ -148,12 +148,12 @@ class TestTheRegistryHoldsEachPart:
         assert sorted(named) == sorted(asked)
         assert len(named) == 34
         for kind in QUESTION_KINDS.values():
-            # A yes-no kind is its own one part; a facets kind has one per facet.
-            assert (kind.answer == "yes-no") == (kind.parts[0][0] is None)
+            # A choice kind is its own one part; a facets kind has one per facet.
+            assert (kind.answer == "choice") == (kind.parts[0][0] is None)
             for facet in kind.facets:
                 assert facet.question.endswith("?")
 
-    def test_a_yes_no_kinds_template_asks_its_predicates_question(self):
+    def test_a_choice_kinds_template_asks_its_predicates_question(self):
         for kind in QUESTION_KINDS.values():
             if kind.predicate is not None:
                 asked = REGISTRY[kind.predicate].question.format(subject="X")
@@ -294,7 +294,7 @@ class TestTheRowsAnAnswerWrites:
         assert row(catalog, PROCESS, "capacity-limits-rate") is None
         assert row(catalog, PROCESS, "capacity-limits-size").value == "yes"
 
-    def test_a_yes_no_kind_writes_its_own_row(self, model):
+    def test_a_choice_kind_writes_its_own_row(self, model):
         catalog = written(model, [kind_answer(STORE, "stored-copy-integrity", "no")])
         assert row(catalog, STORE, "stored-copy-integrity").value == "no"
         assert part_answers(kind_answer(STORE, "stored-copy-integrity", UNKNOWN)) == (

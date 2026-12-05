@@ -538,7 +538,7 @@ def part_answers(fact: FactAnswer) -> tuple[tuple[PredicateName, str], ...]:
 
     Each part comes from :attr:`~katra.question_kinds.QuestionKind.parts`
     (ADR 0117). A facet the answer leaves out reads ``unknown``, and a
-    ``yes-no`` kind's one part reads the answer's value.
+    ``choice`` kind's one part reads the answer's value.
     Empty for every other fact, and for a kind this table no longer holds.
     """
     name = parse_question_kind(key_ref(fact.key).question)
