@@ -539,12 +539,10 @@ class Submission:
 
 @dataclass(frozen=True)
 class Corrected:
-    """A final report's corrections once a submission landed, and the findings
-    they reach."""
+    """A final report's corrections once a submission landed."""
 
     job_id: str
     corrections: list[FactAnswer]
-    corrected_findings: list[str]
     #: The revision the next correction names.
     revision: int
 
@@ -1130,16 +1128,6 @@ class JobAnswers:
             job_id=parent.id,
             revision=parent.revision + 1,
             corrections=corrections,
-            corrected_findings=list(
-                corrected_findings(
-                    answerable.analyses,
-                    parent.answers.facts,
-                    corrections,
-                    answerable.checkpoint.system_model,
-                    answerable.checkpoint.assertion_catalog,
-                    control_lines(state.control_facts),
-                )
-            ),
         )
 
     async def admit(

@@ -10,9 +10,10 @@ value goes into the page through :func:`~webapp.page.script_json`.
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Collection, Sequence
+from collections.abc import Callable, Collection, Sequence
 from functools import partial
 from pathlib import Path
+from typing import TypeVar
 
 import anyio
 import anyio.to_thread
@@ -475,38 +476,59 @@ def _earlier_payload(
     }
 
 
-#: The limiter of each owner's report reads: one read computes the Controls
-#: section of the owner's jobs at a time. The section reads each evidence
-#: line of the job, so each read runs in a thread, and the reads of one owner
-#: wait behind each other and not in front of the reads of another.
-_SECTION_THREADS: defaultdict[str, anyio.CapacityLimiter] = defaultdict(
+#: The limiter of each owner's report reads: one read builds the page or an
+#: export of the owner's reports at a time. A read derives parts that grow
+#: faster than the report, such as the Controls section, the findings that a
+#: correction reaches and the order of the questions, so each read runs in a
+#: thread, and the reads of one owner wait behind each other and not in front
+#: of the reads of another.
+_OWNER_READS: defaultdict[str, anyio.CapacityLimiter] = defaultdict(
     lambda: anyio.CapacityLimiter(1)
 )
 
-#: How many sections of all owners compute at one time. Each is Python work
+#: How many report reads of all owners build at one time. Each is Python work
 #: in a thread, so a small count leaves the event loop its share of the
 #: interpreter.
-_ALL_SECTIONS = anyio.CapacityLimiter(2)
+_ALL_READS = anyio.CapacityLimiter(2)
+
+_Built = TypeVar("_Built")
 
 
-async def controls_section_of(record: JobRecord, report: Report) -> list[SectionEntry]:
-    """The report's Controls section, from the job's copy and the report's
-    rulings (ADR 0127), computed off the event loop. ``record`` holds the
-    copy that :meth:`~katra.job_answers.JobAnswers.answerable` read."""
+async def built_off_loop(owner_id: str, build: Callable[[], _Built]) -> _Built:
+    """What ``build`` returns, built in a thread under the limiter of the
+    owner ``owner_id`` and the limiter of all owners."""
     # A read takes its owner's slot first, so that it holds no slot of all
     # owners while it waits for its owner's.
-    async with _SECTION_THREADS[record.owner_id]:
-        return await anyio.to_thread.run_sync(
-            partial(
-                controls_section,
-                record.controls,
-                record.control_scopes,
-                record.control_facts,
-                report.system_model,
-                report.analyses,
-            ),
-            limiter=_ALL_SECTIONS,
-        )
+    async with _OWNER_READS[owner_id]:
+        return await anyio.to_thread.run_sync(build, limiter=_ALL_READS)
+
+
+def _section(record: JobRecord, report: Report) -> list[SectionEntry]:
+    """The report's Controls section, from the job's copy and the report's
+    rulings (ADR 0127). ``record`` holds the copy that
+    :meth:`~katra.job_answers.JobAnswers.answerable` read."""
+    return controls_section(
+        record.controls,
+        record.control_scopes,
+        record.control_facts,
+        report.system_model,
+        report.analyses,
+    )
+
+
+def _page(
+    answerable: Answerable, report: Report, previous: Report | None
+) -> RenderedPage:
+    """The report page of ``answerable``'s job. ``previous`` is the report of
+    the job whose answers started this one, where the page may show it."""
+    resumption = answerable.record.resumption
+    return render_report(
+        report,
+        answerable.state(),
+        previous,
+        None if resumption is None else resumption.parent_id,
+        _section(answerable.record, report),
+    )
 
 
 def add_report_routes(app: FastAPI, cell: Cell, workspace: Workspace) -> None:
@@ -546,18 +568,10 @@ def add_report_routes(app: FastAPI, cell: Cell, workspace: Workspace) -> None:
         previous = None
         if parent is not None and served(answers, parent):
             previous = await workspace.store.report(parent.id, owner_id)
-        return response(
-            shown(
-                render_report(
-                    report,
-                    answerable.state(),
-                    previous,
-                    None if resumption is None else resumption.parent_id,
-                    await controls_section_of(answerable.record, report),
-                ),
-                request,
-            )
+        page = await built_off_loop(
+            owner_id, partial(_page, answerable, report, previous)
         )
+        return response(shown(page, request))
 
     @app.get("/report/{run_id}/export.md")
     async def report_markdown_export(run_id: str, request: Request) -> Response:
@@ -566,10 +580,10 @@ def add_report_routes(app: FastAPI, cell: Cell, workspace: Workspace) -> None:
         if served_report is None:
             return PlainTextResponse("no such report", status_code=404)
         answerable, report = served_report
-        text = report_markdown(
-            name_of(answerable.record),
-            report,
-            await controls_section_of(answerable.record, report),
+        record = answerable.record
+        text = await built_off_loop(
+            record.owner_id,
+            lambda: report_markdown(name_of(record), report, _section(record, report)),
         )
         return PlainTextResponse(
             text,
@@ -584,12 +598,18 @@ def add_report_routes(app: FastAPI, cell: Cell, workspace: Workspace) -> None:
         if served_report is None:
             return PlainTextResponse("no such report", status_code=404)
         answerable, report = served_report
-        section = await controls_section_of(answerable.record, report)
-        return JSONResponse(
-            {
+        record = answerable.record
+        exported = await built_off_loop(
+            record.owner_id,
+            lambda: {
                 "report": report.model_dump(mode="json"),
-                "controls": [entry.model_dump(mode="json") for entry in section],
+                "controls": [
+                    entry.model_dump(mode="json") for entry in _section(record, report)
+                ],
             },
+        )
+        return JSONResponse(
+            exported,
             headers={"Content-Disposition": 'attachment; filename="report.json"'},
         )
 
@@ -600,7 +620,10 @@ def add_report_routes(app: FastAPI, cell: Cell, workspace: Workspace) -> None:
         if served_report is None:
             return PlainTextResponse("no such report", status_code=404)
         answerable, report = served_report
-        text = report_csv(report, await controls_section_of(answerable.record, report))
+        record = answerable.record
+        text = await built_off_loop(
+            record.owner_id, lambda: report_csv(report, _section(record, report))
+        )
         # The byte order mark tells a spreadsheet that the file is UTF-8.
         return Response(
             "\ufeff" + text,

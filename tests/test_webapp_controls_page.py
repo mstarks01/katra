@@ -16,6 +16,7 @@ import shutil
 import subprocess
 import threading
 import time
+from functools import partial
 from types import SimpleNamespace
 from typing import cast
 
@@ -1033,7 +1034,11 @@ class TestTheReportSection:
             )
 
         report = cast(Report, SimpleNamespace(system_model=None, analyses=[]))
-        section_of = report_page.controls_section_of
+
+        async def section_of(record: JobRecord, report: Report) -> list:
+            return await report_page.built_off_loop(
+                record.owner_id, partial(report_page._section, record, report)
+            )
 
         async def scenario() -> list:
             async with anyio.create_task_group() as group:
@@ -1048,7 +1053,7 @@ class TestTheReportSection:
             return other
 
         assert anyio.run(scenario) == ["fast"]
-        assert report_page._ALL_SECTIONS.total_tokens == 2
+        assert report_page._ALL_READS.total_tokens == 2
 
     @pytest.mark.parametrize("path", ["", "/export.md", "/export.json", "/export.csv"])
     def test_the_section_is_computed_off_the_event_loop(self, ruled, monkeypatch, path):
