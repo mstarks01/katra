@@ -25,7 +25,7 @@ from katra.answer_forms import answer_form
 from katra.answer_shares import SharedAnswer
 from katra.answer_state import ANSWER_LIMITS, AnswerState
 from katra.assertions import FACET_ANSWERS
-from katra.authorization import granted_owner
+from katra.authorization import PERMISSIONS, caller_of, granted_owner
 from katra.claims import (
     SETTLED_UNRECONCILED_KINDS,
     UNIT_VERDICT_WORDS,
@@ -75,9 +75,10 @@ from katra.report_marks import (
     unverified_by_claim,
 )
 from katra.sources import ANSWERS_LABEL
+from katra.store_backends import owned_by_caller
 from katra.system_model import ELEMENT_TYPE_NOUNS
 from webapp.cell import Cell
-from webapp.login import shown
+from webapp.login import recent_login_fields, shown
 from webapp.page import (
     SIDEBAR,
     THEME_SCRIPT,
@@ -163,6 +164,7 @@ def render_report(
     previous: Report | None,
     parent: str | None,
     controls: Sequence[SectionEntry],
+    recent_login: dict[str, int | bool],
 ) -> RenderedPage:
     """``report_view.html``, carrying this run's report.
 
@@ -175,6 +177,10 @@ def render_report(
     what its owner corrected since and the run its follow-up started. It
     decides what the page still asks and how it labels each question, from
     the same Question Set the answer route admits against.
+
+    ``recent_login`` holds the fields of :func:`~webapp.login.recent_login_fields`
+    where a save of the page needs a recent login, and is empty where it
+    needs none.
 
     The template is a self-contained renderer for the report schema — no build
     step, no framework, its own inline CSS and JS. It sits in the workspace
@@ -200,6 +206,8 @@ def render_report(
         script=client_scripts(
             "sidebar.js",
             "service_answer.js",
+            "passkey.js",
+            "recent_login.js",
             "answer_editor.js",
             "question_list.js",
             "report_view.js",
@@ -230,6 +238,7 @@ def render_report(
         asks=script_json(state.asks),
         resumed_by=script_json(asked["resumed_by"]),
         parent_run=script_json(parent),
+        recent_login=script_json(recent_login),
         corrections=script_json(
             _corrections_payload(
                 report,
@@ -490,8 +499,24 @@ def _section(record: JobRecord, report: Report) -> list[SectionEntry]:
     )
 
 
+def _recent_login(request: Request, owner_id: str) -> dict[str, int | bool]:
+    """The recent-login fields of the page (ADR 0139) where a save of the
+    page needs a recent login, else none. A save to the job of ``owner_id``
+    needs ``work.change_own`` or ``work.change_any``, and the row of that
+    permission decides."""
+    caller = caller_of(request)
+    own = owned_by_caller(owner_id, caller.account.owner_id)
+    row = PERMISSIONS["work.change_own"] if own else PERMISSIONS["work.change_any"]
+    if not row.recent_login:
+        return {}
+    return recent_login_fields(caller)
+
+
 def _page(
-    answerable: Answerable, report: Report, previous: Report | None
+    answerable: Answerable,
+    report: Report,
+    previous: Report | None,
+    recent_login: dict[str, int | bool],
 ) -> RenderedPage:
     """The report page of ``answerable``'s job. ``previous`` is the report of
     the job whose answers started this one, where the page may show it."""
@@ -502,6 +527,7 @@ def _page(
         previous,
         None if resumption is None else resumption.parent_id,
         _section(answerable.record, report),
+        recent_login,
     )
 
 
@@ -542,8 +568,9 @@ def add_report_routes(app: FastAPI, cell: Cell, workspace: Workspace) -> None:
         previous = None
         if parent is not None and served(answers, parent):
             previous = await workspace.store.report(parent.id, owner_id)
+        recent_login = _recent_login(request, owner_id)
         page = await built_off_loop(
-            owner_id, lambda: _page(answerable, report, previous)
+            owner_id, lambda: _page(answerable, report, previous, recent_login)
         )
         return response(shown(page, request))
 

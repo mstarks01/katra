@@ -2386,7 +2386,12 @@ def _drawn(browser, report):
     errors: list[str] = []
     page.on("pageerror", lambda error: errors.append(str(error)))
     html = render_report(
-        report, report_state(report), previous=None, parent=None, controls=()
+        report,
+        report_state(report),
+        previous=None,
+        parent=None,
+        controls=(),
+        recent_login={},
     ).html
     page.route(
         "http://report.test/report/r1",
@@ -6557,6 +6562,35 @@ def test_an_administrator_confirms_the_login_and_saves_a_correction_of_another_a
     confirm.click()
 
     page.wait_for_selector("text=Corrected after this report", state="attached")
+
+
+def test_an_administrator_confirms_the_login_and_saves_a_draft_of_another_account(
+    account_pages,
+):
+    """An administrator's draft answer on another account's first report needs
+    a recent login. The report page sends the same draft again after the
+    confirm."""
+    from tests.factories import in_thread, seed_login
+
+    page, app, accounts = account_pages
+    operator = app.state.test_session
+    app.state.test_session = in_thread(seed_login(accounts, "bob"))
+    page.goto("/")
+    first_report(page)
+    report = page.url
+    app.state.test_session = operator
+    _a_passkey_in_the_browser(page, accounts)
+    _logged_in_minutes_ago(accounts, 20)
+    page.goto(report)
+
+    row = earlier_answers(page).first
+    row.locator("button", has_text="Change").click()
+    row.locator("select").select_option("yes")
+    page.get_by_role("button", name="Save draft").click()
+    page.get_by_text("This change needs a recent login.").wait_for()
+    page.get_by_role("button", name="Confirm your login").click()
+
+    page.wait_for_selector("text=Saved draft: 1 answer", state="attached")
 
 
 def test_the_owner_saves_a_correction_of_the_own_report_with_an_old_login(

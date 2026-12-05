@@ -92,7 +92,12 @@ def page_script() -> str:
     """The report page's whole client script, as a rendered page carries it."""
     report = sample_report()
     html = render_report(
-        report, report_state(report), previous=None, parent=None, controls=()
+        report,
+        report_state(report),
+        previous=None,
+        parent=None,
+        controls=(),
+        recent_login={},
     ).html
     # The head's theme script, then the page's code slot.
     _, script = re.findall(r"<script nonce=\"[^\"]*\">(.*?)</script>", html, re.DOTALL)
@@ -147,6 +152,7 @@ def page(answered=(), shown=(), final=False, skipped=()):
         previous=None,
         parent=None,
         controls=(),
+        recent_login={},
     ).html
 
 
@@ -201,7 +207,12 @@ def two_findings():
     )
     report = sample_report([sample_threat(), waiting])
     return render_report(
-        report, report_state(report), previous=None, parent=None, controls=()
+        report,
+        report_state(report),
+        previous=None,
+        parent=None,
+        controls=(),
+        recent_login={},
     ).html
 
 
@@ -257,7 +268,12 @@ def test_findings_that_rest_on_one_missing_control_share_a_group(monkeypatch):
     report = sample_report(threats)
     text = run_report_page(
         render_report(
-            report, report_state(report), previous=None, parent=None, controls=()
+            report,
+            report_state(report),
+            previous=None,
+            parent=None,
+            controls=(),
+            recent_login={},
         ).html
     )["analyses"]
     assert (
@@ -280,7 +296,12 @@ def test_conditional_and_dismissed_findings_each_keep_their_own_row():
     report = sample_report([asking_threat(ASKED)], [rejected])
     text = run_report_page(
         render_report(
-            report, report_state(report), previous=None, parent=None, controls=()
+            report,
+            report_state(report),
+            previous=None,
+            parent=None,
+            controls=(),
+            recent_login={},
         ).html
     )["analyses"]
     assert "Conditional findings · 1" in text
@@ -334,6 +355,7 @@ def test_a_corrected_finding_is_marked_on_its_card():
         previous=None,
         parent=None,
         controls=(),
+        recent_login={},
     ).html
     assert "Corrected after this report" in run_report_page(html)["analyses"]
 
@@ -355,6 +377,7 @@ def test_an_owner_s_answer_is_marked_as_unchecked():
         previous=None,
         parent=None,
         controls=(),
+        recent_login={},
     ).html
     text = run_report_page(html)["analyses"]
     assert "your answer; the service did not check it" in text
@@ -378,7 +401,12 @@ def test_a_quote_no_check_read_is_marked_as_unchecked(checked):
     block = report.analyses[0].model_copy(update={"quotes_checked": checked})
     report = report.model_copy(update={"analyses": [block]})
     html = render_report(
-        report, report_state(report), previous=None, parent=None, controls=()
+        report,
+        report_state(report),
+        previous=None,
+        parent=None,
+        controls=(),
+        recent_login={},
     ).html
     text = run_report_page(html)["analyses"]
     quote = threat.grounds[0]
@@ -403,6 +431,7 @@ def test_an_owner_s_answer_keeps_its_label_in_an_unchecked_block():
         previous=None,
         parent=None,
         controls=(),
+        recent_login={},
     ).html
     text = run_report_page(html)["analyses"]
     assert "your answer; the service did not check it" in text
@@ -490,7 +519,12 @@ def test_a_description_names_an_element_by_its_name():
     report = sample_report([described])
     text = run_report_page(
         render_report(
-            report, report_state(report), previous=None, parent=None, controls=()
+            report,
+            report_state(report),
+            previous=None,
+            parent=None,
+            controls=(),
+            recent_login={},
         ).html
     )["analyses"]
 
@@ -535,7 +569,12 @@ def test_a_description_names_an_evidence_reference_by_its_label():
     report = sample_report([described])
     text = run_report_page(
         render_report(
-            report, report_state(report), previous=None, parent=None, controls=()
+            report,
+            report_state(report),
+            previous=None,
+            parent=None,
+            controls=(),
+            recent_login={},
         ).html
     )["analyses"]
 
@@ -620,7 +659,12 @@ def test_a_follow_up_says_how_each_finding_moved():
     )
     after = sample_report([sample_threat()])
     html = render_report(
-        after, report_state(after, final=True), before, parent=None, controls=()
+        after,
+        report_state(after, final=True),
+        before,
+        parent=None,
+        controls=(),
+        recent_login={},
     ).html
     text = run_report_page(html)["analyses"]
 
@@ -691,7 +735,12 @@ def test_every_ground_kind_renders_its_label_and_its_reference():
     )
     text = run_report_page(
         render_report(
-            report, report_state(report), previous=None, parent=None, controls=()
+            report,
+            report_state(report),
+            previous=None,
+            parent=None,
+            controls=(),
+            recent_login={},
         ).html
     )["analyses"]
 
@@ -845,7 +894,12 @@ def test_a_count_of_one_reads_in_the_singular():
     )
     parts = run_report_page(
         render_report(
-            report, report_state(report), previous=None, parent=None, controls=()
+            report,
+            report_state(report),
+            previous=None,
+            parent=None,
+            controls=(),
+            recent_login={},
         ).html
     )
     assert "1 confirmed finding: 1 high." in parts["analyses"]
@@ -882,6 +936,7 @@ def test_the_export_lists_the_link_answers_and_the_corrections_the_page_shows():
         previous=None,
         parent=None,
         controls=(),
+        recent_login={},
     ).html
     printed = run_report_page(follow_up)["export-questions"]
     assert "Answers this report readbatch loaderAnswer: none of these" in printed
@@ -897,6 +952,7 @@ def test_the_export_lists_the_link_answers_and_the_corrections_the_page_shows():
         previous=None,
         parent=None,
         controls=(),
+        recent_login={},
     ).html
     printed = run_report_page(final)["export-questions"]
     assert "Answer: I don't know" in printed
@@ -909,7 +965,12 @@ def test_the_page_carries_the_zones_the_service_assumed():
     (assumed,) = re.findall(
         r'id="assumed_zones"[^>]*>(.*?)</script>',
         render_report(
-            report, report_state(report), previous=None, parent=None, controls=()
+            report,
+            report_state(report),
+            previous=None,
+            parent=None,
+            controls=(),
+            recent_login={},
         ).html,
     )
     assert json.loads(assumed) == sorted(report.system_model.assumed_zone_elements())
@@ -971,7 +1032,12 @@ def test_the_pipeline_shows_each_fingerprint_once_with_its_steps():
     )
     nodes = run_report_page(
         render_report(
-            report, report_state(report), previous=None, parent=None, controls=()
+            report,
+            report_state(report),
+            previous=None,
+            parent=None,
+            controls=(),
+            recent_login={},
         ).html
     )["nodes"]
     assert "StepModelTime" in nodes
