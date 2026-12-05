@@ -18,7 +18,7 @@
   the maintainer's ruling on
   [#2464](https://github.com/mstarks01/katra/issues/2464) (2026-12-01),
   the maintainer's ruling of 2026-12-03 on the limiter rows,
-  [#2523](https://github.com/mstarks01/katra/issues/2523) (the `save` row)
+  [#2523](https://github.com/mstarks01/katra/issues/2523) (the `answer_posts` row)
 
 ## Context
 
@@ -170,12 +170,14 @@ each window that fills a row. A slow attack under the limit shows only
 in the log lines, and the build spec documents a log query that finds it.
 
 > **Amended by [#2523](https://github.com/mstarks01/katra/issues/2523).**
-> A fifth row, `save`, counts each answer, amendment and correction save of
-> one account. It counts the owner ID of the account, not the client
-> address, so one account cannot spread its saves over many addresses. The
-> row allows 120 saves in 60 seconds. The page sends one save at a time, so
-> a person who answers each question by hand stays under it. A save past the
-> bound gets `429` with a `Retry-After`, and the row writes no Audit Record.
+> A fifth row, `answer_posts`, counts each post of an answer, an amendment
+> or a correction by one account. It counts the owner ID of the account, not
+> the client address, so one account cannot spread its posts over many
+> addresses. The row allows 120 posts in 60 seconds. The page sends one post
+> at a time, so a person who answers each question by hand stays under it. A
+> post past the bound gets `429` with a `Retry-After`, and the row writes no
+> Audit Record. The table of each row holds at most 100,000 keys: addresses,
+> or owner IDs on this row.
 
 **The passkey source meets ASVS 6.3.3 at level 2.** The person holds the
 device, and the device checks the person's PIN, fingerprint or face before it

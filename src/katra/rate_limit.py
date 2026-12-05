@@ -6,12 +6,13 @@ peer, or an address of ``X-Forwarded-For`` where the peer is a trusted proxy.
 :class:`RateLimiter` counts, for each address in a sliding window, the calls
 that each row of :data:`LIMITS` names: refused attempts for the ``login`` and
 ``v1`` rows, each options call for the ``login_options`` row, and each
-refusal of a known caller for the ``access`` row. The ``save`` row counts
-each save of an account, by its owner ID, in place of an address. An
+refusal of a known caller for the ``access`` row. The ``answer_posts`` row
+counts each answer, amendment and correction post of an account, by its
+owner ID (:attr:`Limit.counts`). An
 IPv6 address counts by its ``/64``, because one host holds the whole prefix.
-The table lives in process memory and holds at most :data:`MAX_ADDRESSES`
-keys; a full table drops the key whose last call is the oldest. A
-restart clears it.
+The table lives in process memory and holds at most :data:`MAX_KEYS`
+keys for each route; a full table drops the key whose last call is the
+oldest. A restart clears it.
 """
 
 from __future__ import annotations
@@ -32,35 +33,38 @@ from katra.network import TrustedProxies, parse_address
 #: Setup Codes and passkey responses; the refused ``/v1`` credentials; the
 #: login options, which each add a login record; the refusals of a known
 #: caller, which each add an Audit Record up to the bound of the row; and the
-#: answer, amendment and correction saves of one account.
-LimitedRoute = Literal["login", "v1", "login_options", "access", "save"]
+#: answer, amendment and correction posts of one account.
+LimitedRoute = Literal["login", "v1", "login_options", "access", "answer_posts"]
 
 
 @dataclass(frozen=True)
 class Limit:
-    """One row of :data:`LIMITS`: the calls that one address may make in
-    one window."""
+    """One row of :data:`LIMITS`: the calls that one caller may make in
+    one window. ``counts`` says what names the caller: the client address,
+    which :func:`counted_address` keys, or the owner ID of an account."""
 
     calls: int
     window_seconds: float
+    counts: Literal["address", "account"]
 
 
 #: The limit of each guarded route (ADR 0151). The table answers for every
 #: name of :data:`LimitedRoute`.
 LIMITS: dict[LimitedRoute, Limit] = {
-    "login": Limit(calls=10, window_seconds=600.0),
-    "v1": Limit(calls=30, window_seconds=600.0),
-    "login_options": Limit(calls=30, window_seconds=600.0),
-    "access": Limit(calls=10, window_seconds=600.0),
-    # Two saves a second for a minute. The page sends one save at a time,
-    # after each answer, so a person who answers each question by hand stays
-    # under it. A save at the ceiling of the held answers checks its answer
-    # pairs in about 1 s, so the row bounds the CPU that one account holds.
-    "save": Limit(calls=120, window_seconds=60.0),
+    "login": Limit(calls=10, window_seconds=600.0, counts="address"),
+    "v1": Limit(calls=30, window_seconds=600.0, counts="address"),
+    "login_options": Limit(calls=30, window_seconds=600.0, counts="address"),
+    "access": Limit(calls=10, window_seconds=600.0, counts="address"),
+    # The row allows two posts a second for one minute. The page sends one
+    # post at a time, after each answer, so a person who answers each
+    # question by hand stays under it. The row bounds the count of posts,
+    # not their CPU: one answer check at the ceiling of the held answers
+    # takes about 1.2 s.
+    "answer_posts": Limit(calls=120, window_seconds=60.0, counts="account"),
 }
 
-#: How many addresses the table of each route holds.
-MAX_ADDRESSES = 100_000
+#: How many keys the table of each route holds.
+MAX_KEYS = 100_000
 
 
 def client_address(connection: HTTPConnection, proxies: TrustedProxies) -> str | None:
@@ -118,8 +122,16 @@ def counted_address(address: str | None) -> str | None:
     return str(parsed)
 
 
+def _counted(route: LimitedRoute, caller: str | None) -> str | None:
+    """The key that the table of ``route`` counts ``caller`` under: the owner
+    ID itself on a row that counts accounts, else :func:`counted_address`."""
+    if LIMITS[route].counts == "account":
+        return caller
+    return counted_address(caller)
+
+
 class RateLimiter:
-    """The calls of each counted address, by route.
+    """The calls of each counted caller, by route.
 
     ``clock`` gives monotonic seconds; a test replaces it.
     """
@@ -142,10 +154,10 @@ class RateLimiter:
             times.popleft()
         return times
 
-    def retry_after(self, route: LimitedRoute, address: str | None) -> int | None:
-        """The whole seconds until ``address`` may try ``route`` again, or
+    def retry_after(self, route: LimitedRoute, caller: str | None) -> int | None:
+        """The whole seconds until ``caller`` may try ``route`` again, or
         ``None`` where the limit admits it now."""
-        key = counted_address(address)
+        key = _counted(route, caller)
         if key is None:
             return None
         times = self._times(route, key)
@@ -155,11 +167,11 @@ class RateLimiter:
         wait = times[0] + limit.window_seconds - self._clock()
         return max(1, math.ceil(wait))
 
-    def hit(self, route: LimitedRoute, address: str | None) -> int:
-        """Count one call of ``address`` on ``route``, and give how many calls
-        of the address the window holds now. A request with no address
+    def hit(self, route: LimitedRoute, caller: str | None) -> int:
+        """Count one call of ``caller`` on ``route``, and give how many calls
+        of the caller the window holds now. A request with no address
         counts nothing and gives 0."""
-        key = counted_address(address)
+        key = _counted(route, caller)
         if key is None:
             return 0
         table = self._calls[route]
@@ -167,17 +179,17 @@ class RateLimiter:
         times.append(self._clock())
         table[key] = times
         table.move_to_end(key)
-        while len(table) > MAX_ADDRESSES:
+        while len(table) > MAX_KEYS:
             table.popitem(last=False)
         return len(times)
 
-    def refused(self, route: LimitedRoute, address: str | None) -> bool:
-        """Count one refused attempt of ``address`` on ``route``. True where
+    def refused(self, route: LimitedRoute, caller: str | None) -> bool:
+        """Count one refused attempt of ``caller`` on ``route``. True where
         this refusal fills the window and no summary of a full window of the
-        address is younger than one window: the one moment that the summary
+        caller is younger than one window: the one moment that the summary
         Audit Record of the window is written (ADR 0145)."""
-        key = counted_address(address)
-        if key is None or self.hit(route, address) < LIMITS[route].calls:
+        key = _counted(route, caller)
+        if key is None or self.hit(route, caller) < LIMITS[route].calls:
             return False
         now = self._clock()
         summaries = self._summarized[route]
@@ -186,6 +198,6 @@ class RateLimiter:
             return False
         summaries[key] = now
         summaries.move_to_end(key)
-        while len(summaries) > MAX_ADDRESSES:
+        while len(summaries) > MAX_KEYS:
             summaries.popitem(last=False)
         return True

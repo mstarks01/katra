@@ -18,6 +18,7 @@ from katra.assertions import (
     Qualifier,
     assertion_id,
     conflicts,
+    disagree,
     disputed,
     place_identity,
     project,
@@ -149,6 +150,23 @@ class TestNoConflict:
         held = catalog(VALIDATED.model_copy(update={"value": ABSENT}), MFA)
 
         assert conflicts(held) == ()
+
+    @pytest.mark.parametrize(
+        "first, second",
+        [
+            (NO_AUTHENTICATION, CREDENTIAL),
+            (NO_AUTHENTICATION, MFA),
+            (NO_AUTHENTICATION, MECHANISM),
+            (VALIDATED, part("no")),
+        ],
+    )
+    def test_two_subjects(self, first, second):
+        """Two rows disagree only about one subject, which the answer check
+        and the answer writers read before they ask ``disagree``."""
+        elsewhere = second.model_copy(update={"subject": f"{LOGIN}-elsewhere"})
+
+        assert disagree(first, second)
+        assert not disagree(first, elsewhere)
 
 
 def test_an_attribute_answer_settles_against_the_paired_source_row():
@@ -325,7 +343,7 @@ class TestTwoAnswersThatDisagree:
 
 class TestTheWorkOfOneCheck:
     """The check of answers that disagree folds each answer's line and each
-    answer row's quotes once, so its work grows with the answers and not with
+    answer row's quotes once, so its folds grow with the answers and not with
     the pairs of an answer and a row."""
 
     def folds(self, monkeypatch, count):
@@ -363,7 +381,7 @@ class TestTheWorkOfOneCheck:
         )
         return calls
 
-    def test_twice_the_answers_take_about_twice_the_folds(self, monkeypatch):
+    def test_twice_the_answers_take_less_than_three_times_the_folds(self, monkeypatch):
         small = self.folds(monkeypatch, 20)
         large = self.folds(monkeypatch, 40)
 

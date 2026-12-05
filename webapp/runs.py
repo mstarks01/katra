@@ -178,21 +178,21 @@ EndFrame = Literal[
 ]
 
 
-def _too_many_saves(request: Request) -> Response | None:
-    """Count one save of the caller's account on the ``save`` row of the
-    limiter, or give the ``429`` of a save past the row's bound (ADR 0151).
-    The row counts the account, not the address, so one account cannot
-    spread its saves over many addresses."""
+def _too_many_answer_posts(request: Request) -> Response | None:
+    """Count one post of the caller's account on the ``answer_posts`` row of
+    the limiter, or give the ``429`` of a post past the row's bound (ADR
+    0151). The row counts the account, not the address, so one account
+    cannot spread its posts over many addresses."""
     limiter = access(request).limiter
-    account = caller_of(request).account.owner_id
-    wait = limiter.retry_after("save", account)
+    owner_id = caller_of(request).account.owner_id
+    wait = limiter.retry_after("answer_posts", owner_id)
     if wait is not None:
         return JSONResponse(
-            {"message": "Too many saves. Wait a minute, then save again."},
+            {"message": "Too many answers sent. Wait a minute, then send again."},
             status_code=429,
             headers={"Retry-After": str(wait)},
         )
-    limiter.hit("save", account)
+    limiter.hit("answer_posts", owner_id)
     return None
 
 
@@ -559,7 +559,7 @@ def add_run_routes(app: FastAPI, cell: Cell, workspace: Workspace) -> None:
         new revision. ``control_scopes`` states the resolution of each Control
         a paused run copied (ADR 0124).
         """
-        if too_many := _too_many_saves(request):
+        if too_many := _too_many_answer_posts(request):
             return too_many
         current = cell.read()
         answers = current.answers
@@ -609,7 +609,7 @@ def add_run_routes(app: FastAPI, cell: Cell, workspace: Workspace) -> None:
         The new run reads the paused run's sources with the amendment added,
         pauses again, and carries the paused run's answers.
         """
-        if too_many := _too_many_saves(request):
+        if too_many := _too_many_answer_posts(request):
             return too_many
         current = cell.read()
         answers = current.answers
@@ -668,7 +668,7 @@ def add_run_routes(app: FastAPI, cell: Cell, workspace: Workspace) -> None:
     @app.post("/correct/{run_id}")
     async def correct(run_id: str, request: Request) -> Response:
         """Correct a final report's answers, and run nothing (ADR 0054)."""
-        if too_many := _too_many_saves(request):
+        if too_many := _too_many_answer_posts(request):
             return too_many
         current = cell.read()
         answers = current.answers

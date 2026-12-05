@@ -524,9 +524,11 @@ def _disagreeing_keys(
 ) -> set[frozenset[UnknownKey]]:
     """Each pair of answers, by key, whose rows disagree when written together.
 
-    Each answer's line and each row's quotes are folded once, and only two
-    rows about one subject can disagree (:func:`~katra.assertions.conflicts`),
-    so the work grows with the answers and with the rows of each subject.
+    The check folds each answer's line and each row's quotes once, so the
+    folds grow with the answers and the rows. The prefix compares grow with
+    the rows times the answers. Only two rows about one subject can disagree
+    (:func:`~katra.assertions.conflicts`), so the check compares the rows of
+    each subject only.
     """
     written, _ = apply_answers(catalog, model, [], answers)
     lines = {answer.key: normalize(fact_line(answer)) for answer in answers}

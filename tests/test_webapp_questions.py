@@ -585,29 +585,29 @@ class TestTheAnswerEndpoint:
         assert answer(client, paused, bad).status_code == 400
 
 
-class TestTheSaveLimit:
-    """The answer, amendment and correction saves of one account share the
-    ``save`` row of the limiter (ADR 0151)."""
+class TestTheAnswerPostLimit:
+    """The answer, amendment and correction posts of one account share the
+    ``answer_posts`` row of the limiter (ADR 0151)."""
 
     @pytest.mark.parametrize("route", ["answer", "amend", "correct"])
-    def test_a_save_past_the_bound_is_refused(self, tiers, runner, route):
+    def test_a_post_past_the_bound_is_refused(self, tiers, runner, route):
         client = client_for(tiers, runner)
         paused = start(client, questions=True)
         client.get(f"/events/{paused}")
-        for _ in range(LIMITS["save"].calls):
+        for _ in range(LIMITS["answer_posts"].calls):
             client.post(f"/{route}/{paused}", json={}, headers=SAME_ORIGIN)
 
         refused = client.post(f"/answer/{paused}", json={}, headers=SAME_ORIGIN)
 
         assert refused.status_code == 429, refused.text
         assert int(refused.headers["Retry-After"]) > 0
-        assert client.app.state.access.limiter.retry_after("save", WEB_OWNER)
+        assert client.app.state.access.limiter.retry_after("answer_posts", WEB_OWNER)
 
-    def test_a_save_under_the_bound_is_answered(self, tiers, runner):
+    def test_a_post_under_the_bound_is_answered(self, tiers, runner):
         client = client_for(tiers, runner)
         paused = start(client, questions=True)
         client.get(f"/events/{paused}")
-        for _ in range(LIMITS["save"].calls - 1):
+        for _ in range(LIMITS["answer_posts"].calls - 1):
             client.post(f"/answer/{paused}", json={}, headers=SAME_ORIGIN)
 
         last = client.post(f"/answer/{paused}", json={}, headers=SAME_ORIGIN)

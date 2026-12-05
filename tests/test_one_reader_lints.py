@@ -3646,7 +3646,7 @@ ONE_READERS: dict[str, _OneReader] = {
         "",
     ),
     "the fold of a quote's fragments": _OneReader(
-        lambda node: _folds_each_fragment(node),
+        _folds_each_fragment,
         ("src/katra/grounding.py", "folded_fragments"),
         {},
         "",

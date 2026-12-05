@@ -328,6 +328,8 @@ def match_normalized(
     that question.** :func:`verify_normalized` asks whether the answer exists,
     :func:`locate_quote` asks where it is, and :func:`placements` asks how many
     answers there are, so no two of them can accept a quote a third rejects.
+    :func:`lands_on` asks where an answer's words sit, and it runs the same
+    search (:func:`_match_folded`) over fragments that its caller folded.
 
     ``start`` is where the search opens, so :func:`placements` can ask for the
     next placement without a matcher of its own. It defaults to the head of the
@@ -422,11 +424,11 @@ def lands_on(
 
     ``haystack`` is normalized, and ``spans`` are half-open offsets into it.
     An empty span holds no words, so no quote lands on it.
-    :func:`match_normalized` gives the first placement only, and the words of
+    :func:`_match_folded` gives the first placement only, and the words of
     a span can also sit before it. So a fragment lands on a span where it sits
     over the span, after the place where the fragments before it can end at
     the earliest, and before the place where the fragments after it can start
-    at the latest. :func:`match_normalized` gives the earliest ends; a search
+    at the latest. :func:`_match_folded` gives the earliest ends; a search
     from the back gives the latest starts. Each fragment then takes one search
     for each span, so the work grows with the fragments times the line, not
     with the places a fragment can sit.
