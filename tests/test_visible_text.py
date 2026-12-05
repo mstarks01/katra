@@ -1,58 +1,90 @@
-"""The set of bidirectional controls and zero-width characters, checked
-against the Unicode properties, and the visible form of each (#2562)."""
+"""The set of invisible characters, checked against ``unicodedata`` over every
+code point, and the visible form of each."""
 
 from __future__ import annotations
 
 import sys
 import unicodedata
 
-import pytest
-
-from katra.visible_text import BIDI_CONTROLS, ZERO_WIDTH, visible, visible_values
-
-#: The Bidi_Class of each explicit embedding, override and isolate.
-_EXPLICIT_CLASSES = frozenset(
-    {"LRE", "RLE", "LRO", "RLO", "PDF", "LRI", "RLI", "FSI", "PDI"}
+from katra.visible_text import (
+    IDEOGRAPHIC_VARIATION_SELECTORS,
+    INVISIBLE,
+    PREPENDED_CONCATENATION_MARKS,
+    visible,
+    visible_values,
 )
-#: The names of the three implicit direction marks.
-_MARK_NAMES = ("LEFT-TO-RIGHT MARK", "RIGHT-TO-LEFT MARK", "ARABIC LETTER MARK")
 
+_UNICODE_VERSION = tuple(map(int, unicodedata.unidata_version.split(".")))
 _RLO = "\u202e"
 _ZWSP = "\u200b"
 
 
-def test_the_bidi_controls_are_each_explicit_class_and_the_three_marks():
-    explicit = {
+def _in_category(category: str) -> set[str]:
+    return {
         char
         for char in map(chr, range(sys.maxunicode + 1))
-        if unicodedata.bidirectional(char) in _EXPLICIT_CLASSES
+        if unicodedata.category(char) == category
     }
-    marks = {
+
+
+def test_the_set_is_each_format_character_but_the_prepended_marks():
+    """A missing or an extra code point fails. Unicode 15.0.0 and 15.1.0 hold
+    the same ``Cf`` code points. An older version of the Unicode data does not
+    assign some of them yet (``Cn``), so only there an extra code point can be
+    unassigned."""
+    shown_formats = _in_category("Cf") - PREPENDED_CONCATENATION_MARKS
+    formats_in_set = INVISIBLE - IDEOGRAPHIC_VARIATION_SELECTORS
+    if _UNICODE_VERSION >= (15, 0, 0):
+        assert formats_in_set == shown_formats
+    else:
+        assert shown_formats <= formats_in_set
+        extra = formats_in_set - shown_formats
+        assert {unicodedata.category(char) for char in extra} <= {"Cn"}
+
+
+def test_the_prepended_marks_are_the_property_list_of_unicode_15_1():
+    """``unicodedata`` has no lookup for the property, so the expected list
+    comes from the file PropList.txt of Unicode 15.1.0."""
+    assert PREPENDED_CONCATENATION_MARKS == {
+        *map(chr, range(0x0600, 0x0606)),
+        "\u06dd",
+        "\u070f",
+        "\u0890",
+        "\u0891",
+        "\u08e2",
+        "\U000110bd",
+        "\U000110cd",
+    }
+    assert {unicodedata.category(char) for char in PREPENDED_CONCATENATION_MARKS} == {
+        "Cf"
+    }
+
+
+def test_the_ideographic_selectors_are_variation_selectors_17_to_256():
+    assert IDEOGRAPHIC_VARIATION_SELECTORS == {
         char
-        for char in map(chr, range(sys.maxunicode + 1))
-        if unicodedata.category(char) == "Cf"
-        and unicodedata.name(char, "").endswith(_MARK_NAMES)
+        for char in _in_category("Mn")
+        if unicodedata.name(char).startswith("VARIATION SELECTOR-")
+        and int(unicodedata.name(char).removeprefix("VARIATION SELECTOR-")) > 16
     }
-    assert BIDI_CONTROLS == explicit | marks
+    assert IDEOGRAPHIC_VARIATION_SELECTORS <= INVISIBLE
 
 
-def test_the_zero_width_set_is_each_zero_width_character_and_the_word_joiner():
-    named = {
-        char
-        for char in map(chr, range(sys.maxunicode + 1))
-        if "ZERO WIDTH" in unicodedata.name(char, "")
-    }
-    assert ZERO_WIDTH == named | {"\N{WORD JOINER}"}
-    assert {unicodedata.bidirectional(char) for char in ZERO_WIDTH} == {"BN"}
-
-
-@pytest.mark.parametrize("char", sorted(BIDI_CONTROLS | ZERO_WIDTH))
-def test_each_listed_character_shows_as_its_code_point(char):
-    assert visible(f"a{char}b") == f"a<U+{ord(char):04X}>b"
+def test_each_character_of_the_set_shows_as_its_code_point():
+    chars = sorted(INVISIBLE)
+    assert (
+        visible("a" + "b".join(chars) + "c")
+        == "a" + "b".join(f"<U+{ord(char):04X}>" for char in chars) + "c"
+    )
 
 
 def test_other_text_stays_as_it_is():
-    text = "Ünïcode, emoji 🙂, tabs\tand\nlines, U+202E as words"
+    """A prepended mark, an emoji with its presentation selector and a
+    standard variation selector have a visible sign, so each stays."""
+    text = (
+        "Ünïcode, emoji 🙂 \u2764\ufe0f \u2764\ufe0e, \u2229\ufe00,"
+        " \u0600\u0661 tabs\tand\nlines, U+202E as words"
+    )
     assert visible(text) == text
 
 
