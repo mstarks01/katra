@@ -35,7 +35,6 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
-import secrets
 from html import escape
 from typing import Any, Literal
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
@@ -67,13 +66,16 @@ from webapp.login import (
     LOGIN_COOKIE,
     NO_INVITATION,
     SESSION_COOKIE,
+    ConfirmRefusal,
     access,
     browser_label,
     client_actor,
     count_login_start,
     limited,
+    live_session,
     refused_attempt_counted,
     session_of,
+    session_owner,
     set_login_cookie,
     set_session_cookie,
 )
@@ -131,10 +133,12 @@ _LOGGED_OUT_PAGE = """<!doctype html>
 """
 
 
-def _refusal_page(status: int = 403) -> HTMLResponse:
-    """The plain refusal page (ADR 0137). It names no reason and no person."""
+def _refusal_page(status: int = 403, *, ends_login: bool = True) -> HTMLResponse:
+    """The plain refusal page (ADR 0137). It names no reason and no person.
+    It deletes the login cookie unless ``ends_login`` is false."""
     answer = response(render(_REFUSAL_PAGE, _PLAIN_PAGE), status)
-    answer.delete_cookie(LOGIN_COOKIE, path="/", secure=True, httponly=True)
+    if ends_login:
+        answer.delete_cookie(LOGIN_COOKIE, path="/", secure=True, httponly=True)
     return answer
 
 
@@ -198,10 +202,12 @@ async def start_login(
     *,
     invitation_digest: str | None = None,
     return_page: str | None = None,
+    link_session: str | None = None,
     named: bool = False,
 ) -> Response:
     """Start a login through ``source``: a login record and the URL of the
-    provider, with the source's name where ``named``. A source whose secret
+    provider, with the source's name where ``named``. A recent login names
+    the Session that asked for it (``link_session``). A source whose secret
     does not decrypt is refused before any redirect (ADR 0150)."""
     state = oidc_state(request)
     client = source_client(source, state.keys())
@@ -225,6 +231,7 @@ async def start_login(
             source_id=source.id,
             return_page=return_page,
         ),
+        link_session=link_session,
     )
     if token is None:
         return await refused_attempt_counted(request, NO_INVITATION)
@@ -321,26 +328,25 @@ def add_oidc_login_routes(app: FastAPI) -> None:
         )
         if source is None or source.kind != "oidc" or not source.enabled:
             return json_message(409, "Your session has no provider to confirm with.")
-        return await start_login(request, source, "reauth", return_page=page)
+        return await start_login(
+            request, source, "reauth", return_page=page, link_session=session.id_sha256
+        )
 
     @app.get("/login/callback", response_class=HTMLResponse)
     async def callback(request: Request) -> Response:
-        """The redirect URI of each source."""
+        """The redirect URI of each source. Only a callback with the state of
+        the login takes its login record, so a link from another site with
+        another state does not cancel an open login."""
         await limited(request)
         gate = access(request)
         record = await gate.tables.login_records.take_login_record(
-            request.cookies.get(LOGIN_COOKIE, ""), OIDC_PURPOSES
+            request.cookies.get(LOGIN_COOKIE, ""),
+            OIDC_PURPOSES,
+            state=request.query_params.get("state", ""),
         )
-        query = request.query_params
-        sent_state = query.get("state", "")
-        if (
-            record is None
-            or record.state is None
-            or record.source_id is None
-            or not secrets.compare_digest(sent_state.encode(), record.state.encode())
-        ):
+        if record is None or record.source_id is None:
             await refused_attempt_counted(request, "")
-            return _refusal_page(400)
+            return _refusal_page(400, ends_login=False)
         source = await gate.tables.identity_sources.identity_source(record.source_id)
         # A source that is off gets no code exchange and no UserInfo request.
         # A test login runs on a source that is off.
@@ -393,6 +399,10 @@ def add_oidc_login_routes(app: FastAPI) -> None:
             )
         except oidc.LoginFailed as failed:
             logger.info("refused a back-channel logout: %s", failed)
+            await refused_attempt_counted(request, "")
+            return _no_store(400, {"error": "invalid_request"})
+        if not oidc_state(request).logout_ids.first_use(claims):
+            logger.info("refused a back-channel logout: the token was used before")
             await refused_attempt_counted(request, "")
             return _no_store(400, {"error": "invalid_request"})
         emit(
@@ -507,10 +517,7 @@ async def _test_login(
     gate = access(request)
     if record.link_session is None:
         return _refusal_page()
-    session, ended = await gate.tables.sessions.session(
-        record.link_session, gate.timeouts, rp_id=gate.rp_id, touch=False
-    )
-    emit(ended)
+    session = await live_session(request, record.link_session)
     if session is None:
         return _refusal_page()
     caller = Caller(
@@ -544,6 +551,7 @@ OidcLoginRefusal = (
         "no-mapped-group",
         "sid-too-long",
         "userinfo-sub",
+        ConfirmRefusal,
     ]
     | OidcAccountRefusal
     | OidcLoginWriteRefusal
@@ -615,9 +623,16 @@ async def _person_login(
         source.id, login.sub, gate.rp_id
     )
     met = mfa_met(source.mfa_rule, login.amr, login.acr)
+    owner = None if holder is None else holder.account
     if _other_userinfo_sub(claims, info):
-        owner = None if holder is None else holder.account
         return await _refuse_login(request, "userinfo-sub", owner)
+    # A recent login confirms only the account of the Session that asked for
+    # it (ADR 0139).
+    if record.link_session is not None and (
+        holder is None
+        or await session_owner(request, record.link_session) != holder.account.owner_id
+    ):
+        return await _refuse_login(request, "other-account", owner)
     if holder is not None:
         account = holder.account
         reason: OidcLoginRefusal | None = None

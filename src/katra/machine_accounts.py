@@ -89,6 +89,7 @@ class MachineAccounts:
                         source.issuer,
                         source.api_audience,
                         source.jwks_url,
+                        source.client_id,
                         source.enabled,
                     ).where(
                         source.kind == "oidc",
@@ -100,7 +101,10 @@ class MachineAccounts:
         for row in rows:
             try:
                 settings = OidcSettings(
-                    issuer=row.issuer, audience=row.api_audience, jwks_url=row.jwks_url
+                    issuer=row.issuer,
+                    audience=row.api_audience,
+                    jwks_url=row.jwks_url,
+                    web_client_id=row.client_id,
                 )
             except ValidationError as refused:
                 # A row that the verifier's settings refuse, such as a JWKS
@@ -116,6 +120,7 @@ class MachineAccounts:
                     issuer=settings.issuer,
                     audience=settings.audience,
                     jwks_url=settings.jwks_url,
+                    web_client_id=settings.web_client_id,
                     enabled=bool(row.enabled),
                 )
             )

@@ -19,8 +19,8 @@ the vendor and the mode reads the row, with the unsaved
 changes applied, so one save sets a tier and its key. An entry marked
 ``excluded`` never shows.
 
-A row carries the closed set of its setting where the loader holds one, so
-the page offers a choice, and the example of a free-text setting from
+A row that the page changes carries the closed set of its setting where the
+loader holds one, so the page offers a choice, and the example of a free-text setting from
 :data:`~webapp.settings_page.EXAMPLES`. The data carries the settings
 revision, which a save sends back (:mod:`webapp.settings_save`), and the
 lost secrets that the reset clears where no loaded key matches the stored key
@@ -83,11 +83,8 @@ from katra.settings_variables import (
 )
 from katra.store_backends import (
     AUDIT_RETENTION_DAYS_VAR,
-    CLOSED_SETTINGS,
     JOB_STORE_VAR,
     JOB_STORES,
-    MAX_RETENTION_DAYS,
-    MIN_RETENTION_DAYS,
     RETENTION_DAYS_VAR,
     WorkStore,
     build_store,
@@ -349,8 +346,10 @@ def _resilience_entry(field: str, parser: Callable[[str], float]) -> NumericEntr
 
 
 def _controls() -> dict[str, Mapping[str, object]]:
-    """The closed set of each Deployment Setting whose loader holds one, from
-    that loader's table, so the page offers a choice in place of free text.
+    """The closed set of each Deployment Setting that the page changes and
+    whose loader holds one, from that loader's table, so the page offers a
+    choice in place of free text. A store row takes no input, so it gets no
+    entry.
     ``multiple`` marks a list of names separated by commas. A tier's model row
     carries the key of its vendor row, and a tier's thinking row its tier and
     the keys of both, so the page parses no key."""
@@ -371,11 +370,6 @@ def _controls() -> dict[str, Mapping[str, object]]:
             if setting.variable in PASS_FLAGS
         },
         "certification.require_certified": flag,
-        **{
-            key: CLOSED_SETTINGS[setting.variable]
-            for key, setting in SETTINGS.items()
-            if setting.variable in CLOSED_SETTINGS
-        },
     }
     numeric: dict[str, NumericEntry] = {
         f"resilience.{field}": _resilience_entry(field, parser)
@@ -390,15 +384,6 @@ def _controls() -> dict[str, Mapping[str, object]]:
         }
         for key, setting in SETTINGS.items()
         if setting.variable in TIMEOUT_RANGES
-    }
-    numeric |= {
-        key: {
-            "numeric": "integer",
-            "min": MIN_RETENTION_DAYS,
-            "above": None,
-            "max": MAX_RETENTION_DAYS,
-        }
-        for key in ("store.retention_days", "store.audit_retention_days")
     }
     return {
         **numeric,

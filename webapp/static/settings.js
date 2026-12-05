@@ -47,12 +47,12 @@ function chosenMode(vendor) {
   return modes.length === 1 ? modes[0] : pending(rowOf(`credentials.${vendor}.mode`));
 }
 
-// The keys of the store rows that the store choices read. Only the process
+// The keys of the store rows that the selected stores read. Only the process
 // environment sets a store setting, so the server decides them once
 // (`store_shown` in webapp/settings_view.py).
 let storeShown = new Set();
 
-// A store row shows where the store choices read it. A vendor row shows where
+// A store row shows where the selected stores read it. A vendor row shows where
 // a tier names the vendor and its mode reads the row.
 const visible = (row) =>
   (!row.store || storeShown.has(row.key)) &&

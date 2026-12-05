@@ -5,7 +5,8 @@
 - **Effort**: [#2406](https://github.com/mstarks01/katra/issues/2406), on the
   multi-user accounts map [#2404](https://github.com/mstarks01/katra/issues/2404)
 - **Amended by**: [ADR 0153](0153-each-instance-reads-the-deployment-settings-from-the-job-store.md),
-  [ADR 0154](0154-the-first-release-builds-one-source-one-instance-and-no-live-network-change.md)
+  [ADR 0154](0154-the-first-release-builds-one-source-one-instance-and-no-live-network-change.md),
+  [#2511](https://github.com/mstarks01/katra/issues/2511)
 
 ## Context
 
@@ -52,6 +53,11 @@ starts with no value, never opens a second recovery.
 > The first release runs one instance and keeps no instance rows. So each
 > start that finds no administrator makes a new Setup Code and replaces the
 > stored digest, whether or not the store holds a digest.
+
+> **Amended by [#2511](https://github.com/mstarks01/katra/issues/2511).**
+> The Setup Code of a recovery stops working 24 hours after the start that
+> opened it, and the log line gives that time. An administrator exists, so
+> no later start replaces the code.
 
 ## Considered options
 

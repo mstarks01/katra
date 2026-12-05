@@ -411,6 +411,7 @@ def test_the_source_table_names_the_columns_the_verifier_reads():
         "issuer": "issuer",
         "api_audience": "audience",
         "jwks_url": "jwks_url",
+        "client_id": "web_client_id",
         "enabled": "enabled",
     }
     assert columns == set(read)

@@ -734,11 +734,6 @@ OPEN: dict[tuple[str, str], str] = {
         " Literal; the table is the registry that"
         " deployment.env_variables reads"
     ),
-    ("katra.store_backends", "CLOSED_SETTINGS"): (
-        "variable names, which the lint of one spelling keeps out of a"
-        " Literal; a settings page test holds the keys to the variables"
-        " that the stores read"
-    ),
     ("webapp.settings_page", "_NETWORK_LABELS"): (
         "variable names, which the lint of one spelling keeps out of a"
         " Literal; a settings page test holds the keys to the variables"

@@ -276,16 +276,17 @@ class FakeProvider:
         events: Any = "default",
         nonce: str | None = None,
         audience: str | None = None,
+        jti: Any = None,
     ) -> str:
         """A back-channel logout token (OpenID Connect Back-Channel Logout
-        1.0)."""
+        1.0), with a new ``jti`` unless ``jti`` gives one."""
         now = int(time.time())
         claims: dict[str, Any] = {
             "iss": self.issuer,
             "aud": audience or self.client_id,
             "iat": now,
             "exp": now + 120,
-            "jti": secrets.token_urlsafe(8),
+            "jti": secrets.token_urlsafe(8) if jti is None else jti,
             "events": (
                 {"http://schemas.openid.net/event/backchannel-logout": {}}
                 if events == "default"

@@ -897,7 +897,9 @@ dialog by itself, because a browser can refuse a dialog that no click
 started. The login offers only the passkeys of your account. Where the device
 still answers with a passkey of another account, the page shows a notice and
 keeps your session. A session of an OIDC source confirms through its
-provider, which then opens the page again.
+provider, which then opens the page again. The service accepts a confirm only
+from the account of the session, and refuses a passkey or a provider identity
+of another account.
 
 ## The Audit page
 

@@ -472,6 +472,7 @@ def _upgrade_install() -> None:
         sa.Column("recovery_number", sa.BigInteger(), nullable=False),
         sa.Column("setup_code_sha256", sa.String(64)),
         sa.Column("setup_by_recovery", sa.Boolean(), nullable=False),
+        _time("setup_expires_at"),
         sa.Column("secret_key_id", sa.String(16)),
         sa.Column("settings_revision", sa.BigInteger(), nullable=False),
         sa.Column("audit_seq", sa.Integer(), nullable=False),
