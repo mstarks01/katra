@@ -2058,13 +2058,15 @@
     ? elementTag(e.name, e.id, HUES[e.id])
     : Object.assign(el("span", null, e.name), { title: e.id }));
   const zoneCell = (zone) => cell(zone === "unknown" ? mark(zone) : ref(zone));
-  // The mark of each stated control that no word of its cited Source echoes.
+  // The mark of each stated control, technology or protocol that no word of
+  // its cited Source echoes.
   const UNBASED = new Map(MARK_WORDS.unbased.map(u => [`${u.element_id}>${u.attribute}`, u.line]));
-  const markedControl = (e, attribute) => {
-    const parts = controlMark(e[attribute]);
+  const withMark = (e, attribute, parts) => {
     const line = UNBASED.get(`${e.id}>${attribute}`);
     return line ? [...parts, el("span", "meta", ` ${line}`)] : parts;
   };
+  const markedControl = (e, attribute) => withMark(e, attribute, controlMark(e[attribute]));
+  const markedValue = (e, attribute) => withMark(e, attribute, [mark(e[attribute])]);
   const ELEMENT_TABLES = [
     { title: "External entities", rows: R.system_model.external_entities,
       head: ["Name", "Trust zone", "Kind", "Assets"],
@@ -2072,15 +2074,15 @@
         cell(e.assets.length ? e.assets.join(", ") : "none stated")] },
     { title: "Processes", rows: R.system_model.processes,
       head: ["Name", "Trust zone", "Technology", "Exposure", "Presents"],
-      cells: e => [named(e), zoneCell(e.trust_zone), cell(mark(e.technology)),
+      cells: e => [named(e), zoneCell(e.trust_zone), cell(...markedValue(e, "technology")),
         cell(mark(e.exposure)), cell(mark(e.interface_kind))] },
     { title: "Data stores", rows: R.system_model.data_stores,
       head: ["Name", "Trust zone", "Technology", "Classification", "Encrypted at rest"],
-      cells: e => [named(e), zoneCell(e.trust_zone), cell(mark(e.technology)),
+      cells: e => [named(e), zoneCell(e.trust_zone), cell(...markedValue(e, "technology")),
         cell(mark(e.data_classification)), cell(...markedControl(e, "encryption_at_rest"))] },
     { title: "Data flows", rows: R.system_model.data_flows,
       head: ["Name", "From → to", "Protocol", "Authentication", "Encrypted in transit"],
-      cells: e => [named(e), cell(ref(e.id)), cell(mark(e.protocol)),
+      cells: e => [named(e), cell(ref(e.id)), cell(...markedValue(e, "protocol")),
         cell(...markedControl(e, "authentication")),
         cell(...markedControl(e, "encryption_in_transit"))] },
   ];

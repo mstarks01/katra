@@ -47,7 +47,7 @@ from katra.assertions import (
     catalog_of,
     contradiction_issues,
 )
-from katra.basis import UnbasedControl
+from katra.basis import UnbasedAttribute, UnbasedControl
 from katra.charges import MAX_CALL_CHARGE_USD, UPSTREAM_MAX_CHARS
 from katra.claims import FrameworkAnalysis, FrameworkName, SharedElementName
 from katra.evidence import ground_issues
@@ -233,7 +233,12 @@ from katra.vendors import ServedTrust, vendor_for_route
 # index. The envelope carries ``unbased_controls`` and each block carries
 # ``claim_sources`` (ADR 0157). A stored 4.1 job record gets 409
 # ``UnreadableSchema``.
-SCHEMA_VERSION = "4.2"
+#
+# Version 4.3: the envelope carries ``unbased_attributes``, each stated
+# ``technology`` or ``protocol`` that no word of its cited Source states and
+# that no Assumption covers (ADR 0159). A stored 4.2 job record gets 409
+# ``UnreadableSchema``.
+SCHEMA_VERSION = "4.3"
 
 # The envelope's disclaimer, which is about the *service* rather than about any
 # one framework. It does not say "threat model": that is false of a report
@@ -873,6 +878,12 @@ class Report(BaseModel):
     # ``shared_element_names``. ``None`` where no gate read the job's sources:
     # a report written before schema 4.2, or a run seeded with a model.
     unbased_controls: list[UnbasedControl] | None = None
+    # Each stated ``technology`` or ``protocol`` that no word of its cited
+    # source echoes and no Assumption covers
+    # (:func:`~katra.basis.read_attributes`): a mark beside the attribute,
+    # never a refusal (ADR 0159). ``None`` where no gate read the job's
+    # sources: a report written before schema 4.3, or a run seeded with a model.
+    unbased_attributes: list[UnbasedAttribute] | None = None
     # A fact about the shared model, so it is a scalar here rather than a field
     # each block copies: N copies would be N chances to disagree about one
     # number. So ``Summary`` does not carry it.
@@ -1067,6 +1078,12 @@ class Report(BaseModel):
             f"unbased control {flag.attribute!r} on {flag.element_id!r} names a"
             " value the embedded system model does not state"
             for flag in self.unbased_controls or ()
+            if not flag.stated_in(self.system_model)
+        ]
+        issues += [
+            f"unbased attribute {flag.attribute!r} on {flag.element_id!r} names a"
+            " value the embedded system model does not state, or one it assumes"
+            for flag in self.unbased_attributes or ()
             if not flag.stated_in(self.system_model)
         ]
         element_count = len(self.system_model.elements())

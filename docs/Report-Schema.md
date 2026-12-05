@@ -31,7 +31,7 @@ framework's own findings sit in its own block under `analyses`.
 
 ```python
 class Report:
-    schema_version: str  # "4.2"
+    schema_version: str  # "4.3"
     disclaimer: str  # the SERVICE's: AI-generated, not human-reviewed
     job: Job  # id, status="completed", timestamps, revise_rounds, frameworks
     input: InputRef  # system_name + one ref per submitted source
@@ -48,6 +48,9 @@ class Report:
     unbased_controls: (
         list[UnbasedControl] | None
     )  # stated controls no word of their Source states; null before 4.2
+    unbased_attributes: (
+        list[UnbasedAttribute] | None
+    )  # stated technology or protocol values no Source states; null before 4.3
     elements_analyzed: int
     model_repair: ModelRepair | None  # what the repair pass could change, and did
     assertions: (
@@ -731,6 +734,29 @@ its load check refuses any other mark. It is `null` where no gate read the
 job's sources: a report written before 4.2, or a run that started from a
 model.
 
+## `unbased_attributes` — stated technology or protocol values that no source states
+
+```python
+class UnbasedAttribute:
+    element_id: str
+    attribute: str  # technology | protocol
+    value: str  # the stated value
+    source_label: str  # the Source the element's excerpt cites
+    tokens: list[str]  # the words the check searched that Source for
+```
+
+The validity gate reads each stated `technology` and `protocol` against the
+Source its element cites (`katra.basis.read_attributes`). A value gets this
+mark where that Source holds none of its words and none of their equivalent
+names, and no Assumption covers that element and that attribute. The report
+page shows it beside the attribute as "No source states this value". It is a
+mark and never a refusal
+([ADR 0159](adr/0159-a-stated-technology-or-protocol-that-no-source-states-gets-a-mark.md)).
+The report keeps a mark only where `system_model` still states that value with
+no Assumption, and its load check refuses any other mark. It is `null` where
+no gate read the job's sources: a report written before 4.3, or a run that
+started from a model.
+
 ## `claim_sources` — the Sources each claim rests on
 
 ```python
@@ -1411,4 +1437,9 @@ version before it. Read it when you load an archived report.
   ([ADR 0157](adr/0157-code-refuses-what-it-can-prove-wrong-and-marks-the-rest.md)).
   Not additive: a consumer that read the `index` reads the copy now. A route
   that parses a stored 4.1 job record answers `409` (see
+  [HTTP-API](HTTP-API.md#a-job-from-an-older-schema-version)).
+- **Version 4.3:** the envelope carries `unbased_attributes`
+  ([ADR 0159](adr/0159-a-stated-technology-or-protocol-that-no-source-states-gets-a-mark.md)).
+  Additive for a consumer that reads only the 4.2 fields. A route that parses a
+  stored 4.2 job record answers `409` (see
   [HTTP-API](HTTP-API.md#a-job-from-an-older-schema-version)).
