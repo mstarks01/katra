@@ -4048,6 +4048,18 @@ ONE_READERS: dict[str, _OneReader] = {
         },
         "",
     ),
+    "the expiry of the Setup Code of a recovery (ADR 0138)": _OneReader(
+        lambda node: (
+            isinstance(node, ast.Compare)
+            and any(
+                _is_attribute(part, "setup_expires_at")
+                for part in (node.left, *node.comparators)
+            )
+        ),
+        ("src/katra/install_setup.py", "_live_code_digest"),
+        {},
+        "",
+    ),
 }
 
 

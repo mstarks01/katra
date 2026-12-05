@@ -37,8 +37,6 @@ class OidcStart:
     pkce_verifier: str
     source_id: str
     return_page: str | None = None
-    #: The session that starts a test login.
-    link_session: str | None = None
 
     def values(self) -> dict[str, str | None]:
         return {
@@ -47,7 +45,6 @@ class OidcStart:
             "pkce_verifier": self.pkce_verifier,
             "source_id": self.source_id,
             "return_page": self.return_page,
-            "link_session": self.link_session,
         }
 
 
@@ -68,6 +65,7 @@ class LoginRecords:
         invitation_digest: None = None,
         link_code_digest: None = None,
         oidc: OidcStart | None = None,
+        link_session: str | None = None,
     ) -> str: ...
 
     @overload
@@ -81,6 +79,7 @@ class LoginRecords:
         invitation_digest: str | None = None,
         link_code_digest: str | None = None,
         oidc: OidcStart | None = None,
+        link_session: str | None = None,
     ) -> str | None: ...
 
     async def add_login_record(
@@ -93,13 +92,16 @@ class LoginRecords:
         invitation_digest: str | None = None,
         link_code_digest: str | None = None,
         oidc: OidcStart | None = None,
+        link_session: str | None = None,
     ) -> str | None:
         """Keep a new login record, and return its ID for the cookie. An
         ``invitation`` record names the digest of its Invitation, and a
         ``link_code`` record the digest of its Link Code. An OIDC login keeps
-        its protocol values (ADR 0140). ``None`` when the named Invitation or
-        Link Code is gone: a revoke, an accept or an expiry sweep can commit
-        after the caller reads it and before the insert.
+        its protocol values (ADR 0140). ``link_session`` names the Session
+        that starts a test login or a confirm of a recent login. ``None``
+        when the named Invitation or Link Code is gone: a revoke, an accept
+        or an expiry sweep can commit after the caller reads it and before
+        the insert.
 
         The delete of the expired records commits before the insert. The
         insert takes a share lock on the Invitation that it names, and a
@@ -126,6 +128,7 @@ class LoginRecords:
                         user_handle=user_handle,
                         invitation_digest=invitation_digest,
                         link_code_digest=link_code_digest,
+                        link_session=link_session,
                         expires_at=datetime.now(UTC) + LOGIN_RECORD_LIFE,
                         **({} if oidc is None else oidc.values()),
                     )
@@ -139,15 +142,22 @@ class LoginRecords:
         return token
 
     async def take_login_record(
-        self, token: str, purpose: LoginPurpose | Collection[LoginPurpose]
+        self,
+        token: str,
+        purpose: LoginPurpose | Collection[LoginPurpose],
+        *,
+        state: str | None = None,
     ) -> LoginRecord | None:
         """The login record of ``token`` for ``purpose``, or for one of the
         purposes of a collection, deleted in the same transaction, so its
         challenge is accepted once. ``None`` for an unknown, expired or other
         record. Only the delete that removes the row returns it, so of two
-        takes at once, one gets the record."""
+        takes at once, one gets the record. With ``state``, only a record of
+        that OIDC state matches, and a record of another state stays."""
         t = sql_tables()
         key = t.login_records.c.id_sha256 == digest(token)
+        if state is not None:
+            key &= t.login_records.c.state == state
         async with self._transaction(writes=True) as connection:
             row = (
                 await connection.execute(

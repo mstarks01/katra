@@ -213,6 +213,63 @@ class TestRecovery:
         )
         assert sorted(made) == [("Ada", False), ("Grace", True), ("Hope", False)]
 
+    def test_a_recovery_code_expires_after_a_day_and_the_log_says_when(
+        self, started, caplog
+    ):
+        client, store = started(KATRA_SETUP_CODE=CODE)
+        set_up(client)
+        caplog.clear()
+        with caplog.at_level(logging.WARNING, logger="webapp.login"):
+            again = self.recovered(started, store, "1")
+        [expiry] = re.findall(r"/setup and give the code .* before (\S+)$", caplog.text)
+        left = datetime.fromisoformat(expiry) - datetime.now(UTC)
+        assert timedelta(hours=23, minutes=59) < left <= timedelta(hours=24)
+        assert again.get("/setup").status_code == 200
+
+        write(
+            store,
+            update(install).values(
+                setup_expires_at=datetime.now(UTC) - timedelta(seconds=1)
+            ),
+        )
+
+        refused = again.post(
+            "/setup/options", json={"code": CODE, "name": "Eve"}, headers=SAME_ORIGIN
+        )
+        assert refused.status_code == 400
+        page = again.get("/setup", follow_redirects=False)
+        assert (page.status_code, page.headers["location"]) == (303, "/login")
+
+    def test_an_expiry_between_the_two_steps_refuses_the_setup(self, started):
+        client, store = started(KATRA_SETUP_CODE=CODE)
+        set_up(client)
+        again = self.recovered(started, store, "1")
+        device = Authenticator()
+        options = again.post(
+            "/setup/options", json={"code": CODE, "name": "Eve"}, headers=SAME_ORIGIN
+        )
+        write(
+            store,
+            update(install).values(
+                setup_expires_at=datetime.now(UTC) - timedelta(seconds=1)
+            ),
+        )
+
+        finished = again.post(
+            "/setup/passkey",
+            json={"code": CODE, "credential": device.created(options.json())},
+            headers=SAME_ORIGIN,
+        )
+
+        assert finished.status_code == 400
+        assert [name for (name,) in rows(store, select(accounts_table.c.name))] == [
+            "Ada"
+        ]
+
+    def test_a_setup_that_no_recovery_opened_has_no_expiry(self, started):
+        _, store = started(KATRA_SETUP_CODE=CODE)
+        assert rows(store, select(install.c.setup_expires_at)) == [(None,)]
+
     @pytest.mark.parametrize("starts", [["1", "1"], ["2", "1"], ["1", None, "1"]])
     def test_a_number_that_is_not_larger_starts_nothing(self, started, caplog, starts):
         client, store = started(KATRA_SETUP_CODE=CODE)

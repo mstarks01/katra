@@ -6,6 +6,7 @@ import asyncio
 
 import pytest
 
+import katra.questions
 from katra.answer_sets import AnswerSet
 from katra.assertions import (
     UNKNOWN,
@@ -39,6 +40,7 @@ from tests.test_webapp_questions import (
     seeded_client,
     served_questions,
 )
+from webapp import report_page
 
 ASKED = UnknownRef(
     element_id=valid_model().data_flows[1].id, attribute="encryption_in_transit"
@@ -180,6 +182,94 @@ class TestTheRoute:
         response = correct(client, job, ANSWER)
         assert response.status_code == 400
         assert "change no answer" in response.json()["message"]
+
+
+def _running_loop() -> asyncio.AbstractEventLoop | None:
+    try:
+        return asyncio.get_running_loop()
+    except RuntimeError:
+        return None
+
+
+def _recording_loops(monkeypatch) -> dict[str, list[asyncio.AbstractEventLoop | None]]:
+    """The running event loop of each call to each derivation of a report read,
+    or ``None`` where no event loop runs, by the derivation's name."""
+    loops: dict[str, list[asyncio.AbstractEventLoop | None]] = {}
+
+    def recorded(name, compute):
+        def recording(*args, **kwargs):
+            loops.setdefault(name, []).append(_running_loop())
+            return compute(*args, **kwargs)
+
+        return recording
+
+    for module, name in (
+        (report_page, "controls_section"),
+        (report_page, "corrected_findings"),
+        (katra.questions, "_by_band"),
+        (report_page, "report_markdown"),
+        (report_page, "report_csv"),
+    ):
+        monkeypatch.setattr(module, name, recorded(name, getattr(module, name)))
+    return loops
+
+
+@pytest.mark.parametrize(
+    ("final", "derived"), [(True, "corrected_findings"), (False, "_by_band")]
+)
+def test_a_report_page_is_derived_off_the_event_loop(
+    tiers, monkeypatch, final, derived
+):
+    """The findings a correction reaches and the order of the follow-up
+    questions grow faster than the report, so the report page derives them
+    where no event loop runs."""
+    client, _, job = finished_client(tiers, final=final)
+    if final:
+        corrected = correct(client, job, ANSWER.model_copy(update={"value": "unknown"}))
+        assert corrected.status_code == 200, corrected.text
+    loops = _recording_loops(monkeypatch)
+
+    read = client.get(f"/report/{job}")
+
+    assert read.status_code == 200, read.text
+    assert loops.get(derived)
+    assert {name: set(found) for name, found in loops.items()} == {
+        name: {None} for name in loops
+    }
+
+
+@pytest.mark.parametrize("path", ["export.md", "export.json", "export.csv"])
+def test_a_report_export_is_derived_off_the_event_loop(tiers, monkeypatch, path):
+    """Each export builds its whole file where no event loop runs, as the
+    report page does."""
+    client, _, job = finished_client(tiers)
+    loops = _recording_loops(monkeypatch)
+
+    read = client.get(f"/report/{job}/{path}")
+
+    assert read.status_code == 200, read.text
+    assert loops.get("controls_section")
+    assert {name: set(found) for name, found in loops.items()} == {
+        name: {None} for name in loops
+    }
+
+
+def test_a_correction_derives_no_corrected_findings(tiers, monkeypatch):
+    """A correction saves the corrections and answers with the run, so the
+    findings it reaches are derived only where a report or its questions
+    are read."""
+    client, _, job = finished_client(tiers)
+    loops = []
+
+    def recording(*args, **kwargs):
+        loops.append(_running_loop())
+        return corrected_findings(*args, **kwargs)
+
+    monkeypatch.setattr("katra.job_answers.corrected_findings", recording)
+    corrected = correct(client, job, ANSWER.model_copy(update={"value": "unknown"}))
+
+    assert corrected.status_code == 200, corrected.text
+    assert loops == []
 
 
 def test_the_web_app_reads_a_follow_up_s_report_as_final(tiers):

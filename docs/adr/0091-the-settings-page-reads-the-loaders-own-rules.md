@@ -2,7 +2,8 @@
 
 - **Status**: accepted
 - **Date**: 2026-10-16
-- **Amended by**: [ADR 0108](0108-the-gcs-row-reads-a-service-account-key-in-its-api-key-mode.md)
+- **Amended by**: [ADR 0108](0108-the-gcs-row-reads-a-service-account-key-in-its-api-key-mode.md),
+  [#2511](https://github.com/mstarks01/katra/issues/2511)
 - **Relates to**: map [#1760](https://github.com/mstarks01/katra/issues/1760),
   ticket [#1761](https://github.com/mstarks01/katra/issues/1761)
 
@@ -34,6 +35,11 @@ the form. It never validates a value.
   `store_backends.CLOSED_SETTINGS`, and `FRAMEWORK_NAMES`. The page shows
   every other setting as free text. The check build of a save tests
   that value with the loaders.
+
+  > **Amended by [#2511](https://github.com/mstarks01/katra/issues/2511).**
+  > A store row shows its value and takes no input, so the page reads no
+  > closed set of a store setting, and `store_backends.CLOSED_SETTINGS` is
+  > gone. A choice or a bound belongs only to a row that the page changes.
 - One page module in `webapp` holds only the facts that no loader holds: the
   group, the label, and one mark for each setting. The mark is "changes",
   "shows", or "excluded" with a reason. The key of an entry is the Deployment

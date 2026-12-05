@@ -23,34 +23,26 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal, get_args
+from typing import TYPE_CHECKING, Literal
 
 from katra.account_model import Actor
 from katra.audit import SERVICE, emit
 from katra.jobs import DeleteRefusal, JobStore, Surface, WorkStore
 from katra.objects import (
-    OBJECT_ADDRESSING_VAR,
-    OBJECT_CREDENTIALS_VAR,
     OBJECT_ROOT_VAR,
     OBJECT_STORE_VAR,
     OBJECT_STORES,
-    Addressing,
     ObjectStore,
     build_object_store,
 )
 from katra.parsing import ascii_int
 from katra.store_settings import (
-    DATABASE_CREDENTIALS_VAR,
-    DATABASE_IAM_VAR,
     DATABASE_URL_VAR,
     DATABASE_VARIABLES,
-    DatabaseCredentialMode,
-    DatabaseIamName,
     StoreConfigError,
     closed_setting,
     refuse_unread,
 )
-from katra.vendors import CredentialMode
 
 if TYPE_CHECKING:
     from katra.account_tables import AccountTables
@@ -174,20 +166,6 @@ JOB_STORES: dict[JobStoreName, JobStoreBackend] = {
         reads=(DATABASE_URL_VAR, OBJECT_STORE_VAR),
         first_run=partial(_sql_store, first_run=True),
     ),
-}
-
-
-#: The closed set of each store setting that a loader reads with
-#: :func:`~katra.store_settings.closed_setting`, by its variable,
-#: from the type or the table that the loader checks. The Settings page offers
-#: each set as a choice.
-CLOSED_SETTINGS: dict[str, tuple[str, ...]] = {
-    JOB_STORE_VAR: tuple(JOB_STORES),
-    OBJECT_STORE_VAR: tuple(OBJECT_STORES),
-    OBJECT_ADDRESSING_VAR: get_args(Addressing),
-    OBJECT_CREDENTIALS_VAR: tuple(mode.value for mode in CredentialMode),
-    DATABASE_CREDENTIALS_VAR: get_args(DatabaseCredentialMode),
-    DATABASE_IAM_VAR: get_args(DatabaseIamName),
 }
 
 
