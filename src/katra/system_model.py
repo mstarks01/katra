@@ -442,6 +442,10 @@ EXCERPT_MAX_CHARS = 1000
 #: and scope qualifier that projects into the field, read this one bound.
 CONTROL_VALUE_MAX_CHARS = 200
 
+#: The longest ``technology`` or ``protocol`` value. The element fields and
+#: :class:`~katra.basis.UnbasedAttribute` read this one bound.
+ATTRIBUTE_VALUE_MAX_CHARS = 200
+
 #: What a model states about a control: the mechanism (``stated``), that the
 #: control is not there (``absent``), or nothing (``unknown``).
 ControlStateWord = Literal["stated", "absent", "unknown"]
@@ -654,7 +658,7 @@ class Process(_Element):
 
     id_prefix: ClassVar[ElementPrefix] = "process"
 
-    technology: str = Field(max_length=200)
+    technology: str = Field(max_length=ATTRIBUTE_VALUE_MAX_CHARS)
     trust_zone: str
     exposure: Exposure
     interface_kind: InterfaceKind
@@ -665,7 +669,7 @@ class DataStore(_Element):
 
     id_prefix: ClassVar[ElementPrefix] = "store"
 
-    technology: str = Field(max_length=200)
+    technology: str = Field(max_length=ATTRIBUTE_VALUE_MAX_CHARS)
     trust_zone: str
     data_classification: str = DATA_CLASSIFICATION_FIELD
     encryption_at_rest: ControlValue
@@ -678,7 +682,7 @@ class DataFlow(_Element):
 
     source: str
     destination: str
-    protocol: str = Field(max_length=200)
+    protocol: str = Field(max_length=ATTRIBUTE_VALUE_MAX_CHARS)
     authentication: ControlValue
     data_description: str = Field(max_length=1000)
     encryption_in_transit: ControlValue

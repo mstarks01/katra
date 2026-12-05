@@ -119,15 +119,26 @@ agent-authored (#226). A 0% flag rate may mean a blessed model reuses its
 source's wording, which is exactly what an agent writing one would do. So the
 number measures agreement with an unreviewed reference, not correctness, and it
 is a floor under the gate question rather than an answer to it.
+
+Stated attributes
+=================
+
+:func:`read_attributes` asks the same question of a stated ``technology`` and
+``protocol`` (ADR 0159). Two rules differ from the control check. A source
+word may be an equivalent name of a value's token
+(:data:`ATTRIBUTE_EQUIVALENTS`), so "Postgres" states "PostgreSQL". And a value
+that an Assumption covers is not read, because the model already says that it
+inferred the value. Its flag is :class:`UnbasedAttribute`, and the report
+carries it in ``unbased_attributes``.
 """
 
 from __future__ import annotations
 
 import logging
 import re
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterator, Mapping, Sequence
 from types import MappingProxyType
-from typing import Literal, NamedTuple
+from typing import Literal, NamedTuple, get_args
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -140,24 +151,30 @@ from katra.analysis import (
 )
 from katra.sources import MAX_LABEL_CHARS
 from katra.system_model import (
+    ATTRIBUTE_VALUE_MAX_CHARS,
     CONTROL_VALUE_MAX_CHARS,
     ELEMENT_ID_MAX_CHARS,
     SystemModel,
 )
 
 __all__ = [
+    "ATTRIBUTE_EQUIVALENTS",
     "CONTROL_SCOPE",
     "FUNCTION_WORDS",
     "IN_SCOPE",
     "MAX_SCAN_WORK",
     "Coverage",
     "Measurability",
+    "StatedAttribute",
     "StatedControl",
+    "UnbasedAttribute",
     "UnbasedControl",
     "content_tokens",
     "control_measurability",
     "coverage",
+    "read_attributes",
     "read_controls",
+    "unbased_attributes",
     "unbased_controls",
 ]
 
@@ -421,7 +438,7 @@ def read_controls(
     flag count with a denominator taken over a second walk. A caller wanting
     both takes this and pays :data:`MAX_SCAN_WORK` once.
     """
-    scan = _Scan(sources)
+    scan = _Scan(sources, "stated-control diagnostic")
     flags: list[UnbasedControl] = []
     counts = {"measurable": 0, "uncited": 0, "tokenless": 0}
     exhausted = 0
@@ -429,7 +446,7 @@ def read_controls(
         counts[measurability] += 1
         if measurability != "measurable":
             continue
-        echoes_none = scan.echoes_none(control)
+        echoes_none = scan.echoes_none(control.tokens, control.source_label)
         if echoes_none is None:
             exhausted += 1
         elif echoes_none:
@@ -478,6 +495,131 @@ def coverage(model: SystemModel, sources: Mapping[str, str]) -> Coverage:
     return read_controls(model, sources)[1]
 
 
+#: The free-text attributes whose stated value the source check reads. Each
+#: names a product or a protocol, and a writer names those in the Source's own
+#: words.
+StatedAttribute = Literal["technology", "protocol"]
+
+#: Equivalent names: a content token of a stated value, and the Source words
+#: that name the same thing. **A closed table with one reader**,
+#: :func:`read_attributes`. A row is a general kind name, or a short form, that a
+#: writer commonly uses for the same product. An encryption word is not a row
+#: for an application protocol: "TLS" does not state "HTTPS" (corpus ruling
+#: 01#7).
+ATTRIBUTE_EQUIVALENTS: Mapping[StatedAttribute, Mapping[str, tuple[str, ...]]] = (
+    MappingProxyType(
+        {
+            "technology": MappingProxyType(
+                {
+                    "postgresql": ("postgres",),
+                    "postgres": ("postgresql",),
+                    "kubernetes": ("k8s",),
+                    "k8s": ("kubernetes",),
+                    "object": ("bucket",),
+                }
+            ),
+            "protocol": MappingProxyType(
+                {
+                    "object": ("bucket",),
+                    "postgresql": ("postgres",),
+                    "postgres": ("postgresql",),
+                }
+            ),
+        }
+    )
+)
+
+
+class UnbasedAttribute(BaseModel):
+    """One stated ``technology`` or ``protocol`` that shares no word with its
+    cited source, and that no Assumption covers.
+
+    Carries every word the check searched for, the equivalent names with the
+    value's own tokens, so a reader sees what was looked for.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    element_id: str = Field(min_length=1, max_length=ELEMENT_ID_MAX_CHARS)
+    attribute: StatedAttribute
+    value: str = Field(min_length=1, max_length=ATTRIBUTE_VALUE_MAX_CHARS)
+    source_label: str = Field(min_length=1, max_length=MAX_LABEL_CHARS)
+    tokens: tuple[str, ...]
+
+    def stated_in(self, model: SystemModel) -> bool:
+        """Whether ``model`` still states this value, with no Assumption on it.
+
+        A later writer, such as an answer, can change the value or add the
+        Assumption. The assembly keeps a flag only where this holds, and the
+        report's load check refuses a flag where it does not.
+        """
+        element = model.get(self.element_id)
+        assumed = any(
+            entry.element_id == self.element_id and entry.attribute == self.attribute
+            for entry in model.assumptions
+        )
+        return getattr(element, self.attribute, None) == self.value and not assumed
+
+
+def read_attributes(
+    model: SystemModel, sources: Mapping[str, str]
+) -> tuple[list[UnbasedAttribute], int]:
+    """The flags, and how many stated values the check decided.
+
+    A value is read where it is stated (not ``unknown``), its element cites a
+    source the job carried, it holds a content token, and no Assumption
+    covers it. It is flagged where the cited source holds none of its tokens
+    and none of their equivalent names (:data:`ATTRIBUTE_EQUIVALENTS`).
+
+    Spends its own :data:`MAX_SCAN_WORK`, so a job's two source checks read
+    at most twice that budget. A value the stopped scan reaches is neither
+    read nor flagged.
+    """
+    scan = _Scan(sources, "stated-attribute source check")
+    assumed = {(entry.element_id, entry.attribute) for entry in model.assumptions}
+    flags: list[UnbasedAttribute] = []
+    read = 0
+    for element in model.elements():
+        if not sources.get(element.source_label):
+            continue
+        for attribute in get_args(StatedAttribute):
+            value = getattr(element, attribute, None)
+            if not isinstance(value, str) or value in ("", "unknown"):
+                continue
+            tokens = content_tokens(value)
+            if not tokens or (element.id, attribute) in assumed:
+                continue
+            table = ATTRIBUTE_EQUIVALENTS[attribute]
+            words = tuple(
+                dict.fromkeys(
+                    word for token in tokens for word in (token, *table.get(token, ()))
+                )
+            )
+            echoes_none = scan.echoes_none(words, element.source_label)
+            if echoes_none is None:
+                continue
+            read += 1
+            if echoes_none:
+                flags.append(
+                    UnbasedAttribute(
+                        element_id=element.id,
+                        attribute=attribute,
+                        value=value,
+                        source_label=element.source_label,
+                        tokens=words,
+                    )
+                )
+    return flags, read
+
+
+def unbased_attributes(
+    model: SystemModel, sources: Mapping[str, str]
+) -> list[UnbasedAttribute]:
+    """Every stated ``technology`` or ``protocol`` that its cited source does
+    not echo and that no Assumption covers (:func:`read_attributes`)."""
+    return read_attributes(model, sources)[0]
+
+
 class _Scan:
     """One call's token searches: cached, and counted against a budget.
 
@@ -495,15 +637,16 @@ class _Scan:
     stopped scan reaches is reported as unmeasured, never as read clean.
     """
 
-    def __init__(self, sources: Mapping[str, str]) -> None:
+    def __init__(self, sources: Mapping[str, str], check: str) -> None:
         self._sources = sources
+        self._check = check
         self._lowered: dict[str, str] = {}
         self._present: dict[tuple[str, str], bool] = {}
         self._work = 0
         self._stopped = False
 
-    def echoes_none(self, control: StatedControl) -> bool | None:
-        """Whether the cited source carries none of this value's tokens.
+    def echoes_none(self, tokens: Sequence[str], label: str) -> bool | None:
+        """Whether the source ``label`` names carries none of ``tokens``.
 
         ``None`` where the budget ran out before a search settled it: a
         token found present decides the control as echoed, every token
@@ -511,8 +654,8 @@ class _Scan:
         could not search leaves it undecided. A memoized token costs nothing
         and still decides, because it was searched once.
         """
-        for token in control.tokens:
-            present = self._present_in(token, control.source_label)
+        for token in tokens:
+            present = self._present_in(token, label)
             if present is None:
                 return None
             if present:
@@ -542,7 +685,8 @@ class _Scan:
             return
         self._stopped = True
         logger.warning(
-            "stated-control diagnostic stopped after reading %d source"
-            " characters; the rest of this model is unmeasured",
+            "%s stopped after reading %d source characters; the rest of this"
+            " model is unmeasured",
+            self._check,
             self._work,
         )

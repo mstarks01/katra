@@ -51,6 +51,7 @@ from katra.graph import (
     STATE_FACT_ANSWERS,
     STATE_FRAMEWORK_OPTIONS,
     STATE_LINK_ANSWERS,
+    STATE_UNBASED_ATTRIBUTES,
     STATE_UNBASED_CONTROLS,
     STATE_VALID_MODEL,
     Entry,
@@ -300,6 +301,10 @@ def _seeded_state(job: JobRecord) -> dict[str, Any]:
         seeded[STATE_UNBASED_CONTROLS] = [
             flag.model_dump(mode="json") for flag in held.unbased_controls
         ]
+    if held is not None and held.unbased_attributes is not None:
+        seeded[STATE_UNBASED_ATTRIBUTES] = [
+            flag.model_dump(mode="json") for flag in held.unbased_attributes
+        ]
     return seeded
 
 
@@ -319,10 +324,13 @@ def _paused(
         raise PipelineError(f"job {job.id}: {exc}") from exc
     if isinstance(held, Rejected):
         return PipelineRejected(issues=held.issues, nodes=graph_run.node_runs)
-    model, assertions, unbased = held
+    model, assertions, unbased, attributes = held
     return PipelineAwaiting(
         checkpoint=Checkpoint(
-            system_model=model, assertions=assertions, unbased_controls=unbased
+            system_model=model,
+            assertions=assertions,
+            unbased_controls=unbased,
+            unbased_attributes=attributes,
         ),
         nodes=graph_run.node_runs,
         certification=certification,

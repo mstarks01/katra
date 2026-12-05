@@ -43,6 +43,7 @@ from katra.report_marks import (
     rest_only_lines,
     sources_by_claim,
     sources_line,
+    unbased_attribute_line,
     unbased_line,
     unverified_by_claim,
 )
@@ -109,9 +110,12 @@ def _findings(report: Report) -> list[str]:
 
 
 def _model_marks(report: Report) -> list[str]:
-    """Each stated control that no word of its cited Source echoes, under
-    the element and the attribute it names."""
-    if not report.unbased_controls:
+    """Each stated control, technology or protocol that no word of its cited
+    Source echoes, under the element and the attribute it names."""
+    marks = [(flag, unbased_line(flag)) for flag in report.unbased_controls or ()] + [
+        (flag, unbased_attribute_line(flag)) for flag in report.unbased_attributes or ()
+    ]
+    if not marks:
         return []
     names = element_names(report.system_model)
     return [
@@ -121,8 +125,8 @@ def _model_marks(report: Report) -> list[str]:
         *(
             f"- {_text(names.get(flag.element_id, flag.element_id))},"
             f" {_text(flag.attribute)}: {_text(flag.value)}."
-            f" {_text(unbased_line(flag))}"
-            for flag in report.unbased_controls
+            f" {_text(line)}"
+            for flag, line in marks
         ),
     ]
 

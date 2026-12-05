@@ -385,11 +385,13 @@ def test_an_eval_report_carries_every_field_production_stamps(case):
         "model_repair",
         "assertions",
         "unbased_controls",
+        "unbased_attributes",
     }
-    # The decision for ``unbased_controls``: an eval run enters the graph past
-    # extraction, so no validity gate read the sources, and the envelope says
-    # so with ``None``.
+    # The decision for ``unbased_controls`` and ``unbased_attributes``: an eval
+    # run enters the graph past extraction, so no validity gate read the
+    # sources, and the envelope says so with ``None``.
     assert run.report.unbased_controls is None
+    assert run.report.unbased_attributes is None
     # The decision for ``model_repair``: an eval run enters the graph past
     # extraction, so no repair pass ran and the envelope says so with ``None``,
     # which is a fact about this run rather than a field the seam forgot.
