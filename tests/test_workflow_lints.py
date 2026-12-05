@@ -669,3 +669,26 @@ def test_the_dockerfile_scan_reads_a_continued_line_and_skips_a_flag():
 def test_the_dockerfile_scan_fails_on_an_instruction_that_it_does_not_read(line):
     with pytest.raises(AssertionError):
         _dependency_copies(f"{line}\nCOPY . /app\n")
+
+
+def test_the_conformance_host_name_resolves_to_the_runner_before_any_request():
+    """The conformance suite's public host name resolves through public DNS
+    unless the runner pins it. A step writes the name with ``127.0.0.1`` to
+    ``/etc/hosts`` before the first step that sends a request to the suite
+    from the runner."""
+    text = (REPO_ROOT / ".github" / "workflows" / "oidc-conformance.yml").read_text()
+    host = re.search(r"SUITE_URL: https://([^:/]+)", text)
+    assert host, "the workflow names no SUITE_URL"
+    steps = text.split("\n      - name: ")
+    pins = [
+        at
+        for at, step in enumerate(steps)
+        if f"127.0.0.1 {host[1]}" in step and "/etc/hosts" in step
+    ]
+    requests = [
+        at
+        for at, step in enumerate(steps)
+        if "curl" in step or "KATRA_CONFORMANCE_SERVER" in step
+    ]
+    assert requests, "no step sends a request to the suite"
+    assert pins and pins[0] < requests[0]

@@ -93,8 +93,9 @@ env:
   SUITE_IMAGE: registry.gitlab.com/openid/conformance-suite@sha256:576ad9d6ea4230a6d58623a03c17c74e2ae1438cceec252f8721daa53a705961
   NGINX_IMAGE: registry.gitlab.com/openid/conformance-suite/nginx@sha256:fd5ae05bf2a8f246f600b16a198dd670051bbad44f0b59d903da6e294e02707d
   MONGO_IMAGE: mongo@sha256:b415b12f638e2685d06c58ab7fb5943577c50fadec6d9340ef67d21aeac72070
-  # The suite's public host name resolves to 127.0.0.1, so the suite is on a
-  # loopback address of the runner.
+  # The suite's public host name. The runner pins it to 127.0.0.1 in
+  # /etc/hosts, so the suite is on a loopback address of the runner whatever
+  # the public DNS record says.
   SUITE_URL: https://localhost.emobix.co.uk:8443/
 
 jobs:
@@ -135,6 +136,13 @@ jobs:
       # uv.lock, not whatever the index offers today.
       - name: Install dependencies
         run: uv sync --locked --group web
+
+      # Each step on the runner reaches the suite by its host name, and the
+      # name belongs to a third party's DNS zone. The pin keeps it on the
+      # runner. Inside the Docker network the alias of the nginx container
+      # answers for the name.
+      - name: Pin the suite's host name to the runner
+        run: echo "127.0.0.1 localhost.emobix.co.uk" | sudo tee -a /etc/hosts
 
       # The three containers of the suite's own compose file, on one network.
       # The nginx front answers on the suite's public host name, also inside
