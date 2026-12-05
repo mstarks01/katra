@@ -297,6 +297,74 @@ def parse(path: Path) -> ast.Module:
     return ast.parse(path.read_text(encoding="utf-8"))
 
 
+#: The spellings of the flag that is true only for a type checker.
+_TYPE_CHECKING = frozenset({"TYPE_CHECKING", "typing.TYPE_CHECKING"})
+
+
+def module_file(dotted: str, root: Path) -> Path | None:
+    """The file of the module ``dotted`` under the folder ``root``, or ``None``."""
+    path = root.joinpath(*dotted.split("."))
+    for candidate in (path.with_suffix(".py"), path / "__init__.py"):
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+def imported_modules(source: Path, package: str, root: Path) -> set[str]:
+    """Each module of ``package`` that ``source`` imports, dotted. ``root`` is
+    the folder that holds ``package``, and ``source`` is under ``root``.
+
+    A ``from`` import names a module or a name inside one, so each name is
+    tried as a submodule and kept only where a file stands behind it. A
+    relative import reads from the package of ``source``.
+
+    An import under ``if TYPE_CHECKING:`` never runs, so the walk skips that
+    block and reads its ``else`` branch.
+    """
+    here = source.relative_to(root).parent.parts if source.is_relative_to(root) else ()
+    found = set()
+    pending: list[ast.AST] = [parse(source)]
+    while pending:
+        node = pending.pop()
+        if isinstance(node, ast.If) and ast.unparse(node.test) in _TYPE_CHECKING:
+            pending.extend(node.orelse)
+            continue
+        pending.extend(ast.iter_child_nodes(node))
+        if isinstance(node, ast.ImportFrom):
+            base = here[: len(here) - node.level + 1] if node.level else ()
+            module = ".".join([*base, *([node.module] if node.module else [])])
+            found.add(module)
+            found |= {f"{module}.{alias.name}" for alias in node.names}
+        elif isinstance(node, ast.Import):
+            found |= {alias.name for alias in node.names}
+    return {
+        module
+        for module in found
+        if (module == package or module.startswith(f"{package}."))
+        and module_file(module, root) is not None
+    }
+
+
+def import_closure(sources: Iterable[Path], package: str, root: Path) -> set[str]:
+    """Each module of ``package`` that ``sources`` import, at any depth.
+
+    The walk does not read the ``__init__`` of ``package``: it re-exports
+    each public name, and a reach of one of them reaches only the module that
+    defines it.
+    """
+    pending: set[str] = set()
+    for source in sources:
+        pending |= imported_modules(source, package, root)
+    reached: set[str] = set()
+    while pending:
+        module = pending.pop()
+        reached.add(module)
+        path = module_file(module, root)
+        if path is not None and module != package:
+            pending |= imported_modules(path, package, root) - reached
+    return reached
+
+
 def _under(path: Path, places: Iterable[str]) -> str | None:
     """The first of ``places`` that is ``path`` or a tree holding it, or None."""
     relative = path.relative_to(REPO_ROOT).as_posix()

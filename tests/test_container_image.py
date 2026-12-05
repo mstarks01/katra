@@ -13,10 +13,8 @@ build stages install the locked dependencies. The final stage installs
 nothing and copies only the result of the build stages.
 """
 
-import ast
 import re
 import sys
-from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -27,7 +25,8 @@ from tests.source_tree import (
     REPO_ROOT,
     WHOLE_TREE,
     held_files,
-    parse,
+    import_closure,
+    module_file,
     source_files,
     without,
 )
@@ -817,43 +816,19 @@ def workflow_paths(text: str, event: str) -> list[str]:
     return [line.split("- ", 1)[1].strip() for line in block[1].splitlines()]
 
 
-def _imported_names(tree: ast.Module) -> Iterator[str]:
-    """The dotted name of each name that an import in ``tree`` reads, as
-    ``tests`` code writes it: ``import tests.factories``,
-    ``from tests.factories import x``, ``from tests import factories``, and
-    the relative forms ``from .factories import x`` and
-    ``from . import factories``, which read the package ``tests``."""
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            yield from (alias.name for alias in node.names)
-        elif isinstance(node, ast.ImportFrom):
-            parts = ["tests"] if node.level else []
-            if node.module:
-                parts.append(node.module)
-            yield from (".".join([*parts, alias.name]) for alias in node.names)
+def image_check_files() -> set[str]:
+    """The file ``tests/image_checks.py``, which the image job runs, and the
+    file of each module of ``tests`` that it imports, at any depth."""
+    source = REPO_ROOT / "tests" / "image_checks.py"
+    return {source.relative_to(REPO_ROOT).as_posix()} | {
+        module_file(module, REPO_ROOT).relative_to(REPO_ROOT).as_posix()
+        for module in import_closure([source], "tests", REPO_ROOT)
+        if module != "tests"
+    }
 
 
-def imported_test_modules(module: str) -> set[str]:
-    """The file of the ``tests`` module ``module``, and the file of each
-    ``tests`` module that it imports, directly or through another one."""
-    found: set[str] = set()
-    waiting = [module]
-    while waiting:
-        path = f"tests/{waiting.pop()}.py"
-        if path in found:
-            continue
-        found.add(path)
-        waiting.extend(
-            name.split(".")[1]
-            for name in _imported_names(parse(REPO_ROOT / path))
-            if name.startswith("tests.")
-            and (REPO_ROOT / "tests" / f"{name.split('.')[1]}.py").is_file()
-        )
-    return found
-
-
-def test_the_walk_reads_each_import_shape(tmp_path, monkeypatch):
-    """Each import shape of :func:`_imported_names` reaches the closure."""
+def test_the_walk_reads_each_import_shape(tmp_path):
+    """Each import shape that ``tests`` code writes reaches the closure."""
     shapes = {
         "one": "import tests.two\n",
         "two": "from .three import x\n",
@@ -865,14 +840,15 @@ def test_the_walk_reads_each_import_shape(tmp_path, monkeypatch):
     (tmp_path / "tests").mkdir()
     for name, text in shapes.items():
         (tmp_path / "tests" / f"{name}.py").write_text(text, encoding="utf-8")
-    monkeypatch.setattr(sys.modules[__name__], "REPO_ROOT", tmp_path)
 
-    assert imported_test_modules("one") == {f"tests/{name}.py" for name in shapes}
+    assert import_closure([tmp_path / "tests" / "one.py"], "tests", tmp_path) == {
+        f"tests.{name}" for name in shapes if name != "one"
+    }
 
 
 def test_the_image_checks_import_a_module_of_tests():
     """Guards the closure: a walk that finds no import agrees with any filter."""
-    assert imported_test_modules("image_checks") >= {
+    assert image_check_files() >= {
         "tests/image_checks.py",
         "tests/factories.py",
     }
@@ -889,7 +865,7 @@ def test_the_image_workflow_runs_on_each_path_that_the_image_uses(event):
         "Dockerfile",
         ".dockerignore",
         ".github/workflows/image.yml",
-        *imported_test_modules("image_checks"),
+        *image_check_files(),
     }
     expected = files | {
         path if (REPO_ROOT / path).is_file() else f"{path}/**" for path in CONTEXT
