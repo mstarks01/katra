@@ -325,7 +325,7 @@ const startPrototype = () => {
     if (host === "files") {
       return [h("h1", {}, "Files"), h("h2", {}, "Check the reading of ", h("q", {}, original.file)),
         h("p", { class: "muted" }, variant === "D"
-          ? "Check each part against the image. Click a part, a zone or a flow to edit it, double-click a name to rename it, and drag a part into another zone to move it. Then confirm. An analysis uses only what you confirm."
+          ? "Check each part against the image. Click a part, a zone or a flow to edit it, double-click a name to rename it, drag a part into another zone to move it, and drag a zone to reorder the zones. Then confirm. An analysis uses only what you confirm."
           : "Check each part against the image, correct what is wrong, then confirm. An analysis uses only what you confirm.")];
     }
     return [h("h1", {}, "New analysis"),
@@ -560,6 +560,7 @@ const startPrototype = () => {
     const model = {
       external_entities: of("external_entity"), processes: of("process"), data_stores: of("data_store"), unknowns: of("unknown"),
       data_flows: flows, trust_boundaries: reading.groups.filter((g) => g.kind === "trust_zone").map((g) => ({ id: g.id, name: g.name })),
+      zone_order: reading.zone_order,
     };
     const crossings = flows.flatMap((f) => {
       const a = nearestZoneId(nodeOf(f.source));
@@ -612,10 +613,28 @@ const startPrototype = () => {
         fields = [field(e.data, "Data", "data", () => save()), field(e.protocol, "Protocol", "protocol", () => save())];
       } else {
         const item = kind === "part" ? nodeOf(id) : groupOf(id);
-        save = () => { const v = fields[0].value.trim(); if (v) { item.name = v; item.name_stated = true; } };
+        let type = item.type;
+        save = () => {
+          const v = fields[0].value.trim();
+          if (v) { item.name = v; item.name_stated = true; }
+          if (kind === "part") item.type = type;
+        };
         fields = [field(item.name, "Name", "name", () => save())];
+        if (kind === "part") {
+          const buttons = Object.entries(TYPES).map(([k, v]) => h("button", {
+            type: "button", class: type === k ? "on" : "", "aria-pressed": String(type === k),
+            on: { click: () => {
+              type = k;
+              for (const b of buttons) { b.classList.toggle("on", b === buttons.find((x) => x.dataset.k === k)); b.setAttribute("aria-pressed", String(b.dataset.k === k)); }
+              fields[0].focus();
+            } },
+            "data-k": k,
+          }, v.replace(" (unknown)", "")));
+          fields.push(h("div", { class: "segmented", role: "group", "aria-label": "Type" }, buttons),
+            h("button", { type: "button", class: "primary", on: { click: () => close(save) } }, "Done"));
+        }
       }
-      const editor = h("div", { class: "label-edit", style: `left:${box.left - base.left}px; top:${box.top - base.top}px; min-width:${Math.max(box.width, 140)}px`,
+      const editor = h("div", { class: `label-edit${kind === "part" ? " part" : ""}`, style: `left:${box.left - base.left}px; top:${box.top - base.top}px; min-width:${Math.max(box.width, 140)}px`,
         on: { focusout: (ev) => { if (!editor.contains(ev.relatedTarget)) close(save); } } }, fields);
       figure.append(editor);
       editor.scrollIntoView({ block: "center" });
@@ -624,41 +643,65 @@ const startPrototype = () => {
     };
     requestAnimationFrame(overlay);
 
-    // A press on a part starts a drag; a release over another zone column moves
-    // the part there, and a release where it started selects it.
+    // A press on a part or on a zone column starts a drag. A part dropped on
+    // another zone column moves into that zone. A zone dropped on another zone
+    // column takes that column's place. A release where the press started is a
+    // click, which selects the item or, on the selected item, clears it.
     let dragging = null;
     let over = null;
     const zoneAt = (ev) => document.elementsFromPoint(ev.clientX, ev.clientY).map((el) => el.closest && el.closest("g.zone")).find(Boolean);
     root.addEventListener("pointerdown", (ev) => {
+      if (ev.target.closest("[data-flow]")) return;
       const part = ev.target.closest("[data-element]");
-      if (!part) return;
-      dragging = { id: part.dataset.element, x: ev.clientX, y: ev.clientY };
+      const zone = ev.target.closest("g.zone");
+      if (part) dragging = { kind: "part", id: part.dataset.element };
+      else if (zone && zone.dataset.zone) dragging = { kind: "zone", id: zone.dataset.zone };
+      else return;
+      Object.assign(dragging, { x: ev.clientX, y: ev.clientY });
       root.setPointerCapture(ev.pointerId);
       ev.preventDefault();
     });
     root.addEventListener("pointermove", (ev) => {
-      if (!dragging) return;
+      if (!dragging || Math.hypot(ev.clientX - dragging.x, ev.clientY - dragging.y) <= 6) return;
+      root.classList.add("dragging");
       const zone = zoneAt(ev);
-      if (over && over !== zone) over.classList.remove("drop");
-      over = zone;
-      if (zone) zone.classList.add("drop");
+      const target = dragging.kind === "zone" && zone && !zone.dataset.zone ? null : zone;
+      if (over && over !== target) over.classList.remove("drop");
+      over = target;
+      if (target && !(dragging.kind === "zone" && target.dataset.zone === dragging.id)) target.classList.add("drop");
     });
     root.addEventListener("pointerup", (ev) => {
       const flow = ev.target.closest && ev.target.closest("[data-flow]");
       if (!dragging) {
-        const zone = ev.target.closest && ev.target.closest("g.zone");
-        if (flow) { const was = selected === flow.dataset.flow; selected = flow.dataset.flow; tapped("flow", selected, was); }
-        else if (zone && zone.dataset.zone) { const was = selected === zone.dataset.zone; selected = zone.dataset.zone; tapped("zone", selected, was); }
-        else return;
+        if (!flow) return;
+        const was = selected === flow.dataset.flow;
+        selected = flow.dataset.flow;
+        tapped("flow", selected, was);
         rerender();
         return;
       }
+      const { kind, id } = dragging;
       const moved = Math.hypot(ev.clientX - dragging.x, ev.clientY - dragging.y) > 6;
       const zone = zoneAt(ev);
-      const n = nodeOf(dragging.id);
       dragging = null;
-      if (moved && zone && zone.dataset.zone !== nearestZoneId(n)) n.group = zone.dataset.zone;
-      else { const was = selected === n.id; selected = n.id; tapped("part", n.id, was); }
+      root.classList.remove("dragging");
+      if (kind === "part") {
+        const n = nodeOf(id);
+        if (moved && zone && zone.dataset.zone !== nearestZoneId(n)) n.group = zone.dataset.zone;
+        else if (!moved) { const was = selected === id; selected = id; tapped("part", id, was); }
+      } else if (moved) {
+        const shown = [...root.querySelectorAll("g.zone")].map((z) => z.dataset.zone).filter(Boolean);
+        const to = zone && zone.dataset.zone ? shown.indexOf(zone.dataset.zone) : -1;
+        if (to >= 0 && zone.dataset.zone !== id) {
+          const order = shown.filter((z) => z !== id);
+          order.splice(to, 0, id);
+          reading.zone_order = order;
+        }
+      } else {
+        const was = selected === id;
+        selected = id;
+        tapped("zone", id, was);
+      }
       rerender();
     });
 

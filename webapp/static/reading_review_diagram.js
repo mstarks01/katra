@@ -102,8 +102,11 @@ const drawReadingModel = (() => {
       const b = order.indexOf(zoneAt.get(index.get(f.destination)));
       return a < 0 || b < 0 ? sum : sum + Math.abs(a - b);
     }, 0);
-    const best = used.length > 6 ? used
-      : orders(used).reduce((kept, order) => (spread(order) < spread(kept) ? order : kept));
+    // A person's order of the zones wins; a zone it does not name goes last.
+    const placeIn = (order, zone) => (order.includes(zone.id) ? order.indexOf(zone.id) : order.length);
+    const best = model.zone_order ? [...used].sort((a, b) => placeIn(model.zone_order, a) - placeIn(model.zone_order, b))
+      : used.length > 6 ? used
+        : orders(used).reduce((kept, order) => (spread(order) < spread(kept) ? order : kept));
     const columns = unplaced.members.length ? [...best, unplaced] : best;
 
     // Each column is as wide as its fullest row. Each element takes the slot

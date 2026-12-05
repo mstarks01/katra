@@ -94,6 +94,11 @@
   .model-diagram { position: relative; }
   .label-edit { position:absolute; z-index:15; display:flex; gap:4px; background:var(--canvas); padding:3px; border-radius:6px; box-shadow:0 4px 14px rgba(0,0,0,.25); }
   .label-edit input { font-size:13px; padding:4px 6px; min-width:0; flex:1; }
+  .label-edit.part { flex-direction:column; align-items:stretch; width:max-content; padding:8px; gap:6px; }
+  .label-edit.part .segmented button { font-size:12px; padding:3px 8px; }
+  .label-edit.part .primary { align-self:flex-end; font-size:12px; padding:3px 12px; }
+  .model-diagram .zone { cursor: grab; }
+  .model-diagram svg.dragging, .model-diagram svg.dragging * { cursor: grabbing; }
   .draw-tools { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:6px 0; }
   .check-list { list-style:none; padding:0; margin:0; }
   .check-list li { padding:4px 0; border-bottom:1px solid var(--line); }
