@@ -98,7 +98,7 @@ from katra.jobs import StreamClose
 from katra.log_lines import REQUEST_ID
 from katra.network import NetworkSettings
 from katra.passkeys import PasskeyAddRefusal, PasskeyLoginRefusal
-from katra.rate_limit import RateLimiter, client_address
+from katra.rate_limit import LimitedRoute, RateLimiter, client_address
 from webapp.page import (
     NOT_VALID,
     SIDEBAR,
@@ -913,16 +913,29 @@ async def limited(request: Request) -> None:
         raise _too_many(wait, "Too many refused attempts. Try again later.")
 
 
+def count_or_refuse(
+    request: Request, route: LimitedRoute, caller: str | None, message: str
+) -> None:
+    """Count one call of ``caller`` on the ``route`` row of the limiter, or
+    refuse it past the row's bound with the ``429`` of ``message`` (ADR
+    0151). A refused call counts nothing."""
+    limiter = access(request).limiter
+    wait = limiter.retry_after(route, caller)
+    if wait is not None:
+        raise _too_many(wait, message)
+    limiter.hit(route, caller)
+
+
 def count_login_start(request: Request) -> None:
     """Count the start of a login on the ``login_options`` row, or refuse it
     past the row's bound. Each start adds a login record, so the starts of
     one address have a bound of their own (ADR 0151)."""
-    gate = access(request)
-    address = _address(request)
-    wait = gate.limiter.retry_after("login_options", address)
-    if wait is not None:
-        raise _too_many(wait, "Too many logins started. Try again later.")
-    gate.limiter.hit("login_options", address)
+    count_or_refuse(
+        request,
+        "login_options",
+        _address(request),
+        "Too many logins started. Try again later.",
+    )
 
 
 async def refused_attempt_counted(request: Request, message: str) -> Response:

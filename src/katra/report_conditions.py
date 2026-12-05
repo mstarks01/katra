@@ -16,6 +16,7 @@ from katra.fact_answers import (
     FactAnswer,
     FactStatus,
     SkipKey,
+    answer_quotes,
     attribute_place,
     control_line,
     fact_kind,
@@ -25,7 +26,7 @@ from katra.fact_answers import (
     quotes_answer,
     stated_spans,
 )
-from katra.grounding import lands_on, normalize
+from katra.grounding import folded_fragments, lands_on, normalize
 from katra.links import ControlLines
 from katra.open_facts import (
     element_names,
@@ -152,10 +153,10 @@ def corrected_findings(
                 return True
             if ground.kind == "assertion" and ground.assertion in answer_row_ids:
                 return True
-            if ground.source_label == ANSWERS_LABEL and any(
-                lands_on(ground.text, line, spans) for line, spans in quoted
-            ):
-                return True
+            if ground.source_label == ANSWERS_LABEL:
+                parts = folded_fragments(ground.text)
+                if any(lands_on(parts, line, spans) for line, spans in quoted):
+                    return True
         return False
 
     return tuple(
@@ -175,5 +176,7 @@ def _answer_row_ids(
     if catalog is None:
         return frozenset()
     return frozenset(
-        assertion_id(entry) for entry in catalog.entries if quotes_answer(entry, lines)
+        assertion_id(entry)
+        for entry in catalog.entries
+        if quotes_answer(answer_quotes(entry), lines)
     )

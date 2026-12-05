@@ -54,7 +54,7 @@ def test_the_refusal_that_fills_the_window_is_the_one_that_says_so():
 
 
 def test_a_full_table_drops_the_oldest_address(monkeypatch):
-    monkeypatch.setattr(rate_limit, "MAX_ADDRESSES", 2)
+    monkeypatch.setattr(rate_limit, "MAX_KEYS", 2)
     limiter = RateLimiter(Clock())
     for address in ("192.0.2.1", "192.0.2.2", "192.0.2.3"):
         for _ in range(10):

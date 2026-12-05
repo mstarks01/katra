@@ -17,7 +17,8 @@
   [ADR 0154](0154-the-first-release-builds-one-source-one-instance-and-no-live-network-change.md),
   the maintainer's ruling on
   [#2464](https://github.com/mstarks01/katra/issues/2464) (2026-12-01),
-  the maintainer's ruling of 2026-12-03 on the limiter rows
+  the maintainer's ruling of 2026-12-03 on the limiter rows,
+  [#2523](https://github.com/mstarks01/katra/issues/2523) (the `answer_posts` row)
 
 ## Context
 
@@ -167,6 +168,23 @@ The table lives in memory and holds at most 100,000 addresses, and a full
 table drops the oldest address. The summary Audit Record of ADR 0145 records
 each window that fills a row. A slow attack under the limit shows only
 in the log lines, and the build spec documents a log query that finds it.
+
+> **Amended by [#2523](https://github.com/mstarks01/katra/issues/2523).**
+> A fifth row, `answer_posts`, counts each post of an answer, an amendment
+> or a correction by one account. It counts the owner ID of the account, not
+> the client address, so one account cannot spread its posts over many
+> addresses. The row allows 120 posts in 60 seconds. The page sends one post
+> at a time, so a person who answers each question by hand stays under it. A
+> post past the bound gets `429` with a `Retry-After`, and the row writes no
+> Audit Record. The table of each row holds at most 100,000 keys: addresses,
+> or owner IDs on this row.
+>
+> The row limits the count of posts and does not bound their CPU. At the
+> ceiling of the answers that one job holds, one answer check takes about
+> 1.2 s of CPU, so one account at the bound can keep the process busy for
+> the whole window. The maintainer ruled on 2026-12-05 to keep this bound:
+> an account must hold a login, and it must first store about 1,000 answers
+> before one check costs that much.
 
 **The passkey source meets ASVS 6.3.3 at level 2.** The person holds the
 device, and the device checks the person's PIN, fingerprint or face before it
