@@ -1190,6 +1190,30 @@ def test_a_csv_cell_has_no_formula_after_a_separator(ruled, title, cell):
 
 
 @pytest.mark.parametrize(
+    ("title", "cell"),
+    [
+        (" =1+1", "' =1+1"),
+        (" =1+1", "' =1+1"),
+        ("　@SUM(1)", "'　@SUM(1)"),
+        ("\u000b+1", "'\u000b+1"),
+        (' "=1+1', "' \"=1+1"),
+        ("Spoofed login; =1+1", "Spoofed login;' =1+1"),
+        ("Spoofed login; 　-1", "Spoofed login;' 　-1"),
+        ("Spoofed login\n =1+1", "Spoofed login\n' =1+1"),
+        ("A well-known key; a second point", "A well-known key; a second point"),
+    ],
+)
+def test_a_csv_cell_has_no_formula_after_leading_white_space(ruled, title, cell):
+    """A spreadsheet can drop the white space at the start of a cell and read
+    the formula after it, so the guard reads past that white space."""
+    owner, child, _ = ruled
+    body = owner.client.get(f"/report/{child}/export.json").json()["report"]
+    body["analyses"][0]["rejected_claims"][0]["title"] = title
+    text = report_csv(Report.model_validate(body), [])
+    assert list(csv.reader(io.StringIO(text)))[1][2] == cell
+
+
+@pytest.mark.parametrize(
     ("value", "escaped"),
     [
         ("see https://evil.example/x", "see https\\://evil.example/x"),
