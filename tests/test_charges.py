@@ -112,7 +112,9 @@ class TestTheShapesAFigureArrivesIn:
     @pytest.mark.parametrize(
         "value", [True, False, "1_000", "\u0661", " 1", "1e999", 1e308, 10**400]
     )
-    def test_a_value_money_refuses_is_refused(self, value):
+    def test_a_bool_a_non_decimal_text_and_a_charge_over_the_bound_are_refused(
+        self, value
+    ):
         """``float()`` reads each of these, and the reader refuses each: a
         bool, a string that is not plain ASCII decimal text, and a value above
         ``MAX_CALL_CHARGE_USD``, so two charges never sum to ``inf``."""
