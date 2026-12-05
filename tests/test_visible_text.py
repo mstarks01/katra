@@ -6,6 +6,7 @@ from __future__ import annotations
 import sys
 import unicodedata
 
+from katra.sources import plain_name, quotable
 from katra.visible_text import (
     IDEOGRAPHIC_VARIATION_SELECTORS,
     INVISIBLE,
@@ -93,3 +94,18 @@ def test_the_walk_shows_each_key_and_each_string_of_a_json_value():
     assert visible_values(value) == {
         "k<U+202E>": ["a<U+200B>", 1, None, True, {"b": "c<U+202E>"}]
     }
+
+
+def test_a_name_refuses_each_character_that_a_report_shows():
+    """The entry rule of a name refuses each character of the set, so a report
+    never shows the code point of a name that a person or a model gave."""
+    accepted = []
+    for char in sorted(INVISIBLE):
+        try:
+            plain_name(f"a{char}b")
+        except ValueError:
+            continue
+        accepted.append(f"U+{ord(char):04X}")
+
+    assert accepted == []
+    assert not any(quotable(f"a{char}b") for char in INVISIBLE)

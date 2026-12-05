@@ -69,6 +69,7 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    ValidationError,
     field_validator,
     model_validator,
 )
@@ -79,6 +80,7 @@ from katra.analysis import (
     held_state,
     held_text,
 )
+from katra.errors import error_place
 from katra.grounding import (
     IndexedSource,
     fragments,
@@ -1203,20 +1205,29 @@ class Subject(BaseModel):
         return plain_name(value)
 
 
+#: The fields of a :class:`Subject` that a model's words decide: the label,
+#: and the ID, which is an Element ID or the slug of an off-graph name.
+_WordedField = Literal["id", "label"]
+_WORDED_FIELDS: frozenset[_WordedField] = frozenset(get_args(_WordedField))
+
+
 def plain_subject(
     identity: str, subject_type: SubjectType, label: str
 ) -> Subject | None:
-    """The subject, or ``None`` where :func:`~katra.sources.plain_name`
-    refuses ``label``.
+    """The subject, or ``None`` where :class:`Subject` refuses ``label`` or
+    ``identity``.
 
     Each seam that builds a subject from model output calls this, so a refused
-    label costs only the rows about that subject and never the job.
+    label, such as one that :func:`~katra.sources.plain_name` refuses or one
+    over the length of a label, costs only the rows about that subject and
+    never the job. The type comes from code, and a fault in it still raises.
     """
     try:
-        plain_name(label)
-    except ValueError:
-        return None
-    return Subject(id=identity, type=subject_type, label=label)
+        return Subject(id=identity, type=subject_type, label=label)
+    except ValidationError as error:
+        if {error_place(fault) for fault in error.errors()} <= _WORDED_FIELDS:
+            return None
+        raise
 
 
 class Assertion(BaseModel):

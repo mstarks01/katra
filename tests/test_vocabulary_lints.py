@@ -764,6 +764,9 @@ OPEN: dict[tuple[str, str], str] = {
     ("katra.vendors", "_FLOATING_WORDS"): (
         "words that filter the parts of a model identifier that a deployment writes"
     ),
+    ("katra.visible_text", "INVISIBLE"): (
+        "code points from the Unicode data that filter each character of text"
+    ),
     ("evals.build_review_docs", "HAND_WRITTEN"): (
         "case directory names, which the corpus holds as data and not as a type"
     ),
