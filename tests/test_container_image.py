@@ -25,6 +25,8 @@ from tests.source_tree import (
     REPO_ROOT,
     WHOLE_TREE,
     held_files,
+    imports,
+    parse,
     source_files,
     without,
 )
@@ -87,8 +89,8 @@ STAGES: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
                 r' do set -- "\$@" --extra "\$extra"; done'
                 r" && uv sync --frozen --no-cache --no-default-groups --group web"
                 r' "\$@"'
-                # The deletes of the cut list (ADR 0161). `rm` without `-f`
-                # stops the build on a listed path that does not exist.
+                # The build deletes each listed path (ADR 0161). `rm` without
+                # `-f` stops the build on a listed path that does not exist.
                 + re.escape(
                     " && .venv/bin/python -c 'import sysconfig, tomllib;"
                     ' site = sysconfig.get_path("purelib");'
@@ -814,17 +816,45 @@ def workflow_paths(text: str, event: str) -> set[str]:
     return {line.split("- ", 1)[1].strip() for line in block[1].splitlines()}
 
 
+def imported_test_modules(module: str) -> set[str]:
+    """The file of the ``tests`` module ``module``, and the file of each
+    ``tests`` module that it imports, directly or through another one."""
+    found: set[str] = set()
+    waiting = [module]
+    while waiting:
+        path = f"tests/{waiting.pop()}.py"
+        if path in found:
+            continue
+        found.add(path)
+        waiting.extend(
+            target.split(".")[1]
+            for target in imports(parse(REPO_ROOT / path)).values()
+            if target.startswith("tests.")
+            and (REPO_ROOT / "tests" / f"{target.split('.')[1]}.py").is_file()
+        )
+    return found
+
+
+def test_the_image_checks_import_a_module_of_tests():
+    """Guards the closure: a walk that finds no import agrees with any filter."""
+    assert imported_test_modules("image_checks") >= {
+        "tests/image_checks.py",
+        "tests/factories.py",
+    }
+
+
 @pytest.mark.parametrize("event", ["push", "pull_request"])
 def test_the_image_workflow_runs_on_each_path_that_the_image_uses(event):
     """The ``.dockerignore`` and the path filter of the image workflow are two
-    readers of one list, so this test holds them together."""
+    readers of one list, so this test holds them together. The image job runs
+    ``tests/image_checks.py`` in the image (ADR 0161), so the filter holds it
+    and each module of ``tests`` that it imports."""
     text = (REPO_ROOT / ".github/workflows/image.yml").read_text(encoding="utf-8")
     files = {
         "Dockerfile",
         ".dockerignore",
         ".github/workflows/image.yml",
-        # The image job runs this file in the image (ADR 0161).
-        "tests/image_checks.py",
+        *imported_test_modules("image_checks"),
     }
     expected = files | {
         path if (REPO_ROOT / path).is_file() else f"{path}/**" for path in CONTEXT

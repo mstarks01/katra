@@ -21,7 +21,7 @@ RUN npm ci --ignore-scripts && npm cache clean --force
 # The empty directories let the build backend record the `katra`
 # distribution, whose version the execution identity reads. The code comes
 # into the final stage in the last layer.
-# Then the build deletes each path of `[tool.katra.image-cuts]` in
+# Then the build deletes each listed path of `[tool.katra.image-cuts]` in
 # pyproject.toml: package files that the app does not load (ADR 0161). `rm`
 # stops the build when a listed path does not exist.
 FROM python:3.13-slim-bookworm@sha256:f0fa218d5b06f9b9235024fa061cde2cb141f726de52134471053d2d9b5324a3 AS python-deps

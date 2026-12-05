@@ -27,12 +27,13 @@ The code of the two libraries agrees:
 `litellm/proxy/_experimental` holds the UI build in `out/`, and also the
 Python code of litellm's MCP server. `litellm.cost_calculator`,
 `litellm.llms` and `litellm.responses.utils` import that code at run time, so
-the cut list holds `out/` only.
+the table lists `out/` only.
 
 ## Decision
 
-**The table `[tool.katra.image-cuts]` in `pyproject.toml` lists each deleted
-path, with its reason.** A key is a path under `site-packages`. The lockfile
+**The table `[tool.katra.image-cuts]` in `pyproject.toml` holds each listed
+path, with its reason.** A listed path is a path under `site-packages` that
+the build deletes. The lockfile
 does not change, so Dependabot and the version pins work as before.
 
 | Path | Size (litellm 1.104.0, google-adk 2.5.0) |
@@ -45,14 +46,18 @@ does not change, so Dependabot and the version pins work as before.
 **The `python-deps` stage of the `Dockerfile` deletes each path after
 `uv sync`, in the same `RUN`.** `rm -r` runs without `-f`, so a listed path
 that does not exist stops the build. A package update that moves or removes a
-listed file fails the image job, and the list does not keep a stale entry.
+listed path fails the image job, and the table does not keep a stale entry.
+An empty table stops the build too, because `xargs` then runs `rm` with no
+path. `tests/test_image_checks.py` holds the table to at least one entry.
 
 **The image job runs `tests/image_checks.py` in the built image, with no
-network.** The script checks that each listed path is absent. Then it runs
-the paths of the app that a cut file can break: a scripted job through the
-shipped graph, a diagram read, a Bedrock request through litellm and a put
-through the `s3` object store. The two requests go to a stub transport. So a
-litellm or ADK update that starts to load a cut file fails the image job.
+network.** The script checks that no listed path is installed. Then it runs
+the paths of the app that a deleted listed path can break: a scripted job
+through the shipped graph, a diagram read, a Bedrock request through litellm
+and a put through the `s3` object store. The two requests go to a stub
+transport. So a litellm or ADK update that starts to load a listed path fails
+the image job. The path filter of the image job holds `tests/image_checks.py`
+and each file of `tests/` that it imports.
 `tests/test_image_checks.py` runs the same run-time checks in the offline
 suite.
 

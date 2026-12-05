@@ -1,13 +1,14 @@
 """The checks that run inside the built image (ADR 0161).
 
 The image job of CI runs ``python -m tests.image_checks`` in a container of
-the image, with this folder mounted at ``/app/tests`` and no network. The
-first check finds each path of ``[tool.katra.image-cuts]`` in
-``pyproject.toml`` that is still installed. The other checks run the paths
-of the app that a cut file can break: a scripted job end to end, a diagram
-read, a Bedrock request and an S3 request. The two requests go to a stub
-transport, so no request leaves the process. ``tests/test_image_checks.py``
-runs the same checks on the installed packages of the test suite.
+the image, with this folder mounted at ``/app/tests`` and no network. A
+listed path is a key of ``[tool.katra.image-cuts]`` in ``pyproject.toml``:
+a path under ``site-packages`` that the build deletes. The first check finds
+each listed path that is still installed. The run-time checks run the paths
+of the app that a deleted listed path can break. The two AWS requests go to a
+stub transport, so no request leaves the process.
+``tests/test_image_checks.py`` runs the run-time checks on the installed
+packages of the test suite.
 """
 
 from __future__ import annotations
@@ -59,19 +60,19 @@ class ImageCheckFailed(RuntimeError):
     """A check in the image found a fault."""
 
 
-def cuts() -> dict[str, str]:
-    """Each path that the image cuts, under ``site-packages``, with its reason."""
+def listed_paths() -> dict[str, str]:
+    """Each listed path, with its reason."""
     with (PROJECT_ROOT / "pyproject.toml").open("rb") as file:
         return tomllib.load(file)["tool"]["katra"]["image-cuts"]
 
 
-def kept_cuts(site: Path) -> list[str]:
-    """Each path of :func:`cuts` that is still installed under ``site``."""
-    return [path for path in cuts() if (site / path).exists()]
+def installed_listed_paths(site: Path) -> list[str]:
+    """Each listed path that is still installed under ``site``."""
+    return [path for path in listed_paths() if (site / path).exists()]
 
 
-def check_the_cuts() -> None:
-    kept = kept_cuts(Path(sysconfig.get_path("purelib")))
+def check_that_no_listed_path_is_installed() -> None:
+    kept = installed_listed_paths(Path(sysconfig.get_path("purelib")))
     if kept:
         raise ImageCheckFailed(f"the image still holds {kept}")
 
@@ -188,8 +189,8 @@ def send_an_s3_request() -> None:
     asyncio.run(store.put("image-check", b"image-check"))
 
 
-#: Each path of the app that a cut file can break, by the name that the output
-#: prints.
+#: Each path of the app that a deleted listed path can break, by the name that
+#: the output prints.
 RUN_TIME_CHECKS: dict[str, Callable[[], None]] = {
     "a scripted job completes": run_a_scripted_job,
     "the diagram reader reads a flowchart": read_a_diagram,
@@ -199,7 +200,7 @@ RUN_TIME_CHECKS: dict[str, Callable[[], None]] = {
 
 #: Each check, by the name that the output prints, in the order it runs.
 CHECKS: dict[str, Callable[[], None]] = {
-    "the cut files are absent": check_the_cuts,
+    "no listed path is installed": check_that_no_listed_path_is_installed,
     **RUN_TIME_CHECKS,
 }
 
