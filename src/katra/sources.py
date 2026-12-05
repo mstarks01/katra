@@ -502,10 +502,7 @@ def plain_name(value: str) -> str:
     """A caller-supplied name with nothing a renderer reads as structure.
 
     **The rule, and the one reader of it.** Every entry point that takes a name
-    somebody will see calls this: :meth:`Source._single_line_label` for a source
-    label, :func:`clean_system_name` for a system name,
-    :class:`~katra.assertions.Subject` for a subject label. A value carried into a
-    report somebody reads must not hold a line break or a bidirectional
+    somebody will see calls this. A value carried into a report somebody reads must not hold a line break or a bidirectional
     override: either changes what they see without changing what they are told
     they are seeing.
     """

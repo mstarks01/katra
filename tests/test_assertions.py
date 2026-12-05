@@ -1479,6 +1479,42 @@ class TestResolvingAProposal:
         assert issues == []
         assert answered.subjects == record.catalog.subjects
 
+    def test_a_refused_element_name_does_not_re_type_its_row(self):
+        """The element still decides the type, so no principal is invented."""
+        model = shop_model()
+        model.data_flows[0].name = "place\u202e order"
+        record = AssertionRecord.of(
+            CatalogProposal(
+                assertions=[
+                    self.row(
+                        subject_type="principal",
+                        predicate="mfa-requirement",
+                        value="required",
+                    )
+                ]
+            ),
+            model,
+            SOURCES,
+        )
+        assert codes(record.issues) == ["dangling-subject"]
+        assert record.catalog.subjects == []
+
+    def test_a_refused_referent_label_costs_only_its_own_row(self):
+        """A reference value is a subject too, so its label obeys the rule."""
+        held, issues = self.resolve(
+            self.row(
+                predicate="credential-presented",
+                value="session\u202e cookie",
+                quotes=[QuoteProposal(source_label=SOURCE_LABEL, quote="a session")],
+            ),
+            self.row(),
+        )
+        assert codes(issues) == ["illegal-value"]
+        assert issues[0].row == 0
+        assert [entry.predicate for entry in held.entries] == [
+            "authentication-mechanism"
+        ]
+
     def test_a_reference_value_resolves_into_a_subject_the_catalog_declares(self):
         """The model writes a name; code builds the ID and declares the referent."""
         held, issues = self.resolve(
