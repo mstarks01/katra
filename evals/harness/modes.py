@@ -72,7 +72,9 @@ from katra.assertions import (
 )
 from katra.basis import (
     IN_SCOPE,
+    UnbasedAttribute,
     UnbasedControl,
+    read_attributes,
     read_controls,
 )
 from katra.basis import (
@@ -544,6 +546,14 @@ class ExtractionScore:
     #: it fires on an invented control the blessed model happens to state too.
     #: Non-gating, like every number here.
     unbased: tuple[UnbasedControl, ...] = ()
+    #: The extraction's stated ``technology`` and ``protocol`` values that its
+    #: own cited source does not echo and that no Assumption covers, read by
+    #: the job's own reader (:func:`~katra.basis.read_attributes`), so a sweep
+    #: counts the mark a report would carry. Non-gating.
+    unbased_attributes: tuple[UnbasedAttribute, ...] = ()
+    #: How many stated ``technology`` and ``protocol`` values that check read:
+    #: the denominator beside ``unbased_attributes``.
+    attributes_read: int = 0
     #: The citation half of the validity gate, as it ruled on this extraction:
     #: an excerpt that is not in the source it names, or a label naming a source
     #: the job never carried.
@@ -1220,6 +1230,12 @@ class ExtractionScore:
             # The denominator beside the flags: how many stated controls this
             # model carried, and how many of them the scan could read at all.
             "basis_coverage": self.basis_coverage.to_json(),
+            # The attribute marks a report would carry, and how many stated
+            # technology and protocol values the check read.
+            "unbased_attributes": [
+                flag.model_dump(mode="json") for flag in self.unbased_attributes
+            ],
+            "attributes_read": self.attributes_read,
             "uncited": [issue.model_dump(mode="json") for issue in self.uncited],
         }
 
@@ -1956,6 +1972,7 @@ def score_extraction(case: GoldenCase, result: ExtractionResult) -> ExtractionSc
     )
     crossings_match = _crossings_match(case.model, result.extracted)
     unbased, read = _basis(case, result.extracted)
+    unbased_attributes, attributes_read = _attribute_basis(case, result.extracted)
     alignment = align(case, result.extracted)
     return ExtractionScore(
         case_id=case.id,
@@ -1973,6 +1990,8 @@ def score_extraction(case: GoldenCase, result: ExtractionResult) -> ExtractionSc
         extracted_undecidable_crossings=undecidable_crossing_keys(result.extracted),
         uncited=tuple(issue for issue in result.issues if issue.is_citation),
         unbased=unbased,
+        unbased_attributes=unbased_attributes,
+        attributes_read=attributes_read,
         basis_coverage=read,
         name_tokens_absent_from_source=_name_tokens_absent(
             case, sorted(extracted_ids - blessed_ids), result.extracted
@@ -2050,6 +2069,19 @@ def _basis(
         return (), BasisCoverage.empty()
     sources = source_texts(case.sources)
     flags, read = read_controls(extracted, sources)
+    return tuple(flags), read
+
+
+def _attribute_basis(
+    case: GoldenCase, extracted: SystemModel | None
+) -> tuple[tuple[UnbasedAttribute, ...], int]:
+    """The extraction's stated technology and protocol values that its own
+    cited source does not echo, as a job's report would mark them, and how
+    many values the check read. One call, so the count and the flags come
+    from one walk."""
+    if extracted is None:
+        return (), 0
+    flags, read = read_attributes(extracted, source_texts(case.sources))
     return tuple(flags), read
 
 

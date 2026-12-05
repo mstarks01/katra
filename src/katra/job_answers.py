@@ -782,6 +782,7 @@ class JobAnswers:
                 system_model=report.system_model,
                 assertions=report.assertions,
                 unbased_controls=report.unbased_controls,
+                unbased_attributes=report.unbased_attributes,
             ),
             list(report.analyses),
             resumed_by,

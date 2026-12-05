@@ -70,7 +70,7 @@ from katra.answer_sets import (
 )
 from katra.assertion_use import assertion_use
 from katra.assertions import AssertionCatalog, AssertionRecord, catalog_of
-from katra.basis import UnbasedControl
+from katra.basis import UnbasedAttribute, UnbasedControl
 from katra.budgets import BudgetPolicy, measured_tokens, spent_tokens
 from katra.carried_renames import MAX_RENAMES, ElementRename, renamed
 from katra.certification import CertifyResult
@@ -413,6 +413,9 @@ class Checkpoint(BaseModel):
     #: carries the marks of the run that read the sources. ``None`` where no
     #: gate read them.
     unbased_controls: list[UnbasedControl] | None = None
+    #: Each stated technology or protocol the validity gate found no source
+    #: word for (:func:`~katra.basis.read_attributes`), for the same reason.
+    unbased_attributes: list[UnbasedAttribute] | None = None
 
     @property
     def assertion_catalog(self) -> AssertionCatalog | None:

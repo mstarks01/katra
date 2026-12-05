@@ -76,6 +76,7 @@ from katra.report_marks import (
     rest_only_lines,
     sources_by_claim,
     sources_line,
+    unbased_attribute_line,
     unbased_line,
     unverified_by_claim,
 )
@@ -343,6 +344,14 @@ def _marks_payload(report: Report) -> dict[str, object]:
                 "line": unbased_line(flag),
             }
             for flag in report.unbased_controls or ()
+        ]
+        + [
+            {
+                "element_id": flag.element_id,
+                "attribute": flag.attribute,
+                "line": unbased_attribute_line(flag),
+            }
+            for flag in report.unbased_attributes or ()
         ],
     }
 
