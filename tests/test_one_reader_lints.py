@@ -4184,6 +4184,19 @@ ONE_READERS: dict[str, _OneReader] = {
         },
         "",
     ),
+    "the visible form of a bidi control or a zero-width character (#2562)": (
+        _OneReader(
+            lambda node: _is_constant(node, "<U+") or _loads(node, "_CODE_POINTS"),
+            ("src/katra/visible_text.py", "visible"),
+            {
+                ("src/katra/visible_text.py", MODULE_OWNER): (
+                    "the module builds the table of code points once, and only"
+                    " the reader reads it"
+                ),
+            },
+            "",
+        )
+    ),
 }
 
 

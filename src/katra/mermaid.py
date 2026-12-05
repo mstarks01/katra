@@ -34,6 +34,7 @@ from katra.system_model import (
     SystemModel,
     ZonedElement,
 )
+from katra.visible_text import visible
 
 __all__ = ["model_mermaid", "styled_mermaid"]
 
@@ -58,8 +59,9 @@ _CROSSING_STYLE = {
 
 
 def _label(text: str) -> str:
-    """``text`` as a quoted Mermaid label, on one line."""
-    flat = " ".join(text.split())
+    """``text`` as a quoted Mermaid label, on one line, with
+    :func:`~katra.visible_text.visible` applied before the encoding."""
+    flat = " ".join(visible(text).split())
     return '"{}"'.format(
         "".join(f"#{ord(char)};" if char in _ENCODED else char for char in flat)
     )
