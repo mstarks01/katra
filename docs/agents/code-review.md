@@ -160,9 +160,8 @@ architecture review" of the round's tag message, and leave the code as it is.
 The kind follows the fix, not the name: a local smell whose fix moves code to
 another module or divides a module is a seam smell.
 
-**The classes that come back in fixes.** The review of 2026-11-02 found these
-in the fix pull requests of the review before it. The author asks each
-question before the code, and the reader asks it again of the diff:
+**The classes that come back in fixes.** The author asks each question before
+the code, and the reader asks it again of the diff:
 
 | Class | The question |
 |---|---|
@@ -172,6 +171,7 @@ question before the code, and the reader asks it again of the diff:
 | A default only a test omits | each new default: does a caller outside `tests/` omit it? |
 | A type that says the wrong thing | each new exception: does its base describe it? |
 | A name for the wrong thing | each new name or rename: does the name say what the value holds? |
+| Unbounded work | each new loop over data that a caller, a model or an administrator controls: is the product of its factor bounds inside the work of one request or one job, and does a test build its inputs at the limits? With no such loop, the answer is "no loop over data that a caller, a model or an administrator controls" |
 
 ## The five defect classes
 
@@ -430,6 +430,29 @@ Then name what sits beside the new bound. A ceiling makes the next unbounded
 value the weak one, so the pull request body lists the neighbours and says which
 of them are bounded. A bound on one scan beside an unbounded count of scans
 bounds nothing.
+
+### Bound the unit of work
+
+The class "Unbounded work" in the table above asks this question.
+
+Before you add a loop over data that a caller, a model or an administrator
+controls, write the bound of each factor next to the loop. Then multiply the
+bounds. If the product is larger than the work that you accept for one request
+or one job, bound the product itself. Use a count, a work counter or a
+deadline. A bound on each factor alone is not sufficient.
+
+Do not run such work on the event loop. Compute it once and store it, or run it
+in a thread with a limiter. A value that goes into a prompt counts toward the
+byte limit of the job and toward its token estimate.
+
+A loop inside a loop over the same data is the common case. A function that
+reads the whole catalog, called once for each place, makes the work the places
+times the catalog. Read the data once into an index, as
+`katra.assertions.answers_of` does, and look up each place in it.
+
+Each new site gets a test that builds its inputs at the limits. The test counts
+the work, such as the calls of the expensive function. It does not measure
+the time.
 
 ### When a fix breaks an existing test, suspect the fix
 

@@ -25,8 +25,8 @@ from katra.assertions import (
     REGISTRY,
     AssertionCatalog,
     PredicateName,
-    answer,
     answered,
+    answers_of,
     assertion_id,
     disputed,
     held_open_attributes,
@@ -466,8 +466,9 @@ def source_states(
     """Whether the sources settle a predicate about an element (ADR 0117).
 
     Returns the check for ``model`` and ``catalog``, which reads the projected
-    model and the uncontradicted rows once, so a writer that asks it of every
-    part of every answer projects the model once.
+    model, the uncontradicted rows and the rows of each place
+    (:func:`~katra.assertions.answers_of`) once. So a writer that asks it of
+    every part of every answer projects the model and reads the catalog once.
 
     **The subject rule.** The writer of an answer's rows asks it, and so does
     the tripwire that measures stated parts. Only a settled, unscoped row about
@@ -483,7 +484,7 @@ def source_states(
     the submitter already spoke to this fact, so a later answer may replace
     theirs.
     """
-    rows = catalog or AssertionCatalog()
+    answer_at = answers_of(catalog or AssertionCatalog())
     prepared = prepared_model(model, catalog)
     facts = (
         set()
@@ -492,7 +493,7 @@ def source_states(
     )
 
     def states(element_id: str, predicate: PredicateName) -> bool:
-        held = answer(rows, element_id, predicate)
+        held = answer_at(element_id, predicate)
         if any(
             not row.scope and not answered(row) and assertion_id(row) in facts
             for row in held.settled

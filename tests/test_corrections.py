@@ -13,7 +13,7 @@ from katra.assertions import (
     Assertion,
     AssertionCatalog,
     Subject,
-    answer,
+    answers_of,
     assertion_id,
 )
 from katra.claims import Ground, UnknownRef
@@ -426,7 +426,7 @@ class TestACorrectionReachesTheRowItsAnswerWrote:
         catalog, _ = apply_answers(held, valid_model(), [], answers, controls)
         (row,) = [
             row
-            for row in answer(catalog, PROCESS, "record-attribution").rows
+            for row in answers_of(catalog)(PROCESS, "record-attribution").rows
             if row.origin == "answer"
         ]
         ground = Ground(kind="assertion", assertion=assertion_id(row))

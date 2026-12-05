@@ -10,10 +10,12 @@ one it deliberately does not.
 
 import re
 from typing import get_args
+from unittest.mock import Mock
 
 import pytest
 from pydantic import BaseModel, ValidationError
 
+from katra import assertions, grounding
 from katra.analysis import held_state
 from katra.assertions import (
     _QUALIFIED_BECAUSE,
@@ -49,8 +51,8 @@ from katra.assertions import (
     SubjectType,
     _element_id_by_name,
     admissible,
-    answer,
     answered,
+    answers_of,
     apply_projection,
     assertion_id,
     catalog_issues,
@@ -77,7 +79,8 @@ from katra.assertions import (
 from katra.claims import Ground
 from katra.deployment import DEFAULT_PROMPTS_DIR
 from katra.evidence import evidence_catalog, unknown_evidence_ref
-from katra.sources import ANSWERS_LABEL
+from katra.grounding import normalize
+from katra.sources import ANSWERS_LABEL, MAX_SOURCES_CEILING
 from katra.system_model import (
     ABSENT_WORD,
     CONTROL_VALUE_MAX_CHARS,
@@ -1001,12 +1004,12 @@ class TestWhatAConsumerMayRestOn:
     def test_a_predicate_nobody_asked_about_is_unasked(self):
         held = catalog([self.row()])
 
-        assert answer(held, FLOW, "credential-rotation").status == "unasked"
-        assert answer(held, WEBHOOK, "mfa-requirement").status == "unasked"
+        assert answers_of(held)(FLOW, "credential-rotation").status == "unasked"
+        assert answers_of(held)(WEBHOOK, "mfa-requirement").status == "unasked"
 
     def test_a_stated_absence_is_answered_and_held(self):
         held = catalog([self.row()])
-        found = answer(held, FLOW, "mfa-requirement")
+        found = answers_of(held)(FLOW, "mfa-requirement")
 
         assert found.status == "answered"
         assert found.holding(ABSENT) == (self.row(),)
@@ -1017,8 +1020,8 @@ class TestWhatAConsumerMayRestOn:
         leaves every other predicate on that flow unasked."""
         held = catalog([stated()])
 
-        assert answer(held, FLOW, "mfa-requirement").status == "unasked"
-        assert answer(held, FLOW, "authorization-grant").status == "unasked"
+        assert answers_of(held)(FLOW, "mfa-requirement").status == "unasked"
+        assert answers_of(held)(FLOW, "authorization-grant").status == "unasked"
 
     def test_a_control_on_one_interaction_leaves_anothers_unknown_alone(self):
         rows = (
@@ -1035,13 +1038,13 @@ class TestWhatAConsumerMayRestOn:
         )
         held = catalog([self.row(value="required"), unknown], rows=rows)
 
-        assert answer(held, FLOW, "mfa-requirement").status == "answered"
-        assert answer(held, WEBHOOK, "mfa-requirement").status == "unknown"
+        assert answers_of(held)(FLOW, "mfa-requirement").status == "answered"
+        assert answers_of(held)(WEBHOOK, "mfa-requirement").status == "unknown"
         assert unknown not in settled(held)
 
     def test_an_unsupported_row_is_set_aside_rather_than_read_as_a_fact(self):
         judged = self.row(assessment="unsupported", assessor="reviewer/1")
-        found = answer(catalog([judged]), FLOW, "mfa-requirement")
+        found = answers_of(catalog([judged]))(FLOW, "mfa-requirement")
 
         assert found.rows == (judged,)
         assert found.settled == ()
@@ -1049,7 +1052,7 @@ class TestWhatAConsumerMayRestOn:
 
     def test_a_conflict_settles_nothing_and_stays_visible(self):
         held = catalog([self.row(), self.row(value="required")])
-        found = answer(held, FLOW, "mfa-requirement")
+        found = answers_of(held)(FLOW, "mfa-requirement")
 
         assert found.status == "conflicting"
         assert found.settled == ()
@@ -1062,7 +1065,7 @@ class TestWhatAConsumerMayRestOn:
             scope=[Qualifier(kind="principal", value="administrators")],
         )
         held = catalog([self.row(), admins])
-        found = answer(held, FLOW, "mfa-requirement")
+        found = answers_of(held)(FLOW, "mfa-requirement")
 
         assert found.status == "answered"
         assert found.settled == (self.row(), admins)
@@ -1071,7 +1074,7 @@ class TestWhatAConsumerMayRestOn:
 
     def test_an_inference_is_settled_and_labelled_by_its_basis(self):
         inferred = self.row(basis="inferred", support=[], explanation="password only")
-        (found,) = answer(catalog([inferred]), FLOW, "mfa-requirement").settled
+        (found,) = answers_of(catalog([inferred]))(FLOW, "mfa-requirement").settled
 
         assert found.basis == "inferred"
 
@@ -1112,7 +1115,7 @@ class TestWhatAConsumerMayRestOn:
         assert list(settled(held)) == [
             entry
             for subject, predicate in asked
-            for entry in answer(held, subject, predicate).settled
+            for entry in answers_of(held)(subject, predicate).settled
         ]
 
 
@@ -2680,6 +2683,28 @@ def test_a_row_quote_two_sources_hold_finds_no_span_under_a_wrong_label():
     )
 
     assert record.catalog.entries == []
+
+
+def test_the_search_for_the_source_that_holds_a_quote_folds_the_quote_once(
+    monkeypatch,
+):
+    """A row quote under the wrong label is searched for in every source. The
+    quote is folded a fixed number of times, whatever the count of sources,
+    so the work grows with the quotes times the source bytes only. A proposal
+    holds at most ``MAX_ASSERTIONS`` rows of ``MAX_SPANS`` quotes."""
+    quote = QuoteProposal(source_label="A call nobody held", quote="absent words")
+
+    def folds(sources):
+        prepared = assertions._prepare(
+            {f"source {at}": "sign in with email" for at in range(sources)}
+        )
+        counted = Mock(wraps=normalize)
+        with monkeypatch.context() as patched:
+            patched.setattr(grounding, "normalize", counted)
+            assert assertions._spans(quote, prepared) == ()
+        return counted.call_count
+
+    assert folds(MAX_SOURCES_CEILING) == folds(1)
 
 
 @pytest.mark.parametrize("attribute", ["authentication", "data_classification"])
