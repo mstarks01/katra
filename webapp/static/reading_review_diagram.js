@@ -120,12 +120,18 @@ const drawReadingModel = (() => {
       return [...byRow.values()];
     });
     const slots = cells.map(rowsOf => Math.max(1, ...rowsOf.map(row => row.length)));
-    const columnW = slots.map(n => 2 * D.inset + n * D.nodeW + (n - 1) * D.slotGap);
+    // With model.fill_width, every column takes the same width and together
+    // they fill it; each column's elements stay centred in it.
+    const natural = slots.map(n => 2 * D.inset + n * D.nodeW + (n - 1) * D.slotGap);
+    const even = model.fill_width
+      ? Math.max(...natural, (model.fill_width - 2 * D.pad - (natural.length - 1) * D.columnGap) / natural.length) : 0;
+    const columnW = natural.map(w => (even || w));
+    const centring = natural.map((w, l) => (columnW[l] - w) / 2);
     const columnX = [];
     let right = D.pad;
     columnW.forEach((w, l) => { columnX[l] = right; right += w + D.columnGap; });
     const width = right - D.columnGap + D.pad;
-    const slotX = (l, s) => columnX[l] + D.inset + s * (D.nodeW + D.slotGap);
+    const slotX = (l, s) => columnX[l] + centring[l] + D.inset + s * (D.nodeW + D.slotGap);
     const slotOf = new Map();
     cells.forEach((rowsOf, l) => rowsOf.forEach(row => row.forEach((i, at) =>
       slotOf.set(i, at + Math.floor((slots[l] - row.length) / 2)))));
@@ -170,7 +176,7 @@ const drawReadingModel = (() => {
     });
     // The drawing keeps about its own size: it never grows far past it, and
     // below 72% of it the figure scrolls.
-    root.style.maxWidth = `${Math.round(width * 1.1)}px`;
+    root.style.maxWidth = model.fill_width ? "none" : `${Math.round(width * 1.1)}px`;
     root.style.minWidth = `${Math.round(width * 0.72)}px`;
     const defs = svg("defs");
     ["", "crosses"].forEach(kind => {

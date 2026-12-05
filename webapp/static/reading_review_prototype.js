@@ -561,6 +561,7 @@ const startPrototype = () => {
       external_entities: of("external_entity"), processes: of("process"), data_stores: of("data_store"), unknowns: of("unknown"),
       data_flows: flows, trust_boundaries: reading.groups.filter((g) => g.kind === "trust_zone").map((g) => ({ id: g.id, name: g.name })),
       zone_order: reading.zone_order,
+      fill_width: document.getElementById("proto-root").clientWidth,
     };
     const crossings = flows.flatMap((f) => {
       const a = nearestZoneId(nodeOf(f.source));
@@ -691,6 +692,11 @@ const startPrototype = () => {
           .forEach(([k, v]) => marker.setAttribute(k, v));
         return;
       }
+      // A dragged element lifts and follows the pointer, above the others.
+      const ctm = root.getScreenCTM();
+      const moving = root.querySelector(`g[data-element="${dragging.id}"]`);
+      if (!moving.classList.contains("lifted")) { moving.classList.add("lifted"); root.append(moving); }
+      moving.setAttribute("transform", `translate(${(ev.clientX - dragging.x) / ctm.a} ${(ev.clientY - dragging.y) / ctm.d})`);
       const zone = zoneAt(ev);
       const target = dragging.kind === "zone" && zone && !zone.dataset.zone ? null : zone;
       if (over && over !== target) over.classList.remove("drop");
@@ -988,6 +994,13 @@ const startPrototype = () => {
     select(HOSTS, host, (v) => go({ host: v }), "Host"),
     h("label", {}, h("input", { type: "checkbox", checked: boxes, on: { change: (e) => go({ boxes: e.target.checked ? "1" : "0" }) } }), " boxes"));
   rerender();
+  // The drawing fills the width of the page, so it draws again at a new width.
+  if (!window.protoResize) {
+    let wait = null;
+    window.protoResize = () => { clearTimeout(wait); wait = setTimeout(() => window.protoRerender(), 150); };
+    window.addEventListener("resize", () => window.protoResize());
+  }
+  window.protoRerender = rerender;
   return cycle;
 };
 
