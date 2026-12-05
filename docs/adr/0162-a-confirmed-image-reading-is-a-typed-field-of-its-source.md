@@ -1,4 +1,4 @@
-# 159. A confirmed image reading is a typed field of its Source
+# 162. A confirmed image reading is a typed field of its Source
 
 - **Status**: accepted
 - **Date**: 2026-12-05
@@ -44,9 +44,17 @@ zone.
 zone that differs from the reading as a validity issue, so the Repair Pass
 gets it. Extraction may differ from the reading only where it records a
 conflict with another Source: `unknown` for a zone, and an Assumption that
-names the disagreement for a type. Code turns each recorded conflict into an
-Early Question that shows each value and the Source that states it. The
-reading does not outrank another Source.
+names the disagreement for a type. The reading does not outrank another
+Source.
+
+**A zone conflict is an Assertion conflict.** Code writes a
+`network-membership` row, with the `origin` `reading`, for each zone the
+reading places, and code drops the assertion pass's zone proposals from that
+Source. `conflicts()` finds a disagreement with the rows of another Source,
+and the Early Question for the open zone lists each value, its Source and its
+quote. An Element ID holds the type, so two rows cannot disagree about the
+type of one subject. A type difference stays an Assumption, and no question
+asks about it.
 
 ## Consequences
 
@@ -57,6 +65,10 @@ reading does not outrank another Source.
   has a branch for a reading.
 - Extraction judges whether another Source disagrees. A wrong judgement can
   hide a slip as a conflict, or hide a conflict by obeying the reading.
+- With `KATRA_ASSERTIONS` off, no rows exist. A zone conflict is then an
+  ordinary open-fact question, and the page says that this deployment does
+  not compare Sources.
+- A type conflict reaches the report only, after the analysis.
 
 ## Considered options
 
