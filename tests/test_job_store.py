@@ -31,7 +31,7 @@ from katra.answer_sets import (
     AnswerSet,
     SentAnswers,
 )
-from katra.budgets import BudgetPolicy, LimitOverride
+from katra.budgets import BudgetPolicy, LimitOverride, spent_tokens
 from katra.controls import (
     Control,
     ControlDocument,
@@ -860,6 +860,34 @@ class TestTheTokenBounds:
         assert outcome.outcome == "over_global_budget"
         assert outcome.owner_tokens == 0
         assert outcome.global_tokens == 1600
+
+    def test_the_tokens_of_the_other_owners_are_spent_tokens_of_their_jobs(self, store):
+        """A store sums the tokens of the other owners itself. The sum takes
+        the measured tokens where known and the reserved ones where not, as
+        ``spent_tokens`` does, for a live job, a settled one and a deleted one."""
+        live = new_record("bob", reserved=300)
+        reserve(store, live)
+        settled = new_record("carol", reserved=500)
+        reserve(store, settled)
+        settled.transition("running")
+        asyncio.run(store.save(settled))
+        settled.transition("completed")
+        settled.measured_tokens = 40
+        asyncio.run(store.save(settled))
+        deleted = new_record("dave", reserved=200)
+        reserve(store, deleted)
+        deleted.transition("running")
+        asyncio.run(store.save(deleted))
+        deleted.transition("failed")
+        deleted.measured_tokens = 70
+        asyncio.run(store.save(deleted))
+        asyncio.run(store.delete(deleted.id, "dave"))
+
+        outcome = reserve(store, new_record("alice", reserved=1))
+
+        assert outcome.global_tokens == spent_tokens(
+            [(300, None), (500, 40), (200, 70)]
+        )
 
 
 class TestOrderingAndAtomicity:

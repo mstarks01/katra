@@ -10,7 +10,7 @@ from itertools import chain
 from typing import Any
 
 from katra.answer_sets import AnswerSet, SentAnswers
-from katra.budgets import BudgetPolicy
+from katra.budgets import BudgetPolicy, spent_tokens
 from katra.carried_renames import ElementRename
 from katra.claims import UnknownKey
 from katra.fact_answers import FactAnswer, SkipKey
@@ -106,9 +106,15 @@ class InMemoryJobStore:
     ) -> Admission:
         """:func:`check_bounds` over this store's jobs, with no insert."""
         records = self._records.values()
+        since = budget.window_start()
         return check_bounds(
             record,
-            self._rows(),
+            [job for job in self._rows() if job.owner_id == record.owner_id],
+            other_tokens=spent_tokens(
+                (job.reserved_tokens, job.measured_tokens)
+                for job in self._rows()
+                if job.owner_id != record.owner_id and job.created_at >= since
+            ),
             ceiling=ceiling,
             budget=budget,
             places=places,
