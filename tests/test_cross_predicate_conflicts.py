@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import pytest
 
+from katra import fact_answers, links
 from katra.assertions import (
     ABSENT,
     UNKNOWN,
@@ -25,6 +26,7 @@ from katra.assertions import (
 )
 from katra.evidence import prepared_view
 from katra.fact_answers import FactAnswer
+from katra.grounding import normalize
 from katra.links import apply_answers, check_answers
 from katra.sources import ANSWERS_LABEL
 from tests.factories import valid_model
@@ -319,3 +321,51 @@ class TestTwoAnswersThatDisagree:
             earlier_links=(),
             reopen=False,
         )
+
+
+class TestTheWorkOfOneCheck:
+    """The check of answers that disagree folds each answer's line and each
+    answer row's quotes once, so its work grows with the answers and not with
+    the pairs of an answer and a row."""
+
+    def folds(self, monkeypatch, count):
+        """How many times a check of ``count`` answers, each on a flow of its
+        own, calls ``normalize``."""
+        model = valid_model()
+        login = model.data_flows[0]
+        flows = [
+            login.model_copy(update={"id": f"{login.id}-{at}", "name": f"Login {at}"})
+            for at in range(count)
+        ]
+        model = model.model_copy(update={"data_flows": flows})
+        facts = [
+            kind_answer(flow.id, "content-validation", validates="no")
+            for flow in flows
+        ]
+        calls = 0
+
+        def counted(text):
+            nonlocal calls
+            calls += 1
+            return normalize(text)
+
+        for module in (links, fact_answers):
+            monkeypatch.setattr(module, "normalize", counted)
+        check_answers(
+            [],
+            facts,
+            model,
+            AssertionCatalog(),
+            {fact.key for fact in facts},
+            [],
+            asked_links=(),
+            earlier_links=(),
+            reopen=False,
+        )
+        return calls
+
+    def test_twice_the_answers_take_about_twice_the_folds(self, monkeypatch):
+        small = self.folds(monkeypatch, 20)
+        large = self.folds(monkeypatch, 40)
+
+        assert large < 3 * small, (small, large)
