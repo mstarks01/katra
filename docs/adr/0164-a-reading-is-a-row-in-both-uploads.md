@@ -3,8 +3,9 @@
 - **Status**: accepted
 - **Date**: 2026-12-05
 - **Effort**: the image-upload map [#2573](https://github.com/mstarks01/katra/issues/2573),
-  tickets [#2571](https://github.com/mstarks01/katra/issues/2571) and
-  [#2579](https://github.com/mstarks01/katra/issues/2579)
+  tickets [#2571](https://github.com/mstarks01/katra/issues/2571),
+  [#2579](https://github.com/mstarks01/katra/issues/2579) and
+  [#2586](https://github.com/mstarks01/katra/issues/2586)
 - **Relates to**: [ADR 0119](0119-a-source-names-the-owner-file-it-copies.md),
   whose job copies a Source and keeps the report version;
   [ADR 0142](0142-the-install-limit-queues-a-job-and-the-account-limit-refuses-it.md),
@@ -49,11 +50,18 @@ out of `SourceRef`. The field defaults to `None`, so `SCHEMA_VERSION` stays
 
 **A direct upload's row expires at a fixed age.** The server deletes the row
 24 hours after it creates it, whether a job used it or not. A submission that
-names an expired row gets the refusal for a missing Owner File.
+names an expired row gets the refusal for a missing Owner File. When the
+person removes the row from the form, the server deletes the row at once. If
+the model call still runs, the server deletes its result at the end and does
+not write it.
 
-**A reading spends from the Account's token window.** The server checks the
-window before the model call, and adds the call's tokens after it. No count
-limit of rows applies.
+**A reading spends from the Account's token window.** Before the model call,
+a reading reserves an estimate in the same atomic step as a job's admission:
+the tokens of the sent PNG, the instruction and the output bound. A table keyed
+by Vendor gives the token count of an image. The measured usage replaces the
+estimate at the end. Several readings can start at once, so a check before the
+call and an addition after it would let them all pass the window together. No
+count limit of rows applies.
 
 **A Files image has one confirmed reading and at most one draft.** "Read
 again" makes a new model call on the same Owner File and writes a draft row
