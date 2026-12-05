@@ -128,7 +128,9 @@ than 5 minutes remain. No other Deployment Setting needs a recent login.
 > administrator action needs a login in the last 15 minutes, except a read and
 > a revoke. So a change of any Deployment Setting needs one. A change of a
 > vendor or a vendor key sends each later job to the account of that vendor. A revoke of an Invitation, a Link Code or an API Key needs
-> none, so an administrator revokes a leaked credential at once. The end of
+> none, so an administrator revokes a leaked credential at once. A stop of a
+> running job is a revoke too, because the job spends paid model calls until
+> it ends (ADR 0149). The end of
 > another account's sessions and the removal of its passkey are not revokes:
 > they take a person's login away, and they still need the recent login. Each
 > permission states its effect, a read, a change or a revoke, and code derives

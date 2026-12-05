@@ -134,10 +134,9 @@ Permission = Literal[
 
 
 #: What the action of a permission does. A ``read`` shows a thing. A ``revoke``
-#: ends a thing that acts or spends with no person behind it: it withdraws a
-#: credential that an administrator issued, an Invitation, a Link Code or an
-#: API Key, or it stops a running job, which spends paid model calls until it
-#: ends (ADR 0152). A revoke ends no Session. A ``change`` makes, changes or
+#: withdraws a credential that an administrator issued, an Invitation, a Link
+#: Code or an API Key, or it stops a running job, which spends paid model calls
+#: until it ends (ADR 0152). A revoke ends no Session. A ``change`` makes, changes or
 #: deletes any other thing.
 PermissionEffect = Literal["read", "change", "revoke"]
 

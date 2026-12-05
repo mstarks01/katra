@@ -13,6 +13,7 @@ from katra.sources import MAX_SYSTEM_NAME_CHARS
 from katra.sql_store import sessions as sessions_table
 from tests import test_webapp_questions as web
 from tests.factories import in_thread, memory_store, seed_login
+from tests.test_login import write
 from tests.test_webapp import BREAKOUT, LOOPBACK, SAME_ORIGIN, posted
 from webapp.login import SESSION_COOKIE
 from webapp.progress import STEP_WORDS, run_stages
@@ -283,7 +284,7 @@ class TestAnotherAccountsRunFromAStaleSession:
     """An administrator whose login is older than the recent-login window
     stops another account's running analysis, because a running job spends
     paid model calls until it ends (ADR 0152). Each other change of that
-    analysis still needs a recent login (ADR 0139)."""
+    analysis needs a recent login (ADR 0139)."""
 
     def run_of_another_account(self, client) -> str:
         """A running analysis of the client's account. The client's cookie
@@ -293,8 +294,11 @@ class TestAnotherAccountsRunFromAStaleSession:
         client.cookies.set(
             SESSION_COOKIE, in_thread(seed_login(accounts, "second-administrator"))
         )
-        in_thread(
-            _stale_sessions(accounts, datetime.now(UTC) - timedelta(minutes=20))
+        write(
+            accounts,
+            update(sessions_table).values(
+                login_at=datetime.now(UTC) - timedelta(minutes=20)
+            ),
         )
         return run
 
@@ -329,11 +333,6 @@ class TestAnotherAccountsRunFromAStaleSession:
             job = asyncio.run(workspace.store.get(run))
             assert job.status in ("queued", "running")
             assert job.title is None
-
-
-async def _stale_sessions(store, login_at: datetime) -> None:
-    async with store._transaction(writes=True) as connection:
-        await connection.execute(update(sessions_table).values(login_at=login_at))
 
 
 class TestTheTitle:
