@@ -14,6 +14,7 @@ import pytest
 
 from katra import deployment
 from katra.diagrams import (
+    BUNDLE,
     Arrow,
     DiagramEdges,
     DiagramPart,
@@ -117,7 +118,6 @@ FAULTS = {
         _ran(raises=PermissionError(13, "Permission denied")),
         "Permission denied",
     ),
-    "a missing package": (_ran(code=3), "npm ci"),
 }
 
 
@@ -332,16 +332,23 @@ class TestTheReader:
         )
         assert refused_type is not read
 
-    def test_missing_packages_raise_with_the_install_step(self, tmp_path, monkeypatch):
+    def test_a_reader_with_no_bundle_raises_with_the_install_and_the_build(
+        self, tmp_path, monkeypatch
+    ):
+        """A checkout holds ``read.mjs`` and no bundle until ``npm run build``
+        writes it."""
         shutil.copy(deployment.DEFAULT_DIAGRAM_READER_DIR / "read.mjs", tmp_path)
         monkeypatch.setattr(deployment, "DEFAULT_DIAGRAM_READER_DIR", tmp_path)
-        with pytest.raises(DiagramReaderMissing, match="npm ci"):
+        with pytest.raises(DiagramReaderMissing) as raised:
             read_diagram("flowchart LR\n  a --> b\n")
+        assert "npm ci --ignore-scripts" in str(raised.value)
+        assert "npm run build" in str(raised.value)
 
     def test_the_reader_s_environment_holds_path_alone(self, tmp_path, monkeypatch):
         """Node gets no variable of the service but ``PATH``: no secret, and
         no ``NODE_OPTIONS`` that loads code before the reader."""
-        (tmp_path / "read.mjs").write_text(
+        (tmp_path / BUNDLE).parent.mkdir()
+        (tmp_path / BUNDLE).write_text(
             "console.log(JSON.stringify("
             '{ refused: Object.keys(process.env).sort().join(" ") }));\n'
         )
@@ -399,29 +406,40 @@ class TestTheReader:
         monkeypatch.setattr(deployment, "DEFAULT_DIAGRAM_READER_DIR", tmp_path / "x")
         assert "not installed" in reader_fault()
 
-    def test_the_startup_check_names_the_install_step(self, tmp_path, monkeypatch):
+    def test_the_startup_check_names_the_install_and_the_build(
+        self, tmp_path, monkeypatch
+    ):
         shutil.copy(deployment.DEFAULT_DIAGRAM_READER_DIR / "read.mjs", tmp_path)
         monkeypatch.setattr(deployment, "DEFAULT_DIAGRAM_READER_DIR", tmp_path)
-        assert "npm ci" in reader_fault()
+        assert "npm run build" in reader_fault()
 
     def test_the_startup_check_passes_where_the_reader_runs(self):
         assert reader_fault() is None
 
-    def test_the_install_runs_the_locked_install_without_scripts(self, monkeypatch):
+    def test_the_install_runs_the_locked_install_without_scripts_then_the_build(
+        self, monkeypatch
+    ):
         calls = []
         monkeypatch.setattr(
             subprocess, "run", lambda argv, **kwargs: calls.append(argv)
         )
         install_reader()
+        prefix = ["--prefix", str(deployment.DEFAULT_DIAGRAM_READER_DIR)]
         assert calls == [
-            [
-                "npm",
-                "ci",
-                "--ignore-scripts",
-                "--prefix",
-                str(deployment.DEFAULT_DIAGRAM_READER_DIR),
-            ]
+            ["npm", "ci", "--ignore-scripts", *prefix],
+            ["npm", "run", "build", *prefix],
         ]
+
+    def test_a_failed_install_runs_no_build(self, monkeypatch):
+        calls = []
+
+        def fail(argv, **kwargs):
+            calls.append(argv[1])
+            raise subprocess.CalledProcessError(1, argv)
+
+        monkeypatch.setattr(subprocess, "run", fail)
+        install_reader()
+        assert calls == ["ci"]
 
     @pytest.mark.parametrize(
         "error",
@@ -430,8 +448,9 @@ class TestTheReader:
             PermissionError(13, "Permission denied"),
             OSError(5, "Input/output error"),
             subprocess.TimeoutExpired("npm", 300),
+            subprocess.CalledProcessError(1, "npm"),
         ],
-        ids=["missing", "not executable", "other OSError", "timeout"],
+        ids=["missing", "not executable", "other OSError", "timeout", "failed"],
     )
     def test_the_install_does_nothing_where_npm_cannot_run(self, error, monkeypatch):
         monkeypatch.setattr(subprocess, "run", _ran(raises=error))

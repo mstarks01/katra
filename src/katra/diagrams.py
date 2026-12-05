@@ -3,7 +3,9 @@
 Mermaid has no specification apart from its grammars, so the service does not
 write a parser: ``diagram_reader/read.mjs`` runs Mermaid's flowchart grammar
 or the ``architecture-beta`` grammar of ``@mermaid-js/parser`` in Node, and
-:func:`read_diagram` calls it as a subprocess.
+:func:`read_diagram` runs it as a subprocess. Node runs the bundle
+``dist/read.mjs`` that ``npm run build`` writes, which holds each package in
+one file (ADR 0160).
 
 **The structure is syntax, never meaning.** An architecture service keeps its
 icon as written. A flowchart node carries no shape, because a flowchart shape
@@ -17,7 +19,9 @@ read is a :class:`DiagramStructure`. One they cannot read, through a syntax
 error or another diagram type, is a :class:`DiagramRefusal`, and extraction
 reads that diagram as text. A missing reader, Node or package, or a Node that
 cannot run, raises :class:`DiagramReaderMissing`, because reading the diagram
-another way would make the same job run two ways on two deployments.
+another way would make the same job run two ways on two deployments. A
+missing bundle is an install fault too, and its message names the install
+and the build.
 """
 
 from __future__ import annotations
@@ -27,6 +31,7 @@ import os
 import re
 import subprocess
 from contextlib import suppress
+from pathlib import Path
 from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
@@ -34,6 +39,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_valida
 from katra.errors import refusal_text
 
 __all__ = [
+    "BUNDLE",
     "READ_TIMEOUT_SECONDS",
     "Arrow",
     "DiagramEdges",
@@ -57,10 +63,11 @@ __all__ = [
 READ_TIMEOUT_SECONDS = 20
 READ_MEMORY_MB = 256
 
-#: The exit code ``read.mjs`` gives when a package is missing.
-_MISSING_PACKAGE = 3
+#: The reader's bundle, under the reader's directory. ``npm run build`` writes
+#: it.
+BUNDLE = Path("dist", "read.mjs")
 
-#: The longest the install of the locked packages may take.
+#: The longest the install of the locked packages, or the build, may take.
 INSTALL_TIMEOUT_SECONDS = 300
 
 #: What the ends of an edge say about its direction: ``forward`` from source
@@ -182,8 +189,8 @@ class DiagramReaderMissing(RuntimeError):
 def read_diagram(text: str) -> DiagramReading:
     """The structure of one diagram, or why it has none.
 
-    Raises :class:`DiagramReaderMissing` where the reader's script, Node or a
-    package is missing, or where Node cannot run. A reading that runs past
+    Raises :class:`DiagramReaderMissing` where the reader's bundle or Node is
+    missing, or where Node cannot run. A reading that runs past
     :data:`READ_TIMEOUT_SECONDS`, or that Node ends with no JSON object on its
     last line, is a refusal: the fault is in the diagram, and extraction can
     still read its text. A structure of a shape that :class:`DiagramStructure`
@@ -193,12 +200,13 @@ def read_diagram(text: str) -> DiagramReading:
     # types above, so a module-level import closes a cycle.
     from katra.deployment import DEFAULT_DIAGRAM_READER_DIR
 
-    script = DEFAULT_DIAGRAM_READER_DIR / "read.mjs"
+    script = DEFAULT_DIAGRAM_READER_DIR / BUNDLE
+    install = " && ".join(" ".join(step) for step in _install_steps())
     if not script.is_file():
         raise DiagramReaderMissing(
-            f"the diagram reader is not installed: {script} does not exist"
+            f"the diagram reader is not installed: {script} does not exist;"
+            f" run: {install}"
         )
-    install = " ".join(_install_argv())
     try:
         done = subprocess.run(
             ["node", f"--max-old-space-size={READ_MEMORY_MB}", str(script)],
@@ -206,7 +214,7 @@ def read_diagram(text: str) -> DiagramReading:
             capture_output=True,
             text=True,
             timeout=READ_TIMEOUT_SECONDS,
-            cwd=DEFAULT_DIAGRAM_READER_DIR,
+            cwd=script.parent,
             # Node gets PATH alone, so that the system finds Node. Node sees
             # no secret of the service, and no NODE_OPTIONS loads code before
             # the reader.
@@ -226,10 +234,6 @@ def read_diagram(text: str) -> DiagramReading:
         return DiagramRefusal(
             refused=f"the reading took longer than {READ_TIMEOUT_SECONDS} s",
             cause="timeout",
-        )
-    if done.returncode == _MISSING_PACKAGE:
-        raise DiagramReaderMissing(
-            f"the diagram reader's packages are not installed; run: {install}"
         )
     try:
         found = json.loads(done.stdout.strip().splitlines()[-1])
@@ -270,31 +274,27 @@ def reader_fault() -> str | None:
     return None
 
 
-def _install_argv() -> list[str]:
-    """The install step of the reader's locked packages. ``--ignore-scripts``
-    runs no package's own install script."""
+def _install_steps() -> tuple[list[str], list[str]]:
+    """The install of the reader's locked packages, then the build of its
+    bundle. ``--ignore-scripts`` runs no package's own install script."""
     from katra.deployment import DEFAULT_DIAGRAM_READER_DIR
 
-    return [
-        "npm",
-        "ci",
-        "--ignore-scripts",
-        "--prefix",
-        str(DEFAULT_DIAGRAM_READER_DIR),
-    ]
+    prefix = ["--prefix", str(DEFAULT_DIAGRAM_READER_DIR)]
+    return ["npm", "ci", "--ignore-scripts", *prefix], ["npm", "run", "build", *prefix]
 
 
 def install_reader() -> None:
-    """Install the reader's locked packages (ADR 0122).
+    """Install the reader's locked packages and build its bundle (ADR 0122).
 
-    It does nothing where npm is missing or cannot run, and it ignores a
-    failed install, because :func:`reader_fault` then names the step for a
+    It does nothing where npm is missing or cannot run, and it stops at a
+    failed step, because :func:`reader_fault` then names the steps for a
     person to run.
     """
-    with suppress(OSError, subprocess.TimeoutExpired):
-        subprocess.run(
-            _install_argv(),
-            capture_output=True,
-            timeout=INSTALL_TIMEOUT_SECONDS,
-            check=False,
-        )
+    with suppress(OSError, subprocess.SubprocessError):
+        for step in _install_steps():
+            subprocess.run(
+                step,
+                capture_output=True,
+                timeout=INSTALL_TIMEOUT_SECONDS,
+                check=True,
+            )

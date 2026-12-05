@@ -14,8 +14,8 @@
 // each pair.
 //
 // Output: {"structure": {...}} for a diagram it read, {"refused": "..."} for
-// one it cannot read. Exit code 3 means a package is missing, so the caller can
-// tell an install fault from a diagram fault.
+// one it cannot read. The service runs the bundle that build.mjs writes from
+// this file (ADR 0160).
 import { readFileSync } from "node:fs";
 
 const text = readFileSync(0, "utf8");
@@ -214,9 +214,5 @@ try {
     console.log(JSON.stringify({ structure: await read() }));
   }
 } catch (error) {
-  if (error?.code === "ERR_MODULE_NOT_FOUND") {
-    console.error(String(error.message));
-    process.exit(3);
-  }
   console.log(JSON.stringify({ refused: String(error?.message ?? error).slice(0, 500) }));
 }

@@ -114,13 +114,39 @@ jobs:
         run: test "$(docker exec katra id -u)" != 0
 
       # The diagram reader reads one flowchart at the start, and logs a
-      # warning when Node or its packages cannot read it.
-      - name: Check that the diagram reader runs
+      # warning when Node or its bundle cannot read it. The image holds the
+      # reader as one bundle and no node_modules (ADR 0160), and the bundled
+      # reader reads a flowchart.
+      - name: Check that the bundled diagram reader runs
         run: |
           docker exec katra node --version
           if docker logs katra 2>&1 | grep -q 'the diagram reader cannot read'; then
             exit 1
           fi
+          docker exec katra test ! -e /app/diagram_reader/node_modules
+          docker exec katra python -c '
+          from katra.diagrams import DiagramStructure, read_diagram
+          reading = read_diagram("flowchart LR\n  a --> b\n")
+          assert isinstance(reading, DiagramStructure), reading
+          assert [part.id for part in reading.parts] == ["a", "b"], reading
+          '
+          docker image inspect --format 'image size: {{.Size}} bytes' katra-web:ci
+
+      # An image scanner reads the SBOM beside the bundle, so it lists each
+      # locked package at its locked version.
+      - name: Check that the SBOM lists the locked packages
+        run: |
+          docker exec katra cat /app/diagram_reader/dist/sbom.cdx.json > "$RUNNER_TEMP/sbom.json"
+          python3 - "$RUNNER_TEMP/sbom.json" <<'EOF'
+          import json, sys
+          lock = json.load(open("diagram_reader/package-lock.json"))["packages"]
+          sbom = json.load(open(sys.argv[1]))
+          listed = {(item["name"], item["version"]) for item in sbom["components"]}
+          for name in ("mermaid", "dompurify", "jsdom"):
+              locked = (name, lock[f"node_modules/{name}"]["version"])
+              if locked not in listed:
+                  sys.exit(f"the SBOM does not list {locked}")
+          EOF
 
       # SIGTERM stops the server. `docker wait` prints the exit code, and the
       # timeout fails the step when the container does not stop. The server

@@ -26,7 +26,10 @@ cache_inputs='[
   "LICENSE-CC-BY-SA-4.0.txt",
   "NOTICE",
   "diagram_reader/package.json",
-  "diagram_reader/package-lock.json"
+  "diagram_reader/package-lock.json",
+  "diagram_reader/build.mjs",
+  "diagram_reader/elk-stub.mjs",
+  "diagram_reader/read.mjs"
 ]'
 
 tested() {

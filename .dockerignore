@@ -20,6 +20,7 @@
 # .gitignore. These rules come after the last ! rule, so no ! rule lets the
 # paths in again.
 diagram_reader/node_modules
+diagram_reader/dist
 **/__pycache__
 **/.env
 **/.env.*

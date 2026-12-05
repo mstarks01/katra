@@ -129,6 +129,21 @@ ROLES_LEFT_OUT: dict[str, str] = {
 #: entry fails.
 DELIBERATE: dict[tuple[str, str], str] = {
     (
+        "docs/adr/0160-the-diagram-reader-ships-as-one-bundle.md",
+        "NOTICES.txt",
+    ): "a file that `npm run build` or the image build writes into"
+    " diagram_reader/dist/, which git does not hold (ADR 0160).",
+    (
+        "docs/adr/0160-the-diagram-reader-ships-as-one-bundle.md",
+        "dist/sbom.cdx.json",
+    ): "a file that `npm run build` or the image build writes into"
+    " diagram_reader/dist/, which git does not hold (ADR 0160).",
+    (
+        "docs/adr/0160-the-diagram-reader-ships-as-one-bundle.md",
+        "read.mjs.LEGAL.txt",
+    ): "a file that `npm run build` or the image build writes into"
+    " diagram_reader/dist/, which git does not hold (ADR 0160).",
+    (
         "frameworks/stride/critic.md",
         "audit.yaml",
     ): "the label of an owner's evidence file in a worked case of the critic's"

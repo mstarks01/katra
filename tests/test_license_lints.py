@@ -43,7 +43,7 @@ from pathlib import Path
 import pytest
 
 from katra.deployment import DEFAULT_DIAGRAM_READER_DIR
-from katra.diagrams import _install_argv
+from katra.diagrams import _install_steps
 from katra.frameworks import CONTENT_LICENSE
 from tests.source_tree import WHOLE_TREE, held_files, matching
 
@@ -566,9 +566,11 @@ def _npm_licenses(reader: Path) -> dict[str, str]:
     """The licence that each package of ``reader``'s ``package-lock.json``
     states in its installed ``package.json``, by its lockfile path.
 
-    The lockfile itself states a licence for few of its packages, so the
-    installed ``package.json`` is the source. A package with no installed
-    ``package.json`` states ``""``.
+    The lockfile states a licence for few of its older packages, so the
+    installed ``package.json`` is the source. npm installs no optional package
+    of another platform, such as an esbuild binary, so for a package with no
+    installed ``package.json`` the source is its lockfile entry, and an entry
+    with no licence states ``""``.
     """
     lock = json.loads((reader / "package-lock.json").read_text())
     licenses = {}
@@ -577,7 +579,9 @@ def _npm_licenses(reader: Path) -> dict[str, str]:
             continue
         manifest_path = reader / path / "package.json"
         manifest = (
-            json.loads(manifest_path.read_text()) if manifest_path.is_file() else {}
+            json.loads(manifest_path.read_text())
+            if manifest_path.is_file()
+            else lock["packages"][path]
         )
         stated = [
             spdx
@@ -598,7 +602,7 @@ def _reader_npm_licenses() -> dict[str, str]:
     if not (DEFAULT_DIAGRAM_READER_DIR / "node_modules").is_dir():
         pytest.fail(
             "the diagram reader's packages are not installed; run: "
-            + " ".join(_install_argv())
+            + " ".join(_install_steps()[0])
         )
     return _npm_licenses(DEFAULT_DIAGRAM_READER_DIR)
 
@@ -613,8 +617,10 @@ def _installed_npm_licenses() -> dict[str, str]:
 
 
 def test_no_locked_npm_package_is_copyleft():
-    """The container image ships the diagram reader's packages, so a copyleft
-    package there puts a condition on the image."""
+    """The container image ships the diagram reader's bundle, which holds the
+    code of its packages, so a copyleft package there puts a condition on the
+    image. A development package such as esbuild is held to the same rule,
+    because the lint cannot see which package reaches the bundle."""
     offenders = _copyleft(_installed_npm_licenses())
 
     assert not offenders, (
@@ -670,6 +676,15 @@ def test_the_npm_lint_reads_each_shape_of_a_manifest(tmp_path, manifest, stated)
         (tmp_path / "node_modules/a/package.json").write_text(json.dumps(manifest))
 
     assert _npm_licenses(tmp_path) == {"node_modules/a": stated}
+
+
+def test_a_package_that_is_not_installed_reads_its_lockfile_licence(tmp_path):
+    """npm installs no optional package of another platform, so the lint
+    reads that package's licence from its lockfile entry."""
+    lock = {"packages": {"": {}, "node_modules/a": {"license": "GPL-3.0-only"}}}
+    (tmp_path / "package-lock.json").write_text(json.dumps(lock))
+
+    assert _npm_licenses(tmp_path) == {"node_modules/a": "GPL-3.0-only"}
 
 
 def test_the_npm_lint_names_a_copyleft_package(tmp_path):

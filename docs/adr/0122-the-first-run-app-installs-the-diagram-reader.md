@@ -20,7 +20,9 @@ run command lines to set up the first-run app (ADR 0111).
 **The first-run app installs the packages at its startup.** Before it
 serves, the app reads one small flowchart through `read_diagram`. Where the
 reading raises `DiagramReaderMissing`, the app runs
-`npm ci --ignore-scripts --prefix diagram_reader` and reads again. Where the
+`npm ci --ignore-scripts --prefix diagram_reader`, then
+`npm run build --prefix diagram_reader`, which writes the reader's bundle
+(ADR 0160), and reads again. A failed install stops before the build. Where the
 second reading also fails, the app logs a warning that names the install
 step, and it still starts, because a job with no diagram does not need the
 reader.

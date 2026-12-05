@@ -2,17 +2,23 @@
 #
 # tests/test_container_image.py holds the stages and the layers of this file
 # to a fixed list. The final stage has six layers: the base image, the system
-# packages, the Node runtime, the Python dependencies, the Node dependencies
-# and the application code. A change to the code rebuilds only the last layer.
+# packages, the Node runtime, the Python dependencies, the diagram reader's
+# bundle and the application code. A change to the code rebuilds only the last layer.
 # The build stages install the locked dependencies. The final stage installs
 # nothing and copies only the result of the build stages.
 
-# The diagram reader's locked packages (ADR 0121). npm checks each package
-# against the hash in the lock file, and no package runs an install script.
+# The diagram reader as one bundle (ADR 0121, ADR 0160). npm checks each
+# locked package against the hash in the lock file, and no package runs an
+# install script. `npm run build` writes dist/: the bundle, its licence
+# notices and the file that jsdom resolves beside it. npm writes a CycloneDX
+# SBOM of the locked production packages into dist/ too.
 FROM node:22.12.0-bookworm-slim@sha256:35531c52ce27b6575d69755c73e65d4468dba93a25644eed56dc12879cae9213 AS node
 WORKDIR /reader
 COPY diagram_reader/package.json diagram_reader/package-lock.json ./
 RUN npm ci --ignore-scripts && npm cache clean --force
+COPY diagram_reader/build.mjs diagram_reader/elk-stub.mjs diagram_reader/read.mjs ./
+RUN npm run build \
+    && npm sbom --sbom-format cyclonedx --omit dev > dist/sbom.cdx.json
 
 # The locked Python dependencies of the web app: the `web` group, and each
 # extra that KATRA_EXTRAS names, separated by spaces: `bedrock` for the
@@ -43,7 +49,7 @@ RUN groupadd --system --gid 10001 katra \
         /home/katra/.local /home/katra/.local/share /home/katra/.local/share/katra
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 COPY --from=python-deps /app/.venv /app/.venv
-COPY --from=node /reader/node_modules /app/diagram_reader/node_modules
+COPY --from=node /reader/dist /app/diagram_reader/dist
 COPY . /app
 
 # The image listens on each address of the container and keeps the default
