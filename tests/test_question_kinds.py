@@ -14,7 +14,7 @@ from typing import get_args
 
 import pytest
 
-from katra.answer_forms import FormKind
+from katra.answer_forms import FormKind, answer_form
 from katra.assertions import AssertionCatalog, AssertionRecord
 from katra.claims import ProposedVerdict, UnknownRef
 from katra.critic import review_issues, snap_rulings
@@ -388,7 +388,12 @@ def test_a_question_left_out_is_not_settled_by_a_closed_attribute():
     assert reason == "no-longer-needed-by-selected-units"
 
 
-def test_each_answer_of_a_kind_is_a_kind_of_answer_form():
+def test_the_answer_of_each_kind_is_the_form_its_page_offers():
     """A question kind names its answer with the name of the page form that
-    takes it, so one form has one name."""
+    takes it, so one form has one name. The page decides its form from the
+    choices and facets of the fact, so the two readers are held together."""
     assert set(get_args(KindAnswer)) <= set(get_args(FormKind))
+    model = valid_model()
+    for name, kind in QUESTION_KINDS.items():
+        key = UnknownRef(element_id=STORE, question=name).key
+        assert answer_form(key, model, None).kind == kind.answer, name
