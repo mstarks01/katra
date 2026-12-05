@@ -1,7 +1,6 @@
 """The attribution check, driven over real commits and texts.
 
-Each refused case is one that run 11 of the security audit measured passing
-the check (#1294): an AI as the author with an address outside the listed
+The check refuses an AI as the author with an address outside the listed
 domains, a folded trailer, a Cyrillic look-alike letter, and "Generated using".
 """
 

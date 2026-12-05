@@ -113,8 +113,8 @@ class TestTheShapesAFigureArrivesIn:
         "value", [True, False, "1_000", "\u0661", " 1", "1e999", 1e308, 10**400]
     )
     def test_a_value_money_refuses_is_refused(self, value):
-        """``float()`` reads each of these, and ``money()`` refuses each (run 11).
-        Two charges near ``1e308`` also summed to ``inf``."""
+        """``float()`` reads each of these, and ``money()`` refuses each. A
+        charge near ``1e308`` is refused, so two charges never sum to ``inf``."""
         assert reported_charge_of(_with_charge(value)) is None
 
     def test_the_largest_charge_is_kept(self):

@@ -486,8 +486,8 @@ def test_the_way_out_sits_above_the_file_preview():
 
 @pytest.mark.parametrize("route", ["/api/contribute", "/api/contribution-preview"])
 def test_a_hand_edited_draft_is_refused_by_name(tmp_path: Path, monkeypatch, route):
-    """A reader owns the draft file, and a line break typed into it made both
-    routes answer 500 (run 11). The envelope's rules decide, as a 409."""
+    """A reader owns the draft file, so the envelope's rules decide a line break
+    typed into it: both routes refuse the draft by name, as a 409."""
     tree = tree_for(tmp_path)
     client, session = client_for(tree)
     record_one(client)

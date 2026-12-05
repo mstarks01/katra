@@ -959,7 +959,7 @@ class TestOnlyAnAddedSweepIsABaselineSubmission:
 
 class TestThePushLeavesNoLocalBranch:
     """A failed push leaves no ``submit/review/<login>-<date>`` branch behind,
-    so a retry that day can create it again (run 11)."""
+    so a retry that day can create it again."""
 
     @staticmethod
     def repository(tmp_path):

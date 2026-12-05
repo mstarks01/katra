@@ -1339,7 +1339,7 @@ class TestBodyCapOnEveryPost:
     FastAPI parses a body before it resolves the route's dependencies, and
     authentication is one, so an uncapped POST route buffers what an anonymous
     caller sends before it answers 401. A cap keyed only to ``/v1/jobs`` would
-    leave the answers route open in that way (run 11, finding 1).
+    leave the answers route open in that way.
     """
 
     @staticmethod
@@ -1559,7 +1559,7 @@ class TestAHeaderThatDoesNotSpellANumber:
 @pytest.mark.parametrize("path", ["/docs", "/redoc", "/openapi.json"])
 def test_the_service_serves_no_schema_route(path):
     """The schema states the bounds and the source kinds a caller may not send,
-    and the three webapps close these routes too (run 11)."""
+    and the three webapps close these routes too."""
     client, _ = make_client()
     assert client.get(path).status_code == 404
 

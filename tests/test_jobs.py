@@ -373,7 +373,7 @@ class TestExecuteJob:
     def test_a_graph_that_raised_mid_run_settles_to_a_larger_floor(self):
         """A job that fails mid-run settles to its measured tokens, not its
         reservation: a small job reserves 3,857 tokens while its instructions
-        alone are about 456,000 (run 11)."""
+        alone are about 456,000."""
         record = self.run_with(MidGraphFailingRunner(tokens=456_000), reserved=3_857)
         assert record.status == "failed"
         assert record.measured_tokens == 456_000

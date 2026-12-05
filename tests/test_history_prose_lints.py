@@ -164,6 +164,10 @@ _DATED = (
 #:   object written before a quoted time are time relations that the code
 #:   reads.
 #:
+#: * a run or a round of an audit matches only by its number after an opening
+#:   parenthesis, or before "of the audit" with at most one word between,
+#:   because a case runs to a size and a build runs a number of times.
+#:
 #: "legacy" is not matched, because a vendor's legacy name order and a legacy
 #: client are facts of the present. "now" before a verb is not matched,
 #: because "the price map now disagrees" and "the part now has another name"
@@ -190,6 +194,7 @@ HISTORY = re.compile(
     r"|(?-i:(?<![\w,] )At (?=[0-9a-f]*\d)[0-9a-f]{7,40})|what changed is"
     r"|(was|were) the \w+ here"
     r"|until this (\w+ )?existed"
+    r"|(?<=\()(run|round) \d+|(run|round) \d+ of the (\w+ )?audit"
     r"|before (the|a|an|those|these|its)"
     r" (fields?|keys?|marks?|instruments?|causes?|blocks?|tables?) existed"
     r"|before (:\w+:)?`+[\w.~]+`+ existed"
@@ -461,6 +466,27 @@ def test_the_history_phrases_hold_to_their_history_reading():
         "They certify against fingerprints blessed before the package existed.",
     )
     for text in present:
+        assert not HISTORY.search(text), text
+
+
+def test_a_run_or_round_number_cites_history():
+    """Positive check: a run or a round of an audit, cited by its number in
+    parentheses or as "run N of the audit", matches, and a count of runs or a
+    size that a case runs to does not."""
+    for text in (
+        "The routes answer 500 (run 11).",
+        "A newline forged records (run 11, finding 4).",
+        "The check refuses it (round 3).",
+        "Each case is one that run 11 of the security audit measured.",
+        "Each harness comes from round 2 of the audit.",
+    ):
+        assert HISTORY.search(text), text
+    for text in (
+        "The corpus cases run 800-2,000 tokens.",
+        "A per-case build would re-run 13 times.",
+        "It holds the fixes that passed their tests in runs 5 to 9.",
+        "The stream stays open (run it twice).",
+    ):
         assert not HISTORY.search(text), text
 
 
