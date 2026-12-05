@@ -131,7 +131,6 @@ const workspace = (() => {
     }
     if (response.status === 204) return {ended: true, text: "Stopped “" + run.name + "”."};
     if (response.status === 202) return {ended: false, text: "Stopping “" + run.name + "”. Its run ends after its current step."};
-    if (await recentLogin.refused(response)) return {ended: false, text: "Not stopped."};
     return {ended: false, text: "Not stopped. " + await messageOf(response, "Could not stop it.")};
   };
   const rename = (run, cell) => {

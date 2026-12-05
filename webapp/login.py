@@ -394,9 +394,7 @@ ROUTES: dict[tuple[str, str], RouteRow] = {
         (
             _work("GET", f"/workspace/runs/{_ID}", "read"),
             _work("DELETE", f"/workspace/runs/{_ID}", "delete"),
-            _work(
-                "POST", f"/workspace/runs/{_ID}/stop", "change", open_while_empty=True
-            ),
+            _work("POST", f"/workspace/runs/{_ID}/stop", "stop", open_while_empty=True),
             _work("PUT", f"/workspace/runs/{_ID}/title", "change"),
             _work("POST", f"/answer/{_ID}", "change"),
             _work("POST", f"/amend/{_ID}", "change"),
