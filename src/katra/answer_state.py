@@ -96,7 +96,7 @@ from katra.fact_answers import (
     merged_facts,
     refuse_repeated_facts,
 )
-from katra.fact_writes import answered_model, check_fact_answers
+from katra.fact_writes import answered_model, check_fact_answers, check_take_back
 from katra.frameworks import PACKAGES, PreconditionResult
 from katra.job_controls import (
     ControlFacts,
@@ -619,7 +619,9 @@ class QuestionSet:
 
         **Each share writes one answer for each element it covers** (ADR
         0114), and that answer is admitted as any other. A share that takes an
-        element back removes the answer it wrote (:func:`~katra.answer_shares.merged_shares`).
+        element back removes the answer it wrote (:func:`~katra.answer_shares.merged_shares`),
+        and that take-back is checked as an ``unknown`` answer
+        (:func:`~katra.fact_writes.check_take_back`).
         """
         if self.resumed_by is not None:
             raise AlreadyResumed(
@@ -629,6 +631,11 @@ class QuestionSet:
         links = given.links
         check_shares(given.shares, given.facts)
         shares, taken_back = merged_shares(earlier.shares, given.shares, given.facts)
+        check_take_back(
+            taken_back - {fact.key for fact in given.facts},
+            earlier.facts,
+            reopen=self.waiting,
+        )
         facts = (
             *given.facts,
             *(fact for share in given.shares for fact in share.facts()),

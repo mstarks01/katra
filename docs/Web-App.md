@@ -1831,7 +1831,9 @@ element, and checks each one as any other answer. The service refuses with
 `400` a body that also gives a covered element its own answer, and a body
 with two shares of one question. A share replaces the earlier share of its
 question. So an element that leaves `covers` loses the answer that the share
-wrote, and an empty `covers` takes the share back. A later answer of the
+wrote, and an empty `covers` takes the share back. The follow-up of a report
+refuses a share that takes an element back, as it refuses an `unknown` answer
+to that element: send a value to change it. A later answer of the
 element's own takes the element out of the share. Each covered element counts
 toward the bound of fact answers in one request. The questions object holds
 the held shares as `answered_shares` and the draft shares of a report as
