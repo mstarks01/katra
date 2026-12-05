@@ -2866,15 +2866,29 @@ def _builds_a_caller_from_a_session(node: ast.AST) -> bool:
     return reads_mfa or keeps_the_caller or _calls(node, "Caller")
 
 
+#: The sets and tables of :mod:`katra.visible_text` that only its reader reads.
+_VISIBLE_TEXT_TABLES = (
+    "INVISIBLE",
+    "PREPENDED_CONCATENATION_MARKS",
+    "IDEOGRAPHIC_VARIATION_SELECTORS",
+    "_FORMAT_RANGES",
+    "_CODE_POINTS",
+)
+
+
 def _shows_a_code_point(node: ast.AST) -> bool:
     """Whether ``node`` spells the visible form ``<U+`` of a code point, or
-    reads a set or the table of :mod:`katra.visible_text`."""
+    reads a set, a range table or the table of :mod:`katra.visible_text`, by
+    its bare name or as an attribute."""
     spells = (
         isinstance(node, ast.Constant)
         and isinstance(node.value, str)
         and "<U+" in node.value
     )
-    return spells or any(_loads(node, name) for name in ("INVISIBLE", "_CODE_POINTS"))
+    return spells or any(
+        _loads(node, name) or _loads_attribute(node, name)
+        for name in _VISIBLE_TEXT_TABLES
+    )
 
 
 #: Each rule a docstring calls "the one reader" of, by the rule's name.

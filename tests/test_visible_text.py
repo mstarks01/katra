@@ -14,6 +14,7 @@ from katra.visible_text import (
     visible_values,
 )
 
+_UNICODE_VERSION = tuple(map(int, unicodedata.unidata_version.split(".")))
 _RLO = "\u202e"
 _ZWSP = "\u200b"
 
@@ -27,17 +28,33 @@ def _in_category(category: str) -> set[str]:
 
 
 def test_the_set_is_each_format_character_but_the_prepended_marks():
-    """A code point that the set lacks fails, and so does one that the
-    Unicode data of this Python gives another category. A code point that
-    this Python does not assign yet (``Cn``) can be in the set."""
+    """A missing or an extra code point fails. Unicode 15.0.0 and 15.1.0 hold
+    the same ``Cf`` code points. An older version of the Unicode data does not
+    assign some of them yet (``Cn``), so only there an extra code point can be
+    unassigned."""
     shown_formats = _in_category("Cf") - PREPENDED_CONCATENATION_MARKS
-    assert shown_formats <= INVISIBLE
-    extra = INVISIBLE - IDEOGRAPHIC_VARIATION_SELECTORS - shown_formats
-    assert {unicodedata.category(char) for char in extra} <= {"Cn"}
-    assert not INVISIBLE & PREPENDED_CONCATENATION_MARKS
+    formats_in_set = INVISIBLE - IDEOGRAPHIC_VARIATION_SELECTORS
+    if _UNICODE_VERSION >= (15, 0, 0):
+        assert formats_in_set == shown_formats
+    else:
+        assert shown_formats <= formats_in_set
+        extra = formats_in_set - shown_formats
+        assert {unicodedata.category(char) for char in extra} <= {"Cn"}
 
 
-def test_each_prepended_mark_is_a_format_character():
+def test_the_prepended_marks_are_the_property_list_of_unicode_15_1():
+    """``unicodedata`` has no lookup for the property, so the expected list
+    comes from the file PropList.txt of Unicode 15.1.0."""
+    assert PREPENDED_CONCATENATION_MARKS == {
+        *map(chr, range(0x0600, 0x0606)),
+        "\u06dd",
+        "\u070f",
+        "\u0890",
+        "\u0891",
+        "\u08e2",
+        "\U000110bd",
+        "\U000110cd",
+    }
     assert {unicodedata.category(char) for char in PREPENDED_CONCATENATION_MARKS} == {
         "Cf"
     }

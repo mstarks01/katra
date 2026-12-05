@@ -11,7 +11,7 @@ it is.
 
 :data:`INVISIBLE` holds each format character (general category ``Cf``) except
 the prepended concatenation marks, which a renderer draws as a visible sign
-above the digits after it. It also holds the ideographic variation selectors
+that spans the characters after it. It also holds the ideographic variation selectors
 U+E0100 to U+E01EF (category ``Mn``): text outside a CJK ideograph sequence
 does not use them, and their 240 values let a run of them after one visible
 character carry hidden bytes. The variation selectors U+FE00 to U+FE0F stay as
