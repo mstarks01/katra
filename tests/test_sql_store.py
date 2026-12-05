@@ -16,6 +16,7 @@ import json
 import logging
 import os
 import re
+import sqlite3
 import stat
 import threading
 import time
@@ -60,9 +61,11 @@ from katra.report import NodeRun, Report, TokenUsage
 from katra.sources import Source
 from katra.sql_store import (
     METADATA,
+    SQLITE_BUSY_SECONDS,
     RecordObjectField,
     RevisionNotHeld,
     SqlJobStore,
+    _write_ahead_log,
     database_url,
     engine_for,
 )
@@ -77,6 +80,7 @@ from tests.factories import (
     TOKENS,
     WEB_OWNER,
     admit,
+    memory_store,
     sample_report,
     sample_selection,
     valid_model,
@@ -1412,3 +1416,89 @@ def test_a_cancel_inside_a_sqlite_query_leaves_no_close_waiting(env):
     runner.start()
     runner.join(10)
     assert not runner.is_alive(), "asyncio.run waits on a close that never ends"
+
+
+async def journal_mode(engine) -> str:
+    async with engine.connect() as connection:
+        return (await connection.exec_driver_sql("PRAGMA journal_mode")).scalar()
+
+
+class TestTheWriteAheadLog:
+    """A SQLite store runs in WAL mode, so a read transaction never keeps a
+    write from its commit (#2540)."""
+
+    def test_a_write_commits_while_readers_hold_read_transactions(self, env):
+        """Each open event stream reads in a transaction of its own while a
+        request writes; the write commits at once."""
+        engine = engine_for(env)
+
+        async def scenario() -> float:
+            async with contextlib.AsyncExitStack() as readers:
+                for _ in range(3):
+                    reader = await readers.enter_async_context(engine.connect())
+                    await readers.enter_async_context(reader.begin())
+                    await reader.exec_driver_sql("SELECT count(*) FROM accounts")
+                began = time.monotonic()
+                async with engine.connect() as writer:
+                    await writer.execution_options(analysis_writes=True)
+                    async with writer.begin():
+                        await writer.exec_driver_sql("CREATE TABLE probe (n INTEGER)")
+                        await writer.exec_driver_sql("INSERT INTO probe VALUES (1)")
+                return time.monotonic() - began
+
+        try:
+            assert asyncio.run(scenario()) < 1
+        finally:
+            asyncio.run(engine.dispose())
+
+    def test_the_sql_store_on_sqlite_runs_in_wal_mode(self, env):
+        engine = engine_for(env)
+        try:
+            assert asyncio.run(journal_mode(engine)) == "wal"
+        finally:
+            asyncio.run(engine.dispose())
+
+    def test_the_memory_store_runs_in_wal_mode(self):
+        assert asyncio.run(journal_mode(memory_store()._engine)) == "wal"
+
+    def test_the_log_files_beside_the_database_are_private(self, env):
+        """SQLite gives the ``-wal`` and ``-shm`` files the mode of the
+        database file, ``0600``, while a connection holds them open."""
+        engine = engine_for(env)
+        database = Path(database_of(env))
+
+        async def modes() -> dict[str, int]:
+            async with engine.connect() as connection:
+                await connection.exec_driver_sql("SELECT count(*) FROM accounts")
+                return {
+                    suffix: stat.S_IMODE(os.lstat(f"{database}{suffix}").st_mode)
+                    for suffix in ("-wal", "-shm")
+                }
+
+        try:
+            assert asyncio.run(modes()) == {"-wal": 0o600, "-shm": 0o600}
+        finally:
+            asyncio.run(engine.dispose())
+
+    def test_a_connection_waits_the_stated_time_for_the_write_lock(self, env):
+        engine = engine_for(env)
+
+        async def busy_timeout() -> int:
+            async with engine.connect() as connection:
+                pragma = await connection.exec_driver_sql("PRAGMA busy_timeout")
+                return pragma.scalar()
+
+        try:
+            assert asyncio.run(busy_timeout()) == SQLITE_BUSY_SECONDS * 1000
+        finally:
+            asyncio.run(engine.dispose())
+
+    def test_a_database_that_cannot_take_wal_mode_stops_the_connection(self):
+        """An in-memory database answers the pragma with ``memory``, as a
+        file on a file system with no shared memory answers with its old
+        mode."""
+        with (
+            contextlib.closing(sqlite3.connect(":memory:")) as connection,
+            pytest.raises(StoreConfigError, match="cannot run in WAL mode"),
+        ):
+            _write_ahead_log(connection)
