@@ -3,7 +3,8 @@
 - **Status**: accepted
 - **Date**: 2026-12-05
 - **Effort**: the image-upload map [#2573](https://github.com/mstarks01/katra/issues/2573),
-  ticket [#2569](https://github.com/mstarks01/katra/issues/2569)
+  tickets [#2569](https://github.com/mstarks01/katra/issues/2569) and
+  [#2572](https://github.com/mstarks01/katra/issues/2572)
 - **Relates to**: [ADR 0001](0001-sources-replace-description.md), whose
   Sources carry equal weight and whose extraction alone writes elements;
   [ADR 0119](0119-a-source-names-the-owner-file-it-copies.md), whose
@@ -14,9 +15,14 @@
 ## Context
 
 A model reads an uploaded diagram image once into a typed DFD: nodes with a
-type, edges with a direction, and groups with a kind. A person checks the
-reading beside the image, corrects it and confirms it. The reading then
+type, edges with a direction, and groups with a kind. A group is a trust zone
+or a plain group, and a group can sit inside another group. A person checks
+the reading against the image, corrects it and confirms it. The reading then
 becomes a `diagram` Source.
+
+STRIDE reads one fact from zones: whether the two ends of a data flow are in
+different zones. The System Model's trust boundaries are flat. A zone inside a
+zone and a plain group change no analysis.
 
 ADR 0121 checks no type and no group, because a hand-drawn shape or group has
 no fixed meaning. A confirmed reading states each type and each zone kind, and
@@ -25,6 +31,14 @@ from a hand-drawn diagram, and only if it reads the facts that the person
 confirmed.
 
 ## Decision
+
+**Code flattens the model's groups at upload.** The model reports the groups
+that it sees, nested ones and plain ones too. Before the person sees the
+reading, code gives each node the nearest `trust_zone` group that contains it,
+drops each plain group, moves an edge end at a plain group to that group's
+nearest `trust_zone` group, and makes each trust zone stand alone. The reading
+that the person checks and confirms holds flat trust zones only. A fixed rule
+over known facts places each node, so code applies it, and the model does not.
 
 **The typed DFD is a field of the Source.** A `diagram` Source from a
 confirmed reading carries the typed DFD beside its text. Code writes the
@@ -36,9 +50,8 @@ refuses a submitted Source that carries one, as it refuses `owner_file_id`.
 holds the typed DFD as JSON, in the place of the parser structure. The ADR
 0121 parser does not run for a reading. Beyond the checks of ADR 0121, the
 gate checks the type of each node that is not `unknown`, and the zone of each
-element that the reading places. The zone of an element is the nearest
-`trust_zone` group that contains its node. A node with no such group states no
-zone.
+element that the reading places. The zone of an element is the trust zone that
+its node names. A node that names none states no zone.
 
 **A difference is repaired, or it is a conflict.** The gate reports a type or
 zone that differs from the reading as a validity issue, so the Repair Pass
@@ -69,6 +82,10 @@ asks about it.
   ordinary open-fact question, and the page says that this deployment does
   not compare Sources.
 - A type conflict reaches the report only, after the analysis.
+- The model's output schema keeps `parent` and the `group` kind, which the
+  stored reading drops. Each reading pays their tokens.
+- An edge to a plain group ends at a trust zone after the flattening, and the
+  gate does not check an edge with a zone end.
 
 ## Considered options
 
@@ -78,6 +95,9 @@ asks about it.
   confirmed.
 - **The gate always enforces the reading.** Rejected: the reading would
   outrank the other Sources, against ADR 0001.
+- **The model's schema has no nesting, and the model gives each node its
+  innermost trust zone.** Rejected: that moves a fixed rule into the model,
+  and a model can apply it wrongly where code cannot.
 - **The gate checks no type and no zone, and code asks about each
   difference.** Rejected: each careless slip of extraction would become a
   question, and a slip has no Source to show beside its value.
