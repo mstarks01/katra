@@ -324,7 +324,9 @@ const startPrototype = () => {
   const hostHead = () => {
     if (host === "files") {
       return [h("h1", {}, "Files"), h("h2", {}, "Check the reading of ", h("q", {}, original.file)),
-        h("p", { class: "muted" }, "Check each part against the image, correct what is wrong, then confirm. An analysis uses only what you confirm.")];
+        h("p", { class: "muted" }, variant === "D"
+          ? "Check each part against the image. Click a part, a zone or a flow to edit it, double-click a name to rename it, and drag a part into another zone to move it. Then confirm. An analysis uses only what you confirm."
+          : "Check each part against the image, correct what is wrong, then confirm. An analysis uses only what you confirm.")];
     }
     return [h("h1", {}, "New analysis"),
       h("p", { class: "muted" }, "Description · Transcripts · ", h("b", {}, "Diagram"), " · Frameworks"),
@@ -508,7 +510,7 @@ const startPrototype = () => {
         h("div", { class: "stacked" },
           reportDrawing()),
         h("div", { class: "tools" },
-          h("section", {}, h("h3", {}, "Selected"), inspector()),
+          selected ? h("section", {}, h("h3", {}, "Selected"), inspector()) : null,
           h("section", {}, h("h3", {}, `To check (${doubts().length})`), toCheck)),
         mermaidBox(), confirmBar());
     }
@@ -616,7 +618,8 @@ const startPrototype = () => {
       const editor = h("div", { class: "label-edit", style: `left:${box.left - base.left}px; top:${box.top - base.top}px; min-width:${Math.max(box.width, 140)}px`,
         on: { focusout: (ev) => { if (!editor.contains(ev.relatedTarget)) close(save); } } }, fields);
       figure.append(editor);
-      fields[0].focus();
+      editor.scrollIntoView({ block: "center" });
+      fields[0].focus({ preventScroll: true });
       fields[0].select();
     };
     requestAnimationFrame(overlay);
@@ -659,18 +662,19 @@ const startPrototype = () => {
       rerender();
     });
 
-    const boxes = Object.fromEntries([["", "Edit a zone or group…"], ...reading.groups.map((g) => [g.id, `${g.kind === "trust_zone" ? "Trust zone" : "Group"}: ${g.name}`])]);
     const into = groupOf(selected) ? selected : "";
+    const plainGroups = reading.groups.filter((g) => g.kind === "group");
     return h("div", {},
       h("div", { class: "draw-tools" },
         thumbnail(),
-        h("button", { type: "button", on: { click: () => addGroup("") } }, "+ Zone"),
-        h("button", { type: "button", on: { click: () => addPart(into) } }, into ? `+ Part in ${groupOf(into).name}` : "+ Part"),
-        select(boxes, "", (v) => { if (v) { selected = v; rerender(); } }, "Edit a zone or group"),
-        h("span", { class: "hint" }, "Click a part, a zone or a flow to edit it. Double-click a name or a flow label to rename it. Drag a part into another zone to move it.")),
+        // A new zone or part opens its name for editing where the drawing
+        // shows it, and the page scrolls to it.
+        h("button", { type: "button", on: { click: () => { labelEdit = { kind: "zone", id: `new-g${made + 1}` }; addGroup(""); } } }, "+ Zone"),
+        h("button", { type: "button", on: { click: () => { labelEdit = { kind: "part", id: `new-n${made + 1}` }; addPart(into); } } }, into ? `+ Part in ${groupOf(into).name}` : "+ Part")),
       figure,
-      reading.groups.some((g) => g.kind === "group") || reading.edges.some((e) => isGroupEnd(e.from) || isGroupEnd(e.to))
-        ? h("p", { class: "hint" }, "The drawing shows trust zones only, as the report does. A plain group and a flow with a group end are in the lists below.")
+      plainGroups.length
+        ? h("p", { class: "hint" }, "Groups that the drawing does not show, because they are not trust zones: ",
+          plainGroups.map((g, i) => [i ? ", " : "", h("button", { type: "button", class: "link", on: { click: () => { selected = g.id; rerender(); } } }, g.name)]))
         : null);
   };
 

@@ -90,9 +90,10 @@ const drawReadingModel = (() => {
     const zoneOf = new Map(zones.map(zone => [zone.id, zone]));
     const unplaced = { id: null, name: "Zone not stated", members: [] };
     nodes.forEach((node, i) => (zoneOf.get(node.e.trust_zone) || unplaced).members.push(i));
-    const lead = zone => Math.min(...zone.members.map(i => rank[i]));
-    const mean = zone => zone.members.reduce((sum, i) => sum + rank[i], 0) / zone.members.length;
-    const used = zones.filter(zone => zone.members.length)
+    // An empty zone keeps a column, last, so a zone the person just added shows.
+    const lead = zone => (zone.members.length ? Math.min(...zone.members.map(i => rank[i])) : Infinity);
+    const mean = zone => (zone.members.length ? zone.members.reduce((sum, i) => sum + rank[i], 0) / zone.members.length : Infinity);
+    const used = zones.filter(() => true)
       .sort((a, b) => lead(a) - lead(b) || mean(a) - mean(b));
     const zoneAt = new Map();
     used.forEach(zone => zone.members.forEach(i => zoneAt.set(i, zone)));
@@ -115,7 +116,7 @@ const drawReadingModel = (() => {
       column.members.forEach(i => byRow.set(rank[i], [...(byRow.get(rank[i]) || []), i]));
       return [...byRow.values()];
     });
-    const slots = cells.map(rowsOf => Math.max(...rowsOf.map(row => row.length)));
+    const slots = cells.map(rowsOf => Math.max(1, ...rowsOf.map(row => row.length)));
     const columnW = slots.map(n => 2 * D.inset + n * D.nodeW + (n - 1) * D.slotGap);
     const columnX = [];
     let right = D.pad;
