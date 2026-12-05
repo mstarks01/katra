@@ -1,0 +1,25 @@
+# The web app in a container (ADR 0141). `docker compose up --build` builds
+# the image from the Dockerfile and starts it.
+#
+# The image listens on each address of the container and keeps the Public
+# Origin http://localhost:8000, so this file publishes the port on the
+# host's loopback address only. Only this computer reaches the setup page.
+# The two volumes keep the job store and the settings directory, which holds
+# secret.key, when you replace the container. They have the names of the
+# volumes in the `docker run` command of docs/First-Run.md.
+# tests/test_container_image.py holds this file.
+services:
+  katra:
+    build: .
+    image: katra-web
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - katra-data:/home/katra/.local/share/katra
+      - katra-config:/home/katra/.config/katra
+
+volumes:
+  katra-data:
+    name: katra-data
+  katra-config:
+    name: katra-config

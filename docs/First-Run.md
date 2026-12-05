@@ -337,7 +337,15 @@ instead of the analysis form. The page links to the
 
 The [`Dockerfile`](../Dockerfile) builds an image of the app, with Python, the
 web app's locked dependencies, Node and the diagram reader's locked packages.
-No registry holds the image, so build it from the clone:
+No registry holds the image, so build it from the clone. The
+[`compose.yaml`](../compose.yaml) of the clone builds the image `katra-web`
+and starts it:
+
+```sh
+docker compose up --build
+```
+
+These two commands do the same without Compose:
 
 ```sh
 docker build -t katra-web .
@@ -347,11 +355,13 @@ docker run -p 127.0.0.1:8000:8000 \
   katra-web
 ```
 
-Open <http://localhost:8000>. The command publishes the port on the
+Open <http://localhost:8000>. Each way publishes the port on the
 loopback address of the host only, so only your computer reaches the setup
 page. Do not publish the port on each address of the host
 (`-p 8000:8000`): a program on the network can then send `Host: localhost`
-and reach the setup page over plain `http` (ADR 0141).
+and reach the setup page over plain `http` (ADR 0141). The app cannot see how
+the host publishes the port, so each start of the image logs a warning:
+publish the port on `127.0.0.1` only, or set an `https` origin.
 
 The image listens on `0.0.0.0` in the container and keeps the default Public
 Origin, `http://localhost:8000`. It runs as the user `katra`, with the user ID
@@ -361,12 +371,19 @@ container log holds the link of the form
 the line with this command:
 
 ```sh
+docker compose logs katra 2>&1 | grep 'setup#code='
+```
+
+For a container that `docker run` started, use this command:
+
+```sh
 docker logs <container> 2>&1 | grep 'setup#code='
 ```
 
 The `message` field of that line holds the link.
 
-The two volumes keep the state of the app when you replace the container:
+The two volumes keep the state of the app when you replace the container.
+`compose.yaml` and the `docker run` command use the same two volumes:
 
 - `/home/katra/.local/share/katra` holds the SQLite job store, with the runs,
   the accounts and the saved settings;
@@ -391,7 +408,8 @@ docker run -p 127.0.0.1:8000:8000 \
 Back the key file up. [The secret key](Configuration.md#the-secret-key) gives
 its rules. Give each other start setting with `-e` or `--env-file`, for
 example a [network setting](Configuration.md#network-settings) or a job store
-on PostgreSQL.
+on PostgreSQL. With Compose, give it under `environment` or `env_file` of
+the service, in an override file of Compose beside `compose.yaml`.
 
 The default image holds the `web` dependency group and no extra. It works
 with the Anthropic, OpenAI, Gemini, Vertex AI and OpenRouter vendors, a job
@@ -406,6 +424,12 @@ extra. Give the extras to the build in `KATRA_EXTRAS`, separated by spaces:
 | The S3 object store | `aws` |
 | The GCS object store | `gcs` |
 | The RDS IAM token of a PostgreSQL job store | `aws` |
+
+```sh
+docker compose build --build-arg KATRA_EXTRAS="bedrock gcs"
+```
+
+Without Compose, use this command:
 
 ```sh
 docker build --build-arg KATRA_EXTRAS="bedrock gcs" -t katra-web .

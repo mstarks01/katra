@@ -886,3 +886,40 @@ def test_each_default_path_of_the_deployment_is_in_the_context():
 
     assert "DEFAULT_FRAMEWORKS_DIR" in named
     assert outside == {}
+
+
+#: The volume of each directory of the final stage that keeps the state of the
+#: app: the data directory of the job store and the settings directory.
+STATE_VOLUMES = {
+    "katra-data": "/home/katra/.local/share/katra",
+    "katra-config": "/home/katra/.config/katra",
+}
+
+#: Each line of ``compose.yaml`` that is not blank and not a comment. The one
+#: port publishes on the loopback address of the host only (ADR 0141).
+COMPOSE = (
+    "services:",
+    "  katra:",
+    "    build: .",
+    "    image: katra-web",
+    "    ports:",
+    '      - "127.0.0.1:8000:8000"',
+    "    volumes:",
+    *(f"      - {name}:{path}" for name, path in STATE_VOLUMES.items()),
+    "volumes:",
+    *(line for name in STATE_VOLUMES for line in (f"  {name}:", f"    name: {name}")),
+)
+
+
+def test_the_compose_file_publishes_on_loopback_only():
+    lines = [
+        line
+        for line in _text(REPO_ROOT / "compose.yaml").splitlines()
+        if line.strip() and not line.lstrip().startswith("#")
+    ]
+
+    assert lines == list(COMPOSE)
+
+
+def test_the_compose_file_keeps_each_state_directory_of_the_image():
+    assert set(STATE_VOLUMES.values()) <= set(_IMAGE_USER.split())

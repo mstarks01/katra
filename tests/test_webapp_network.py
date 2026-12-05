@@ -5,6 +5,7 @@ the passkeys of the current host (ADRs 0141, 0151, 0154).
 
 from __future__ import annotations
 
+import logging
 import os
 import socket
 import ssl
@@ -181,6 +182,47 @@ class TestTheStart:
                 Workspace(store=memory_store()),
                 env={**os.environ, PUBLIC_ORIGIN_VAR: EXAMPLE, BIND_VAR: "0.0.0.0"},
             )
+
+    @pytest.mark.parametrize(
+        ("bind", "https", "warned"),
+        [
+            ("0.0.0.0", False, True),
+            ("::", False, True),
+            ("127.0.0.1", False, False),
+            ("::1", False, False),
+            ("0.0.0.0", True, False),
+            ("127.0.0.1", True, False),
+        ],
+    )
+    def test_plain_http_off_loopback_logs_a_warning(
+        self,
+        tiers,  # noqa: F811
+        tmp_path,
+        caplog,
+        bind,
+        https,
+        warned,
+    ):
+        """The start warns where the bind is not loopback and the origin is
+        ``http``, because the app cannot see on which host addresses Docker
+        publishes the port (ADR 0141)."""
+        env = {**os.environ, BIND_VAR: bind}
+        if https:
+            env[PUBLIC_ORIGIN_VAR] = EXAMPLE
+            if bind == "0.0.0.0":
+                env.update(tls_files(tmp_path, "katra.example.com"))
+        with caplog.at_level(logging.WARNING, logger="webapp"):
+            create_app(startup_for(tiers), Workspace(store=memory_store()), env=env)
+        warnings = [
+            record.getMessage()
+            for record in caplog.records
+            if record.levelno == logging.WARNING
+            and "127.0.0.1 only" in record.getMessage()
+        ]
+        assert len(warnings) == int(warned)
+        if warned:
+            assert bind in warnings[0]
+            assert "http://localhost:8000" in warnings[0]
 
 
 #: The settings of a start on a new host.
