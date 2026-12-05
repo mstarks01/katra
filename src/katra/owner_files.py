@@ -210,6 +210,6 @@ def upload_refusal(
     except ValidationError:
         return (
             f"Give the file a name of at most {MAX_LABEL_CHARS} characters, on one"
-            " line, with no control or formatting characters."
+            " line, with no control, formatting or invisible characters."
         )
     return None

@@ -4224,6 +4224,11 @@ ONE_READERS: dict[str, _OneReader] = {
                     "the module builds the table of code points once, and only"
                     " the reader reads it"
                 ),
+                ("src/katra/visible_text.py", "invisible"): (
+                    "the entry rules of a name and of model-written text refuse"
+                    " each character that the reader shows, and write no"
+                    " visible form"
+                ),
             },
             "",
         )

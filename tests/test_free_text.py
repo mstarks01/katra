@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import json
 import sys
-import unicodedata
 from pathlib import Path
 
 import pytest
@@ -26,7 +25,7 @@ from katra.free_text import free_text_fault, free_text_faults
 from katra.jobs import PipelineCompleted
 from katra.open_facts import group_of
 from katra.questions import fact_questions
-from katra.sources import FORMATTING_CATEGORIES
+from katra.sources import refused_in_a_name
 from katra.validation import QUOTING_FIELDS, parse_and_validate
 from tests.factories import (
     DEFAULT_DESCRIPTION_LABEL,
@@ -97,6 +96,7 @@ def test_a_ruling_the_free_text_rule_refuses_goes_to_the_re_ask(verdict):
         "Two\nlines",
         "A tab\there",
         "Private \ue000 use",
+        "Ideographic\U000e0100selector",
     ],
 )
 def test_the_allowlist_refuses_control_and_format_characters(text):
@@ -141,13 +141,13 @@ def test_honest_text_passes(text):
 
 def test_the_allowlist_refuses_each_character_a_label_refuses():
     """The label rule of :mod:`katra.sources` refuses each control and
-    formatting character and each line terminator; the free-text rule
-    refuses each of them too."""
+    formatting character, each character that a report shows as its code
+    point, and each line terminator; the free-text rule refuses each of them
+    too."""
     refused_by_labels = [
         char
         for char in map(chr, range(sys.maxunicode + 1))
-        if unicodedata.category(char) in FORMATTING_CATEGORIES
-        or f"a{char}b".splitlines() != [f"a{char}b"]
+        if refused_in_a_name(char) or f"a{char}b".splitlines() != [f"a{char}b"]
     ]
 
     assert [char for char in refused_by_labels if free_text_fault(char) is None] == []
@@ -272,6 +272,18 @@ def _named(name: str) -> dict:
 
 def test_an_extracted_name_with_a_bidi_override_goes_to_the_repair():
     model, issues = parse_and_validate(_named("Web \u202eApp"), normalize_ids=True)
+
+    refused = [issue for issue in issues if issue.code == "refused-text"]
+    assert model is not None
+    assert [(issue.element_id, issue.field) for issue in refused] == [
+        (model.processes[0].id, "name")
+    ]
+
+
+def test_an_extracted_name_with_an_ideographic_selector_goes_to_the_repair():
+    """A report shows the selector as its code point, so the gate refuses the
+    name, names the element, and the repair stays on it."""
+    model, issues = parse_and_validate(_named("Web App\U000e0100"), normalize_ids=True)
 
     refused = [issue for issue in issues if issue.code == "refused-text"]
     assert model is not None

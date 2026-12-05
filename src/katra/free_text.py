@@ -12,7 +12,8 @@ The rule has two parts, and :func:`free_text_fault` is the one reader of both:
   punctuation mark, a symbol or the space separator, by Unicode general
   category. So the rule refuses each control and formatting character: a line
   break, a bidi override or isolate, a zero-width character, and a private-use
-  or unassigned code point.
+  or unassigned code point. It also refuses each mark that a report shows as
+  its code point (:func:`~katra.visible_text.invisible`).
 * **No address.** The text holds no scheme URL, no ``www.`` name and no e-mail
   address. A bare domain passes, because honest text names libraries such as
   ``socket.io``. The search reads the text's NFKC form, so a fullwidth ``＠``
@@ -33,6 +34,8 @@ import re
 import unicodedata
 from collections.abc import Collection, Iterator
 from typing import Literal
+
+from katra.visible_text import invisible
 
 #: The major Unicode general categories of a character the rule admits: a
 #: letter, a mark, a digit, a punctuation mark and a symbol. The one other
@@ -66,7 +69,8 @@ def free_text_fault(text: str) -> str | None:
     """
     for char in text:
         category = unicodedata.category(char)
-        if category[0] not in ALLOWED_MAJOR_CATEGORIES and category != SPACE_CATEGORY:
+        allowed = category[0] in ALLOWED_MAJOR_CATEGORIES or category == SPACE_CATEGORY
+        if not allowed or invisible(char):
             return (
                 f"holds the character U+{ord(char):04X} (category {category});"
                 " write letters, digits, punctuation, symbols and spaces only,"
