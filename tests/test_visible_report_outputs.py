@@ -6,11 +6,13 @@ from __future__ import annotations
 import asyncio
 import csv
 import io
+import json
 
 import pytest
 
 from katra import Report
 from katra.claims import Ground
+from katra.fact_answers import FactAnswer
 from katra.jobs import JobRecord
 from katra.mermaid import model_mermaid
 from katra.sources import Source
@@ -18,13 +20,16 @@ from tests import test_webapp
 from tests.factories import (
     DESCRIPTION_TEXT,
     WEB_OWNER,
+    asking_threat,
+    report_state,
     sample_report,
     sample_selection,
     sample_threat,
 )
 from tests.test_api import admit
-from tests.test_report_page import run_report_page
+from tests.test_report_page import ASKED, payloads_of, run_report_page
 from tests.test_webapp_questions import seeded_client
+from webapp.report_page import render_report
 
 tiers = test_webapp.tiers
 
@@ -119,3 +124,24 @@ def test_the_mermaid_download_shows_each_character():
     text = model_mermaid(_spoofed_report().system_model)
     assert _RLO not in text
     assert "Cust#60;U+202E#62;omer#60;U+200B#62;" in text
+
+
+def test_the_report_page_keeps_each_answer_it_posts_back_exact():
+    """The page posts the values of its questions and answers back to the
+    answer and correction routes, so those payloads keep each character
+    exact."""
+    report = sample_report([asking_threat(ASKED)])
+    # No route admits such a value today, so the answer skips validation.
+    answer = FactAnswer.model_construct(
+        key=ASKED.key, value=f"TLS{_ZWSP} 1.2", detail=""
+    )
+    html = render_report(
+        report,
+        report_state(report, answered=[answer]),
+        previous=None,
+        parent=None,
+        controls=(),
+        recent_login={},
+    ).html
+    earlier = json.loads(payloads_of(html)["earlier"])
+    assert f"TLS{_ZWSP} 1.2" in json.dumps(earlier, ensure_ascii=False)

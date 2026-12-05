@@ -59,8 +59,8 @@ _CROSSING_STYLE = {
 
 
 def _label(text: str) -> str:
-    """``text`` as a quoted Mermaid label, on one line, with
-    :func:`~katra.visible_text.visible` applied before the encoding."""
+    """``text`` in its visible form (:func:`~katra.visible_text.visible`), as a
+    quoted Mermaid label on one line."""
     flat = " ".join(visible(text).split())
     return '"{}"'.format(
         "".join(f"#{ord(char)};" if char in _ENCODED else char for char in flat)

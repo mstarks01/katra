@@ -59,8 +59,9 @@ _AUTOLINK = re.compile(r"(?i):(?=//)|(?<=www)\.|@")
 
 
 def _text(value: str) -> str:
-    """``value`` on one line, :func:`~katra.visible_text.visible`, with each
-    character that starts markup or an autolink escaped."""
+    """``value`` on one line in its visible form
+    (:func:`~katra.visible_text.visible`), with each character that starts
+    markup or an autolink escaped."""
     escaped = _MARKUP.sub(r"\\\1", " ".join(visible(value).split()))
     return _AUTOLINK.sub(lambda found: "\\" + found.group(0), escaped)
 
@@ -267,8 +268,8 @@ def judgement_cells(claim: Claim) -> dict[JudgementField, str]:
 
 
 def _cell(value: str) -> str:
-    """``value`` as a spreadsheet shows it as text, never as a formula, and
-    :func:`~katra.visible_text.visible`."""
+    """``value`` in its visible form (:func:`~katra.visible_text.visible`),
+    as a spreadsheet shows it as text, never as a formula."""
     return _FORMULA_START.sub("'", visible(value))
 
 

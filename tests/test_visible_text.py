@@ -17,8 +17,6 @@ _EXPLICIT_CLASSES = frozenset(
 #: The names of the three implicit direction marks.
 _MARK_NAMES = ("LEFT-TO-RIGHT MARK", "RIGHT-TO-LEFT MARK", "ARABIC LETTER MARK")
 
-_EVERY_CHARACTER = [chr(point) for point in range(sys.maxunicode + 1)]
-
 _RLO = "\u202e"
 _ZWSP = "\u200b"
 
@@ -26,12 +24,12 @@ _ZWSP = "\u200b"
 def test_the_bidi_controls_are_each_explicit_class_and_the_three_marks():
     explicit = {
         char
-        for char in _EVERY_CHARACTER
+        for char in map(chr, range(sys.maxunicode + 1))
         if unicodedata.bidirectional(char) in _EXPLICIT_CLASSES
     }
     marks = {
         char
-        for char in _EVERY_CHARACTER
+        for char in map(chr, range(sys.maxunicode + 1))
         if unicodedata.category(char) == "Cf"
         and unicodedata.name(char, "").endswith(_MARK_NAMES)
     }
@@ -40,7 +38,9 @@ def test_the_bidi_controls_are_each_explicit_class_and_the_three_marks():
 
 def test_the_zero_width_set_is_each_zero_width_character_and_the_word_joiner():
     named = {
-        char for char in _EVERY_CHARACTER if "ZERO WIDTH" in unicodedata.name(char, "")
+        char
+        for char in map(chr, range(sys.maxunicode + 1))
+        if "ZERO WIDTH" in unicodedata.name(char, "")
     }
     assert ZERO_WIDTH == named | {"\N{WORD JOINER}"}
     assert {unicodedata.bidirectional(char) for char in ZERO_WIDTH} == {"BN"}

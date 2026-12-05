@@ -206,9 +206,11 @@ def render_report(
     page the first-run route sends people to. The payload goes through
     :func:`~webapp.page.script_json`, the same function every other value
     landing in a script block goes through, rather than through a rule this
-    file keeps for itself. Each string goes through
-    :func:`~katra.visible_text.visible` first, so the page shows each
-    bidirectional control and zero-width character as its code point.
+    file keeps for itself. Each string of a payload that the page only shows
+    goes through :func:`~katra.visible_text.visible` first, so the page shows
+    each bidirectional control and zero-width character as its code point.
+    The questions and the answers stay exact, because the page posts their
+    values back to the answer and correction routes.
 
     A viewer that lost its payload placeholder raises at
     :func:`~webapp.page.render` rather than serving a report of nothing.
@@ -244,16 +246,16 @@ def render_report(
                 report.assertion_catalog,
             )
         ),
-        fact_questions=_page_json(asked["fact_questions"]),
+        fact_questions=script_json(asked["fact_questions"]),
         question_fallback=_page_json(question_fallback(report.analyses).to_json()),
-        link_questions=_page_json(asked["link_questions"]),
+        link_questions=script_json(asked["link_questions"]),
         final=_page_json(asked["final"]),
         settled_kinds=_page_json(sorted(SETTLED_UNRECONCILED_KINDS)),
         asks=_page_json(state.asks),
         resumed_by=_page_json(asked["resumed_by"]),
         parent_run=_page_json(parent),
         recent_login=_page_json(recent_login),
-        corrections=_page_json(
+        corrections=script_json(
             _corrections_payload(
                 report,
                 state.answers.facts,
@@ -265,7 +267,7 @@ def render_report(
             if state.final
             else {}
         ),
-        earlier=_page_json(
+        earlier=script_json(
             _earlier_payload(
                 report, state.answers.facts, state.answers.links, state.questions.asked
             )
