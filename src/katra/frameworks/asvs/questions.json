@@ -15,9 +15,12 @@
  },
  "V1.2.1": {
   "scope": "either",
-  "form": "text",
-  "line": "Which contexts (HTML body, HTML attribute, CSS, HTTP header) does {element} write untrusted values into, and how does it encode each one?",
-  "follow_up": null,
+  "form": "choice",
+  "line": "Does {element} encode each untrusted value for the exact context it writes it into, such as HTML body, HTML attribute, CSS or an HTTP header?",
+  "follow_up": {
+   "question": "Which encoder does it use for each context?",
+   "opens_on": "yes"
+  },
   "reviewed_by": null
  },
  "V1.2.2": {
@@ -44,9 +47,9 @@
  "V1.2.5": {
   "scope": "either",
   "form": "choice",
-  "line": "Does {element} run operating-system commands?",
+  "line": "Does {element} pass untrusted values to operating-system commands only as separate arguments, or with escaping for the command line?",
   "follow_up": {
-   "question": "How does it pass untrusted values to those commands without a shell?",
+   "question": "Which call does it use to run the commands?",
    "opens_on": "yes"
   },
   "reviewed_by": null
@@ -54,9 +57,9 @@
  "V1.2.6": {
   "scope": "either",
   "form": "choice",
-  "line": "Does {element} build LDAP queries?",
+  "line": "Does {element} escape untrusted values in the LDAP filters and names it builds?",
   "follow_up": {
-   "question": "How does it escape untrusted values in LDAP filters and names?",
+   "question": "Which escape function does it use?",
    "opens_on": "yes"
   },
   "reviewed_by": null
@@ -64,21 +67,15 @@
  "V1.2.7": {
   "scope": "either",
   "form": "choice",
-  "line": "Does {element} run XPath queries?",
-  "follow_up": {
-   "question": "Does it bind untrusted values as parameters, or use precompiled expressions?",
-   "opens_on": "yes"
-  },
+  "line": "Does {element} bind untrusted values as parameters, or use precompiled expressions, in its XPath queries?",
+  "follow_up": null,
   "reviewed_by": null
  },
  "V1.2.8": {
   "scope": "either",
   "form": "choice",
-  "line": "Does {element} render LaTeX?",
-  "follow_up": {
-   "question": "Is shell escape off, and does it accept only allowlisted commands?",
-   "opens_on": "yes"
-  },
+  "line": "Does {element} run LaTeX with shell escape turned off and with an allowlist of permitted commands?",
+  "follow_up": null,
   "reviewed_by": null
  },
  "V1.2.9": {
@@ -91,19 +88,16 @@
  "V1.2.10": {
   "scope": "either",
   "form": "choice",
-  "line": "Does {element} export CSV or spreadsheet files?",
-  "follow_up": {
-   "question": "How does it neutralize a cell whose first character is =, +, -, an at sign, a tab or a null?",
-   "opens_on": "yes"
-  },
+  "line": "When {element} exports CSV or spreadsheet files, does it escape fields per RFC 4180 and put a single quote before a cell that starts with =, +, -, @, tab or null?",
+  "follow_up": null,
   "reviewed_by": null
  },
  "V1.3.1": {
   "scope": "either",
   "form": "choice",
-  "line": "Does {element} accept rich HTML from users?",
+  "line": "Does {element} clean untrusted HTML with a well-known, maintained sanitizer library before it stores or shows that HTML?",
   "follow_up": {
-   "question": "Which maintained sanitizer library cleans that HTML before storage or display?",
+   "question": "Which library does it use?",
    "opens_on": "yes"
   },
   "reviewed_by": null
@@ -120,17 +114,20 @@
  },
  "V1.3.3": {
   "scope": "either",
-  "form": "text",
-  "line": "Which risky sinks does {element} pass data to, and does it limit the characters and length of that data first?",
-  "follow_up": null,
+  "form": "choice",
+  "line": "Before {element} passes untrusted data to a query, command or template, does it permit only safe characters and cut data that is too long?",
+  "follow_up": {
+   "question": "Which contexts does it check this way?",
+   "opens_on": "yes"
+  },
   "reviewed_by": null
  },
  "V1.3.4": {
   "scope": "either",
   "form": "choice",
-  "line": "Does {element} accept SVG uploads from users?",
+  "line": "Does {element} strip scripts, foreignObject and other unsafe tags from SVG content that comes from users or other untrusted sources?",
   "follow_up": {
-   "question": "Does it strip scripts, foreignObject and other unsafe tags from them?",
+   "question": "Which tool strips them?",
    "opens_on": "yes"
   },
   "reviewed_by": null
@@ -138,9 +135,9 @@
  "V1.3.5": {
   "scope": "either",
   "form": "choice",
-  "line": "Does {element} accept user-written Markdown, CSS, XSL, BBCode or other template content?",
+  "line": "Does {element} sanitize or disable user-supplied Markdown, CSS, XSL, BBCode and similar template content?",
   "follow_up": {
-   "question": "How does it sanitize or disable that content?",
+   "question": "Which sanitizer or setting does it use?",
    "opens_on": "yes"
   },
   "reviewed_by": null
@@ -148,9 +145,9 @@
  "V1.3.6": {
   "scope": "either",
   "form": "choice",
-  "line": "Does {element} call URLs or hosts taken from untrusted input?",
+  "line": "Does {element} check each untrusted destination against an allowlist of schemes, hosts, paths and ports before it calls it?",
   "follow_up": {
-   "question": "Which allowlist of schemes, hosts, paths and ports limits those calls?",
+   "question": "Where is that allowlist set?",
    "opens_on": "yes"
   },
   "reviewed_by": null
@@ -158,9 +155,9 @@
  "V1.3.7": {
   "scope": "either",
   "form": "choice",
-  "line": "Does {element} build any template from untrusted input?",
+  "line": "Does {element} build templates only from trusted input, or sanitize any untrusted input that it must include?",
   "follow_up": {
-   "question": "How does it validate that input?",
+   "question": "How does it sanitize that input?",
    "opens_on": "yes"
   },
   "reviewed_by": null
@@ -168,9 +165,9 @@
  "V1.3.8": {
   "scope": "either",
   "form": "choice",
-  "line": "Does {element} perform JNDI lookups?",
+  "line": "Does {element} sanitize untrusted input before each JNDI lookup, and block lookups to remote servers?",
   "follow_up": {
-   "question": "How does it validate lookup names and block remote lookups?",
+   "question": "How does it validate the lookup names?",
    "opens_on": "yes"
   },
   "reviewed_by": null
@@ -178,9 +175,9 @@
  "V1.3.9": {
   "scope": "element",
   "form": "choice",
-  "line": "Does {element} store data in memcache?",
+  "line": "Does {element} sanitize keys and values before it sends them to memcache?",
   "follow_up": {
-   "question": "How does it sanitize keys and values before it sends them?",
+   "question": "How does it sanitize them?",
    "opens_on": "yes"
   },
   "reviewed_by": null
@@ -214,9 +211,12 @@
  },
  "V1.4.1": {
   "scope": "either",
-  "form": "text",
-  "line": "Which language does {element} use, and if it uses unmanaged code, which safe string and buffer functions prevent overflows?",
-  "follow_up": null,
+  "form": "choice",
+  "line": "Does the unmanaged code of {element} use bounds-checked string, memory copy and pointer functions to prevent overflows?",
+  "follow_up": {
+   "question": "Which functions does it use?",
+   "opens_on": "yes"
+  },
   "reviewed_by": null
  },
  "V1.4.2": {
@@ -229,11 +229,8 @@
  "V1.4.3": {
   "scope": "either",
   "form": "choice",
-  "line": "Does {element} use manually managed memory?",
-  "follow_up": {
-   "question": "How does it free resources and clear pointers after release?",
-   "opens_on": "yes"
-  },
+  "line": "Does {element} release each resource it allocates, and clear each pointer to memory after it frees that memory?",
+  "follow_up": null,
   "reviewed_by": null
  },
  "V1.5.1": {
@@ -245,9 +242,12 @@
  },
  "V1.5.2": {
   "scope": "either",
-  "form": "text",
-  "line": "Which deserialization format does {element} use for untrusted data, and does it restrict the object types it will create?",
-  "follow_up": null,
+  "form": "choice",
+  "line": "When {element} deserializes untrusted data, does it create only object types on an allowlist?",
+  "follow_up": {
+   "question": "Which format and library does it use?",
+   "opens_on": "yes"
+  },
   "reviewed_by": null
  },
  "V1.5.3": {
@@ -323,18 +323,21 @@
  "V2.3.4": {
   "scope": "either",
   "form": "choice",
-  "line": "Does {element} manage limited stock or slots?",
+  "line": "Does {element} lock each limited unit, such as a seat or a time slot, so that two users cannot book the same one?",
   "follow_up": {
-   "question": "What lock prevents two users from booking the same unit?",
+   "question": "Which lock does it use?",
    "opens_on": "yes"
   },
   "reviewed_by": null
  },
  "V2.3.5": {
   "scope": "either",
-  "form": "text",
-  "line": "Which high-value actions does {element} perform, and does each one need approval from a second person before it runs?",
-  "follow_up": null,
+  "form": "choice",
+  "line": "Does each high-value action of {element}, such as a large payment, need approval from a second person before it runs?",
+  "follow_up": {
+   "question": "Which actions need that approval?",
+   "opens_on": "yes"
+  },
   "reviewed_by": null
  },
  "V2.4.1": {
@@ -353,9 +356,12 @@
  },
  "V3.1.1": {
   "scope": "system",
-  "form": "text",
-  "line": "Which browser security features (HTTPS, HSTS, CSP and similar) do your documents require, and what do they say the app does when a browser lacks one?",
-  "follow_up": null,
+  "form": "choice",
+  "line": "Do your documents list the browser security features that the application needs, such as HTTPS, HSTS and CSP, and the action when a browser lacks one?",
+  "follow_up": {
+   "question": "Which features do they list?",
+   "opens_on": "yes"
+  },
   "reviewed_by": null
  },
  "V3.2.1": {
@@ -388,9 +394,12 @@
  },
  "V3.3.2": {
   "scope": "either",
-  "form": "text",
-  "line": "What SameSite value does each cookie from {element} get, and why does that value fit what the cookie is for?",
-  "follow_up": null,
+  "form": "choice",
+  "line": "Does {element} set the SameSite value of each cookie to match what the cookie is for?",
+  "follow_up": {
+   "question": "Which SameSite value does each cookie get?",
+   "opens_on": "yes"
+  },
   "reviewed_by": null
  },
  "V3.3.3": {
@@ -430,9 +439,12 @@
  },
  "V3.4.3": {
   "scope": "either",
-  "form": "text",
-  "line": "What Content-Security-Policy does {element} send: does it set object-src none, base-uri none, and an allowlist, nonces or hashes, and does it vary per reply?",
-  "follow_up": null,
+  "form": "choice",
+  "line": "Does every reply from {element} carry a Content-Security-Policy with object-src 'none', base-uri 'none', and an allowlist, nonces or hashes?",
+  "follow_up": {
+   "question": "Which of the three does it use?",
+   "opens_on": "yes"
+  },
   "reviewed_by": null
  },
  "V3.4.4": {
@@ -531,9 +543,12 @@
  },
  "V3.6.1": {
   "scope": "system",
-  "form": "text",
-  "line": "Which scripts, stylesheets or fonts load from a CDN or other outside host, and does each one have a fixed version and an SRI hash, or a recorded reason why not?",
-  "follow_up": null,
+  "form": "choice",
+  "line": "Does each script, stylesheet or font that the application loads from an outside host have a fixed version and an SRI hash, or a recorded reason?",
+  "follow_up": {
+   "question": "Which resources lack them?",
+   "opens_on": "no"
+  },
   "reviewed_by": null
  },
  "V3.7.1": {
@@ -580,16 +595,22 @@
  },
  "V4.1.2": {
   "scope": "either",
-  "form": "text",
-  "line": "Which parts of {element} turn plain HTTP into an HTTPS redirect, and do API or machine endpoints refuse plain HTTP instead of redirecting it?",
-  "follow_up": null,
+  "form": "choice",
+  "line": "Do only the browser-facing endpoints of {element} redirect plain HTTP to HTTPS, while its API and machine endpoints do not redirect it?",
+  "follow_up": {
+   "question": "Which other endpoints redirect plain HTTP?",
+   "opens_on": "no"
+  },
   "reviewed_by": null
  },
  "V4.1.3": {
   "scope": "either",
-  "form": "text",
-  "line": "Which headers does a proxy, load balancer or gateway add before {element}, such as X-Forwarded-For or X-User-ID, and how does it stop a client from sending its own copy?",
-  "follow_up": null,
+  "form": "choice",
+  "line": "Does {element} drop or overwrite each client-sent copy of a header that a proxy, load balancer or gateway sets, such as X-Forwarded-For?",
+  "follow_up": {
+   "question": "Which headers does it take from the intermediary?",
+   "opens_on": "yes"
+  },
   "reviewed_by": null
  },
  "V4.1.4": {
@@ -601,16 +622,22 @@
  },
  "V4.1.5": {
   "scope": "either",
-  "form": "text",
-  "line": "Which highly sensitive or multi-hop requests reach {element}, and does each carry a digital signature per message beyond the TLS layer?",
-  "follow_up": null,
+  "form": "choice",
+  "line": "Does each highly sensitive or multi-system request to {element} carry a per-message digital signature in addition to TLS?",
+  "follow_up": {
+   "question": "Which signature scheme does it use?",
+   "opens_on": "yes"
+  },
   "reviewed_by": null
  },
  "V4.2.1": {
   "scope": "either",
-  "form": "text",
-  "line": "Which HTTP versions does {element} handle, and how do it and any proxy in front decide where each request ends, for example Transfer-Encoding over Content-Length?",
-  "follow_up": null,
+  "form": "choice",
+  "line": "Do {element} and each proxy in front of it find where each HTTP request ends by the rules of its HTTP version?",
+  "follow_up": {
+   "question": "Which length wins when both Transfer-Encoding and Content-Length are set?",
+   "opens_on": "yes"
+  },
   "reviewed_by": null
  },
  "V4.2.2": {
@@ -692,16 +719,22 @@
  },
  "V5.2.1": {
   "scope": "either",
-  "form": "text",
-  "line": "What is the largest file that {element} accepts, and can it process a file of that size without slowing down or failing?",
-  "follow_up": null,
+  "form": "choice",
+  "line": "Does {element} reject files larger than a size that it can process without slowing down or failing?",
+  "follow_up": {
+   "question": "What is the largest size it accepts?",
+   "opens_on": "yes"
+  },
   "reviewed_by": null
  },
  "V5.2.2": {
   "scope": "either",
-  "form": "text",
-  "line": "How does {element} check an uploaded file, also one inside an archive: is the extension allowed, and does the content match it, for example by magic bytes?",
-  "follow_up": null,
+  "form": "choice",
+  "line": "Does {element} check that each uploaded file, also one inside an archive, has an allowed extension and content that matches that extension?",
+  "follow_up": {
+   "question": "How does it check the content?",
+   "opens_on": "yes"
+  },
   "reviewed_by": null
  },
  "V5.2.3": {
@@ -742,9 +775,9 @@
  "V5.3.2": {
   "scope": "either",
   "form": "choice",
-  "line": "Does {element} build file paths from file names that users supply?",
+  "line": "Does {element} build file paths only from internal or trusted data, or strictly check each user-supplied file name first?",
   "follow_up": {
-   "question": "Which strict checks clean those names before it uses them?",
+   "question": "How does it check those names?",
    "opens_on": "yes"
   },
   "reviewed_by": null
@@ -793,9 +826,12 @@
  },
  "V6.1.3": {
   "scope": "system",
-  "form": "text",
-  "line": "Which ways can a user sign in, and where do you write down the controls and the strength each sign-in route must enforce?",
-  "follow_up": null,
+  "form": "choice",
+  "line": "Do your documents list every sign-in route, with the controls and the authentication strength that each route must enforce?",
+  "follow_up": {
+   "question": "Which sign-in routes do they list?",
+   "opens_on": "yes"
+  },
   "reviewed_by": null
  },
  "V6.2.1": {
@@ -821,9 +857,12 @@
  },
  "V6.2.4": {
   "scope": "either",
-  "form": "text",
-  "line": "When a user picks a password at sign-up or change in {element}, which list of common passwords is it compared against, and how many entries does it hold?",
-  "follow_up": null,
+  "form": "choice",
+  "line": "When a user sets a password in {element}, does it reject passwords on a list of at least 3000 common passwords?",
+  "follow_up": {
+   "question": "Which list does it use?",
+   "opens_on": "yes"
+  },
   "reviewed_by": null
  },
  "V6.2.5": {
@@ -884,9 +923,12 @@
  },
  "V6.3.1": {
   "scope": "either",
-  "form": "text",
-  "line": "Which controls does {element} use against password guessing and reuse of stolen logins, such as throttling or lockout, and do they match your security documents?",
-  "follow_up": null,
+  "form": "choice",
+  "line": "Does {element} apply the controls against password guessing and stolen-login reuse that your security documents describe, such as throttling or lockout?",
+  "follow_up": {
+   "question": "Which controls does it apply?",
+   "opens_on": "yes"
+  },
   "reviewed_by": null
  },
  "V6.3.2": {
@@ -898,16 +940,22 @@
  },
  "V6.3.3": {
   "scope": "either",
-  "form": "text",
-  "line": "Which sign-in factors must a user present to reach {element}, and is one of them a phishing-resistant hardware key?",
-  "follow_up": null,
+  "form": "choice",
+  "line": "Must a user present more than one sign-in factor, or an approved combination of single factors, to reach {element}?",
+  "follow_up": {
+   "question": "Which factors must they present?",
+   "opens_on": "yes"
+  },
   "reviewed_by": null
  },
  "V6.3.4": {
   "scope": "either",
-  "form": "text",
-  "line": "List every way a user can sign in to {element}. Does each route enforce the same controls and strength, with no route left out of your documents?",
-  "follow_up": null,
+  "form": "choice",
+  "line": "Does every sign-in route to {element} appear in your documents and enforce the same controls and strength?",
+  "follow_up": {
+   "question": "Which sign-in routes does it have?",
+   "opens_on": "yes"
+  },
   "reviewed_by": null
  },
  "V6.3.5": {
@@ -940,9 +988,12 @@
  },
  "V6.4.1": {
   "scope": "either",
-  "form": "text",
-  "line": "How does {element} make first-time passwords or activation codes: what random source, when do they expire, and must the user replace them?",
-  "follow_up": null,
+  "form": "choice",
+  "line": "Does {element} make each first-time password or activation code from a secure random source, expire it soon, and make the user replace it?",
+  "follow_up": {
+   "question": "How long does each one stay valid?",
+   "opens_on": "yes"
+  },
   "reviewed_by": null
  },
  "V6.4.2": {
@@ -954,9 +1005,12 @@
  },
  "V6.4.3": {
   "scope": "either",
-  "form": "text",
-  "line": "How does a user reset a forgotten password in {element}, and does that path still require any second factor the user has turned on?",
-  "follow_up": null,
+  "form": "choice",
+  "line": "Does the forgotten-password reset of {element} still require each second factor that the user has turned on?",
+  "follow_up": {
+   "question": "How does the user prove who they are during that reset?",
+   "opens_on": "yes"
+  },
   "reviewed_by": null
  },
  "V6.4.4": {
@@ -968,9 +1022,12 @@
  },
  "V6.4.5": {
   "scope": "either",
-  "form": "text",
-  "line": "For sign-in methods that expire in {element}, how and how early do users get a reminder to renew them?",
-  "follow_up": null,
+  "form": "choice",
+  "line": "Does {element} send renewal instructions early enough for users to renew a sign-in method before it expires?",
+  "follow_up": {
+   "question": "How long before expiry does it send them?",
+   "opens_on": "yes"
+  },
   "reviewed_by": null
  },
  "V6.4.6": {
@@ -989,9 +1046,12 @@
  },
  "V6.5.2": {
   "scope": "either",
-  "form": "text",
-  "line": "How does {element} store recovery or lookup codes: what hash and salt does it use, and how much entropy do the codes have?",
-  "follow_up": null,
+  "form": "choice",
+  "line": "Does {element} store recovery codes only as hashes, with a salted password hash for codes below 112 bits of entropy?",
+  "follow_up": {
+   "question": "Which hash function does it use?",
+   "opens_on": "yes"
+  },
   "reviewed_by": null
  },
  "V6.5.3": {
@@ -1003,15 +1063,18 @@
  },
  "V6.5.4": {
   "scope": "either",
-  "form": "text",
-  "line": "How long are the recovery codes and out-of-band codes that {element} issues, and which characters can they contain?",
-  "follow_up": null,
+  "form": "choice",
+  "line": "Do the recovery codes and out-of-band codes that {element} issues hold at least 20 bits of entropy, such as 6 random digits?",
+  "follow_up": {
+   "question": "What length and character set does each code have?",
+   "opens_on": "yes"
+  },
   "reviewed_by": null
  },
  "V6.5.5": {
   "scope": "either",
   "form": "text",
-  "line": "How long does {element} accept an out-of-band code or request, and how long does each authenticator app code stay valid?",
+  "line": "How long does {element} accept each out-of-band code or request, and each authenticator app code?",
   "follow_up": null,
   "reviewed_by": null
  },
@@ -1025,9 +1088,9 @@
  "V6.5.7": {
   "scope": "either",
   "form": "choice",
-  "line": "Does {element} use biometrics for sign-in?",
+  "line": "Does {element} use biometrics only as a second factor, together with a password or a device that the user holds?",
   "follow_up": {
-   "question": "Which other factor must the user present with them?",
+   "question": "Which other factor goes with them?",
    "opens_on": "yes"
   },
   "reviewed_by": null
@@ -1042,9 +1105,9 @@
  "V6.6.1": {
   "scope": "either",
   "form": "choice",
-  "line": "Does {element} send sign-in codes by SMS or phone call?",
+  "line": "Does {element} send SMS or phone codes only to a confirmed number, offer a stronger sign-in method, and tell users the risks of SMS codes?",
   "follow_up": {
-   "question": "Is the number confirmed first, and is a stronger option offered?",
+   "question": "Which stronger method does it offer?",
    "opens_on": "yes"
   },
   "reviewed_by": null
@@ -1058,41 +1121,50 @@
  },
  "V6.6.3": {
   "scope": "either",
-  "form": "text",
-  "line": "How does {element} limit guesses of an out-of-band sign-in code, and how long are those codes?",
-  "follow_up": null,
+  "form": "choice",
+  "line": "Does {element} rate-limit guesses of out-of-band sign-in codes?",
+  "follow_up": {
+   "question": "What is the limit?",
+   "opens_on": "yes"
+  },
   "reviewed_by": null
  },
  "V6.6.4": {
   "scope": "either",
   "form": "choice",
-  "line": "Does {element} use push approval as a second factor?",
+  "line": "Does {element} limit how many push approval prompts it sends to one user?",
   "follow_up": {
-   "question": "How does it limit repeated push prompts to one user?",
+   "question": "What is the limit?",
    "opens_on": "yes"
   },
   "reviewed_by": null
  },
  "V6.7.1": {
   "scope": "either",
-  "form": "text",
-  "line": "Where does {element} keep the certificates it uses to check signed sign-in assertions, and what stops someone from changing them?",
-  "follow_up": null,
+  "form": "choice",
+  "line": "Does {element} store the certificates it uses to check signed sign-in assertions where no one can change them without permission?",
+  "follow_up": {
+   "question": "Where does it store them?",
+   "opens_on": "yes"
+  },
   "reviewed_by": null
  },
  "V6.7.2": {
   "scope": "either",
-  "form": "text",
-  "line": "How long is the challenge nonce that {element} sends to a cryptographic authenticator, and how do you make sure it does not repeat?",
-  "follow_up": null,
+  "form": "choice",
+  "line": "Is each challenge nonce that {element} sends to a cryptographic authenticator at least 64 bits long and unique?",
+  "follow_up": {
+   "question": "How does it create the nonce?",
+   "opens_on": "yes"
+  },
   "reviewed_by": null
  },
  "V6.8.1": {
   "scope": "either",
   "form": "choice",
-  "line": "Does {element} trust more than one identity provider?",
+  "line": "Does {element} identify each user by a key that includes the identity provider, so that one provider cannot claim the user of another?",
   "follow_up": {
-   "question": "What key identifies a user, and does that key include the provider?",
+   "question": "Which key does it use?",
    "opens_on": "yes"
   },
   "reviewed_by": null
@@ -1113,30 +1185,42 @@
  },
  "V6.8.4": {
   "scope": "either",
-  "form": "text",
-  "line": "Where {element} needs a given login strength or recent login, which identity provider claims does it check, and what does it assume when they are missing?",
-  "follow_up": null,
+  "form": "choice",
+  "line": "Where {element} needs a given login strength or recent login, does it check identity provider claims and treat a missing claim as the lowest strength?",
+  "follow_up": {
+   "question": "Which claims does it check?",
+   "opens_on": "yes"
+  },
   "reviewed_by": null
  },
  "V7.1.1": {
   "scope": "system",
-  "form": "text",
-  "line": "Where do you document the idle timeout and the maximum lifetime of a user session, and why you chose those values?",
-  "follow_up": null,
+  "form": "choice",
+  "line": "Do your documents give the idle timeout and the maximum lifetime of a user session, with the reason for each value?",
+  "follow_up": {
+   "question": "What are the two values?",
+   "opens_on": "yes"
+  },
   "reviewed_by": null
  },
  "V7.1.2": {
   "scope": "system",
-  "form": "text",
-  "line": "How many sessions may one account hold at once, and where do you document what happens when a user goes over that number?",
-  "follow_up": null,
+  "form": "choice",
+  "line": "Do your documents give the number of sessions one account may hold at once, and the action when a user goes over that number?",
+  "follow_up": {
+   "question": "What is that number?",
+   "opens_on": "yes"
+  },
   "reviewed_by": null
  },
  "V7.1.3": {
   "scope": "system",
-  "form": "text",
-  "line": "Which single sign-on systems share sessions with the application, and where do you document how they align session expiry, logout and re-login?",
-  "follow_up": null,
+  "form": "choice",
+  "line": "Do your documents list each single sign-on system that shares sessions with the application, and how they align expiry, logout and re-login?",
+  "follow_up": {
+   "question": "Which systems do they list?",
+   "opens_on": "yes"
+  },
   "reviewed_by": null
  },
  "V7.2.1": {
@@ -1156,9 +1240,9 @@
  "V7.2.3": {
   "scope": "either",
   "form": "choice",
-  "line": "Does {element} use opaque session IDs?",
+  "line": "Does {element} make each opaque session ID with a CSPRNG, with at least 128 bits of entropy?",
   "follow_up": {
-   "question": "Which random source creates them, and how many bits of randomness does each one hold?",
+   "question": "Which random source does it use?",
    "opens_on": "yes"
   },
   "reviewed_by": null
@@ -1172,9 +1256,12 @@
  },
  "V7.3.1": {
   "scope": "either",
-  "form": "text",
-  "line": "After how long without activity does {element} make the user sign in again, and what decision sets that value?",
-  "follow_up": null,
+  "form": "choice",
+  "line": "Does {element} make the user sign in again after an idle time that a documented risk decision sets?",
+  "follow_up": {
+   "question": "What is that idle time?",
+   "opens_on": "yes"
+  },
   "reviewed_by": null
  },
  "V7.3.2": {
@@ -1235,16 +1322,22 @@
  },
  "V7.5.3": {
   "scope": "either",
-  "form": "text",
-  "line": "Which high-risk actions in {element} ask the user for another factor or a second check first, and what is that check?",
-  "follow_up": null,
+  "form": "choice",
+  "line": "Does {element} ask the user for another factor or a second check before each highly sensitive action?",
+  "follow_up": {
+   "question": "Which check does it use?",
+   "opens_on": "yes"
+  },
   "reviewed_by": null
  },
  "V7.6.1": {
   "scope": "either",
-  "form": "text",
-  "line": "How do the session lifetimes of {element} and its identity provider line up, and when does the provider make the user log in again?",
-  "follow_up": null,
+  "form": "choice",
+  "line": "Do the session lifetime and logout of {element} and its identity provider behave as documented, with a new login when the maximum time passes?",
+  "follow_up": {
+   "question": "What is that maximum time?",
+   "opens_on": "yes"
+  },
   "reviewed_by": null
  },
  "V7.6.2": {
@@ -1270,9 +1363,12 @@
  },
  "V8.1.3": {
   "scope": "system",
-  "form": "text",
-  "line": "Which context signals, such as time, location, IP address or device, does the application use in its login and access decisions, and where are they documented?",
-  "follow_up": null,
+  "form": "choice",
+  "line": "Do your documents define which context signals, such as time, location, IP address or device, the application uses in login and access decisions?",
+  "follow_up": {
+   "question": "Which signals do they define?",
+   "opens_on": "yes"
+  },
   "reviewed_by": null
  },
  "V8.1.4": {
@@ -1305,9 +1401,12 @@
  },
  "V8.2.4": {
   "scope": "either",
-  "form": "text",
-  "line": "Which context signals, such as time, location, IP address or device, does {element} check at login and again during a session, and what does it do when they change?",
-  "follow_up": null,
+  "form": "choice",
+  "line": "Does {element} check context signals, such as time, location, IP address or device, at login and during the session, and act when they change?",
+  "follow_up": {
+   "question": "Which signals does it check?",
+   "opens_on": "yes"
+  },
   "reviewed_by": null
  },
  "V8.3.1": {
@@ -1319,9 +1418,12 @@
  },
  "V8.3.2": {
   "scope": "either",
-  "form": "text",
-  "line": "When a user loses a role or permission, how soon does {element} stop honoring it, and what alerts or reverts actions taken before tokens expire?",
-  "follow_up": null,
+  "form": "choice",
+  "line": "Does {element} stop honoring a removed role or permission at once?",
+  "follow_up": {
+   "question": "What alerts on or reverts actions taken before that change applies?",
+   "opens_on": "no"
+  },
   "reviewed_by": null
  },
  "V8.3.3": {
@@ -1354,9 +1456,12 @@
  },
  "V9.1.2": {
   "scope": "either",
-  "form": "text",
-  "line": "Which signing algorithms does {element} accept for its tokens, is the none algorithm refused, and how does it prevent key confusion if it mixes symmetric and asymmetric keys?",
-  "follow_up": null,
+  "form": "choice",
+  "line": "Does {element} accept only token signing algorithms on an allowlist without none, and block key confusion if it mixes symmetric and asymmetric keys?",
+  "follow_up": {
+   "question": "Which algorithms are on the allowlist?",
+   "opens_on": "yes"
+  },
   "reviewed_by": null
  },
  "V9.1.3": {
@@ -1396,9 +1501,12 @@
  },
  "V10.1.1": {
   "scope": "either",
-  "form": "text",
-  "line": "Which components receive or can read the access and refresh tokens of {element}, and does browser code ever hold them?",
-  "follow_up": null,
+  "form": "choice",
+  "line": "Does {element} send access and refresh tokens only to the components that strictly need them?",
+  "follow_up": {
+   "question": "Which components hold them?",
+   "opens_on": "yes"
+  },
   "reviewed_by": null
  },
  "V10.1.2": {
@@ -1417,16 +1525,22 @@
  },
  "V10.2.2": {
   "scope": "either",
-  "form": "text",
-  "line": "Which authorization servers does {element} talk to, and if more than one, how does it confirm which server sent each response, for example by the iss value?",
-  "follow_up": null,
+  "form": "choice",
+  "line": "Does {element} confirm which authorization server sent each response, for example by the iss value?",
+  "follow_up": {
+   "question": "Which value does it check?",
+   "opens_on": "yes"
+  },
   "reviewed_by": null
  },
  "V10.2.3": {
   "scope": "either",
-  "form": "text",
-  "line": "Which scopes does {element} ask for from the authorization server, and does it need each of them?",
-  "follow_up": null,
+  "form": "choice",
+  "line": "Does {element} ask the authorization server only for the scopes and other authorization values that it needs?",
+  "follow_up": {
+   "question": "Which scopes does it ask for?",
+   "opens_on": "yes"
+  },
   "reviewed_by": null
  },
  "V10.3.1": {
@@ -1453,11 +1567,8 @@
  "V10.3.4": {
   "scope": "either",
   "form": "choice",
-  "line": "Does {element} need a certain login strength, method or recency?",
-  "follow_up": {
-   "question": "Does it check the acr, amr or auth_time claims of each token?",
-   "opens_on": "yes"
-  },
+  "line": "Does {element} check the acr, amr or auth_time claims of each token against the login strength, method or recency that it needs?",
+  "follow_up": null,
   "reviewed_by": null
  },
  "V10.3.5": {
@@ -1490,9 +1601,12 @@
  },
  "V10.4.4": {
   "scope": "either",
-  "form": "text",
-  "line": "Which grant types does {element} allow for each client, and does it refuse the implicit and password grants?",
-  "follow_up": null,
+  "form": "choice",
+  "line": "Does {element} allow each client only the grant types that the client needs, and refuse the implicit and password grants?",
+  "follow_up": {
+   "question": "Which grant types does it allow?",
+   "opens_on": "yes"
+  },
   "reviewed_by": null
  },
  "V10.4.5": {
@@ -1512,9 +1626,9 @@
  "V10.4.7": {
   "scope": "either",
   "form": "choice",
-  "line": "Can anyone register a client with {element} without signing in?",
+  "line": "Does {element} check the data of each newly registered client and warn users about clients it does not trust?",
   "follow_up": {
-   "question": "How does it check the new client data and warn users about untrusted clients?",
+   "question": "How does it check that data?",
    "opens_on": "yes"
   },
   "reviewed_by": null
@@ -1577,9 +1691,12 @@
  },
  "V10.4.16": {
   "scope": "either",
-  "form": "text",
-  "line": "How do clients authenticate to {element}: a shared secret, mutual TLS, or a private key JWT, and are any clients public?",
-  "follow_up": null,
+  "form": "choice",
+  "line": "Does {element} require each client to be confidential and to authenticate with mutual TLS or a private key JWT?",
+  "follow_up": {
+   "question": "Which method do the clients use?",
+   "opens_on": "yes"
+  },
   "reviewed_by": null
  },
  "V10.5.1": {
@@ -1613,18 +1730,18 @@
  "V10.5.5": {
   "scope": "either",
   "form": "choice",
-  "line": "Does {element} accept back-channel logout?",
-  "follow_up": {
-   "question": "How does it check each logout token: the logout+jwt type, the events claim, no nonce, and a short lifetime?",
-   "opens_on": "yes"
-  },
+  "line": "Does {element} check each logout token for the logout+jwt type, the events claim, no nonce and a short lifetime?",
+  "follow_up": null,
   "reviewed_by": null
  },
  "V10.6.1": {
   "scope": "either",
-  "form": "text",
-  "line": "Which response types does {element} allow as an OpenID provider, and does it refuse every implicit flow that returns a token?",
-  "follow_up": null,
+  "form": "choice",
+  "line": "Does {element}, as an OpenID provider, allow only the response types code, ciba, id_token or id_token code?",
+  "follow_up": {
+   "question": "Which of these does it allow?",
+   "opens_on": "yes"
+  },
   "reviewed_by": null
  },
  "V10.6.2": {
@@ -1657,9 +1774,12 @@
  },
  "V11.1.1": {
   "scope": "system",
-  "form": "text",
-  "line": "Which written rules govern how the application creates, stores, shares, rotates and retires its cryptographic keys, and which standard do they follow?",
-  "follow_up": null,
+  "form": "choice",
+  "line": "Do written rules define how the application creates, stores, shares, rotates and retires its cryptographic keys, by a standard such as NIST SP 800-57?",
+  "follow_up": {
+   "question": "Which standard do they follow?",
+   "opens_on": "yes"
+  },
   "reviewed_by": null
  },
  "V11.1.2": {
@@ -1741,9 +1861,12 @@
  },
  "V11.3.4": {
   "scope": "either",
-  "form": "text",
-  "line": "How does {element} generate nonces and IVs, and what stops one value from being reused with the same key?",
-  "follow_up": null,
+  "form": "choice",
+  "line": "Does {element} make sure that it never uses a nonce or IV twice with the same key?",
+  "follow_up": {
+   "question": "How does it generate nonces and IVs?",
+   "opens_on": "yes"
+  },
   "reviewed_by": null
  },
  "V11.3.5": {
@@ -1755,9 +1878,12 @@
  },
  "V11.4.1": {
   "scope": "either",
-  "form": "text",
-  "line": "Which hash algorithms does {element} use for signatures, HMACs, key derivation and random generation, and is MD5 or SHA-1 among them?",
-  "follow_up": null,
+  "form": "choice",
+  "line": "Does {element} use only approved hash functions, never MD5 or SHA-1, for signatures, HMACs, key derivation and random generation?",
+  "follow_up": {
+   "question": "Which hash functions does it use?",
+   "opens_on": "yes"
+  },
   "reviewed_by": null
  },
  "V11.4.2": {
@@ -1777,18 +1903,21 @@
  "V11.4.4": {
   "scope": "either",
   "form": "choice",
-  "line": "Does {element} turn passwords into encryption keys?",
+  "line": "Does {element} derive keys from passwords with an approved key derivation function and strong stretching settings?",
   "follow_up": {
-   "question": "Which key derivation function and which iteration or memory settings does it use?",
+   "question": "Which function and settings does it use?",
    "opens_on": "yes"
   },
   "reviewed_by": null
  },
  "V11.5.1": {
   "scope": "either",
-  "form": "text",
-  "line": "How does {element} generate its tokens, session IDs and other secret random values, and how many bits of entropy does each carry?",
-  "follow_up": null,
+  "form": "choice",
+  "line": "Does {element} make every token, session ID and other secret random value with a CSPRNG and at least 128 bits of entropy?",
+  "follow_up": {
+   "question": "Which random source does it use?",
+   "opens_on": "yes"
+  },
   "reviewed_by": null
  },
  "V11.5.2": {
@@ -1800,9 +1929,12 @@
  },
  "V11.6.1": {
   "scope": "either",
-  "form": "text",
-  "line": "Which algorithms does {element} use to create keys and to sign and verify signatures, and which library generates the keys?",
-  "follow_up": null,
+  "form": "choice",
+  "line": "Does {element} use only approved algorithms to create keys and to create and check signatures?",
+  "follow_up": {
+   "question": "Which algorithms does it use?",
+   "opens_on": "yes"
+  },
   "reviewed_by": null
  },
  "V11.6.2": {
@@ -1821,9 +1953,12 @@
  },
  "V11.7.2": {
   "scope": "either",
-  "form": "text",
-  "line": "How does {element} limit the sensitive data it holds in memory while it works, and how soon does it encrypt that data again?",
-  "follow_up": null,
+  "form": "choice",
+  "line": "Does {element} keep only the sensitive data it needs in memory, and encrypt that data again as soon as it is done with it?",
+  "follow_up": {
+   "question": "How does it limit that data?",
+   "opens_on": "yes"
+  },
   "reviewed_by": null
  },
  "V12.1.1": {
@@ -1835,19 +1970,19 @@
  },
  "V12.1.2": {
   "scope": "element",
-  "form": "text",
-  "line": "Which TLS cipher suites does {element} enable, in what order of preference, and do all of them give forward secrecy?",
-  "follow_up": null,
+  "form": "choice",
+  "line": "Does {element} enable only recommended TLS cipher suites, with the strongest ones preferred?",
+  "follow_up": {
+   "question": "Which suites does it enable, in order of preference?",
+   "opens_on": "yes"
+  },
   "reviewed_by": null
  },
  "V12.1.3": {
   "scope": "element",
   "form": "choice",
-  "line": "Does {element} authenticate callers by mTLS client certificate?",
-  "follow_up": {
-   "question": "How does it check that each certificate chains to a trusted CA before it uses the identity?",
-   "opens_on": "yes"
-  },
+  "line": "Does {element} check that each mTLS client certificate chains to a trusted CA before it uses the certificate identity?",
+  "follow_up": null,
   "reviewed_by": null
  },
  "V12.1.4": {
@@ -1901,9 +2036,12 @@
  },
  "V12.3.4": {
   "scope": "element",
-  "form": "text",
-  "line": "Which internal CA or pinned self-signed certificates does the client of {element} trust, and does it reject all others?",
-  "follow_up": null,
+  "form": "choice",
+  "line": "Does the client of {element} trust only its internal CA or specific pinned self-signed certificates, and reject all others?",
+  "follow_up": {
+   "question": "Which CA or certificates does it trust?",
+   "opens_on": "yes"
+  },
   "reviewed_by": null
  },
  "V12.3.5": {
@@ -1922,9 +2060,12 @@
  },
  "V13.1.2": {
   "scope": "either",
-  "form": "text",
-  "line": "What connection limit is documented for {element}, and what does the application do when that limit is reached?",
-  "follow_up": null,
+  "form": "choice",
+  "line": "Do your documents give a connection limit for {element}, and the action of the application when it reaches that limit?",
+  "follow_up": {
+   "question": "What is that limit?",
+   "opens_on": "yes"
+  },
   "reviewed_by": null
  },
  "V13.1.3": {
@@ -1936,9 +2077,12 @@
  },
  "V13.1.4": {
   "scope": "system",
-  "form": "text",
-  "line": "Which secrets does the documentation name as critical to security, and how often must each one be rotated?",
-  "follow_up": null,
+  "form": "choice",
+  "line": "Does the documentation name the secrets critical to security, with a rotation schedule for each one?",
+  "follow_up": {
+   "question": "Which secrets does it name?",
+   "opens_on": "yes"
+  },
   "reviewed_by": null
  },
  "V13.2.1": {
@@ -1950,9 +2094,12 @@
  },
  "V13.2.2": {
   "scope": "element",
-  "form": "text",
-  "line": "Which permissions does the account behind {element} hold, and are they cut to only what it needs?",
-  "follow_up": null,
+  "form": "choice",
+  "line": "Does the account behind {element} hold only the permissions that it needs?",
+  "follow_up": {
+   "question": "Which permissions does it hold?",
+   "opens_on": "yes"
+  },
   "reviewed_by": null
  },
  "V13.2.3": {
@@ -1964,9 +2111,12 @@
  },
  "V13.2.4": {
   "scope": "system",
-  "form": "text",
-  "line": "Where is the allowlist of external hosts, data sources and files the application may reach, and at which layer is it enforced?",
-  "follow_up": null,
+  "form": "choice",
+  "line": "Does an allowlist define the external hosts, data sources and files that the application may reach?",
+  "follow_up": {
+   "question": "At which layer is it enforced?",
+   "opens_on": "yes"
+  },
   "reviewed_by": null
  },
  "V13.2.5": {
@@ -1985,16 +2135,22 @@
  },
  "V13.3.1": {
   "scope": "either",
-  "form": "text",
-  "line": "Where does {element} get its secrets, such as a vault or HSM, and are any secrets present in source code or build artifacts?",
-  "follow_up": null,
+  "form": "choice",
+  "line": "Does {element} get all its backend secrets from a secrets manager, such as a vault, with none in source code or build artifacts?",
+  "follow_up": {
+   "question": "Which secrets manager does it use?",
+   "opens_on": "yes"
+  },
   "reviewed_by": null
  },
  "V13.3.2": {
   "scope": "either",
-  "form": "text",
-  "line": "Which people and services can read the secrets that {element} uses, and is each grant limited to need?",
-  "follow_up": null,
+  "form": "choice",
+  "line": "Is read access to the secrets of {element} limited to the people and services that need it?",
+  "follow_up": {
+   "question": "Who can read them?",
+   "opens_on": "yes"
+  },
   "reviewed_by": null
  },
  "V13.3.3": {
@@ -2041,9 +2197,12 @@
  },
  "V13.4.5": {
   "scope": "element",
-  "form": "text",
-  "line": "Which API documentation, health and metrics endpoints does {element} expose in production, and who can reach them?",
-  "follow_up": null,
+  "form": "choice",
+  "line": "Does {element} keep API documentation, health and metrics endpoints unreachable in production, except where exposure is intended?",
+  "follow_up": {
+   "question": "Which of these endpoints does it expose?",
+   "opens_on": "no"
+  },
   "reviewed_by": null
  },
  "V13.4.6": {
@@ -2090,16 +2249,22 @@
  },
  "V14.2.3": {
   "scope": "either",
-  "form": "text",
-  "line": "Which outside parties, such as analytics or tracking services, receive data from {element}, and does any of that data count as sensitive?",
-  "follow_up": null,
+  "form": "choice",
+  "line": "Does {element} keep sensitive data away from outside parties it does not trust, such as analytics or tracking services?",
+  "follow_up": {
+   "question": "Which outside parties receive data from it?",
+   "opens_on": "yes"
+  },
   "reviewed_by": null
  },
  "V14.2.4": {
   "scope": "either",
-  "form": "text",
-  "line": "Which controls for encryption, retention, logging and privacy does {element} apply to its sensitive data, and do they match the documented protection level?",
-  "follow_up": null,
+  "form": "choice",
+  "line": "Does {element} apply to its sensitive data the encryption, retention, logging and privacy controls that its protection level requires?",
+  "follow_up": {
+   "question": "Which controls does it apply?",
+   "opens_on": "yes"
+  },
   "reviewed_by": null
  },
  "V14.2.5": {
@@ -2167,9 +2332,12 @@
  },
  "V15.1.3": {
   "scope": "either",
-  "form": "text",
-  "line": "Which operations of {element} are slow or resource-heavy, and what written plan stops them from exhausting capacity or outrunning caller timeouts?",
-  "follow_up": null,
+  "form": "choice",
+  "line": "Do your documents name the slow or resource-heavy operations of {element}, with a plan to stop them from exhausting capacity or outrunning timeouts?",
+  "follow_up": {
+   "question": "Which operations do they name?",
+   "opens_on": "yes"
+  },
   "reviewed_by": null
  },
  "V15.1.4": {
@@ -2244,9 +2412,12 @@
  },
  "V15.3.4": {
   "scope": "either",
-  "form": "text",
-  "line": "Which header or field gives {element} the original client IP address, which proxy sets it, and can an end user forge it?",
-  "follow_up": null,
+  "form": "choice",
+  "line": "Does {element} take the original client IP address only from a field that a trusted proxy sets and an end user cannot forge?",
+  "follow_up": {
+   "question": "Which header or field holds it?",
+   "opens_on": "yes"
+  },
   "reviewed_by": null
  },
  "V15.3.5": {
@@ -2328,16 +2499,22 @@
  },
  "V16.2.4": {
   "scope": "either",
-  "form": "text",
-  "line": "Which log processor reads the logs of {element}, and what common format and correlation fields let it link records across components?",
-  "follow_up": null,
+  "form": "choice",
+  "line": "Can the log processor in use read the logs of {element} and link them to records from other components, for example by a common format?",
+  "follow_up": {
+   "question": "Which format do the logs use?",
+   "opens_on": "yes"
+  },
   "reviewed_by": null
  },
  "V16.2.5": {
   "scope": "either",
-  "form": "text",
-  "line": "Before {element} writes sensitive values to a log, which values does it drop entirely, and which does it mask or hash?",
-  "follow_up": null,
+  "form": "choice",
+  "line": "Before {element} writes a log, does it drop, mask or hash each sensitive value as the protection level of that value requires?",
+  "follow_up": {
+   "question": "Which values does it drop entirely?",
+   "opens_on": "yes"
+  },
   "reviewed_by": null
  },
  "V16.3.1": {
@@ -2384,9 +2561,12 @@
  },
  "V16.4.3": {
   "scope": "either",
-  "form": "text",
-  "line": "Which separate system receives the logs of {element} for detection and alerting, and how are the logs protected in transit?",
-  "follow_up": null,
+  "form": "choice",
+  "line": "Does {element} send its logs securely to a separate system for detection and alerting?",
+  "follow_up": {
+   "question": "Which system receives them?",
+   "opens_on": "yes"
+  },
   "reviewed_by": null
  },
  "V16.5.1": {

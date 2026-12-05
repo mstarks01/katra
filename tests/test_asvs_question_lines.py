@@ -113,6 +113,32 @@ def test_the_loader_refuses_an_element_in_a_follow_up():
         line_of("V1.2.5", _entry(follow_up=follow_up))
 
 
+@pytest.mark.parametrize(
+    "line",
+    [
+        (
+            "Which language does {element} use, and if it uses unmanaged code,"
+            " which safe string and buffer functions prevent overflows?"
+        ),
+        "Does {element} accept rich HTML, and if so, which sanitizer cleans it?",
+        (
+            "Which contexts does {element} write values into, and how does it"
+            " encode each one?"
+        ),
+        "Which hosts does {element} call? How does it check them?",
+    ],
+)
+def test_the_loader_refuses_a_text_line_that_asks_two_questions(line):
+    with pytest.raises(FrameworkPackageError, match="asks one question"):
+        line_of("V1.2.5", _entry(form="text", line=line, follow_up=None))
+
+
+def test_the_loader_refuses_a_follow_up_that_asks_two_questions():
+    follow_up = {"question": "Which call? How does it quote?", "opens_on": "yes"}
+    with pytest.raises(FrameworkPackageError, match="asks one question"):
+        line_of("V1.2.5", _entry(follow_up=follow_up))
+
+
 def test_each_follow_up_opens_on_a_choice_line():
     assert all(
         line.form == "choice" for line in QUESTION_LINES.values() if line.follow_up

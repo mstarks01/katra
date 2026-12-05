@@ -9,6 +9,7 @@ Code writes the words, so no model text reaches the person who answers
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import Literal, get_args
 
@@ -39,6 +40,14 @@ LINE_MAX_CHARS = 200
 #: The words an ``either`` line puts at its placeholder when it names no
 #: element.
 SYSTEM_WORDS = "the application"
+#: A second question inside a ``text`` line: a part that opens on a
+#: condition, or a question word after ", and". The condition belongs in a
+#: ``choice`` line and the second question in its follow-up.
+_SECOND_QUESTION = re.compile(
+    r"\bif (?:so|it|yes|no|not|any)\b"
+    r"|, and (?:if|which|how|what|who|where|when|why|does|do|is|are)\b",
+    re.IGNORECASE,
+)
 
 
 @dataclass(frozen=True)
@@ -81,9 +90,18 @@ class QuestionLine:
 
         A ``system`` line holds no placeholder; an ``element`` or ``either``
         line holds one, and a follow-up holds none. Only a ``choice`` line has
-        a follow-up. No line with its follow-up is longer than
-        :data:`LINE_MAX_CHARS`.
+        a follow-up. The line and its follow-up each ask one question, and a
+        ``text`` line asks no second question inside its sentence. No line
+        with its follow-up is longer than :data:`LINE_MAX_CHARS`.
         """
+        questions = [self.line, *([self.follow_up.question] if self.follow_up else [])]
+        if any(question.count("?") != 1 for question in questions):
+            return "each line and follow-up asks one question, with one question mark"
+        if self.form == "text" and _SECOND_QUESTION.search(self.line):
+            return (
+                "a text line asks one question; put a condition or a second"
+                " question in a choice line and its follow-up"
+            )
         holes = self.line.count(PLACEHOLDER)
         wanted = 0 if self.scope == "system" else 1
         if holes != wanted:
