@@ -36,6 +36,7 @@ from katra.account_model import (
     Account,
     FrameworkAccess,
     Role,
+    SessionView,
     TargetKind,
     login_role,
     mfa_lowers,
@@ -292,6 +293,24 @@ class Caller:
     #: Whether the login of the session met the current MFA rule of its
     #: source (ADR 0139). A ``/v1`` token has no such rule.
     mfa_met: bool = True
+
+    @classmethod
+    def of_session(
+        cls, session: SessionView, client_address: str | None, request_id: str | None
+    ) -> Caller:
+        """The caller of a web Session, with the Account and the login as
+        ``session`` holds them. **The one reader of a Session for a caller**:
+        each request, each check of an open event stream and the confirm of a
+        test login call it, so each check reads the role and the MFA rule as
+        the store holds them now. ``tests/test_one_reader_lints.py`` holds
+        this rule."""
+        return cls(
+            account=session.account,
+            recent_login_at=session.recent_login_at,
+            client_address=client_address,
+            request_id=request_id,
+            mfa_met=session.mfa_met,
+        )
 
     @property
     def actor(self) -> Actor:

@@ -7,6 +7,7 @@ test that logs a person in clears the cookies first, as a new browser does.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import time
 from datetime import UTC, datetime
@@ -18,7 +19,7 @@ from jwt.algorithms import ECAlgorithm, OKPAlgorithm, RSAAlgorithm
 from sqlalchemy import delete, select, update
 
 import webapp.oidc_login
-from katra.account_model import Actor, NewPasskey, Role, SourceSettings
+from katra.account_model import Actor, NewPasskey, Role, SourceSettings, digest
 from katra.account_rows import can_log_in
 from katra.identity_sources import IdentitySources
 from katra.invitations import Invitations, _passkey_accepts
@@ -913,6 +914,62 @@ class TestTheMfaRule:
         )
         assert (page.status_code, page.headers["location"]) == (303, "/login")
         assert client.get("/workspace/runs").status_code == 200
+
+    def test_a_stricter_rule_closes_a_stream_of_another_account_s_job(
+        self, web, provider
+    ):
+        """The check of an open event stream reads the MFA rule of the
+        session's source again, so an administrator session that no longer
+        meets it acts as a member and its stream on another account's job
+        closes with no frame (ADR 0139)."""
+        from types import SimpleNamespace
+
+        from katra.account_model import Account
+        from katra.authorization import Caller
+        from katra.jobs import StreamClose
+        from tests.test_login import TestAnEndedSession
+        from webapp.login import check_stream
+
+        client, store = web
+        source_id = add_source(client).json()["id"]
+        run_test_login(client, provider, source_id)
+        assert self.rule(client, source_id).status_code == 200
+        set_enabled(client, passkey_source_id(store), False)
+        set_enabled(client, source_id, True)
+        person_login(client, provider, source_id, "root", groups=["katra-admins"])
+        root = account_of(store, "root")
+        job = TestAnEndedSession().foreign_job(store)
+        request = SimpleNamespace(
+            app=client.app,
+            state=SimpleNamespace(
+                session=SimpleNamespace(
+                    id_sha256=digest(client.cookies[SESSION_COOKIE])
+                ),
+                caller=Caller(
+                    account=Account(
+                        owner_id=root.owner_id,
+                        kind=root.kind,
+                        role=root.role,
+                        name=root.name,
+                        email=None,
+                        disabled_at=None,
+                        made_by_recovery=False,
+                    ),
+                    recent_login_at=datetime.now(UTC),
+                    client_address="127.0.0.1",
+                    request_id=None,
+                    mfa_met=True,
+                ),
+            ),
+        )
+        assert asyncio.run(check_stream(request, job)) is None
+        write(
+            store,
+            update(identity_sources_table)
+            .where(identity_sources_table.c.id == source_id)
+            .values(mfa_rule=json.dumps({"claim": "amr", "values": ["hwk"]})),
+        )
+        assert asyncio.run(check_stream(request, job)) == StreamClose(None)
 
     def test_a_session_that_fails_a_stricter_rule_runs_no_restricted_framework(
         self, web, provider
