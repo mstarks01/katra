@@ -6,10 +6,11 @@ peer, or an address of ``X-Forwarded-For`` where the peer is a trusted proxy.
 :class:`RateLimiter` counts, for each address in a sliding window, the calls
 that each row of :data:`LIMITS` names: refused attempts for the ``login`` and
 ``v1`` rows, each options call for the ``login_options`` row, and each
-refusal of a known caller for the ``access`` row. An
+refusal of a known caller for the ``access`` row. The ``save`` row counts
+each save of an account, by its owner ID, in place of an address. An
 IPv6 address counts by its ``/64``, because one host holds the whole prefix.
 The table lives in process memory and holds at most :data:`MAX_ADDRESSES`
-addresses; a full table drops the address whose last call is the oldest. A
+keys; a full table drops the key whose last call is the oldest. A
 restart clears it.
 """
 
@@ -29,9 +30,10 @@ from katra.network import TrustedProxies, parse_address
 
 #: The routes that a row of :data:`LIMITS` guards: the refused logins,
 #: Setup Codes and passkey responses; the refused ``/v1`` credentials; the
-#: login options, which each add a login record; and the refusals of a known
-#: caller, which each add an Audit Record up to the bound of the row.
-LimitedRoute = Literal["login", "v1", "login_options", "access"]
+#: login options, which each add a login record; the refusals of a known
+#: caller, which each add an Audit Record up to the bound of the row; and the
+#: answer, amendment and correction saves of one account.
+LimitedRoute = Literal["login", "v1", "login_options", "access", "save"]
 
 
 @dataclass(frozen=True)
@@ -50,6 +52,11 @@ LIMITS: dict[LimitedRoute, Limit] = {
     "v1": Limit(calls=30, window_seconds=600.0),
     "login_options": Limit(calls=30, window_seconds=600.0),
     "access": Limit(calls=10, window_seconds=600.0),
+    # Two saves a second for a minute. The page sends one save at a time,
+    # after each answer, so a person who answers each question by hand stays
+    # under it. A save at the ceiling of the held answers checks its answer
+    # pairs in about 1 s, so the row bounds the CPU that one account holds.
+    "save": Limit(calls=120, window_seconds=60.0),
 }
 
 #: How many addresses the table of each route holds.
