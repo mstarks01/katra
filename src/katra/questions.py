@@ -454,8 +454,8 @@ def _open(
 class Fallback:
     """How the critic named the open facts that have no place in the model.
 
-    ``typed`` names a kind from the question table and an element; ``free_text``
-    fell back to a ``subject``. The share that fell back is what says whether
+    ``typed`` names a kind from the question table and an element, or asks
+    a package's question line; ``free_text`` fell back to a ``subject``. The share that fell back is what says whether
     the table is enough (``QA-2026-09-26-03-E8``): a low, steady share means it
     is, and the fallback texts name the kinds it lacks.
     """
@@ -473,14 +473,24 @@ class Fallback:
 
 
 def question_fallback(analyses: Sequence[FrameworkAnalysis]) -> Fallback:
-    """Count a report's typed and free-text open facts across its verdicts."""
+    """Count a report's typed and free-text open facts across its verdicts.
+
+    A subject on a claim whose package holds a question line
+    (:meth:`~katra.claims.Claim.question_line`) is typed: code wrote it from
+    a closed table.
+    """
     refs = [
-        ref
+        (ref, type(claim).question_line(claim) is not None)
         for block in analyses
         for claim in block.all_claims()
         for ref in claim.verdict.related_unknowns
     ]
+    sound = [(ref.kind, lined) for ref, lined in refs if ref.sound]
     return Fallback(
-        typed=sum(1 for ref in refs if ref.sound and ref.kind == "question"),
-        free_text=sum(1 for ref in refs if ref.sound and ref.kind == "subject"),
+        typed=sum(
+            1
+            for kind, lined in sound
+            if kind == "question" or (kind == "subject" and lined)
+        ),
+        free_text=sum(1 for kind, lined in sound if kind == "subject" and not lined),
     )

@@ -51,6 +51,7 @@ from katra.job_controls import (
 from katra.sources import text_digest
 from katra.system_model import SystemModel
 from tests.factories import (
+    asvs_claim_id,
     asvs_draft,
     sample_analysis,
     sample_draft,
@@ -112,10 +113,10 @@ def _applied(*copies: CopiedControl, model: SystemModel | None = None):
 
 
 def _asvs_draft(requirement: str, *elements: str) -> DraftRequirementRuling:
-    chapter, section, item = requirement.removeprefix("V").split(".")
+    chapter = requirement.removeprefix("V").split(".")[0]
     lane = {"11": "cryptography", "6": "authentication"}[chapter]
     return asvs_draft(
-        id=f"v5.0.0-{chapter}.{section}.{item}",
+        id=asvs_claim_id(requirement),
         chapter=lane,
         affected_element_ids=list(elements),
     )

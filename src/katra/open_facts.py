@@ -17,7 +17,7 @@ it, so it cannot drift from the verdicts it describes.
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
 from katra.analysis import ControlAttribute, held_state, held_text
@@ -194,13 +194,39 @@ def _attribute_questions(attribute: str) -> tuple[str, str]:
 def flow_words(flow: DataFlow, names: Mapping[str, str]) -> str:
     """How a **Data Flow** reads as a place: the connection its source initiates.
 
-    The one wording of a flow as a place; every label that names one calls
-    this. The direction is the flow's own (``GLOSSARY.md``): the source starts
-    the connection.
+    The one wording of a flow as a place; :func:`place_words` calls this.
+    The direction is the flow's own (``GLOSSARY.md``): the source starts the
+    connection.
     """
     source = names.get(flow.source, flow.source)
     destination = names.get(flow.destination, flow.destination)
     return f"the connection initiated by {source} to {destination}"
+
+
+def place_words(
+    element_id: str, names: Mapping[str, str], model: SystemModel | None
+) -> str:
+    """How one element reads as a place: a flow as its connection
+    (:func:`flow_words`), and any other element by its name.
+
+    The one wording of an element as a place; every label that names one
+    calls this.
+    """
+    element = model.get(element_id) if model is not None else None
+    if isinstance(element, DataFlow):
+        return flow_words(element, names)
+    return names.get(element_id, element_id)
+
+
+def places_words(
+    element_ids: Sequence[str], names: Mapping[str, str], model: SystemModel | None
+) -> str:
+    """How elements read as one place, in their order: each as
+    :func:`place_words` words it, joined as "A and B" or "A, B and C"."""
+    words = [place_words(element_id, names, model) for element_id in element_ids]
+    if len(words) < 2:
+        return "".join(words)
+    return f"{', '.join(words[:-1])} and {words[-1]}"
 
 
 def assertion_label(
@@ -246,12 +272,11 @@ def label_of(
     :attr:`~katra.claims.UnknownRef.kind`. An assertion is worded
     from ``catalog`` (:func:`assertion_label`).
     """
-    where = names.get(ref.element_id, ref.element_id)
+    where = place_words(ref.element_id, names, model)
     flow = model.get(ref.element_id) if model is not None else None
     if isinstance(flow, DataFlow):
         source = names.get(flow.source, flow.source)
         destination = names.get(flow.destination, flow.destination)
-        where = flow_words(flow, names)
         if ref.kind == "attribute":
             match ref.attribute:
                 case "authentication":
@@ -303,9 +328,10 @@ def group_of(ref: UnknownRef) -> tuple[str, str]:
     The kind is read through :attr:`~katra.claims.UnknownRef.kind`.
     An assertion and a free-text subject each ask their own question, so every
     assertion shares one group, and every subject shares another.
-    Only the critic writes a free-text subject, and the subject's heading
-    says so: the page shows the question as the critic's words, not as a
-    request from the service.
+    Only the critic asks a subject, in its own words or in the words of its
+    package's question line (:meth:`~katra.claims.Claim.question_line`),
+    and the subject's heading says so: the page shows the question as the
+    critic's, not as a request from the service.
     """
     match ref.kind:
         case "capability":

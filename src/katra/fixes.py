@@ -35,8 +35,8 @@ from katra.assertions import (
 )
 from katra.claim_identity import row_controls
 from katra.claims import Claim, FrameworkAnalysis
-from katra.open_facts import attribute_words, element_names, flow_words
-from katra.system_model import DataFlow, SystemModel
+from katra.open_facts import attribute_words, element_names, place_words
+from katra.system_model import SystemModel
 
 #: A missing control: the subject it is missing on, and the control.
 ControlKey = tuple[str, str]
@@ -91,17 +91,13 @@ def missing_controls(
 
 
 def label_of(key: ControlKey, names: Mapping[str, str], model: SystemModel) -> str:
-    """The control to add, and where: a flow reads through :func:`flow_words`.
+    """The control to add, and where (:func:`~katra.open_facts.place_words`).
 
     A part of a question kind is named by the protection it asks for, because
     its predicate name is no phrase.
     """
     subject, control = key
-    element = model.get(subject)
-    if isinstance(element, DataFlow):
-        where = flow_words(element, names)
-    else:
-        where = names.get(subject, subject)
+    where = place_words(subject, names, model)
     name = parse_predicate(control)
     asked = None if name is None else REGISTRY[name].asked
     if asked is not None:
