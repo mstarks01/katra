@@ -2,6 +2,7 @@
 
 import json
 import time
+from unittest.mock import Mock
 
 import pytest
 
@@ -750,10 +751,8 @@ class TestQuoteVerification:
     def quoted(count):
         """Spoofing drafts that hold ``count`` quote grounds in all."""
         ground = Ground(kind="quote", text="log in to the web app", source_label=LABEL)
-        sizes = [MAX_GROUNDS_PER_CLAIM] * (count // MAX_GROUNDS_PER_CLAIM)
-        sizes += (
-            [count % MAX_GROUNDS_PER_CLAIM] if count % MAX_GROUNDS_PER_CLAIM else []
-        )
+        full, rest = divmod(count, MAX_GROUNDS_PER_CLAIM)
+        sizes = [MAX_GROUNDS_PER_CLAIM] * full + ([rest] if rest else [])
         return {
             "spoofing": [
                 sample_draft(f"S-{at + 1:02d}", grounds=[ground] * size)
@@ -774,10 +773,8 @@ class TestQuoteVerification:
         """Each quote is one search of its source, so the work of the check is
         the count of quotes times the source. The count is bounded here, and
         the source by ``max_source_bytes``."""
-        checked = []
-        monkeypatch.setattr(
-            fan_in, "verify_normalized", lambda *args: checked.append(args) or True
-        )
+        checked = Mock(return_value=True)
+        monkeypatch.setattr(fan_in, "verify_normalized", checked)
 
         with pytest.raises(DraftJoinError, match=str(MAX_QUOTES_PER_JOIN)):
             join_drafts(
@@ -787,7 +784,7 @@ class TestQuoteVerification:
                 SOURCES,
                 assertions=None,
             )
-        assert checked == []
+        assert checked.call_count == 0
 
     def test_a_refused_quote_near_the_source_is_repaired_and_marked(self, model):
         """The ground carries the submitter's words, and the mark carries

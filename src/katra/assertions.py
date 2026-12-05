@@ -172,7 +172,6 @@ __all__ = [
     "SupportSpan",
     "UnknownReason",
     "admissible",
-    "answer",
     "answered",
     "answers_of",
     "apply_projection",
@@ -1919,7 +1918,7 @@ def without(catalog: AssertionCatalog, identities: Collection[str]) -> Assertion
     computed from the row's own parts: changing a value makes a different row,
     so a caller drops one identity and adds another rather than editing a row
     in place. Nothing here checks that ``identities`` names anything — a caller
-    that wants a stale retraction reported asks :func:`answer` first.
+    that wants a stale retraction reported asks :func:`answers_of` first.
     """
     dropped = frozenset(identities)
     kept = [entry for entry in catalog.entries if assertion_id(entry) not in dropped]
@@ -2324,8 +2323,8 @@ def states_missing(entry: Assertion) -> bool:
     return entry.value in (ABSENT, missing)
 
 
-def answer(catalog: AssertionCatalog, subject: str, predicate: str) -> Answer:
-    """What ``catalog`` holds about ``subject`` under ``predicate``.
+def answers_of(catalog: AssertionCatalog) -> AnswerAt:
+    """What ``catalog`` holds about each subject under each predicate.
 
     The typed query every consumer asks instead of walking the rows: a
     consumer that walked them would decide for itself which rows count, and
@@ -2333,12 +2332,6 @@ def answer(catalog: AssertionCatalog, subject: str, predicate: str) -> Answer:
     per predicate by construction**, so a control on one interaction can
     never suppress an unknown on another, and a mechanism can never imply a
     second factor, a grant or a rotation.
-    """
-    return answers_of(catalog)(subject, predicate)
-
-
-def answers_of(catalog: AssertionCatalog) -> AnswerAt:
-    """:func:`answer` for each subject and predicate of ``catalog``.
 
     It groups the rows, the settled rows and the conflicts by place once. So
     a caller that asks of many places reads the catalog once, and not once

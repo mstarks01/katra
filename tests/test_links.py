@@ -11,18 +11,20 @@ exists to feed, so a link that writes a row nothing can read fails here.
 from __future__ import annotations
 
 import asyncio
+from unittest.mock import Mock
 
 import pytest
 from pydantic import ValidationError
 
 from katra import graph
+from katra import links as links_module
 from katra.assertions import (
     ABSENT,
     Assertion,
     AssertionCatalog,
     AssertionRecord,
     Subject,
-    answer,
+    answers_of,
 )
 from katra.candidates import generate_candidates
 from katra.engine import EngineInputError
@@ -30,9 +32,11 @@ from katra.fact_answers import STORED, FactAnswer, fact_line
 from katra.frameworks import PACKAGES
 from katra.links import (
     ANSWERS_LABEL,
+    MAX_LINK_ANSWERS,
     NONE_OF_THESE,
     LinkAnswer,
     apply_answers,
+    check_answers,
     fold_principal,
     link_questions,
     with_link_answers,
@@ -248,30 +252,30 @@ class TestTheQuestions:
 
     def test_an_answered_principal_is_not_asked_again(self, model):
         link = LinkAnswer(principal="customer accounts", element=NONE_OF_THESE)
-        linked, _ = apply_answers(catalog(), model, [link])
+        linked, _ = apply_answers(catalog(), model, [link], [])
         assert link_questions(linked, model) == ()
 
 
 class TestTheRowAnAnswerWrites:
     def test_the_row_is_stated_and_passes_the_gate(self, model):
         link = LinkAnswer(principal="Customer accounts", element="entity:customer")
-        linked, issues = apply_answers(catalog(), model, [link])
+        linked, issues = apply_answers(catalog(), model, [link], [])
         record = AssertionRecord.over(linked, model, answered([link]), proposed=1)
 
         assert issues == []
         assert record.issues == []
-        (row,) = answer(record.catalog, PRINCIPAL, "represented-by").settled
+        (row,) = answers_of(record.catalog)(PRINCIPAL, "represented-by").settled
         assert (row.value, row.basis) == ("entity:customer", "stated")
         assert row.support[0].source_label == ANSWERS_LABEL
         assert row.origin == "answer"
 
     def test_none_of_these_settles_the_link_as_absent(self, model):
         link = LinkAnswer(principal="customer accounts", element=NONE_OF_THESE)
-        linked, _ = apply_answers(catalog(), model, [link])
+        linked, _ = apply_answers(catalog(), model, [link], [])
         record = AssertionRecord.over(linked, model, answered([link]), proposed=1)
 
         assert record.issues == []
-        (row,) = answer(record.catalog, PRINCIPAL, "represented-by").settled
+        (row,) = answers_of(record.catalog)(PRINCIPAL, "represented-by").settled
         assert row.value == ABSENT
         assert "absent" not in {subject.id for subject in record.catalog.subjects}
 
@@ -289,7 +293,7 @@ class TestTheRowAnAnswerWrites:
                 support=[],
             ),
         )
-        linked, _ = apply_answers(held, model, [link])
+        linked, _ = apply_answers(held, model, [link], [])
         values = [
             entry.value
             for entry in linked.entries
@@ -299,19 +303,19 @@ class TestTheRowAnAnswerWrites:
 
     def test_an_answer_no_principal_matches_says_so(self, model):
         link = LinkAnswer(principal="the payroll team", element="entity:customer")
-        linked, issues = apply_answers(catalog(), model, [link])
+        linked, issues = apply_answers(catalog(), model, [link], [])
         assert [issue.code for issue in issues] == ["unmatched-link"]
         assert linked == catalog()
 
     def test_an_element_the_model_lacks_says_so(self, model):
         link = LinkAnswer(principal="customer accounts", element="process:nowhere")
-        _, issues = apply_answers(catalog(), model, [link])
+        _, issues = apply_answers(catalog(), model, [link], [])
         assert [issue.code for issue in issues] == ["unknown-link-element"]
 
     def test_without_the_answers_source_the_row_is_refused(self, model):
         """The quote is checked like any other, so a missing Source fails closed."""
         link = LinkAnswer(principal="customer accounts", element="entity:customer")
-        linked, _ = apply_answers(catalog(), model, [link])
+        linked, _ = apply_answers(catalog(), model, [link], [])
         record = AssertionRecord.over(
             linked, model, {DESCRIPTION.label: DESCRIPTION.text}, proposed=1
         )
@@ -335,7 +339,7 @@ class TestTheRuleTheLinkFeeds:
             ]
 
         link = LinkAnswer(principal="customer accounts", element="entity:customer")
-        linked, _ = apply_answers(catalog(), model, [link])
+        linked, _ = apply_answers(catalog(), model, [link], [])
         assert fired(catalog()) == []
         assert fired(linked)
 
@@ -352,7 +356,7 @@ class TestThePrepareSeam:
         record = graph._resolve_assertions(KEYS.state(ctx), model)
 
         assert record.issues == []
-        assert answer(record.catalog, PRINCIPAL, "represented-by").settled
+        assert answers_of(record.catalog)(PRINCIPAL, "represented-by").settled
 
 
 def catalog_client(runner=None):
@@ -450,3 +454,48 @@ class TestTheReportPage:
 
     def test_a_report_with_no_catalog_asks_nothing(self, tiers):
         assert self.link_questions(tiers, None) == []
+
+
+class TestTheWorkOfALinkCheck:
+    """A save checks each link answer alone, with the link step only. So the
+    check of a save writes no fact row for each link, and its work grows with
+    the links times the principals, not with the links times the catalog."""
+
+    def fact_writes(self, monkeypatch, count):
+        """How many times a check of ``count`` link answers writes fact rows."""
+        principals = [f"team {at}" for at in range(count)]
+        held = AssertionCatalog(
+            subjects=[
+                Subject(id=f"principal:team-{at}", type="principal", label=name)
+                for at, name in enumerate(principals)
+            ],
+            entries=[
+                inferred(f"principal:team-{at}", "mfa-requirement", ABSENT)
+                for at in range(count)
+            ],
+        )
+        links = [
+            LinkAnswer(principal=name, element="entity:customer") for name in principals
+        ]
+        counted = Mock(wraps=links_module.fact_rows)
+        with monkeypatch.context() as patched:
+            patched.setattr(links_module, "fact_rows", counted)
+            check_answers(
+                links,
+                [],
+                valid_model(),
+                held,
+                set(),
+                [],
+                asked_links=[fold_principal(name) for name in principals],
+                earlier_links=(),
+                reopen=False,
+            )
+        return counted.call_count
+
+    def test_a_save_at_the_link_ceiling_writes_the_fact_rows_as_one_link_does(
+        self, monkeypatch
+    ):
+        assert self.fact_writes(monkeypatch, MAX_LINK_ANSWERS) == self.fact_writes(
+            monkeypatch, 1
+        )

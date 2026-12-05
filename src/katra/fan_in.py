@@ -99,13 +99,12 @@ _NO_TEXTS: Mapping[str, str] = MappingProxyType({})
 
 #: The most quote grounds that one join checks. The check searches the source
 #: that a quote names once for each quote, so its work is this count times the
-#: source, which ``max_source_bytes`` bounds. A lane can emit
-#: :data:`~katra.claims.MAX_CLAIMS_PER_BATCH` claims of
-#: :data:`~katra.claims.MAX_QUOTES_PER_PROPOSAL` quotes, and a package has up
-#: to 17 lanes, so the lane bounds alone admit 136,000 quotes. The largest
-#: archived join holds 196. At this count and the 100 KiB source limit, the
-#: check took 0.42 s for short quotes that the source does not hold and 0.9 s
-#: for 1,000-character quotes that the source almost holds at each place.
+#: source, which ``max_source_bytes`` bounds. The lane bounds admit
+#: :data:`~katra.claims.MAX_CLAIMS_PER_BATCH` times
+#: :data:`~katra.claims.MAX_QUOTES_PER_PROPOSAL` quotes for each lane, and
+#: the lanes of a package multiply that, so they do not bound the product.
+#: The largest archived join holds 196 quotes. At this count and a 100 KiB
+#: source, a join of short quotes that the source does not hold took 0.44 s.
 MAX_QUOTES_PER_JOIN = 4000
 
 
@@ -391,9 +390,10 @@ def returned_to_deferred(
 class DraftJoinError(ValueError):
     """One framework's lane agents' output fails a mechanical check.
 
-    Two rules raise it: a merged draft resting on a ground the model cannot
-    support, and a lane emitting more than :data:`MAX_CLAIMS_PER_BATCH`
-    proposals.
+    Three rules raise it: a merged draft resting on a ground the model cannot
+    support, a lane emitting more than :data:`MAX_CLAIMS_PER_BATCH`
+    proposals, and drafts that hold more than :data:`MAX_QUOTES_PER_JOIN`
+    quote grounds.
     """
 
 
@@ -974,7 +974,8 @@ def join_drafts(
     :func:`fan_in` was handed, so an assertion ground resolves against the
     same catalog the agent selected from.
 
-    Raises :class:`DraftJoinError` where the drafts hold more than
+    Raises :class:`DraftJoinError` where a merged draft rests on a ground
+    the model cannot support, and where the drafts hold more than
     :data:`MAX_QUOTES_PER_JOIN` quote grounds and ``sources`` is not empty.
     """
     # One index for the whole fan-in. Each check below asks the model who

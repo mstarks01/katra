@@ -160,10 +160,8 @@ architecture review" of the round's tag message, and leave the code as it is.
 The kind follows the fix, not the name: a local smell whose fix moves code to
 another module or divides a module is a seam smell.
 
-**The classes that come back in fixes.** The review of 2026-11-02 found the
-first six in the fix pull requests of the review before it. The sweep of
-2026-12-04 (#2524) found "Unbounded work" at five sites. The author asks each
-question before the code, and the reader asks it again of the diff:
+**The classes that come back in fixes.** The author asks each question before
+the code, and the reader asks it again of the diff:
 
 | Class | The question |
 |---|---|

@@ -27,7 +27,7 @@ from katra.assertions import (
     PredicateName,
     Subject,
     SupportSpan,
-    answer,
+    answers_of,
     assertion_id,
     catalog_issues,
     missing_value,
@@ -136,7 +136,7 @@ def extracted(model, predicate, value):
 
 
 def row(catalog, subject, predicate):
-    rows = answer(catalog, subject, predicate).rows
+    rows = answers_of(catalog)(subject, predicate).rows
     assert len(rows) <= 1
     return rows[0] if rows else None
 
@@ -235,7 +235,9 @@ class TestTheAssertionPassSeesOnlyTheExtractedParts:
     def test_an_extracted_absence_agrees_with_an_owners_no(self, model):
         held = extracted(model, "capacity-limits-rate", ABSENT).catalog
         fact = kind_answer(PROCESS, "capacity-limits", rate="no")
-        found = answer(written(model, [fact], held), PROCESS, "capacity-limits-rate")
+        found = answers_of(written(model, [fact], held))(
+            PROCESS, "capacity-limits-rate"
+        )
         assert found.conflicts == ()
         assert {entry.value for entry in found.settled} == {"no"}
 
@@ -347,7 +349,7 @@ class TestTheSubjectRule:
         held = self.held(model, inferred(PROCESS, "record-attribution", "principal"))
         fact = kind_answer(PROCESS, "audit-evidence", records_actor="no")
         catalog = written(model, [fact], held)
-        rows = answer(catalog, PROCESS, "record-attribution").rows
+        rows = answers_of(catalog)(PROCESS, "record-attribution").rows
         assert [(r.value, r.origin) for r in rows] == [("principal", "assertion-pass")]
 
     def test_a_flows_row_never_answers_a_question_about_an_element(self, model):
@@ -402,9 +404,9 @@ class TestADisputedPlace:
         )
         fact = kind_answer(PROCESS, "audit-evidence", records_actor="yes")
         linked, issues = apply_answers(held, model, [], [fact])
-        (settled,) = answer(linked, PROCESS, "record-attribution").settled
+        (settled,) = answers_of(linked)(PROCESS, "record-attribution").settled
         assert (settled.value, settled.origin) == ("principal", "answer")
-        assert len(answer(linked, PROCESS, "record-attribution").rows) == 1
+        assert len(answers_of(linked)(PROCESS, "record-attribution").rows) == 1
         assert sorted(issue.code for issue in issues) == ["superseded-by-answer"] * 2
 
     def test_a_resume_keeps_one_row_and_raises_nothing_new(self, model):
@@ -416,7 +418,7 @@ class TestADisputedPlace:
         first, _ = apply_answers(held, model, [], [fact])
         again, issues = apply_answers(first, model, [], [fact])
         assert issues == []
-        (only,) = answer(again, PROCESS, "record-attribution").rows
+        (only,) = answers_of(again)(PROCESS, "record-attribution").rows
         assert (only.value, only.origin) == ("principal", "answer")
 
     def test_an_assertion_answer_settles_a_disputed_place(self, model):
@@ -438,12 +440,12 @@ class TestADisputedPlace:
             key=UnknownRef(assertion=assertion_id(open_row)).key, value="principal"
         )
         linked, issues = apply_answers(held, model, [], [fact])
-        (only,) = answer(linked, PROCESS, "record-attribution").rows
+        (only,) = answers_of(linked)(PROCESS, "record-attribution").rows
         assert (only.value, only.origin) == ("principal", "answer")
         assert [issue.code for issue in issues] == ["superseded-by-answer"] * 2
         again, issues = apply_answers(linked, model, [], [fact])
         assert issues == []
-        assert len(answer(again, PROCESS, "record-attribution").rows) == 1
+        assert len(answers_of(again)(PROCESS, "record-attribution").rows) == 1
 
     def test_an_assertion_answer_keeps_a_settled_row_of_many_values(self, model):
         principal = "principal:operators"
@@ -471,7 +473,7 @@ class TestADisputedPlace:
             key=UnknownRef(assertion=assertion_id(open_row)).key, value=STORE
         )
         linked, issues = apply_answers(held, model, [], [fact])
-        rows = answer(linked, principal, "administrative-authority").rows
+        rows = answers_of(linked)(principal, "administrative-authority").rows
         assert sorted(row.value for row in rows) == sorted([PROCESS, STORE])
         assert issues == []
 
@@ -502,12 +504,12 @@ class TestADisputedPlace:
             key=UnknownRef(assertion=assertion_id(open_row)).key, value=given
         )
         linked, issues = apply_answers(held, model, [], [fact])
-        (only,) = answer(linked, LOGIN, predicate).settled
+        (only,) = answers_of(linked)(LOGIN, predicate).settled
         assert (only.value, only.origin) == (given, "answer")
         assert [issue.code for issue in issues] == ["superseded-by-answer"]
         again, issues = apply_answers(linked, model, [], [fact])
         assert issues == []
-        assert [r.value for r in answer(again, LOGIN, predicate).rows] == [given]
+        assert [r.value for r in answers_of(again)(LOGIN, predicate).rows] == [given]
 
     def test_a_row_draws_one_issue_when_two_answers_reach_it(self, model):
         open_row = Assertion(
@@ -546,7 +548,7 @@ class TestADisputedPlace:
         )
         fact = kind_answer(PROCESS, "audit-evidence", records_actor="yes")
         linked, issues = apply_answers(self.held(aside), model, [], [fact])
-        (only,) = answer(linked, PROCESS, "record-attribution").rows
+        (only,) = answers_of(linked)(PROCESS, "record-attribution").rows
         assert (only.value, only.origin) == ("principal", "answer")
         assert [issue.code for issue in issues] == ["superseded-by-answer"]
 
@@ -556,7 +558,7 @@ class TestADisputedPlace:
         )
         fact = kind_answer(PROCESS, "audit-evidence", records_actor="yes")
         catalog = written(model, [fact], self.held(aside))
-        (only,) = answer(catalog, PROCESS, "record-attribution").rows
+        (only,) = answers_of(catalog)(PROCESS, "record-attribution").rows
         assert (only.value, only.origin) == ("principal", "answer")
 
 
@@ -611,7 +613,8 @@ class TestTheBound:
 class TestTheWorkOverManyPlaces:
     """A write of the answers, the STRIDE rules and the link questions read
     the settled rows and the conflicts of the catalog a fixed number of
-    times. So their work grows with the places and the rows, and not with
+    times. ``settled`` reads ``conflicts``, so a count of ``conflicts`` counts
+    both. So their work grows with the places and the rows, and not with
     their product."""
 
     @staticmethod
@@ -635,9 +638,9 @@ class TestTheWorkOverManyPlaces:
     def conflict_reads(monkeypatch, work):
         """How many times ``work`` asks :func:`~katra.assertions.conflicts`."""
         counted = Mock(wraps=assertions.conflicts)
-        monkeypatch.setattr(assertions, "conflicts", counted)
-        work()
-        monkeypatch.undo()
+        with monkeypatch.context() as patched:
+            patched.setattr(assertions, "conflicts", counted)
+            work()
         return counted.call_count
 
     def test_the_held_answers_at_their_ceiling_read_the_conflicts_as_one_does(

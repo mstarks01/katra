@@ -332,8 +332,10 @@ def match_normalized(
     that question.** :func:`verify_normalized` asks whether the answer exists,
     :func:`locate_quote` asks where it is, and :func:`placements` asks how many
     answers there are, so no two of them can accept a quote a third rejects.
-    :func:`lands_on` asks where an answer's words sit, and it runs the same
-    search (:func:`_match_folded`) over fragments that its caller folded.
+    :func:`lands_on` asks where an answer's words sit, and
+    :func:`holding_label` asks which of several sources holds a quote. Both
+    run the same search (:func:`_match_folded`) over fragments that are
+    folded once.
 
     ``start`` is where the search opens, so :func:`placements` can ask for the
     next placement without a matcher of its own. It defaults to the head of the

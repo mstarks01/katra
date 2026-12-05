@@ -342,7 +342,7 @@ def link_questions(
     first: dict[str, str] = {}
     linked: set[str] = set()
     answer_at = answers_of(catalog)
-    settled_of = Counter(row.subject for row in settled(catalog))
+    settled_counts = Counter(row.subject for row in settled(catalog))
     for subject in catalog.subjects:
         if subject.type != "principal":
             continue
@@ -350,7 +350,7 @@ def link_questions(
         if answer_at(subject.id, "represented-by").settled:
             linked.add(key)
             continue
-        facts = settled_of[subject.id]
+        facts = settled_counts[subject.id]
         if facts:
             rows[key] += facts
             first.setdefault(key, subject.label)
@@ -376,7 +376,7 @@ def apply_answers(
     catalog: AssertionCatalog,
     model: SystemModel,
     links: Sequence[LinkAnswer],
-    facts: Sequence[FactAnswer] = (),
+    facts: Sequence[FactAnswer],
     controls: ControlLines = (),
 ) -> tuple[AssertionCatalog, list[CatalogIssue]]:
     """The catalog with every answer written in: links, then answered open rows.
@@ -471,10 +471,23 @@ def check_answers(
             raise ValueError(f"facts[{at}]: this job asked no question about its fact")
     if catalog is not None:
         for at, link in enumerate(links):
-            _, issues = apply_answers(catalog, model, [link])
-            if issues:
+            if issues := _link_issues(catalog, model, link):
                 raise ValueError(f"links[{at}]: {_LINK_REFUSALS[issues[0].code]}")
         _refuse_disagreeing_facts(facts, earlier, model, catalog)
+
+
+def _link_issues(
+    catalog: AssertionCatalog, model: SystemModel, link: LinkAnswer
+) -> list[CatalogIssue]:
+    """The issues that :func:`apply_answers` raises for ``link`` alone.
+
+    Only the link step raises an issue for a link, so this runs that step and
+    writes no fact row. A check of each link of a save then reads the
+    catalog once for each link, and not the whole answer write.
+    """
+    text, link_spans, _ = _composed([link], [], ())
+    _, issues = _link_rows(catalog, model, [link], text, text_digest(text), link_spans)
+    return issues
 
 
 def _refuse_disagreeing_facts(
