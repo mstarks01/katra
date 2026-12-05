@@ -65,7 +65,14 @@ from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Literal, NamedTuple, Self, get_args
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationError,
+    field_validator,
+    model_validator,
+)
 
 from katra.analysis import (
     ControlAttribute,
@@ -90,6 +97,7 @@ from katra.sources import (
     ANSWERS_LABEL,
     MAX_LABEL_CHARS,
     check_answer_quotes,
+    plain_name,
     text_digest,
 )
 from katra.system_model import (
@@ -195,6 +203,7 @@ __all__ = [
     "parse_predicate",
     "parse_subject_type",
     "place_identity",
+    "plain_subject",
     "project",
     "projected_attribute",
     "projection_fields",
@@ -1178,6 +1187,9 @@ class Subject(BaseModel):
 
     A graph-bound subject's ``id`` is the **Element ID** itself, so the binding
     cannot drift from the thing it binds.
+
+    ``label`` obeys :func:`~katra.sources.plain_name`, because a report page
+    shows it and a link question posts it back exactly.
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -1185,6 +1197,25 @@ class Subject(BaseModel):
     id: str = Field(max_length=ELEMENT_ID_MAX_CHARS, pattern=ELEMENT_ID)
     type: SubjectType
     label: str = Field(min_length=1, max_length=200)
+
+    @field_validator("label")
+    @classmethod
+    def _plain_label(cls, value: str) -> str:
+        return plain_name(value)
+
+
+def plain_subject(
+    identity: str, subject_type: SubjectType, label: str
+) -> Subject | None:
+    """The subject, or ``None`` where :class:`Subject` refuses ``label``.
+
+    Each seam that builds a subject from model output calls this, so a refused
+    label costs only the rows about that subject and never the job.
+    """
+    try:
+        return Subject(id=identity, type=subject_type, label=label)
+    except ValidationError:
+        return None
 
 
 class Assertion(BaseModel):
@@ -3108,12 +3139,12 @@ def _subject(
         )
         if not found or found.split(":", 1)[0] not in prefixes:
             return None
-        return Subject(id=found, type=subject_type, label=labels[found])
+        return plain_subject(found, subject_type, labels[found])
     try:
         identity = subject_id(subject_type, written)
     except ValueError:
         return None
-    return Subject(id=identity, type=subject_type, label=written.strip())
+    return plain_subject(identity, subject_type, written.strip())
 
 
 def subject_type_of(
