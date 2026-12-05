@@ -90,9 +90,10 @@ of a key has one of two shapes:
 The sizes are of litellm 1.104.0, google-adk 2.5.0, botocore 1.43.89,
 huggingface-hub 1.25.1, hf-xet 1.5.2, fsspec 2026.6.0 and tqdm 4.70.0. The
 keep table makes the rule for `botocore/data`, so the build also deletes the
-model of each new service that a botocore update adds. A client of a new AWS service in
-the app needs its name in the keep table: `tests/test_container_image.py`
-holds the keep table to each `.client("<service>")` call of the app.
+model of each new service that a botocore update adds. A client of a new AWS
+service in the app needs its name in the keep table:
+`tests/test_container_image.py` holds the keep table to each call of the app
+that starts a client of an AWS service.
 
 The build deletes the folders of each package and keeps its `dist-info`
 folder. So `pip check` finds each requirement of `tokenizers`, litellm and
@@ -103,9 +104,9 @@ standard library. The `python-deps` stage of the `Dockerfile` copies it and
 runs it after `uv sync`, in the same `RUN`. It stops the build, and deletes
 nothing, where a key with a reason names no installed path, where a key with
 a keep table or a kept name names no installed folder, where a value has
-another shape or a blank reason, or where no listed path is installed. So a package update that
-moves or removes a listed path fails the image job, and the table does not
-keep a stale entry. A row of `ONE_READERS` in
+another shape or a blank reason, or where no listed path is installed. So a
+package update that moves or removes a listed path fails the image job, and
+the table does not keep a stale entry. A row of `ONE_READERS` in
 `tests/test_one_reader_lints.py` refuses a second reader of the table key.
 
 **The image job runs `tests/image_checks.py` in the built image, with no
