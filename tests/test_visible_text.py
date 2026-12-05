@@ -6,6 +6,7 @@ from __future__ import annotations
 import sys
 import unicodedata
 
+from katra.sources import plain_name, quotable
 from katra.visible_text import (
     IDEOGRAPHIC_VARIATION_SELECTORS,
     INVISIBLE,
@@ -13,7 +14,6 @@ from katra.visible_text import (
     visible,
     visible_values,
 )
-from katra.sources import plain_name, quotable
 
 _UNICODE_VERSION = tuple(map(int, unicodedata.unidata_version.split(".")))
 _RLO = "\u202e"

@@ -25,7 +25,7 @@ from katra.free_text import free_text_fault, free_text_faults
 from katra.jobs import PipelineCompleted
 from katra.open_facts import group_of
 from katra.questions import fact_questions
-from katra.sources import formatting_character
+from katra.sources import refused_in_a_name
 from katra.validation import QUOTING_FIELDS, parse_and_validate
 from tests.factories import (
     DEFAULT_DESCRIPTION_LABEL,
@@ -147,7 +147,7 @@ def test_the_allowlist_refuses_each_character_a_label_refuses():
     refused_by_labels = [
         char
         for char in map(chr, range(sys.maxunicode + 1))
-        if formatting_character(char) or f"a{char}b".splitlines() != [f"a{char}b"]
+        if refused_in_a_name(char) or f"a{char}b".splitlines() != [f"a{char}b"]
     ]
 
     assert [char for char in refused_by_labels if free_text_fault(char) is None] == []

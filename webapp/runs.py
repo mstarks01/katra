@@ -75,7 +75,7 @@ _NOT_RUNNING = "This analysis is not running."
 #: A fixed sentence, so a refusal never echoes the name it refused.
 _NAME_REFUSED = (
     f"Use an analysis name of at most {MAX_SYSTEM_NAME_CHARS} characters, on one"
-    " line, with no control or formatting characters."
+    " line, with no control, formatting or invisible characters."
 )
 
 

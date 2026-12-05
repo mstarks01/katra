@@ -1206,7 +1206,7 @@ class Subject(BaseModel):
 
 
 #: The fields of a :class:`Subject` that a model's words decide: the label,
-#: and the ID that code slugs from an off-graph name.
+#: and the ID, which is an Element ID or the slug of an off-graph name.
 _WordedField = Literal["id", "label"]
 _WORDED_FIELDS: frozenset[_WordedField] = frozenset(get_args(_WordedField))
 

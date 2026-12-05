@@ -175,7 +175,7 @@ MAX_SYSTEM_NAME_CHARS = 200
 # Categories rather than an enumerated list of code points: a list is a thing
 # that rots as Unicode grows, and the property is what actually matters. The
 # one set outside the categories is the set of characters that a report shows
-# as their code points, which :func:`formatting_character` reads from
+# as their code points, which :func:`refused_in_a_name` reads from
 # :mod:`katra.visible_text`.
 FORMATTING_CATEGORIES = frozenset({"Cc", "Cf"})
 
@@ -201,7 +201,7 @@ def carries_line_break(value: str) -> bool:
     return bool(value) and value.splitlines() != [value]
 
 
-def formatting_character(char: str) -> bool:
+def refused_in_a_name(char: str) -> bool:
     """Whether a name refuses ``char``: a control or format character, or a
     character that a report shows as its code point
     (:func:`~katra.visible_text.invisible`)."""
@@ -209,9 +209,9 @@ def formatting_character(char: str) -> bool:
 
 
 def _carries_formatting(value: str) -> bool:
-    """Whether ``value`` holds a character that :func:`formatting_character`
+    """Whether ``value`` holds a character that :func:`refused_in_a_name`
     refuses."""
-    return any(map(formatting_character, value))
+    return any(map(refused_in_a_name, value))
 
 
 # All that ``kind`` still selects: one phrase telling the model what register
@@ -518,12 +518,12 @@ def plain_name(value: str) -> str:
     must not hold a line break or a bidirectional override: either changes what
     they see without changing what they are told they are seeing. It must not
     hold a character that a report shows as its code point either
-    (:func:`formatting_character`).
+    (:func:`refused_in_a_name`).
     """
     if carries_line_break(value):
         raise ValueError("carries a line break")
     if _carries_formatting(value):
-        raise ValueError("carries a control or formatting character")
+        raise ValueError("carries a control, formatting or invisible character")
     return value
 
 
@@ -532,7 +532,7 @@ def quotable(value: str) -> bool:
 
     **The one rule of a quoted phrase.** A line of the answers Source quotes
     a question, and a lane quotes that line with the submitter's authority. A
-    phrase that holds a line break, a control or formatting character, or a
+    phrase that holds a line break, a control, formatting or invisible character, or a
     character that the grounding ladder reads as a double quote could close
     its quote and add a sentence that nobody wrote.
     """
