@@ -23,18 +23,20 @@ import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import get_args
+from unittest.mock import Mock
 
 import pytest
 from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine, Select, create_engine, event, text
+from sqlalchemy import Engine, Select, create_engine, event, insert, text
 from sqlalchemy.dialects import postgresql
 
 from katra import jobs as jobs_module
 from katra import store_backends
 from katra.answer_sets import AnswerSet, SentAnswers
 from katra.api import create_app
+from katra.budgets import BudgetPolicy
 from katra.carried_renames import ElementRename
 from katra.certification import CertifyResult
 from katra.fact_answers import FactAnswer
@@ -50,6 +52,7 @@ from katra.jobs import (
     StatusMoved,
     UnreadableRecord,
     UnreadableSchema,
+    UsageRow,
     WorkStore,
     event_frames,
     execute_job,
@@ -68,6 +71,7 @@ from katra.sql_store import (
     _require_wal_mode,
     database_url,
     engine_for,
+    usage_rows,
 )
 from katra.sql_store import accounts as accounts_table
 from katra.store_backends import JOB_STORES, build_store
@@ -83,6 +87,7 @@ from tests.factories import (
     memory_store,
     sample_report,
     sample_selection,
+    seed_account,
     valid_model,
     with_machines,
 )
@@ -1510,3 +1515,63 @@ class TestTheWriteAheadLog:
         monkeypatch.setattr("katra.sql_store._require_wal_mode", in_memory)
         with pytest.raises(StoreConfigError, match="cannot run in WAL mode"):
             start(env)
+
+
+class TestTheWorkOfOneAdmission:
+    """One admission reads the rows of its owner and one sum for every other
+    owner, under the admission lock. It builds a record or a usage row for
+    each row of its owner only. So its work grows with the jobs of one
+    owner, and not with the jobs of every owner."""
+
+    #: The sweep's figure: 1,000 owners that each started 30 jobs in the window.
+    OTHER_OWNERS = 1000
+    JOBS_EACH = 30
+
+    def test_an_admission_beside_many_owners_parses_only_its_owners_rows(
+        self, env, monkeypatch
+    ):
+        store = build_store(env)
+        now = datetime.now(UTC)
+        rows = [
+            {
+                "job_id": f"job-{owner:04d}-{job:03d}",
+                "owner_id": f"owner-{owner:04d}",
+                "created_at": now,
+                "reserved_tokens": 100,
+                "measured_tokens": 90,
+                "status": "completed",
+                "parent_id": None,
+            }
+            for owner in range(self.OTHER_OWNERS)
+            for job in range(self.JOBS_EACH)
+        ]
+
+        async def scenario():
+            async with store._engine.begin() as connection:
+                await connection.execute(insert(usage_rows), rows)
+            await seed_account(store, "alice")
+            await store.reserve(
+                new_record("alice"), ceiling=100, budget=WIDE, places=100
+            )
+            parsed = Mock(wraps=store._admission_record)
+            monkeypatch.setattr(store, "_admission_record", parsed)
+            built = Mock(wraps=UsageRow)
+            monkeypatch.setattr("katra.sql_store.UsageRow", built)
+            admission = await store.reserve(
+                new_record("alice"), ceiling=100, budget=WIDE, places=100
+            )
+            return admission, parsed.call_count + built.call_count
+
+        admission, read = asyncio.run(scenario())
+
+        assert read == 1
+        assert admission.global_tokens == 90 * len(rows)
+
+
+#: A budget no row of the test above reaches.
+WIDE = BudgetPolicy(
+    window_seconds=3600,
+    max_jobs_per_window=100,
+    max_tokens_per_window=10**9,
+    global_max_tokens_per_window=10**12,
+)

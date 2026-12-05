@@ -1484,6 +1484,7 @@ def check_bounds(
     record: JobRecord,
     held: Iterable[Envelope | UsageRow],
     *,
+    other_tokens: int,
     ceiling: int,
     budget: BudgetPolicy,
     places: int,
@@ -1496,11 +1497,14 @@ def check_bounds(
     **The one reader of the bounds.** Each store calls it inside its own
     atomic step, after it settles the duplicate and the
     parent, and inserts the record only where this admits it. ``held`` is
-    every job the store counts: its records and its usage rows. A store can
-    leave out a terminal job that started before the window, because no bound
-    counts it. It passes each job of the record's owner that its stored
-    status leaves in flight as an envelope, so :func:`ended` reads it, and it
-    can pass every other job as a usage row.
+    every job of the record's owner that the store counts: its records and its
+    usage rows. A store can leave out a terminal job that started before the
+    window, because no bound counts it. It passes each job that its stored
+    status leaves in flight as an envelope, so :func:`ended` reads it.
+    ``other_tokens`` is what the jobs of every other owner that started inside
+    the window spent, by the rule of :func:`spent_tokens`. So the work of one
+    admission grows with the jobs of one owner, and not with the jobs of every
+    owner.
 
     **The bounds run cheapest-first, and the order is the answer a caller
     gets.** A submission over several of them hears about the concurrency
@@ -1547,11 +1551,7 @@ def check_bounds(
             outcome="over_owner_budget", active=active, owner_tokens=owner_tokens
         )
 
-    global_tokens = spent_tokens(
-        (job.reserved_tokens, job.measured_tokens)
-        for job in held
-        if job.created_at >= since
-    )
+    global_tokens = owner_tokens + other_tokens
     outcome: AdmissionOutcome = "admitted"
     if global_tokens + record.reserved_tokens > budget.global_max_tokens_per_window:
         outcome = "over_global_budget"
