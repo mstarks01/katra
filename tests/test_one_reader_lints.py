@@ -2785,6 +2785,24 @@ def test_the_body_model_lint_reads_each_spelling(source, found):
     assert any(_validates_a_body_it_reads(node) for node in ast.walk(tree)) is found
 
 
+def _builds_a_caller_from_a_session(node: ast.AST) -> bool:
+    """A read of the MFA fact of a Session or a caller, other than the
+    caller's own, a ``Caller`` built field by field, or a ``replace`` of a
+    caller's Account that keeps the rest of the caller."""
+    reads_mfa = (
+        isinstance(node, ast.Attribute)
+        and node.attr == "mfa_met"
+        and not _is_name(node.value, "self")
+    )
+    keeps_the_caller = (
+        _calls(node, "replace")
+        and bool(node.args)
+        and _is_name(node.args[0], "caller")
+        and any(keyword.arg == "account" for keyword in node.keywords)
+    )
+    return reads_mfa or keeps_the_caller or _calls(node, "Caller")
+
+
 #: Each rule a docstring calls "the one reader" of, by the rule's name.
 ONE_READERS: dict[str, _OneReader] = {
     "the bytes that one token counts (ADR 0156)": _OneReader(
@@ -4059,6 +4077,21 @@ ONE_READERS: dict[str, _OneReader] = {
         ),
         ("src/katra/install_setup.py", "_live_code_digest"),
         {},
+        "",
+    ),
+    "a Session for a caller (ADR 0139)": _OneReader(
+        _builds_a_caller_from_a_session,
+        ("src/katra/authorization.py", "of_session"),
+        {
+            ("src/katra/api.py", "caller_now"): (
+                "a /v1 credential has no MFA rule, and the credential read"
+                " gives the Account as the store holds it now"
+            ),
+            ("src/katra/api.py", "_caller"): (
+                "a /v1 credential has no MFA rule, so its caller keeps the"
+                " default that the rule is met"
+            ),
+        },
         "",
     ),
 }

@@ -658,8 +658,6 @@ def _vote_closing(root: Path, author: str) -> str:
 # --- the sitting kind ---------------------------------------------------------
 
 
-#: Where the unreviewed list lives; a sitting PR deletes its case's line
-#: from it.
 def _check_author_rostered(root: Path, author: str) -> Check:
     problems = []
     try:
