@@ -95,7 +95,8 @@ def test_a_human_commit_passes(repo, message):
 
 
 def test_a_pull_request_runs_the_base_branch_s_copy():
-    """A pull request that edited the script passed its own check."""
+    """A pull request runs the copy of the script on its base, and a push runs
+    the copy before the push, so an edit to the script does not check itself."""
     workflow = WORKFLOW.read_text(encoding="utf-8")
     assert 'git show "$BASE_SHA:.githooks/check-attribution"' in workflow
     assert 'git show "$BEFORE:.githooks/check-attribution"' in workflow

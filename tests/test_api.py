@@ -1558,8 +1558,8 @@ class TestAHeaderThatDoesNotSpellANumber:
 
 @pytest.mark.parametrize("path", ["/docs", "/redoc", "/openapi.json"])
 def test_the_service_serves_no_schema_route(path):
-    """The schema states the bounds and the source kinds a caller may not send,
-    and the three webapps close these routes too."""
+    """The service serves no schema route, because the schema states the
+    bounds and the source kinds a caller may not send."""
     client, _ = make_client()
     assert client.get(path).status_code == 404
 

@@ -163,10 +163,10 @@ _DATED = (
 #:   that predates a revocation, a ledger written before a rule change and an
 #:   object written before a quoted time are time relations that the code
 #:   reads.
-#:
 #: * a run or a round of an audit matches only by its number after an opening
-#:   parenthesis, or before "of the audit" with at most one word between,
-#:   because a case runs to a size and a build runs a number of times.
+#:   parenthesis, or before "of the" and "audit" with at most one word
+#:   between "the" and "audit", because a case runs to a size and a build
+#:   runs a number of times.
 #:
 #: "legacy" is not matched, because a vendor's legacy name order and a legacy
 #: client are facts of the present. "now" before a verb is not matched,
