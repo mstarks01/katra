@@ -25,10 +25,12 @@ from tests.source_tree import (
     PYTHON,
     REPO_ROOT,
     WORKFLOWS,
+    closure_files,
     import_closure,
     imported_modules,
     matching,
     source_files,
+    workflow_paths,
 )
 
 pytestmark = pytest.mark.lint
@@ -627,6 +629,41 @@ def test_the_dockerfile_scan_reads_a_continued_line_and_skips_a_flag():
 def test_the_dockerfile_scan_fails_on_an_instruction_that_it_does_not_read(line):
     with pytest.raises(AssertionError):
         _dependency_copies(f"{line}\nCOPY . /app\n")
+
+
+@pytest.mark.parametrize("event", ["push", "pull_request"])
+def test_the_conformance_filter_holds_each_module_of_tests_that_its_run_reads(event):
+    """The conformance job runs one test module of ``tests`` with pytest, which
+    reads ``tests/conftest.py`` first. So the path filter of each event holds
+    each file of ``tests`` that the run reads, and no other file of ``tests``."""
+    text = (REPO_ROOT / ".github" / "workflows" / "oidc-conformance.yml").read_text()
+    runs = re.findall(
+        r"^\s+run: uv run .*pytest .*?(tests/\S+\.py)$", text, re.MULTILINE
+    )
+    assert len(runs) == 1, f"the workflow runs {runs}, not one test module"
+    filtered = {
+        path for path in workflow_paths(text, event) if path.startswith("tests/")
+    }
+
+    assert filtered == closure_files(
+        REPO_ROOT / runs[0], REPO_ROOT / "tests" / "conftest.py"
+    )
+
+
+@pytest.mark.parametrize("event", ["push", "pull_request"])
+def test_the_conformance_filter_holds_the_whole_source_tree(event):
+    """The conformance run reads most files of ``src/katra`` and ``webapp``,
+    and also templates, data files and migrations that no import names. So the
+    path filter of each event names the two trees by a glob, and no single file
+    under them."""
+    text = (REPO_ROOT / ".github" / "workflows" / "oidc-conformance.yml").read_text()
+    source = {
+        path
+        for path in workflow_paths(text, event)
+        if path.startswith(("src/", "webapp/"))
+    }
+
+    assert source == {"src/katra/**", "webapp/**"}
 
 
 def test_the_conformance_host_name_resolves_to_the_runner_before_any_request():
