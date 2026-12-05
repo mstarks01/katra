@@ -487,14 +487,6 @@ const startPrototype = () => {
         h("span", { class: "hint" }, ` ${d.why}`)), d.id)));
       return h("div", {}, tally(),
         h("div", { class: "stacked" },
-          h("div", { class: `thumb${imageOpen ? " pinned" : ""}`, tabindex: 0, role: "button",
-            "aria-label": `Your image ${original.file}. Hover or focus to enlarge, click to keep it open.`,
-            on: {
-              click: () => { imageOpen = !imageOpen; rerender(); },
-              keydown: (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); imageOpen = !imageOpen; rerender(); } },
-            } },
-            h("div", { class: "thumb-small" }, drawImage(), h("span", { class: "hint" }, "Your image")),
-            h("div", { class: "thumb-large" }, imagePane(), h("span", { class: "hint" }, imageOpen ? "Click to close" : "Click to keep open"))),
           reportDrawing()),
         h("div", { class: "tools" },
           h("section", {}, h("h3", {}, "Selected"), inspector()),
@@ -514,6 +506,14 @@ const startPrototype = () => {
     return g ? g.id : "";
   };
   const flowName = (e) => [e.data, e.protocol && (e.data ? `(${e.protocol})` : e.protocol)].filter(Boolean).join(" ") || "flow";
+  const thumbnail = () => h("div", { class: `thumb${imageOpen ? " pinned" : ""}`, tabindex: 0, role: "button",
+            "aria-label": `Your image ${original.file}. Hover or focus to enlarge, click to keep it open.`,
+            on: {
+              click: () => { imageOpen = !imageOpen; rerender(); },
+              keydown: (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); imageOpen = !imageOpen; rerender(); } },
+            } },
+            h("div", { class: "thumb-small", title: "Your image" }, drawImage()),
+            h("div", { class: "thumb-large" }, imagePane(), h("span", { class: "hint" }, imageOpen ? "Click to close" : "Click to keep open")));
   const reportDrawing = () => {
     const note = (n) => [!n.name_stated && "name made up", n.added && "added by you"].filter(Boolean).join(", ");
     const element = (n) => ({ id: n.id, name: n.name, trust_zone: nearestZoneId(n), note: note(n) });
@@ -582,6 +582,7 @@ const startPrototype = () => {
     const into = groupOf(selected) ? selected : "";
     return h("div", {},
       h("div", { class: "draw-tools" },
+        thumbnail(),
         h("button", { type: "button", on: { click: () => addGroup("") } }, "+ Zone"),
         h("button", { type: "button", on: { click: () => addPart(into) } }, into ? `+ Part in ${groupOf(into).name}` : "+ Part"),
         select(boxes, "", (v) => { if (v) { selected = v; rerender(); } }, "Edit a zone or group"),
