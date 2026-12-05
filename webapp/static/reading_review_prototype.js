@@ -447,7 +447,8 @@ const startPrototype = () => {
           h("p", { class: "hint" }, "Trust zone: ", zoneOf(n), "."),
           h("h4", {}, "Flows of this part"),
           h("ul", {}, reading.edges.filter((e) => e.from === n.id || e.to === n.id).map((e) => h("li", {},
-            `${endName(e.from)} ${DIRECTIONS[e.direction].split(" ")[0]} ${endName(e.to)}`, e.data || e.protocol ? `: ${[e.data, e.protocol].filter(Boolean).join(" (")}${e.data && e.protocol ? ")" : ""}` : "",
+            h("button", { type: "button", class: "link", title: "Edit this flow", on: { click: () => { selected = e.id; rerender(); } } },
+              `${endName(e.from)} ${DIRECTIONS[e.direction].split(" ")[0]} ${endName(e.to)}`, e.data || e.protocol ? `: ${[e.data, e.protocol].filter(Boolean).join(" (")}${e.data && e.protocol ? ")" : ""}` : ""),
             " ", h("button", { type: "button", on: { click: () => { reading.edges = reading.edges.filter((x) => x !== e); rerender(); } } }, "Delete")))),
           h("p", {}, "Add a flow from this part to ",
             select(Object.fromEntries([["", "(pick a part)"], ...Object.entries(endOptions()).filter(([k]) => k !== n.id)]), "", (v) => {
@@ -467,8 +468,17 @@ const startPrototype = () => {
           h("button", { type: "button", on: { click: () => addPart(g.id) } }, "+ Part in this box"),
           h("button", { type: "button", class: "danger", on: { click: () => { removeGroup(g.id); selected = null; rerender(); } } }, "Delete this box, keep its parts"));
       }
-      if (reading.edges.some((e) => e.id === selected)) {
-        return h("div", { class: "inspector hint" }, "This flow has a mark in the Flows table below. Edit it there.");
+      const e = reading.edges.find((x) => x.id === selected);
+      if (e) {
+        const groupEnd = isGroupEnd(e.from) || isGroupEnd(e.to);
+        return h("div", { class: "inspector" }, h("b", {}, "Flow"), " ", added(e),
+          groupEnd ? h("p", { class: "flag" }, "One end is a group, so the gate does not check this flow, and the drawing does not show it.") : null,
+          h("label", {}, "From ", select(endOptions(), e.from, (v) => { e.from = v; rerender(); }, "From")),
+          h("label", {}, "Direction ", select(DIRECTIONS, e.direction, (v) => { e.direction = v; rerender(); }, "Direction")),
+          h("label", {}, "To ", select(endOptions(), e.to, (v) => { e.to = v; rerender(); }, "To")),
+          h("label", {}, "Data ", input(e.data, (v) => { e.data = v; rerender(); }, "Data", "none stated")),
+          h("label", {}, "Protocol ", input(e.protocol, (v) => { e.protocol = v; rerender(); }, "Protocol", "none stated")),
+          h("button", { type: "button", class: "danger", on: { click: () => { reading.edges = reading.edges.filter((x) => x !== e); selected = null; rerender(); } } }, "Delete this flow"));
       }
       return h("div", { class: "inspector hint" }, "Select a part or a box to edit it. Drag a part into a box to change its zone.");
     };
@@ -491,8 +501,7 @@ const startPrototype = () => {
         h("div", { class: "tools" },
           h("section", {}, h("h3", {}, "Selected"), inspector()),
           h("section", {}, h("h3", {}, `To check (${doubts().length})`), toCheck)),
-        h("h3", {}, `Flows (${reading.edges.length})`),
-        flowTable(), mermaidBox(), confirmBar());
+        mermaidBox(), confirmBar());
     }
     return h("div", { class: "review" }, imagePane(), h("div", {}, tally(),
       canvas, inspector(), flows, mermaidBox(), confirmBar()));
@@ -807,11 +816,19 @@ const startPrototype = () => {
   // ---- page and switcher --------------------------------------------------------------------
 
   const root = document.getElementById("proto-root");
+  // A rerender keeps the page where it is: the old height holds while the new
+  // content draws, so no scroller clamps, and each scroller gets its offset back.
+  const scrollers = () => [document.scrollingElement, ...document.querySelectorAll("main, .workspace-body, body")]
+    .filter((el, i, all) => el && all.indexOf(el) === i);
   const rerender = () => {
+    const kept = scrollers().map((el) => [el, el.scrollTop]);
     const scrollY = window.scrollY;
+    root.style.minHeight = `${root.offsetHeight}px`;
     root.replaceChildren(...hostHead(),
       reading.outcome === "no_dfd" ? noDfdView() : { A: variantA, B: () => variantB("B"), C: variantC, D: () => variantB("D"), E: variantE }[variant]());
+    for (const [el, top] of kept) el.scrollTop = top;
     window.scrollTo(0, scrollY);
+    requestAnimationFrame(() => { root.style.minHeight = ""; });
   };
 
   const go = (changes) => {
