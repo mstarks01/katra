@@ -100,9 +100,18 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-      # The quick-start command of the docs, with no settings.
+      # The `docker run` command of docs/First-Run.md. Each `docker run` of
+      # this job has the run-time settings of compose.yaml:
+      # tests/test_container_image.py holds the flags to that file. So each
+      # check below runs on a root file system that the app cannot write.
       - name: Start the container
-        run: docker run -d --name katra -p 127.0.0.1:8000:8000 katra-web:ci
+        run: |
+          docker run -d --name katra -p 127.0.0.1:8000:8000 \
+            -v katra-data:/home/katra/.local/share/katra \
+            -v katra-config:/home/katra/.config/katra \
+            --read-only --cap-drop ALL --security-opt no-new-privileges:true \
+            --tmpfs /tmp --memory 2g --memory-swap 2g --pids-limit 256 \
+            katra-web:ci
 
       # The Host check accepts only the host of the Public Origin, so each
       # probe names localhost.
@@ -158,6 +167,13 @@ jobs:
                   sys.exit(f"the SBOM does not list {locked}")
           EOF
 
+      # The figures from which the limits of compose.yaml come: the peak
+      # memory and the peak task count of the container since its start.
+      - name: Show the peak memory and task count of the app
+        run: |
+          docker exec katra sh -c '
+            echo "memory peak: $(cat /sys/fs/cgroup/memory.peak) bytes, task peak: $(cat /sys/fs/cgroup/pids.peak)"'
+
       # SIGTERM stops the server. `docker wait` prints the exit code, and the
       # timeout fails the step when the container does not stop. The server
       # exits with 0, or with 143 when it raises SIGTERM again after its
@@ -174,7 +190,9 @@ jobs:
       # boto3 too, and no module comes only with the bedrock extra.
       - name: Check that the default image holds no extra and no test library
         run: |
-          docker run --rm katra-web:ci python -c '
+          docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges:true \
+            --tmpfs /tmp --memory 2g --memory-swap 2g --pids-limit 256 \
+            katra-web:ci python -c '
           import importlib, sys
           found = []
           for name in sys.argv[1:]:
@@ -189,17 +207,52 @@ jobs:
       # GET /example reads this file. The rule `!examples/orders.md` lets it
       # into the build context under the first rule `*`.
       - name: Check that the image holds the example
-        run: docker run --rm katra-web:ci test -f /app/examples/orders.md
+        run: docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges:true --tmpfs /tmp --memory 2g --memory-swap 2g --pids-limit 256 katra-web:ci test -f /app/examples/orders.md
 
       # The build deletes each listed path of `[tool.katra.image-cuts]` in
       # pyproject.toml (ADR 0161). tests/image_checks.py checks that no listed
       # path is installed, and runs the paths of the app that a deleted listed
       # path can break. The container has no network, so no request reaches a
-      # vendor.
+      # vendor. The step prints the peak memory and the peak task count of the
+      # checks, from which the limits of compose.yaml come.
       - name: Check that the image runs without the listed paths
         run: |
           docker run --rm --network none -e KATRA_OFFLINE=1 \
-            -v "$PWD/tests:/app/tests:ro" katra-web:ci python -m tests.image_checks
+            --read-only --cap-drop ALL --security-opt no-new-privileges:true \
+            --tmpfs /tmp --memory 2g --memory-swap 2g --pids-limit 256 \
+            -v "$PWD/tests:/app/tests:ro" katra-web:ci sh -c '
+            python -m tests.image_checks
+            code=$?
+            echo "memory peak: $(cat /sys/fs/cgroup/memory.peak) bytes, task peak: $(cat /sys/fs/cgroup/pids.peak)"
+            exit "$code"'
+
+      # Each limit stops a process that goes above it: the kernel kills a
+      # process that takes more memory than the limit (exit code 137), and a
+      # thread above the task limit does not start.
+      - name: Check that the limits stop a process above them
+        run: |
+          code=0
+          docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges:true \
+            --tmpfs /tmp --memory 2g --memory-swap 2g --pids-limit 256 \
+            katra-web:ci python -c 'bytearray(2 * 1024**3)' || code=$?
+          echo "exit code above the memory limit: $code"
+          test "$code" = 137
+          docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges:true \
+            --tmpfs /tmp --memory 2g --memory-swap 2g --pids-limit 256 \
+            katra-web:ci python -c '
+          import threading
+          stop = threading.Event()
+          threads = [threading.Thread(target=stop.wait) for _ in range(300)]
+          try:
+              for thread in threads:
+                  thread.start()
+          except RuntimeError as error:
+              print(f"thread {threading.active_count()} did not start: {error}")
+          else:
+              raise SystemExit("300 threads started above the task limit")
+          finally:
+              stop.set()
+          '
 
       # The build argument KATRA_EXTRAS adds extras to the Python
       # dependencies layer. Its layer cache has a scope of its own, so it does
@@ -219,7 +272,7 @@ jobs:
       # build shows that uv accepts `bedrock`. The import of boto3 passes on
       # the default image too, because litellm requires boto3.
       - name: Check that the image with extras imports their libraries
-        run: docker run --rm katra-web:extras python -c "import boto3, google.cloud.storage"
+        run: docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges:true --tmpfs /tmp --memory 2g --memory-swap 2g --pids-limit 256 katra-web:extras python -c "import boto3, google.cloud.storage"
 
       - name: Show the container log
         if: failure()

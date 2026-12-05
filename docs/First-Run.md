@@ -353,6 +353,8 @@ docker build -t katra-web .
 docker run -p 127.0.0.1:8000:8000 \
   -v katra-data:/home/katra/.local/share/katra \
   -v katra-config:/home/katra/.config/katra \
+  --read-only --cap-drop ALL --security-opt no-new-privileges:true \
+  --tmpfs /tmp --memory 2g --memory-swap 2g --pids-limit 256 \
   katra-web
 ```
 
@@ -403,8 +405,86 @@ docker run -p 127.0.0.1:8000:8000 \
   -v katra-data:/home/katra/.local/share/katra \
   -v "$PWD/katra.key:/run/secrets/katra.key:ro" \
   -e KATRA_SECRET_KEY_FILE=/run/secrets/katra.key \
+  --read-only --cap-drop ALL --security-opt no-new-privileges:true \
+  --tmpfs /tmp --memory 2g --memory-swap 2g --pids-limit 256 \
   katra-web
 ```
+
+The container runs with these run-time settings. `compose.yaml` and each
+`docker run` command above give the same settings:
+
+| Setting | `docker run` flag | Why |
+| --- | --- | --- |
+| A read-only root file system | `--read-only` | The app writes only to the two volumes and to `/tmp`, so a fault in the app cannot change the code of the image. |
+| No Linux capability | `--cap-drop ALL` | The app needs no capability: it listens on port 8000, above 1024. |
+| No gain of privileges | `--security-opt no-new-privileges:true` | A setuid binary does not give a process more privileges. |
+| A tmpfs for temporary files | `--tmpfs /tmp` | Python's temporary files and the temporary files of SQLite go to `/tmp`, in memory. |
+| A memory limit of 2 GiB, with no swap | `--memory 2g --memory-swap 2g` | The kernel stops the container before it takes the memory of the host. |
+| A limit of 256 tasks | `--pids-limit 256` | A process cannot start more processes and threads than this. |
+
+The app writes to these places at run time, and to no other place:
+
+- the data directory, `/home/katra/.local/share/katra`: the SQLite job store,
+  its `-wal` and `-shm` files, and the `objects` folder of the `filesystem`
+  object store;
+- the settings directory, `/home/katra/.config/katra`: `secret.key`;
+- `/tmp`: the temporary files of Python and of SQLite, and the job store of
+  the `memory` store.
+
+The diagram reader writes no file, and the image sets
+`PYTHONDONTWRITEBYTECODE=1`, so Python writes no bytecode cache. If
+`XDG_DATA_HOME`, `KATRA_SETTINGS_DIR`, `KATRA_DATABASE_URL` or
+`KATRA_OBJECT_ROOT` puts a file of the app at a different path, mount a
+volume at that path.
+
+The limits come from the image job of CI, which prints the peak memory and
+the peak task count of the app and of its run-time checks. The app holds two
+diagram reads at one time, and each Node process can use 256 MiB of heap.
+If a large job stops with exit code 137, the kernel stopped the container at
+the memory limit: give it more memory.
+
+On Kubernetes, give the container the equal settings. Use a persistent volume
+for each of the two state directories, and an `emptyDir` in memory for `/tmp`:
+
+```yaml
+spec:
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 10001
+    runAsGroup: 10001
+    fsGroup: 10001
+  containers:
+    - name: katra
+      image: katra-web
+      securityContext:
+        readOnlyRootFilesystem: true
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop: ["ALL"]
+      resources:
+        limits:
+          memory: 2Gi
+      volumeMounts:
+        - name: katra-data
+          mountPath: /home/katra/.local/share/katra
+        - name: katra-config
+          mountPath: /home/katra/.config/katra
+        - name: tmp
+          mountPath: /tmp
+  volumes:
+    - name: katra-data
+      persistentVolumeClaim:
+        claimName: katra-data
+    - name: katra-config
+      persistentVolumeClaim:
+        claimName: katra-config
+    - name: tmp
+      emptyDir:
+        medium: Memory
+```
+
+Kubernetes has no task limit for one container. The kubelet setting
+`podPidsLimit` sets the limit for each pod: set it to 256.
 
 Back the key file up. [The secret key](Configuration.md#the-secret-key) gives
 its rules. Give each other start setting with `-e` or `--env-file`, for

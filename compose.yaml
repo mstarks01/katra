@@ -7,7 +7,13 @@
 # The two volumes keep the job store and the settings directory, which holds
 # secret.key, when you replace the container. They have the names of the
 # volumes in the `docker run` command of docs/First-Run.md.
-# tests/test_container_image.py holds this file.
+#
+# The app writes only to the two volumes and to the tmpfs at /tmp, so the
+# root file system is read-only. The container has no capability, and no
+# process in it gains privileges through a setuid binary. The limits come
+# from the peak memory and the peak task count that the image job prints.
+# The image job and docs/First-Run.md use the same settings, and
+# tests/test_container_image.py holds this file and the two to each other.
 services:
   katra:
     build: .
@@ -17,6 +23,16 @@ services:
     volumes:
       - katra-data:/home/katra/.local/share/katra
       - katra-config:/home/katra/.config/katra
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp
+    mem_limit: 2g
+    memswap_limit: 2g
+    pids_limit: 256
 
 volumes:
   katra-data:
