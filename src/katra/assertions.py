@@ -536,7 +536,7 @@ class OwnerQuestion:
     """How a page asks a predicate as one part of a question kind (ADR 0117)."""
 
     #: The part as a question, with "it" for the element, or ``None`` for a
-    #: ``yes-no`` kind, whose template asks it.
+    #: ``choice`` kind, whose template asks it.
     question: str | None
     #: The part as a protection that a Control states, with no subject.
     statement: str
@@ -658,7 +658,7 @@ def _facet(
 
 
 def _yes_no(question: str, statement: str, *, protects: ProtectiveAnswer) -> Predicate:
-    """A ``yes-no`` kind: yes or no, the answers its page offers. The kind's
+    """A ``choice`` kind: yes or no, the answers its page offers. The kind's
     template asks it, so it has no part question."""
     return _owner_only(
         question, OwnerQuestion(None, statement, protects, _same(("yes", "no")))
@@ -927,7 +927,7 @@ REGISTRY: Mapping[PredicateName, Predicate] = MappingProxyType(
             stated_only=True,
         ),
         # The parts of the question kinds that an owner or a Control answers
-        # (ADR 0117), in the wording of the kinds. A yes-no kind's
+        # (ADR 0117), in the wording of the kinds. A choice kind's
         # question names its subject; a facet's says "it", because its page
         # names the element above it.
         "capacity-limits-rate": _facet(

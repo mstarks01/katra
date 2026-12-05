@@ -179,7 +179,7 @@ def states_a_protection(fact: FactAnswer) -> bool:
     statement's value, or, where the owner writes how, a value that
     :func:`~katra.fact_answers.answered_control` reads as stated and
     that :func:`~katra.fact_answers.control_answer_issue` does not refuse. A
-    ``yes-no`` kind takes the answer it protects on, and a ``facets`` kind
+    ``choice`` kind takes the answer it protects on, and a ``facets`` kind
     takes, for each facet it names, the answer that facet protects on. A
     ``text`` kind states no protection.
     """
@@ -198,7 +198,7 @@ def states_a_protection(fact: FactAnswer) -> bool:
     if name is None:
         return False
     kind = QUESTION_KINDS[name]
-    if kind.answer == "yes-no":
+    if kind.answer == "choice":
         return fact.value == kind.protects
     if kind.answer == "facets" and fact.facets:
         protects = {facet.id: facet.protects for facet in kind.facets}

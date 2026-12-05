@@ -108,7 +108,7 @@ def answer_choices(
         return YES_NO
     if ref.kind == "question":
         name = parse_question_kind(ref.question)
-        yes_no = name is not None and QUESTION_KINDS[name].answer == "yes-no"
+        yes_no = name is not None and QUESTION_KINDS[name].answer == "choice"
         return YES_NO if yes_no else ()
     if ref.kind == "attribute":
         element = model.get(ref.element_id)
@@ -134,7 +134,7 @@ def answer_choices(
     return ()
 
 
-#: The answers a ``yes-no`` question kind takes.
+#: The answers a ``choice`` question kind takes.
 YesNo = Literal["yes", "no"]
 YES_NO: tuple[YesNo, ...] = get_args(YesNo)
 
