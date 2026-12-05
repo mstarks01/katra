@@ -1,0 +1,1362 @@
+{
+  "raw": {
+    "external_entities": [
+      {
+        "id": "entity:pet-owner",
+        "name": "Pet owner",
+        "description": "A person who books appointments and reads pets' records in the owner app.",
+        "assets": [
+          "pii"
+        ],
+        "source_excerpt": "Pet owners book appointments and read their pets' records in the owner app.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "unknown",
+        "kind": "human",
+        "trust_zone": "boundary:internet"
+      },
+      {
+        "id": "entity:vet",
+        "name": "Vet",
+        "description": "A veterinary staff member who uses the clinic desktop app.",
+        "assets": [
+          "pii"
+        ],
+        "source_excerpt": "Vets, nurses and receptionists use the clinic desktop app on the clinic network",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "unknown",
+        "kind": "human",
+        "trust_zone": "boundary:clinic-network"
+      },
+      {
+        "id": "entity:nurse",
+        "name": "Nurse",
+        "description": "A nursing staff member who uses the clinic desktop app.",
+        "assets": [
+          "pii"
+        ],
+        "source_excerpt": "Vets, nurses and receptionists use the clinic desktop app on the clinic network",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "unknown",
+        "kind": "human",
+        "trust_zone": "boundary:clinic-network"
+      },
+      {
+        "id": "entity:receptionist",
+        "name": "Receptionist",
+        "description": "A receptionist who uses the clinic desktop app and opens owners' invoices in the billing service.",
+        "assets": [
+          "pii",
+          "financial"
+        ],
+        "source_excerpt": "Receptionists open owners' invoices in the billing service from the clinic desktop app.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "unknown",
+        "kind": "human",
+        "trust_zone": "boundary:clinic-network"
+      },
+      {
+        "id": "entity:partner-lab",
+        "name": "Partner lab",
+        "description": "The external laboratory that sends test results to the lab results importer.",
+        "assets": [
+          "health"
+        ],
+        "source_excerpt": "the partner lab sends test results to it over the internet.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "unknown",
+        "kind": "external-system",
+        "trust_zone": "boundary:internet"
+      }
+    ],
+    "processes": [
+      {
+        "id": "process:owner-app",
+        "name": "Owner app",
+        "description": "The app used by pet owners to book appointments and read pets' records.",
+        "assets": [
+          "pii",
+          "health",
+          "business-critical-data"
+        ],
+        "source_excerpt": "Pet owners book appointments and read their pets' records in the owner app.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "unknown",
+        "technology": "unknown",
+        "trust_zone": "unknown",
+        "exposure": "unknown",
+        "interface_kind": "unknown"
+      },
+      {
+        "id": "process:owner-api",
+        "name": "Owner API",
+        "description": "The API called by the owner app that checks pet ownership for records and appointments.",
+        "assets": [
+          "pii",
+          "health",
+          "business-critical-data"
+        ],
+        "source_excerpt": "The owner app calls the owner API, which is on the internet.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "unknown",
+        "technology": "unknown",
+        "trust_zone": "boundary:internet",
+        "exposure": "internet-facing",
+        "interface_kind": "unknown"
+      },
+      {
+        "id": "process:clinic-desktop-app",
+        "name": "Clinic desktop app",
+        "description": "The desktop application used by vets, nurses and receptionists on the clinic network.",
+        "assets": [
+          "pii",
+          "health",
+          "business-critical-data",
+          "financial"
+        ],
+        "source_excerpt": "Vets, nurses and receptionists use the clinic desktop app on the clinic network",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "unknown",
+        "technology": "unknown",
+        "trust_zone": "boundary:clinic-network",
+        "exposure": "unknown",
+        "interface_kind": "non-web"
+      },
+      {
+        "id": "process:clinic-api",
+        "name": "Clinic API",
+        "description": "The API called by the clinic desktop app for staff operations, including deletion of medical notes.",
+        "assets": [
+          "pii",
+          "health",
+          "business-critical-data"
+        ],
+        "source_excerpt": "and it calls the clinic API. The clinic API checks only that a staff account has signed in.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "Every staff account can do everything in the clinic API, including deleting medical notes: we never set up roles, because each clinic has only a few staff.",
+        "technology": "unknown",
+        "trust_zone": "boundary:groups-cloud-account",
+        "exposure": "unknown",
+        "interface_kind": "unknown"
+      },
+      {
+        "id": "process:lab-results-importer",
+        "name": "Lab results importer",
+        "description": "A process that receives test results and writes each result into the pet's record.",
+        "assets": [
+          "health",
+          "pii"
+        ],
+        "source_excerpt": "The lab results importer is on the internet",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "It does not check whether the partner lab may send a result: it writes every result the lab sends.",
+        "technology": "unknown",
+        "trust_zone": "boundary:internet",
+        "exposure": "internet-facing",
+        "interface_kind": "unknown"
+      },
+      {
+        "id": "process:billing-service",
+        "name": "Billing service",
+        "description": "A service that reads appointments and sends invoices to owners by email.",
+        "assets": [
+          "pii",
+          "financial",
+          "business-critical-data"
+        ],
+        "source_excerpt": "The billing service reads appointments from the records database and sends invoices to owners by email.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "Priya thinks the billing service checks each request against the caller's role, but nobody has confirmed it. This is a hedged statement and does not establish authentication.",
+        "technology": "unknown",
+        "trust_zone": "boundary:groups-cloud-account",
+        "exposure": "unknown",
+        "interface_kind": "unknown"
+      }
+    ],
+    "data_stores": [
+      {
+        "id": "store:records-database",
+        "name": "Records database",
+        "description": "The database containing owners, pets, appointments and medical notes.",
+        "assets": [
+          "pii",
+          "health",
+          "business-critical-data"
+        ],
+        "source_excerpt": "Both APIs keep owners, pets, appointments and medical notes in the records database",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "Both APIs connect to it with the database's admin account.",
+        "technology": "unknown",
+        "trust_zone": "boundary:private-database-network",
+        "data_classification": "confidential",
+        "encryption_at_rest": {
+          "state": "unknown",
+          "detail": "unknown"
+        }
+      }
+    ],
+    "data_flows": [
+      {
+        "id": "flow:entity:pet-owner>process:owner-app>book-appointments",
+        "name": "book appointments",
+        "description": "A pet owner books an appointment through the owner app.",
+        "assets": [
+          "pii",
+          "business-critical-data"
+        ],
+        "source_excerpt": "Pet owners book appointments",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "unknown",
+        "source": "entity:pet-owner",
+        "destination": "process:owner-app",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "stated",
+          "detail": "email address and password"
+        },
+        "data_description": "Appointment booking information",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "unknown"
+        },
+        "operations": "write"
+      },
+      {
+        "id": "flow:entity:pet-owner>process:owner-app>read-records",
+        "name": "read records",
+        "description": "A pet owner reads a pet's records through the owner app.",
+        "assets": [
+          "pii",
+          "health"
+        ],
+        "source_excerpt": "read their pets' records in the owner app.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "unknown",
+        "source": "entity:pet-owner",
+        "destination": "process:owner-app",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "stated",
+          "detail": "email address and password"
+        },
+        "data_description": "Pets' records",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "unknown"
+        },
+        "operations": "read"
+      },
+      {
+        "id": "flow:process:owner-app>process:owner-api>call-owner-api",
+        "name": "call owner API",
+        "description": "The owner app calls the owner API for booking and record access.",
+        "assets": [
+          "pii",
+          "health",
+          "business-critical-data"
+        ],
+        "source_excerpt": "The owner app calls the owner API",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "unknown",
+        "source": "process:owner-app",
+        "destination": "process:owner-api",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "unknown"
+        },
+        "data_description": "Appointment and pet-record requests and responses",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "unknown"
+        },
+        "operations": "read-write"
+      },
+      {
+        "id": "flow:entity:vet>process:clinic-desktop-app>use-desktop-app",
+        "name": "use desktop app",
+        "description": "A vet uses the clinic desktop app.",
+        "assets": [
+          "pii",
+          "health",
+          "business-critical-data"
+        ],
+        "source_excerpt": "Vets, nurses and receptionists use the clinic desktop app",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "unknown",
+        "source": "entity:vet",
+        "destination": "process:clinic-desktop-app",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "unknown"
+        },
+        "data_description": "Clinic records and staff operations",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "unknown"
+        },
+        "operations": "unknown"
+      },
+      {
+        "id": "flow:entity:nurse>process:clinic-desktop-app>use-desktop-app",
+        "name": "use desktop app",
+        "description": "A nurse uses the clinic desktop app.",
+        "assets": [
+          "pii",
+          "health",
+          "business-critical-data"
+        ],
+        "source_excerpt": "Vets, nurses and receptionists use the clinic desktop app",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "unknown",
+        "source": "entity:nurse",
+        "destination": "process:clinic-desktop-app",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "unknown"
+        },
+        "data_description": "Clinic records and staff operations",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "unknown"
+        },
+        "operations": "unknown"
+      },
+      {
+        "id": "flow:entity:receptionist>process:clinic-desktop-app>use-desktop-app",
+        "name": "use desktop app",
+        "description": "A receptionist uses the clinic desktop app.",
+        "assets": [
+          "pii",
+          "health",
+          "business-critical-data",
+          "financial"
+        ],
+        "source_excerpt": "Vets, nurses and receptionists use the clinic desktop app",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "unknown",
+        "source": "entity:receptionist",
+        "destination": "process:clinic-desktop-app",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "unknown"
+        },
+        "data_description": "Clinic records and billing information",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "unknown"
+        },
+        "operations": "unknown"
+      },
+      {
+        "id": "flow:process:clinic-desktop-app>process:clinic-api>call-clinic-api",
+        "name": "call clinic API",
+        "description": "The clinic desktop app calls the clinic API.",
+        "assets": [
+          "pii",
+          "health",
+          "business-critical-data"
+        ],
+        "source_excerpt": "the clinic desktop app on the clinic network, and it calls the clinic API.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The clinic API checks only that a staff account has signed in.",
+        "source": "process:clinic-desktop-app",
+        "destination": "process:clinic-api",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "stated",
+          "detail": "staff account signed in"
+        },
+        "data_description": "Clinic records and staff operations",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "unknown"
+        },
+        "operations": "unknown"
+      },
+      {
+        "id": "flow:process:owner-api>store:records-database>keep-records",
+        "name": "keep records",
+        "description": "The owner API stores and retrieves owner, pet, appointment and medical-note records.",
+        "assets": [
+          "pii",
+          "health",
+          "business-critical-data"
+        ],
+        "source_excerpt": "Both APIs keep owners, pets, appointments and medical notes in the records database",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The connection uses the database's admin account.",
+        "source": "process:owner-api",
+        "destination": "store:records-database",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "stated",
+          "detail": "database admin account"
+        },
+        "data_description": "Owners, pets, appointments and medical notes",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "unknown"
+        },
+        "operations": "read-write"
+      },
+      {
+        "id": "flow:process:clinic-api>store:records-database>keep-records",
+        "name": "keep records",
+        "description": "The clinic API stores and retrieves owner, pet, appointment and medical-note records.",
+        "assets": [
+          "pii",
+          "health",
+          "business-critical-data"
+        ],
+        "source_excerpt": "Both APIs keep owners, pets, appointments and medical notes in the records database",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The connection uses the database's admin account.",
+        "source": "process:clinic-api",
+        "destination": "store:records-database",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "stated",
+          "detail": "database admin account"
+        },
+        "data_description": "Owners, pets, appointments and medical notes",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "unknown"
+        },
+        "operations": "read-write"
+      },
+      {
+        "id": "flow:entity:partner-lab>process:lab-results-importer>send-test-results",
+        "name": "send test results",
+        "description": "The partner lab sends test results to the importer over the internet.",
+        "assets": [
+          "health",
+          "pii"
+        ],
+        "source_excerpt": "the partner lab sends test results to it over the internet.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The importer does not check whether the partner lab may send a result.",
+        "source": "entity:partner-lab",
+        "destination": "process:lab-results-importer",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "unknown"
+        },
+        "data_description": "Test results",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "unknown"
+        },
+        "operations": "write"
+      },
+      {
+        "id": "flow:process:lab-results-importer>store:records-database>write-test-result",
+        "name": "write test result",
+        "description": "The importer writes each test result into the pet's record.",
+        "assets": [
+          "health",
+          "pii"
+        ],
+        "source_excerpt": "The importer writes each result into the pet's record in the records database.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "unknown",
+        "source": "process:lab-results-importer",
+        "destination": "store:records-database",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "stated",
+          "detail": "database admin account"
+        },
+        "data_description": "Pet test results",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "unknown"
+        },
+        "operations": "write"
+      },
+      {
+        "id": "flow:process:billing-service>store:records-database>read-appointments",
+        "name": "read appointments",
+        "description": "The billing service reads appointments from the records database.",
+        "assets": [
+          "pii",
+          "business-critical-data"
+        ],
+        "source_excerpt": "The billing service reads appointments from the records database",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "unknown",
+        "source": "process:billing-service",
+        "destination": "store:records-database",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "stated",
+          "detail": "database admin account"
+        },
+        "data_description": "Appointments",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "unknown"
+        },
+        "operations": "read"
+      },
+      {
+        "id": "flow:process:billing-service>entity:pet-owner>send-invoices",
+        "name": "send invoices",
+        "description": "The billing service sends invoices to pet owners by email.",
+        "assets": [
+          "pii",
+          "financial"
+        ],
+        "source_excerpt": "sends invoices to owners by email.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "unknown",
+        "source": "process:billing-service",
+        "destination": "entity:pet-owner",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "unknown"
+        },
+        "data_description": "Invoices",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "unknown"
+        },
+        "operations": "write"
+      },
+      {
+        "id": "flow:entity:receptionist>process:billing-service>open-invoices",
+        "name": "open invoices",
+        "description": "A receptionist opens owners' invoices in the billing service from the clinic desktop app.",
+        "assets": [
+          "pii",
+          "financial"
+        ],
+        "source_excerpt": "Receptionists open owners' invoices in the billing service",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "Priya thinks the billing service checks each request against the caller's role, but nobody has confirmed it.",
+        "source": "entity:receptionist",
+        "destination": "process:billing-service",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "unknown"
+        },
+        "data_description": "Owners' invoices",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "unknown"
+        },
+        "operations": "read"
+      }
+    ],
+    "trust_boundaries": [
+      {
+        "id": "boundary:internet",
+        "name": "Internet",
+        "description": "The internet zone where the owner API and lab results importer are placed.",
+        "assets": [],
+        "source_excerpt": "The owner API, which is on the internet.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The lab results importer is also described as being on the internet.",
+        "kind": "network"
+      },
+      {
+        "id": "boundary:clinic-network",
+        "name": "Clinic network",
+        "description": "The clinic network where the clinic desktop app and clinic staff are placed.",
+        "assets": [],
+        "source_excerpt": "the clinic desktop app on the clinic network",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "unknown",
+        "kind": "network"
+      },
+      {
+        "id": "boundary:groups-cloud-account",
+        "name": "Group's cloud account",
+        "description": "The group's cloud account where the owner API, clinic API, lab results importer and billing service run.",
+        "assets": [],
+        "source_excerpt": "run in the group's cloud account.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "unknown",
+        "kind": "tenant"
+      },
+      {
+        "id": "boundary:private-database-network",
+        "name": "Private database network",
+        "description": "The private database network where the records database is located.",
+        "assets": [],
+        "source_excerpt": "The records database is on the group's private database network",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "Only the four named services can reach the records database.",
+        "kind": "network"
+      }
+    ],
+    "assumptions": [
+      {
+        "assumption": "The owner API is internet-facing because the text says it is on the internet.",
+        "element_id": "process:owner-api",
+        "attribute": "exposure",
+        "basis": "The source states: \"The owner API, which is on the internet.\""
+      },
+      {
+        "assumption": "The lab results importer is internet-facing because the text says it is on the internet.",
+        "element_id": "process:lab-results-importer",
+        "attribute": "exposure",
+        "basis": "The source states: \"The lab results importer is on the internet.\""
+      },
+      {
+        "assumption": "The clinic desktop app presents a non-web interface because it is described as a desktop app.",
+        "element_id": "process:clinic-desktop-app",
+        "attribute": "interface_kind",
+        "basis": "The source calls it the \"clinic desktop app\" and gives no web interface description."
+      },
+      {
+        "assumption": "The records database is confidential because it contains owners, pets, appointments and medical notes, including personal and health information.",
+        "element_id": "store:records-database",
+        "attribute": "data_classification",
+        "basis": "The source states that it contains \"owners, pets, appointments and medical notes.\""
+      },
+      {
+        "assumption": "The Internet boundary is a network boundary because it is a named network location.",
+        "element_id": "boundary:internet",
+        "attribute": "kind",
+        "basis": "The source places components \"on the internet.\""
+      },
+      {
+        "assumption": "The clinic network boundary is a network boundary because it is a named network location.",
+        "element_id": "boundary:clinic-network",
+        "attribute": "kind",
+        "basis": "The source places the clinic desktop app \"on the clinic network.\""
+      },
+      {
+        "assumption": "The group's cloud account boundary is a tenant boundary because it is a separately named cloud-account environment.",
+        "element_id": "boundary:groups-cloud-account",
+        "attribute": "kind",
+        "basis": "The source states that four services run in \"the group's cloud account.\""
+      },
+      {
+        "assumption": "The private database network boundary is a network boundary because it is a named network location.",
+        "element_id": "boundary:private-database-network",
+        "attribute": "kind",
+        "basis": "The source places the records database \"on the group's private database network.\""
+      }
+    ]
+  },
+  "normalized": {
+    "external_entities": [
+      {
+        "id": "entity:pet-owner",
+        "name": "Pet owner",
+        "description": "A person who books appointments and reads pets' records in the owner app.",
+        "assets": [
+          "pii"
+        ],
+        "source_excerpt": "Pet owners book appointments and read their pets' records in the owner app.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "unknown",
+        "kind": "human",
+        "trust_zone": "boundary:internet"
+      },
+      {
+        "id": "entity:vet",
+        "name": "Vet",
+        "description": "A veterinary staff member who uses the clinic desktop app.",
+        "assets": [
+          "pii"
+        ],
+        "source_excerpt": "Vets, nurses and receptionists use the clinic desktop app on the clinic network",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "unknown",
+        "kind": "human",
+        "trust_zone": "boundary:clinic-network"
+      },
+      {
+        "id": "entity:nurse",
+        "name": "Nurse",
+        "description": "A nursing staff member who uses the clinic desktop app.",
+        "assets": [
+          "pii"
+        ],
+        "source_excerpt": "Vets, nurses and receptionists use the clinic desktop app on the clinic network",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "unknown",
+        "kind": "human",
+        "trust_zone": "boundary:clinic-network"
+      },
+      {
+        "id": "entity:receptionist",
+        "name": "Receptionist",
+        "description": "A receptionist who uses the clinic desktop app and opens owners' invoices in the billing service.",
+        "assets": [
+          "pii",
+          "financial"
+        ],
+        "source_excerpt": "Receptionists open owners' invoices in the billing service from the clinic desktop app.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "unknown",
+        "kind": "human",
+        "trust_zone": "boundary:clinic-network"
+      },
+      {
+        "id": "entity:partner-lab",
+        "name": "Partner lab",
+        "description": "The external laboratory that sends test results to the lab results importer.",
+        "assets": [
+          "health"
+        ],
+        "source_excerpt": "the partner lab sends test results to it over the internet.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "unknown",
+        "kind": "external-system",
+        "trust_zone": "boundary:internet"
+      }
+    ],
+    "processes": [
+      {
+        "id": "process:owner-app",
+        "name": "Owner app",
+        "description": "The app used by pet owners to book appointments and read pets' records.",
+        "assets": [
+          "pii",
+          "health",
+          "business-critical-data"
+        ],
+        "source_excerpt": "Pet owners book appointments and read their pets' records in the owner app.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "unknown",
+        "technology": "unknown",
+        "trust_zone": "unknown",
+        "exposure": "unknown",
+        "interface_kind": "unknown"
+      },
+      {
+        "id": "process:owner-api",
+        "name": "Owner API",
+        "description": "The API called by the owner app that checks pet ownership for records and appointments.",
+        "assets": [
+          "pii",
+          "health",
+          "business-critical-data"
+        ],
+        "source_excerpt": "The owner app calls the owner API, which is on the internet.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "unknown",
+        "technology": "unknown",
+        "trust_zone": "boundary:internet",
+        "exposure": "internet-facing",
+        "interface_kind": "unknown"
+      },
+      {
+        "id": "process:clinic-desktop-app",
+        "name": "Clinic desktop app",
+        "description": "The desktop application used by vets, nurses and receptionists on the clinic network.",
+        "assets": [
+          "pii",
+          "health",
+          "business-critical-data",
+          "financial"
+        ],
+        "source_excerpt": "Vets, nurses and receptionists use the clinic desktop app on the clinic network",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "unknown",
+        "technology": "unknown",
+        "trust_zone": "boundary:clinic-network",
+        "exposure": "unknown",
+        "interface_kind": "non-web"
+      },
+      {
+        "id": "process:clinic-api",
+        "name": "Clinic API",
+        "description": "The API called by the clinic desktop app for staff operations, including deletion of medical notes.",
+        "assets": [
+          "pii",
+          "health",
+          "business-critical-data"
+        ],
+        "source_excerpt": "and it calls the clinic API. The clinic API checks only that a staff account has signed in.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "Every staff account can do everything in the clinic API, including deleting medical notes: we never set up roles, because each clinic has only a few staff.",
+        "technology": "unknown",
+        "trust_zone": "boundary:groups-cloud-account",
+        "exposure": "unknown",
+        "interface_kind": "unknown"
+      },
+      {
+        "id": "process:lab-results-importer",
+        "name": "Lab results importer",
+        "description": "A process that receives test results and writes each result into the pet's record.",
+        "assets": [
+          "health",
+          "pii"
+        ],
+        "source_excerpt": "The lab results importer is on the internet",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "It does not check whether the partner lab may send a result: it writes every result the lab sends.",
+        "technology": "unknown",
+        "trust_zone": "boundary:internet",
+        "exposure": "internet-facing",
+        "interface_kind": "unknown"
+      },
+      {
+        "id": "process:billing-service",
+        "name": "Billing service",
+        "description": "A service that reads appointments and sends invoices to owners by email.",
+        "assets": [
+          "pii",
+          "financial",
+          "business-critical-data"
+        ],
+        "source_excerpt": "The billing service reads appointments from the records database and sends invoices to owners by email.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "Priya thinks the billing service checks each request against the caller's role, but nobody has confirmed it. This is a hedged statement and does not establish authentication.",
+        "technology": "unknown",
+        "trust_zone": "boundary:groups-cloud-account",
+        "exposure": "unknown",
+        "interface_kind": "unknown"
+      }
+    ],
+    "data_stores": [
+      {
+        "id": "store:records-database",
+        "name": "Records database",
+        "description": "The database containing owners, pets, appointments and medical notes.",
+        "assets": [
+          "pii",
+          "health",
+          "business-critical-data"
+        ],
+        "source_excerpt": "Both APIs keep owners, pets, appointments and medical notes in the records database",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "Both APIs connect to it with the database's admin account.",
+        "technology": "unknown",
+        "trust_zone": "boundary:private-database-network",
+        "data_classification": "confidential",
+        "encryption_at_rest": {
+          "state": "unknown",
+          "detail": "unknown"
+        }
+      }
+    ],
+    "data_flows": [
+      {
+        "id": "flow:entity:pet-owner>process:owner-app>book-appointments",
+        "name": "book appointments",
+        "description": "A pet owner books an appointment through the owner app.",
+        "assets": [
+          "pii",
+          "business-critical-data"
+        ],
+        "source_excerpt": "Pet owners book appointments",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "unknown",
+        "source": "entity:pet-owner",
+        "destination": "process:owner-app",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "stated",
+          "detail": "email address and password"
+        },
+        "data_description": "Appointment booking information",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "unknown"
+        },
+        "operations": "write"
+      },
+      {
+        "id": "flow:entity:pet-owner>process:owner-app>read-records",
+        "name": "read records",
+        "description": "A pet owner reads a pet's records through the owner app.",
+        "assets": [
+          "pii",
+          "health"
+        ],
+        "source_excerpt": "read their pets' records in the owner app.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "unknown",
+        "source": "entity:pet-owner",
+        "destination": "process:owner-app",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "stated",
+          "detail": "email address and password"
+        },
+        "data_description": "Pets' records",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "unknown"
+        },
+        "operations": "read"
+      },
+      {
+        "id": "flow:process:owner-app>process:owner-api>call-owner-api",
+        "name": "call owner API",
+        "description": "The owner app calls the owner API for booking and record access.",
+        "assets": [
+          "pii",
+          "health",
+          "business-critical-data"
+        ],
+        "source_excerpt": "The owner app calls the owner API",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "unknown",
+        "source": "process:owner-app",
+        "destination": "process:owner-api",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "unknown"
+        },
+        "data_description": "Appointment and pet-record requests and responses",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "unknown"
+        },
+        "operations": "read-write"
+      },
+      {
+        "id": "flow:entity:vet>process:clinic-desktop-app>use-desktop-app",
+        "name": "use desktop app",
+        "description": "A vet uses the clinic desktop app.",
+        "assets": [
+          "pii",
+          "health",
+          "business-critical-data"
+        ],
+        "source_excerpt": "Vets, nurses and receptionists use the clinic desktop app",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "unknown",
+        "source": "entity:vet",
+        "destination": "process:clinic-desktop-app",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "unknown"
+        },
+        "data_description": "Clinic records and staff operations",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "unknown"
+        },
+        "operations": "unknown"
+      },
+      {
+        "id": "flow:entity:nurse>process:clinic-desktop-app>use-desktop-app",
+        "name": "use desktop app",
+        "description": "A nurse uses the clinic desktop app.",
+        "assets": [
+          "pii",
+          "health",
+          "business-critical-data"
+        ],
+        "source_excerpt": "Vets, nurses and receptionists use the clinic desktop app",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "unknown",
+        "source": "entity:nurse",
+        "destination": "process:clinic-desktop-app",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "unknown"
+        },
+        "data_description": "Clinic records and staff operations",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "unknown"
+        },
+        "operations": "unknown"
+      },
+      {
+        "id": "flow:entity:receptionist>process:clinic-desktop-app>use-desktop-app",
+        "name": "use desktop app",
+        "description": "A receptionist uses the clinic desktop app.",
+        "assets": [
+          "pii",
+          "health",
+          "business-critical-data",
+          "financial"
+        ],
+        "source_excerpt": "Vets, nurses and receptionists use the clinic desktop app",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "unknown",
+        "source": "entity:receptionist",
+        "destination": "process:clinic-desktop-app",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "unknown"
+        },
+        "data_description": "Clinic records and billing information",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "unknown"
+        },
+        "operations": "unknown"
+      },
+      {
+        "id": "flow:process:clinic-desktop-app>process:clinic-api>call-clinic-api",
+        "name": "call clinic API",
+        "description": "The clinic desktop app calls the clinic API.",
+        "assets": [
+          "pii",
+          "health",
+          "business-critical-data"
+        ],
+        "source_excerpt": "the clinic desktop app on the clinic network, and it calls the clinic API.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The clinic API checks only that a staff account has signed in.",
+        "source": "process:clinic-desktop-app",
+        "destination": "process:clinic-api",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "stated",
+          "detail": "staff account signed in"
+        },
+        "data_description": "Clinic records and staff operations",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "unknown"
+        },
+        "operations": "unknown"
+      },
+      {
+        "id": "flow:process:owner-api>store:records-database>keep-records",
+        "name": "keep records",
+        "description": "The owner API stores and retrieves owner, pet, appointment and medical-note records.",
+        "assets": [
+          "pii",
+          "health",
+          "business-critical-data"
+        ],
+        "source_excerpt": "Both APIs keep owners, pets, appointments and medical notes in the records database",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The connection uses the database's admin account.",
+        "source": "process:owner-api",
+        "destination": "store:records-database",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "stated",
+          "detail": "database admin account"
+        },
+        "data_description": "Owners, pets, appointments and medical notes",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "unknown"
+        },
+        "operations": "read-write"
+      },
+      {
+        "id": "flow:process:clinic-api>store:records-database>keep-records",
+        "name": "keep records",
+        "description": "The clinic API stores and retrieves owner, pet, appointment and medical-note records.",
+        "assets": [
+          "pii",
+          "health",
+          "business-critical-data"
+        ],
+        "source_excerpt": "Both APIs keep owners, pets, appointments and medical notes in the records database",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The connection uses the database's admin account.",
+        "source": "process:clinic-api",
+        "destination": "store:records-database",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "stated",
+          "detail": "database admin account"
+        },
+        "data_description": "Owners, pets, appointments and medical notes",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "unknown"
+        },
+        "operations": "read-write"
+      },
+      {
+        "id": "flow:entity:partner-lab>process:lab-results-importer>send-test-results",
+        "name": "send test results",
+        "description": "The partner lab sends test results to the importer over the internet.",
+        "assets": [
+          "health",
+          "pii"
+        ],
+        "source_excerpt": "the partner lab sends test results to it over the internet.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The importer does not check whether the partner lab may send a result.",
+        "source": "entity:partner-lab",
+        "destination": "process:lab-results-importer",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "unknown"
+        },
+        "data_description": "Test results",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "unknown"
+        },
+        "operations": "write"
+      },
+      {
+        "id": "flow:process:lab-results-importer>store:records-database>write-test-result",
+        "name": "write test result",
+        "description": "The importer writes each test result into the pet's record.",
+        "assets": [
+          "health",
+          "pii"
+        ],
+        "source_excerpt": "The importer writes each result into the pet's record in the records database.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "unknown",
+        "source": "process:lab-results-importer",
+        "destination": "store:records-database",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "stated",
+          "detail": "database admin account"
+        },
+        "data_description": "Pet test results",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "unknown"
+        },
+        "operations": "write"
+      },
+      {
+        "id": "flow:process:billing-service>store:records-database>read-appointments",
+        "name": "read appointments",
+        "description": "The billing service reads appointments from the records database.",
+        "assets": [
+          "pii",
+          "business-critical-data"
+        ],
+        "source_excerpt": "The billing service reads appointments from the records database",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "unknown",
+        "source": "process:billing-service",
+        "destination": "store:records-database",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "stated",
+          "detail": "database admin account"
+        },
+        "data_description": "Appointments",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "unknown"
+        },
+        "operations": "read"
+      },
+      {
+        "id": "flow:process:billing-service>entity:pet-owner>send-invoices",
+        "name": "send invoices",
+        "description": "The billing service sends invoices to pet owners by email.",
+        "assets": [
+          "pii",
+          "financial"
+        ],
+        "source_excerpt": "sends invoices to owners by email.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "unknown",
+        "source": "process:billing-service",
+        "destination": "entity:pet-owner",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "unknown"
+        },
+        "data_description": "Invoices",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "unknown"
+        },
+        "operations": "write"
+      },
+      {
+        "id": "flow:entity:receptionist>process:billing-service>open-invoices",
+        "name": "open invoices",
+        "description": "A receptionist opens owners' invoices in the billing service from the clinic desktop app.",
+        "assets": [
+          "pii",
+          "financial"
+        ],
+        "source_excerpt": "Receptionists open owners' invoices in the billing service",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "Priya thinks the billing service checks each request against the caller's role, but nobody has confirmed it.",
+        "source": "entity:receptionist",
+        "destination": "process:billing-service",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "unknown"
+        },
+        "data_description": "Owners' invoices",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "unknown"
+        },
+        "operations": "read"
+      }
+    ],
+    "trust_boundaries": [
+      {
+        "id": "boundary:internet",
+        "name": "Internet",
+        "description": "The internet zone where the owner API and lab results importer are placed.",
+        "assets": [],
+        "source_excerpt": "The owner API, which is on the internet.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The lab results importer is also described as being on the internet.",
+        "kind": "network"
+      },
+      {
+        "id": "boundary:clinic-network",
+        "name": "Clinic network",
+        "description": "The clinic network where the clinic desktop app and clinic staff are placed.",
+        "assets": [],
+        "source_excerpt": "the clinic desktop app on the clinic network",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "unknown",
+        "kind": "network"
+      },
+      {
+        "id": "boundary:groups-cloud-account",
+        "name": "Group's cloud account",
+        "description": "The group's cloud account where the owner API, clinic API, lab results importer and billing service run.",
+        "assets": [],
+        "source_excerpt": "run in the group's cloud account.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "unknown",
+        "kind": "tenant"
+      },
+      {
+        "id": "boundary:private-database-network",
+        "name": "Private database network",
+        "description": "The private database network where the records database is located.",
+        "assets": [],
+        "source_excerpt": "The records database is on the group's private database network",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "Only the four named services can reach the records database.",
+        "kind": "network"
+      }
+    ],
+    "assumptions": [
+      {
+        "assumption": "The owner API is internet-facing because the text says it is on the internet.",
+        "element_id": "process:owner-api",
+        "attribute": "exposure",
+        "basis": "The source states: \"The owner API, which is on the internet.\""
+      },
+      {
+        "assumption": "The lab results importer is internet-facing because the text says it is on the internet.",
+        "element_id": "process:lab-results-importer",
+        "attribute": "exposure",
+        "basis": "The source states: \"The lab results importer is on the internet.\""
+      },
+      {
+        "assumption": "The clinic desktop app presents a non-web interface because it is described as a desktop app.",
+        "element_id": "process:clinic-desktop-app",
+        "attribute": "interface_kind",
+        "basis": "The source calls it the \"clinic desktop app\" and gives no web interface description."
+      },
+      {
+        "assumption": "The records database is confidential because it contains owners, pets, appointments and medical notes, including personal and health information.",
+        "element_id": "store:records-database",
+        "attribute": "data_classification",
+        "basis": "The source states that it contains \"owners, pets, appointments and medical notes.\""
+      },
+      {
+        "assumption": "The Internet boundary is a network boundary because it is a named network location.",
+        "element_id": "boundary:internet",
+        "attribute": "kind",
+        "basis": "The source places components \"on the internet.\""
+      },
+      {
+        "assumption": "The clinic network boundary is a network boundary because it is a named network location.",
+        "element_id": "boundary:clinic-network",
+        "attribute": "kind",
+        "basis": "The source places the clinic desktop app \"on the clinic network.\""
+      },
+      {
+        "assumption": "The group's cloud account boundary is a tenant boundary because it is a separately named cloud-account environment.",
+        "element_id": "boundary:groups-cloud-account",
+        "attribute": "kind",
+        "basis": "The source states that four services run in \"the group's cloud account.\""
+      },
+      {
+        "assumption": "The private database network boundary is a network boundary because it is a named network location.",
+        "element_id": "boundary:private-database-network",
+        "attribute": "kind",
+        "basis": "The source places the records database \"on the group's private database network.\""
+      }
+    ],
+    "capabilities": [],
+    "excerpt_repairs": []
+  },
+  "issues": [],
+  "repair": null
+}

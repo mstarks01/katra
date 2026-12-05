@@ -34,3 +34,9 @@ The maintainer's sitting on the drafted reference facts. A `change` ruling is ap
 | `process:moderation-website` | `trust_zone` | keep `boundary:production-network`, recorded as an inference | The source places the lobby and game server in production. That placement does not automatically extend to the moderation website. |
 | `store:player-database` | `trust_zone` | keep `boundary:production-network`, recorded as an inference | A database serving production components need not share their network. Unknown storage encryption supplies no placement evidence. |
 | `store:stats-database` | `trust_zone` | keep `boundary:production-network`, recorded as an inference | The stats database's role does not establish production-network membership. Unknown storage encryption supplies no placement evidence. |
+
+## Ruling of 2026-12-05 (#2542): a local flow is an inference
+
+| # | Path | Before | After | Ruling |
+|---|---|---|---|---|
+| 7 | `flow:entity:player>process:game-client>launch-and-play.protocol` | `local` | `local` + assumption | The source says "Players run our game client on their own machines." It does not say that no network carries the flow, so `local` is an inference and the model records it as one. |

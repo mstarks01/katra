@@ -1446,7 +1446,7 @@ def create_app(
             store,
             job_id,
             owner_id,
-            requested_cause(owner_id, caller.account.owner_id),
+            requested_cause(caller, owner_id),
         )
         if not isinstance(removed, DeleteRefusal):
             return Response(status_code=204)

@@ -1,0 +1,702 @@
+{
+  "raw": {
+    "external_entities": [
+      {
+        "id": "entity:insurance-partner",
+        "name": "insurance partner",
+        "description": "One of three insurance partners that drops a daily extract.",
+        "assets": [
+          "health",
+          "pii"
+        ],
+        "source_excerpt": "Three insurance partners drop a daily extract for us.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The text identifies three partners but gives no words distinguishing them, so they are represented as one external entity. Each partner has a static key issued during onboarding.",
+        "kind": "external-system",
+        "trust_zone": "unknown"
+      },
+      {
+        "id": "entity:analysts",
+        "name": "analysts",
+        "description": "Analysts who query the warehouse directly.",
+        "assets": [],
+        "source_excerpt": "Analysts query the warehouse directly.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "They authenticate with SSO and are on the warehouse network.",
+        "kind": "human",
+        "trust_zone": "boundary:warehouse-network"
+      }
+    ],
+    "processes": [
+      {
+        "id": "process:airflow-scheduler",
+        "name": "Airflow scheduler",
+        "description": "A scheduler that wakes at 02:00, lists and reads the landing bucket, and triggers a Spark transform job for each file.",
+        "assets": [
+          "credentials",
+          "health",
+          "pii",
+          "secrets"
+        ],
+        "source_excerpt": "An Airflow scheduler running in the landing network wakes up at 02:00, lists the bucket, and reads whatever is there.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "Airflow keeps connection strings and partner keys in its metadata database. It does not check that a file came from the partner whose folder it landed in.",
+        "technology": "Airflow",
+        "trust_zone": "boundary:landing-network",
+        "exposure": "unknown",
+        "interface_kind": "non-web"
+      },
+      {
+        "id": "process:spark-transform-job",
+        "name": "Spark transform job",
+        "description": "A transform job that normalizes records and loads them into BigQuery.",
+        "assets": [
+          "health",
+          "pii"
+        ],
+        "source_excerpt": "For each file the scheduler triggers a Spark transform job in the warehouse network.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "Nothing validates the row contents beyond the schema.",
+        "technology": "Spark",
+        "trust_zone": "boundary:warehouse-network",
+        "exposure": "unknown",
+        "interface_kind": "non-web"
+      }
+    ],
+    "data_stores": [
+      {
+        "id": "store:landing-bucket",
+        "name": "landing bucket",
+        "description": "A bucket receiving partner extracts over SFTP.",
+        "assets": [
+          "health",
+          "pii"
+        ],
+        "source_excerpt": "They push files into a landing bucket over SFTP.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The source does not say how the landing bucket is encrypted: \"I don't know how the landing bucket is encrypted\".",
+        "technology": "unknown",
+        "trust_zone": "unknown",
+        "data_classification": "confidential",
+        "encryption_at_rest": {
+          "state": "unknown",
+          "detail": "The source says it does not know how the landing bucket is encrypted."
+        }
+      },
+      {
+        "id": "store:airflow-metadata-database",
+        "name": "Airflow metadata database",
+        "description": "A metadata database containing Airflow connection strings and partner keys.",
+        "assets": [
+          "credentials",
+          "secrets"
+        ],
+        "source_excerpt": "Airflow keeps its connection strings and the partner keys in its own metadata database.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The source does not say whether the Airflow metadata database is encrypted at rest: \"I don't know ... whether the Airflow metadata database is encrypted at rest\".",
+        "technology": "unknown",
+        "trust_zone": "unknown",
+        "data_classification": "confidential",
+        "encryption_at_rest": {
+          "state": "unknown",
+          "detail": "The source says it does not know whether the Airflow metadata database is encrypted at rest."
+        }
+      },
+      {
+        "id": "store:bigquery",
+        "name": "BigQuery",
+        "description": "The warehouse store into which the Spark transform loads normalized records.",
+        "assets": [
+          "health",
+          "pii"
+        ],
+        "source_excerpt": "The transform normalizes the records and loads them into BigQuery.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "technology": "BigQuery",
+        "trust_zone": "unknown",
+        "data_classification": "confidential",
+        "encryption_at_rest": {
+          "state": "unknown",
+          "detail": "The source does not state the at-rest encryption control for BigQuery."
+        }
+      }
+    ],
+    "data_flows": [
+      {
+        "id": "flow:entity:insurance-partner>store:landing-bucket>push-files",
+        "name": "push files",
+        "description": "An insurance partner pushes a daily extract into the landing bucket over SFTP.",
+        "assets": [
+          "health",
+          "pii"
+        ],
+        "source_excerpt": "They push files into a landing bucket over SFTP.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "entity:insurance-partner",
+        "destination": "store:landing-bucket",
+        "protocol": "SFTP",
+        "authentication": {
+          "state": "stated",
+          "detail": "Static partner key"
+        },
+        "data_description": "Daily claim records containing member names and dates of birth",
+        "encryption_in_transit": {
+          "state": "stated",
+          "detail": "SFTP"
+        },
+        "operations": "write"
+      },
+      {
+        "id": "flow:process:airflow-scheduler>store:landing-bucket>read-files",
+        "name": "read files",
+        "description": "Airflow lists and reads files from the landing bucket.",
+        "assets": [
+          "health",
+          "pii"
+        ],
+        "source_excerpt": "lists the bucket, and reads whatever is there",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "process:airflow-scheduler",
+        "destination": "store:landing-bucket",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "The source does not state how Airflow authenticates to the bucket."
+        },
+        "data_description": "Partner claim records",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "The source does not state encryption for this interaction."
+        },
+        "operations": "read"
+      },
+      {
+        "id": "flow:process:airflow-scheduler>store:airflow-metadata-database>store-credentials",
+        "name": "store credentials",
+        "description": "Airflow keeps connection strings and partner keys in its metadata database.",
+        "assets": [
+          "credentials",
+          "secrets"
+        ],
+        "source_excerpt": "Airflow keeps its connection strings and the partner keys in its own metadata database.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "process:airflow-scheduler",
+        "destination": "store:airflow-metadata-database",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "The source does not state how Airflow authenticates to its metadata database."
+        },
+        "data_description": "Connection strings and partner keys",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "The source does not state encryption for this interaction."
+        },
+        "operations": "write"
+      },
+      {
+        "id": "flow:process:airflow-scheduler>process:spark-transform-job>trigger-job",
+        "name": "trigger job",
+        "description": "The scheduler triggers a Spark transform job for each file.",
+        "assets": [],
+        "source_excerpt": "For each file the scheduler triggers a Spark transform job",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "process:airflow-scheduler",
+        "destination": "process:spark-transform-job",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "The source does not state how the scheduler authenticates to the Spark job."
+        },
+        "data_description": "Job trigger for processing a file",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "The source does not state encryption for this interaction."
+        },
+        "operations": "unknown"
+      },
+      {
+        "id": "flow:process:spark-transform-job>store:bigquery>load-records",
+        "name": "load records",
+        "description": "The Spark transform normalizes records and loads them into BigQuery.",
+        "assets": [
+          "health",
+          "pii"
+        ],
+        "source_excerpt": "The transform normalizes the records and loads them into BigQuery.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "process:spark-transform-job",
+        "destination": "store:bigquery",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "The source does not state how the Spark job authenticates to BigQuery."
+        },
+        "data_description": "Normalized claim records containing member names and dates of birth",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "The source does not state encryption for this interaction."
+        },
+        "operations": "write"
+      },
+      {
+        "id": "flow:entity:analysts>store:bigquery>query-warehouse",
+        "name": "query warehouse",
+        "description": "Analysts query the warehouse directly and authenticate with SSO.",
+        "assets": [
+          "health",
+          "pii"
+        ],
+        "source_excerpt": "Analysts query the warehouse directly. They are on the warehouse network and authenticate with SSO",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The grant is dataset-wide; member-identifying columns have not been split out.",
+        "source": "entity:analysts",
+        "destination": "store:bigquery",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "stated",
+          "detail": "SSO"
+        },
+        "data_description": "Member-identifying claim records",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "The source does not state encryption for this interaction."
+        },
+        "operations": "read"
+      }
+    ],
+    "trust_boundaries": [
+      {
+        "id": "boundary:landing-network",
+        "name": "landing network",
+        "description": "The network in which the Airflow scheduler runs.",
+        "assets": [],
+        "source_excerpt": "An Airflow scheduler running in the landing network",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "kind": "network"
+      },
+      {
+        "id": "boundary:warehouse-network",
+        "name": "warehouse network",
+        "description": "The network in which the Spark transform job runs and analysts are located.",
+        "assets": [],
+        "source_excerpt": "the warehouse network",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The source also says analysts are on the warehouse network.",
+        "kind": "network"
+      }
+    ],
+    "assumptions": [
+      {
+        "assumption": "The Airflow scheduler presents a non-web interface because it is described as a scheduler in a nightly data pipeline.",
+        "element_id": "process:airflow-scheduler",
+        "attribute": "interface_kind",
+        "basis": "The process is described as a scheduler that wakes at a scheduled time, lists a bucket, reads files, and triggers a job."
+      },
+      {
+        "assumption": "The Spark transform job presents a non-web interface because it is described as a batch transform job.",
+        "element_id": "process:spark-transform-job",
+        "attribute": "interface_kind",
+        "basis": "The process is described as a Spark transform job triggered for each file in a nightly data pipeline."
+      },
+      {
+        "assumption": "The landing bucket contains confidential data.",
+        "element_id": "store:landing-bucket",
+        "attribute": "data_classification",
+        "basis": "It stores claim records containing member names and dates of birth."
+      },
+      {
+        "assumption": "The Airflow metadata database contains confidential data.",
+        "element_id": "store:airflow-metadata-database",
+        "attribute": "data_classification",
+        "basis": "It stores connection strings and partner keys, which are credentials and secrets."
+      },
+      {
+        "assumption": "BigQuery contains confidential data.",
+        "element_id": "store:bigquery",
+        "attribute": "data_classification",
+        "basis": "It stores normalized claim records containing member names and dates of birth."
+      },
+      {
+        "assumption": "SFTP provides intrinsic encryption in transit for the partner-to-bucket flow.",
+        "element_id": "flow:entity:insurance-partner>store:landing-bucket>push-files",
+        "attribute": "encryption_in_transit",
+        "basis": "The flow protocol is stated as SFTP; the procedure says SFTP encryption is intrinsic."
+      }
+    ]
+  },
+  "normalized": {
+    "external_entities": [
+      {
+        "id": "entity:insurance-partner",
+        "name": "insurance partner",
+        "description": "One of three insurance partners that drops a daily extract.",
+        "assets": [
+          "health",
+          "pii"
+        ],
+        "source_excerpt": "Three insurance partners drop a daily extract for us.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The text identifies three partners but gives no words distinguishing them, so they are represented as one external entity. Each partner has a static key issued during onboarding.",
+        "kind": "external-system",
+        "trust_zone": "unknown"
+      },
+      {
+        "id": "entity:analysts",
+        "name": "analysts",
+        "description": "Analysts who query the warehouse directly.",
+        "assets": [],
+        "source_excerpt": "Analysts query the warehouse directly.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "They authenticate with SSO and are on the warehouse network.",
+        "kind": "human",
+        "trust_zone": "boundary:warehouse-network"
+      }
+    ],
+    "processes": [
+      {
+        "id": "process:airflow-scheduler",
+        "name": "Airflow scheduler",
+        "description": "A scheduler that wakes at 02:00, lists and reads the landing bucket, and triggers a Spark transform job for each file.",
+        "assets": [
+          "credentials",
+          "health",
+          "pii",
+          "secrets"
+        ],
+        "source_excerpt": "An Airflow scheduler running in the landing network wakes up at 02:00, lists the bucket, and reads whatever is there.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "Airflow keeps connection strings and partner keys in its metadata database. It does not check that a file came from the partner whose folder it landed in.",
+        "technology": "Airflow",
+        "trust_zone": "boundary:landing-network",
+        "exposure": "unknown",
+        "interface_kind": "non-web"
+      },
+      {
+        "id": "process:spark-transform-job",
+        "name": "Spark transform job",
+        "description": "A transform job that normalizes records and loads them into BigQuery.",
+        "assets": [
+          "health",
+          "pii"
+        ],
+        "source_excerpt": "For each file the scheduler triggers a Spark transform job in the warehouse network.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "Nothing validates the row contents beyond the schema.",
+        "technology": "Spark",
+        "trust_zone": "boundary:warehouse-network",
+        "exposure": "unknown",
+        "interface_kind": "non-web"
+      }
+    ],
+    "data_stores": [
+      {
+        "id": "store:landing-bucket",
+        "name": "landing bucket",
+        "description": "A bucket receiving partner extracts over SFTP.",
+        "assets": [
+          "health",
+          "pii"
+        ],
+        "source_excerpt": "They push files into a landing bucket over SFTP.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The source does not say how the landing bucket is encrypted: \"I don't know how the landing bucket is encrypted\".",
+        "technology": "unknown",
+        "trust_zone": "unknown",
+        "data_classification": "confidential",
+        "encryption_at_rest": {
+          "state": "unknown",
+          "detail": "The source says it does not know how the landing bucket is encrypted."
+        }
+      },
+      {
+        "id": "store:airflow-metadata-database",
+        "name": "Airflow metadata database",
+        "description": "A metadata database containing Airflow connection strings and partner keys.",
+        "assets": [
+          "credentials",
+          "secrets"
+        ],
+        "source_excerpt": "Airflow keeps its connection strings and the partner keys in its own metadata database.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The source does not say whether the Airflow metadata database is encrypted at rest: \"I don't know ... whether the Airflow metadata database is encrypted at rest\".",
+        "technology": "unknown",
+        "trust_zone": "unknown",
+        "data_classification": "confidential",
+        "encryption_at_rest": {
+          "state": "unknown",
+          "detail": "The source says it does not know whether the Airflow metadata database is encrypted at rest."
+        }
+      },
+      {
+        "id": "store:bigquery",
+        "name": "BigQuery",
+        "description": "The warehouse store into which the Spark transform loads normalized records.",
+        "assets": [
+          "health",
+          "pii"
+        ],
+        "source_excerpt": "The transform normalizes the records and loads them into BigQuery.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "technology": "BigQuery",
+        "trust_zone": "unknown",
+        "data_classification": "confidential",
+        "encryption_at_rest": {
+          "state": "unknown",
+          "detail": "The source does not state the at-rest encryption control for BigQuery."
+        }
+      }
+    ],
+    "data_flows": [
+      {
+        "id": "flow:entity:insurance-partner>store:landing-bucket>push-files",
+        "name": "push files",
+        "description": "An insurance partner pushes a daily extract into the landing bucket over SFTP.",
+        "assets": [
+          "health",
+          "pii"
+        ],
+        "source_excerpt": "They push files into a landing bucket over SFTP.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "entity:insurance-partner",
+        "destination": "store:landing-bucket",
+        "protocol": "SFTP",
+        "authentication": {
+          "state": "stated",
+          "detail": "Static partner key"
+        },
+        "data_description": "Daily claim records containing member names and dates of birth",
+        "encryption_in_transit": {
+          "state": "stated",
+          "detail": "SFTP"
+        },
+        "operations": "write"
+      },
+      {
+        "id": "flow:process:airflow-scheduler>store:landing-bucket>read-files",
+        "name": "read files",
+        "description": "Airflow lists and reads files from the landing bucket.",
+        "assets": [
+          "health",
+          "pii"
+        ],
+        "source_excerpt": "lists the bucket, and reads whatever is there",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "process:airflow-scheduler",
+        "destination": "store:landing-bucket",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "The source does not state how Airflow authenticates to the bucket."
+        },
+        "data_description": "Partner claim records",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "The source does not state encryption for this interaction."
+        },
+        "operations": "read"
+      },
+      {
+        "id": "flow:process:airflow-scheduler>store:airflow-metadata-database>store-credentials",
+        "name": "store credentials",
+        "description": "Airflow keeps connection strings and partner keys in its metadata database.",
+        "assets": [
+          "credentials",
+          "secrets"
+        ],
+        "source_excerpt": "Airflow keeps its connection strings and the partner keys in its own metadata database.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "process:airflow-scheduler",
+        "destination": "store:airflow-metadata-database",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "The source does not state how Airflow authenticates to its metadata database."
+        },
+        "data_description": "Connection strings and partner keys",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "The source does not state encryption for this interaction."
+        },
+        "operations": "write"
+      },
+      {
+        "id": "flow:process:airflow-scheduler>process:spark-transform-job>trigger-job",
+        "name": "trigger job",
+        "description": "The scheduler triggers a Spark transform job for each file.",
+        "assets": [],
+        "source_excerpt": "For each file the scheduler triggers a Spark transform job",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "process:airflow-scheduler",
+        "destination": "process:spark-transform-job",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "The source does not state how the scheduler authenticates to the Spark job."
+        },
+        "data_description": "Job trigger for processing a file",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "The source does not state encryption for this interaction."
+        },
+        "operations": "unknown"
+      },
+      {
+        "id": "flow:process:spark-transform-job>store:bigquery>load-records",
+        "name": "load records",
+        "description": "The Spark transform normalizes records and loads them into BigQuery.",
+        "assets": [
+          "health",
+          "pii"
+        ],
+        "source_excerpt": "The transform normalizes the records and loads them into BigQuery.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "process:spark-transform-job",
+        "destination": "store:bigquery",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "The source does not state how the Spark job authenticates to BigQuery."
+        },
+        "data_description": "Normalized claim records containing member names and dates of birth",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "The source does not state encryption for this interaction."
+        },
+        "operations": "write"
+      },
+      {
+        "id": "flow:entity:analysts>store:bigquery>query-warehouse",
+        "name": "query warehouse",
+        "description": "Analysts query the warehouse directly and authenticate with SSO.",
+        "assets": [
+          "health",
+          "pii"
+        ],
+        "source_excerpt": "Analysts query the warehouse directly. They are on the warehouse network and authenticate with SSO",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The grant is dataset-wide; member-identifying columns have not been split out.",
+        "source": "entity:analysts",
+        "destination": "store:bigquery",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "stated",
+          "detail": "SSO"
+        },
+        "data_description": "Member-identifying claim records",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "The source does not state encryption for this interaction."
+        },
+        "operations": "read"
+      }
+    ],
+    "trust_boundaries": [
+      {
+        "id": "boundary:landing-network",
+        "name": "landing network",
+        "description": "The network in which the Airflow scheduler runs.",
+        "assets": [],
+        "source_excerpt": "An Airflow scheduler running in the landing network",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "kind": "network"
+      },
+      {
+        "id": "boundary:warehouse-network",
+        "name": "warehouse network",
+        "description": "The network in which the Spark transform job runs and analysts are located.",
+        "assets": [],
+        "source_excerpt": "the warehouse network",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The source also says analysts are on the warehouse network.",
+        "kind": "network"
+      }
+    ],
+    "assumptions": [
+      {
+        "assumption": "The Airflow scheduler presents a non-web interface because it is described as a scheduler in a nightly data pipeline.",
+        "element_id": "process:airflow-scheduler",
+        "attribute": "interface_kind",
+        "basis": "The process is described as a scheduler that wakes at a scheduled time, lists a bucket, reads files, and triggers a job."
+      },
+      {
+        "assumption": "The Spark transform job presents a non-web interface because it is described as a batch transform job.",
+        "element_id": "process:spark-transform-job",
+        "attribute": "interface_kind",
+        "basis": "The process is described as a Spark transform job triggered for each file in a nightly data pipeline."
+      },
+      {
+        "assumption": "The landing bucket contains confidential data.",
+        "element_id": "store:landing-bucket",
+        "attribute": "data_classification",
+        "basis": "It stores claim records containing member names and dates of birth."
+      },
+      {
+        "assumption": "The Airflow metadata database contains confidential data.",
+        "element_id": "store:airflow-metadata-database",
+        "attribute": "data_classification",
+        "basis": "It stores connection strings and partner keys, which are credentials and secrets."
+      },
+      {
+        "assumption": "BigQuery contains confidential data.",
+        "element_id": "store:bigquery",
+        "attribute": "data_classification",
+        "basis": "It stores normalized claim records containing member names and dates of birth."
+      },
+      {
+        "assumption": "SFTP provides intrinsic encryption in transit for the partner-to-bucket flow.",
+        "element_id": "flow:entity:insurance-partner>store:landing-bucket>push-files",
+        "attribute": "encryption_in_transit",
+        "basis": "The flow protocol is stated as SFTP; the procedure says SFTP encryption is intrinsic."
+      }
+    ],
+    "capabilities": [],
+    "excerpt_repairs": []
+  },
+  "issues": [],
+  "repair": null
+}

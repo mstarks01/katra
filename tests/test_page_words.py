@@ -97,7 +97,12 @@ def test_each_table_names_each_member_of_its_set(table, vocabulary):
 def test_the_report_page_reads_each_table_from_its_island():
     report = sample_report()
     page = render_report(
-        report, report_state(report), previous=None, parent=None, controls=()
+        report,
+        report_state(report),
+        previous=None,
+        parent=None,
+        controls=(),
+        recent_login={},
     ).html
     sent = _island(page, "report_words")
     script = page_javascript("report_view.js")
@@ -166,7 +171,12 @@ def test_the_report_page_carries_the_facet_answers():
     """The answer editor reads the facet answers on each page that loads it."""
     report = sample_report()
     page = render_report(
-        report, report_state(report), previous=None, parent=None, controls=()
+        report,
+        report_state(report),
+        previous=None,
+        parent=None,
+        controls=(),
+        recent_login={},
     ).html
     assert _island(page, "facet_answers") == list(FACET_ANSWERS)
 

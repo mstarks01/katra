@@ -20,7 +20,7 @@ from pydantic import BaseModel, ConfigDict
 
 from katra.account_model import MAX_PASSKEY_NAME_CHARS, MAX_PASSKEYS, PasskeyName
 from katra.audit import emit
-from katra.authorization import caller_of, granted_owner, held
+from katra.authorization import caller_of, granted_owner, held, owns
 from katra.sessions import SessionEnd
 from webapp.accounts_page import MAX_ACCOUNTS_BODY_BYTES
 from webapp.login import access, recent_login_fields, session_of, shown
@@ -48,7 +48,7 @@ def _ended_by(request: Request, owner_id: str | None) -> SessionEnd:
     caller's own account, ``administrator-ended`` for another or for the
     install."""
     caller = caller_of(request)
-    if owner_id == caller.account.owner_id:
+    if owns(caller, owner_id):
         return "person-ended"
     return "administrator-ended"
 
