@@ -519,7 +519,8 @@ def _page(
     recent_login: dict[str, int | bool],
 ) -> RenderedPage:
     """The report page of ``answerable``'s job. ``previous`` is the report of
-    the job whose answers started this one, where the page may show it."""
+    the job whose answers started this one, where the page may show it.
+    ``recent_login`` is what :func:`_recent_login` gives for the caller."""
     resumption = answerable.record.resumption
     return render_report(
         report,

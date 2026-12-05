@@ -1045,3 +1045,40 @@ def test_the_pipeline_shows_each_fingerprint_once_with_its_steps():
     assert nodes.count(fingerprint) == 1
     assert f"Fingerprint of every model step: {fingerprint}" in nodes
     assert "Code steps: assemble 20 ms" in nodes
+
+
+@pytest.mark.parametrize(
+    ("role", "job"),
+    [
+        ("member", "job-" + "a" * 32),
+        ("administrator", "job-" + "a" * 32),
+        ("administrator", "job-" + "b" * 32),
+    ],
+)
+@pytest.mark.parametrize("path", ["/answer/{run_id}", "/correct/{run_id}"])
+def test_the_page_asks_for_a_login_where_the_check_refuses_an_old_one(role, job, path):
+    """The report page sends the recent-login fields exactly where the check
+    of a save refuses an old login (ADR 0139), for each save of the page and
+    each caller that reaches the job: its owner, and an administrator."""
+    import asyncio
+    from datetime import UTC, datetime, timedelta
+    from types import SimpleNamespace
+
+    from katra.authorization import ReauthRequired, Target, authorize
+    from tests.test_route_tables import Checks, caller
+    from webapp.login import ROUTES
+    from webapp.report_page import _recent_login
+
+    checks = Checks()
+    old = caller(role, recent_login_at=datetime.now(UTC) - timedelta(minutes=20))
+    row = ROUTES[("POST", path)]
+    try:
+        asyncio.run(authorize(checks, old, row.family, row.verb, Target("job", job)))
+    except ReauthRequired:
+        refused = True
+    else:
+        refused = False
+
+    request = SimpleNamespace(state=SimpleNamespace(caller=old))
+    owner = asyncio.run(checks.owner_of("job", job))
+    assert bool(_recent_login(request, owner)) is refused

@@ -1156,7 +1156,7 @@
 
     // A POST of the answers. Where the server refuses it for an old login,
     // the banner offers the login, `again` sends the answers again after the
-    // confirm, and the error has no message of its own.
+    // confirm, and the error carries `reauth` and no message of its own.
     const post = async (body, again) => {
       let response;
       let reply;
@@ -1173,7 +1173,9 @@
         throw new Error("The connection was interrupted. Your answers are still on this page;"
           + " reload it to check what was saved, or try again.");
       }
-      if (await recentLogin.refused(response, again)) throw new Error("");
+      if (await recentLogin.refused(response, again)) {
+        throw Object.assign(new Error(""), { reauth: true });
+      }
       if (!response.ok) throw new Error(await messageOf(response, "The service did not save your answers. They are still on this page."));
       return reply;
     };
@@ -1193,7 +1195,9 @@
       && facts.length + coveredCount(shares) <= ANSWER_LIMITS.facts;
     // Save the answers in as many requests as the limits need, each naming
     // the revision the last one returned: the answers in parts, then each
-    // share. A row then starts from what it saved.
+    // share. A row then starts from what it saved. A retry after a refusal
+    // for an old login sends each part again, and the server keeps the same
+    // answers.
     const saveInParts = async ({ edited, links, facts, shares }, again) => {
       const parts = Math.max(Math.ceil(facts.length / ANSWER_LIMITS.facts),
         Math.ceil(links.length / ANSWER_LIMITS.links), shares.length ? 0 : 1);
@@ -1235,7 +1239,7 @@
         showState();
       } catch (error) {
         problem.textContent = error.message;
-        problem.hidden = !error.message;
+        problem.hidden = Boolean(error.reauth);
         showState("Not saved");
       } finally {
         setBusy(false);
@@ -1264,7 +1268,7 @@
         location.href = "/?follow=" + encodeURIComponent(reply.run);
       } catch (error) {
         problem.textContent = error.message;
-        problem.hidden = !error.message;
+        problem.hidden = Boolean(error.reauth);
         showState();
         setBusy(false);
       }
