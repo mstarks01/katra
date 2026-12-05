@@ -1,9 +1,8 @@
 """What a submission's fact answers may name, and how long a line they may write.
 
-Each harness here comes from run 11 of the security audit (#1294). The
-tests pin three rules: an answer at the documented limit resumes the job, two
-spellings of one fact merge to one answer, and the service refuses an answer
-to a question it did not ask.
+The tests pin three rules: an answer at the documented limit resumes the job,
+two spellings of one fact merge to one answer, and the service refuses an
+answer to a question it did not ask.
 """
 
 from __future__ import annotations

@@ -48,9 +48,8 @@ class TestTheEstimate:
         assert llm_calls_for(one) == expected
 
     def test_the_widest_job_makes_one_call_per_llm_node_of_its_graph(self):
-        """Held against the built graph, not a number. The table left out the
-        ``assert`` node, and the retry bucket's capacity counted node names
-        rather than calls (run 11)."""
+        """Held against the built graph, not a number: the count has one call
+        for each LLM node of the widest job, the ``assert`` node included."""
         from tests.factories import scripted_pipeline
 
         _, models = scripted_pipeline(

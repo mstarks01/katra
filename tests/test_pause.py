@@ -288,7 +288,7 @@ def test_the_link_question_s_principal_is_the_catalog_s():
 
 class TestTheEventStreamCap:
     """A stream stays open until its job is terminal, so each app bounds how
-    many streams one account holds open (run 11, and #2504 for the web app).
+    many streams one account holds open (#2504).
 
     Driven at the ASGI level: the test client waits for a whole body, so it
     cannot hold a stream open. Both disconnect paths are driven, because under
