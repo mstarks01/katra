@@ -1,5 +1,5 @@
-"""Each output of a report shows a bidirectional control or a zero-width
-character as its code point, and the JSON export keeps it as data (#2562)."""
+"""Each output of a report shows an invisible character as its code point,
+and the JSON export keeps it as data."""
 
 from __future__ import annotations
 
@@ -35,25 +35,27 @@ tiers = test_webapp.tiers
 
 _RLO = "\u202e"
 _ZWSP = "\u200b"
+_TAG_A = "\N{TAG LATIN CAPITAL LETTER A}"
 
 
 def _spoofed_report() -> Report:
     """A report whose claim title, description and quote, and an element
-    name, each hold a right-to-left override and a zero-width space."""
+    name, each hold a right-to-left override and a zero-width space. The
+    title, the quote and the element name also hold a tag character."""
     threat = sample_threat(
-        title=f"Session{_RLO} theft{_ZWSP}",
+        title=f"Session{_RLO} theft{_ZWSP}{_TAG_A}",
         description=f"Stolen{_RLO} cookies{_ZWSP}.",
         grounds=[
             Ground(
                 kind="quote",
-                text=f"Customers log in{_RLO} to the web app{_ZWSP}",
+                text=f"Customers log in{_RLO} to the web app{_ZWSP}{_TAG_A}",
                 source_label="System description",
             )
         ],
     )
     report = sample_report([threat])
     model = report.system_model.model_copy(deep=True)
-    model.external_entities[0].name = f"Cust{_RLO}omer{_ZWSP}"
+    model.external_entities[0].name = f"Cust{_RLO}omer{_ZWSP}{_TAG_A}"
     return Report.model_validate(
         report.model_copy(update={"system_model": model}).model_dump(mode="json")
     )
@@ -62,8 +64,10 @@ def _spoofed_report() -> Report:
 def _assert_shown(text: str) -> None:
     assert _RLO not in text
     assert _ZWSP not in text
+    assert _TAG_A not in text
     assert "<U+202E>" in text
     assert "<U+200B>" in text
+    assert "<U+E0041>" in text
 
 
 @pytest.fixture
@@ -92,14 +96,15 @@ def test_the_report_page_shows_each_character(spoofed):
     assert page.status_code == 200, page.text
     text = "".join(run_report_page(page.text).values())
     _assert_shown(text)
-    assert "Session<U+202E> theft<U+200B>" in text
+    assert "Session<U+202E> theft<U+200B><U+E0041>" in text
+    assert "web app<U+200B><U+E0041>" in text
 
 
 def test_the_markdown_export_shows_each_character(spoofed):
     client, job = spoofed
     text = client.get(f"/report/{job}/export.md").text
     _assert_shown(text.replace("\\<", "<").replace("\\>", ">"))
-    assert "Session\\<U+202E\\> theft\\<U+200B\\>" in text
+    assert "Session\\<U+202E\\> theft\\<U+200B\\>\\<U+E0041\\>" in text
 
 
 def test_the_csv_export_shows_each_character(spoofed):
@@ -107,7 +112,7 @@ def test_the_csv_export_shows_each_character(spoofed):
     text = client.get(f"/report/{job}/export.csv").text.removeprefix("\ufeff")
     rows = list(csv.reader(io.StringIO(text)))
     _assert_shown("".join(cell for row in rows for cell in row))
-    assert rows[1][2] == "Session<U+202E> theft<U+200B>"
+    assert rows[1][2] == "Session<U+202E> theft<U+200B><U+E0041>"
 
 
 def test_the_json_export_keeps_each_character_as_data(spoofed):
@@ -116,6 +121,7 @@ def test_the_json_export_keeps_each_character_as_data(spoofed):
     client, job = spoofed
     exported = client.get(f"/report/{job}/export.json")
     assert _RLO in exported.text
+    assert _TAG_A in exported.text
     assert "<U+" not in exported.text
     assert exported.json()["report"] == _spoofed_report().model_dump(mode="json")
 
@@ -123,7 +129,8 @@ def test_the_json_export_keeps_each_character_as_data(spoofed):
 def test_the_mermaid_download_shows_each_character():
     text = model_mermaid(_spoofed_report().system_model)
     assert _RLO not in text
-    assert "Cust#60;U+202E#62;omer#60;U+200B#62;" in text
+    assert _TAG_A not in text
+    assert "Cust#60;U+202E#62;omer#60;U+200B#62;#60;U+E0041#62;" in text
 
 
 def test_the_report_page_keeps_each_answer_it_posts_back_exact():
@@ -133,7 +140,7 @@ def test_the_report_page_keeps_each_answer_it_posts_back_exact():
     report = sample_report([asking_threat(ASKED)])
     # No route admits such a value today, so the answer skips validation.
     answer = FactAnswer.model_construct(
-        key=ASKED.key, value=f"TLS{_ZWSP} 1.2", detail=""
+        key=ASKED.key, value=f"TLS{_ZWSP}{_TAG_A} 1.2", detail=""
     )
     html = render_report(
         report,
@@ -144,4 +151,4 @@ def test_the_report_page_keeps_each_answer_it_posts_back_exact():
         recent_login={},
     ).html
     earlier = json.loads(payloads_of(html)["earlier"])
-    assert f"TLS{_ZWSP} 1.2" in json.dumps(earlier, ensure_ascii=False)
+    assert f"TLS{_ZWSP}{_TAG_A} 1.2" in json.dumps(earlier, ensure_ascii=False)

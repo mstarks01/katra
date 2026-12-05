@@ -208,7 +208,7 @@ def render_report(
     landing in a script block goes through, rather than through a rule this
     file keeps for itself. Each string of a payload that the page only shows
     goes through :func:`~katra.visible_text.visible` first, so the page shows
-    each bidirectional control and zero-width character as its code point.
+    each invisible character as its code point.
     The questions and the answers stay exact, because the page posts their
     values back to the answer and correction routes.
 
