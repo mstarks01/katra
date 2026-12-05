@@ -89,6 +89,8 @@ Permission = Literal[
     "work.change_any",
     "work.delete_own",
     "work.delete_any",
+    "work.stop_own",
+    "work.stop_any",
     "controls.create",
     "controls.read_own",
     "controls.read_any",
@@ -131,10 +133,11 @@ Permission = Literal[
 ]
 
 
-#: What the action of a permission does. A ``read`` shows a thing. A ``revoke`` withdraws a
-#: credential that an administrator issued, an Invitation, a Link Code or an
-#: API Key, and ends no Session. A ``change`` makes, changes or deletes any
-#: other thing.
+#: What the action of a permission does. A ``read`` shows a thing. A ``revoke``
+#: withdraws a credential that an administrator issued, an Invitation, a Link
+#: Code or an API Key, or it stops a running job, which spends paid model calls
+#: until it ends (ADR 0152). A revoke ends no Session. A ``change`` makes, changes or
+#: deletes any other thing.
 PermissionEffect = Literal["read", "change", "revoke"]
 
 
@@ -155,8 +158,8 @@ class PermissionRow:
         """Whether the action needs a login in the last 15 minutes (ADR 0139):
         a change of the caller's own login, and each ``change`` that not every
         role holds, such as each administrator change. A read and a revoke
-        need none, so an administrator revokes a leaked credential at once
-        (#2510). It is the one reader of the rule."""
+        need none, so an administrator revokes a leaked credential or stops a
+        running job at once (#2510). It is the one reader of the rule."""
         return self.own_login or (self.effect == "change" and self.roles != _EVERY_ROLE)
 
 
@@ -173,6 +176,8 @@ PERMISSIONS: dict[Permission, PermissionRow] = {
     "work.change_any": PermissionRow(roles=_ADMIN, effect="change"),
     "work.delete_own": PermissionRow(roles=_EVERY_ROLE, effect="change"),
     "work.delete_any": PermissionRow(roles=_ADMIN, effect="change"),
+    "work.stop_own": PermissionRow(roles=_EVERY_ROLE, effect="revoke"),
+    "work.stop_any": PermissionRow(roles=_ADMIN, effect="revoke"),
     "controls.create": PermissionRow(roles=_EVERY_ROLE, effect="change"),
     "controls.read_own": PermissionRow(roles=_EVERY_ROLE, effect="read"),
     "controls.read_any": PermissionRow(roles=_ADMIN, effect="read"),
@@ -249,7 +254,7 @@ GUARDED_ROLES: frozenset[Role] = PERMISSIONS["accounts.role.change"].roles
 AWAITING_ROUTES: frozenset[Permission] = frozenset()
 
 #: The verbs of a family.
-Verb = Literal["create", "read", "change", "delete"]
+Verb = Literal["create", "read", "change", "delete", "stop"]
 
 
 def granted_owner(request: HTTPConnection) -> str:
