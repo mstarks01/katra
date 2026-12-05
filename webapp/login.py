@@ -355,6 +355,9 @@ ROUTES: dict[tuple[str, str], RouteRow] = {
     ("POST", "/invitation/passkey"): RouteRow(credential="login"),
     ("POST", "/invitation/oidc"): RouteRow(credential="none"),
     ("GET", "/files"): RouteRow(credential="session", family="files", verb="create"),
+    ("GET", "/prototype/reading-review"): RouteRow(
+        credential="session", family="files", verb="create"
+    ),
     ("GET", "/workspace/files"): RouteRow(
         credential="session", family="files", verb="read", kind="account"
     ),

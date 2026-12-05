@@ -183,6 +183,7 @@ from webapp.cell import (
 )
 from webapp.controls_page import add_control_routes
 from webapp.deployment_settings import DeploymentSettings, add_settings_routes
+from webapp import reading_review_prototype
 from webapp.files_page import add_file_routes, file_refusals
 from webapp.identity_sources import (
     OidcState,
@@ -529,6 +530,7 @@ def create_app(
     add_admin_page_routes(app, cell, gate)
     add_file_routes(app, cell, workspace.store)
     add_control_routes(app, cell, workspace.store)
+    reading_review_prototype.mount(app)  # PROTOTYPE #2572, never merges
 
     add_run_routes(app, cell, workspace)
     add_report_routes(app, cell, workspace)

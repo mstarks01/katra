@@ -1,0 +1,524 @@
+// PROTOTYPE for ticket #2572: the review page of a Reading. Never merges.
+//
+// Three variants via ?variant=A|B|C, two hosts via ?host=files|form, three
+// stub readings via ?scenario=normal|large|no-dfd, and ?boxes=1 to show what a
+// box for each part (a position on the image) would add. State lives in this
+// page only. Every name is set through text nodes, never through innerHTML.
+
+(() => {
+  const VARIANTS = {
+    A: "Rows: a table for parts, groups and flows",
+    B: "Canvas: drag parts between zone boxes",
+    C: "Doubts first: walk only the doubtful items",
+  };
+  const SCENARIOS = {
+    normal: "Network diagram, 7 parts",
+    large: "Large diagram, 24 parts",
+    "no-dfd": "Not a diagram (no_dfd)",
+  };
+  const HOSTS = { files: "Files page", form: "Analysis form" };
+  const TYPES = {
+    external_entity: "External entity",
+    process: "Process",
+    data_store: "Data store",
+    unknown: "Not sure (unknown)",
+  };
+  const DIRECTIONS = { one: "→ one way", two: "↔ two ways", none: "— no direction" };
+  const NO_DFD = {
+    not_a_diagram: "This image is not a diagram. Upload a diagram of the system.",
+    other_diagram: "This diagram shows no components and no connections, so it gives no data-flow facts.",
+    unreadable: "The model could not read this image. Try a sharper export or a larger size.",
+    other: "The model could not read a data-flow diagram from this image.",
+  };
+
+  const params = new URLSearchParams(location.search);
+  const variant = VARIANTS[params.get("variant")] ? params.get("variant") : "A";
+  const scenario = SCENARIOS[params.get("scenario")] ? params.get("scenario") : "normal";
+  const host = HOSTS[params.get("host")] ? params.get("host") : "files";
+  const boxes = params.get("boxes") === "1";
+
+  // ---- helpers ---------------------------------------------------------------
+
+  const h = (tag, attrs = {}, ...children) => {
+    const element = document.createElement(tag);
+    for (const [key, value] of Object.entries(attrs)) {
+      if (key === "on") {
+        for (const [event, handler] of Object.entries(value)) element.addEventListener(event, handler);
+      } else if (key === "class") element.className = value;
+      else if (key === "value") element.value = value;
+      else if (value === true) element.setAttribute(key, "");
+      else if (value !== false && value != null) element.setAttribute(key, value);
+    }
+    element.append(...children.flat(Infinity).filter((c) => c != null && c !== false));
+    return element;
+  };
+  const SVG = "http://www.w3.org/2000/svg";
+  const s = (tag, attrs = {}, text) => {
+    const element = document.createElementNS(SVG, tag);
+    for (const [key, value] of Object.entries(attrs)) element.setAttribute(key, value);
+    if (text != null) element.textContent = text;
+    return element;
+  };
+  const select = (options, value, onChange, label) =>
+    h("select", { "aria-label": label, on: { change: (e) => onChange(e.target.value) } },
+      Object.entries(options).map(([k, v]) => h("option", { value: k, selected: k === value }, v)));
+  const input = (value, onChange, label, placeholder) =>
+    h("input", { type: "text", value, "aria-label": label, placeholder, maxlength: label === "Data" ? 1000 : 200,
+      on: { change: (e) => onChange(e.target.value) } });
+
+  // ---- stub readings -----------------------------------------------------------
+
+  // `box` is where a part sits on the image. The schema of #2569 holds no box;
+  // the image drawing uses it, and ?boxes=1 shows what a reading box would add.
+  const normal = () => ({
+    outcome: "dfd",
+    file: "checkout-network.png",
+    model: "base tier · claude-sonnet-4-6",
+    groups: [
+      { id: "g1", name: "DMZ", name_stated: true, kind: "trust_zone", parent: "", box: [170, 40, 190, 250] },
+      { id: "g2", name: "Internal network", name_stated: true, kind: "trust_zone", parent: "", box: [390, 40, 300, 330] },
+      { id: "g3", name: "Group 1", name_stated: false, kind: "group", parent: "g2", box: [405, 70, 170, 200] },
+    ],
+    nodes: [
+      { id: "n1", name: "Customer", name_stated: true, technology: "", type: "external_entity", group: "", box: [40, 120, 90, 50] },
+      { id: "n2", name: "WAF", name_stated: true, technology: "", type: "process", group: "g1", box: [200, 70, 120, 50] },
+      { id: "n3", name: "Web portal", name_stated: true, technology: "nginx", type: "process", group: "g1", box: [200, 190, 120, 60] },
+      { id: "n4", name: "Orders API", name_stated: true, technology: "Java", type: "process", group: "g3", box: [425, 95, 130, 60] },
+      { id: "n5", name: "Box 1", name_stated: false, technology: "", type: "unknown", group: "g3", box: [425, 195, 130, 50] },
+      { id: "n6", name: "Postgres", name_stated: true, technology: "", type: "data_store", group: "g2", box: [600, 280, 80, 70] },
+      { id: "n7", name: "Stripe", name_stated: true, technology: "", type: "external_entity", group: "", box: [600, 400, 100, 50] },
+    ],
+    edges: [
+      { id: "e1", from: "n1", to: "n2", data: "", protocol: "HTTPS", direction: "one" },
+      { id: "e2", from: "n2", to: "n3", data: "", protocol: "", direction: "one" },
+      { id: "e3", from: "n3", to: "n4", data: "orders", protocol: "REST", direction: "one" },
+      { id: "e4", from: "n4", to: "n6", data: "", protocol: "SQL", direction: "one" },
+      { id: "e5", from: "n4", to: "n7", data: "payments", protocol: "HTTPS", direction: "one" },
+      { id: "e6", from: "n5", to: "n6", data: "", protocol: "", direction: "two" },
+      { id: "e7", from: "n3", to: "g3", data: "metrics", protocol: "", direction: "one" },
+    ],
+  });
+
+  const large = () => {
+    const zones = ["Internet", "Edge", "App tier", "Data tier"];
+    const groups = zones.map((name, i) => ({
+      id: `g${i + 1}`, name, name_stated: i !== 0, kind: i === 0 ? "group" : "trust_zone", parent: "",
+      box: [10 + i * 180, 20, 170, 500],
+    }));
+    const kinds = ["external_entity", "process", "process", "data_store"];
+    const nodes = [];
+    for (let i = 0; i < 24; i += 1) {
+      const z = i % 4;
+      const row = Math.floor(i / 4);
+      const doubtful = i === 9 || i === 17;
+      nodes.push({
+        id: `n${i + 1}`,
+        name: doubtful ? `Box ${i === 9 ? 1 : 2}` : `${["Partner", "Service", "Worker", "Store"][z]} ${row + 1}`,
+        name_stated: !doubtful, technology: z === 3 ? "S3" : "", type: doubtful ? "unknown" : kinds[z],
+        group: groups[z].id, box: [25 + z * 180, 50 + row * 75, 140, 50],
+      });
+    }
+    const edges = nodes.slice(0, 20).map((n, i) => ({
+      id: `e${i + 1}`, from: n.id, to: nodes[i + 1].id, data: i % 3 ? "" : "events", protocol: i % 2 ? "HTTPS" : "", direction: "one",
+    }));
+    return { outcome: "dfd", file: "platform-overview.jpg", model: "base tier · claude-sonnet-4-6", groups, nodes, edges };
+  };
+
+  const noDfd = () => ({
+    outcome: "no_dfd", reason: "not_a_diagram", note: "The image shows a photo of a meeting room whiteboard with a shopping list.",
+    file: "IMG_2231.jpeg", model: "base tier · claude-sonnet-4-6", groups: [], nodes: [], edges: [],
+  });
+
+  const original = { normal, large, "no-dfd": noDfd }[scenario]();
+  const reading = structuredClone(original);
+
+  // ---- rules the page reads ---------------------------------------------------
+
+  const groupOf = (id) => reading.groups.find((g) => g.id === id);
+  const nodeOf = (id) => reading.nodes.find((n) => n.id === id);
+  const endName = (id) => (nodeOf(id) || groupOf(id) || { name: "(deleted)" }).name;
+  const isGroupEnd = (id) => Boolean(groupOf(id));
+  // The nearest trust_zone group that contains the part (#2569 decision 4).
+  const zoneOf = (node) => {
+    let g = groupOf(node.group);
+    while (g && g.kind !== "trust_zone") g = groupOf(g.parent);
+    return g ? g.name : "unknown";
+  };
+  const doubts = () => [
+    ...reading.groups.filter((g) => !g.name_stated).map((g) => ({ kind: "group", id: g.id, why: "The model made this name up." })),
+    ...reading.nodes.filter((n) => !n.name_stated || n.type === "unknown").map((n) => ({
+      kind: "node", id: n.id,
+      why: [!n.name_stated && "The model made this name up.", n.type === "unknown" && "The model could not tell the type."].filter(Boolean).join(" "),
+    })),
+    ...reading.edges.filter((e) => isGroupEnd(e.from) || isGroupEnd(e.to)).map((e) => ({
+      kind: "edge", id: e.id, why: "One end is a group, so the gate does not check this flow.",
+    })),
+  ];
+  const changes = () => {
+    const before = JSON.stringify(original);
+    let count = 0;
+    for (const list of ["groups", "nodes", "edges"]) {
+      const ids = new Set([...original[list], ...reading[list]].map((x) => x.id));
+      for (const id of ids) {
+        const a = original[list].find((x) => x.id === id);
+        const b = reading[list].find((x) => x.id === id);
+        if (JSON.stringify(a) !== JSON.stringify(b)) count += 1;
+      }
+    }
+    return before === JSON.stringify(reading) ? 0 : count;
+  };
+  const removeNode = (id) => {
+    reading.nodes = reading.nodes.filter((n) => n.id !== id);
+    reading.edges = reading.edges.filter((e) => e.from !== id && e.to !== id);
+  };
+  const removeGroup = (id) => {
+    const g = groupOf(id);
+    for (const n of reading.nodes) if (n.group === id) n.group = g.parent;
+    for (const c of reading.groups) if (c.parent === id) c.parent = g.parent;
+    reading.groups = reading.groups.filter((x) => x.id !== id);
+    for (const e of reading.edges) {
+      if (e.from === id || e.to === id) e[e.from === id ? "from" : "to"] = "";
+    }
+  };
+
+  // The Mermaid text code writes from the reading (#2569 decision 14).
+  const mermaid = () => {
+    const shape = {
+      external_entity: (l) => `["${l}"]`, process: (l) => `("${l}")`,
+      data_store: (l) => `[("${l}")]`, unknown: (l) => `{{"${l}"}}`,
+    };
+    const enc = (t) => t.replace(/[\"#%&<>`|]/g, (c) => `#${c.charCodeAt(0)};`);
+    const pos = new Map();
+    reading.nodes.forEach((n, i) => pos.set(n.id, `n${i}`));
+    reading.groups.forEach((g, i) => pos.set(g.id, `z${i}`));
+    const lines = ["flowchart LR",
+      "%% Shapes: id[name] is an external entity, id(name) a process, id[(name)] a data store, id{{name}} an unknown type."];
+    const nodeLine = (n, pad) => {
+      const label = enc(n.technology ? `${n.name} (${n.technology})` : n.name);
+      return `${pad}${pos.get(n.id)}${shape[n.type](label)}`;
+    };
+    const walk = (parent, pad) => {
+      for (const g of reading.groups.filter((x) => x.parent === parent)) {
+        const title = g.kind === "trust_zone" ? `Trust zone: ${g.name}` : g.name;
+        lines.push(`${pad}subgraph ${pos.get(g.id)}["${enc(title)}"]`);
+        for (const n of reading.nodes.filter((x) => x.group === g.id)) lines.push(nodeLine(n, `${pad}  `));
+        walk(g.id, `${pad}  `);
+        lines.push(`${pad}end`);
+      }
+    };
+    for (const n of reading.nodes.filter((x) => !x.group)) lines.push(nodeLine(n, "  "));
+    walk("", "  ");
+    const arrow = { one: "-->", two: "<-->", none: "---" };
+    for (const e of reading.edges) {
+      if (!pos.get(e.from) || !pos.get(e.to)) continue;
+      const label = [e.data, e.protocol && (e.data ? `(${e.protocol})` : e.protocol)].filter(Boolean).join(" ");
+      lines.push(`  ${pos.get(e.from)} ${arrow[e.direction]}${label ? `|"${enc(label)}"|` : ""} ${pos.get(e.to)}`);
+    }
+    return lines.join("\n");
+  };
+
+  // ---- the uploaded image (a stub drawing) -----------------------------------------
+
+  const drawImage = () => {
+    const svg = s("svg", { viewBox: scenario === "large" ? "0 0 730 540" : "0 0 720 470", role: "img",
+      "aria-label": `The uploaded image ${original.file}` });
+    if (original.outcome === "no_dfd") {
+      svg.setAttribute("viewBox", "0 0 400 300");
+      svg.append(s("rect", { x: 20, y: 20, width: 360, height: 260, fill: "#f4f4ef", stroke: "#999" }));
+      ["eggs", "milk", "coffee", "call plumber"].forEach((t, i) =>
+        svg.append(s("text", { x: 60, y: 80 + i * 40, "font-family": "cursive", "font-size": 22, fill: "#245" }, `– ${t}`)));
+      return svg;
+    }
+    for (const g of original.groups) {
+      const [x, y, w, hgt] = g.box;
+      svg.append(s("rect", { x, y, width: w, height: hgt, rx: 6, fill: "none", stroke: g.kind === "trust_zone" ? "#c0392b" : "#888",
+        "stroke-dasharray": g.id === "g1" ? "8 5" : "0", "stroke-width": 2, "data-key": g.id }));
+      if (g.name_stated) svg.append(s("text", { x: x + 8, y: y + 16, "font-size": 13, "font-weight": 700, fill: "#c0392b" }, g.name));
+    }
+    const centre = (id) => {
+      const it = original.nodes.find((n) => n.id === id) || original.groups.find((g) => g.id === id);
+      const [x, y, w, hgt] = it.box;
+      return [x + w / 2, y + hgt / 2];
+    };
+    const marker = s("marker", { id: "arr", viewBox: "0 0 10 10", refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: "auto-start-reverse" });
+    marker.append(s("path", { d: "M0,0 L10,5 L0,10 z", fill: "#333" }));
+    const defs = s("defs");
+    defs.append(marker);
+    svg.append(defs);
+    for (const e of original.edges) {
+      const [x1, y1] = centre(e.from);
+      const [x2, y2] = centre(e.to);
+      svg.append(s("line", { x1, y1, x2, y2, stroke: "#333", "stroke-width": 1.5, "marker-end": "url(#arr)",
+        "marker-start": e.direction === "two" ? "url(#arr)" : "", "data-key": e.id }));
+      const label = [e.data, e.protocol].filter(Boolean).join(" / ");
+      if (label) svg.append(s("text", { x: (x1 + x2) / 2 + 4, y: (y1 + y2) / 2 - 4, "font-size": 11, fill: "#333" }, label));
+    }
+    for (const n of original.nodes) {
+      const [x, y, w, hgt] = n.box;
+      const attrs = { "data-key": n.id, fill: "#eef4fb", stroke: "#2c5d8a", "stroke-width": 2 };
+      if (n.type === "data_store") svg.append(s("ellipse", { ...attrs, cx: x + w / 2, cy: y + hgt / 2, rx: w / 2, ry: hgt / 2 }));
+      else svg.append(s("rect", { ...attrs, x, y, width: w, height: hgt, rx: n.type === "external_entity" ? 0 : 10 }));
+      if (n.name_stated) {
+        svg.append(s("text", { x: x + w / 2, y: y + hgt / 2 + (n.technology ? -2 : 4), "text-anchor": "middle", "font-size": 13 }, n.name));
+        if (n.technology) svg.append(s("text", { x: x + w / 2, y: y + hgt / 2 + 13, "text-anchor": "middle", "font-size": 11, fill: "#555" }, n.technology));
+      }
+    }
+    return svg;
+  };
+
+  const highlight = (key, on) => {
+    if (!boxes) return;
+    for (const el of document.querySelectorAll(`svg [data-key="${key}"]`)) el.classList.toggle("svg-hot", on);
+  };
+  const hoverable = (el, key) => {
+    el.addEventListener("mouseenter", () => highlight(key, true));
+    el.addEventListener("mouseleave", () => highlight(key, false));
+    el.addEventListener("focusin", () => highlight(key, true));
+    el.addEventListener("focusout", () => highlight(key, false));
+    return el;
+  };
+
+  const imagePane = () => h("div", { class: "image-pane" }, drawImage(),
+    h("div", { class: "caption" }, `${original.file} · read by ${original.model}`,
+      boxes ? " · hover a part to find it on the image" : " · the reading holds no position, so the page cannot point at a part"));
+
+  // ---- shared chrome ---------------------------------------------------------------
+
+  const tally = () => {
+    const d = doubts();
+    return h("div", { class: "tally" },
+      h("span", {}, h("b", {}, String(reading.nodes.length)), " parts"),
+      h("span", {}, h("b", {}, String(reading.edges.length)), " flows"),
+      h("span", {}, h("b", {}, String(reading.groups.filter((g) => g.kind === "trust_zone").length)), " trust zones"),
+      h("span", {}, h("b", {}, String(d.length)), " to check"),
+      h("span", {}, h("b", {}, String(changes())), " changed by you"));
+  };
+
+  const mermaidBox = () => h("details", {}, h("summary", {}, "Mermaid text the analysis gets"), h("pre", { class: "mermaid-text" }, mermaid()));
+
+  const confirmBar = () => {
+    const label = host === "files" ? "Confirm and save to Files" : "Confirm and use in this analysis";
+    return h("div", { class: "confirm-bar" },
+      h("span", { class: "hint" }, host === "form" ? "An unconfirmed reading is deleted after 24 hours." : "Files keeps the confirmed reading, not the image."),
+      h("button", { type: "button", on: { click: () => alert("PROTOTYPE: a new reading would replace this one.") } }, "Read again"),
+      h("button", { type: "button", on: { click: () => alert("PROTOTYPE: cancel drops the reading.") } }, "Cancel"),
+      h("button", { type: "button", class: "primary", on: { click: () => alert(`PROTOTYPE: confirmed with ${changes()} changes.\n\n${mermaid()}`) } }, label));
+  };
+
+  const hostHead = () => {
+    if (host === "files") {
+      return [h("h1", {}, "Files"), h("h2", {}, "Check the reading of ", h("q", {}, original.file)),
+        h("p", { class: "muted" }, "A model read this image once. Check each part against the image, correct what is wrong, then confirm. An analysis uses only what you confirm.")];
+    }
+    return [h("h1", {}, "New analysis"),
+      h("p", { class: "muted" }, "Description · Transcripts · ", h("b", {}, "Diagram"), " · Frameworks"),
+      h("h2", {}, "Check the reading of ", h("q", {}, original.file)),
+      h("p", { class: "muted" }, "Check each part against your image, correct what is wrong, then confirm to add it as this analysis's diagram.")];
+  };
+
+  const noDfdView = () => h("div", { class: "review" }, imagePane(), h("div", {},
+    h("div", { class: "no-dfd", role: "alert" }, h("p", {}, h("b", {}, NO_DFD[reading.reason])),
+      h("p", { class: "hint" }, "The model's note: ", reading.note)),
+    h("div", { class: "confirm-bar" }, h("button", { type: "button" }, "Upload another image"), h("button", { type: "button" }, "Read again"))));
+
+  const madeUp = (item) => (item.name_stated ? null : h("span", { class: "made-up", title: "The image shows no name here" }, "name made up"));
+  const endOptions = () => Object.fromEntries([
+    ...reading.nodes.map((n) => [n.id, n.name]),
+    ...reading.groups.map((g) => [g.id, `${g.name} (group)`]),
+  ]);
+  const groupOptions = (except) => Object.fromEntries([["", "(no group)"],
+    ...reading.groups.filter((g) => g.id !== except).map((g) => [g.id, g.name])]);
+
+  // ---- variant A: rows ----------------------------------------------------------------
+
+  const variantA = () => {
+    const partRows = reading.nodes.map((n) => hoverable(h("tr", {},
+      h("td", {}, input(n.name, (v) => { n.name = v; n.name_stated = true; rerender(); }, "Name"), madeUp(n)),
+      h("td", {}, input(n.technology, (v) => { n.technology = v; rerender(); }, "Technology", "none stated")),
+      h("td", {}, select(TYPES, n.type, (v) => { n.type = v; rerender(); }, "Type")),
+      h("td", {}, select(groupOptions(), n.group, (v) => { n.group = v; rerender(); }, "Inside")),
+      h("td", {}, zoneOf(n) === "unknown" ? h("i", { class: "muted" }, "unplaced") : zoneOf(n)),
+      h("td", {}, h("button", { type: "button", on: { click: () => { removeNode(n.id); rerender(); } } }, "Delete"))), n.id));
+    const groupRows = reading.groups.map((g) => hoverable(h("tr", {},
+      h("td", {}, input(g.name, (v) => { g.name = v; g.name_stated = true; rerender(); }, "Name"), madeUp(g)),
+      h("td", {}, select({ trust_zone: "Trust zone", group: "Group only" }, g.kind, (v) => { g.kind = v; rerender(); }, "Kind")),
+      h("td", {}, select(groupOptions(g.id), g.parent, (v) => { g.parent = v; rerender(); }, "Inside")),
+      h("td", {}, h("button", { type: "button", on: { click: () => { removeGroup(g.id); rerender(); } } }, "Delete"))), g.id));
+    const flowRows = reading.edges.map((e) => hoverable(h("tr", {},
+      h("td", {}, select(endOptions(), e.from, (v) => { e.from = v; rerender(); }, "From")),
+      h("td", {}, select(DIRECTIONS, e.direction, (v) => { e.direction = v; rerender(); }, "Direction")),
+      h("td", {}, select(endOptions(), e.to, (v) => { e.to = v; rerender(); }, "To")),
+      h("td", {}, input(e.data, (v) => { e.data = v; rerender(); }, "Data", "none stated")),
+      h("td", {}, input(e.protocol, (v) => { e.protocol = v; rerender(); }, "Protocol", "none stated")),
+      h("td", {}, isGroupEnd(e.from) || isGroupEnd(e.to) ? h("span", { class: "flag", title: "The gate does not check a flow with a group end" }, "group end") : null,
+        h("button", { type: "button", on: { click: () => { reading.edges = reading.edges.filter((x) => x !== e); rerender(); } } }, "Delete"))), e.id));
+    return h("div", { class: "review" }, imagePane(), h("div", {}, tally(),
+      h("h3", {}, "Parts"),
+      h("table", { class: "rows" }, h("thead", {}, h("tr", {}, ["Name", "Technology", "Type", "Inside", "Trust zone", ""].map((c) => h("th", {}, c)))), h("tbody", {}, partRows)),
+      h("h3", {}, "Zones and groups"),
+      h("table", { class: "rows" }, h("thead", {}, h("tr", {}, ["Name", "Kind", "Inside", ""].map((c) => h("th", {}, c)))), h("tbody", {}, groupRows)),
+      h("h3", {}, "Flows"),
+      h("table", { class: "rows" }, h("thead", {}, h("tr", {}, ["From", "", "To", "Data", "Protocol", ""].map((c) => h("th", {}, c)))), h("tbody", {}, flowRows)),
+      mermaidBox(), confirmBar()));
+  };
+
+  // ---- variant B: canvas ------------------------------------------------------------------
+
+  let selected = null;
+  const variantB = () => {
+    const chip = (n) => hoverable(h("div", {
+      class: `chip${selected === n.id ? " selected" : ""}`, draggable: "true", "data-type": n.type, tabindex: 0,
+      on: {
+        dragstart: (ev) => ev.dataTransfer.setData("text/plain", n.id),
+        click: () => { selected = n.id; rerender(); },
+        keydown: (ev) => { if (ev.key === "Enter") { selected = n.id; rerender(); } },
+      },
+    }, n.name, " ", madeUp(n), h("small", {}, [TYPES[n.type], n.technology].filter(Boolean).join(" · "))), n.id);
+    const dropTarget = (el, groupId) => {
+      el.addEventListener("dragover", (ev) => { ev.preventDefault(); el.classList.add("over"); ev.stopPropagation(); });
+      el.addEventListener("dragleave", () => el.classList.remove("over"));
+      el.addEventListener("drop", (ev) => {
+        ev.preventDefault(); ev.stopPropagation();
+        const n = nodeOf(ev.dataTransfer.getData("text/plain"));
+        if (n) { n.group = groupId; rerender(); }
+      });
+      return el;
+    };
+    const box = (g) => hoverable(dropTarget(h("div", { class: `zone${g.kind === "trust_zone" ? " trust" : ""}` },
+      h("header", {}, g.kind === "trust_zone" ? "Trust zone:" : "Group:", " ", g.name, madeUp(g),
+        h("button", { type: "button", on: { click: () => { selected = g.id; rerender(); } } }, "Edit")),
+      h("div", { class: "children" }, reading.nodes.filter((n) => n.group === g.id).map(chip),
+        reading.groups.filter((c) => c.parent === g.id).map(box))), g.id), g.id);
+    const outside = dropTarget(h("div", { class: "zone" }, h("header", {}, "Outside every group (unplaced)"),
+      h("div", { class: "children" }, reading.nodes.filter((n) => !n.group).map(chip))), "");
+
+    const inspector = () => {
+      const n = nodeOf(selected);
+      const g = groupOf(selected);
+      if (n) {
+        return h("div", { class: "inspector" }, h("b", {}, "Part"),
+          h("label", {}, "Name ", input(n.name, (v) => { n.name = v; n.name_stated = true; rerender(); }, "Name")),
+          h("label", {}, "Technology ", input(n.technology, (v) => { n.technology = v; rerender(); }, "Technology", "none stated")),
+          h("div", { class: "choices" }, Object.entries(TYPES).map(([k, v]) =>
+            h("button", { type: "button", class: n.type === k ? "on" : "", on: { click: () => { n.type = k; rerender(); } } }, v))),
+          h("p", { class: "hint" }, "Trust zone: ", zoneOf(n), ". Drag the part to another box to move it."),
+          h("h4", {}, "Flows of this part"),
+          h("ul", {}, reading.edges.filter((e) => e.from === n.id || e.to === n.id).map((e) => h("li", {},
+            `${endName(e.from)} ${DIRECTIONS[e.direction].split(" ")[0]} ${endName(e.to)}`, e.data || e.protocol ? `: ${[e.data, e.protocol].filter(Boolean).join(" (")}${e.data && e.protocol ? ")" : ""}` : "",
+            " ", h("button", { type: "button", on: { click: () => { reading.edges = reading.edges.filter((x) => x !== e); rerender(); } } }, "Delete")))),
+          h("button", { type: "button", class: "danger", on: { click: () => { removeNode(n.id); selected = null; rerender(); } } }, "Delete this part"));
+      }
+      if (g) {
+        return h("div", { class: "inspector" }, h("b", {}, "Zone or group"),
+          h("label", {}, "Name ", input(g.name, (v) => { g.name = v; g.name_stated = true; rerender(); }, "Name")),
+          h("div", { class: "choices" }, [["trust_zone", "Trust zone"], ["group", "Group only"]].map(([k, v]) =>
+            h("button", { type: "button", class: g.kind === k ? "on" : "", on: { click: () => { g.kind = k; rerender(); } } }, v))),
+          h("button", { type: "button", class: "danger", on: { click: () => { removeGroup(g.id); selected = null; rerender(); } } }, "Delete this box, keep its parts"));
+      }
+      return h("div", { class: "inspector hint" }, "Select a part or a box to edit it. Drag a part into a box to change its zone.");
+    };
+    const flows = h("details", {}, h("summary", {}, `All flows (${reading.edges.length})`),
+      h("ul", {}, reading.edges.map((e) => hoverable(h("li", {}, `${endName(e.from)} ${DIRECTIONS[e.direction].split(" ")[0]} ${endName(e.to)}`,
+        e.data || e.protocol ? `: ${[e.data, e.protocol].filter(Boolean).join(" / ")}` : "",
+        isGroupEnd(e.from) || isGroupEnd(e.to) ? h("span", { class: "flag" }, " group end") : null), e.id))));
+    return h("div", { class: "review" }, imagePane(), h("div", {}, tally(),
+      h("div", { class: "canvas" }, reading.groups.filter((g) => !g.parent).map(box), outside),
+      inspector(), flows, mermaidBox(), confirmBar()));
+  };
+
+  // ---- variant C: doubts first ----------------------------------------------------------------
+
+  let step = 0;
+  const settled = new Set();
+  const variantC = () => {
+    const list = doubts().filter((d) => !settled.has(`${d.kind}:${d.id}`) || true);
+    const total = list.length;
+    const at = Math.min(step, total);
+    const progress = h("div", { class: "progress", "aria-label": `Item ${at + 1} of ${total + 1}` },
+      [...list, { kind: "end" }].map((d, i) => h("span", {
+        class: i === at ? "now" : settled.has(`${d.kind}:${d.id}`) ? "done" : "", title: d.kind === "end" ? "Everything else" : d.why,
+        on: { click: () => { step = i; rerender(); } } })));
+    const next = (d) => { if (d) settled.add(`${d.kind}:${d.id}`); step = at + 1; rerender(); };
+
+    let card;
+    const d = list[at];
+    if (!d) {
+      card = h("div", { class: "step" }, h("h3", {}, "Everything else reads as the model read it"),
+        h("p", { class: "muted" }, `You checked ${settled.size} of ${total} doubtful items. The other parts and flows below came from labels on the image.`),
+        h("details", {}, h("summary", {}, `Look over all ${reading.nodes.length} parts and ${reading.edges.length} flows`),
+          h("ul", {}, reading.nodes.map((n) => hoverable(h("li", {}, `${n.name} · ${TYPES[n.type]} · zone ${zoneOf(n)}`,
+            n.technology ? ` · ${n.technology}` : "", " ",
+            h("button", { type: "button", on: { click: () => { removeNode(n.id); rerender(); } } }, "Delete")), n.id))),
+          h("ul", {}, reading.edges.map((e) => hoverable(h("li", {}, `${endName(e.from)} ${DIRECTIONS[e.direction].split(" ")[0]} ${endName(e.to)}`,
+            e.data || e.protocol ? `: ${[e.data, e.protocol].filter(Boolean).join(" / ")}` : ""), e.id)))),
+        h("p", { class: "hint" }, "To change a part that is not on the list, open it here, or edit the trust zones:"),
+        h("ul", {}, reading.groups.map((g) => h("li", {}, `${g.name}: `,
+          select({ trust_zone: "Trust zone", group: "Group only" }, g.kind, (v) => { g.kind = v; rerender(); }, "Kind")))),
+        mermaidBox(), confirmBar());
+    } else if (d.kind === "node") {
+      const n = nodeOf(d.id);
+      card = hoverable(h("div", { class: "step" }, h("h3", {}, `Part: ${n.name}`), h("p", { class: "flag" }, d.why),
+        h("label", {}, "What does the image call it? ", input(n.name_stated ? n.name : "", (v) => { n.name = v || n.name; n.name_stated = Boolean(v); rerender(); }, "Name", n.name)),
+        h("p", {}, "What is it?"),
+        h("div", { class: "choices" }, Object.entries(TYPES).map(([k, v]) =>
+          h("button", { type: "button", class: n.type === k ? "on" : "", on: { click: () => { n.type = k; rerender(); } } }, v))),
+        h("p", { class: "hint" }, `Inside: ${groupOf(n.group)?.name || "no group"} · trust zone: ${zoneOf(n)}`),
+        h("div", { class: "confirm-bar" },
+          h("button", { type: "button", class: "danger", on: { click: () => { removeNode(n.id); rerender(); } } }, "Not a part: delete it"),
+          h("button", { type: "button", on: { click: () => next(null) } }, "Skip"),
+          h("button", { type: "button", class: "primary", on: { click: () => next(d) } }, "Next"))), n.id);
+    } else if (d.kind === "group") {
+      const g = groupOf(d.id);
+      card = hoverable(h("div", { class: "step" }, h("h3", {}, `Box: ${g.name}`), h("p", { class: "flag" }, d.why),
+        h("p", {}, `It holds: ${reading.nodes.filter((n) => n.group === g.id).map((n) => n.name).join(", ") || "nothing"}.`),
+        h("label", {}, "What is this box called? ", input(g.name_stated ? g.name : "", (v) => { g.name = v || g.name; g.name_stated = Boolean(v); rerender(); }, "Name", g.name)),
+        h("p", {}, "Is it a trust zone?"),
+        h("div", { class: "choices" }, [["trust_zone", "Yes, a trust zone"], ["group", "No, only a group"]].map(([k, v]) =>
+          h("button", { type: "button", class: g.kind === k ? "on" : "", on: { click: () => { g.kind = k; rerender(); } } }, v))),
+        h("div", { class: "confirm-bar" },
+          h("button", { type: "button", on: { click: () => next(null) } }, "Skip"),
+          h("button", { type: "button", class: "primary", on: { click: () => next(d) } }, "Next"))), g.id);
+    } else {
+      const e = reading.edges.find((x) => x.id === d.id);
+      card = hoverable(h("div", { class: "step" }, h("h3", {}, `Flow: ${endName(e.from)} → ${endName(e.to)}`), h("p", { class: "flag" }, d.why),
+        h("p", {}, "Which part does it reach?"),
+        h("label", {}, "From ", select(endOptions(), e.from, (v) => { e.from = v; rerender(); }, "From")),
+        h("label", {}, " To ", select(endOptions(), e.to, (v) => { e.to = v; rerender(); }, "To")),
+        h("div", { class: "confirm-bar" },
+          h("button", { type: "button", on: { click: () => next(null) } }, "Keep the group end"),
+          h("button", { type: "button", class: "primary", on: { click: () => next(d) } }, "Next"))), e.id);
+    }
+    return h("div", { class: "review" }, imagePane(), h("div", {}, tally(), progress, card));
+  };
+
+  // ---- page and switcher --------------------------------------------------------------------
+
+  const root = document.getElementById("proto-root");
+  const rerender = () => {
+    const scrollY = window.scrollY;
+    root.replaceChildren(...hostHead(),
+      reading.outcome === "no_dfd" ? noDfdView() : { A: variantA, B: variantB, C: variantC }[variant]());
+    window.scrollTo(0, scrollY);
+  };
+
+  const go = (changes) => {
+    const next = new URLSearchParams(location.search);
+    for (const [k, v] of Object.entries(changes)) next.set(k, v);
+    location.search = next.toString();
+  };
+  const keys = Object.keys(VARIANTS);
+  const cycle = (delta) => go({ variant: keys[(keys.indexOf(variant) + delta + keys.length) % keys.length] });
+  document.getElementById("proto-switcher").append(
+    h("button", { type: "button", "aria-label": "Previous variant", on: { click: () => cycle(-1) } }, "←"),
+    h("span", {}, `${variant} (${VARIANTS[variant]})`),
+    h("button", { type: "button", "aria-label": "Next variant", on: { click: () => cycle(1) } }, "→"),
+    select(SCENARIOS, scenario, (v) => go({ scenario: v }), "Scenario"),
+    select(HOSTS, host, (v) => go({ host: v }), "Host"),
+    h("label", {}, h("input", { type: "checkbox", checked: boxes, on: { change: (e) => go({ boxes: e.target.checked ? "1" : "0" }) } }), " boxes"));
+  document.addEventListener("keydown", (ev) => {
+    if (ev.target.closest("input, textarea, select, [contenteditable]")) return;
+    if (ev.key === "ArrowLeft") cycle(-1);
+    if (ev.key === "ArrowRight") cycle(1);
+  });
+  rerender();
+})();

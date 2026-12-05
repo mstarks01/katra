@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Check a reading · PROTOTYPE · Katra</title>
+<script nonce="__CSP_NONCE__"><!--theme--></script>
+<style nonce="__CSP_NONCE__"><!--workspace_style-->
+  .proto-banner { background:#7a3; color:#fff; font-size:12px; padding:4px 10px; border-radius:4px; display:inline-block; margin-bottom:8px; }
+  .review { display:grid; grid-template-columns:minmax(360px, 5fr) 7fr; gap:20px; align-items:start; margin-top:12px; }
+  .review.stack { grid-template-columns:1fr; }
+  .image-pane { position:sticky; top:12px; border:1px solid var(--line); border-radius:6px; padding:8px; background:var(--canvas); }
+  .image-pane svg { width:100%; height:auto; display:block; background:#fff; border-radius:4px; }
+  .image-pane .caption { font-size:12px; color:var(--muted); margin-top:6px; }
+  table.rows { width:100%; border-collapse:collapse; font-size:13px; margin:6px 0 18px; }
+  table.rows th, table.rows td { text-align:left; padding:4px 6px; border-bottom:1px solid var(--line); vertical-align:middle; }
+  table.rows input[type=text] { width:100%; min-width:6em; font-size:13px; }
+  table.rows select { font-size:13px; max-width:12em; }
+  tr.hot { background:var(--soft); }
+  .made-up { font-size:11px; border:1px dashed var(--muted); border-radius:3px; padding:0 4px; color:var(--muted); white-space:nowrap; }
+  .flag { font-size:11px; border-radius:3px; padding:0 4px; background:var(--error-bg); color:var(--error); white-space:nowrap; }
+  .tally { display:flex; gap:14px; flex-wrap:wrap; font-size:13px; margin:8px 0; }
+  .tally b { font-variant-numeric:tabular-nums; }
+  .confirm-bar { display:flex; gap:10px; align-items:center; justify-content:flex-end; flex-wrap:wrap; border-top:1px solid var(--line); padding-top:12px; margin-top:12px; }
+  .canvas { display:flex; flex-direction:column; gap:10px; }
+  .zone { border:2px dashed var(--line); border-radius:8px; padding:8px 10px 10px; min-height:58px; }
+  .zone.trust { border-color:var(--accent); }
+  .zone.over { background:var(--soft); }
+  .zone > header { font-size:12px; font-weight:600; display:flex; gap:8px; align-items:center; margin-bottom:6px; }
+  .zone .children { display:flex; flex-wrap:wrap; gap:8px; align-items:flex-start; }
+  .zone .zone { flex:1 1 220px; }
+  .chip { border:1px solid var(--line); border-radius:6px; padding:4px 8px; background:var(--canvas); cursor:grab; font-size:13px; user-select:none; }
+  .chip[data-type="process"] { border-radius:16px; }
+  .chip[data-type="data_store"] { border-left:4px double var(--text); border-right:4px double var(--text); }
+  .chip[data-type="unknown"] { border-style:dotted; border-width:2px; }
+  .chip.selected { outline:2px solid var(--accent); }
+  .chip small { color:var(--muted); display:block; font-size:11px; }
+  .inspector { border:1px solid var(--line); border-radius:6px; padding:10px; margin-top:10px; font-size:13px; }
+  .inspector label { display:block; margin-top:6px; }
+  .step { border:1px solid var(--line); border-radius:8px; padding:14px; }
+  .step h3 { margin:0 0 6px; }
+  .choices { display:flex; flex-wrap:wrap; gap:8px; margin:8px 0; }
+  .choices button.on { outline:2px solid var(--accent); }
+  .progress { display:flex; gap:3px; margin:8px 0; }
+  .progress span { flex:1; height:6px; border-radius:3px; background:var(--line); cursor:pointer; }
+  .progress span.done { background:var(--accent); }
+  .progress span.now { background:var(--text); }
+  .svg-hot { stroke:#e67e22 !important; stroke-width:4 !important; }
+  pre.mermaid-text { font-size:11px; max-height:220px; overflow:auto; background:var(--soft); padding:8px; border-radius:4px; }
+  .no-dfd { border-left:3px solid var(--error); background:var(--error-bg); padding:10px 14px; border-radius:4px; }
+  #proto-switcher { position:fixed; bottom:14px; left:50%; transform:translateX(-50%); background:#111; color:#fff; border-radius:999px; padding:6px 10px; display:flex; gap:10px; align-items:center; box-shadow:0 4px 14px rgba(0,0,0,.35); z-index:99; font-size:13px; }
+  #proto-switcher button { background:#333; color:#fff; border:0; border-radius:999px; padding:3px 10px; cursor:pointer; }
+  #proto-switcher select { background:#333; color:#fff; border:0; border-radius:6px; font-size:12px; }
+</style>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<div class="workspace">
+  <aside class="sidebar">
+    <!--sidebar-->
+  </aside>
+  <div class="workspace-body">
+    <main id="main">
+      <span class="proto-banner">PROTOTYPE #2572 · stub data · nothing saves</span>
+      <div id="proto-root"></div>
+    </main>
+  </div>
+</div>
+<div id="proto-switcher"></div>
+<script nonce="__CSP_NONCE__"><!--script--></script>
+</body>
+</html>
