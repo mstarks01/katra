@@ -42,6 +42,7 @@ from katra.authorization import (
     PASSKEY_SOURCE_OFF_ROLES,
     caller_of,
     granted_owner,
+    owns,
 )
 from katra.budgets import LimitOverride
 from katra.invitations import InvitationTargetRefusal
@@ -429,7 +430,7 @@ def add_account_routes(
         made = await gate.tables.passkeys.remove_passkey(
             owner,
             passkey_id,
-            keep_a_way_in=owner == caller.account.owner_id,
+            keep_a_way_in=owns(caller, owner),
             actor=caller.actor,
             rp_id=gate.rp_id,
         )
@@ -442,7 +443,7 @@ def add_account_routes(
         )
         emit(ended)
         mine = session_of(request).id_sha256
-        own = owner == caller.account.owner_id
+        own = owns(caller, owner)
         return JSONResponse(
             {
                 "session_ended": own and all(held.id_sha256 != mine for held in live),
@@ -562,7 +563,7 @@ def add_account_routes(
             status, message = _REFUSED[deleted]
             return json_message(status, message)
         emit(deleted.audit)
-        return JSONResponse({"session_ended": owner_id == caller.account.owner_id})
+        return JSONResponse({"session_ended": owns(caller, owner_id)})
 
     @app.put("/accounts/{owner_id}/limits")
     async def change_limits(owner_id: str, request: Request) -> Response:

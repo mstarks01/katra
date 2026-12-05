@@ -16,6 +16,9 @@
   const UNITS = JSON.parse(document.getElementById("units").textContent);
   // The run whose answers started this one, or null.
   const PARENT_RUN = JSON.parse(document.getElementById("parent_run").textContent);
+  // The recent-login window and whether the page asks for a login at open,
+  // where a save of the page needs a recent login (ADR 0139). Empty otherwise.
+  const RECENT_LOGIN = JSON.parse(document.getElementById("recent_login").textContent);
   // The missing controls two or more confirmed findings rest on, grouped and
   // ordered server-side. Each finding is placed under one control.
   const FIXES = JSON.parse(document.getElementById("fixes").textContent);
@@ -1037,6 +1040,7 @@
         status.textContent = n ? `${counted(n, "correction", "corrections")} not saved yet` : "No new corrections";
       };
       drawList(ENTRIES, { reopen: true, onEdit: showState, notes: (row) => correctionNote(row.q) });
+      recentLogin.atOpen(RECENT_LOGIN);
       let saving = false;
       save.addEventListener("click", async () => {
         if (saving) return;
@@ -1053,6 +1057,11 @@
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ facts, revision: CORRECTIONS.revision }),
           });
+          if (await recentLogin.refused(saved, () => save.click())) {
+            status.textContent = "Not saved";
+            saving = save.disabled = false;
+            return;
+          }
           if (!saved.ok) throw new Error(await messageOf(saved, "The service did not save your corrections. They are still on this page."));
           location.href = location.pathname + "?view=questions";
         } catch (error) {
@@ -1143,8 +1152,12 @@
       },
     });
     list.restoreShares([...SAVED_SHARES.values()], () => false);
+    recentLogin.atOpen(RECENT_LOGIN);
 
-    const post = async (body) => {
+    // A POST of the answers. Where the server refuses it for an old login,
+    // the banner offers the login, `again` sends the answers again after the
+    // confirm, and the error carries `reauth` and no message of its own.
+    const post = async (body, again) => {
       let response;
       let reply;
       try {
@@ -1159,6 +1172,9 @@
       } catch {
         throw new Error("The connection was interrupted. Your answers are still on this page;"
           + " reload it to check what was saved, or try again.");
+      }
+      if (await recentLogin.refused(response, again)) {
+        throw Object.assign(new Error(""), { reauth: true });
       }
       if (!response.ok) throw new Error(await messageOf(response, "The service did not save your answers. They are still on this page."));
       return reply;
@@ -1179,8 +1195,10 @@
       && facts.length + coveredCount(shares) <= ANSWER_LIMITS.facts;
     // Save the answers in as many requests as the limits need, each naming
     // the revision the last one returned: the answers in parts, then each
-    // share. A row then starts from what it saved.
-    const saveInParts = async ({ edited, links, facts, shares }) => {
+    // share. A row then starts from what it saved. A retry after a refusal
+    // for an old login sends each part again, and the server keeps the same
+    // answers.
+    const saveInParts = async ({ edited, links, facts, shares }, again) => {
       const parts = Math.max(Math.ceil(facts.length / ANSWER_LIMITS.facts),
         Math.ceil(links.length / ANSWER_LIMITS.links), shares.length ? 0 : 1);
       const requests = [];
@@ -1192,7 +1210,7 @@
       }
       for (const share of shares) requests.push({ links: [], facts: [], shares: [share] });
       for (const request of requests) {
-        const reply = await post({ ...request, save: true, revision });
+        const reply = await post({ ...request, save: true, revision }, again);
         revision = reply.revision;
       }
       edited.forEach(({ row, read, answer }) => {
@@ -1217,11 +1235,11 @@
       problem.hidden = true;
       showState("Saving…");
       try {
-        await saveInParts(answers);
+        await saveInParts(answers, () => save.click());
         showState();
       } catch (error) {
         problem.textContent = error.message;
-        problem.hidden = false;
+        problem.hidden = Boolean(error.reauth);
         showState("Not saved");
       } finally {
         setBusy(false);
@@ -1237,7 +1255,7 @@
         if (!fitsOne(answers)) {
           // More than one request carries: save them all first, then run on
           // the draft.
-          await saveInParts(answers);
+          await saveInParts(answers, () => update.click());
           answers = { links: [], facts: [], shares: [] };
         }
         const reply = await post({
@@ -1245,12 +1263,12 @@
           facts: answers.facts,
           ...(answers.shares.length ? { shares: answers.shares } : {}),
           revision,
-        });
+        }, () => update.click());
         // The form page follows a run's progress and opens its report.
         location.href = "/?follow=" + encodeURIComponent(reply.run);
       } catch (error) {
         problem.textContent = error.message;
-        problem.hidden = false;
+        problem.hidden = Boolean(error.reauth);
         showState();
         setBusy(false);
       }

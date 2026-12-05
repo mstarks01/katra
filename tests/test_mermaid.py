@@ -75,7 +75,12 @@ def test_the_report_page_carries_the_mermaid_text():
     (carried,) = re.findall(
         r'id="mermaid"[^>]*>(.*?)</script>',
         render_report(
-            report, report_state(report), previous=None, parent=None, controls=()
+            report,
+            report_state(report),
+            previous=None,
+            parent=None,
+            controls=(),
+            recent_login={},
         ).html,
     )
     assert json.loads(carried) == styled_mermaid(report.system_model)

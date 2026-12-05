@@ -975,6 +975,7 @@ def test_the_injection_point_escapes_every_angle_bracket():
         previous=None,
         parent=None,
         controls=(),
+        recent_login={},
     ).html
 
     payload = re.search(
@@ -1504,7 +1505,12 @@ def test_no_free_text_field_reaches_the_page_as_markup():
     """
     report = report_with_markup_everywhere()
     page = render_report(
-        report, report_state(report), previous=None, parent=None, controls=()
+        report,
+        report_state(report),
+        previous=None,
+        parent=None,
+        controls=(),
+        recent_login={},
     ).html
 
     assert MARKUP_PAYLOAD not in page
@@ -1585,7 +1591,12 @@ def test_a_submitted_nonce_placeholder_is_not_substituted():
 
     report = sample_report(threats=[sample_threat(title="__CSP_NONCE__")])
     rendered = render_report(
-        report, report_state(report), previous=None, parent=None, controls=()
+        report,
+        report_state(report),
+        previous=None,
+        parent=None,
+        controls=(),
+        recent_login={},
     )
 
     nonce = re.search(r"script-src 'nonce-([^']+)'", rendered.csp).group(1)
@@ -1608,7 +1619,12 @@ def test_the_page_carries_the_link_questions_its_catalog_raises():
 
     report = sample_report()
     rendered = render_report(
-        report, report_state(report), previous=None, parent=None, controls=()
+        report,
+        report_state(report),
+        previous=None,
+        parent=None,
+        controls=(),
+        recent_login={},
     )
 
     catalog = report.assertion_catalog
@@ -2367,7 +2383,12 @@ class TestTheReportPageGetsARowPerUnit:
 
         report = sample_report(threats=[sample_threat(title="</script>")])
         html = render_report(
-            report, report_state(report), previous=None, parent=None, controls=()
+            report,
+            report_state(report),
+            previous=None,
+            parent=None,
+            controls=(),
+            recent_login={},
         ).html
 
         payload = re.search(

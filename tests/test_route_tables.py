@@ -20,7 +20,9 @@ from katra.authorization import (
     ReauthRequired,
     Target,
     authorize,
+    owns,
     route_permissions,
+    scoped_permission,
 )
 from tests.factories import memory_store, seed_account
 from tests.test_api import auth, make_client, submission
@@ -294,6 +296,31 @@ def test_a_malformed_id_reads_as_not_found_before_the_store():
 
     with pytest.raises(NotFound):
         asyncio.run(authorize(Spy(), caller(), "work", "read", Target("job", "x")))
+
+
+@pytest.mark.parametrize(
+    ("owner_id", "permission"),
+    [("alice", "work.change_own"), ("bob", "work.change_any")],
+)
+def test_the_scope_of_a_permission_follows_the_owner(owner_id, permission):
+    """The caller's own object takes the ``_own`` form, and an object of
+    another account takes the ``_any`` form, whatever the caller's role."""
+    for role in ("member", "administrator"):
+        assert scoped_permission(caller(role), "work", "change", owner_id) == (
+            permission
+        )
+
+
+@pytest.mark.parametrize(
+    ("owner_id", "owned"), [("alice", True), ("bob", False), (None, False)]
+)
+def test_the_caller_owns_only_an_object_of_its_own_account(owner_id, owned):
+    assert owns(caller(), owner_id) is owned
+
+
+def test_a_family_with_no_scoped_form_has_no_scoped_permission():
+    with pytest.raises(ValueError, match="no permission settings.change_own"):
+        scoped_permission(caller(), "settings", "change", "alice")
 
 
 def test_a_recent_login_permission_refuses_an_old_login():
