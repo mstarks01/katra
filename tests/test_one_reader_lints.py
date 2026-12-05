@@ -4209,6 +4209,12 @@ ONE_READERS: dict[str, _OneReader] = {
         },
         "",
     ),
+    "the listed paths that the image deletes (ADR 0161)": _OneReader(
+        lambda node: _is_constant(node, "image-cuts"),
+        ("src/image_cuts.py", "read_cuts"),
+        {},
+        "",
+    ),
     "the visible form of an invisible character (#2562, #2565)": (
         _OneReader(
             _shows_a_code_point,

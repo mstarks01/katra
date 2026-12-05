@@ -25,6 +25,7 @@ cache_inputs='[
   "LICENSE",
   "LICENSE-CC-BY-SA-4.0.txt",
   "NOTICE",
+  "src/image_cuts.py",
   "diagram_reader/package.json",
   "diagram_reader/package-lock.json",
   "diagram_reader/build.mjs",
