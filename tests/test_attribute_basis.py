@@ -97,6 +97,16 @@ def test_unknown_states_nothing_and_is_never_marked():
     assert _marked(model) == []
 
 
+def test_a_value_with_no_content_token_is_not_read():
+    flags, read = read_attributes(_with(LOGIN, "protocol", "the"), SOURCES)
+    assert (flags, read) == ([], 3)
+
+
+def test_an_element_citing_a_source_the_job_never_carried_is_not_read():
+    flags, read = read_attributes(valid_model(), {"Another source": DESCRIPTION_TEXT})
+    assert (flags, read) == ([], 0)
+
+
 def test_the_table_of_equivalent_names_covers_exactly_the_checked_attributes():
     assert set(ATTRIBUTE_EQUIVALENTS) == set(get_args(StatedAttribute))
 
