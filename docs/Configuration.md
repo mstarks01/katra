@@ -1564,15 +1564,16 @@ default for each one that is unset; see
 A SQLite database runs in WAL mode, so an open read never keeps a write from
 its commit ([ADR 0158](adr/0158-the-sqlite-job-store-runs-in-wal-mode.md)).
 A database that cannot take WAL mode, such as a file on a network file
-system, stops the startup. A connection waits 30 s for the write lock. While
-a connection is open, SQLite keeps two more files beside the database file:
-the `-wal` file and the `-shm` file, for example `jobs.db-wal` and
+system, stops the startup. A connection waits 30 s for the write lock.
+
+While a connection is open, SQLite keeps two more files beside the database
+file: the `-wal` file and the `-shm` file, for example `jobs.db-wal` and
 `jobs.db-shm`. They have the owner and the mode of the database file, `0600`.
 A committed write can stay in the `-wal` file until SQLite moves it into the
-database file, so a copy of the database file alone can miss it. To back up
-the database while the service runs, use `sqlite3 jobs.db ".backup <copy>"`.
-To copy the files, stop the service first, then copy the three files
-together.
+database file. So a copy of the database file alone can miss the write. To
+back up the database while the service runs, use
+`sqlite3 jobs.db ".backup <copy>"`. To copy the files, stop the service
+first, then copy the three files together.
 
 ### Network settings
 

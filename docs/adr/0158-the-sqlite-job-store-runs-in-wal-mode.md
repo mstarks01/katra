@@ -26,20 +26,22 @@ an upgrade changes the file.
 **A database that cannot take WAL mode stops the connection** (fail closed).
 SQLite answers the pragma with the mode that the database has after it. A
 database on a file system with no shared memory, such as a network file
-system, keeps its old mode. `_write_ahead_log` then raises a store error
+system, keeps its old mode. `_require_wal_mode` then raises a store error
 that names `KATRA_DATABASE_URL`, and the startup stops.
 
 **A connection waits 30 s for the write lock** (`SQLITE_BUSY_SECONDS`). Only
 a write waits for a write, and each write transaction of the store holds
-the lock for a few statements. So a wait of 30 s finds a writer that does
-not end, not a queue of writes on a loaded host.
+the lock for a few statements. Under CPU load (6 busy loops on 8 cores),
+200 writes at one time beside 6 readers waited 1.3 s at most. A write behind
+a writer that holds the lock and does not end failed after 30.0 s. So a
+write fails only when another writer does not end.
 
 **The `-wal` and `-shm` files are private.** SQLite makes them beside the
 database file with the owner and the mode of that file, `0600`. The
-startup checks the file and its directory with `check_private`, and the
-directory must have mode `0700`. So only the service user can make,
-replace or read the two files, and the startup does not check them one by
-one.
+startup checks the file and its directory with `check_private`: the
+service user must own the directory, and a group or others must not be able
+to open it. So only the service user can make, replace or read the two
+files, and the startup does not check them one by one.
 
 **A backup copies the database with SQLite, or copies the three files with
 the service stopped.** A committed write can stay in the `-wal` file until
@@ -65,3 +67,8 @@ mode too. PostgreSQL is not affected.
 The data directory holds two more files while a connection is open. When
 the last connection closes, SQLite moves the log into the database file
 and removes the `-wal` and `-shm` files.
+
+The `-wal` file grows until a checkpoint can start it again from the
+beginning. A checkpoint can do that only at a moment when no read
+transaction is open. The reads of the store are short, so such moments
+come often. No run measured the size of the `-wal` file.

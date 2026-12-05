@@ -65,7 +65,7 @@ from katra.sql_store import (
     RecordObjectField,
     RevisionNotHeld,
     SqlJobStore,
-    _write_ahead_log,
+    _require_wal_mode,
     database_url,
     engine_for,
 )
@@ -351,8 +351,8 @@ class TestTheStartupRefusals:
 
     @pytest.mark.parametrize("mode", [0o750, 0o705, 0o1777])
     def test_a_database_directory_that_others_can_open(self, env, mode):
-        """Another user who can write the directory can put a link or a hot
-        journal beside the file between the check and a connection."""
+        """Another user who can write the directory can put a link or a
+        ``-wal`` file beside the file between the check and a connection."""
         database = Path(env["KATRA_DATABASE_URL"].removeprefix("sqlite+aiosqlite:///"))
         os.chmod(database.parent, mode)
         with pytest.raises(StoreConfigError, match="set its mode to 0700"):
@@ -1429,27 +1429,21 @@ class TestTheWriteAheadLog:
 
     def test_a_write_commits_while_readers_hold_read_transactions(self, env):
         """Each open event stream reads in a transaction of its own while a
-        request writes; the write commits at once."""
-        engine = engine_for(env)
+        request writes; the store's write transaction commits."""
+        store = build_store(env)
 
-        async def scenario() -> float:
+        async def scenario() -> int:
             async with contextlib.AsyncExitStack() as readers:
                 for _ in range(3):
-                    reader = await readers.enter_async_context(engine.connect())
-                    await readers.enter_async_context(reader.begin())
-                    await reader.exec_driver_sql("SELECT count(*) FROM accounts")
-                began = time.monotonic()
-                async with engine.connect() as writer:
-                    await writer.execution_options(analysis_writes=True)
-                    async with writer.begin():
-                        await writer.exec_driver_sql("CREATE TABLE probe (n INTEGER)")
-                        await writer.exec_driver_sql("INSERT INTO probe VALUES (1)")
-                return time.monotonic() - began
+                    reader = await readers.enter_async_context(store._transaction())
+                    await reader.execute(text("SELECT count(*) FROM accounts"))
+                async with store._transaction(writes=True) as writer:
+                    await writer.execute(text("CREATE TABLE probe (n INTEGER)"))
+                    await writer.execute(text("INSERT INTO probe VALUES (1)"))
+            async with store._transaction() as reader:
+                return (await reader.execute(text("SELECT n FROM probe"))).scalar()
 
-        try:
-            assert asyncio.run(scenario()) < 1
-        finally:
-            asyncio.run(engine.dispose())
+        assert asyncio.run(scenario()) == 1
 
     def test_the_sql_store_on_sqlite_runs_in_wal_mode(self, env):
         engine = engine_for(env)
@@ -1501,4 +1495,18 @@ class TestTheWriteAheadLog:
             contextlib.closing(sqlite3.connect(":memory:")) as connection,
             pytest.raises(StoreConfigError, match="cannot run in WAL mode"),
         ):
-            _write_ahead_log(connection)
+            _require_wal_mode(connection)
+
+    def test_a_database_that_cannot_take_wal_mode_stops_the_startup(
+        self, env, monkeypatch
+    ):
+        """The refusal leaves the engine's connect unchanged, so the startup
+        stops with it."""
+
+        def in_memory(_dbapi_connection) -> None:
+            with contextlib.closing(sqlite3.connect(":memory:")) as connection:
+                _require_wal_mode(connection)
+
+        monkeypatch.setattr("katra.sql_store._require_wal_mode", in_memory)
+        with pytest.raises(StoreConfigError, match="cannot run in WAL mode"):
+            start(env)
