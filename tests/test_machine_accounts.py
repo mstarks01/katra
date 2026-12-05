@@ -569,7 +569,7 @@ def test_a_passkey_of_a_disabled_account_is_refused_with_the_session_word(
     assert refused.status_code == 400
     detail = rows(store, select(audit_records_table.c.detail))[-1].detail
     assert '"account-disabled"' in detail
-    login_only = {"sign-count", "source-changed"}
+    login_only = {"sign-count", "source-changed", "other-account"}
     for refusal in (LoginRefusal, OidcLoginWriteRefusal):
         assert set(get_args(refusal)) - login_only <= set(get_args(SessionEnd))
 

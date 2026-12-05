@@ -453,11 +453,15 @@ on. These columns of the row set the check:
 | `issuer` | The expected `iss` claim: the issuer URL of the identity provider. |
 | `api_audience` | The expected `aud` claim: the identifier of the API at the provider. It is not the client ID of the web login, so a web ID token does not work on `/v1`. |
 | `jwks_url` | The `https` URL at which the provider publishes its signing keys. |
+| `client_id` | The client ID of the web login, or none. A token whose `azp` is this ID does not work on `/v1`. |
 | `enabled` | Whether `/v1` accepts the tokens of the source. A valid token of a source that is off gets `401` with `source-off`. |
 
 A token must carry `exp`, `iss`, `aud` and `sub`, and it must be signed with
-`RS256`. The service refuses any other token with one generic error, and
-writes the reason to the log.
+`RS256`. A `typ` header, where the token has one, must be `JWT`, `at+jwt` or
+`application/at+jwt`. An `azp` claim must not be the client ID of the web
+login, because a token of the web login is not a token of a program. The
+service refuses any other token with one generic error, and writes the reason
+to the log.
 
 A Principal of a source links to a Machine Account through a Link Code
 ([Link an OIDC identity](#link-an-oidc-identity)). The

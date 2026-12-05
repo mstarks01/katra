@@ -828,6 +828,34 @@ class TestTheConfirmWithAPasskey:
         )
         assert confirmed.status_code == 200, confirmed.text
 
+    def test_the_server_refuses_a_passkey_of_another_account(self, web):
+        """The confirm record holds the session that asked for it, so a
+        passkey of another account does not log that account in, and the
+        session stays."""
+        client, store = web
+        _, first = person(client, store)
+        _, other = person(client, store, "Sam")
+        as_person(client, first)
+        session = client.cookies.get(SESSION_COOKIE)
+        options = confirm_options(client).json()
+
+        confirmed = client.post(
+            "/login",
+            json={"credential": other.asserted(options)},
+            headers=SAME_ORIGIN,
+        )
+
+        assert confirmed.status_code == 400, confirmed.text
+        assert client.cookies.get(SESSION_COOKIE) == session
+        assert client.get("/account/detail").status_code == 200
+        [refused] = rows(
+            store,
+            select(audit_records_table.c.detail).where(
+                audit_records_table.c.event == "login_refused"
+            ),
+        )
+        assert '"other-account"' in refused.detail
+
     def test_it_needs_a_session(self, web):
         client, _ = web
         client.cookies.clear()

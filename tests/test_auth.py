@@ -28,6 +28,7 @@ from katra.sources import plain_name
 
 ISSUER = "https://idp.example.com"
 AUDIENCE = "katra"
+WEB_CLIENT = "katra-web"
 
 _PRIVATE_KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
 _PRIVATE_PEM = _PRIVATE_KEY.private_bytes(
@@ -62,7 +63,10 @@ class StaticJwksClient:
 
 def settings() -> OidcSettings:
     return OidcSettings(
-        issuer=ISSUER, audience=AUDIENCE, jwks_url="https://idp.example.com/jwks"
+        issuer=ISSUER,
+        audience=AUDIENCE,
+        jwks_url="https://idp.example.com/jwks",
+        web_client_id=WEB_CLIENT,
     )
 
 
@@ -70,7 +74,7 @@ def verifier() -> OidcJwtVerifier:
     return OidcJwtVerifier(settings(), SourceRequests(), jwks_client=StaticJwksClient())
 
 
-def make_token(**overrides) -> str:
+def make_token(headers=None, **overrides) -> str:
     claims = {
         "sub": "alice",
         "iss": ISSUER,
@@ -79,7 +83,7 @@ def make_token(**overrides) -> str:
     }
     claims.update(overrides)
     claims = {k: v for k, v in claims.items() if v is not None}
-    return jwt.encode(claims, _PRIVATE_PEM, algorithm="RS256")
+    return jwt.encode(claims, _PRIVATE_PEM, algorithm="RS256", headers=headers)
 
 
 class TestOidcJwtVerifier:
@@ -134,6 +138,30 @@ class TestOidcJwtVerifier:
                 verifier().verify(make_token(sub=sub))
         else:
             assert verifier().verify(make_token(sub=sub)).sub == sub
+
+    @pytest.mark.parametrize("typ", ["JWT", "at+jwt", "application/AT+JWT"])
+    def test_a_typ_of_an_access_token_is_accepted(self, typ):
+        token = make_token(headers={"typ": typ})
+        assert verifier().verify(token).sub == "alice"
+
+    def test_a_token_with_no_typ_is_accepted(self):
+        token = make_token(headers={"typ": None})
+        assert "typ" not in jwt.get_unverified_header(token)
+        assert verifier().verify(token).sub == "alice"
+
+    @pytest.mark.parametrize("typ", ["logout+jwt", "dpop+jwt", "secevent+jwt", 7])
+    def test_a_typ_of_another_kind_of_token_is_rejected(self, typ):
+        with pytest.raises(AuthenticationError):
+            verifier().verify(make_token(headers={"typ": typ}))
+
+    def test_a_token_issued_to_the_web_client_is_rejected(self):
+        """The ``azp`` names the client that the token was issued to. The web
+        login's client is never the program of a Machine Account."""
+        with pytest.raises(AuthenticationError):
+            verifier().verify(make_token(azp=WEB_CLIENT))
+
+    def test_a_token_issued_to_another_client_is_accepted(self):
+        assert verifier().verify(make_token(azp="ci-client")).sub == "alice"
 
     def test_hs256_token_rejected(self):
         claims = {
@@ -243,6 +271,7 @@ class TestSourceVerifier:
             issuer=ISSUER,
             audience=AUDIENCE,
             jwks_url="https://idp.example.com/jwks",
+            web_client_id=WEB_CLIENT,
             enabled=True,
         ),
     )
@@ -255,6 +284,12 @@ class TestSourceVerifier:
         token = make_token(iss="https://other.example")
         with pytest.raises(AuthenticationError):
             SourceVerifier(_static_jwks()).verify(token, self.SOURCES)
+
+    def test_a_token_issued_to_the_web_client_is_refused(self):
+        with pytest.raises(AuthenticationError):
+            SourceVerifier(_static_jwks()).verify(
+                make_token(azp=WEB_CLIENT), self.SOURCES
+            )
 
     def test_a_token_for_another_audience_is_refused(self):
         with pytest.raises(AuthenticationError):
@@ -281,6 +316,7 @@ class TestJwksTransport:
                 issuer=ISSUER,
                 audience=AUDIENCE,
                 jwks_url="http://idp.example.com/jwks",
+                web_client_id=None,
             )
 
     def test_the_jwks_fetch_carries_this_services_timeout(self):

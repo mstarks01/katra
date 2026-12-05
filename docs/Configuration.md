@@ -1620,8 +1620,10 @@ does not log in and does not count as an administrator. To recover after a
 change of the host:
 
 1. Set `KATRA_RECOVERY` to a number larger than the last one, and start the
-   app. The start writes a new Setup Code link to the log.
+   app. The start writes a new Setup Code link to the log, with its expiry.
 2. Open the link on the new origin and make the new administrator account.
+   The code of a recovery works for 24 hours. After that, start the app
+   again with a larger number.
 3. Give each other passkey account a Link Code, so that each person registers
    a passkey on the new host.
 

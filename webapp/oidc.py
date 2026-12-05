@@ -20,6 +20,7 @@ from __future__ import annotations
 import json
 import logging
 import secrets
+import time
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -40,6 +41,7 @@ from katra.auth import (
     SigningKeyClient,
     clean_sub,
     signing_keys,
+    typed_as,
     verified_claims,
 )
 from katra.source_requests import (
@@ -349,12 +351,45 @@ class SourceKeys:
         return self._clients[jwks_url]
 
 
+class LogoutTokenIds:
+    """The ``jti`` of each back-channel logout token that the service
+    accepted, kept until the token's ``exp``, so that the service refuses a
+    second use of a token (OpenID Connect Back-Channel Logout 1.0, section
+    2.6). The process keeps them: the first release runs one instance
+    (ADR 0154)."""
+
+    def __init__(self) -> None:
+        self._held: dict[tuple[str, str], float] = {}
+
+    def first_use(self, claims: Mapping[str, Any]) -> bool:
+        """Return whether no kept token has the ``iss`` and the ``jti`` of the
+        checked logout token ``claims``, and keep them until the ``exp``. It
+        drops each expired entry first. The verifier holds the ``jti`` to
+        text (:func:`~katra.auth.verified_claims`)."""
+        now = time.time()
+        self._held = {key: exp for key, exp in self._held.items() if exp > now}
+        key = (claims["iss"], claims["jti"])
+        if key in self._held:
+            return False
+        self._held[key] = float(claims["exp"])
+        return True
+
+
+def same_text(sent: str, held: str) -> bool:
+    """Whether ``sent`` is ``held``, in constant time. The compare reads the
+    UTF-8 bytes, and keeps a lone surrogate, which JSON can hold, so each
+    text is a value and none raises."""
+    return secrets.compare_digest(
+        sent.encode(errors="surrogatepass"), held.encode(errors="surrogatepass")
+    )
+
+
 def check_iss(endpoints: Endpoints, issuer: str, sent: str | None) -> None:
     """The RFC 9207 check of the callback: an ``iss`` parameter must name the
     issuer exactly, and a provider that states the parameter must send it."""
     if sent is None and not endpoints.iss_parameter:
         return
-    if sent is None or not secrets.compare_digest(sent, issuer):
+    if sent is None or not same_text(sent, issuer):
         raise LoginFailed("the iss parameter of the callback is not the issuer")
 
 
@@ -383,7 +418,7 @@ def id_token_claims(
         claims["sub"] = clean_sub(str(claims["sub"]))
     except AuthenticationError as exc:
         raise LoginFailed(f"the ID Token was refused: {exc}") from None
-    if not secrets.compare_digest(str(claims["nonce"]), nonce):
+    if not same_text(str(claims["nonce"]), nonce):
         raise LoginFailed("the nonce of the ID Token is not the login's")
     audience = claims["aud"]
     several = isinstance(audience, list) and len(audience) > 1
@@ -419,11 +454,10 @@ def logout_claims(
     ``nonce``, and a ``sid`` or a ``sub`` (ADR 0139). It raises
     :class:`LoginFailed`."""
     try:
-        header = jwt.get_unverified_header(token)
+        typed = typed_as(token, LOGOUT_TYPES)
     except jwt.PyJWTError:
         raise LoginFailed("the logout token is not a JWT") from None
-    typ = header.get("typ")
-    if typ is not None and str(typ).lower() not in LOGOUT_TYPES:
+    if not typed:
         raise LoginFailed("the logout token has a wrong typ")
     try:
         claims = verified_claims(
