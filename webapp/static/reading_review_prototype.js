@@ -10,7 +10,7 @@ const startPrototype = () => {
     A: "Rows: a table for parts, groups and flows",
     B: "Canvas: drag parts between zone boxes",
     C: "Doubts first: walk only the doubtful items",
-    D: "Image on top, the canvas under it, then the tools",
+    D: "Report-style drawing, image behind a button, then the tools",
     E: "Edit in the drawing: no tool panels",
   };
   const SCENARIOS = {
@@ -387,6 +387,7 @@ const startPrototype = () => {
   // ---- variant B: canvas ------------------------------------------------------------------
 
   let made = 0;
+  let imageOpen = false;
   const added = (item) => (item.added ? h("span", { class: "made-up", title: "Not in the image: you added it" }, "added by you") : null);
   const addPart = (groupId) => {
     made += 1;
@@ -485,7 +486,10 @@ const startPrototype = () => {
         h("button", { type: "button", class: selected === d.id ? "on" : "", on: { click: () => pick(d) } }, label(d)),
         h("span", { class: "hint" }, ` ${d.why}`)), d.id)));
       return h("div", {}, tally(),
-        h("div", { class: "stacked" }, imagePane(), h("h3", {}, "Your corrections"), reportDrawing()),
+        h("div", { class: "stacked" },
+          h("details", { class: "my-image", open: imageOpen, on: { toggle: (ev) => { imageOpen = ev.target.open; } } },
+            h("summary", {}, imageOpen ? "Hide my image" : "Show my image"), imagePane()),
+          reportDrawing()),
         h("div", { class: "tools" },
           h("section", {}, h("h3", {}, "Selected"), inspector()),
           h("section", {}, h("h3", {}, `To check (${doubts().length})`), toCheck)),
