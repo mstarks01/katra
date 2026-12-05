@@ -145,7 +145,10 @@ that nothing is left, with the saved answers, which the submitter can still
 change. Only a continue starts the analysis. A person who saves progress does
 not expect a run to start, least of all where the limits ended the questions
 (#1289). A pause that has no question at all, before any answer, starts the
-analysis with no page between, because nobody saved anything.
+analysis with no page between when the job's owner opens it, because nobody
+saved anything. Another account's view of the pause, such as an
+administrator's, shows the pause and its start button, so a view of another
+account's job writes nothing to it.
 
 **A saved round does not count toward the three rounds of ADR 0052**, because
 it runs no analysis. Starting the analysis with answers counts, as before.

@@ -93,8 +93,12 @@ env:
   SUITE_IMAGE: registry.gitlab.com/openid/conformance-suite@sha256:576ad9d6ea4230a6d58623a03c17c74e2ae1438cceec252f8721daa53a705961
   NGINX_IMAGE: registry.gitlab.com/openid/conformance-suite/nginx@sha256:fd5ae05bf2a8f246f600b16a198dd670051bbad44f0b59d903da6e294e02707d
   MONGO_IMAGE: mongo@sha256:b415b12f638e2685d06c58ab7fb5943577c50fadec6d9340ef67d21aeac72070
-  # The suite's public host name resolves to 127.0.0.1, so the suite is on a
-  # loopback address of the runner.
+  # The suite's public host name. The runner pins it to 127.0.0.1 in
+  # /etc/hosts, so the suite is on a loopback address of the runner whatever
+  # the public DNS record says. The steps name the host through it. SUITE_URL
+  # spells the host again, because one workflow env value cannot read
+  # another; tests/test_workflow_lints.py holds the two equal.
+  SUITE_HOST: localhost.emobix.co.uk
   SUITE_URL: https://localhost.emobix.co.uk:8443/
 
 jobs:
@@ -136,6 +140,13 @@ jobs:
       - name: Install dependencies
         run: uv sync --locked --group web
 
+      # Each step on the runner reaches the suite by its host name, and the
+      # name belongs to a third party's DNS zone. The pin keeps it on the
+      # runner. Inside the Docker network the alias of the nginx container
+      # answers for the name.
+      - name: Pin the suite's host name to the runner
+        run: echo "127.0.0.1 $SUITE_HOST" | sudo tee -a /etc/hosts
+
       # The three containers of the suite's own compose file, on one network.
       # The nginx front answers on the suite's public host name, also inside
       # the network, as the compose file sets it.
@@ -157,11 +168,11 @@ jobs:
             -jar /server/fapi-test-suite.jar \
             -Djdk.tls.maxHandshakeMessageSize=65536 \
             --fintechlabs.base_url="${SUITE_URL%/}" \
-            --fintechlabs.base_mtls_url=https://localhost.emobix.co.uk:8444 \
-            --fintechlabs.base_http_url=http://localhost.emobix.co.uk:8080 \
+            --fintechlabs.base_mtls_url="https://$SUITE_HOST:8444" \
+            --fintechlabs.base_http_url="http://$SUITE_HOST:8080" \
             --fintechlabs.devmode=true
           docker run -d --name nginx --network oidf \
-            --network-alias localhost.emobix.co.uk \
+            --network-alias "$SUITE_HOST" \
             -p 127.0.0.1:8443:8443 -p 127.0.0.1:8444:8444 \
             "$NGINX_IMAGE"
 

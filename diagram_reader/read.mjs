@@ -33,13 +33,22 @@ function header() {
   return "";
 }
 
+// The words of each line, and the lines of each word in order. Both are built
+// once, so a lookup reads only the lines that hold its first token.
+const wordsOf = lines.map((line) => new Set(line.split(/[^A-Za-z0-9_-]+/)));
+const linesOf = new Map();
+wordsOf.forEach((words, index) => {
+  for (const word of words) {
+    if (!linesOf.has(word)) linesOf.set(word, []);
+    linesOf.get(word).push(index);
+  }
+});
+
 // The first line that holds every token as a whole word, 1-based.
-function lineOf(...tokens) {
-  const index = lines.findIndex((line) => {
-    const words = new Set(line.split(/[^A-Za-z0-9_-]+/));
-    return tokens.every((token) => words.has(token));
-  });
-  return index < 0 ? null : index + 1;
+function lineOf(first, ...rest) {
+  const index = (linesOf.get(first) ?? []).find(
+    (at) => rest.every((token) => wordsOf[at].has(token)));
+  return index === undefined ? null : index + 1;
 }
 
 // A label as plain text: a line break a space, any other markup dropped, and

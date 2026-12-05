@@ -219,10 +219,15 @@ DeleteCause = Literal[
 ]
 
 
+def owned_by_caller(owner_id: str, caller_owner_id: str) -> bool:
+    """Whether the caller's account owns the job of ``owner_id``."""
+    return owner_id == caller_owner_id
+
+
 def requested_cause(owner_id: str, caller_owner_id: str) -> DeleteCause:
     """The cause of a delete that a caller asks for: ``owner`` where the
     caller's account owns the job, else ``administrator`` (ADR 0149)."""
-    return "owner" if owner_id == caller_owner_id else "administrator"
+    return "owner" if owned_by_caller(owner_id, caller_owner_id) else "administrator"
 
 
 async def audited_delete(

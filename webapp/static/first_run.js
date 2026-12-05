@@ -1595,9 +1595,11 @@
     const optional = (data.early_held_back || []).length + (data.early_below_floor || []).length;
     // A pause with nothing to ask, nothing answered or skipped, no optional
     // question and no analysis to explain starts the analysis, with no page
-    // between. After a save, or after a refused continue, only the start
-    // button starts it.
-    if (!left && !saved && !gates.length && !optional && !data.refusal) {
+    // between, where the job's owner opens it. After a save, or after a
+    // refused continue, only the start button starts it, and only the start
+    // button starts the job of another account.
+    if (data.owned_by_viewer && !left && !saved && !gates.length && !optional
+      && !data.refusal) {
       startPause(data.run);
       revision = data.revision;
       holdControls(startAnalysis);

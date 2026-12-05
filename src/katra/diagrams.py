@@ -23,6 +23,7 @@ another way would make the same job run two ways on two deployments.
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 from contextlib import suppress
@@ -50,7 +51,9 @@ __all__ = [
 ]
 
 #: The longest a reading may take, and the most memory Node may hold for it.
-#: Mermaid's own limit of 500 edges bounds the work far below both.
+#: A flowchart of the shipped size limit of a job's Sources, 102,400 bytes,
+#: reads in about 2 s. The test of that size holds the bound; no larger size
+#: is measured.
 READ_TIMEOUT_SECONDS = 20
 READ_MEMORY_MB = 256
 
@@ -204,6 +207,10 @@ def read_diagram(text: str) -> DiagramReading:
             text=True,
             timeout=READ_TIMEOUT_SECONDS,
             cwd=DEFAULT_DIAGRAM_READER_DIR,
+            # Node gets PATH alone, so that the system finds Node. Node sees
+            # no secret of the service, and no NODE_OPTIONS loads code before
+            # the reader.
+            env={"PATH": os.environ.get("PATH", os.defpath)},
             check=False,
         )
     except FileNotFoundError as exc:

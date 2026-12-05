@@ -57,7 +57,7 @@ from katra.sources import (
     OWNER_FILE_ID,
     clean_system_name,
 )
-from katra.store_backends import audited_delete, requested_cause
+from katra.store_backends import audited_delete, owned_by_caller, requested_cause
 from webapp.cell import Cell, Current
 from webapp.job_refusals import REFUSAL_STATUS, refusal_key
 from webapp.login import check_stream
@@ -178,6 +178,12 @@ EndFrame = Literal[
 ]
 
 
+def _owned_by_viewer(record: JobRecord, request: Request) -> bool:
+    """Whether the account of ``request``'s caller owns ``record``. The page
+    continues a pause that asks nothing only for its owner."""
+    return owned_by_caller(record.owner_id, caller_of(request).account.owner_id)
+
+
 def _frame(event: EndFrame, data: dict[str, object]) -> str:
     return f"event: {event}\ndata: {json.dumps(data)}\n\n"
 
@@ -199,6 +205,7 @@ async def _stream(
     progress: Callable[[Sequence[JobEvent]], dict[str, object]] | None,
     *,
     owner_id: str,
+    owned_by_viewer: bool,
     check: Callable[[], Awaitable[StreamClose | None]],
     gone: Callable[[], Awaitable[bool]],
 ) -> AsyncIterator[str]:
@@ -212,7 +219,9 @@ async def _stream(
     The store's event log is the one record of the run. The page acts on its
     end, so the last frame carries what the page shows for it: the questions
     a pause asks, where a report is, why a report is withheld, why a
-    description was refused, or why a run failed. A refusal of ``check``,
+    description was refused, or why a run failed. The questions frame says
+    whether the viewer's account owns the job (``owned_by_viewer``): the page
+    continues a pause that asks nothing only for its owner. A refusal of ``check``,
     or a client that left (``gone``), ends the stream with no such frame.
     """
 
@@ -272,7 +281,12 @@ async def _stream(
             yield _frame("failed", {"message": str(refusal)})
             return
         not_continued = refusal_key(await workspace.why_not_continued(record))
-        yield _frame("questions", {"run": run_id} | payload | not_continued)
+        yield _frame(
+            "questions",
+            {"run": run_id, "owned_by_viewer": owned_by_viewer}
+            | payload
+            | not_continued,
+        )
     elif status == "completed":
         # The envelope read above refuses an unreadable record. The frame
         # names why a report is withheld, which
@@ -392,7 +406,7 @@ def add_run_routes(app: FastAPI, cell: Cell, workspace: Workspace) -> None:
         ]
         if asked is not None and record.status == "awaiting-answers":
             payload["questions"] = (
-                {"run": record.id}
+                {"run": record.id, "owned_by_viewer": _owned_by_viewer(record, request)}
                 | await answers.payload_of(asked)
                 | refusal_key(await workspace.why_not_continued(record))
             )
@@ -616,6 +630,7 @@ def add_run_routes(app: FastAPI, cell: Cell, workspace: Workspace) -> None:
             # earlier build, with node names that no graph holds.
             None if ended(record) else await _running_line(workspace, record),
             owner_id=record.owner_id,
+            owned_by_viewer=_owned_by_viewer(record, request),
             check=partial(check_stream, request, run_id),
             gone=request.is_disconnected,
         )

@@ -40,6 +40,7 @@ from katra.assertions import (
     subjects_of,
 )
 from katra.capabilities import lineage, parse_capability_key
+from katra.claims import UnknownKey
 from katra.fact_answers import (
     FactAnswer,
     answer_facets,
@@ -75,6 +76,7 @@ __all__ = [
     "answered_model",
     "capability_statements",
     "check_fact_answers",
+    "check_take_back",
     "fact_rows",
 ]
 
@@ -131,7 +133,7 @@ def check_fact_answers(
     """
     prepared = prepared_model(model, catalog)
     answered_before = {answer.key for answer in earlier}
-    settled_before = {answer.key: answer for answer in earlier if answer.known}
+    settled_before = _settled(earlier)
     for at, answer in enumerate(answers):
         ref = key_ref(answer.key)
         element_id, attribute, assertion = ref.element_id, ref.attribute, ref.assertion
@@ -197,6 +199,30 @@ def check_fact_answers(
             )
     _check_attribute_values(answers, model)
     _check_capability_lineage(answers, prepared, earlier)
+
+
+def check_take_back(
+    keys: Collection[UnknownKey], earlier: Sequence[FactAnswer], *, reopen: bool
+) -> None:
+    """Refuse a take-back of an answer that ``earlier`` settled, unless
+    ``reopen``.
+
+    A share that leaves an element takes back the answer it wrote
+    (:func:`~katra.answer_shares.merged_shares`), which reopens the fact as
+    an ``unknown`` answer does. So each take-back goes through the check
+    of an ``unknown`` answer, :func:`_refuse_reopening`.
+    """
+    if reopen:
+        return
+    settled = _settled(earlier)
+    for key in sorted(keys):
+        if key in settled:
+            _refuse_reopening(FactAnswer(key=key, value=UNKNOWN), settled[key])
+
+
+def _settled(earlier: Sequence[FactAnswer]) -> dict[UnknownKey, FactAnswer]:
+    """Each answer of ``earlier`` that settles its fact, by its key."""
+    return {answer.key: answer for answer in earlier if answer.known}
 
 
 def _refuse_reopening(answer: FactAnswer, before: FactAnswer) -> None:
