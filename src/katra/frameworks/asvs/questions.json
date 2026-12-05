@@ -111,9 +111,9 @@
  "V1.3.2": {
   "scope": "either",
   "form": "choice",
-  "line": "Does {element} use eval, an expression language such as SpEL, or other runtime code execution?",
+  "line": "Does {element} avoid eval and other runtime code execution, such as SpEL, and sanitize user input wherever it cannot avoid them?",
   "follow_up": {
-   "question": "How does it keep user input out of that code?",
+   "question": "How does it handle any runtime code execution it keeps?",
    "opens_on": "yes"
   },
   "reviewed_by": null
