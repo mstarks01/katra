@@ -3,7 +3,8 @@
 - **Status**: accepted
 - **Date**: 2026-12-05
 - **Effort**: the image-upload map [#2573](https://github.com/mstarks01/katra/issues/2573),
-  ticket [#2571](https://github.com/mstarks01/katra/issues/2571)
+  tickets [#2571](https://github.com/mstarks01/katra/issues/2571) and
+  [#2579](https://github.com/mstarks01/katra/issues/2579)
 - **Relates to**: [ADR 0119](0119-a-source-names-the-owner-file-it-copies.md),
   whose job copies a Source and keeps the report version;
   [ADR 0142](0142-the-install-limit-queues-a-job-and-the-account-limit-refuses-it.md),
@@ -54,6 +55,19 @@ names an expired row gets the refusal for a missing Owner File.
 window before the model call, and adds the call's tokens after it. No count
 limit of rows applies.
 
+**A Files image has one confirmed reading and at most one draft.** "Read
+again" makes a new model call on the same Owner File and writes a draft row
+beside the confirmed row. A confirm of the draft deletes the old row, and a
+discard deletes the draft. A second "read again" replaces the draft. Until the
+confirm, a submission that names the old reading ID still works. After it, the
+submission gets the refusal for a missing Owner File.
+
+**A Files reading lasts as long as its image.** A draft, and a first reading
+that nobody confirmed, stay until the owner confirms them, discards them, or
+deletes the image. The delete of an Owner File removes its reading rows in the
+same transaction, so a later submission of one of those IDs gets the refusal
+for a missing Owner File.
+
 ## Considered options
 
 - **The job keeps the PNG as a fourth object.** Rejected: the analysis reads
@@ -73,6 +87,16 @@ limit of rows applies.
   second model call.
 - **A count limit of unexpired rows.** Rejected: the rows expire within a day
   and are small, so the limit would guard almost nothing.
+- **"Read again" replaces the row at once.** Rejected: a poor new reading,
+  or a review that stops halfway, would lose the confirmed reading and its
+  edits.
+- **Every reading of a file stays as a history.** Rejected: no use needs it,
+  and it would need a cleanup rule.
+- **A draft expires after 24 hours.** Rejected: the Files page shows the
+  draft, and the owner can finish a review on a later day without a second
+  model call.
+- **A reading row outlives its deleted image.** Rejected: no page would show
+  the row, and nobody could delete it.
 
 ## Consequences
 
@@ -85,3 +109,6 @@ limit of rows applies.
 - An Account can use most of its token window on readings, and then has less
   for the analysis.
 - A deployment that sets only `max_jobs_per_window` has no bound on readings.
+- A forgotten draft stays on its file until the owner acts on it.
+- A person who has the review page open loses unconfirmed edits when the image
+  is deleted in another tab.
