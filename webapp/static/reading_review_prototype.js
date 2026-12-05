@@ -598,6 +598,9 @@ const startPrototype = () => {
     const figure = h("figure", { class: "model-diagram" });
     if (!root) return figure;
     for (const zone of root.querySelectorAll("g.zone")) if (selected && zone.dataset.zone === selected) zone.classList.add("picked");
+    // The first drawing's column order stays until the analyst drags a column,
+    // so an edit does not move a whole trust boundary. A new one goes last.
+    if (!reading.zone_order) reading.zone_order = [...root.querySelectorAll("g.zone")].map((z) => z.dataset.zone).filter(Boolean);
     figure.append(root);
 
     // The label being edited gets an input over it, where the label is drawn.
