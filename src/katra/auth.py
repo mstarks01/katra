@@ -34,7 +34,7 @@ from __future__ import annotations
 
 import logging
 import time
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from typing import Any, Literal, Protocol, get_args
 
 import jwt
@@ -75,6 +75,12 @@ JWKS_REFRESH_COOLDOWN_SECONDS = 60.0
 # the default lifespan of PyJWKClient's own cache.
 JWKS_CACHE_SECONDS = 300.0
 
+#: The ``typ`` header values of an access token, in lower case: the plain
+#: JWT that most providers write, and the type of RFC 9068. A ``/v1`` token
+#: with another ``typ``, such as ``logout+jwt``, is another kind of token.
+AccessTokenType = Literal["jwt", "at+jwt", "application/at+jwt"]
+ACCESS_TOKEN_TYPES: frozenset[AccessTokenType] = frozenset(get_args(AccessTokenType))
+
 
 class AuthenticationError(Exception):
     """Bearer credentials are missing, malformed, or failed verification."""
@@ -98,6 +104,9 @@ class OidcSettings(BaseModel):
     issuer: str = Field(min_length=1)
     audience: str = Field(min_length=1)
     jwks_url: str = Field(min_length=1)
+    #: The client ID of the source's web login, or ``None`` for a source with
+    #: no web login. A token issued to that client is not a program's token.
+    web_client_id: str | None
 
     @field_validator("jwks_url")
     @classmethod
@@ -248,6 +257,13 @@ def signing_keys(jwks_url: str, requests: SourceRequests) -> SigningKeyClient:
     )
 
 
+def typed_as(token: str, types: Collection[str]) -> bool:
+    """Whether the ``typ`` header of ``token`` is absent, or is one of
+    ``types`` in lower case. The token must parse as a JWT."""
+    typ = jwt.get_unverified_header(token).get("typ")
+    return typ is None or str(typ).lower() in types
+
+
 def verified_claims(
     keys: SigningKeyClient,
     token: str,
@@ -306,7 +322,9 @@ class OidcJwtVerifier:
         """Return the token's issuer and ``sub``, or raise :class:`AuthenticationError`.
 
         The issuer is the ``iss`` claim, which ``jwt.decode`` already held
-        equal to the configured issuer.
+        equal to the configured issuer. A ``typ`` header must be absent or of
+        :data:`ACCESS_TOKEN_TYPES`, and an ``azp`` must not be the web
+        client ID of the source.
         """
         claims = verified_claims(
             self._jwks_client,
@@ -315,6 +333,13 @@ class OidcJwtVerifier:
             audience=self._settings.audience,
             require=("exp", "iss", "aud", "sub"),
         )
+        if not typed_as(token, ACCESS_TOKEN_TYPES):
+            logger.info("rejected bearer token: its typ is not an access token's")
+            raise AuthenticationError("invalid or expired credentials")
+        web_client_id = self._settings.web_client_id
+        if web_client_id is not None and claims.get("azp") == web_client_id:
+            logger.info("rejected bearer token: its azp is the web client")
+            raise AuthenticationError("invalid or expired credentials")
         return Identity(issuer=claims["iss"], sub=clean_sub(claims["sub"]))
 
 
@@ -345,7 +370,10 @@ class SourceVerifier:
             logger.info("rejected bearer token: no API source has its issuer")
             raise AuthenticationError("invalid or expired credentials")
         settings = OidcSettings(
-            issuer=source.issuer, audience=source.audience, jwks_url=source.jwks_url
+            issuer=source.issuer,
+            audience=source.audience,
+            jwks_url=source.jwks_url,
+            web_client_id=source.web_client_id,
         )
         if settings not in self._verifiers:
             self._verifiers[settings] = OidcJwtVerifier(settings, self._requests)

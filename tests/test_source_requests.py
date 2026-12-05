@@ -287,6 +287,7 @@ class TestTheV1JwksFetch:
                 issuer="https://idp.test",
                 audience="katra-api",
                 jwks_url="https://idp.test/jwks",
+                web_client_id=None,
                 enabled=True,
             ),
         )

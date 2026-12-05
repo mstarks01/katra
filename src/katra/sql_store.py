@@ -627,6 +627,8 @@ install = Table(
     Column("setup_code_sha256", String(64)),
     # Whether a recovery opened the current Setup Code (ADR 0138).
     Column("setup_by_recovery", Boolean, nullable=False),
+    # When the Setup Code of a recovery stops working, or none (ADR 0138).
+    Column("setup_expires_at", _UtcTime),
     Column("secret_key_id", String(16)),
     Column("settings_revision", BigInteger, nullable=False),
     Column("audit_seq", Integer, nullable=False),

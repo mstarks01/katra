@@ -52,6 +52,8 @@ MAX_PASSKEYS = 10
 MAX_SESSIONS = 10
 #: How long a login record lasts: the life of ``__Host-katra-login``.
 LOGIN_RECORD_LIFE = timedelta(minutes=10)
+#: How long the Setup Code of a recovery works (ADR 0138).
+RECOVERY_CODE_LIFE = timedelta(hours=24)
 #: How old a login may be and still count as a recent login (ADR 0139).
 RECENT_LOGIN = timedelta(minutes=15)
 #: A page with a recent-login write asks for a login at open when less than
@@ -414,7 +416,8 @@ class LoginRecord:
     nonce: str | None = None
     pkce_verifier: str | None = None
     source_id: str | None = None
-    #: The session that started a test login.
+    #: The session that started a test login or a passkey confirm of a
+    #: recent login.
     link_session: str | None = None
     #: The page that the login returns to.
     return_page: str | None = None
@@ -581,6 +584,8 @@ class InstallState:
     """The facts of the ``install`` row that a start reads."""
 
     recovery_number: int
+    #: The digest of the open Setup Code, or ``None`` where no code is open
+    #: or the code of a recovery is past its expiry.
     setup_code_sha256: str | None
 
 
@@ -691,6 +696,8 @@ class ApiSource:
     issuer: str
     audience: str
     jwks_url: str
+    #: The client ID of the source's web login, or ``None``.
+    web_client_id: str | None
     enabled: bool
 
 

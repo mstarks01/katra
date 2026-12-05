@@ -36,7 +36,7 @@ dependencies = [
     # remove.
     "cryptography>=45",
     "pydantic>=2.7",
-    "pyjwt[crypto]>=2.9",
+    "pyjwt[crypto]>=2.15.1",
     # The same rule as `cryptography` above, applied to the rest of what the
     # package imports. All four arrive transitively today and all four are
     # imported by name, so a transitive bump can remove one from under code
@@ -45,7 +45,7 @@ dependencies = [
     # still. `tests/test_identity.py` compares this list against what the
     # source actually imports.
     "anyio>=4",
-    "starlette>=0.40",
+    "starlette>=1.3.1",
     "google-genai>=2.9",
     "httpx>=0.27",
 ]
