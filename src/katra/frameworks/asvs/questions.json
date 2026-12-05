@@ -191,9 +191,9 @@
  "V1.3.10": {
   "scope": "either",
   "form": "choice",
-  "line": "Does {element} pass untrusted values as format strings?",
+  "line": "Does {element} sanitize each format string that comes from untrusted input before it uses it?",
   "follow_up": {
-   "question": "How does it neutralize those values first?",
+   "question": "How does it sanitize them?",
    "opens_on": "yes"
   },
   "reviewed_by": null
@@ -201,9 +201,9 @@
  "V1.3.11": {
   "scope": "either",
   "form": "choice",
-  "line": "Does {element} send mail with user-supplied headers or content?",
+  "line": "Does {element} sanitize user input before it passes it to a mail system, to prevent SMTP or IMAP injection?",
   "follow_up": {
-   "question": "How does it sanitize them against SMTP or IMAP injection?",
+   "question": "How does it sanitize that input?",
    "opens_on": "yes"
   },
   "reviewed_by": null
