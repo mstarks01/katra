@@ -1,0 +1,780 @@
+{
+  "raw": {
+    "external_entities": [
+      {
+        "id": "entity:duty-engineer",
+        "name": "Duty engineer",
+        "description": "An engineer who uses the dispatch console.",
+        "assets": [],
+        "source_excerpt": "Duty engineers sit on the corporate network.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The text does not state how an engineer signs in.",
+        "kind": "human",
+        "trust_zone": "boundary:corporate-network"
+      },
+      {
+        "id": "entity:scheduling-partner",
+        "name": "Scheduling partner",
+        "description": "Another company that publishes tomorrow's planned work.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "A scheduling partner, which is another company, publishes tomorrow's planned work.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The text does not state how the partner identifies the importer.",
+        "kind": "external-system",
+        "trust_zone": "boundary:scheduling-partner"
+      }
+    ],
+    "processes": [
+      {
+        "id": "process:dispatch-console",
+        "name": "Dispatch console",
+        "description": "A single-page JavaScript application used by duty engineers.",
+        "assets": [
+          "business-critical-data",
+          "pii"
+        ],
+        "source_excerpt": "The console is a single-page JavaScript app",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The text does not state how an engineer signs in to it. The text also does not state the console's network placement.",
+        "technology": "JavaScript",
+        "trust_zone": "unknown",
+        "exposure": "unknown",
+        "interface_kind": "web"
+      },
+      {
+        "id": "process:corporate-web-host",
+        "name": "Corporate web host",
+        "description": "The host that serves the dispatch console.",
+        "assets": [
+          "business-critical-data",
+          "pii"
+        ],
+        "source_excerpt": "our corporate web host serves it",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The text does not state the host's network placement or exposure.",
+        "technology": "unknown",
+        "trust_zone": "unknown",
+        "exposure": "unknown",
+        "interface_kind": "web"
+      },
+      {
+        "id": "process:dispatch-api",
+        "name": "Dispatch API",
+        "description": "The API called by the dispatch console and schedule importer.",
+        "assets": [
+          "business-critical-data",
+          "pii",
+          "credentials"
+        ],
+        "source_excerpt": "The dispatch API runs in the production control plane.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The text does not state the API's authentication mechanism. CORS origins and credential handling are not recorded.",
+        "technology": "unknown",
+        "trust_zone": "boundary:production-control-plane",
+        "exposure": "internal",
+        "interface_kind": "web"
+      },
+      {
+        "id": "process:schedule-importer",
+        "name": "Schedule importer",
+        "description": "A process that pulls, parses, archives, and posts scheduled work.",
+        "assets": [
+          "business-critical-data",
+          "credentials"
+        ],
+        "source_excerpt": "Our schedule importer runs on the corporate network.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The importer presents an API token that has not been rotated since it was issued.",
+        "technology": "unknown",
+        "trust_zone": "boundary:corporate-network",
+        "exposure": "internal",
+        "interface_kind": "non-web"
+      }
+    ],
+    "data_stores": [
+      {
+        "id": "store:dispatch-database",
+        "name": "Dispatch database",
+        "description": "Database holding job orders, crew names, crew mobile numbers, and the token or session that created each job order.",
+        "assets": [
+          "business-critical-data",
+          "pii",
+          "credentials"
+        ],
+        "source_excerpt": "That database holds the job orders, the crew names and the crew mobile numbers.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The text says that each job order carries the token or session that created it, but nothing about the person behind that token. How the database is protected at rest is not written down anywhere.",
+        "technology": "database",
+        "trust_zone": "unknown",
+        "data_classification": "confidential",
+        "encryption_at_rest": {
+          "state": "unknown",
+          "detail": "How the database is protected at rest is not written down anywhere."
+        }
+      },
+      {
+        "id": "store:schedule-archive",
+        "name": "Schedule archive",
+        "description": "A folder where downloaded schedule documents are stored.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "It writes each document it downloads into the schedule archive",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The archive is described as a folder on the corporate file store; its own trust-zone placement and protection are not stated.",
+        "technology": "folder",
+        "trust_zone": "unknown",
+        "data_classification": "unknown",
+        "encryption_at_rest": {
+          "state": "unknown",
+          "detail": "The text does not state how the schedule archive is protected at rest."
+        }
+      },
+      {
+        "id": "store:corporate-file-store",
+        "name": "Corporate file store",
+        "description": "The file store containing the schedule archive folder.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "a folder on the corporate file store",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The text does not state the file store's network placement or protection at rest.",
+        "technology": "file store",
+        "trust_zone": "unknown",
+        "data_classification": "unknown",
+        "encryption_at_rest": {
+          "state": "unknown",
+          "detail": "The text does not state how the corporate file store is protected at rest."
+        }
+      }
+    ],
+    "data_flows": [
+      {
+        "id": "flow:entity:duty-engineer>process:corporate-web-host>serve-console",
+        "name": "serve console",
+        "description": "The duty engineer loads the dispatch console from the corporate web host.",
+        "assets": [
+          "business-critical-data",
+          "pii"
+        ],
+        "source_excerpt": "They open the dispatch console in their browser.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The host serves the console; the text does not state the transport or authentication for this interaction.",
+        "source": "entity:duty-engineer",
+        "destination": "process:corporate-web-host",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "The text does not state authentication for loading the console."
+        },
+        "data_description": "Dispatch console application",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "The text does not state the transport protection."
+        },
+        "operations": "read"
+      },
+      {
+        "id": "flow:process:dispatch-console>process:dispatch-api>call-api",
+        "name": "call API",
+        "description": "The dispatch console calls the dispatch API.",
+        "assets": [
+          "business-critical-data",
+          "pii"
+        ],
+        "source_excerpt": "The console calls the dispatch API.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The console and API are served from different origins and the API answers cross-origin. Allowed origins and credential handling are not recorded.",
+        "source": "process:dispatch-console",
+        "destination": "process:dispatch-api",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "The text does not state how the console authenticates to the API."
+        },
+        "data_description": "Dispatch requests and responses",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "The text does not name a protected transport for this call."
+        },
+        "operations": "unknown"
+      },
+      {
+        "id": "flow:process:dispatch-console>process:dispatch-api>live-job-status",
+        "name": "live job status",
+        "description": "The dispatch console opens and holds a WebSocket to the dispatch API for live job status.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "The console also opens a WebSocket to the dispatch API and holds it open for live job status.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The text does not state whether the socket runs over TLS, whether its handshake is authenticated, or whether it checks the engineer's session again after opening.",
+        "source": "process:dispatch-console",
+        "destination": "process:dispatch-api",
+        "protocol": "WebSocket",
+        "authentication": {
+          "state": "unknown",
+          "detail": "The text does not state whether the WebSocket handshake is authenticated or whether the engineer's session is checked again."
+        },
+        "data_description": "Live job status",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "The text does not state whether the socket runs over TLS."
+        },
+        "operations": "read"
+      },
+      {
+        "id": "flow:process:dispatch-api>store:dispatch-database>read-database",
+        "name": "read database",
+        "description": "The dispatch API reads from and writes to the dispatch database.",
+        "assets": [
+          "business-critical-data",
+          "pii",
+          "credentials"
+        ],
+        "source_excerpt": "The dispatch API reads and writes the dispatch database.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The text does not state the database protocol or authentication mechanism.",
+        "source": "process:dispatch-api",
+        "destination": "store:dispatch-database",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "The text does not state database authentication."
+        },
+        "data_description": "Job orders, crew names, crew mobile numbers, and creating tokens or sessions",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "The text does not state transport protection for the database connection."
+        },
+        "operations": "read-write"
+      },
+      {
+        "id": "flow:process:schedule-importer>entity:scheduling-partner>pull-soap-feed",
+        "name": "pull SOAP feed",
+        "description": "The schedule importer pulls the partner's planned-work feed.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "Every hour it pulls the partner's SOAP feed over HTTPS",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "Nothing was written down about how the partner identifies the importer or how the importer identifies the partner.",
+        "source": "process:schedule-importer",
+        "destination": "entity:scheduling-partner",
+        "protocol": "HTTPS/SOAP",
+        "authentication": {
+          "state": "unknown",
+          "detail": "The text does not state how either party identifies the other."
+        },
+        "data_description": "Tomorrow's planned work in an XML document",
+        "encryption_in_transit": {
+          "state": "stated",
+          "detail": "HTTPS"
+        },
+        "operations": "read"
+      },
+      {
+        "id": "flow:process:schedule-importer>store:schedule-archive>write-archive",
+        "name": "write archive",
+        "description": "The schedule importer writes downloaded schedule documents to the schedule archive.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "It writes each document it downloads into the schedule archive",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The text does not state the archive protocol or authentication.",
+        "source": "process:schedule-importer",
+        "destination": "store:schedule-archive",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "The text does not state authentication for writing the archive."
+        },
+        "data_description": "Downloaded XML schedule documents",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "The text does not state transport protection for writing the archive."
+        },
+        "operations": "write"
+      },
+      {
+        "id": "flow:process:schedule-importer>process:dispatch-api>post-work-orders",
+        "name": "post work orders",
+        "description": "The schedule importer posts parsed work orders to the dispatch API using an API token.",
+        "assets": [
+          "business-critical-data",
+          "credentials"
+        ],
+        "source_excerpt": "The importer then posts the parsed work orders to the same dispatch API the console calls. It presents an API token.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The API token was issued when the importer was built and has not been rotated since.",
+        "source": "process:schedule-importer",
+        "destination": "process:dispatch-api",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "stated",
+          "detail": "API token"
+        },
+        "data_description": "Parsed work orders and an API token",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "The text does not state transport protection for this post."
+        },
+        "operations": "write"
+      }
+    ],
+    "trust_boundaries": [
+      {
+        "id": "boundary:corporate-network",
+        "name": "Corporate network",
+        "description": "The corporate network where duty engineers sit and the schedule importer runs.",
+        "assets": [],
+        "source_excerpt": "Duty engineers sit on the corporate network.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The schedule importer is also stated to run on this network.",
+        "kind": "network"
+      },
+      {
+        "id": "boundary:production-control-plane",
+        "name": "Production control plane",
+        "description": "The same-company zone holding the live estate and authority to move a crew or change depot work.",
+        "assets": [],
+        "source_excerpt": "The dispatch API runs in the production control plane.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The control plane is not reachable from the internet. It holds greater authority than a corporate laptop.",
+        "kind": "privilege"
+      },
+      {
+        "id": "boundary:scheduling-partner",
+        "name": "Scheduling partner",
+        "description": "The zone controlled by the separate company that publishes planned work.",
+        "assets": [],
+        "source_excerpt": "A scheduling partner, which is another company",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "This boundary represents the other company's control rather than a stated network location.",
+        "kind": "tenant"
+      }
+    ],
+    "assumptions": [
+      {
+        "assumption": "The dispatch database contains confidential data.",
+        "element_id": "store:dispatch-database",
+        "attribute": "data_classification",
+        "basis": "The database holds crew names and crew mobile numbers, as well as tokens or sessions associated with job orders; these are personal data and credentials."
+      }
+    ]
+  },
+  "normalized": {
+    "external_entities": [
+      {
+        "id": "entity:duty-engineer",
+        "name": "Duty engineer",
+        "description": "An engineer who uses the dispatch console.",
+        "assets": [],
+        "source_excerpt": "Duty engineers sit on the corporate network.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The text does not state how an engineer signs in.",
+        "kind": "human",
+        "trust_zone": "boundary:corporate-network"
+      },
+      {
+        "id": "entity:scheduling-partner",
+        "name": "Scheduling partner",
+        "description": "Another company that publishes tomorrow's planned work.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "A scheduling partner, which is another company, publishes tomorrow's planned work.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The text does not state how the partner identifies the importer.",
+        "kind": "external-system",
+        "trust_zone": "boundary:scheduling-partner"
+      }
+    ],
+    "processes": [
+      {
+        "id": "process:dispatch-console",
+        "name": "Dispatch console",
+        "description": "A single-page JavaScript application used by duty engineers.",
+        "assets": [
+          "business-critical-data",
+          "pii"
+        ],
+        "source_excerpt": "The console is a single-page JavaScript app",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The text does not state how an engineer signs in to it. The text also does not state the console's network placement.",
+        "technology": "JavaScript",
+        "trust_zone": "unknown",
+        "exposure": "unknown",
+        "interface_kind": "web"
+      },
+      {
+        "id": "process:corporate-web-host",
+        "name": "Corporate web host",
+        "description": "The host that serves the dispatch console.",
+        "assets": [
+          "business-critical-data",
+          "pii"
+        ],
+        "source_excerpt": "our corporate web host serves it",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The text does not state the host's network placement or exposure.",
+        "technology": "unknown",
+        "trust_zone": "unknown",
+        "exposure": "unknown",
+        "interface_kind": "web"
+      },
+      {
+        "id": "process:dispatch-api",
+        "name": "Dispatch API",
+        "description": "The API called by the dispatch console and schedule importer.",
+        "assets": [
+          "business-critical-data",
+          "pii",
+          "credentials"
+        ],
+        "source_excerpt": "The dispatch API runs in the production control plane.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The text does not state the API's authentication mechanism. CORS origins and credential handling are not recorded.",
+        "technology": "unknown",
+        "trust_zone": "boundary:production-control-plane",
+        "exposure": "internal",
+        "interface_kind": "web"
+      },
+      {
+        "id": "process:schedule-importer",
+        "name": "Schedule importer",
+        "description": "A process that pulls, parses, archives, and posts scheduled work.",
+        "assets": [
+          "business-critical-data",
+          "credentials"
+        ],
+        "source_excerpt": "Our schedule importer runs on the corporate network.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The importer presents an API token that has not been rotated since it was issued.",
+        "technology": "unknown",
+        "trust_zone": "boundary:corporate-network",
+        "exposure": "internal",
+        "interface_kind": "non-web"
+      }
+    ],
+    "data_stores": [
+      {
+        "id": "store:dispatch-database",
+        "name": "Dispatch database",
+        "description": "Database holding job orders, crew names, crew mobile numbers, and the token or session that created each job order.",
+        "assets": [
+          "business-critical-data",
+          "pii",
+          "credentials"
+        ],
+        "source_excerpt": "That database holds the job orders, the crew names and the crew mobile numbers.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The text says that each job order carries the token or session that created it, but nothing about the person behind that token. How the database is protected at rest is not written down anywhere.",
+        "technology": "database",
+        "trust_zone": "unknown",
+        "data_classification": "confidential",
+        "encryption_at_rest": {
+          "state": "unknown",
+          "detail": "How the database is protected at rest is not written down anywhere."
+        }
+      },
+      {
+        "id": "store:schedule-archive",
+        "name": "Schedule archive",
+        "description": "A folder where downloaded schedule documents are stored.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "It writes each document it downloads into the schedule archive",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The archive is described as a folder on the corporate file store; its own trust-zone placement and protection are not stated.",
+        "technology": "folder",
+        "trust_zone": "unknown",
+        "data_classification": "unknown",
+        "encryption_at_rest": {
+          "state": "unknown",
+          "detail": "The text does not state how the schedule archive is protected at rest."
+        }
+      },
+      {
+        "id": "store:corporate-file-store",
+        "name": "Corporate file store",
+        "description": "The file store containing the schedule archive folder.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "a folder on the corporate file store",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The text does not state the file store's network placement or protection at rest.",
+        "technology": "file store",
+        "trust_zone": "unknown",
+        "data_classification": "unknown",
+        "encryption_at_rest": {
+          "state": "unknown",
+          "detail": "The text does not state how the corporate file store is protected at rest."
+        }
+      }
+    ],
+    "data_flows": [
+      {
+        "id": "flow:entity:duty-engineer>process:corporate-web-host>serve-console",
+        "name": "serve console",
+        "description": "The duty engineer loads the dispatch console from the corporate web host.",
+        "assets": [
+          "business-critical-data",
+          "pii"
+        ],
+        "source_excerpt": "They open the dispatch console in their browser.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The host serves the console; the text does not state the transport or authentication for this interaction.",
+        "source": "entity:duty-engineer",
+        "destination": "process:corporate-web-host",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "The text does not state authentication for loading the console."
+        },
+        "data_description": "Dispatch console application",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "The text does not state the transport protection."
+        },
+        "operations": "read"
+      },
+      {
+        "id": "flow:process:dispatch-console>process:dispatch-api>call-api",
+        "name": "call API",
+        "description": "The dispatch console calls the dispatch API.",
+        "assets": [
+          "business-critical-data",
+          "pii"
+        ],
+        "source_excerpt": "The console calls the dispatch API.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The console and API are served from different origins and the API answers cross-origin. Allowed origins and credential handling are not recorded.",
+        "source": "process:dispatch-console",
+        "destination": "process:dispatch-api",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "The text does not state how the console authenticates to the API."
+        },
+        "data_description": "Dispatch requests and responses",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "The text does not name a protected transport for this call."
+        },
+        "operations": "unknown"
+      },
+      {
+        "id": "flow:process:dispatch-console>process:dispatch-api>live-job-status",
+        "name": "live job status",
+        "description": "The dispatch console opens and holds a WebSocket to the dispatch API for live job status.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "The console also opens a WebSocket to the dispatch API and holds it open for live job status.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The text does not state whether the socket runs over TLS, whether its handshake is authenticated, or whether it checks the engineer's session again after opening.",
+        "source": "process:dispatch-console",
+        "destination": "process:dispatch-api",
+        "protocol": "WebSocket",
+        "authentication": {
+          "state": "unknown",
+          "detail": "The text does not state whether the WebSocket handshake is authenticated or whether the engineer's session is checked again."
+        },
+        "data_description": "Live job status",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "The text does not state whether the socket runs over TLS."
+        },
+        "operations": "read"
+      },
+      {
+        "id": "flow:process:dispatch-api>store:dispatch-database>read-database",
+        "name": "read database",
+        "description": "The dispatch API reads from and writes to the dispatch database.",
+        "assets": [
+          "business-critical-data",
+          "pii",
+          "credentials"
+        ],
+        "source_excerpt": "The dispatch API reads and writes the dispatch database.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The text does not state the database protocol or authentication mechanism.",
+        "source": "process:dispatch-api",
+        "destination": "store:dispatch-database",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "The text does not state database authentication."
+        },
+        "data_description": "Job orders, crew names, crew mobile numbers, and creating tokens or sessions",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "The text does not state transport protection for the database connection."
+        },
+        "operations": "read-write"
+      },
+      {
+        "id": "flow:process:schedule-importer>entity:scheduling-partner>pull-soap-feed",
+        "name": "pull SOAP feed",
+        "description": "The schedule importer pulls the partner's planned-work feed.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "Every hour it pulls the partner's SOAP feed over HTTPS",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "Nothing was written down about how the partner identifies the importer or how the importer identifies the partner.",
+        "source": "process:schedule-importer",
+        "destination": "entity:scheduling-partner",
+        "protocol": "HTTPS/SOAP",
+        "authentication": {
+          "state": "unknown",
+          "detail": "The text does not state how either party identifies the other."
+        },
+        "data_description": "Tomorrow's planned work in an XML document",
+        "encryption_in_transit": {
+          "state": "stated",
+          "detail": "HTTPS"
+        },
+        "operations": "read"
+      },
+      {
+        "id": "flow:process:schedule-importer>store:schedule-archive>write-archive",
+        "name": "write archive",
+        "description": "The schedule importer writes downloaded schedule documents to the schedule archive.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "It writes each document it downloads into the schedule archive",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The text does not state the archive protocol or authentication.",
+        "source": "process:schedule-importer",
+        "destination": "store:schedule-archive",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "The text does not state authentication for writing the archive."
+        },
+        "data_description": "Downloaded XML schedule documents",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "The text does not state transport protection for writing the archive."
+        },
+        "operations": "write"
+      },
+      {
+        "id": "flow:process:schedule-importer>process:dispatch-api>post-work-orders",
+        "name": "post work orders",
+        "description": "The schedule importer posts parsed work orders to the dispatch API using an API token.",
+        "assets": [
+          "business-critical-data",
+          "credentials"
+        ],
+        "source_excerpt": "The importer then posts the parsed work orders to the same dispatch API the console calls. It presents an API token.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The API token was issued when the importer was built and has not been rotated since.",
+        "source": "process:schedule-importer",
+        "destination": "process:dispatch-api",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "stated",
+          "detail": "API token"
+        },
+        "data_description": "Parsed work orders and an API token",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "The text does not state transport protection for this post."
+        },
+        "operations": "write"
+      }
+    ],
+    "trust_boundaries": [
+      {
+        "id": "boundary:corporate-network",
+        "name": "Corporate network",
+        "description": "The corporate network where duty engineers sit and the schedule importer runs.",
+        "assets": [],
+        "source_excerpt": "Duty engineers sit on the corporate network.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The schedule importer is also stated to run on this network.",
+        "kind": "network"
+      },
+      {
+        "id": "boundary:production-control-plane",
+        "name": "Production control plane",
+        "description": "The same-company zone holding the live estate and authority to move a crew or change depot work.",
+        "assets": [],
+        "source_excerpt": "The dispatch API runs in the production control plane.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The control plane is not reachable from the internet. It holds greater authority than a corporate laptop.",
+        "kind": "privilege"
+      },
+      {
+        "id": "boundary:scheduling-partner",
+        "name": "Scheduling partner",
+        "description": "The zone controlled by the separate company that publishes planned work.",
+        "assets": [],
+        "source_excerpt": "A scheduling partner, which is another company",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "This boundary represents the other company's control rather than a stated network location.",
+        "kind": "tenant"
+      }
+    ],
+    "assumptions": [
+      {
+        "assumption": "The dispatch database contains confidential data.",
+        "element_id": "store:dispatch-database",
+        "attribute": "data_classification",
+        "basis": "The database holds crew names and crew mobile numbers, as well as tokens or sessions associated with job orders; these are personal data and credentials."
+      }
+    ],
+    "capabilities": [],
+    "excerpt_repairs": []
+  },
+  "issues": [],
+  "repair": null
+}

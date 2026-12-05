@@ -1,0 +1,812 @@
+{
+  "raw": {
+    "external_entities": [
+      {
+        "id": "entity:student",
+        "name": "student",
+        "description": "A student using the coursework platform.",
+        "assets": [
+          "pii"
+        ],
+        "source_excerpt": "Students hand in their coursework through the coursework service",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The text does not state where students are located.",
+        "kind": "human",
+        "trust_zone": "unknown"
+      },
+      {
+        "id": "entity:teacher",
+        "name": "teacher",
+        "description": "A teacher using the coursework platform and admin console.",
+        "assets": [
+          "pii"
+        ],
+        "source_excerpt": "Students and teachers sign in with their school accounts.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The text does not state where teachers are located.",
+        "kind": "human",
+        "trust_zone": "unknown"
+      },
+      {
+        "id": "entity:office-staff",
+        "name": "office staff",
+        "description": "Office staff managing classes, accounts and final grades.",
+        "assets": [
+          "pii",
+          "business-critical-data"
+        ],
+        "source_excerpt": "Office staff manage classes, accounts and final grades",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The text does not state where office staff are located.",
+        "kind": "human",
+        "trust_zone": "unknown"
+      },
+      {
+        "id": "entity:dana",
+        "name": "Dana",
+        "description": "A person who believes the grade export has read-only database access.",
+        "assets": [],
+        "source_excerpt": "Dana thinks the grade export has read-only access to the database",
+        "source_label": "System description",
+        "source_speaker": "Dana",
+        "notes": "Dana's statement is hedged and does not establish the database access control.",
+        "kind": "human",
+        "trust_zone": "unknown"
+      },
+      {
+        "id": "entity:district-records-system",
+        "name": "district records system",
+        "description": "The district system receiving final grades.",
+        "assets": [],
+        "source_excerpt": "the district records system",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "kind": "external-system",
+        "trust_zone": "unknown"
+      }
+    ],
+    "processes": [
+      {
+        "id": "process:coursework-service",
+        "name": "coursework service",
+        "description": "Internet-accessible service through which students submit and read coursework and teachers mark it.",
+        "assets": [
+          "pii",
+          "business-critical-data"
+        ],
+        "source_excerpt": "Students hand in their coursework through the coursework service, which is on the internet.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The service checks student roles but does not check whether a submission belongs to the student making the request.",
+        "technology": "unknown",
+        "trust_zone": "boundary:internet",
+        "exposure": "internet-facing",
+        "interface_kind": "unknown"
+      },
+      {
+        "id": "process:admin-console",
+        "name": "admin console",
+        "description": "Console used to manage classes, accounts and final grades.",
+        "assets": [
+          "pii",
+          "business-critical-data"
+        ],
+        "source_excerpt": "The admin console runs on the school office network",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The console checks for the administrator role only on its start page.",
+        "technology": "unknown",
+        "trust_zone": "boundary:school-office-network",
+        "exposure": "unknown",
+        "interface_kind": "unknown"
+      },
+      {
+        "id": "process:grade-export",
+        "name": "grade export",
+        "description": "A Friday process that sends final grades to the district records system.",
+        "assets": [
+          "pii",
+          "business-critical-data"
+        ],
+        "source_excerpt": "Every Friday the grade export sends final grades",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "technology": "unknown",
+        "trust_zone": "boundary:schools-cloud-account",
+        "exposure": "unknown",
+        "interface_kind": "unknown"
+      }
+    ],
+    "data_stores": [
+      {
+        "id": "store:coursework-database",
+        "name": "coursework database",
+        "description": "Database containing submissions, marks, comments, classes, accounts and final grades.",
+        "assets": [
+          "pii",
+          "business-critical-data"
+        ],
+        "source_excerpt": "The coursework service keeps submissions, marks and comments in the coursework database.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The database account can only read and write the submissions, marks and comments tables.",
+        "technology": "unknown",
+        "trust_zone": "boundary:schools-cloud-account",
+        "data_classification": "unknown",
+        "encryption_at_rest": {
+          "state": "unknown",
+          "detail": "The text does not state whether the database is encrypted at rest."
+        }
+      }
+    ],
+    "data_flows": [
+      {
+        "id": "flow:entity:student>process:coursework-service>submit-coursework",
+        "name": "submit coursework",
+        "description": "A student submits, reads or changes coursework through the coursework service.",
+        "assets": [
+          "pii",
+          "business-critical-data"
+        ],
+        "source_excerpt": "A student opens, changes and hands in a piece of work again",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The service checks that the user is a student, but not that the submission is theirs.",
+        "source": "entity:student",
+        "destination": "process:coursework-service",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "stated",
+          "detail": "School account and student role check"
+        },
+        "data_description": "Coursework submissions",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "The text does not state encryption in transit."
+        },
+        "operations": "read-write"
+      },
+      {
+        "id": "flow:entity:teacher>process:coursework-service>mark-work",
+        "name": "mark work",
+        "description": "A teacher uses the coursework service to mark coursework.",
+        "assets": [
+          "pii",
+          "business-critical-data"
+        ],
+        "source_excerpt": "only a teacher can mark it",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "entity:teacher",
+        "destination": "process:coursework-service",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "stated",
+          "detail": "School account and teacher role check"
+        },
+        "data_description": "Coursework and marks",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "The text does not state encryption in transit."
+        },
+        "operations": "write"
+      },
+      {
+        "id": "flow:entity:office-staff>process:admin-console>manage-records",
+        "name": "manage records",
+        "description": "Office staff manage classes, accounts and final grades through the admin console.",
+        "assets": [
+          "pii",
+          "business-critical-data"
+        ],
+        "source_excerpt": "Office staff manage classes, accounts and final grades in the admin console",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "entity:office-staff",
+        "destination": "process:admin-console",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "stated",
+          "detail": "Administrator role check"
+        },
+        "data_description": "Classes, accounts and final grades",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "The text does not state encryption in transit."
+        },
+        "operations": "read-write"
+      },
+      {
+        "id": "flow:entity:teacher>process:admin-console>use-admin-page",
+        "name": "use admin page",
+        "description": "A teacher reaches and uses an admin page directly.",
+        "assets": [
+          "pii",
+          "business-critical-data"
+        ],
+        "source_excerpt": "a teacher who signs in and opens an admin page's address directly can use that page",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The admin console checks for the administrator role only on its start page.",
+        "source": "entity:teacher",
+        "destination": "process:admin-console",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "stated",
+          "detail": "Administrator role check only on the start page"
+        },
+        "data_description": "Admin-console records",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "The text does not state encryption in transit."
+        },
+        "operations": "unknown"
+      },
+      {
+        "id": "flow:process:coursework-service>store:coursework-database>store-coursework",
+        "name": "store coursework",
+        "description": "The coursework service reads and writes submissions, marks and comments in the coursework database.",
+        "assets": [
+          "pii",
+          "business-critical-data"
+        ],
+        "source_excerpt": "Its database account can only read and write the submissions, marks and comments tables.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "process:coursework-service",
+        "destination": "store:coursework-database",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "The text does not state how the service authenticates to the database."
+        },
+        "data_description": "Submissions, marks and comments",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "The text does not state encryption in transit."
+        },
+        "operations": "read-write"
+      },
+      {
+        "id": "flow:process:admin-console>store:coursework-database>write-records",
+        "name": "write records",
+        "description": "The admin console writes managed records to the coursework database.",
+        "assets": [
+          "pii",
+          "business-critical-data"
+        ],
+        "source_excerpt": "the admin console, which writes them to the coursework database",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "process:admin-console",
+        "destination": "store:coursework-database",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "The text does not state how the admin console authenticates to the database."
+        },
+        "data_description": "Classes, accounts and final grades",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "The text does not state encryption in transit."
+        },
+        "operations": "write"
+      },
+      {
+        "id": "flow:process:grade-export>store:coursework-database>read-grades",
+        "name": "read grades",
+        "description": "The grade export reads final grades from the coursework database.",
+        "assets": [
+          "pii",
+          "business-critical-data"
+        ],
+        "source_excerpt": "the grade export sends final grades from the coursework database",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "Dana thinks the grade export has read-only access to the database, but she has not looked. This is hedged and does not establish the access control.",
+        "source": "process:grade-export",
+        "destination": "store:coursework-database",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "The text does not establish the grade export's database authentication or access control."
+        },
+        "data_description": "Final grades",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "The text does not state encryption in transit."
+        },
+        "operations": "read"
+      },
+      {
+        "id": "flow:process:grade-export>entity:district-records-system>send-grades",
+        "name": "send grades",
+        "description": "The grade export sends final grades to the district records system.",
+        "assets": [
+          "pii",
+          "business-critical-data"
+        ],
+        "source_excerpt": "the grade export sends final grades from the coursework database over the internet to the district records system",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "process:grade-export",
+        "destination": "entity:district-records-system",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "The text does not state authentication."
+        },
+        "data_description": "Final grades",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "The text says the transfer is over the internet but does not name an encryption mechanism."
+        },
+        "operations": "write"
+      }
+    ],
+    "trust_boundaries": [
+      {
+        "id": "boundary:internet",
+        "name": "internet",
+        "description": "The internet zone where the coursework service is described as being located.",
+        "assets": [],
+        "source_excerpt": "the coursework service, which is on the internet",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "kind": "network"
+      },
+      {
+        "id": "boundary:school-office-network",
+        "name": "school office network",
+        "description": "The school office network on which the admin console runs.",
+        "assets": [],
+        "source_excerpt": "The admin console runs on the school office network, which is kept apart",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The text says only office staff work in this network, while teachers can also reach the admin console from the school network.",
+        "kind": "network"
+      },
+      {
+        "id": "boundary:school-network",
+        "name": "school network",
+        "description": "The school network from which teachers can reach the admin console.",
+        "assets": [],
+        "source_excerpt": "Teachers can also reach the admin console from the school network.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "kind": "network"
+      },
+      {
+        "id": "boundary:schools-cloud-account",
+        "name": "school's cloud account",
+        "description": "The school's cloud account in which the coursework service, grade export and coursework database run.",
+        "assets": [],
+        "source_excerpt": "The coursework service, the grade export and the coursework database run in the school's cloud account.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "kind": "other"
+      }
+    ],
+    "assumptions": []
+  },
+  "normalized": {
+    "external_entities": [
+      {
+        "id": "entity:student",
+        "name": "student",
+        "description": "A student using the coursework platform.",
+        "assets": [
+          "pii"
+        ],
+        "source_excerpt": "Students hand in their coursework through the coursework service",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The text does not state where students are located.",
+        "kind": "human",
+        "trust_zone": "unknown"
+      },
+      {
+        "id": "entity:teacher",
+        "name": "teacher",
+        "description": "A teacher using the coursework platform and admin console.",
+        "assets": [
+          "pii"
+        ],
+        "source_excerpt": "Students and teachers sign in with their school accounts.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The text does not state where teachers are located.",
+        "kind": "human",
+        "trust_zone": "unknown"
+      },
+      {
+        "id": "entity:office-staff",
+        "name": "office staff",
+        "description": "Office staff managing classes, accounts and final grades.",
+        "assets": [
+          "pii",
+          "business-critical-data"
+        ],
+        "source_excerpt": "Office staff manage classes, accounts and final grades",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The text does not state where office staff are located.",
+        "kind": "human",
+        "trust_zone": "unknown"
+      },
+      {
+        "id": "entity:dana",
+        "name": "Dana",
+        "description": "A person who believes the grade export has read-only database access.",
+        "assets": [],
+        "source_excerpt": "Dana thinks the grade export has read-only access to the database",
+        "source_label": "System description",
+        "source_speaker": "Dana",
+        "notes": "Dana's statement is hedged and does not establish the database access control.",
+        "kind": "human",
+        "trust_zone": "unknown"
+      },
+      {
+        "id": "entity:district-records-system",
+        "name": "district records system",
+        "description": "The district system receiving final grades.",
+        "assets": [],
+        "source_excerpt": "the district records system",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "kind": "external-system",
+        "trust_zone": "unknown"
+      }
+    ],
+    "processes": [
+      {
+        "id": "process:coursework-service",
+        "name": "coursework service",
+        "description": "Internet-accessible service through which students submit and read coursework and teachers mark it.",
+        "assets": [
+          "pii",
+          "business-critical-data"
+        ],
+        "source_excerpt": "Students hand in their coursework through the coursework service, which is on the internet.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The service checks student roles but does not check whether a submission belongs to the student making the request.",
+        "technology": "unknown",
+        "trust_zone": "boundary:internet",
+        "exposure": "internet-facing",
+        "interface_kind": "unknown"
+      },
+      {
+        "id": "process:admin-console",
+        "name": "admin console",
+        "description": "Console used to manage classes, accounts and final grades.",
+        "assets": [
+          "pii",
+          "business-critical-data"
+        ],
+        "source_excerpt": "The admin console runs on the school office network",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The console checks for the administrator role only on its start page.",
+        "technology": "unknown",
+        "trust_zone": "boundary:school-office-network",
+        "exposure": "unknown",
+        "interface_kind": "unknown"
+      },
+      {
+        "id": "process:grade-export",
+        "name": "grade export",
+        "description": "A Friday process that sends final grades to the district records system.",
+        "assets": [
+          "pii",
+          "business-critical-data"
+        ],
+        "source_excerpt": "Every Friday the grade export sends final grades",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "technology": "unknown",
+        "trust_zone": "boundary:schools-cloud-account",
+        "exposure": "unknown",
+        "interface_kind": "unknown"
+      }
+    ],
+    "data_stores": [
+      {
+        "id": "store:coursework-database",
+        "name": "coursework database",
+        "description": "Database containing submissions, marks, comments, classes, accounts and final grades.",
+        "assets": [
+          "pii",
+          "business-critical-data"
+        ],
+        "source_excerpt": "The coursework service keeps submissions, marks and comments in the coursework database.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The database account can only read and write the submissions, marks and comments tables.",
+        "technology": "unknown",
+        "trust_zone": "boundary:schools-cloud-account",
+        "data_classification": "unknown",
+        "encryption_at_rest": {
+          "state": "unknown",
+          "detail": "The text does not state whether the database is encrypted at rest."
+        }
+      }
+    ],
+    "data_flows": [
+      {
+        "id": "flow:entity:student>process:coursework-service>submit-coursework",
+        "name": "submit coursework",
+        "description": "A student submits, reads or changes coursework through the coursework service.",
+        "assets": [
+          "pii",
+          "business-critical-data"
+        ],
+        "source_excerpt": "A student opens, changes and hands in a piece of work again",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The service checks that the user is a student, but not that the submission is theirs.",
+        "source": "entity:student",
+        "destination": "process:coursework-service",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "stated",
+          "detail": "School account and student role check"
+        },
+        "data_description": "Coursework submissions",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "The text does not state encryption in transit."
+        },
+        "operations": "read-write"
+      },
+      {
+        "id": "flow:entity:teacher>process:coursework-service>mark-work",
+        "name": "mark work",
+        "description": "A teacher uses the coursework service to mark coursework.",
+        "assets": [
+          "pii",
+          "business-critical-data"
+        ],
+        "source_excerpt": "only a teacher can mark it",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "entity:teacher",
+        "destination": "process:coursework-service",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "stated",
+          "detail": "School account and teacher role check"
+        },
+        "data_description": "Coursework and marks",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "The text does not state encryption in transit."
+        },
+        "operations": "write"
+      },
+      {
+        "id": "flow:entity:office-staff>process:admin-console>manage-records",
+        "name": "manage records",
+        "description": "Office staff manage classes, accounts and final grades through the admin console.",
+        "assets": [
+          "pii",
+          "business-critical-data"
+        ],
+        "source_excerpt": "Office staff manage classes, accounts and final grades in the admin console",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "entity:office-staff",
+        "destination": "process:admin-console",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "stated",
+          "detail": "Administrator role check"
+        },
+        "data_description": "Classes, accounts and final grades",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "The text does not state encryption in transit."
+        },
+        "operations": "read-write"
+      },
+      {
+        "id": "flow:entity:teacher>process:admin-console>use-admin-page",
+        "name": "use admin page",
+        "description": "A teacher reaches and uses an admin page directly.",
+        "assets": [
+          "pii",
+          "business-critical-data"
+        ],
+        "source_excerpt": "a teacher who signs in and opens an admin page's address directly can use that page",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The admin console checks for the administrator role only on its start page.",
+        "source": "entity:teacher",
+        "destination": "process:admin-console",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "stated",
+          "detail": "Administrator role check only on the start page"
+        },
+        "data_description": "Admin-console records",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "The text does not state encryption in transit."
+        },
+        "operations": "unknown"
+      },
+      {
+        "id": "flow:process:coursework-service>store:coursework-database>store-coursework",
+        "name": "store coursework",
+        "description": "The coursework service reads and writes submissions, marks and comments in the coursework database.",
+        "assets": [
+          "pii",
+          "business-critical-data"
+        ],
+        "source_excerpt": "Its database account can only read and write the submissions, marks and comments tables.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "process:coursework-service",
+        "destination": "store:coursework-database",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "The text does not state how the service authenticates to the database."
+        },
+        "data_description": "Submissions, marks and comments",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "The text does not state encryption in transit."
+        },
+        "operations": "read-write"
+      },
+      {
+        "id": "flow:process:admin-console>store:coursework-database>write-records",
+        "name": "write records",
+        "description": "The admin console writes managed records to the coursework database.",
+        "assets": [
+          "pii",
+          "business-critical-data"
+        ],
+        "source_excerpt": "the admin console, which writes them to the coursework database",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "process:admin-console",
+        "destination": "store:coursework-database",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "The text does not state how the admin console authenticates to the database."
+        },
+        "data_description": "Classes, accounts and final grades",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "The text does not state encryption in transit."
+        },
+        "operations": "write"
+      },
+      {
+        "id": "flow:process:grade-export>store:coursework-database>read-grades",
+        "name": "read grades",
+        "description": "The grade export reads final grades from the coursework database.",
+        "assets": [
+          "pii",
+          "business-critical-data"
+        ],
+        "source_excerpt": "the grade export sends final grades from the coursework database",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "Dana thinks the grade export has read-only access to the database, but she has not looked. This is hedged and does not establish the access control.",
+        "source": "process:grade-export",
+        "destination": "store:coursework-database",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "The text does not establish the grade export's database authentication or access control."
+        },
+        "data_description": "Final grades",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "The text does not state encryption in transit."
+        },
+        "operations": "read"
+      },
+      {
+        "id": "flow:process:grade-export>entity:district-records-system>send-grades",
+        "name": "send grades",
+        "description": "The grade export sends final grades to the district records system.",
+        "assets": [
+          "pii",
+          "business-critical-data"
+        ],
+        "source_excerpt": "the grade export sends final grades from the coursework database over the internet to the district records system",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "process:grade-export",
+        "destination": "entity:district-records-system",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "The text does not state authentication."
+        },
+        "data_description": "Final grades",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "The text says the transfer is over the internet but does not name an encryption mechanism."
+        },
+        "operations": "write"
+      }
+    ],
+    "trust_boundaries": [
+      {
+        "id": "boundary:internet",
+        "name": "internet",
+        "description": "The internet zone where the coursework service is described as being located.",
+        "assets": [],
+        "source_excerpt": "the coursework service, which is on the internet",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "kind": "network"
+      },
+      {
+        "id": "boundary:school-office-network",
+        "name": "school office network",
+        "description": "The school office network on which the admin console runs.",
+        "assets": [],
+        "source_excerpt": "The admin console runs on the school office network, which is kept apart",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The text says only office staff work in this network, while teachers can also reach the admin console from the school network.",
+        "kind": "network"
+      },
+      {
+        "id": "boundary:school-network",
+        "name": "school network",
+        "description": "The school network from which teachers can reach the admin console.",
+        "assets": [],
+        "source_excerpt": "Teachers can also reach the admin console from the school network.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "kind": "network"
+      },
+      {
+        "id": "boundary:schools-cloud-account",
+        "name": "school's cloud account",
+        "description": "The school's cloud account in which the coursework service, grade export and coursework database run.",
+        "assets": [],
+        "source_excerpt": "The coursework service, the grade export and the coursework database run in the school's cloud account.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "kind": "other"
+      }
+    ],
+    "assumptions": [],
+    "capabilities": [],
+    "excerpt_repairs": []
+  },
+  "issues": [],
+  "repair": null
+}

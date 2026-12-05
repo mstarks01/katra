@@ -128,8 +128,9 @@ class TestOidcJwtVerifier:
         "char", ["\n", "\x1c", "\x85", "\u2028", "\u2029", "\u202e", "\u200b", "é"]
     )
     def test_the_sub_takes_what_a_source_label_takes(self, char):
-        """Two readers of one rule, held against each other. The sub read
-        the control categories and admitted U+2028 and U+2029 (run 11)."""
+        """Two readers of one rule, held against each other: the sub admits
+        a character only where a source label admits it, and so refuses
+        U+2028 and U+2029."""
         sub = f"alice{char}bob"
         try:
             plain_name(sub)
@@ -189,8 +190,9 @@ class TestOidcJwtVerifier:
 
 class TestARejectedTokenLogsOneRecord:
     """pyjwt writes the unverified header's ``crit`` names into its error
-    message, and the rejection is logged before any key is fetched. A newline
-    there forged records from an unauthenticated request (run 11, finding 4)."""
+    message, and the rejection is logged before any key is fetched. A line
+    terminator there stays inside one record, so an unauthenticated request
+    forges no record."""
 
     @staticmethod
     def _token_with_crit(value: str) -> str:

@@ -181,7 +181,7 @@
       "source_label": "System description",
       "source": "entity:sensor-node",
       "destination": "store:firmware-bucket",
-      "protocol": "HTTPS",
+      "protocol": "unknown",
       "authentication": "none; the bucket is public read",
       "data_description": "firmware image",
       "encryption_in_transit": "unknown",

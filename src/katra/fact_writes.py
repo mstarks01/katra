@@ -15,6 +15,7 @@ it, so it admits only what the writer then accepts.
 
 from __future__ import annotations
 
+from collections import defaultdict
 from collections.abc import Collection, Sequence
 from typing import Literal, get_args
 
@@ -564,7 +565,9 @@ def fact_rows(
     # The rows an assertion answer or an attribute answer writes, for the
     # source rows of the paired predicate they settle (CROSS_CONFLICTS). A part
     # row settles none: a stated fact stands against it (ADR 0125).
-    settling_rows = (*answer_rows, *written.values())
+    settling_rows: defaultdict[str, list[Assertion]] = defaultdict(list)
+    for row in (*answer_rows, *written.values()):
+        settling_rows[row.subject].append(row)
 
     def answered_over(entry: Assertion) -> bool:
         """An earlier run's part row, or a source row an answer settles now.
@@ -596,9 +599,7 @@ def fact_rows(
         written_row = written_here.get(place_identity(entry))
         if written_row is None:
             return any(
-                disagree(entry, row)
-                for row in settling_rows
-                if row.subject == entry.subject
+                disagree(entry, row) for row in settling_rows.get(entry.subject, ())
             )
         return _settled_by(entry, written_row)
 
@@ -693,6 +694,9 @@ def _part_rows(
         answer_row = answered_at.get(place_identity(entry))
         return answer_row is None or not _settled_by(entry, answer_row)
 
+    entries_of: defaultdict[str, list[Assertion]] = defaultdict(list)
+    for entry in catalog.entries:
+        entries_of[entry.subject].append(entry)
     asked: set[tuple[str, str]] = set()
     rows: dict[tuple[str, str], Assertion] = {}
     stated = source_states(model, catalog)
@@ -723,10 +727,8 @@ def _part_rows(
             )
             if not any(
                 disagree(row, entry)
-                for entry in catalog.entries
-                if entry.subject == element_id
-                and entry.predicate != name
-                and stands(entry)
+                for entry in entries_of.get(element_id, ())
+                if entry.predicate != name and stands(entry)
             ):
                 rows[place] = row
     return frozenset(asked), rows

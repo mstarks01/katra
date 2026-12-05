@@ -28,7 +28,7 @@ it cannot drift from the rows it asks about.
 from __future__ import annotations
 
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from itertools import combinations
@@ -47,7 +47,7 @@ from katra.assertions import (
     PredicateName,
     Subject,
     SupportSpan,
-    answer,
+    answers_of,
     disagree,
     settled,
     subjects_of,
@@ -341,14 +341,16 @@ def link_questions(
     rows: dict[str, int] = defaultdict(int)
     first: dict[str, str] = {}
     linked: set[str] = set()
+    answer_at = answers_of(catalog)
+    settled_counts = Counter(row.subject for row in settled(catalog))
     for subject in catalog.subjects:
         if subject.type != "principal":
             continue
         key = fold_principal(subject.label)
-        if answer(catalog, subject.id, "represented-by").settled:
+        if answer_at(subject.id, "represented-by").settled:
             linked.add(key)
             continue
-        facts = sum(1 for row in settled(catalog) if row.subject == subject.id)
+        facts = settled_counts[subject.id]
         if facts:
             rows[key] += facts
             first.setdefault(key, subject.label)
@@ -374,7 +376,7 @@ def apply_answers(
     catalog: AssertionCatalog,
     model: SystemModel,
     links: Sequence[LinkAnswer],
-    facts: Sequence[FactAnswer] = (),
+    facts: Sequence[FactAnswer],
     controls: ControlLines = (),
 ) -> tuple[AssertionCatalog, list[CatalogIssue]]:
     """The catalog with every answer written in: links, then answered open rows.
@@ -387,6 +389,21 @@ def apply_answers(
     has no row; both still quote their lines of the answers Source. A
     question-kind answer writes a row for each part it answers.
     """
+    linked, issues, spans = _linked(catalog, model, links, facts, controls)
+    answered, unmatched = fact_rows(linked, model, facts, spans)
+    return answered, [*issues, *unmatched]
+
+
+def _linked(
+    catalog: AssertionCatalog,
+    model: SystemModel,
+    links: Sequence[LinkAnswer],
+    facts: Sequence[FactAnswer],
+    controls: ControlLines,
+) -> tuple[AssertionCatalog, list[CatalogIssue], list[SupportSpan]]:
+    """The link step of :func:`apply_answers`: the catalog with each link
+    answer written, the issues of the links, and the span of each fact
+    answer's line in the composed answers Source."""
     text, link_spans, fact_spans = _composed(links, facts, controls)
     digest = text_digest(text)
     linked, issues = _link_rows(catalog, model, links, text, digest, link_spans)
@@ -400,8 +417,7 @@ def apply_answers(
         )
         for start, end in fact_spans
     ]
-    answered, unmatched = fact_rows(linked, model, facts, spans)
-    return answered, [*issues, *unmatched]
+    return linked, issues, spans
 
 
 #: Why a link answer places nothing, by the issue :func:`apply_answers` raises
@@ -436,8 +452,8 @@ def check_answers(
     """Refuse an answer that would place nothing, before a resumed run is admitted.
 
     **The one admission check of a submission's answers.** Its caller is
-    :meth:`~katra.answer_state.QuestionSet.admit`. A link answer is
-    written by :func:`apply_answers` here, and each issue it would raise is a
+    :meth:`~katra.answer_state.QuestionSet.admit`. Each link answer
+    is checked by :func:`_link_issues`, and each issue it raises is a
     refusal, so a wrong link writes nothing. A link answer with no catalog to
     write it into raises :class:`NoCatalogError`. ``asked`` is the facts the
     job's questions name, and ``asked_links`` the :func:`fold_principal` keys of the
@@ -469,10 +485,23 @@ def check_answers(
             raise ValueError(f"facts[{at}]: this job asked no question about its fact")
     if catalog is not None:
         for at, link in enumerate(links):
-            _, issues = apply_answers(catalog, model, [link])
-            if issues:
+            if issues := _link_issues(catalog, model, link):
                 raise ValueError(f"links[{at}]: {_LINK_REFUSALS[issues[0].code]}")
         _refuse_disagreeing_facts(facts, earlier, model, catalog)
+
+
+def _link_issues(
+    catalog: AssertionCatalog, model: SystemModel, link: LinkAnswer
+) -> list[CatalogIssue]:
+    """The issues that :func:`apply_answers` raises for ``link`` alone.
+
+    Only the link step (:func:`_linked`) raises an issue for a link, so this
+    runs that step and writes no fact row. A check of each link of a save
+    then reads the catalog once for each link, and not the whole answer
+    write.
+    """
+    _, issues, _ = _linked(catalog, model, [link], [], ())
+    return issues
 
 
 def _refuse_disagreeing_facts(

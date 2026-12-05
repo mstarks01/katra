@@ -299,10 +299,14 @@ def holding_label(quote: str, folded: Mapping[str, str]) -> str:
     model writes the label of the source it quoted, and code can find it:
     where exactly one source holds the quote, that source is the one. Where
     several hold it, code cannot say which, so this answers nothing and the
-    caller keeps only what the model's own label supports.
+    caller keeps only what the model's own label supports. The quote is
+    folded once for all the sources.
     """
+    parts = folded_fragments(quote)
     holders = [
-        label for label, text in folded.items() if verify_normalized(quote, text)
+        label
+        for label, text in folded.items()
+        if _match_folded(parts, text) is not None
     ]
     return holders[0] if len(holders) == 1 else ""
 
@@ -328,8 +332,10 @@ def match_normalized(
     that question.** :func:`verify_normalized` asks whether the answer exists,
     :func:`locate_quote` asks where it is, and :func:`placements` asks how many
     answers there are, so no two of them can accept a quote a third rejects.
-    :func:`lands_on` asks where an answer's words sit, and it runs the same
-    search (:func:`_match_folded`) over fragments that its caller folded.
+    :func:`lands_on` asks where an answer's words sit, and
+    :func:`holding_label` asks which of several sources holds a quote. Both
+    run the same search (:func:`_match_folded`) over fragments that are
+    folded once.
 
     ``start`` is where the search opens, so :func:`placements` can ask for the
     next placement without a matcher of its own. It defaults to the head of the
