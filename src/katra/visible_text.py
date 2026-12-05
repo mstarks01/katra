@@ -84,6 +84,16 @@ INVISIBLE = (
 _CODE_POINTS = {ord(char): f"<U+{ord(char):04X}>" for char in INVISIBLE}
 
 
+def invisible(char: str) -> bool:
+    """Whether a report output writes ``char`` as its code point.
+
+    The entry rules of a name (:func:`~katra.sources.plain_name`) and of
+    model-written text (:func:`~katra.free_text.free_text_fault`) refuse each
+    such character, so a name never reaches a report in a form that it shows.
+    """
+    return char in INVISIBLE
+
+
 def visible(text: str) -> str:
     """``text`` with each character of :data:`INVISIBLE` written as its code
     point."""

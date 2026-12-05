@@ -1445,6 +1445,31 @@ class TestResolvingAProposal:
         assert [s.id for s in held.subjects] == ["principal:shopper-accounts"]
         assert len(held.entries) == 1
 
+    @pytest.mark.parametrize("length", [201, 300])
+    def test_a_long_principal_label_costs_only_its_own_row(self, length):
+        """A proposal's subject may be longer than a label, so the label and
+        the ID it implies cost only the row, not the job."""
+        grant = {
+            "subject_type": "principal",
+            "predicate": "authorization-grant",
+            "value": "reads every column",
+            "basis": "stated",
+            "scope": [
+                Qualifier(kind="resource", value="the warehouse"),
+                Qualifier(kind="operation", value="read"),
+            ],
+            "quotes": [
+                QuoteProposal(source_label=SOURCE_LABEL, quote="Shoppers sign in")
+            ],
+        }
+        held, issues = self.resolve(
+            AssertionProposal(subject=("staff " * 60)[:length], **grant),
+            AssertionProposal(subject="Shopper accounts", **grant),
+        )
+        assert codes(issues) == ["dangling-subject"]
+        assert issues[0].row == 0
+        assert [s.id for s in held.subjects] == ["principal:shopper-accounts"]
+
     def test_a_refused_element_name_costs_only_the_rows_about_it(self):
         """An element name is a graph-bound subject's label, so it obeys the rule."""
         model = shop_model()

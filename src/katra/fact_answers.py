@@ -40,7 +40,6 @@ sources (the maintainer's decision of 2026-09-25 on #1225).
 
 from __future__ import annotations
 
-import unicodedata
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from functools import lru_cache
 from types import MappingProxyType
@@ -78,7 +77,7 @@ from katra.grounding import normalize
 from katra.open_facts import element_names, label_of, routed
 from katra.parsing import table_entry
 from katra.question_kinds import QUESTION_KINDS, Facet, parse_question_kind
-from katra.sources import ANSWERS_LABEL, FORMATTING_CATEGORIES, plain_name, quotable
+from katra.sources import ANSWERS_LABEL, formatting_character, plain_name, quotable
 from katra.system_model import (
     ABSENT_WORD,
     ElementControl,
@@ -501,8 +500,8 @@ def _phrase(value: str) -> str:
     A submission's key admits only a :func:`~katra.sources.quotable`
     subject, and this returns it unchanged. An answer read back under
     :data:`STORED` keeps the subject it holds, which an earlier rule admitted.
-    This folds such a value's line breaks into spaces, drops each control and
-    formatting character, and writes each double quote as a single quote, so
+    This folds such a value's line breaks into spaces, drops each character
+    that :func:`~katra.sources.formatting_character` refuses, and writes each double quote as a single quote, so
     the line says what its key says.
     """
     if quotable(value):
@@ -510,7 +509,7 @@ def _phrase(value: str) -> str:
     return "".join(
         "'" if '"' in normalize(char) else char
         for char in " ".join(value.split())
-        if unicodedata.category(char) not in FORMATTING_CATEGORIES
+        if not formatting_character(char)
     )
 
 

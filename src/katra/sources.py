@@ -48,6 +48,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from katra.diagrams import DiagramReading, DiagramRefusal, DiagramStructure
 from katra.grounding import normalize
+from katra.visible_text import invisible
 
 # Closed and load-bearing: each kind names the register rendered around its
 # text. A new kind needs a register in _REGISTERS, and an edit to
@@ -172,7 +173,10 @@ MAX_SYSTEM_NAME_CHARS = 200
 # ``source_label`` against the job's labels.
 #
 # Categories rather than an enumerated list of code points: a list is a thing
-# that rots as Unicode grows, and the property is what actually matters.
+# that rots as Unicode grows, and the property is what actually matters. The
+# one set outside the categories is the set of characters that a report shows
+# as their code points, which :func:`formatting_character` reads from
+# :mod:`katra.visible_text`.
 FORMATTING_CATEGORIES = frozenset({"Cc", "Cf"})
 
 
@@ -197,9 +201,17 @@ def carries_line_break(value: str) -> bool:
     return bool(value) and value.splitlines() != [value]
 
 
+def formatting_character(char: str) -> bool:
+    """Whether a name refuses ``char``: a control or format character, or a
+    character that a report shows as its code point
+    (:func:`~katra.visible_text.invisible`)."""
+    return unicodedata.category(char) in FORMATTING_CATEGORIES or invisible(char)
+
+
 def _carries_formatting(value: str) -> bool:
-    """Whether ``value`` holds a control, bidi or zero-width character."""
-    return any(unicodedata.category(char) in FORMATTING_CATEGORIES for char in value)
+    """Whether ``value`` holds a character that :func:`formatting_character`
+    refuses."""
+    return any(map(formatting_character, value))
 
 
 # All that ``kind`` still selects: one phrase telling the model what register
@@ -504,7 +516,9 @@ def plain_name(value: str) -> str:
     **The rule, and the one reader of it.** Every entry point that takes a name
     somebody will see calls this. A value carried into a report somebody reads
     must not hold a line break or a bidirectional override: either changes what
-    they see without changing what they are told they are seeing.
+    they see without changing what they are told they are seeing. It must not
+    hold a character that a report shows as its code point either
+    (:func:`formatting_character`).
     """
     if carries_line_break(value):
         raise ValueError("carries a line break")
