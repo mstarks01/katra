@@ -133,8 +133,8 @@ UPSTREAM_MAX_CHARS = 100
 
 #: The largest charge one call may report, in USD, and the bound that
 #: :class:`katra.report.NodeRun` stores it under. Far above what one
-#: call costs, and small enough that a job's sum stays finite: two reported
-#: charges near ``1e308`` summed to ``inf``.
+#: call costs, and small enough that a job's sum stays finite: two charges
+#: near ``1e308`` sum to ``inf``.
 MAX_CALL_CHARGE_USD = 1000.0
 
 #: A charge in a header's text: ASCII digits, a decimal point and an exponent.
