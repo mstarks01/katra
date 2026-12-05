@@ -300,9 +300,10 @@ mitigation cells come from the record's own fields, through `JUDGEMENT_CELLS`
 in `webapp/report_export.py`. A record that declares no such field leaves that
 cell empty. The `controls` cell names each Control row that ruled on the finding,
 as `Control name (unit, version X): ruling`, with ` | ` between two rows. A
-`=`, `+`, `-` or `@`, or its full-width form, at the start of
-a cell, or after a `;`, a tab or a line break, also behind quote marks, gets an
-apostrophe first, and so does a cell that starts with a tab or a line break. So
+`=`, `+`, `-` or `@`, or its full-width form, at the start of a cell, or
+after a `;`, a tab or a line break, gets an apostrophe first. Quote marks and
+white space before it, such as a space, U+00A0 or U+3000, do not hide it. A
+cell that starts with a tab or a line break gets an apostrophe too. So
 a line of a cell that starts with a hyphen shows an apostrophe. A spreadsheet
 then shows the cell as text and does not run it as a formula, also when it
 splits the file on `;` or on a tab. A `/v1` report carries no Controls section.
@@ -1833,8 +1834,12 @@ element, and checks each one as any other answer. The service refuses with
 `400` a body that also gives a covered element its own answer, and a body
 with two shares of one question. A share replaces the earlier share of its
 question. So an element that leaves `covers` loses the answer that the share
-wrote, and an empty `covers` takes the share back. A later answer of the
-element's own takes the element out of the share. Each covered element counts
+wrote, and an empty `covers` takes the share back. In the follow-up of a
+report, the service drops a share with an empty `covers`, and the earlier
+share stays. The follow-up of a report also refuses a share that takes an
+element back. It refuses an `unknown` answer to that element in the same way:
+send a value to change it. A later answer of the element's own takes the
+element out of the share. Each covered element counts
 toward the bound of fact answers in one request. The questions object holds
 the held shares as `answered_shares` and the draft shares of a report as
 `draft_shares`

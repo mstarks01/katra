@@ -242,3 +242,27 @@ def test_a_draft_counts_each_covered_part_toward_the_held_limit():
     assert len(attributes) * MAX_FACT_ANSWERS > MAX_HELD_FACTS
     with pytest.raises(ValueError, match="each part"):
         TypeAdapter(HeldSentAnswers).validate_python(draft)
+
+
+def test_a_follow_up_takes_back_no_settled_shared_answer():
+    """A report's follow-up refuses a share that takes an element back, as it
+    refuses an ``unknown`` answer to that element's fact: each one reopens a
+    settled fact. A new value for a covered element passes."""
+    held = _save(AnswerSet(), SentAnswers(shares=(_share("mutual TLS", STORE, READ),)))
+    report = replace(
+        paused_state(MODEL, {"stride": {}}, (), ()), answers=held, waiting=False
+    )
+    unknown = FactAnswer(key=_key(STORE), value="unknown")
+    for given in (
+        SentAnswers(facts=(unknown,)),
+        SentAnswers(shares=(_share("mutual TLS", READ),)),
+    ):
+        with pytest.raises(ValueError, match="an earlier answer settled this fact"):
+            report.answer(Answers(given=given, revision=0), limits=None)
+    own = FactAnswer(key=_key(STORE), value="API key")
+    for given in (
+        SentAnswers(shares=(_share("API key", STORE, READ),)),
+        SentAnswers(facts=(own,), shares=(_share("mutual TLS", READ),)),
+    ):
+        resumed = report.answer(Answers(given=given, revision=0), limits=None)
+        assert _values(resumed.answers)[STORE] == "API key"

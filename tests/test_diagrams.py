@@ -7,6 +7,7 @@ import logging
 import re
 import shutil
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
@@ -26,6 +27,7 @@ from katra.diagrams import (
 from katra.execution import seed_state
 from katra.graph import STATE_DIAGRAM_READINGS, STATE_INPUT_TEXT
 from katra.mermaid import model_mermaid
+from katra.resilience import load_resilience
 from katra.sources import Source, render_sources
 from katra.validation import validate
 from tests.factories import valid_model
@@ -143,6 +145,33 @@ class TestTheReader:
         ]
         shopper = next(part for part in reading.parts if part.id == "n0")
         assert text.splitlines()[shopper.line - 1].strip() == 'n0["shopper"]'
+
+    def test_a_flowchart_of_the_source_limit_reads_well_inside_the_time_limit(
+        self,
+    ):
+        """A flowchart as large as the shipped size limit of a job's Sources
+        (``max_source_bytes``) reads in under 10 s. It holds 499 edges, the
+        most that Mermaid reads, and then one node on each line up to the
+        limit. Each ID holds a letter that the line lookup cannot find, so
+        each lookup finds no line. At the limit of 102,400 bytes it reads in
+        about 2 s on a developer machine; the bound leaves room for a loaded
+        CI runner."""
+        limit = load_resilience(deployment.ConfigPaths.from_env({}).resilience, env={})
+        lines = ["flowchart LR"]
+        lines += [f"ä{n} --> ä{n + 1}" for n in range(0, 998, 2)]
+        size = len("\n".join(lines).encode()) + 1
+        n = 1000
+        while size + len(f"ä{n}\n".encode()) <= limit.max_source_bytes:
+            lines.append(f"ä{n}")
+            size += len(f"ä{n}\n".encode())
+            n += 1
+        text = "\n".join(lines) + "\n"
+        started = time.monotonic()
+        reading = read_diagram(text)
+        took = time.monotonic() - started
+        assert isinstance(reading, DiagramStructure)
+        assert len(reading.parts) == 998 + n - 1000
+        assert took < 10, f"the reading took {took:.1f} s"
 
     def test_a_loose_flowchart_gives_no_shape(self):
         reading = read_diagram(
@@ -308,6 +337,19 @@ class TestTheReader:
         monkeypatch.setattr(deployment, "DEFAULT_DIAGRAM_READER_DIR", tmp_path)
         with pytest.raises(DiagramReaderMissing, match="npm ci"):
             read_diagram("flowchart LR\n  a --> b\n")
+
+    def test_the_reader_s_environment_holds_path_alone(self, tmp_path, monkeypatch):
+        """Node gets no variable of the service but ``PATH``: no secret, and
+        no ``NODE_OPTIONS`` that loads code before the reader."""
+        (tmp_path / "read.mjs").write_text(
+            "console.log(JSON.stringify("
+            '{ refused: Object.keys(process.env).sort().join(" ") }));\n'
+        )
+        monkeypatch.setattr(deployment, "DEFAULT_DIAGRAM_READER_DIR", tmp_path)
+        monkeypatch.setenv("KATRA_SECRET_PROBE", "secret")
+        monkeypatch.setenv("NODE_OPTIONS", "--max-old-space-size=64")
+        reading = read_diagram("flowchart LR\n  a --> b\n")
+        assert reading == DiagramRefusal(refused="PATH", cause="reader")
 
     def test_a_missing_node_raises_with_the_install_step(self, monkeypatch):
         monkeypatch.setattr(subprocess, "run", _ran(raises=FileNotFoundError("node")))

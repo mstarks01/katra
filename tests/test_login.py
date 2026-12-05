@@ -29,7 +29,7 @@ from katra.sql_store import install
 from katra.sql_store import jobs as jobs_table
 from katra.sql_store import passkeys as passkeys_table
 from katra.sql_store import sessions as sessions_table
-from tests.factories import GatedRunner, memory_store
+from tests.factories import GatedRunner, another_writer, memory_store
 from tests.passkeys import Authenticator, bytes64
 from tests.test_webapp import posted, startup_for, tiers  # noqa: F401
 from webapp.login import LOGIN_COOKIE, SESSION_COOKIE
@@ -714,22 +714,14 @@ class TestAnEndedSession:
         """A stream check reads the Session while another connection holds
         the SQLite write lock, so open streams never make the job saves of
         other accounts wait for the lock (#2504)."""
-        import sqlite3
-
         from webapp.login import check_stream
 
         client, store = started(KATRA_SETUP_CODE=CODE)
         set_up(client)
         request = self.stream_request(client, store)
         job = self.foreign_job(store)
-        writer = sqlite3.connect(
-            store._engine.url.database, isolation_level=None, timeout=0
-        )
-        try:
-            writer.execute("BEGIN IMMEDIATE")
+        with another_writer(store):
             assert asyncio.run(check_stream(request, job)) is None
-        finally:
-            writer.close()
 
     def test_a_stream_check_ends_a_timed_out_session_with_one_record(self, started):
         """The check takes the write lock only to end a session, and it reads
@@ -757,6 +749,45 @@ class TestAnEndedSession:
         assert rows(store, select(sessions_table)) == []
         ended = [row for row in events(store) if row[0] == "session_ended"]
         assert ended == [("session_ended", '{"cause": "idle-timeout"}')]
+
+
+class TestTheLastUseOfASession:
+    """A page read writes the last use of its Session only where the stored
+    one is a minute old or older, so most page reads take no write lock of
+    the database."""
+
+    def read(self, client):
+        gate = client.app.state.access
+        view, _ = asyncio.run(
+            gate.tables.sessions.session(
+                digest(client.cookies[SESSION_COOKIE]), gate.timeouts, rp_id=gate.rp_id
+            )
+        )
+        return view
+
+    def test_a_page_read_of_a_fresh_session_reads_while_another_writer_holds_the_lock(
+        self, started
+    ):
+        client, store = started(KATRA_SETUP_CODE=CODE)
+        set_up(client)
+        with another_writer(store):
+            assert self.read(client) is not None
+
+    @pytest.mark.parametrize(
+        ("age", "written"),
+        [(timedelta(seconds=30), False), (timedelta(minutes=2), True)],
+    )
+    def test_a_read_writes_a_last_use_a_minute_old_or_older(
+        self, started, age, written
+    ):
+        client, store = started(KATRA_SETUP_CODE=CODE)
+        set_up(client)
+        stored = datetime.now(UTC) - age
+        write(store, update(sessions_table).values(last_used_at=stored))
+        view = self.read(client)
+        [session] = rows(store, select(sessions_table))
+        assert (session.last_used_at != stored) is written
+        assert view.last_used_at == session.last_used_at
 
 
 class TestTheEventFrames:
