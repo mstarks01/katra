@@ -40,7 +40,7 @@ def page_html() -> str:
     return render(
         _PAGE,
         _GRANTS,
-        script=client_scripts("sidebar.js", "reading_review_prototype.js"),
+        script=client_scripts("sidebar.js", "reading_review_diagram.js", "reading_review_prototype.js"),
         workspace_style=WORKSPACE_STYLE,
         sidebar=SIDEBAR,
         theme=THEME_SCRIPT,
@@ -58,7 +58,7 @@ def mount(app: FastAPI) -> None:
                 render(
                     _PAGE,
                     _GRANTS,
-                    script=client_scripts("sidebar.js", "reading_review_prototype.js"),
+                    script=client_scripts("sidebar.js", "reading_review_diagram.js", "reading_review_prototype.js"),
                     workspace_style=WORKSPACE_STYLE,
                     sidebar=SIDEBAR,
                     theme=THEME_SCRIPT,

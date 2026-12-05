@@ -33,6 +33,44 @@
   .wire-label { position:absolute; transform:translate(-50%, -50%); pointer-events:auto; font-size:11px; padding:1px 6px; border-radius:10px; border:1px solid var(--line); background:var(--canvas); cursor:pointer; white-space:nowrap; }
   .flow-pop { position:absolute; transform:translateX(-50%); pointer-events:auto; background:var(--canvas); border:1px solid var(--line); border-radius:8px; padding:10px; box-shadow:0 6px 20px rgba(0,0,0,.2); width:16rem; font-size:13px; display:grid; gap:6px; z-index:5; }
   .flow-pop input, .flow-pop select { width:100%; }
+  /* The report's diagram style (report_view.html), with its colour names
+     mapped to the workspace's. */
+  .model-diagram { --surface-2: var(--soft); --ink-2: var(--muted); --ink: var(--text); --plane: var(--canvas); --hairline: var(--line); --sev-high: #ec835a; }
+  .model-diagram { margin: 0 0 18px; overflow-x: auto; }
+  .model-diagram svg { display: block; width: 100%; height: auto; margin: 0 auto; }
+  .model-diagram figcaption { margin-top: 6px; }
+  .model-diagram .zone-box { fill: var(--surface-2); stroke: var(--muted); stroke-width: 1; stroke-dasharray: 6 4; }
+  .model-diagram .unplaced .zone-box { fill: none; stroke-dasharray: 2 4; }
+  .model-diagram .zone-label { fill: var(--ink-2); font-size: 12px; font-weight: 600; letter-spacing: .02em; }
+  .model-diagram .element { filter: drop-shadow(0 1px 1.5px rgba(0,0,0,.12)); }
+  .model-diagram .element { --h: 0; }
+  .model-diagram .element-box, .model-diagram .element-fill {
+    fill: hsl(var(--h) var(--tag-fill-s) var(--tag-fill-l)); }
+  .model-diagram .element-box, .model-diagram .element-line {
+    stroke: hsl(var(--h) var(--tag-line-s) var(--tag-line-l)); stroke-width: 1.2; }
+  .model-diagram .process .element-box { stroke-width: 1.6; }
+  .model-diagram .entity .element-box { stroke-width: 1.6; }
+  .model-diagram .element-line { fill: none; stroke-width: 1.6; }
+  .model-diagram .element-fill { stroke: none; }
+  .model-diagram .element-label { fill: var(--ink); font-size: 12.5px; font-weight: 500; text-anchor: middle; }
+  .model-diagram .element-label .assumed { fill: var(--muted); font-size: 11px; font-weight: 400; font-style: italic; }
+  .model-diagram .flow { fill: none; stroke: var(--muted); stroke-width: 1.4; }
+  .model-diagram .flow.crosses { stroke: var(--sev-high); stroke-width: 2; }
+  .model-diagram .flow.undecided { stroke: var(--ink-2); stroke-width: 1.6; stroke-dasharray: 2 3; }
+  .model-diagram .arrowhead { fill: var(--muted); }
+  .model-diagram .arrowhead.crosses { fill: var(--sev-high); }
+  .model-diagram .flow-label-box { fill: var(--plane); stroke: var(--hairline); stroke-width: 1; }
+  .model-diagram .flow-label-box.crosses { stroke: var(--sev-high); }
+  .model-diagram .flow-label { fill: var(--ink-2); font-size: 11px; text-anchor: middle; }
+  .model-diagram .element { cursor: grab; }
+  .model-diagram .element.picked .element-box, .model-diagram .element.picked .element-line { stroke: var(--accent); stroke-width: 3; }
+  .model-diagram .flow.picked { stroke: var(--accent); stroke-width: 3; }
+  .model-diagram .flow-label-box.picked { stroke: var(--accent); stroke-width: 2; }
+  .model-diagram .flow, .model-diagram .flow-label-box, .model-diagram .flow-label { cursor: pointer; }
+  .model-diagram .zone.drop .zone-box { fill: color-mix(in srgb, var(--accent) 18%, transparent); stroke: var(--accent); }
+  .model-diagram .zone.picked .zone-box { stroke: var(--accent); stroke-width: 2.5; }
+  .model-diagram .flows path { pointer-events: stroke; }
+  .draw-tools { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:6px 0; }
   .check-list { list-style:none; padding:0; margin:0; }
   .check-list li { padding:4px 0; border-bottom:1px solid var(--line); }
   .check-list button.on { outline:2px solid var(--accent); }

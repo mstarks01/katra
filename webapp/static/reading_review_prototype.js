@@ -442,7 +442,8 @@ const startPrototype = () => {
           h("label", {}, "Technology ", input(n.technology, (v) => { n.technology = v; rerender(); }, "Technology", "none stated")),
           h("div", { class: "choices" }, Object.entries(TYPES).map(([k, v]) =>
             h("button", { type: "button", class: n.type === k ? "on" : "", on: { click: () => { n.type = k; rerender(); } } }, v))),
-          h("p", { class: "hint" }, "Trust zone: ", zoneOf(n), ". Drag the part to another box to move it."),
+          h("label", {}, "Inside ", select(groupOptions(), n.group, (v) => { n.group = v; rerender(); }, "Inside")),
+          h("p", { class: "hint" }, "Trust zone: ", zoneOf(n), "."),
           h("h4", {}, "Flows of this part"),
           h("ul", {}, reading.edges.filter((e) => e.from === n.id || e.to === n.id).map((e) => h("li", {},
             `${endName(e.from)} ${DIRECTIONS[e.direction].split(" ")[0]} ${endName(e.to)}`, e.data || e.protocol ? `: ${[e.data, e.protocol].filter(Boolean).join(" (")}${e.data && e.protocol ? ")" : ""}` : "",
@@ -461,6 +462,8 @@ const startPrototype = () => {
           h("label", {}, "Name ", input(g.name, (v) => { g.name = v; g.name_stated = true; rerender(); }, "Name")),
           h("div", { class: "choices" }, [["trust_zone", "Trust zone"], ["group", "Group only"]].map(([k, v]) =>
             h("button", { type: "button", class: g.kind === k ? "on" : "", on: { click: () => { g.kind = k; rerender(); } } }, v))),
+          h("label", {}, "Inside ", select(groupOptions(g.id), g.parent, (v) => { g.parent = v; rerender(); }, "Inside")),
+          h("button", { type: "button", on: { click: () => addPart(g.id) } }, "+ Part in this box"),
           h("button", { type: "button", class: "danger", on: { click: () => { removeGroup(g.id); selected = null; rerender(); } } }, "Delete this box, keep its parts"));
       }
       if (reading.edges.some((e) => e.id === selected)) {
@@ -482,7 +485,7 @@ const startPrototype = () => {
         h("button", { type: "button", class: selected === d.id ? "on" : "", on: { click: () => pick(d) } }, label(d)),
         h("span", { class: "hint" }, ` ${d.why}`)), d.id)));
       return h("div", {}, tally(),
-        h("div", { class: "stacked" }, imagePane(), h("h3", {}, "Your corrections"), canvas),
+        h("div", { class: "stacked" }, imagePane(), h("h3", {}, "Your corrections"), reportDrawing()),
         h("div", { class: "tools" },
           h("section", {}, h("h3", {}, "Selected"), inspector()),
           h("section", {}, h("h3", {}, `To check (${doubts().length})`), toCheck)),
@@ -491,6 +494,92 @@ const startPrototype = () => {
     }
     return h("div", { class: "review" }, imagePane(), h("div", {}, tally(),
       canvas, inspector(), flows, mermaidBox(), confirmBar()));
+  };
+
+  // ---- the report's drawing of the reading (variant D) ------------------------------------------
+
+  const nearestZoneId = (node) => {
+    let g = groupOf(node.group);
+    while (g && g.kind !== "trust_zone") g = groupOf(g.parent);
+    return g ? g.id : "";
+  };
+  const flowName = (e) => [e.data, e.protocol && (e.data ? `(${e.protocol})` : e.protocol)].filter(Boolean).join(" ") || "flow";
+  const reportDrawing = () => {
+    const note = (n) => [!n.name_stated && "name made up", n.added && "added by you"].filter(Boolean).join(", ");
+    const element = (n) => ({ id: n.id, name: n.name, trust_zone: nearestZoneId(n), note: note(n) });
+    const of = (type) => reading.nodes.filter((n) => n.type === type).map(element);
+    const flows = reading.edges.filter((e) => nodeOf(e.from) && nodeOf(e.to))
+      .map((e) => ({ id: e.id, name: flowName(e), source: e.from, destination: e.to }));
+    const model = {
+      external_entities: of("external_entity"), processes: of("process"), data_stores: of("data_store"), unknowns: of("unknown"),
+      data_flows: flows, trust_boundaries: reading.groups.filter((g) => g.kind === "trust_zone").map((g) => ({ id: g.id, name: g.name })),
+    };
+    const crossings = flows.flatMap((f) => {
+      const a = nearestZoneId(nodeOf(f.source));
+      const b = nearestZoneId(nodeOf(f.destination));
+      if (!a || !b) return [{ flow_id: f.id, decided: false }];
+      return a === b ? [] : [{ flow_id: f.id, decided: true }];
+    });
+    const names = Object.fromEntries(reading.nodes.map((n) => [n.id, n.name]));
+    const hue = new Map(reading.nodes.map((n, i) => [n.id, (i * 47) % 360]));
+    const paint = (node, id) => { if (hue.has(id)) node.style.setProperty("--h", String(hue.get(id))); return node; };
+    const counted = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+    const root = drawReadingModel(model, { boundary_crossings: crossings, picked: selected }, names, paint, counted);
+    const figure = h("figure", { class: "model-diagram" });
+    if (!root) return figure;
+    for (const zone of root.querySelectorAll("g.zone")) if (selected && zone.dataset.zone === selected) zone.classList.add("picked");
+    figure.append(root);
+
+    // A press on a part starts a drag; a release over another zone column moves
+    // the part there, and a release where it started selects it.
+    let dragging = null;
+    let over = null;
+    const zoneAt = (ev) => document.elementsFromPoint(ev.clientX, ev.clientY).map((el) => el.closest && el.closest("g.zone")).find(Boolean);
+    root.addEventListener("pointerdown", (ev) => {
+      const part = ev.target.closest("[data-element]");
+      if (!part) return;
+      dragging = { id: part.dataset.element, x: ev.clientX, y: ev.clientY };
+      root.setPointerCapture(ev.pointerId);
+      ev.preventDefault();
+    });
+    root.addEventListener("pointermove", (ev) => {
+      if (!dragging) return;
+      const zone = zoneAt(ev);
+      if (over && over !== zone) over.classList.remove("drop");
+      over = zone;
+      if (zone) zone.classList.add("drop");
+    });
+    root.addEventListener("pointerup", (ev) => {
+      const flow = ev.target.closest && ev.target.closest("[data-flow]");
+      if (!dragging) {
+        const zone = ev.target.closest && ev.target.closest("g.zone");
+        if (flow) selected = flow.dataset.flow;
+        else if (zone && zone.dataset.zone) selected = zone.dataset.zone;
+        else return;
+        rerender();
+        return;
+      }
+      const moved = Math.hypot(ev.clientX - dragging.x, ev.clientY - dragging.y) > 6;
+      const zone = zoneAt(ev);
+      const n = nodeOf(dragging.id);
+      dragging = null;
+      if (moved && zone && zone.dataset.zone !== nearestZoneId(n)) n.group = zone.dataset.zone;
+      else selected = n.id;
+      rerender();
+    });
+
+    const boxes = Object.fromEntries([["", "Edit a zone or group…"], ...reading.groups.map((g) => [g.id, `${g.kind === "trust_zone" ? "Trust zone" : "Group"}: ${g.name}`])]);
+    const into = groupOf(selected) ? selected : "";
+    return h("div", {},
+      h("div", { class: "draw-tools" },
+        h("button", { type: "button", on: { click: () => addGroup("") } }, "+ Zone"),
+        h("button", { type: "button", on: { click: () => addPart(into) } }, into ? `+ Part in ${groupOf(into).name}` : "+ Part"),
+        select(boxes, "", (v) => { if (v) { selected = v; rerender(); } }, "Edit a zone or group"),
+        h("span", { class: "hint" }, "Click a part, a zone or a flow to edit it. Drag a part into another zone to move it.")),
+      figure,
+      reading.groups.some((g) => g.kind === "group") || reading.edges.some((e) => isGroupEnd(e.from) || isGroupEnd(e.to))
+        ? h("p", { class: "hint" }, "The drawing shows trust zones only, as the report does. A plain group and a flow with a group end are in the lists below.")
+        : null);
   };
 
   // ---- variant E: edit in the drawn diagram -----------------------------------------------------
