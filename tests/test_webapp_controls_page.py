@@ -16,6 +16,7 @@ import shutil
 import subprocess
 import threading
 import time
+from functools import partial
 from types import SimpleNamespace
 from typing import cast
 
@@ -25,7 +26,7 @@ import pytest
 from anyio import wait_all_tasks_blocked
 from fastapi.testclient import TestClient
 
-from katra import PACKAGES, Report
+from katra import PACKAGES, Report, job_answers
 from katra.api import max_body_bytes, max_control_body_bytes
 from katra.claims import (
     UNKNOWN_KEY_FIELDS,
@@ -1033,7 +1034,11 @@ class TestTheReportSection:
             )
 
         report = cast(Report, SimpleNamespace(system_model=None, analyses=[]))
-        section_of = report_page.controls_section_of
+
+        async def section_of(record: JobRecord, report: Report) -> list:
+            return await job_answers.built_off_loop(
+                record.owner_id, partial(report_page._section, record, report)
+            )
 
         async def scenario() -> list:
             async with anyio.create_task_group() as group:
@@ -1048,7 +1053,7 @@ class TestTheReportSection:
             return other
 
         assert anyio.run(scenario) == ["fast"]
-        assert report_page._ALL_SECTIONS.total_tokens == 2
+        assert job_answers._ALL_READS.total_tokens == 2
 
     @pytest.mark.parametrize("path", ["", "/export.md", "/export.json", "/export.csv"])
     def test_the_section_is_computed_off_the_event_loop(self, ruled, monkeypatch, path):
@@ -1186,6 +1191,30 @@ def test_a_csv_cell_has_no_formula_after_a_separator(ruled, title, cell):
             for part in row
         ]
         assert not [part for part in cells if part.startswith(tuple("=+-@＝＋－＠"))]
+    assert list(csv.reader(io.StringIO(text)))[1][2] == cell
+
+
+@pytest.mark.parametrize(
+    ("title", "cell"),
+    [
+        (" =1+1", "' =1+1"),
+        (" =1+1", "' =1+1"),
+        ("　@SUM(1)", "'　@SUM(1)"),
+        ("\u000b+1", "'\u000b+1"),
+        (' "=1+1', "' \"=1+1"),
+        ("Spoofed login; =1+1", "Spoofed login;' =1+1"),
+        ("Spoofed login; 　-1", "Spoofed login;' 　-1"),
+        ("Spoofed login\n =1+1", "Spoofed login\n' =1+1"),
+        ("A well-known key; a second point", "A well-known key; a second point"),
+    ],
+)
+def test_a_csv_cell_has_no_formula_after_leading_white_space(ruled, title, cell):
+    """A spreadsheet can drop the white space at the start of a cell and read
+    the formula after it, so the guard reads past that white space."""
+    owner, child, _ = ruled
+    body = owner.client.get(f"/report/{child}/export.json").json()["report"]
+    body["analyses"][0]["rejected_claims"][0]["title"] = title
+    text = report_csv(Report.model_validate(body), [])
     assert list(csv.reader(io.StringIO(text)))[1][2] == cell
 
 

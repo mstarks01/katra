@@ -216,10 +216,14 @@ CSV_COLUMNS = (
 #: there, and it does not read the quotes around a cell that starts after a
 #: comma, so a line break in the value starts a row. A tab, a CR or an LF at
 #: the start counts too. The full-width forms count because a spreadsheet
-#: reads them as the ASCII characters. Quote marks before the formula
-#: character do not hide it, because the writer doubles each one and a
-#: spreadsheet reads a doubled pair at the start of a cell as an empty quote.
-_FORMULA_START = re.compile(r"^(?=[\t\r\n])|(?:^|(?<=[;\t\r\n]))(?=\"*[=+\-@＝＋－＠])")
+#: reads them as the ASCII characters. Quote marks and white space before the
+#: formula character do not hide it: the writer doubles each quote mark, a
+#: spreadsheet reads a doubled pair at the start of a cell as an empty quote,
+#: and a spreadsheet can drop white space at the start of a cell, U+00A0 and
+#: U+3000 too. The apostrophe goes before that white space.
+_FORMULA_START = re.compile(
+    r"^(?=[\t\r\n])|(?:^|(?<=[;\t\r\n]))(?=(?:[^\S\t\r\n]|\")*[=+\-@＝＋－＠])"
+)
 
 
 def _level(severity: Severity) -> str:

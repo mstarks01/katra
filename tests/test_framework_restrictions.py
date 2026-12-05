@@ -17,9 +17,10 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 
 from katra.account_model import (
+    LAST_USE_INTERVAL,
     Actor,
     Audience,
     FrameworkAccess,
@@ -37,6 +38,7 @@ from katra.jobs import NEVER_STARTED_MESSAGE, JobRecord, Surface
 from katra.sources import Source
 from katra.sql_store import SqlJobStore
 from katra.sql_store import accounts as accounts_table
+from katra.sql_store import api_keys as api_keys_table
 from katra.sql_store import audit_records as audit_records_table
 from tests.factories import (
     SEEDING_BUDGET,
@@ -906,9 +908,17 @@ class TestTheInstallRowComesFirst:
         return check.credential
 
     @staticmethod
-    async def a_used_credential(tables, machine):
+    async def a_credential_used_before_the_interval(tables, machine):
+        """An API Key after its first use, whose stored last use is older
+        than ``LAST_USE_INTERVAL``, so its next use stores the time."""
         credential = await TestTheInstallRowComesFirst.a_credential(tables, machine)
         assert await tables.machine_accounts.use_credential(credential, Actor())
+        async with tables.machine_accounts._transaction(writes=True) as connection:
+            await connection.execute(
+                update(api_keys_table).values(
+                    last_used_at=datetime.now(UTC) - 2 * LAST_USE_INTERVAL
+                )
+            )
         return credential
 
     @staticmethod
@@ -1357,7 +1367,11 @@ class TestTheInstallRowComesFirst:
         assert self.first(self.LOCK, run) < self.first(self.WRITE, run), run
 
     def test_a_later_use_stores_its_time_and_takes_no_install_lock(self, tmp_path):
-        run = self.statements(tmp_path, self.a_used_credential, self.use_the_credential)
+        run = self.statements(
+            tmp_path,
+            self.a_credential_used_before_the_interval,
+            self.use_the_credential,
+        )
         assert self.first(self.WRITE, run) < len(run), run
         assert self.first(self.LOCK, run) == len(run), run
 

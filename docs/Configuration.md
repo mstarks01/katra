@@ -1161,6 +1161,10 @@ group (ADR 0139). A save refuses a value outside its range.
 | `KATRA_SESSION_IDLE_MINUTES` | 5 to 60 minutes with no request | 60 |
 | `KATRA_SESSION_LIFETIME_HOURS` | 1 to 24 hours in all | 8 |
 
+A request writes the last use of its Session only where the stored one is a
+minute old or older. So a Session can end up to a minute before its idle
+timeout.
+
 A value outside its range, for example from the process environment, takes
 the strictest value of the range: 5 minutes idle and 1 hour in all
 (ADR 0152). Katra then writes an error line, and each administration page

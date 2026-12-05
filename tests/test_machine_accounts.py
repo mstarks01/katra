@@ -26,7 +26,13 @@ from katra.sql_store import identity_sources as identity_sources_table
 from katra.sql_store import jobs as jobs_table
 from katra.sql_store import principals as principals_table
 from katra.sql_store import sessions as sessions_table
-from tests.factories import TEST_ISSUER, memory_store, seed_login, seed_machine
+from tests.factories import (
+    TEST_ISSUER,
+    another_writer,
+    memory_store,
+    seed_login,
+    seed_machine,
+)
 from tests.test_api import auth, make_client, seed, submission, submit
 from tests.test_login import CODE, log_in, rows, set_up, started, write  # noqa: F401
 from tests.test_webapp import startup_for, tiers  # noqa: F401
@@ -608,6 +614,39 @@ class TestTheFirstUseIsRecordedOnce:
 
         written = asyncio.run(both())
         assert sorted(len(rows_) for rows_ in written) == [0, 1]
+
+
+class TestTheLastUseOfACredential:
+    """A later use of a ``/v1`` credential writes its last use only where the
+    stored one is a minute old or older, so most ``/v1`` requests take no
+    write lock of the database."""
+
+    def used(self, store):
+        """The API Key of ``alice`` after its first use, and the store's
+        Machine Accounts."""
+        machine = store.account_tables.machine_accounts
+        credential = asyncio.run(machine.api_key(issued(store, "alice"))).credential
+        assert asyncio.run(machine.use_credential(credential, Actor()))
+        return credential, machine
+
+    def test_a_later_use_reads_while_another_writer_holds_the_lock(self):
+        store = memory_store("alice")
+        credential, machine = self.used(store)
+        with another_writer(store):
+            assert asyncio.run(machine.use_credential(credential, Actor())) == []
+
+    @pytest.mark.parametrize(
+        ("age", "written"),
+        [(timedelta(seconds=30), False), (timedelta(minutes=2), True)],
+    )
+    def test_a_use_writes_a_last_use_a_minute_old_or_older(self, age, written):
+        store = memory_store("alice")
+        credential, machine = self.used(store)
+        stored = datetime.now(UTC) - age
+        write(store, update(api_keys).values(last_used_at=stored))
+        assert asyncio.run(machine.use_credential(credential, Actor())) == []
+        [row] = rows(store, select(api_keys.c.last_used_at))
+        assert (row.last_used_at != stored) is written
 
 
 class TestAnOpenV1Stream:

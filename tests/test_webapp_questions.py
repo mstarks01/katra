@@ -20,10 +20,11 @@ from types import MappingProxyType
 import pytest
 from fastapi.testclient import TestClient
 
+from katra import job_answers
 from katra.answer_bodies import BodyRefused, read_answers
 from katra.answer_sets import AnswerSet, SentAnswers
 from katra.answer_shares import SharedAnswer
-from katra.answer_state import ANSWER_LIMITS
+from katra.answer_state import ANSWER_LIMITS, AnswerState
 from katra.assertions import FACET_ANSWERS, AssertionRecord
 from katra.claims import UnknownRef
 from katra.fact_answers import (
@@ -2717,14 +2718,29 @@ calls.push(document.getElementById("invite").textContent);
     assert invite.startswith("Have more information?")
 
 
-def test_a_pause_with_nothing_to_ask_starts_the_analysis_at_once():
-    steps = """
-await ids.analyze.listeners.submit({ preventDefault() {} }); await settle();
-streams[0].listeners.questions({ data: JSON.stringify({ run: "r1", element_hues: {}, link_questions: [],
-  early_questions: [], early_stop: "nothing-left", answered_early: [], answered_links: [] }) });
+def _nothing_to_ask(owned_by_viewer: bool) -> dict:
+    """The page after the frame of a pause that asks nothing, for a viewer
+    who owns the job or for one who does not."""
+    frame = {
+        "run": "r1",
+        "owned_by_viewer": owned_by_viewer,
+        "element_hues": {},
+        "link_questions": [],
+        "early_questions": [],
+        "early_stop": "nothing-left",
+        "answered_early": [],
+        "answered_links": [],
+    }
+    steps = f"""
+await ids.analyze.listeners.submit({{ preventDefault() {{}} }}); await settle();
+streams[0].listeners.questions({{ data: JSON.stringify({json.dumps(frame)}) }});
 await settle();
 """
-    seen = _run_form_script(steps)
+    return _run_form_script(steps)
+
+
+def test_a_pause_with_nothing_to_ask_starts_the_analysis_at_once():
+    seen = _nothing_to_ask(owned_by_viewer=True)
 
     assert seen["calls"][1] == {
         "url": "/answer/r1",
@@ -2732,6 +2748,43 @@ await settle();
     }
     assert seen["streams"] == ["/events/r1", "/events/r2"]
     assert not seen["asked"]
+
+
+@pytest.mark.parametrize(("owner", "owned"), [(WEB_OWNER, True), ("bob", False)])
+def test_the_questions_frame_says_whether_the_viewer_owns_the_job(
+    tiers,
+    owner,
+    owned,
+):
+    """The administrator's stream of a member's pause, and the snapshot that
+    the workspace reopens it from, say that the viewer does not own the job,
+    so the page does not continue it. The owner's both say that it does."""
+    from tests.factories import in_thread, seed_account
+    from tests.test_pause import waiting
+
+    client, store = seeded_client(tiers)
+    with client:
+        in_thread(seed_account(store, "bob"))
+        job = waiting(store, owner=owner)
+        stream = client.get(f"/events/{job}").text
+        snapshot = client.get(f"/workspace/runs/{job}").json()
+    [frame] = [
+        json.loads(data)
+        for event, data in re.findall(r"event: (\w+)\ndata: (.*)\n", stream)
+        if event == "questions"
+    ]
+    assert frame["owned_by_viewer"] is owned
+    assert snapshot["questions"]["owned_by_viewer"] is owned
+
+
+def test_a_pause_of_another_account_s_job_waits_for_the_start_button():
+    """An administrator who opens a member's pause that asks nothing sees the
+    pause and its start button, and the page sends no answer."""
+    seen = _nothing_to_ask(owned_by_viewer=False)
+
+    assert [call["url"] for call in seen["calls"]] == ["/analyze"]
+    assert seen["streams"] == ["/events/r1"]
+    assert seen["asked"]
 
 
 @pytest.mark.parametrize(
@@ -3360,6 +3413,63 @@ def test_a_refused_answer_to_a_skipped_question_names_it(tiers):
 
     assert refused.status_code == 400
     assert f'The answer to "{first["label"]}"' in refused.json()["message"]
+
+
+def _question_reads(monkeypatch) -> list[tuple[bool, int]]:
+    """For each build of a job's questions, whether an event loop runs on its
+    thread, and how many reads of all owners hold a slot at that time."""
+    reads: list[tuple[bool, int]] = []
+    build = AnswerState._question_set
+
+    def recording(state, answers):
+        try:
+            asyncio.get_running_loop()
+            on_loop = True
+        except RuntimeError:
+            on_loop = False
+        reads.append((on_loop, job_answers._ALL_READS.borrowed_tokens))
+        return build(state, answers)
+
+    monkeypatch.setattr(AnswerState, "_question_set", recording)
+    return reads
+
+
+def test_the_questions_are_read_under_the_limiters_of_a_read(tiers, monkeypatch):
+    """The order of the questions grows faster than the report, so a read of
+    the questions builds them in a thread under the limiters of a read."""
+    client = client_for(tiers, PausingRunner(catalog=False), catalog=False)
+    paused = start(client, questions=True)
+    assert shown_list(client, paused)["early_questions"]
+    reads = _question_reads(monkeypatch)
+
+    assert served_questions(client, paused)["early_questions"]
+
+    assert reads == [(False, 1)]
+
+
+def test_a_refused_answer_labels_its_question_under_the_limiters_of_a_read(
+    tiers, monkeypatch
+):
+    """The label of a refused answer reads the job's questions, so the
+    refusal builds them in a thread under the limiters of a read."""
+    client = client_for(tiers, PausingRunner(catalog=False), catalog=False)
+    paused = start(client, questions=True)
+    first = shown_list(client, paused)["early_questions"][0]
+    reads = _question_reads(monkeypatch)
+
+    refused = client.post(
+        f"/answer/{paused}",
+        json={
+            "links": [],
+            "facts": [{"key": first["key"], "value": "x" * 1001}],
+            "revision": 0,
+        },
+        headers=SAME_ORIGIN,
+    )
+
+    assert refused.status_code == 400
+    assert f'The answer to "{first["label"]}"' in refused.json()["message"]
+    assert reads == [(False, 1)]
 
 
 @pytest.mark.parametrize("save", [True, False], ids=["save", "start"])

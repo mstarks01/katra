@@ -194,6 +194,34 @@ class TestTheFilesystemFollowsNoLink:
         assert self.files(outside) == {KEY: b"secret"}
 
 
+def test_a_delete_of_a_folder_s_last_object_keeps_a_put_into_that_folder(
+    tmp_path, monkeypatch
+):
+    """A delete removes the folder of its last object only while no put of a
+    process holds the folder lock. The delete here runs while the put holds
+    the folder open, before the put makes its file."""
+    import katra.objects
+
+    objects = build_object_store(filesystem_env(tmp_path))
+    asyncio.run(objects.put(KEY, b"old"))
+    beside = KEY.replace("report.json", "sources.json")
+    create = katra.objects.create_file
+    deletes: list[threading.Thread] = []
+
+    def create_during_a_delete(folder: int, name: str, data: bytes) -> None:
+        deleting = threading.Thread(target=asyncio.run, args=(objects.delete(KEY),))
+        deletes.append(deleting)
+        deleting.start()
+        deleting.join(timeout=5)
+        create(folder, name, data)
+
+    monkeypatch.setattr(katra.objects, "create_file", create_during_a_delete)
+    asyncio.run(objects.put(beside, b"new"))
+    deletes[0].join()
+    assert asyncio.run(objects.get(beside)) == b"new"
+    assert asyncio.run(objects.get(KEY)) is None
+
+
 def test_the_s3_listing_reads_every_page(env):
     """``ListObjectsV2`` returns 1000 keys at most in one page."""
     objects = build_object_store(env)
