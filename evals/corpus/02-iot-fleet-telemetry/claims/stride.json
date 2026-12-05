@@ -41,7 +41,7 @@
       "likelihood": "medium",
       "impact": "high"
     },
-    "notes": "Origin authentication of the image, as distinct from the tampering entry about modifying an image in place. The poll runs over HTTPS, so the bucket itself is authenticated; what is unverified is whether the node checks a signature.",
+    "notes": "Origin authentication of the image, as distinct from the tampering entry about modifying an image in place. The source names no transport for the poll, and it does not say whether the node checks a signature.",
     "verb": "forge"
   },
   {

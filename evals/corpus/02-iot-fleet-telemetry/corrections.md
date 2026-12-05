@@ -57,4 +57,4 @@ value and their quote, and `reviewed_by` stays the maintainer's.
 
 | # | Path | Before | After | Ruling |
 |---|---|---|---|---|
-| 8 | `flow:entity:sensor-node>store:firmware-bucket>poll-firmware.protocol` | `HTTPS` | `unknown` | The source names a Cloud Storage bucket and no transport. Cloud storage serves plain HTTP unless the bucket owner forbids it, so HTTPS is an inference. `encryption_in_transit` stays `unknown`. |
+| 8 | `flow:entity:sensor-node>store:firmware-bucket>poll-firmware.protocol` | `HTTPS` | `unknown` | The source names a Cloud Storage bucket and no transport, so HTTPS is an inference. `encryption_in_transit` stays `unknown`. The note of the spoofing claim on this flow no longer says that the poll runs over HTTPS. |

@@ -61,13 +61,14 @@ from evals.review_submission import REPO_ROOT, unreviewed_cases
 UNREVIEWED: dict[str, str] = {
     "02-iot-fleet-telemetry": (
         "the #2542 ruling of 2026-12-05 changed the firmware poll's protocol in"
-        " model.json from HTTPS to unknown; the reader read a model that stated"
-        " HTTPS, and no reference claim changed"
+        " model.json from HTTPS to unknown, and the note of the spoofing claim on"
+        " that flow no longer says HTTPS; the reader read a model that stated HTTPS,"
+        " and no reader has read the changed model or the note"
     ),
     "06-cookbook-online-game": (
         "the #2542 ruling of 2026-12-05 added an assumption on the player's"
-        " launch-and-play protocol to model.json; the value stays local, only"
-        " the digest moved, and no reference claim changed"
+        " launch-and-play protocol to model.json; the value stays local, no"
+        " reference claim changed, and no reader has read the new assumption"
     ),
     "21-partner-export-api": (
         "written for #744 by an agent as a fresh holdout; no reader has read the"

@@ -173,7 +173,7 @@ on either of them. That is the finding this sitting exists for.
 
 - `store:firmware-bucket`, `flow:entity:sensor-node>store:firmware-bucket>poll-firmware`
 - severity: medium/high · verb: `forge`
-- Origin authentication of the image, as distinct from the tampering entry about modifying an image in place. The poll runs over HTTPS, so the bucket itself is authenticated; what is unverified is whether the node checks a signature.
+- Origin authentication of the image, as distinct from the tampering entry about modifying an image in place. The source names no transport for the poll, and it does not say whether the node checks a signature.
 
 > mark:
 
@@ -351,7 +351,7 @@ your missing list, your notes and a digest of each file you read:
       "opened_digests": {
       "source.md": "fc745e273aff8be740a814f0a9b4a45d6f3c6fe39dc7c8efa2b879d4f270ac74",
       "model.json": "813efdcb4f1c937096475bc51e68a74f51059430ea8daf2e4e82e5f0734be07a",
-      "claims/stride.json": "bbfeb0506efa547ce96225331ee0cd2b845d7fb7a23e3be94995949c88b8f5a4"
+      "claims/stride.json": "c03da0c6b286e5db55e07cfe7d37a88b21a42c29f60a4f55cfeaccaeafb45e83"
       }
     }
   }
