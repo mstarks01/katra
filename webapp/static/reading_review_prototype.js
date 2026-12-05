@@ -661,9 +661,36 @@ const startPrototype = () => {
       root.setPointerCapture(ev.pointerId);
       ev.preventDefault();
     });
+    // Where a dragged trust boundary lands: before the first other column
+    // whose middle is right of the pointer. "No trust boundary stated" stays last.
+    const slotAt = (clientX, id) => {
+      const columns = [...root.querySelectorAll("g.zone")].filter((z) => z.dataset.zone && z.dataset.zone !== id)
+        .map((z) => ({ id: z.dataset.zone, rect: z.querySelector("rect").getBoundingClientRect() }));
+      const at = columns.findIndex((c) => clientX < c.rect.left + c.rect.width / 2);
+      return { columns, at: at < 0 ? columns.length : at };
+    };
+    const marker = s("line", { class: "insert-line", visibility: "hidden" });
+    root.append(marker);
+    const toSvgX = (clientX) => {
+      const ctm = root.getScreenCTM();
+      return (clientX - ctm.e) / ctm.a;
+    };
     root.addEventListener("pointermove", (ev) => {
       if (!dragging || Math.hypot(ev.clientX - dragging.x, ev.clientY - dragging.y) <= 6) return;
       root.classList.add("dragging");
+      if (dragging.kind === "zone") {
+        const ctm = root.getScreenCTM();
+        const moving = root.querySelector(`g.zone[data-zone="${dragging.id}"]`);
+        moving.classList.add("lifted");
+        moving.setAttribute("transform", `translate(${(ev.clientX - dragging.x) / ctm.a} 0)`);
+        const { columns, at } = slotAt(ev.clientX, dragging.id);
+        const edge = at < columns.length ? columns[at].rect.left - 8 : columns.length ? columns[columns.length - 1].rect.right + 8 : ev.clientX;
+        const box = moving.querySelector("rect");
+        const y1 = Number(box.getAttribute("y"));
+        Object.entries({ x1: toSvgX(edge), x2: toSvgX(edge), y1, y2: y1 + Number(box.getAttribute("height")), visibility: "visible" })
+          .forEach(([k, v]) => marker.setAttribute(k, v));
+        return;
+      }
       const zone = zoneAt(ev);
       const target = dragging.kind === "zone" && zone && !zone.dataset.zone ? null : zone;
       if (over && over !== target) over.classList.remove("drop");
@@ -690,13 +717,10 @@ const startPrototype = () => {
         if (moved && zone && zone.dataset.zone !== nearestZoneId(n)) n.group = zone.dataset.zone;
         else if (!moved) { const was = selected === id; selected = id; tapped("part", id, was); }
       } else if (moved) {
-        const shown = [...root.querySelectorAll("g.zone")].map((z) => z.dataset.zone).filter(Boolean);
-        const to = zone && zone.dataset.zone ? shown.indexOf(zone.dataset.zone) : -1;
-        if (to >= 0 && zone.dataset.zone !== id) {
-          const order = shown.filter((z) => z !== id);
-          order.splice(to, 0, id);
-          reading.zone_order = order;
-        }
+        const { columns, at } = slotAt(ev.clientX, id);
+        const order = columns.map((c) => c.id);
+        order.splice(at, 0, id);
+        reading.zone_order = order;
       } else {
         const was = selected === id;
         selected = id;
