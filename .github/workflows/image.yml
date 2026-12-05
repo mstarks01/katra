@@ -26,6 +26,7 @@ on:
       - examples/orders.md
       - frameworks/**
       - prompts/**
+      - tests/__init__.py
       - tests/factories.py
       - tests/image_checks.py
       - .github/workflows/image.yml
@@ -46,6 +47,7 @@ on:
       - examples/orders.md
       - frameworks/**
       - prompts/**
+      - tests/__init__.py
       - tests/factories.py
       - tests/image_checks.py
       - .github/workflows/image.yml

@@ -843,13 +843,17 @@ def workflow_paths(text: str, event: str) -> list[str]:
 
 
 def image_check_files() -> set[str]:
-    """The file ``tests/image_checks.py``, which the image job runs, and the
-    file of each module of ``tests`` that it imports, at any depth."""
+    """The file ``tests/image_checks.py``, which the image job runs, the
+    ``__init__`` of ``tests``, which Python runs first, and the file of each
+    module of ``tests`` that the script imports, at any depth."""
     source = REPO_ROOT / "tests" / "image_checks.py"
-    return {source.relative_to(REPO_ROOT).as_posix()} | {
-        module_file(module, REPO_ROOT).relative_to(REPO_ROOT).as_posix()
-        for module in import_closure([source], "tests", REPO_ROOT)
-        if module != "tests"
+    modules = {"tests", "tests.image_checks"} | import_closure(
+        [source], "tests", REPO_ROOT
+    )
+    return {
+        path.relative_to(REPO_ROOT).as_posix()
+        for module in modules
+        if (path := module_file(module, REPO_ROOT)) is not None
     }
 
 
@@ -875,6 +879,7 @@ def test_the_walk_reads_each_import_shape(tmp_path):
 def test_the_image_checks_import_a_module_of_tests():
     """Guards the closure: a walk that finds no import agrees with any filter."""
     assert image_check_files() >= {
+        "tests/__init__.py",
         "tests/image_checks.py",
         "tests/factories.py",
     }
