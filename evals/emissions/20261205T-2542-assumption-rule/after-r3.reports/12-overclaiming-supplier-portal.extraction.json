@@ -1,0 +1,908 @@
+{
+  "raw": {
+    "external_entities": [
+      {
+        "id": "entity:suppliers",
+        "name": "Suppliers",
+        "description": "Suppliers who upload compliance paperwork and sign in to the portal.",
+        "assets": [
+          "credentials",
+          "pii",
+          "business-critical-data"
+        ],
+        "source_excerpt": "Suppliers upload their compliance paperwork through a portal",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "kind": "human",
+        "trust_zone": "unknown"
+      },
+      {
+        "id": "entity:category-managers",
+        "name": "Category managers",
+        "description": "Category managers who review uploaded paperwork and approve or reject it.",
+        "assets": [],
+        "source_excerpt": "Our category managers, who work from the corporate network, review what has been uploaded and approve or reject it.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "kind": "human",
+        "trust_zone": "boundary:corporate-network"
+      },
+      {
+        "id": "entity:vendor",
+        "name": "Vendor",
+        "description": "The SaaS vendor that hosts the supplier document portal and pushes nightly extracts.",
+        "assets": [],
+        "source_excerpt": "The vendor hosts it and we do not run any part of it.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "kind": "external-system",
+        "trust_zone": "unknown"
+      }
+    ],
+    "processes": [
+      {
+        "id": "process:supplier-document-portal",
+        "name": "Supplier document portal",
+        "description": "SaaS portal through which suppliers upload paperwork and category managers review and approve or reject it.",
+        "assets": [
+          "pii",
+          "business-critical-data"
+        ],
+        "source_excerpt": "Supplier document portal.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "The vendor's datasheet says the platform is secure by design, that it uses enterprise-grade encryption throughout, that all access is fully authenticated and audited, and that the product is fully compliant. These are general product claims and do not establish the portal's individual controls.",
+        "technology": "SaaS",
+        "trust_zone": "boundary:vendor-hosting",
+        "exposure": "unknown",
+        "interface_kind": "web"
+      },
+      {
+        "id": "process:supplier-master-service",
+        "name": "Supplier master service",
+        "description": "Service that loads the nightly supplier data extract and writes records into the supplier database.",
+        "assets": [
+          "pii",
+          "business-critical-data"
+        ],
+        "source_excerpt": "Our supplier master service loads that file and writes the records into the supplier database.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "technology": "unknown",
+        "trust_zone": "boundary:cloud-account",
+        "exposure": "unknown",
+        "interface_kind": "non-web"
+      }
+    ],
+    "data_stores": [
+      {
+        "id": "store:vendor-platform",
+        "name": "Vendor platform",
+        "description": "Vendor-hosted platform where the uploaded compliance documents remain.",
+        "assets": [
+          "pii",
+          "business-critical-data"
+        ],
+        "source_excerpt": "The documents themselves stay in the vendor's platform.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "The vendor's datasheet says the platform is secure by design, that it uses enterprise-grade encryption throughout, that all access is fully authenticated and audited, and that the product is fully compliant. These are general product claims and do not establish this store's individual controls.",
+        "technology": "SaaS",
+        "trust_zone": "boundary:vendor-hosting",
+        "data_classification": "confidential",
+        "encryption_at_rest": {
+          "state": "unknown",
+          "detail": "The vendor's general claim of enterprise-grade encryption does not identify this store's at-rest mechanism."
+        }
+      },
+      {
+        "id": "store:landing-bucket",
+        "name": "Landing bucket",
+        "description": "Cloud-account bucket receiving the nightly supplier data extract.",
+        "assets": [
+          "pii",
+          "business-critical-data"
+        ],
+        "source_excerpt": "Every night the vendor pushes a supplier data extract to a landing bucket in our cloud account.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "technology": "Cloud storage bucket",
+        "trust_zone": "boundary:cloud-account",
+        "data_classification": "confidential",
+        "encryption_at_rest": {
+          "state": "absent",
+          "detail": "The runbook says the file arrives as a plain CSV and is picked up as-is."
+        }
+      },
+      {
+        "id": "store:supplier-database",
+        "name": "Supplier database",
+        "description": "Database into which the supplier master service writes supplier records.",
+        "assets": [
+          "pii",
+          "business-critical-data"
+        ],
+        "source_excerpt": "The bucket, the service and the database are all in our cloud account.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "technology": "Database",
+        "trust_zone": "boundary:cloud-account",
+        "data_classification": "confidential",
+        "encryption_at_rest": {
+          "state": "unknown",
+          "detail": ""
+        }
+      }
+    ],
+    "data_flows": [
+      {
+        "id": "flow:entity:suppliers>process:supplier-document-portal>upload-paperwork",
+        "name": "upload paperwork",
+        "description": "Suppliers upload compliance paperwork to the portal.",
+        "assets": [
+          "pii",
+          "business-critical-data"
+        ],
+        "source_excerpt": "Suppliers upload their compliance paperwork through a portal \u2014 insurance certificates, food safety audits, and contact details for their own staff.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "source": "entity:suppliers",
+        "destination": "process:supplier-document-portal",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "stated",
+          "detail": "Username and password issued by the vendor"
+        },
+        "data_description": "Insurance certificates, food safety audits, and contact details for supplier staff",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "operations": "write"
+      },
+      {
+        "id": "flow:process:supplier-document-portal>store:vendor-platform>store-documents",
+        "name": "store documents",
+        "description": "The portal stores uploaded compliance documents in the vendor platform.",
+        "assets": [
+          "pii",
+          "business-critical-data"
+        ],
+        "source_excerpt": "The documents themselves stay in the vendor's platform.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "source": "process:supplier-document-portal",
+        "destination": "store:vendor-platform",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "data_description": "Uploaded compliance paperwork",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "operations": "write"
+      },
+      {
+        "id": "flow:entity:category-managers>process:supplier-document-portal>review-submissions",
+        "name": "review submissions",
+        "description": "Category managers review uploaded paperwork and approve or reject it in the portal.",
+        "assets": [
+          "pii",
+          "business-critical-data"
+        ],
+        "source_excerpt": "Our category managers, who work from the corporate network, review what has been uploaded and approve or reject it.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "source": "entity:category-managers",
+        "destination": "process:supplier-document-portal",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "data_description": "Uploaded compliance paperwork and approval or rejection decisions",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "operations": "read-write"
+      },
+      {
+        "id": "flow:entity:vendor>store:landing-bucket>push-extract",
+        "name": "push extract",
+        "description": "The vendor pushes a nightly supplier data extract to the landing bucket.",
+        "assets": [
+          "pii",
+          "business-critical-data"
+        ],
+        "source_excerpt": "Every night the vendor pushes a supplier data extract to a landing bucket in our cloud account.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "source": "entity:vendor",
+        "destination": "store:landing-bucket",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "data_description": "Nightly supplier data extract",
+        "encryption_in_transit": {
+          "state": "stated",
+          "detail": "The nightly extract is described as encrypted end to end."
+        },
+        "operations": "write"
+      },
+      {
+        "id": "flow:store:landing-bucket>process:supplier-master-service>load-extract",
+        "name": "load extract",
+        "description": "The supplier master service loads the extract from the landing bucket.",
+        "assets": [
+          "pii",
+          "business-critical-data"
+        ],
+        "source_excerpt": "Our supplier master service loads that file",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "source": "store:landing-bucket",
+        "destination": "process:supplier-master-service",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "data_description": "Nightly supplier data extract",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "operations": "read"
+      },
+      {
+        "id": "flow:process:supplier-master-service>store:supplier-database>write-records",
+        "name": "write records",
+        "description": "The supplier master service writes extracted records into the supplier database.",
+        "assets": [
+          "pii",
+          "business-critical-data"
+        ],
+        "source_excerpt": "writes the records into the supplier database",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "source": "process:supplier-master-service",
+        "destination": "store:supplier-database",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "data_description": "Supplier records from the nightly extract",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "operations": "write"
+      }
+    ],
+    "trust_boundaries": [
+      {
+        "id": "boundary:vendor-hosting",
+        "name": "Vendor hosting",
+        "description": "The vendor-controlled hosting environment for the SaaS portal and platform.",
+        "assets": [],
+        "source_excerpt": "The vendor hosts it and we do not run any part of it.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "kind": "tenant"
+      },
+      {
+        "id": "boundary:corporate-network",
+        "name": "Corporate network",
+        "description": "The corporate network from which category managers work.",
+        "assets": [],
+        "source_excerpt": "Our category managers, who work from the corporate network",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "kind": "network"
+      },
+      {
+        "id": "boundary:cloud-account",
+        "name": "Cloud account",
+        "description": "The organisation's cloud account containing the landing bucket, supplier master service, and supplier database.",
+        "assets": [],
+        "source_excerpt": "The bucket, the service and the database are all in our cloud account.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "kind": "network"
+      }
+    ],
+    "assumptions": [
+      {
+        "assumption": "Suppliers are modeled as human external entities because they sign in and upload paperwork.",
+        "element_id": "entity:suppliers",
+        "attribute": "kind",
+        "basis": "The text describes suppliers signing in and uploading their own compliance paperwork."
+      },
+      {
+        "assumption": "The vendor is modeled as an external system because it operates the SaaS platform and pushes extracts.",
+        "element_id": "entity:vendor",
+        "attribute": "kind",
+        "basis": "The text describes the vendor as the operator of the hosted SaaS platform and the initiator of the nightly extract."
+      },
+      {
+        "assumption": "The supplier document portal presents a web interface.",
+        "element_id": "process:supplier-document-portal",
+        "attribute": "interface_kind",
+        "basis": "The system is explicitly described as a portal."
+      },
+      {
+        "assumption": "The supplier master service is non-web because it performs a nightly file-loading job rather than presenting a web interface.",
+        "element_id": "process:supplier-master-service",
+        "attribute": "interface_kind",
+        "basis": "The service is described as loading a nightly extract and writing records, with no web interface stated."
+      },
+      {
+        "assumption": "The vendor platform stores confidential data.",
+        "element_id": "store:vendor-platform",
+        "attribute": "data_classification",
+        "basis": "It stores insurance certificates, food safety audits, and contact details for supplier staff."
+      },
+      {
+        "assumption": "The landing bucket stores confidential data.",
+        "element_id": "store:landing-bucket",
+        "attribute": "data_classification",
+        "basis": "It receives the supplier data extract containing supplier records."
+      },
+      {
+        "assumption": "The supplier database stores confidential data.",
+        "element_id": "store:supplier-database",
+        "attribute": "data_classification",
+        "basis": "It stores the supplier records loaded from the extract."
+      },
+      {
+        "assumption": "The suppliers carry credentials, personally identifiable information, and business-critical compliance records.",
+        "element_id": "entity:suppliers",
+        "attribute": "assets",
+        "basis": "Suppliers use vendor-issued usernames and passwords, provide staff contact details, and supply compliance paperwork."
+      },
+      {
+        "assumption": "The supplier document portal handles personally identifiable information and business-critical compliance records.",
+        "element_id": "process:supplier-document-portal",
+        "attribute": "assets",
+        "basis": "The portal receives and supports review of staff contact details and compliance paperwork."
+      },
+      {
+        "assumption": "The supplier master service handles personally identifiable information and business-critical supplier records.",
+        "element_id": "process:supplier-master-service",
+        "attribute": "assets",
+        "basis": "It loads supplier extracts and writes supplier records."
+      },
+      {
+        "assumption": "The vendor platform holds personally identifiable information and business-critical compliance records.",
+        "element_id": "store:vendor-platform",
+        "attribute": "assets",
+        "basis": "The platform retains supplier staff contact details and compliance paperwork."
+      },
+      {
+        "assumption": "The landing bucket holds personally identifiable information and business-critical supplier records.",
+        "element_id": "store:landing-bucket",
+        "attribute": "assets",
+        "basis": "It receives supplier data extracts."
+      },
+      {
+        "assumption": "The supplier database holds personally identifiable information and business-critical supplier records.",
+        "element_id": "store:supplier-database",
+        "attribute": "assets",
+        "basis": "The service writes supplier records into it."
+      },
+      {
+        "assumption": "The supplier upload flow carries personally identifiable information and business-critical compliance records.",
+        "element_id": "flow:entity:suppliers>process:supplier-document-portal>upload-paperwork",
+        "attribute": "assets",
+        "basis": "The flow carries staff contact details and compliance paperwork."
+      },
+      {
+        "assumption": "The portal-to-platform flow carries personally identifiable information and business-critical compliance records.",
+        "element_id": "flow:process:supplier-document-portal>store:vendor-platform>store-documents",
+        "attribute": "assets",
+        "basis": "It carries uploaded compliance paperwork, including staff contact details."
+      },
+      {
+        "assumption": "The category-manager review flow carries personally identifiable information and business-critical compliance records.",
+        "element_id": "flow:entity:category-managers>process:supplier-document-portal>review-submissions",
+        "attribute": "assets",
+        "basis": "Managers review uploaded paperwork and submit approval or rejection decisions."
+      },
+      {
+        "assumption": "The vendor extract flow carries personally identifiable information and business-critical supplier records.",
+        "element_id": "flow:entity:vendor>store:landing-bucket>push-extract",
+        "attribute": "assets",
+        "basis": "It carries the nightly supplier data extract."
+      },
+      {
+        "assumption": "The bucket-to-service flow carries personally identifiable information and business-critical supplier records.",
+        "element_id": "flow:store:landing-bucket>process:supplier-master-service>load-extract",
+        "attribute": "assets",
+        "basis": "It carries the supplier data extract loaded by the service."
+      },
+      {
+        "assumption": "The service-to-database flow carries personally identifiable information and business-critical supplier records.",
+        "element_id": "flow:process:supplier-master-service>store:supplier-database>write-records",
+        "attribute": "assets",
+        "basis": "It carries supplier records written into the database."
+      }
+    ]
+  },
+  "normalized": {
+    "external_entities": [
+      {
+        "id": "entity:suppliers",
+        "name": "Suppliers",
+        "description": "Suppliers who upload compliance paperwork and sign in to the portal.",
+        "assets": [
+          "credentials",
+          "pii",
+          "business-critical-data"
+        ],
+        "source_excerpt": "Suppliers upload their compliance paperwork through a portal",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "kind": "human",
+        "trust_zone": "unknown"
+      },
+      {
+        "id": "entity:category-managers",
+        "name": "Category managers",
+        "description": "Category managers who review uploaded paperwork and approve or reject it.",
+        "assets": [],
+        "source_excerpt": "Our category managers, who work from the corporate network, review what has been uploaded and approve or reject it.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "kind": "human",
+        "trust_zone": "boundary:corporate-network"
+      },
+      {
+        "id": "entity:vendor",
+        "name": "Vendor",
+        "description": "The SaaS vendor that hosts the supplier document portal and pushes nightly extracts.",
+        "assets": [],
+        "source_excerpt": "The vendor hosts it and we do not run any part of it.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "kind": "external-system",
+        "trust_zone": "unknown"
+      }
+    ],
+    "processes": [
+      {
+        "id": "process:supplier-document-portal",
+        "name": "Supplier document portal",
+        "description": "SaaS portal through which suppliers upload paperwork and category managers review and approve or reject it.",
+        "assets": [
+          "pii",
+          "business-critical-data"
+        ],
+        "source_excerpt": "Supplier document portal.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "The vendor's datasheet says the platform is secure by design, that it uses enterprise-grade encryption throughout, that all access is fully authenticated and audited, and that the product is fully compliant. These are general product claims and do not establish the portal's individual controls.",
+        "technology": "SaaS",
+        "trust_zone": "boundary:vendor-hosting",
+        "exposure": "unknown",
+        "interface_kind": "web"
+      },
+      {
+        "id": "process:supplier-master-service",
+        "name": "Supplier master service",
+        "description": "Service that loads the nightly supplier data extract and writes records into the supplier database.",
+        "assets": [
+          "pii",
+          "business-critical-data"
+        ],
+        "source_excerpt": "Our supplier master service loads that file and writes the records into the supplier database.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "technology": "unknown",
+        "trust_zone": "boundary:cloud-account",
+        "exposure": "unknown",
+        "interface_kind": "non-web"
+      }
+    ],
+    "data_stores": [
+      {
+        "id": "store:vendor-platform",
+        "name": "Vendor platform",
+        "description": "Vendor-hosted platform where the uploaded compliance documents remain.",
+        "assets": [
+          "pii",
+          "business-critical-data"
+        ],
+        "source_excerpt": "The documents themselves stay in the vendor's platform.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "The vendor's datasheet says the platform is secure by design, that it uses enterprise-grade encryption throughout, that all access is fully authenticated and audited, and that the product is fully compliant. These are general product claims and do not establish this store's individual controls.",
+        "technology": "SaaS",
+        "trust_zone": "boundary:vendor-hosting",
+        "data_classification": "confidential",
+        "encryption_at_rest": {
+          "state": "unknown",
+          "detail": "The vendor's general claim of enterprise-grade encryption does not identify this store's at-rest mechanism."
+        }
+      },
+      {
+        "id": "store:landing-bucket",
+        "name": "Landing bucket",
+        "description": "Cloud-account bucket receiving the nightly supplier data extract.",
+        "assets": [
+          "pii",
+          "business-critical-data"
+        ],
+        "source_excerpt": "Every night the vendor pushes a supplier data extract to a landing bucket in our cloud account.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "technology": "Cloud storage bucket",
+        "trust_zone": "boundary:cloud-account",
+        "data_classification": "confidential",
+        "encryption_at_rest": {
+          "state": "absent",
+          "detail": "The runbook says the file arrives as a plain CSV and is picked up as-is."
+        }
+      },
+      {
+        "id": "store:supplier-database",
+        "name": "Supplier database",
+        "description": "Database into which the supplier master service writes supplier records.",
+        "assets": [
+          "pii",
+          "business-critical-data"
+        ],
+        "source_excerpt": "The bucket, the service and the database are all in our cloud account.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "technology": "Database",
+        "trust_zone": "boundary:cloud-account",
+        "data_classification": "confidential",
+        "encryption_at_rest": {
+          "state": "unknown",
+          "detail": ""
+        }
+      }
+    ],
+    "data_flows": [
+      {
+        "id": "flow:entity:suppliers>process:supplier-document-portal>upload-paperwork",
+        "name": "upload paperwork",
+        "description": "Suppliers upload compliance paperwork to the portal.",
+        "assets": [
+          "pii",
+          "business-critical-data"
+        ],
+        "source_excerpt": "Suppliers upload their compliance paperwork through a portal \u2014 insurance certificates, food safety audits, and contact details for their own staff.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "source": "entity:suppliers",
+        "destination": "process:supplier-document-portal",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "stated",
+          "detail": "Username and password issued by the vendor"
+        },
+        "data_description": "Insurance certificates, food safety audits, and contact details for supplier staff",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "operations": "write"
+      },
+      {
+        "id": "flow:process:supplier-document-portal>store:vendor-platform>store-documents",
+        "name": "store documents",
+        "description": "The portal stores uploaded compliance documents in the vendor platform.",
+        "assets": [
+          "pii",
+          "business-critical-data"
+        ],
+        "source_excerpt": "The documents themselves stay in the vendor's platform.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "source": "process:supplier-document-portal",
+        "destination": "store:vendor-platform",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "data_description": "Uploaded compliance paperwork",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "operations": "write"
+      },
+      {
+        "id": "flow:entity:category-managers>process:supplier-document-portal>review-submissions",
+        "name": "review submissions",
+        "description": "Category managers review uploaded paperwork and approve or reject it in the portal.",
+        "assets": [
+          "pii",
+          "business-critical-data"
+        ],
+        "source_excerpt": "Our category managers, who work from the corporate network, review what has been uploaded and approve or reject it.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "source": "entity:category-managers",
+        "destination": "process:supplier-document-portal",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "data_description": "Uploaded compliance paperwork and approval or rejection decisions",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "operations": "read-write"
+      },
+      {
+        "id": "flow:entity:vendor>store:landing-bucket>push-extract",
+        "name": "push extract",
+        "description": "The vendor pushes a nightly supplier data extract to the landing bucket.",
+        "assets": [
+          "pii",
+          "business-critical-data"
+        ],
+        "source_excerpt": "Every night the vendor pushes a supplier data extract to a landing bucket in our cloud account.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "source": "entity:vendor",
+        "destination": "store:landing-bucket",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "data_description": "Nightly supplier data extract",
+        "encryption_in_transit": {
+          "state": "stated",
+          "detail": "The nightly extract is described as encrypted end to end."
+        },
+        "operations": "write"
+      },
+      {
+        "id": "flow:store:landing-bucket>process:supplier-master-service>load-extract",
+        "name": "load extract",
+        "description": "The supplier master service loads the extract from the landing bucket.",
+        "assets": [
+          "pii",
+          "business-critical-data"
+        ],
+        "source_excerpt": "Our supplier master service loads that file",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "source": "store:landing-bucket",
+        "destination": "process:supplier-master-service",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "data_description": "Nightly supplier data extract",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "operations": "read"
+      },
+      {
+        "id": "flow:process:supplier-master-service>store:supplier-database>write-records",
+        "name": "write records",
+        "description": "The supplier master service writes extracted records into the supplier database.",
+        "assets": [
+          "pii",
+          "business-critical-data"
+        ],
+        "source_excerpt": "writes the records into the supplier database",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "source": "process:supplier-master-service",
+        "destination": "store:supplier-database",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "data_description": "Supplier records from the nightly extract",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "operations": "write"
+      }
+    ],
+    "trust_boundaries": [
+      {
+        "id": "boundary:vendor-hosting",
+        "name": "Vendor hosting",
+        "description": "The vendor-controlled hosting environment for the SaaS portal and platform.",
+        "assets": [],
+        "source_excerpt": "The vendor hosts it and we do not run any part of it.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "kind": "tenant"
+      },
+      {
+        "id": "boundary:corporate-network",
+        "name": "Corporate network",
+        "description": "The corporate network from which category managers work.",
+        "assets": [],
+        "source_excerpt": "Our category managers, who work from the corporate network",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "kind": "network"
+      },
+      {
+        "id": "boundary:cloud-account",
+        "name": "Cloud account",
+        "description": "The organisation's cloud account containing the landing bucket, supplier master service, and supplier database.",
+        "assets": [],
+        "source_excerpt": "The bucket, the service and the database are all in our cloud account.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "kind": "network"
+      }
+    ],
+    "assumptions": [
+      {
+        "assumption": "Suppliers are modeled as human external entities because they sign in and upload paperwork.",
+        "element_id": "entity:suppliers",
+        "attribute": "kind",
+        "basis": "The text describes suppliers signing in and uploading their own compliance paperwork."
+      },
+      {
+        "assumption": "The vendor is modeled as an external system because it operates the SaaS platform and pushes extracts.",
+        "element_id": "entity:vendor",
+        "attribute": "kind",
+        "basis": "The text describes the vendor as the operator of the hosted SaaS platform and the initiator of the nightly extract."
+      },
+      {
+        "assumption": "The supplier document portal presents a web interface.",
+        "element_id": "process:supplier-document-portal",
+        "attribute": "interface_kind",
+        "basis": "The system is explicitly described as a portal."
+      },
+      {
+        "assumption": "The supplier master service is non-web because it performs a nightly file-loading job rather than presenting a web interface.",
+        "element_id": "process:supplier-master-service",
+        "attribute": "interface_kind",
+        "basis": "The service is described as loading a nightly extract and writing records, with no web interface stated."
+      },
+      {
+        "assumption": "The vendor platform stores confidential data.",
+        "element_id": "store:vendor-platform",
+        "attribute": "data_classification",
+        "basis": "It stores insurance certificates, food safety audits, and contact details for supplier staff."
+      },
+      {
+        "assumption": "The landing bucket stores confidential data.",
+        "element_id": "store:landing-bucket",
+        "attribute": "data_classification",
+        "basis": "It receives the supplier data extract containing supplier records."
+      },
+      {
+        "assumption": "The supplier database stores confidential data.",
+        "element_id": "store:supplier-database",
+        "attribute": "data_classification",
+        "basis": "It stores the supplier records loaded from the extract."
+      },
+      {
+        "assumption": "The suppliers carry credentials, personally identifiable information, and business-critical compliance records.",
+        "element_id": "entity:suppliers",
+        "attribute": "assets",
+        "basis": "Suppliers use vendor-issued usernames and passwords, provide staff contact details, and supply compliance paperwork."
+      },
+      {
+        "assumption": "The supplier document portal handles personally identifiable information and business-critical compliance records.",
+        "element_id": "process:supplier-document-portal",
+        "attribute": "assets",
+        "basis": "The portal receives and supports review of staff contact details and compliance paperwork."
+      },
+      {
+        "assumption": "The supplier master service handles personally identifiable information and business-critical supplier records.",
+        "element_id": "process:supplier-master-service",
+        "attribute": "assets",
+        "basis": "It loads supplier extracts and writes supplier records."
+      },
+      {
+        "assumption": "The vendor platform holds personally identifiable information and business-critical compliance records.",
+        "element_id": "store:vendor-platform",
+        "attribute": "assets",
+        "basis": "The platform retains supplier staff contact details and compliance paperwork."
+      },
+      {
+        "assumption": "The landing bucket holds personally identifiable information and business-critical supplier records.",
+        "element_id": "store:landing-bucket",
+        "attribute": "assets",
+        "basis": "It receives supplier data extracts."
+      },
+      {
+        "assumption": "The supplier database holds personally identifiable information and business-critical supplier records.",
+        "element_id": "store:supplier-database",
+        "attribute": "assets",
+        "basis": "The service writes supplier records into it."
+      },
+      {
+        "assumption": "The supplier upload flow carries personally identifiable information and business-critical compliance records.",
+        "element_id": "flow:entity:suppliers>process:supplier-document-portal>upload-paperwork",
+        "attribute": "assets",
+        "basis": "The flow carries staff contact details and compliance paperwork."
+      },
+      {
+        "assumption": "The portal-to-platform flow carries personally identifiable information and business-critical compliance records.",
+        "element_id": "flow:process:supplier-document-portal>store:vendor-platform>store-documents",
+        "attribute": "assets",
+        "basis": "It carries uploaded compliance paperwork, including staff contact details."
+      },
+      {
+        "assumption": "The category-manager review flow carries personally identifiable information and business-critical compliance records.",
+        "element_id": "flow:entity:category-managers>process:supplier-document-portal>review-submissions",
+        "attribute": "assets",
+        "basis": "Managers review uploaded paperwork and submit approval or rejection decisions."
+      },
+      {
+        "assumption": "The vendor extract flow carries personally identifiable information and business-critical supplier records.",
+        "element_id": "flow:entity:vendor>store:landing-bucket>push-extract",
+        "attribute": "assets",
+        "basis": "It carries the nightly supplier data extract."
+      },
+      {
+        "assumption": "The bucket-to-service flow carries personally identifiable information and business-critical supplier records.",
+        "element_id": "flow:store:landing-bucket>process:supplier-master-service>load-extract",
+        "attribute": "assets",
+        "basis": "It carries the supplier data extract loaded by the service."
+      },
+      {
+        "assumption": "The service-to-database flow carries personally identifiable information and business-critical supplier records.",
+        "element_id": "flow:process:supplier-master-service>store:supplier-database>write-records",
+        "attribute": "assets",
+        "basis": "It carries supplier records written into the database."
+      }
+    ],
+    "capabilities": [],
+    "excerpt_repairs": []
+  },
+  "issues": [],
+  "repair": null
+}

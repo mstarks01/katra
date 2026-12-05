@@ -1,0 +1,790 @@
+{
+  "raw": {
+    "external_entities": [
+      {
+        "id": "entity:applicant",
+        "name": "Applicant",
+        "description": "Homeowners, builders, and architects who apply for building permits and upload plan drawings.",
+        "assets": [
+          "business-critical-data",
+          "pii"
+        ],
+        "source_excerpt": "Applicants (homeowners, builders, architects) apply for building permits on the portal from anywhere.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "Applicants are not placed in a named zone; the text says they apply from anywhere.",
+        "kind": "human",
+        "trust_zone": "unknown"
+      },
+      {
+        "id": "entity:inspector",
+        "name": "Inspector",
+        "description": "Inspectors who review applications, zoom into plan tiles, and record decisions.",
+        "assets": [
+          "business-critical-data",
+          "pii"
+        ],
+        "source_excerpt": "Inspectors review applications and record their decisions through the permit service from the city network.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "All inspectors in a district use one shared inspector login.",
+        "kind": "human",
+        "trust_zone": "boundary:city-network"
+      }
+    ],
+    "processes": [
+      {
+        "id": "process:permit-gateway",
+        "name": "Permit gateway",
+        "description": "Receives application requests, applies request-rate and body-size limits, and passes requests to the permit service.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "Every application request goes through the permit gateway, which faces the internet.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "Allows 60 requests a minute from one IP address and rejects request bodies over 5 MB.",
+        "technology": "unknown",
+        "trust_zone": "boundary:citys-cloud-account",
+        "exposure": "internet-facing",
+        "interface_kind": "unknown"
+      },
+      {
+        "id": "process:permit-service",
+        "name": "Permit service",
+        "description": "Keeps permit applications, their status, and inspectors' decisions in the permit database; inspectors use it to review applications and record decisions.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "The permit service keeps applications, their status and the inspectors' decisions in the permit database.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "Marta thinks the permit service limits how many open applications one account can have, but nobody has checked that.",
+        "technology": "unknown",
+        "trust_zone": "boundary:citys-cloud-account",
+        "exposure": "unknown",
+        "interface_kind": "unknown"
+      },
+      {
+        "id": "process:plan-upload-service",
+        "name": "Plan upload service",
+        "description": "Receives plan drawings, saves each file in the plan store, and hands it to the plan renderer.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "Applicants upload them straight to the plan upload service, which is also on the internet.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "Has no size limit and no rate limit.",
+        "technology": "unknown",
+        "trust_zone": "boundary:citys-cloud-account",
+        "exposure": "internet-facing",
+        "interface_kind": "unknown"
+      },
+      {
+        "id": "process:plan-renderer",
+        "name": "Plan renderer",
+        "description": "Converts PDFs into image tiles for inspectors and writes the tiles back to the plan store.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "The plan renderer converts each PDF into image tiles that inspectors can zoom into, and writes the tiles back to the plan store.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "Runs four conversions at a time; anything more waits.",
+        "technology": "unknown",
+        "trust_zone": "boundary:citys-cloud-account",
+        "exposure": "unknown",
+        "interface_kind": "unknown"
+      }
+    ],
+    "data_stores": [
+      {
+        "id": "store:permit-database",
+        "name": "Permit database",
+        "description": "Stores permit applications, their status, and inspectors' decisions.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "The permit service keeps applications, their status and the inspectors' decisions in the permit database.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "technology": "unknown",
+        "trust_zone": "boundary:citys-cloud-account",
+        "data_classification": "unknown",
+        "encryption_at_rest": {
+          "state": "unknown",
+          "detail": "unknown"
+        }
+      },
+      {
+        "id": "store:plan-store",
+        "name": "Plan store",
+        "description": "Stores uploaded plan files and rendered image tiles.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "It saves each file in the plan store and hands it to the plan renderer.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The plan renderer writes the image tiles back to the plan store.",
+        "technology": "unknown",
+        "trust_zone": "boundary:citys-cloud-account",
+        "data_classification": "unknown",
+        "encryption_at_rest": {
+          "state": "unknown",
+          "detail": "unknown"
+        }
+      }
+    ],
+    "data_flows": [
+      {
+        "id": "flow:entity:applicant>process:permit-gateway>submit-application-request",
+        "name": "submit application request",
+        "description": "Applicant submits an application request to the permit gateway.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "Applicants (homeowners, builders, architects) apply for building permits on the portal from anywhere.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "entity:applicant",
+        "destination": "process:permit-gateway",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "unknown"
+        },
+        "data_description": "building permit application",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "unknown"
+        },
+        "operations": "write"
+      },
+      {
+        "id": "flow:process:permit-gateway>process:permit-service>pass-application-request",
+        "name": "pass application request",
+        "description": "Permit gateway passes each application request to the permit service.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "It passes each request on to the permit service.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "process:permit-gateway",
+        "destination": "process:permit-service",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "unknown"
+        },
+        "data_description": "application request",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "unknown"
+        },
+        "operations": "unknown"
+      },
+      {
+        "id": "flow:entity:applicant>process:plan-upload-service>upload-plan-drawing",
+        "name": "upload plan drawing",
+        "description": "Applicant uploads a plan drawing directly to the plan upload service.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "Applicants upload them straight to the plan upload service, which is also on the internet.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "entity:applicant",
+        "destination": "process:plan-upload-service",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "unknown"
+        },
+        "data_description": "plan drawing PDF",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "unknown"
+        },
+        "operations": "write"
+      },
+      {
+        "id": "flow:process:plan-upload-service>store:plan-store>save-plan-file",
+        "name": "save plan file",
+        "description": "Plan upload service saves each uploaded plan file in the plan store.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "It saves each file in the plan store",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "process:plan-upload-service",
+        "destination": "store:plan-store",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "unknown"
+        },
+        "data_description": "uploaded plan drawing PDF",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "unknown"
+        },
+        "operations": "write"
+      },
+      {
+        "id": "flow:process:plan-upload-service>process:plan-renderer>hand-plan-file",
+        "name": "hand plan file",
+        "description": "Plan upload service hands the uploaded PDF to the plan renderer.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "The plan upload service has no size limit and no rate limit: architects send very large PDFs and we did not want to turn anyone away. It saves each file in the plan store and hands it to the plan renderer.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "process:plan-upload-service",
+        "destination": "process:plan-renderer",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "unknown"
+        },
+        "data_description": "plan drawing PDF",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "unknown"
+        },
+        "operations": "write"
+      },
+      {
+        "id": "flow:process:plan-renderer>store:plan-store>write-image-tiles",
+        "name": "write image tiles",
+        "description": "Plan renderer writes converted image tiles to the plan store.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "The plan renderer converts each PDF into image tiles that inspectors can zoom into, and writes the tiles back to the plan store.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "process:plan-renderer",
+        "destination": "store:plan-store",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "unknown"
+        },
+        "data_description": "rendered image tiles",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "unknown"
+        },
+        "operations": "write"
+      },
+      {
+        "id": "flow:entity:inspector>process:permit-service>review-applications",
+        "name": "review applications",
+        "description": "Inspector reviews applications and records decisions through the permit service.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "Inspectors review applications and record their decisions through the permit service from the city network.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "All inspectors in a district use one shared inspector login.",
+        "source": "entity:inspector",
+        "destination": "process:permit-service",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "stated",
+          "detail": "shared inspector login"
+        },
+        "data_description": "permit applications and inspectors' decisions",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "unknown"
+        },
+        "operations": "read-write"
+      },
+      {
+        "id": "flow:process:permit-service>store:permit-database>keep-permit-records",
+        "name": "keep permit records",
+        "description": "Permit service keeps applications, their status, and inspectors' decisions in the permit database.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "The permit service keeps applications, their status and the inspectors' decisions in the permit database.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "process:permit-service",
+        "destination": "store:permit-database",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "unknown"
+        },
+        "data_description": "applications, application status, and inspectors' decisions",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "unknown"
+        },
+        "operations": "write"
+      },
+      {
+        "id": "flow:entity:inspector>process:plan-renderer>zoom-image-tiles",
+        "name": "zoom image tiles",
+        "description": "Inspector zooms into rendered image tiles through the plan renderer.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "The plan renderer converts each PDF into image tiles that inspectors can zoom into",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "entity:inspector",
+        "destination": "process:plan-renderer",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "unknown"
+        },
+        "data_description": "rendered image tiles",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "unknown"
+        },
+        "operations": "read"
+      }
+    ],
+    "trust_boundaries": [
+      {
+        "id": "boundary:city-network",
+        "name": "city network",
+        "description": "The city network from which inspectors access the permit service.",
+        "assets": [],
+        "source_excerpt": "Inspectors review applications and record their decisions through the permit service from the city network.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "kind": "network"
+      },
+      {
+        "id": "boundary:citys-cloud-account",
+        "name": "city's cloud account",
+        "description": "The city's cloud account in which the permit services, renderer, and stores run.",
+        "assets": [],
+        "source_excerpt": "The permit service, the plan upload service, the plan renderer, the permit database and the plan store run in the city's cloud account.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "kind": "network"
+      }
+    ],
+    "assumptions": []
+  },
+  "normalized": {
+    "external_entities": [
+      {
+        "id": "entity:applicant",
+        "name": "Applicant",
+        "description": "Homeowners, builders, and architects who apply for building permits and upload plan drawings.",
+        "assets": [
+          "business-critical-data",
+          "pii"
+        ],
+        "source_excerpt": "Applicants (homeowners, builders, architects) apply for building permits on the portal from anywhere.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "Applicants are not placed in a named zone; the text says they apply from anywhere.",
+        "kind": "human",
+        "trust_zone": "unknown"
+      },
+      {
+        "id": "entity:inspector",
+        "name": "Inspector",
+        "description": "Inspectors who review applications, zoom into plan tiles, and record decisions.",
+        "assets": [
+          "business-critical-data",
+          "pii"
+        ],
+        "source_excerpt": "Inspectors review applications and record their decisions through the permit service from the city network.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "All inspectors in a district use one shared inspector login.",
+        "kind": "human",
+        "trust_zone": "boundary:city-network"
+      }
+    ],
+    "processes": [
+      {
+        "id": "process:permit-gateway",
+        "name": "Permit gateway",
+        "description": "Receives application requests, applies request-rate and body-size limits, and passes requests to the permit service.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "Every application request goes through the permit gateway, which faces the internet.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "Allows 60 requests a minute from one IP address and rejects request bodies over 5 MB.",
+        "technology": "unknown",
+        "trust_zone": "boundary:citys-cloud-account",
+        "exposure": "internet-facing",
+        "interface_kind": "unknown"
+      },
+      {
+        "id": "process:permit-service",
+        "name": "Permit service",
+        "description": "Keeps permit applications, their status, and inspectors' decisions in the permit database; inspectors use it to review applications and record decisions.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "The permit service keeps applications, their status and the inspectors' decisions in the permit database.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "Marta thinks the permit service limits how many open applications one account can have, but nobody has checked that.",
+        "technology": "unknown",
+        "trust_zone": "boundary:citys-cloud-account",
+        "exposure": "unknown",
+        "interface_kind": "unknown"
+      },
+      {
+        "id": "process:plan-upload-service",
+        "name": "Plan upload service",
+        "description": "Receives plan drawings, saves each file in the plan store, and hands it to the plan renderer.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "Applicants upload them straight to the plan upload service, which is also on the internet.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "Has no size limit and no rate limit.",
+        "technology": "unknown",
+        "trust_zone": "boundary:citys-cloud-account",
+        "exposure": "internet-facing",
+        "interface_kind": "unknown"
+      },
+      {
+        "id": "process:plan-renderer",
+        "name": "Plan renderer",
+        "description": "Converts PDFs into image tiles for inspectors and writes the tiles back to the plan store.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "The plan renderer converts each PDF into image tiles that inspectors can zoom into, and writes the tiles back to the plan store.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "Runs four conversions at a time; anything more waits.",
+        "technology": "unknown",
+        "trust_zone": "boundary:citys-cloud-account",
+        "exposure": "unknown",
+        "interface_kind": "unknown"
+      }
+    ],
+    "data_stores": [
+      {
+        "id": "store:permit-database",
+        "name": "Permit database",
+        "description": "Stores permit applications, their status, and inspectors' decisions.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "The permit service keeps applications, their status and the inspectors' decisions in the permit database.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "technology": "unknown",
+        "trust_zone": "boundary:citys-cloud-account",
+        "data_classification": "unknown",
+        "encryption_at_rest": {
+          "state": "unknown",
+          "detail": "unknown"
+        }
+      },
+      {
+        "id": "store:plan-store",
+        "name": "Plan store",
+        "description": "Stores uploaded plan files and rendered image tiles.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "It saves each file in the plan store and hands it to the plan renderer.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The plan renderer writes the image tiles back to the plan store.",
+        "technology": "unknown",
+        "trust_zone": "boundary:citys-cloud-account",
+        "data_classification": "unknown",
+        "encryption_at_rest": {
+          "state": "unknown",
+          "detail": "unknown"
+        }
+      }
+    ],
+    "data_flows": [
+      {
+        "id": "flow:entity:applicant>process:permit-gateway>submit-application-request",
+        "name": "submit application request",
+        "description": "Applicant submits an application request to the permit gateway.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "Applicants (homeowners, builders, architects) apply for building permits on the portal from anywhere.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "entity:applicant",
+        "destination": "process:permit-gateway",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "unknown"
+        },
+        "data_description": "building permit application",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "unknown"
+        },
+        "operations": "write"
+      },
+      {
+        "id": "flow:process:permit-gateway>process:permit-service>pass-application-request",
+        "name": "pass application request",
+        "description": "Permit gateway passes each application request to the permit service.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "It passes each request on to the permit service.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "process:permit-gateway",
+        "destination": "process:permit-service",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "unknown"
+        },
+        "data_description": "application request",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "unknown"
+        },
+        "operations": "unknown"
+      },
+      {
+        "id": "flow:entity:applicant>process:plan-upload-service>upload-plan-drawing",
+        "name": "upload plan drawing",
+        "description": "Applicant uploads a plan drawing directly to the plan upload service.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "Applicants upload them straight to the plan upload service, which is also on the internet.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "entity:applicant",
+        "destination": "process:plan-upload-service",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "unknown"
+        },
+        "data_description": "plan drawing PDF",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "unknown"
+        },
+        "operations": "write"
+      },
+      {
+        "id": "flow:process:plan-upload-service>store:plan-store>save-plan-file",
+        "name": "save plan file",
+        "description": "Plan upload service saves each uploaded plan file in the plan store.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "It saves each file in the plan store",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "process:plan-upload-service",
+        "destination": "store:plan-store",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "unknown"
+        },
+        "data_description": "uploaded plan drawing PDF",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "unknown"
+        },
+        "operations": "write"
+      },
+      {
+        "id": "flow:process:plan-upload-service>process:plan-renderer>hand-plan-file",
+        "name": "hand plan file",
+        "description": "Plan upload service hands the uploaded PDF to the plan renderer.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "The plan upload service has no size limit and no rate limit: architects send very large PDFs and we did not want to turn anyone away. It saves each file in the plan store and hands it to the plan renderer.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "process:plan-upload-service",
+        "destination": "process:plan-renderer",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "unknown"
+        },
+        "data_description": "plan drawing PDF",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "unknown"
+        },
+        "operations": "write"
+      },
+      {
+        "id": "flow:process:plan-renderer>store:plan-store>write-image-tiles",
+        "name": "write image tiles",
+        "description": "Plan renderer writes converted image tiles to the plan store.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "The plan renderer converts each PDF into image tiles that inspectors can zoom into, and writes the tiles back to the plan store.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "process:plan-renderer",
+        "destination": "store:plan-store",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "unknown"
+        },
+        "data_description": "rendered image tiles",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "unknown"
+        },
+        "operations": "write"
+      },
+      {
+        "id": "flow:entity:inspector>process:permit-service>review-applications",
+        "name": "review applications",
+        "description": "Inspector reviews applications and records decisions through the permit service.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "Inspectors review applications and record their decisions through the permit service from the city network.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "All inspectors in a district use one shared inspector login.",
+        "source": "entity:inspector",
+        "destination": "process:permit-service",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "stated",
+          "detail": "shared inspector login"
+        },
+        "data_description": "permit applications and inspectors' decisions",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "unknown"
+        },
+        "operations": "read-write"
+      },
+      {
+        "id": "flow:process:permit-service>store:permit-database>keep-permit-records",
+        "name": "keep permit records",
+        "description": "Permit service keeps applications, their status, and inspectors' decisions in the permit database.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "The permit service keeps applications, their status and the inspectors' decisions in the permit database.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "process:permit-service",
+        "destination": "store:permit-database",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "unknown"
+        },
+        "data_description": "applications, application status, and inspectors' decisions",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "unknown"
+        },
+        "operations": "write"
+      },
+      {
+        "id": "flow:entity:inspector>process:plan-renderer>zoom-image-tiles",
+        "name": "zoom image tiles",
+        "description": "Inspector zooms into rendered image tiles through the plan renderer.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "The plan renderer converts each PDF into image tiles that inspectors can zoom into",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "entity:inspector",
+        "destination": "process:plan-renderer",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "unknown"
+        },
+        "data_description": "rendered image tiles",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "unknown"
+        },
+        "operations": "read"
+      }
+    ],
+    "trust_boundaries": [
+      {
+        "id": "boundary:city-network",
+        "name": "city network",
+        "description": "The city network from which inspectors access the permit service.",
+        "assets": [],
+        "source_excerpt": "Inspectors review applications and record their decisions through the permit service from the city network.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "kind": "network"
+      },
+      {
+        "id": "boundary:citys-cloud-account",
+        "name": "city's cloud account",
+        "description": "The city's cloud account in which the permit services, renderer, and stores run.",
+        "assets": [],
+        "source_excerpt": "The permit service, the plan upload service, the plan renderer, the permit database and the plan store run in the city's cloud account.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "kind": "network"
+      }
+    ],
+    "assumptions": [],
+    "capabilities": [],
+    "excerpt_repairs": []
+  },
+  "issues": [],
+  "repair": null
+}
