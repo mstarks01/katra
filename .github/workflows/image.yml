@@ -85,6 +85,7 @@ jobs:
       # limits of compose.yaml keep that margin over the app and its
       # run-time checks.
       CHECK_PEAKS: |
+        set -e
         cd /sys/fs/cgroup
         echo "memory peak: $(cat memory.peak) of $(cat memory.max) bytes"
         echo "task peak: $(cat pids.peak) of $(cat pids.max)"
