@@ -389,6 +389,21 @@ def apply_answers(
     has no row; both still quote their lines of the answers Source. A
     question-kind answer writes a row for each part it answers.
     """
+    linked, issues, spans = _linked(catalog, model, links, facts, controls)
+    answered, unmatched = fact_rows(linked, model, facts, spans)
+    return answered, [*issues, *unmatched]
+
+
+def _linked(
+    catalog: AssertionCatalog,
+    model: SystemModel,
+    links: Sequence[LinkAnswer],
+    facts: Sequence[FactAnswer],
+    controls: ControlLines,
+) -> tuple[AssertionCatalog, list[CatalogIssue], list[SupportSpan]]:
+    """The link step of :func:`apply_answers`: the catalog with each link
+    answer written, the issues of the links, and the span of each fact
+    answer's line in the composed answers Source."""
     text, link_spans, fact_spans = _composed(links, facts, controls)
     digest = text_digest(text)
     linked, issues = _link_rows(catalog, model, links, text, digest, link_spans)
@@ -402,8 +417,7 @@ def apply_answers(
         )
         for start, end in fact_spans
     ]
-    answered, unmatched = fact_rows(linked, model, facts, spans)
-    return answered, [*issues, *unmatched]
+    return linked, issues, spans
 
 
 #: Why a link answer places nothing, by the issue :func:`apply_answers` raises
@@ -438,8 +452,8 @@ def check_answers(
     """Refuse an answer that would place nothing, before a resumed run is admitted.
 
     **The one admission check of a submission's answers.** Its caller is
-    :meth:`~katra.answer_state.QuestionSet.admit`. A link answer is
-    written by :func:`apply_answers` here, and each issue it would raise is a
+    :meth:`~katra.answer_state.QuestionSet.admit`. Each link answer
+    is checked by :func:`_link_issues`, and each issue it raises is a
     refusal, so a wrong link writes nothing. A link answer with no catalog to
     write it into raises :class:`NoCatalogError`. ``asked`` is the facts the
     job's questions name, and ``asked_links`` the :func:`fold_principal` keys of the
@@ -481,12 +495,12 @@ def _link_issues(
 ) -> list[CatalogIssue]:
     """The issues that :func:`apply_answers` raises for ``link`` alone.
 
-    Only the link step raises an issue for a link, so this runs that step and
-    writes no fact row. A check of each link of a save then reads the
-    catalog once for each link, and not the whole answer write.
+    Only the link step (:func:`_linked`) raises an issue for a link, so this
+    runs that step and writes no fact row. A check of each link of a save
+    then reads the catalog once for each link, and not the whole answer
+    write.
     """
-    text, link_spans, _ = _composed([link], [], ())
-    _, issues = _link_rows(catalog, model, [link], text, text_digest(text), link_spans)
+    _, issues, _ = _linked(catalog, model, [link], [], ())
     return issues
 
 

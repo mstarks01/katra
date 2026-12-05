@@ -458,8 +458,8 @@ class TestTheReportPage:
 
 class TestTheWorkOfALinkCheck:
     """A save checks each link answer alone, with the link step only. So the
-    check of a save writes no fact row for each link, and its work grows with
-    the links times the principals, not with the links times the catalog."""
+    check of a save reads the catalog once for each link, at most
+    ``MAX_LINK_ANSWERS`` times, and writes no fact row for a link."""
 
     def fact_writes(self, monkeypatch, count):
         """How many times a check of ``count`` link answers writes fact rows."""
