@@ -1,0 +1,1327 @@
+{
+  "raw": {
+    "external_entities": [
+      {
+        "id": "entity:partner-system",
+        "name": "partner system",
+        "description": "A partner's system that requests exports, receives webhooks, and downloads export files.",
+        "assets": [
+          "credentials",
+          "pii",
+          "business-critical-data"
+        ],
+        "source_excerpt": "A partner's system calls the export API over HTTPS.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "kind": "external-system",
+        "trust_zone": "unknown"
+      },
+      {
+        "id": "entity:partner-manager",
+        "name": "partner manager",
+        "description": "A partner manager who approves partners and manages partner registry records through the admin console.",
+        "assets": [
+          "credentials",
+          "secrets"
+        ],
+        "source_excerpt": "Our partner managers approve partners in the admin console.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "kind": "human",
+        "trust_zone": "unknown"
+      }
+    ],
+    "processes": [
+      {
+        "id": "process:export-api",
+        "name": "export API",
+        "description": "Internet-facing API that authenticates partners, checks scopes, creates export jobs, and provides token and job-status endpoints.",
+        "assets": [
+          "credentials",
+          "secrets",
+          "business-critical-data"
+        ],
+        "source_excerpt": "The export API is on the internet.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "Ines thinks it also checks the customers/orders scope, but nobody has confirmed it. Nobody wrote down whether the export API checks that the job belongs to the partner who asks.",
+        "technology": "unknown",
+        "trust_zone": "boundary:cloud-account",
+        "exposure": "internet-facing",
+        "interface_kind": "unknown"
+      },
+      {
+        "id": "process:export-worker",
+        "name": "export worker",
+        "description": "Worker that processes export jobs, reads order data, writes CSV export files, and posts completion webhooks.",
+        "assets": [
+          "pii",
+          "business-critical-data"
+        ],
+        "source_excerpt": "The export worker takes jobs off the export queue one at a time.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "technology": "unknown",
+        "trust_zone": "boundary:cloud-account",
+        "exposure": "unknown",
+        "interface_kind": "unknown"
+      },
+      {
+        "id": "process:admin-console",
+        "name": "admin console",
+        "description": "Console used by partner managers to approve partners, set scopes, and edit or delete partner registry records.",
+        "assets": [
+          "credentials",
+          "secrets",
+          "business-critical-data"
+        ],
+        "source_excerpt": "The admin console runs in our cloud account and is reachable only over the office VPN.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "One partner manager can approve a partner and widen its scopes alone.",
+        "technology": "unknown",
+        "trust_zone": "boundary:cloud-account",
+        "exposure": "internal",
+        "interface_kind": "unknown"
+      },
+      {
+        "id": "process:company-single-sign-on",
+        "name": "company single sign-on",
+        "description": "Company single sign-on used by partner managers to sign in, with a second factor.",
+        "assets": [
+          "credentials"
+        ],
+        "source_excerpt": "Partner managers sign in with the company single sign-on, which asks for a second factor.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "technology": "unknown",
+        "trust_zone": "unknown",
+        "exposure": "unknown",
+        "interface_kind": "unknown"
+      }
+    ],
+    "data_stores": [
+      {
+        "id": "store:order-database",
+        "name": "order database",
+        "description": "Database containing every brand's customers and orders.",
+        "assets": [
+          "pii",
+          "business-critical-data"
+        ],
+        "source_excerpt": "Every brand's customers and orders are in the order database.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "technology": "unknown",
+        "trust_zone": "boundary:cloud-account",
+        "data_classification": "confidential",
+        "encryption_at_rest": {
+          "state": "unknown",
+          "detail": "How the order database is protected at rest is not recorded."
+        }
+      },
+      {
+        "id": "store:export-queue",
+        "name": "export queue",
+        "description": "Queue holding export jobs.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "The export API puts an export job on the export queue and returns a job ID.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "technology": "unknown",
+        "trust_zone": "boundary:cloud-account",
+        "data_classification": "confidential",
+        "encryption_at_rest": {
+          "state": "unknown",
+          "detail": "Protection at rest is not recorded."
+        }
+      },
+      {
+        "id": "store:export-file-store",
+        "name": "export file store",
+        "description": "Store holding finished CSV exports containing customer and order information.",
+        "assets": [
+          "pii",
+          "business-critical-data"
+        ],
+        "source_excerpt": "The worker writes each finished export as a CSV file to the export file store.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "Nobody deletes finished files. Nobody has checked whether the file store is encrypted.",
+        "technology": "unknown",
+        "trust_zone": "boundary:cloud-account",
+        "data_classification": "confidential",
+        "encryption_at_rest": {
+          "state": "absent",
+          "detail": "We do not encrypt the files; nobody has checked whether the file store does."
+        }
+      },
+      {
+        "id": "store:partner-registry",
+        "name": "partner registry",
+        "description": "Registry containing partner client credentials, scopes, and the audit log table.",
+        "assets": [
+          "credentials",
+          "secrets",
+          "business-critical-data"
+        ],
+        "source_excerpt": "The partner registry keeps client secrets in plain text.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "The audit log is a table in the partner registry. The admin console can edit and delete any row in the partner registry, including the audit table. How the partner registry is protected at rest is not recorded.",
+        "technology": "unknown",
+        "trust_zone": "boundary:cloud-account",
+        "data_classification": "confidential",
+        "encryption_at_rest": {
+          "state": "unknown",
+          "detail": "How the partner registry is protected at rest is not recorded."
+        }
+      }
+    ],
+    "data_flows": [
+      {
+        "id": "flow:entity:partner-system>process:export-api>call-api",
+        "name": "call API",
+        "description": "Partner system calls the export API.",
+        "assets": [
+          "credentials",
+          "business-critical-data"
+        ],
+        "source_excerpt": "A partner's system calls the export API over HTTPS.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "source": "entity:partner-system",
+        "destination": "process:export-api",
+        "protocol": "HTTPS",
+        "authentication": {
+          "state": "stated",
+          "detail": "Client ID, client secret, and access token"
+        },
+        "data_description": "API requests and responses for partner access and export operations",
+        "encryption_in_transit": {
+          "state": "stated",
+          "detail": "HTTPS"
+        },
+        "operations": "unknown"
+      },
+      {
+        "id": "flow:entity:partner-system>process:export-api>request-token",
+        "name": "request token",
+        "description": "Partner system exchanges its client ID and client secret for an access token.",
+        "assets": [
+          "credentials",
+          "secrets"
+        ],
+        "source_excerpt": "The partner's system swaps them at the export API's token endpoint for an access token that lasts one hour.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "source": "entity:partner-system",
+        "destination": "process:export-api",
+        "protocol": "HTTPS",
+        "authentication": {
+          "state": "stated",
+          "detail": "Client ID and client secret"
+        },
+        "data_description": "Client ID, client secret, and access token",
+        "encryption_in_transit": {
+          "state": "stated",
+          "detail": "HTTPS"
+        },
+        "operations": "write"
+      },
+      {
+        "id": "flow:entity:partner-system>process:export-api>create-job",
+        "name": "create job",
+        "description": "Partner system requests an export job.",
+        "assets": [
+          "credentials",
+          "business-critical-data"
+        ],
+        "source_excerpt": "A partner asks for an export of one brand, one record type and a date range.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "source": "entity:partner-system",
+        "destination": "process:export-api",
+        "protocol": "HTTPS",
+        "authentication": {
+          "state": "stated",
+          "detail": "Access token"
+        },
+        "data_description": "Brand, record type, date range, and callback URL",
+        "encryption_in_transit": {
+          "state": "stated",
+          "detail": "HTTPS"
+        },
+        "operations": "write"
+      },
+      {
+        "id": "flow:entity:partner-system>process:export-api>check-status",
+        "name": "check status",
+        "description": "Partner system asks for an export job's status by job ID.",
+        "assets": [
+          "credentials",
+          "business-critical-data"
+        ],
+        "source_excerpt": "The partner then asks for the job's status by its job ID.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "Nobody wrote down whether the export API checks that the job belongs to the partner who asks.",
+        "source": "entity:partner-system",
+        "destination": "process:export-api",
+        "protocol": "HTTPS",
+        "authentication": {
+          "state": "stated",
+          "detail": "Access token"
+        },
+        "data_description": "Job ID and job status",
+        "encryption_in_transit": {
+          "state": "stated",
+          "detail": "HTTPS"
+        },
+        "operations": "read"
+      },
+      {
+        "id": "flow:entity:partner-system>process:export-api>set-callback",
+        "name": "set callback",
+        "description": "Partner system sets its callback URL through the export API.",
+        "assets": [
+          "credentials",
+          "business-critical-data"
+        ],
+        "source_excerpt": "Partners set their own callback URL through the export API.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "Callback URLs can start with http:// as well as https://.",
+        "source": "entity:partner-system",
+        "destination": "process:export-api",
+        "protocol": "HTTPS",
+        "authentication": {
+          "state": "stated",
+          "detail": "Access token"
+        },
+        "data_description": "Partner callback URL",
+        "encryption_in_transit": {
+          "state": "stated",
+          "detail": "HTTPS"
+        },
+        "operations": "write"
+      },
+      {
+        "id": "flow:process:export-api>store:partner-registry>read-registry",
+        "name": "read registry",
+        "description": "Export API checks partner credentials and reads partner scopes from the partner registry.",
+        "assets": [
+          "credentials",
+          "secrets",
+          "business-critical-data"
+        ],
+        "source_excerpt": "The export API checks each client ID and secret against the partner registry and reads the partner's scopes from there.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "source": "process:export-api",
+        "destination": "store:partner-registry",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "How the connection is authenticated is not recorded."
+        },
+        "data_description": "Client secrets and partner scopes",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "Whether the connection is encrypted is not recorded."
+        },
+        "operations": "read"
+      },
+      {
+        "id": "flow:process:export-api>store:partner-registry>write-audit",
+        "name": "write audit",
+        "description": "Export API writes audit rows for issued tokens and created jobs.",
+        "assets": [
+          "credentials",
+          "business-critical-data"
+        ],
+        "source_excerpt": "The export API writes a row for each token it issues and each job it creates.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "source": "process:export-api",
+        "destination": "store:partner-registry",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "How the connection is authenticated is not recorded."
+        },
+        "data_description": "Token issuance and job creation audit records",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "Whether the connection is encrypted is not recorded."
+        },
+        "operations": "write"
+      },
+      {
+        "id": "flow:process:export-api>store:export-queue>enqueue-job",
+        "name": "enqueue job",
+        "description": "Export API places an export job on the export queue.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "The export API puts an export job on the export queue and returns a job ID.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "source": "process:export-api",
+        "destination": "store:export-queue",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "How the connection is authenticated is not recorded."
+        },
+        "data_description": "Brand, record type, date range, and partner callback URL",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "Whether the connection is encrypted is not recorded."
+        },
+        "operations": "write"
+      },
+      {
+        "id": "flow:process:export-worker>store:export-queue>take-job",
+        "name": "take job",
+        "description": "Export worker takes jobs from the export queue.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "The export worker takes jobs off the export queue one at a time.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "source": "process:export-worker",
+        "destination": "store:export-queue",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "How the connection is authenticated is not recorded."
+        },
+        "data_description": "Export job",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "Whether the connection is encrypted is not recorded."
+        },
+        "operations": "read"
+      },
+      {
+        "id": "flow:process:export-worker>store:order-database>read-orders",
+        "name": "read orders",
+        "description": "Export worker reads rows from the order database.",
+        "assets": [
+          "pii",
+          "business-critical-data"
+        ],
+        "source_excerpt": "It reads the rows from the order database with one database account that can read every brand's tables.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "source": "process:export-worker",
+        "destination": "store:order-database",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "stated",
+          "detail": "One database account"
+        },
+        "data_description": "Customer and order rows",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "Whether the connection is encrypted is not recorded."
+        },
+        "operations": "read"
+      },
+      {
+        "id": "flow:process:export-worker>store:export-file-store>write-export",
+        "name": "write export",
+        "description": "Export worker writes each completed export as a CSV file.",
+        "assets": [
+          "pii",
+          "business-critical-data"
+        ],
+        "source_excerpt": "The worker writes each finished export as a CSV file to the export file store.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "source": "process:export-worker",
+        "destination": "store:export-file-store",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "How the connection is authenticated is not recorded."
+        },
+        "data_description": "CSV containing customer names, email addresses, postal addresses, and order history",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "Whether the connection is encrypted is not recorded."
+        },
+        "operations": "write"
+      },
+      {
+        "id": "flow:process:export-worker>entity:partner-system>send-webhook",
+        "name": "send webhook",
+        "description": "Export worker posts a completion webhook to the partner callback URL.",
+        "assets": [
+          "credentials",
+          "pii",
+          "business-critical-data"
+        ],
+        "source_excerpt": "When a file is ready, the worker posts a webhook to the partner's callback URL",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "Callback URLs can start with http:// as well as https://.",
+        "source": "process:export-worker",
+        "destination": "entity:partner-system",
+        "protocol": "HTTP or HTTPS",
+        "authentication": {
+          "state": "stated",
+          "detail": "Webhook signed with a shared secret"
+        },
+        "data_description": "Signed webhook containing a signed download link",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "Callback URLs can use HTTP or HTTPS."
+        },
+        "operations": "write"
+      },
+      {
+        "id": "flow:entity:partner-system>store:export-file-store>download-file",
+        "name": "download file",
+        "description": "A holder of the signed link downloads an export file directly from the export file store.",
+        "assets": [
+          "pii",
+          "business-critical-data"
+        ],
+        "source_excerpt": "Anyone who holds the link can download the file straight from the export file store; the download asks for no token.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "source": "entity:partner-system",
+        "destination": "store:export-file-store",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "absent",
+          "detail": "The download asks for no token."
+        },
+        "data_description": "CSV export containing customer and order information",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "Protocol is not recorded."
+        },
+        "operations": "read"
+      },
+      {
+        "id": "flow:entity:partner-manager>process:admin-console>manage-partners",
+        "name": "manage partners",
+        "description": "Partner manager uses the admin console to approve partners, create credentials, and set scopes.",
+        "assets": [
+          "credentials",
+          "secrets",
+          "business-critical-data"
+        ],
+        "source_excerpt": "Our partner managers approve partners in the admin console.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "source": "entity:partner-manager",
+        "destination": "process:admin-console",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "stated",
+          "detail": "Company single sign-on with a second factor"
+        },
+        "data_description": "Partner approvals, client credentials, and scopes",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "Whether the connection is encrypted is not recorded."
+        },
+        "operations": "write"
+      },
+      {
+        "id": "flow:process:admin-console>process:company-single-sign-on>authenticate-manager",
+        "name": "authenticate manager",
+        "description": "Admin console uses company single sign-on to authenticate a partner manager.",
+        "assets": [
+          "credentials"
+        ],
+        "source_excerpt": "Partner managers sign in with the company single sign-on, which asks for a second factor.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "source": "process:admin-console",
+        "destination": "process:company-single-sign-on",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "stated",
+          "detail": "Company single sign-on with a second factor"
+        },
+        "data_description": "Partner manager authentication",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "Whether the connection is encrypted is not recorded."
+        },
+        "operations": "unknown"
+      },
+      {
+        "id": "flow:process:admin-console>store:partner-registry>manage-registry",
+        "name": "manage registry",
+        "description": "Admin console writes approvals and can edit or delete partner registry and audit rows.",
+        "assets": [
+          "credentials",
+          "secrets",
+          "business-critical-data"
+        ],
+        "source_excerpt": "The admin console can edit and delete any row in the partner registry, including the audit table.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "source": "process:admin-console",
+        "destination": "store:partner-registry",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "How the connection is authenticated is not recorded."
+        },
+        "data_description": "Partner records, client secrets, scopes, and audit rows",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "Whether the connection is encrypted is not recorded."
+        },
+        "operations": "read-write"
+      }
+    ],
+    "trust_boundaries": [
+      {
+        "id": "boundary:cloud-account",
+        "name": "cloud account",
+        "description": "The cloud account in which the export API, export worker, export queue, stores, and admin console run.",
+        "assets": [],
+        "source_excerpt": "The export API, the export worker, the export queue and the stores below all run in our cloud account.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "kind": "network"
+      },
+      {
+        "id": "boundary:office-vpn",
+        "name": "office VPN",
+        "description": "The office VPN through which the admin console is reachable.",
+        "assets": [],
+        "source_excerpt": "The admin console runs in our cloud account and is reachable only over the office VPN.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "kind": "network"
+      }
+    ],
+    "assumptions": [
+      {
+        "assumption": "The order database contains confidential data because it stores customer information and orders.",
+        "element_id": "store:order-database",
+        "attribute": "data_classification",
+        "basis": "The text states that the database contains every brand's customers and orders."
+      },
+      {
+        "assumption": "The export queue contains confidential data because its jobs identify partners, brands, record types, date ranges, and callback URLs for customer or order exports.",
+        "element_id": "store:export-queue",
+        "attribute": "data_classification",
+        "basis": "The text states that export jobs are placed on the queue and that a job carries the brand, record type, date range, and partner callback URL."
+      },
+      {
+        "assumption": "The export file store contains confidential data because its files contain customer names, email addresses, postal addresses, and order history.",
+        "element_id": "store:export-file-store",
+        "attribute": "data_classification",
+        "basis": "The text states the contents of each export file."
+      },
+      {
+        "assumption": "The partner registry contains confidential data because it stores client secrets, scopes, and audit records.",
+        "element_id": "store:partner-registry",
+        "attribute": "data_classification",
+        "basis": "The text states that the registry stores client secrets and partner scopes and contains the audit log table."
+      }
+    ]
+  },
+  "normalized": {
+    "external_entities": [
+      {
+        "id": "entity:partner-system",
+        "name": "partner system",
+        "description": "A partner's system that requests exports, receives webhooks, and downloads export files.",
+        "assets": [
+          "credentials",
+          "pii",
+          "business-critical-data"
+        ],
+        "source_excerpt": "A partner's system calls the export API over HTTPS.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "kind": "external-system",
+        "trust_zone": "unknown"
+      },
+      {
+        "id": "entity:partner-manager",
+        "name": "partner manager",
+        "description": "A partner manager who approves partners and manages partner registry records through the admin console.",
+        "assets": [
+          "credentials",
+          "secrets"
+        ],
+        "source_excerpt": "Our partner managers approve partners in the admin console.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "kind": "human",
+        "trust_zone": "unknown"
+      }
+    ],
+    "processes": [
+      {
+        "id": "process:export-api",
+        "name": "export API",
+        "description": "Internet-facing API that authenticates partners, checks scopes, creates export jobs, and provides token and job-status endpoints.",
+        "assets": [
+          "credentials",
+          "secrets",
+          "business-critical-data"
+        ],
+        "source_excerpt": "The export API is on the internet.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "Ines thinks it also checks the customers/orders scope, but nobody has confirmed it. Nobody wrote down whether the export API checks that the job belongs to the partner who asks.",
+        "technology": "unknown",
+        "trust_zone": "boundary:cloud-account",
+        "exposure": "internet-facing",
+        "interface_kind": "unknown"
+      },
+      {
+        "id": "process:export-worker",
+        "name": "export worker",
+        "description": "Worker that processes export jobs, reads order data, writes CSV export files, and posts completion webhooks.",
+        "assets": [
+          "pii",
+          "business-critical-data"
+        ],
+        "source_excerpt": "The export worker takes jobs off the export queue one at a time.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "technology": "unknown",
+        "trust_zone": "boundary:cloud-account",
+        "exposure": "unknown",
+        "interface_kind": "unknown"
+      },
+      {
+        "id": "process:admin-console",
+        "name": "admin console",
+        "description": "Console used by partner managers to approve partners, set scopes, and edit or delete partner registry records.",
+        "assets": [
+          "credentials",
+          "secrets",
+          "business-critical-data"
+        ],
+        "source_excerpt": "The admin console runs in our cloud account and is reachable only over the office VPN.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "One partner manager can approve a partner and widen its scopes alone.",
+        "technology": "unknown",
+        "trust_zone": "boundary:cloud-account",
+        "exposure": "internal",
+        "interface_kind": "unknown"
+      },
+      {
+        "id": "process:company-single-sign-on",
+        "name": "company single sign-on",
+        "description": "Company single sign-on used by partner managers to sign in, with a second factor.",
+        "assets": [
+          "credentials"
+        ],
+        "source_excerpt": "Partner managers sign in with the company single sign-on, which asks for a second factor.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "technology": "unknown",
+        "trust_zone": "unknown",
+        "exposure": "unknown",
+        "interface_kind": "unknown"
+      }
+    ],
+    "data_stores": [
+      {
+        "id": "store:order-database",
+        "name": "order database",
+        "description": "Database containing every brand's customers and orders.",
+        "assets": [
+          "pii",
+          "business-critical-data"
+        ],
+        "source_excerpt": "Every brand's customers and orders are in the order database.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "technology": "unknown",
+        "trust_zone": "boundary:cloud-account",
+        "data_classification": "confidential",
+        "encryption_at_rest": {
+          "state": "unknown",
+          "detail": "How the order database is protected at rest is not recorded."
+        }
+      },
+      {
+        "id": "store:export-queue",
+        "name": "export queue",
+        "description": "Queue holding export jobs.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "The export API puts an export job on the export queue and returns a job ID.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "technology": "unknown",
+        "trust_zone": "boundary:cloud-account",
+        "data_classification": "confidential",
+        "encryption_at_rest": {
+          "state": "unknown",
+          "detail": "Protection at rest is not recorded."
+        }
+      },
+      {
+        "id": "store:export-file-store",
+        "name": "export file store",
+        "description": "Store holding finished CSV exports containing customer and order information.",
+        "assets": [
+          "pii",
+          "business-critical-data"
+        ],
+        "source_excerpt": "The worker writes each finished export as a CSV file to the export file store.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "Nobody deletes finished files. Nobody has checked whether the file store is encrypted.",
+        "technology": "unknown",
+        "trust_zone": "boundary:cloud-account",
+        "data_classification": "confidential",
+        "encryption_at_rest": {
+          "state": "absent",
+          "detail": "We do not encrypt the files; nobody has checked whether the file store does."
+        }
+      },
+      {
+        "id": "store:partner-registry",
+        "name": "partner registry",
+        "description": "Registry containing partner client credentials, scopes, and the audit log table.",
+        "assets": [
+          "credentials",
+          "secrets",
+          "business-critical-data"
+        ],
+        "source_excerpt": "The partner registry keeps client secrets in plain text,",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "The audit log is a table in the partner registry. The admin console can edit and delete any row in the partner registry, including the audit table. How the partner registry is protected at rest is not recorded.",
+        "technology": "unknown",
+        "trust_zone": "boundary:cloud-account",
+        "data_classification": "confidential",
+        "encryption_at_rest": {
+          "state": "unknown",
+          "detail": "How the partner registry is protected at rest is not recorded."
+        }
+      }
+    ],
+    "data_flows": [
+      {
+        "id": "flow:entity:partner-system>process:export-api>call-api",
+        "name": "call API",
+        "description": "Partner system calls the export API.",
+        "assets": [
+          "credentials",
+          "business-critical-data"
+        ],
+        "source_excerpt": "A partner's system calls the export API over HTTPS.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "source": "entity:partner-system",
+        "destination": "process:export-api",
+        "protocol": "HTTPS",
+        "authentication": {
+          "state": "stated",
+          "detail": "Client ID, client secret, and access token"
+        },
+        "data_description": "API requests and responses for partner access and export operations",
+        "encryption_in_transit": {
+          "state": "stated",
+          "detail": "HTTPS"
+        },
+        "operations": "unknown"
+      },
+      {
+        "id": "flow:entity:partner-system>process:export-api>request-token",
+        "name": "request token",
+        "description": "Partner system exchanges its client ID and client secret for an access token.",
+        "assets": [
+          "credentials",
+          "secrets"
+        ],
+        "source_excerpt": "The partner's system swaps them at the export API's token endpoint for an access token that lasts one hour.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "source": "entity:partner-system",
+        "destination": "process:export-api",
+        "protocol": "HTTPS",
+        "authentication": {
+          "state": "stated",
+          "detail": "Client ID and client secret"
+        },
+        "data_description": "Client ID, client secret, and access token",
+        "encryption_in_transit": {
+          "state": "stated",
+          "detail": "HTTPS"
+        },
+        "operations": "write"
+      },
+      {
+        "id": "flow:entity:partner-system>process:export-api>create-job",
+        "name": "create job",
+        "description": "Partner system requests an export job.",
+        "assets": [
+          "credentials",
+          "business-critical-data"
+        ],
+        "source_excerpt": "A partner asks for an export of one brand, one record type and a date range.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "source": "entity:partner-system",
+        "destination": "process:export-api",
+        "protocol": "HTTPS",
+        "authentication": {
+          "state": "stated",
+          "detail": "Access token"
+        },
+        "data_description": "Brand, record type, date range, and callback URL",
+        "encryption_in_transit": {
+          "state": "stated",
+          "detail": "HTTPS"
+        },
+        "operations": "write"
+      },
+      {
+        "id": "flow:entity:partner-system>process:export-api>check-status",
+        "name": "check status",
+        "description": "Partner system asks for an export job's status by job ID.",
+        "assets": [
+          "credentials",
+          "business-critical-data"
+        ],
+        "source_excerpt": "The partner then asks for the job's status by its job ID.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "Nobody wrote down whether the export API checks that the job belongs to the partner who asks.",
+        "source": "entity:partner-system",
+        "destination": "process:export-api",
+        "protocol": "HTTPS",
+        "authentication": {
+          "state": "stated",
+          "detail": "Access token"
+        },
+        "data_description": "Job ID and job status",
+        "encryption_in_transit": {
+          "state": "stated",
+          "detail": "HTTPS"
+        },
+        "operations": "read"
+      },
+      {
+        "id": "flow:entity:partner-system>process:export-api>set-callback",
+        "name": "set callback",
+        "description": "Partner system sets its callback URL through the export API.",
+        "assets": [
+          "credentials",
+          "business-critical-data"
+        ],
+        "source_excerpt": "Partners set their own callback URL through the export API.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "Callback URLs can start with http:// as well as https://.",
+        "source": "entity:partner-system",
+        "destination": "process:export-api",
+        "protocol": "HTTPS",
+        "authentication": {
+          "state": "stated",
+          "detail": "Access token"
+        },
+        "data_description": "Partner callback URL",
+        "encryption_in_transit": {
+          "state": "stated",
+          "detail": "HTTPS"
+        },
+        "operations": "write"
+      },
+      {
+        "id": "flow:process:export-api>store:partner-registry>read-registry",
+        "name": "read registry",
+        "description": "Export API checks partner credentials and reads partner scopes from the partner registry.",
+        "assets": [
+          "credentials",
+          "secrets",
+          "business-critical-data"
+        ],
+        "source_excerpt": "The export API checks each client ID and secret against the partner registry and reads the partner's scopes from there.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "source": "process:export-api",
+        "destination": "store:partner-registry",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "How the connection is authenticated is not recorded."
+        },
+        "data_description": "Client secrets and partner scopes",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "Whether the connection is encrypted is not recorded."
+        },
+        "operations": "read"
+      },
+      {
+        "id": "flow:process:export-api>store:partner-registry>write-audit",
+        "name": "write audit",
+        "description": "Export API writes audit rows for issued tokens and created jobs.",
+        "assets": [
+          "credentials",
+          "business-critical-data"
+        ],
+        "source_excerpt": "The export API writes a row for each token it issues and each job it creates.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "source": "process:export-api",
+        "destination": "store:partner-registry",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "How the connection is authenticated is not recorded."
+        },
+        "data_description": "Token issuance and job creation audit records",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "Whether the connection is encrypted is not recorded."
+        },
+        "operations": "write"
+      },
+      {
+        "id": "flow:process:export-api>store:export-queue>enqueue-job",
+        "name": "enqueue job",
+        "description": "Export API places an export job on the export queue.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "The export API puts an export job on the export queue and returns a job ID.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "source": "process:export-api",
+        "destination": "store:export-queue",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "How the connection is authenticated is not recorded."
+        },
+        "data_description": "Brand, record type, date range, and partner callback URL",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "Whether the connection is encrypted is not recorded."
+        },
+        "operations": "write"
+      },
+      {
+        "id": "flow:process:export-worker>store:export-queue>take-job",
+        "name": "take job",
+        "description": "Export worker takes jobs from the export queue.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "The export worker takes jobs off the export queue one at a time.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "source": "process:export-worker",
+        "destination": "store:export-queue",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "How the connection is authenticated is not recorded."
+        },
+        "data_description": "Export job",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "Whether the connection is encrypted is not recorded."
+        },
+        "operations": "read"
+      },
+      {
+        "id": "flow:process:export-worker>store:order-database>read-orders",
+        "name": "read orders",
+        "description": "Export worker reads rows from the order database.",
+        "assets": [
+          "pii",
+          "business-critical-data"
+        ],
+        "source_excerpt": "It reads the rows from the order database with one database account that can read every brand's tables.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "source": "process:export-worker",
+        "destination": "store:order-database",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "stated",
+          "detail": "One database account"
+        },
+        "data_description": "Customer and order rows",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "Whether the connection is encrypted is not recorded."
+        },
+        "operations": "read"
+      },
+      {
+        "id": "flow:process:export-worker>store:export-file-store>write-export",
+        "name": "write export",
+        "description": "Export worker writes each completed export as a CSV file.",
+        "assets": [
+          "pii",
+          "business-critical-data"
+        ],
+        "source_excerpt": "The worker writes each finished export as a CSV file to the export file store.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "source": "process:export-worker",
+        "destination": "store:export-file-store",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "How the connection is authenticated is not recorded."
+        },
+        "data_description": "CSV containing customer names, email addresses, postal addresses, and order history",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "Whether the connection is encrypted is not recorded."
+        },
+        "operations": "write"
+      },
+      {
+        "id": "flow:process:export-worker>entity:partner-system>send-webhook",
+        "name": "send webhook",
+        "description": "Export worker posts a completion webhook to the partner callback URL.",
+        "assets": [
+          "credentials",
+          "pii",
+          "business-critical-data"
+        ],
+        "source_excerpt": "When a file is ready, the worker posts a webhook to the partner's callback URL",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "Callback URLs can start with http:// as well as https://.",
+        "source": "process:export-worker",
+        "destination": "entity:partner-system",
+        "protocol": "HTTP or HTTPS",
+        "authentication": {
+          "state": "stated",
+          "detail": "Webhook signed with a shared secret"
+        },
+        "data_description": "Signed webhook containing a signed download link",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "Callback URLs can use HTTP or HTTPS."
+        },
+        "operations": "write"
+      },
+      {
+        "id": "flow:entity:partner-system>store:export-file-store>download-file",
+        "name": "download file",
+        "description": "A holder of the signed link downloads an export file directly from the export file store.",
+        "assets": [
+          "pii",
+          "business-critical-data"
+        ],
+        "source_excerpt": "Anyone who holds the link can download the file straight from the export file store; the download asks for no token.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "source": "entity:partner-system",
+        "destination": "store:export-file-store",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "absent",
+          "detail": "The download asks for no token."
+        },
+        "data_description": "CSV export containing customer and order information",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "Protocol is not recorded."
+        },
+        "operations": "read"
+      },
+      {
+        "id": "flow:entity:partner-manager>process:admin-console>manage-partners",
+        "name": "manage partners",
+        "description": "Partner manager uses the admin console to approve partners, create credentials, and set scopes.",
+        "assets": [
+          "credentials",
+          "secrets",
+          "business-critical-data"
+        ],
+        "source_excerpt": "Our partner managers approve partners in the admin console.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "source": "entity:partner-manager",
+        "destination": "process:admin-console",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "stated",
+          "detail": "Company single sign-on with a second factor"
+        },
+        "data_description": "Partner approvals, client credentials, and scopes",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "Whether the connection is encrypted is not recorded."
+        },
+        "operations": "write"
+      },
+      {
+        "id": "flow:process:admin-console>process:company-single-sign-on>authenticate-manager",
+        "name": "authenticate manager",
+        "description": "Admin console uses company single sign-on to authenticate a partner manager.",
+        "assets": [
+          "credentials"
+        ],
+        "source_excerpt": "Partner managers sign in with the company single sign-on, which asks for a second factor.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "source": "process:admin-console",
+        "destination": "process:company-single-sign-on",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "stated",
+          "detail": "Company single sign-on with a second factor"
+        },
+        "data_description": "Partner manager authentication",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "Whether the connection is encrypted is not recorded."
+        },
+        "operations": "unknown"
+      },
+      {
+        "id": "flow:process:admin-console>store:partner-registry>manage-registry",
+        "name": "manage registry",
+        "description": "Admin console writes approvals and can edit or delete partner registry and audit rows.",
+        "assets": [
+          "credentials",
+          "secrets",
+          "business-critical-data"
+        ],
+        "source_excerpt": "The admin console can edit and delete any row in the partner registry, including the audit table.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "source": "process:admin-console",
+        "destination": "store:partner-registry",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "How the connection is authenticated is not recorded."
+        },
+        "data_description": "Partner records, client secrets, scopes, and audit rows",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "Whether the connection is encrypted is not recorded."
+        },
+        "operations": "read-write"
+      }
+    ],
+    "trust_boundaries": [
+      {
+        "id": "boundary:cloud-account",
+        "name": "cloud account",
+        "description": "The cloud account in which the export API, export worker, export queue, stores, and admin console run.",
+        "assets": [],
+        "source_excerpt": "The export API, the export worker, the export queue and the stores below all run in our cloud account.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "kind": "network"
+      },
+      {
+        "id": "boundary:office-vpn",
+        "name": "office VPN",
+        "description": "The office VPN through which the admin console is reachable.",
+        "assets": [],
+        "source_excerpt": "The admin console runs in our cloud account and is reachable only over the office VPN.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "kind": "network"
+      }
+    ],
+    "assumptions": [
+      {
+        "assumption": "The order database contains confidential data because it stores customer information and orders.",
+        "element_id": "store:order-database",
+        "attribute": "data_classification",
+        "basis": "The text states that the database contains every brand's customers and orders."
+      },
+      {
+        "assumption": "The export queue contains confidential data because its jobs identify partners, brands, record types, date ranges, and callback URLs for customer or order exports.",
+        "element_id": "store:export-queue",
+        "attribute": "data_classification",
+        "basis": "The text states that export jobs are placed on the queue and that a job carries the brand, record type, date range, and partner callback URL."
+      },
+      {
+        "assumption": "The export file store contains confidential data because its files contain customer names, email addresses, postal addresses, and order history.",
+        "element_id": "store:export-file-store",
+        "attribute": "data_classification",
+        "basis": "The text states the contents of each export file."
+      },
+      {
+        "assumption": "The partner registry contains confidential data because it stores client secrets, scopes, and audit records.",
+        "element_id": "store:partner-registry",
+        "attribute": "data_classification",
+        "basis": "The text states that the registry stores client secrets and partner scopes and contains the audit log table."
+      }
+    ],
+    "capabilities": [],
+    "excerpt_repairs": [
+      {
+        "element_id": "store:partner-registry",
+        "written": "The partner registry keeps client secrets in plain text.",
+        "similarity": 0.982,
+        "scan_complete": true
+      }
+    ]
+  },
+  "issues": [],
+  "repair": null
+}

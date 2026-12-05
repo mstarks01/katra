@@ -1,0 +1,800 @@
+{
+  "raw": {
+    "external_entities": [
+      {
+        "id": "entity:developers",
+        "name": "Developers",
+        "description": "People who push branches and can manually start rebuilds of main.",
+        "assets": [
+          "credentials"
+        ],
+        "source_excerpt": "Developers push their branches to our self-hosted git server",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The text does not state where developers are located or how they authenticate.",
+        "kind": "human",
+        "trust_zone": "unknown"
+      },
+      {
+        "id": "entity:public-package-registry",
+        "name": "Public package registry",
+        "description": "The public package registry reached during dependency resolution.",
+        "assets": [],
+        "source_excerpt": "Dependency resolution reaches out to the public package registry on the internet",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The text does not state who operates or where the registry runs.",
+        "kind": "external-system",
+        "trust_zone": "unknown"
+      }
+    ],
+    "processes": [
+      {
+        "id": "process:build-runner",
+        "name": "Build runner",
+        "description": "Picks up merges, fetches source, resolves the dependency lockfile, produces container images, pushes images, calls the deploy controller, and permits manual rebuilds of main.",
+        "assets": [
+          "business-critical-data",
+          "credentials"
+        ],
+        "source_excerpt": "The build runner picks the merge up, fetches the source, resolves the dependency lockfile and produces a container image.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The runner does not verify signatures on downloaded dependencies. Any developer can log in and manually start a rebuild of main.",
+        "technology": "unknown",
+        "trust_zone": "boundary:build-environment",
+        "exposure": "unknown",
+        "interface_kind": "unknown"
+      },
+      {
+        "id": "process:deploy-controller",
+        "name": "Deploy controller",
+        "description": "Maintains the current release image SHA for the estate and answers release queries from store servers.",
+        "assets": [
+          "business-critical-data",
+          "credentials"
+        ],
+        "source_excerpt": "The deploy controller runs on the corporate network and holds one record: which image sha the estate should be on.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The runner calls the controller using a shared build token that has not been rotated since setup.",
+        "technology": "unknown",
+        "trust_zone": "boundary:corporate-network",
+        "exposure": "unknown",
+        "interface_kind": "unknown"
+      },
+      {
+        "id": "process:store-server",
+        "name": "Store server",
+        "description": "A small server in each store's back office that polls the deploy controller, pulls a changed image, and restarts the container.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "Every store server asks the deploy controller once a minute what the current release is",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The text describes approximately 1,200 stores. It does not state what a store server presents to the registry or controller.",
+        "technology": "unknown",
+        "trust_zone": "boundary:store-estate",
+        "exposure": "unknown",
+        "interface_kind": "unknown"
+      },
+      {
+        "id": "process:till-software",
+        "name": "Till software",
+        "description": "The till software running as a container on each store server.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "running the till software as a container",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The text does not describe the till software's interface or technology.",
+        "technology": "unknown",
+        "trust_zone": "boundary:store-estate",
+        "exposure": "unknown",
+        "interface_kind": "unknown"
+      }
+    ],
+    "data_stores": [
+      {
+        "id": "store:self-hosted-git-server",
+        "name": "Self-hosted git server",
+        "description": "The git server on the corporate network where developers push branches.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "Developers push their branches to our self-hosted git server, which sits on the corporate network.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The text does not state whether the git server encrypts what it stores.",
+        "technology": "git",
+        "trust_zone": "boundary:corporate-network",
+        "data_classification": "unknown",
+        "encryption_at_rest": {
+          "state": "unknown",
+          "detail": "Nobody has documented whether the git server encrypts what it stores."
+        }
+      },
+      {
+        "id": "store:image-registry",
+        "name": "Image registry",
+        "description": "The registry in the build environment that stores finished container images tagged with commit SHAs and permits store-server pulls.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "It pushes the finished image to our image registry, which is also in the build environment.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "Images are tagged with the commit sha. The registry is reachable from the store estate over the WAN. The text does not state whether the image registry encrypts what it stores.",
+        "technology": "container image registry",
+        "trust_zone": "boundary:build-environment",
+        "data_classification": "unknown",
+        "encryption_at_rest": {
+          "state": "unknown",
+          "detail": "Nobody has documented whether the image registry encrypts what it stores."
+        }
+      }
+    ],
+    "data_flows": [
+      {
+        "id": "flow:entity:developers>store:self-hosted-git-server>push-branches",
+        "name": "push branches",
+        "description": "Developers push branches to the self-hosted git server.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "Developers push their branches to our self-hosted git server",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "entity:developers",
+        "destination": "store:self-hosted-git-server",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "The text does not state how developers authenticate."
+        },
+        "data_description": "developer branches and source",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "The text does not state whether this traffic is encrypted."
+        },
+        "operations": "write"
+      },
+      {
+        "id": "flow:process:build-runner>store:self-hosted-git-server>fetch-source",
+        "name": "fetch source",
+        "description": "The build runner fetches source from the git server after a merge starts a build.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "The build runner picks the merge up, fetches the source",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "process:build-runner",
+        "destination": "store:self-hosted-git-server",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "data_description": "source selected for the merge",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "operations": "read"
+      },
+      {
+        "id": "flow:process:build-runner>store:image-registry>push-image",
+        "name": "push image",
+        "description": "The build runner pushes the finished container image to the image registry.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "It pushes the finished image to our image registry",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "process:build-runner",
+        "destination": "store:image-registry",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "data_description": "container image tagged with the commit SHA",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "operations": "write"
+      },
+      {
+        "id": "flow:process:build-runner>process:deploy-controller>make-release",
+        "name": "make release",
+        "description": "The build runner asks the deploy controller to make an image the current release.",
+        "assets": [
+          "business-critical-data",
+          "credentials"
+        ],
+        "source_excerpt": "When the image is pushed the runner calls the deploy controller and asks it to make that image the current release.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The runner uses a shared build token that is the same for every pipeline and has not been rotated since the pipeline was set up.",
+        "source": "process:build-runner",
+        "destination": "process:deploy-controller",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "stated",
+          "detail": "shared build token"
+        },
+        "data_description": "image SHA and release request",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "operations": "write"
+      },
+      {
+        "id": "flow:process:store-server>process:deploy-controller>look-up-release",
+        "name": "look up release",
+        "description": "Each store server asks the deploy controller for the current release once a minute.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "Every store server asks the deploy controller once a minute what the current release is",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The text does not state what a store server presents to the controller.",
+        "source": "process:store-server",
+        "destination": "process:deploy-controller",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "Nobody has written down what a store server presents to the controller."
+        },
+        "data_description": "current release image SHA",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "operations": "read"
+      },
+      {
+        "id": "flow:process:store-server>store:image-registry>pull-image",
+        "name": "pull image",
+        "description": "A store server pulls the current image from the registry when its running image differs from the release.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "if it differs from what it is running it pulls that image from the registry",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The registry allows the pull, but the text does not state what a store server presents to it.",
+        "source": "process:store-server",
+        "destination": "store:image-registry",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "Nobody has written down what a store server presents to the registry."
+        },
+        "data_description": "container image",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "operations": "read"
+      },
+      {
+        "id": "flow:process:build-runner>entity:public-package-registry>resolve-dependencies",
+        "name": "resolve dependencies",
+        "description": "The build runner reaches out to the public package registry while resolving dependencies.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "Dependency resolution reaches out to the public package registry on the internet",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The runner does not verify signatures on what it downloads.",
+        "source": "process:build-runner",
+        "destination": "entity:public-package-registry",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "data_description": "dependency packages",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "operations": "read"
+      },
+      {
+        "id": "flow:entity:developers>process:build-runner>kick-off-rebuild",
+        "name": "kick off rebuild",
+        "description": "A developer logs in to the build runner and manually starts a rebuild of main.",
+        "assets": [
+          "credentials",
+          "business-critical-data"
+        ],
+        "source_excerpt": "any developer can log in to the build runner and kick off a rebuild of `main` by hand",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "This path does not require a merge and is not reviewed.",
+        "source": "entity:developers",
+        "destination": "process:build-runner",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "The text says developers can log in but does not state the authentication mechanism."
+        },
+        "data_description": "manual rebuild request for main",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "operations": "unknown"
+      }
+    ],
+    "trust_boundaries": [
+      {
+        "id": "boundary:corporate-network",
+        "name": "Corporate network",
+        "description": "The network on which the self-hosted git server and deploy controller run.",
+        "assets": [],
+        "source_excerpt": "our self-hosted git server, which sits on the corporate network",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "kind": "network"
+      },
+      {
+        "id": "boundary:build-environment",
+        "name": "Build environment",
+        "description": "The separate environment in which the build runner and image registry run.",
+        "assets": [],
+        "source_excerpt": "The runner lives in its own build environment, separate from the corporate network.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "kind": "network"
+      },
+      {
+        "id": "boundary:store-estate",
+        "name": "Store estate",
+        "description": "The estate of approximately 1,200 stores containing the store servers.",
+        "assets": [],
+        "source_excerpt": "We run about 1,200 stores.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "Traffic between the stores and the corporate network goes over the retail WAN.",
+        "kind": "network"
+      }
+    ],
+    "assumptions": [
+      {
+        "assumption": "The corporate network is a network trust boundary because the text names it as the network where components run.",
+        "element_id": "boundary:corporate-network",
+        "attribute": "kind",
+        "basis": "The self-hosted git server and deploy controller are stated to sit or run on the corporate network."
+      },
+      {
+        "assumption": "The build environment is a network trust boundary because it is described as separate from the corporate network and contains the runner and registry.",
+        "element_id": "boundary:build-environment",
+        "attribute": "kind",
+        "basis": "The text states that the build runner lives in its own build environment, separate from the corporate network, and that the image registry is also there."
+      },
+      {
+        "assumption": "The store estate is a network trust boundary because it is the named estate containing the store servers.",
+        "element_id": "boundary:store-estate",
+        "attribute": "kind",
+        "basis": "The text describes approximately 1,200 stores and places a store server in each store."
+      }
+    ]
+  },
+  "normalized": {
+    "external_entities": [
+      {
+        "id": "entity:developers",
+        "name": "Developers",
+        "description": "People who push branches and can manually start rebuilds of main.",
+        "assets": [
+          "credentials"
+        ],
+        "source_excerpt": "Developers push their branches to our self-hosted git server",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The text does not state where developers are located or how they authenticate.",
+        "kind": "human",
+        "trust_zone": "unknown"
+      },
+      {
+        "id": "entity:public-package-registry",
+        "name": "Public package registry",
+        "description": "The public package registry reached during dependency resolution.",
+        "assets": [],
+        "source_excerpt": "Dependency resolution reaches out to the public package registry on the internet",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The text does not state who operates or where the registry runs.",
+        "kind": "external-system",
+        "trust_zone": "unknown"
+      }
+    ],
+    "processes": [
+      {
+        "id": "process:build-runner",
+        "name": "Build runner",
+        "description": "Picks up merges, fetches source, resolves the dependency lockfile, produces container images, pushes images, calls the deploy controller, and permits manual rebuilds of main.",
+        "assets": [
+          "business-critical-data",
+          "credentials"
+        ],
+        "source_excerpt": "The build runner picks the merge up, fetches the source, resolves the dependency lockfile and produces a container image.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The runner does not verify signatures on downloaded dependencies. Any developer can log in and manually start a rebuild of main.",
+        "technology": "unknown",
+        "trust_zone": "boundary:build-environment",
+        "exposure": "unknown",
+        "interface_kind": "unknown"
+      },
+      {
+        "id": "process:deploy-controller",
+        "name": "Deploy controller",
+        "description": "Maintains the current release image SHA for the estate and answers release queries from store servers.",
+        "assets": [
+          "business-critical-data",
+          "credentials"
+        ],
+        "source_excerpt": "The deploy controller runs on the corporate network and holds one record: which image sha the estate should be on.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The runner calls the controller using a shared build token that has not been rotated since setup.",
+        "technology": "unknown",
+        "trust_zone": "boundary:corporate-network",
+        "exposure": "unknown",
+        "interface_kind": "unknown"
+      },
+      {
+        "id": "process:store-server",
+        "name": "Store server",
+        "description": "A small server in each store's back office that polls the deploy controller, pulls a changed image, and restarts the container.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "Every store server asks the deploy controller once a minute what the current release is",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The text describes approximately 1,200 stores. It does not state what a store server presents to the registry or controller.",
+        "technology": "unknown",
+        "trust_zone": "boundary:store-estate",
+        "exposure": "unknown",
+        "interface_kind": "unknown"
+      },
+      {
+        "id": "process:till-software",
+        "name": "Till software",
+        "description": "The till software running as a container on each store server.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "running the till software as a container",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The text does not describe the till software's interface or technology.",
+        "technology": "unknown",
+        "trust_zone": "boundary:store-estate",
+        "exposure": "unknown",
+        "interface_kind": "unknown"
+      }
+    ],
+    "data_stores": [
+      {
+        "id": "store:self-hosted-git-server",
+        "name": "Self-hosted git server",
+        "description": "The git server on the corporate network where developers push branches.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "Developers push their branches to our self-hosted git server, which sits on the corporate network.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The text does not state whether the git server encrypts what it stores.",
+        "technology": "git",
+        "trust_zone": "boundary:corporate-network",
+        "data_classification": "unknown",
+        "encryption_at_rest": {
+          "state": "unknown",
+          "detail": "Nobody has documented whether the git server encrypts what it stores."
+        }
+      },
+      {
+        "id": "store:image-registry",
+        "name": "Image registry",
+        "description": "The registry in the build environment that stores finished container images tagged with commit SHAs and permits store-server pulls.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "It pushes the finished image to our image registry, which is also in the build environment.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "Images are tagged with the commit sha. The registry is reachable from the store estate over the WAN. The text does not state whether the image registry encrypts what it stores.",
+        "technology": "container image registry",
+        "trust_zone": "boundary:build-environment",
+        "data_classification": "unknown",
+        "encryption_at_rest": {
+          "state": "unknown",
+          "detail": "Nobody has documented whether the image registry encrypts what it stores."
+        }
+      }
+    ],
+    "data_flows": [
+      {
+        "id": "flow:entity:developers>store:self-hosted-git-server>push-branches",
+        "name": "push branches",
+        "description": "Developers push branches to the self-hosted git server.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "Developers push their branches to our self-hosted git server",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "entity:developers",
+        "destination": "store:self-hosted-git-server",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "The text does not state how developers authenticate."
+        },
+        "data_description": "developer branches and source",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "The text does not state whether this traffic is encrypted."
+        },
+        "operations": "write"
+      },
+      {
+        "id": "flow:process:build-runner>store:self-hosted-git-server>fetch-source",
+        "name": "fetch source",
+        "description": "The build runner fetches source from the git server after a merge starts a build.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "The build runner picks the merge up, fetches the source",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "process:build-runner",
+        "destination": "store:self-hosted-git-server",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "data_description": "source selected for the merge",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "operations": "read"
+      },
+      {
+        "id": "flow:process:build-runner>store:image-registry>push-image",
+        "name": "push image",
+        "description": "The build runner pushes the finished container image to the image registry.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "It pushes the finished image to our image registry",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "process:build-runner",
+        "destination": "store:image-registry",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "data_description": "container image tagged with the commit SHA",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "operations": "write"
+      },
+      {
+        "id": "flow:process:build-runner>process:deploy-controller>make-release",
+        "name": "make release",
+        "description": "The build runner asks the deploy controller to make an image the current release.",
+        "assets": [
+          "business-critical-data",
+          "credentials"
+        ],
+        "source_excerpt": "When the image is pushed the runner calls the deploy controller and asks it to make that image the current release.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The runner uses a shared build token that is the same for every pipeline and has not been rotated since the pipeline was set up.",
+        "source": "process:build-runner",
+        "destination": "process:deploy-controller",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "stated",
+          "detail": "shared build token"
+        },
+        "data_description": "image SHA and release request",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "operations": "write"
+      },
+      {
+        "id": "flow:process:store-server>process:deploy-controller>look-up-release",
+        "name": "look up release",
+        "description": "Each store server asks the deploy controller for the current release once a minute.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "Every store server asks the deploy controller once a minute what the current release is",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The text does not state what a store server presents to the controller.",
+        "source": "process:store-server",
+        "destination": "process:deploy-controller",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "Nobody has written down what a store server presents to the controller."
+        },
+        "data_description": "current release image SHA",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "operations": "read"
+      },
+      {
+        "id": "flow:process:store-server>store:image-registry>pull-image",
+        "name": "pull image",
+        "description": "A store server pulls the current image from the registry when its running image differs from the release.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "if it differs from what it is running it pulls that image from the registry",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The registry allows the pull, but the text does not state what a store server presents to it.",
+        "source": "process:store-server",
+        "destination": "store:image-registry",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "Nobody has written down what a store server presents to the registry."
+        },
+        "data_description": "container image",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "operations": "read"
+      },
+      {
+        "id": "flow:process:build-runner>entity:public-package-registry>resolve-dependencies",
+        "name": "resolve dependencies",
+        "description": "The build runner reaches out to the public package registry while resolving dependencies.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "Dependency resolution reaches out to the public package registry on the internet",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The runner does not verify signatures on what it downloads.",
+        "source": "process:build-runner",
+        "destination": "entity:public-package-registry",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "data_description": "dependency packages",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "operations": "read"
+      },
+      {
+        "id": "flow:entity:developers>process:build-runner>kick-off-rebuild",
+        "name": "kick off rebuild",
+        "description": "A developer logs in to the build runner and manually starts a rebuild of main.",
+        "assets": [
+          "credentials",
+          "business-critical-data"
+        ],
+        "source_excerpt": "any developer can log in to the build runner and kick off a rebuild of `main` by hand",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "This path does not require a merge and is not reviewed.",
+        "source": "entity:developers",
+        "destination": "process:build-runner",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "The text says developers can log in but does not state the authentication mechanism."
+        },
+        "data_description": "manual rebuild request for main",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "operations": "unknown"
+      }
+    ],
+    "trust_boundaries": [
+      {
+        "id": "boundary:corporate-network",
+        "name": "Corporate network",
+        "description": "The network on which the self-hosted git server and deploy controller run.",
+        "assets": [],
+        "source_excerpt": "our self-hosted git server, which sits on the corporate network",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "kind": "network"
+      },
+      {
+        "id": "boundary:build-environment",
+        "name": "Build environment",
+        "description": "The separate environment in which the build runner and image registry run.",
+        "assets": [],
+        "source_excerpt": "The runner lives in its own build environment, separate from the corporate network.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "kind": "network"
+      },
+      {
+        "id": "boundary:store-estate",
+        "name": "Store estate",
+        "description": "The estate of approximately 1,200 stores containing the store servers.",
+        "assets": [],
+        "source_excerpt": "We run about 1,200 stores.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "Traffic between the stores and the corporate network goes over the retail WAN.",
+        "kind": "network"
+      }
+    ],
+    "assumptions": [
+      {
+        "assumption": "The corporate network is a network trust boundary because the text names it as the network where components run.",
+        "element_id": "boundary:corporate-network",
+        "attribute": "kind",
+        "basis": "The self-hosted git server and deploy controller are stated to sit or run on the corporate network."
+      },
+      {
+        "assumption": "The build environment is a network trust boundary because it is described as separate from the corporate network and contains the runner and registry.",
+        "element_id": "boundary:build-environment",
+        "attribute": "kind",
+        "basis": "The text states that the build runner lives in its own build environment, separate from the corporate network, and that the image registry is also there."
+      },
+      {
+        "assumption": "The store estate is a network trust boundary because it is the named estate containing the store servers.",
+        "element_id": "boundary:store-estate",
+        "attribute": "kind",
+        "basis": "The text describes approximately 1,200 stores and places a store server in each store."
+      }
+    ],
+    "capabilities": [],
+    "excerpt_repairs": []
+  },
+  "issues": [],
+  "repair": null
+}
