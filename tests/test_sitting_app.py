@@ -1849,8 +1849,8 @@ class TestTheDraftStore:
         assert (root / "ada").stat().st_mode & 0o777 == 0o700
 
     def test_two_tabs_saving_one_draft_lose_no_save(self, tmp_path):
-        """One scratch name for every save lost 19 of 1,500 saves to a 409
-        when two tabs saved at once (run 11)."""
+        """Each save writes through a scratch name of its own, so two tabs
+        that save one draft at once lose no save and leave one file."""
         from concurrent.futures import ThreadPoolExecutor
 
         root = self.store(tmp_path)
