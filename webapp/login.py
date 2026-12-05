@@ -35,7 +35,7 @@ import os
 import re
 import secrets
 from collections.abc import Awaitable, Callable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import timedelta
 from typing import Annotated, Any, Literal
 
@@ -516,13 +516,7 @@ async def _session_caller(request: Request) -> Caller:
     request.state.session = session
     if (on_revision := access(request).on_revision) is not None:
         await on_revision(session.settings_revision)
-    return Caller(
-        account=session.account,
-        recent_login_at=session.recent_login_at,
-        client_address=_address(request),
-        request_id=REQUEST_ID.get(),
-        mfa_met=session.mfa_met,
-    )
+    return Caller.of_session(session, client_actor(request))
 
 
 #: The refusal of a missing target, by its kind. The table answers for every
@@ -677,7 +671,7 @@ async def check_stream(request: Request, job_id: str) -> StreamClose | None:
     """The check of an event stream of this app, which
     :func:`~katra.jobs.event_frames` runs before each batch and at least each
     :data:`~katra.jobs.CHECK_SECONDS`: the Session and the Account as the
-    store holds them now
+    store holds them now, with the MFA rule of the session's source
     (:func:`~katra.authorization.stream_check`)."""
     gate = access(request)
     caller = caller_of(request)
@@ -686,7 +680,7 @@ async def check_stream(request: Request, job_id: str) -> StreamClose | None:
         session = await live_session(request, session_of(request).id_sha256)
         if session is None:
             return None
-        return replace(caller, account=session.account)
+        return Caller.of_session(session, caller.actor)
 
     return await stream_check(gate.tables, caller_now, job_id, gone=SESSION_ENDED_FRAME)
 
