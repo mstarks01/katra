@@ -310,17 +310,17 @@ class MachineAccounts:
             stored = await connection.scalar(select(last).where(which))
         if not last_use_due(stored, used_at):
             return []
-        now = {column_name: used_at}
+        values = {column_name: used_at}
         async with self._transaction(writes=True) as connection:
             if await connection.scalar(select(last).where(which)) is not None:
-                await connection.execute(update(table).where(which).values(now))
+                await connection.execute(update(table).where(which).values(values))
                 return []
             await lock_install(connection)
             first = await connection.execute(
-                update(table).where(which, last.is_(None)).values(now)
+                update(table).where(which, last.is_(None)).values(values)
             )
             if first.rowcount != 1:
-                await connection.execute(update(table).where(which).values(now))
+                await connection.execute(update(table).where(which).values(values))
                 return []
             return [
                 await append(

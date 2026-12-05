@@ -198,8 +198,8 @@ def test_a_delete_of_a_folder_s_last_object_keeps_a_put_into_that_folder(
     tmp_path, monkeypatch
 ):
     """A delete removes the folder of its last object only while no put of a
-    process holds that folder open. The delete here runs while the put holds
-    the folder open and has not yet made its file."""
+    process holds the folder lock. The delete here runs while the put holds
+    the folder open, before the put makes its file."""
     import katra.objects
 
     objects = build_object_store(filesystem_env(tmp_path))
@@ -212,7 +212,7 @@ def test_a_delete_of_a_folder_s_last_object_keeps_a_put_into_that_folder(
         deleting = threading.Thread(target=asyncio.run, args=(objects.delete(KEY),))
         deletes.append(deleting)
         deleting.start()
-        deleting.join(timeout=0.5)
+        deleting.join(timeout=5)
         create(folder, name, data)
 
     monkeypatch.setattr(katra.objects, "create_file", create_during_a_delete)

@@ -631,11 +631,7 @@ class QuestionSet:
         links = given.links
         check_shares(given.shares, given.facts)
         shares, taken_back = merged_shares(earlier.shares, given.shares, given.facts)
-        check_take_back(
-            taken_back - {fact.key for fact in given.facts},
-            earlier.facts,
-            reopen=self.waiting,
-        )
+        check_take_back(taken_back, earlier.facts, reopen=self.waiting)
         facts = (
             *given.facts,
             *(fact for share in given.shares for fact in share.facts()),

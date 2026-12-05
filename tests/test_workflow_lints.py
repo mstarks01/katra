@@ -673,17 +673,20 @@ def test_the_dockerfile_scan_fails_on_an_instruction_that_it_does_not_read(line)
 
 def test_the_conformance_host_name_resolves_to_the_runner_before_any_request():
     """The conformance suite's public host name resolves through public DNS
-    unless the runner pins it. A step writes the name with ``127.0.0.1`` to
-    ``/etc/hosts`` before the first step that sends a request to the suite
-    from the runner."""
+    unless the runner pins it. A step writes ``SUITE_HOST`` with
+    ``127.0.0.1`` to ``/etc/hosts`` before the first step that sends a request
+    to the suite from the runner. ``SUITE_URL`` names the same host, and no
+    other line spells the name."""
     text = (REPO_ROOT / ".github" / "workflows" / "oidc-conformance.yml").read_text()
-    host = re.search(r"SUITE_URL: https://([^:/]+)", text)
-    assert host, "the workflow names no SUITE_URL"
+    host = re.search(r"^  SUITE_HOST: (\S+)$", text, re.MULTILINE)
+    assert host, "the workflow names no SUITE_HOST"
+    assert f"SUITE_URL: https://{host[1]}:" in text
+    assert text.count(host[1]) == 2
     steps = text.split("\n      - name: ")
     pins = [
         at
         for at, step in enumerate(steps)
-        if f"127.0.0.1 {host[1]}" in step and "/etc/hosts" in step
+        if 'echo "127.0.0.1 $SUITE_HOST"' in step and "/etc/hosts" in step
     ]
     requests = [
         at

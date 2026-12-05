@@ -26,7 +26,13 @@ from katra.sql_store import identity_sources as identity_sources_table
 from katra.sql_store import jobs as jobs_table
 from katra.sql_store import principals as principals_table
 from katra.sql_store import sessions as sessions_table
-from tests.factories import TEST_ISSUER, memory_store, seed_login, seed_machine
+from tests.factories import (
+    TEST_ISSUER,
+    another_writer,
+    memory_store,
+    seed_login,
+    seed_machine,
+)
 from tests.test_api import auth, make_client, seed, submission, submit
 from tests.test_login import CODE, log_in, rows, set_up, started, write  # noqa: F401
 from tests.test_webapp import startup_for, tiers  # noqa: F401
@@ -624,18 +630,10 @@ class TestTheLastUseOfACredential:
         return credential, machine
 
     def test_a_later_use_reads_while_another_writer_holds_the_lock(self):
-        import sqlite3
-
         store = memory_store("alice")
         credential, machine = self.used(store)
-        writer = sqlite3.connect(
-            store._engine.url.database, isolation_level=None, timeout=0
-        )
-        try:
-            writer.execute("BEGIN IMMEDIATE")
+        with another_writer(store):
             assert asyncio.run(machine.use_credential(credential, Actor())) == []
-        finally:
-            writer.close()
 
     @pytest.mark.parametrize(
         ("age", "written"),

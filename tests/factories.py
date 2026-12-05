@@ -21,6 +21,7 @@ provenance defect stay invisible to the eval lane.
 
 import asyncio
 import atexit
+import contextlib
 import hashlib
 import inspect
 import json
@@ -28,7 +29,14 @@ import shutil
 import tempfile
 import threading
 import time
-from collections.abc import AsyncGenerator, Callable, Collection, Mapping, Sequence
+from collections.abc import (
+    AsyncGenerator,
+    Callable,
+    Collection,
+    Iterator,
+    Mapping,
+    Sequence,
+)
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from functools import partial
@@ -555,6 +563,22 @@ async def seed_login(
             )
         )
     return token
+
+
+@contextlib.contextmanager
+def another_writer(store: Any) -> Iterator[None]:
+    """Hold the write lock of the SQLite database of ``store`` on a second
+    connection, as another writer does, and never wait for it."""
+    import sqlite3
+
+    writer = sqlite3.connect(
+        store._engine.url.database, isolation_level=None, timeout=0
+    )
+    try:
+        writer.execute("BEGIN IMMEDIATE")
+        yield
+    finally:
+        writer.close()
 
 
 def memory_store(*subs: str) -> Any:

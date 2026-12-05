@@ -2755,8 +2755,9 @@ def test_the_questions_frame_says_whether_the_viewer_owns_the_job(
     owner,
     owned,
 ):
-    """The administrator's stream of a member's pause says that the viewer
-    does not own the job, so the page does not continue it."""
+    """The administrator's stream of a member's pause, and the snapshot that
+    the workspace reopens it from, say that the viewer does not own the job,
+    so the page does not continue it. The owner's both say that it does."""
     from tests.factories import in_thread, seed_account
     from tests.test_pause import waiting
 
@@ -2765,12 +2766,14 @@ def test_the_questions_frame_says_whether_the_viewer_owns_the_job(
         in_thread(seed_account(store, "bob"))
         job = waiting(store, owner=owner)
         stream = client.get(f"/events/{job}").text
+        snapshot = client.get(f"/workspace/runs/{job}").json()
     [frame] = [
         json.loads(data)
         for event, data in re.findall(r"event: (\w+)\ndata: (.*)\n", stream)
         if event == "questions"
     ]
     assert frame["owned_by_viewer"] is owned
+    assert snapshot["questions"]["owned_by_viewer"] is owned
 
 
 def test_a_pause_of_another_account_s_job_waits_for_the_start_button():

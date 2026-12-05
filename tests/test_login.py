@@ -29,7 +29,7 @@ from katra.sql_store import install
 from katra.sql_store import jobs as jobs_table
 from katra.sql_store import passkeys as passkeys_table
 from katra.sql_store import sessions as sessions_table
-from tests.factories import GatedRunner, memory_store
+from tests.factories import GatedRunner, another_writer, memory_store
 from tests.passkeys import Authenticator, bytes64
 from tests.test_webapp import posted, startup_for, tiers  # noqa: F401
 from webapp.login import LOGIN_COOKIE, SESSION_COOKIE
@@ -657,22 +657,14 @@ class TestAnEndedSession:
         """A stream check reads the Session while another connection holds
         the SQLite write lock, so open streams never make the job saves of
         other accounts wait for the lock (#2504)."""
-        import sqlite3
-
         from webapp.login import check_stream
 
         client, store = started(KATRA_SETUP_CODE=CODE)
         set_up(client)
         request = self.stream_request(client, store)
         job = self.foreign_job(store)
-        writer = sqlite3.connect(
-            store._engine.url.database, isolation_level=None, timeout=0
-        )
-        try:
-            writer.execute("BEGIN IMMEDIATE")
+        with another_writer(store):
             assert asyncio.run(check_stream(request, job)) is None
-        finally:
-            writer.close()
 
     def test_a_stream_check_ends_a_timed_out_session_with_one_record(self, started):
         """The check takes the write lock only to end a session, and it reads
@@ -719,18 +711,10 @@ class TestTheLastUseOfASession:
     def test_a_page_read_of_a_fresh_session_reads_while_another_writer_holds_the_lock(
         self, started
     ):
-        import sqlite3
-
         client, store = started(KATRA_SETUP_CODE=CODE)
         set_up(client)
-        writer = sqlite3.connect(
-            store._engine.url.database, isolation_level=None, timeout=0
-        )
-        try:
-            writer.execute("BEGIN IMMEDIATE")
+        with another_writer(store):
             assert self.read(client) is not None
-        finally:
-            writer.close()
 
     @pytest.mark.parametrize(
         ("age", "written"),
