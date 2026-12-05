@@ -11,7 +11,7 @@
 ADR 0157 marks a stated control that no word of its cited Source states. It
 left the same check for the other stated attributes open, because the first
 count was not rare: 149 of 1,549 stated `technology` and `protocol` values in
-the archived reports share no word with the excerpt of the Source they cite.
+the archived reports share no word with the Source they cite.
 
 The #2542 work sorted those values into four classes:
 
@@ -59,9 +59,9 @@ The check follows ADR 0157 in each other respect.
 **The measured rate.** Over 5 fresh extraction sweeps of the 21 corpus cases
 (QA-2026-12-05-01, the before arm), the check marks 2 of 342 values (0.6%). On
 the blessed corpus models it marks none of 75 values, and a test holds that.
-The #2542 script read the archived reports with the same table and the same
-Assumption rule, and marked 129 of 1,549 values (8.3%); most of those reports
-ran on earlier extraction prompts. The live rate on submitted
+Over the archived reports, it reads 1,548 values and marks 129 (8.3%); most
+of those reports ran on earlier extraction prompts. `read_attributes` gave
+each of these counts. The live rate on submitted
 descriptions is unmeasured, and the log line measures it.
 
 ## Consequences

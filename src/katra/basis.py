@@ -563,8 +563,9 @@ class UnbasedAttribute(BaseModel):
 
 
 def _assumed(model: SystemModel) -> set[tuple[str, str]]:
-    """Each element and attribute that an Assumption of ``model`` covers: the
-    one reader of that question for the stated-attribute check."""
+    """Each element and attribute that an Assumption of ``model`` covers.
+    :func:`read_attributes` and :meth:`UnbasedAttribute.stated_in` both read
+    it."""
     return {(entry.element_id, entry.attribute) for entry in model.assumptions}
 
 

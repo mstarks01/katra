@@ -63,8 +63,8 @@ measured rate.
 
 [ADR 0159](0159-a-stated-technology-or-protocol-that-no-source-states-gets-a-mark.md)
 decides the source check of a stated `technology` and `protocol`. Its first
-count was not rare: 149 of 1,549 such values share no word with the excerpt of
-the Source they cite.
+count was not rare: 149 of 1,549 such values share no word with the Source
+they cite.
 
 ## Consequences
 
