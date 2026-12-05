@@ -7,10 +7,11 @@ instruction that the lists below do not name fails here, so the image does
 not get more layers or more size by an edit that nobody reads against them.
 
 The final stage holds six layers, in this order: the base image, the system
-packages, the Node runtime, the Python dependencies, the Node dependencies and
-the application code. A change to the code rebuilds only the last layer. The
-build stages install the locked dependencies. The final stage installs
-nothing and copies only the result of the build stages.
+packages, the Node runtime, the Python dependencies, the diagram reader's
+bundle and the application code. The image holds no ``node_modules``. A change
+to the code rebuilds only the last layer. The build stages install the locked
+dependencies. The final stage installs nothing and copies only the result of
+the build stages.
 """
 
 import re
@@ -65,6 +66,15 @@ STAGES: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
             ),
             r"COPY diagram_reader/package\.json diagram_reader/package-lock\.json \./",
             r"RUN npm ci --ignore-scripts && npm cache clean --force",
+            (
+                r"COPY diagram_reader/build\.mjs diagram_reader/elk-stub\.mjs"
+                r" diagram_reader/read\.mjs \./"
+            ),
+            (
+                r"RUN npm run build"
+                r" && npm sbom --sbom-format cyclonedx --omit dev"
+                r" > dist/sbom\.cdx\.json"
+            ),
         ),
         ("WORKDIR /reader",),
     ),
@@ -108,8 +118,8 @@ STAGES: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
             r"COPY --from=node /usr/local/bin/node /usr/local/bin/node",
             # The Python dependencies.
             r"COPY --from=python-deps /app/\.venv /app/\.venv",
-            # The Node dependencies.
-            r"COPY --from=node /reader/node_modules /app/diagram_reader/node_modules",
+            # The diagram reader's bundle, its licence notices and its SBOM.
+            r"COPY --from=node /reader/dist /app/diagram_reader/dist",
             # The application code.
             r"COPY \. /app",
         ),
@@ -189,7 +199,11 @@ CONTEXT = frozenset(
 #: The local state inside the paths of :data:`CONTEXT`, which the
 #: ``.dockerignore`` must exclude again. The credential patterns of the
 #: ``.gitignore`` come in addition, through :func:`credential_patterns`.
-EXCLUDED_AGAIN = ("diagram_reader/node_modules", "**/__pycache__")
+EXCLUDED_AGAIN = (
+    "diagram_reader/node_modules",
+    "diagram_reader/dist",
+    "**/__pycache__",
+)
 
 #: The comment of the ``.gitignore`` that starts its block of credential
 #: patterns. The block ends at the next blank line.
@@ -570,6 +584,12 @@ def _changed(old: str, new: str) -> str:
             id="a pip install after the mkdir",
         ),
         pytest.param(
+            "COPY --from=node /reader/dist /app/diagram_reader/dist",
+            "COPY --from=node /reader/node_modules /app/diagram_reader/node_modules",
+            "stage image: layer 5 is not on the list",
+            id="the reader's packages in the image",
+        ),
+        pytest.param(
             "RUN groupadd",
             "RUN npm install -g pnpm && groupadd",
             "stage image: layer 2 is not on the list",
@@ -708,6 +728,12 @@ def test_a_dockerfile_that_breaks_a_rule_fails(old, new, fault):
             "",
             "the context must exclude diagram_reader/node_modules",
             id="local node_modules",
+        ),
+        pytest.param(
+            "diagram_reader/dist\n",
+            "",
+            "the context must exclude diagram_reader/dist",
+            id="a local bundle",
         ),
         pytest.param(
             "!NOTICE\n",
