@@ -1500,8 +1500,8 @@ class TestTheWriteAheadLog:
     def test_a_database_that_cannot_take_wal_mode_stops_the_startup(
         self, env, monkeypatch
     ):
-        """The refusal leaves the engine's connect unchanged, so the startup
-        stops with it."""
+        """The engine's connect passes the ``StoreConfigError`` on unchanged,
+        so the startup stops with it."""
 
         def in_memory(_dbapi_connection) -> None:
             with contextlib.closing(sqlite3.connect(":memory:")) as connection:

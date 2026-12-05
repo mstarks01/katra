@@ -1290,8 +1290,9 @@ def _sqlite(url: URL, env: Mapping[str, str]) -> dict[str, Any]:
     (:data:`SQLITE_BUSY_SECONDS`).
 
     A SQLite database is a local file. It takes no credentials and no TLS, so
-    each database setting but the URL stops the startup. The file holds content, so it must pass
-    :func:`~katra.objects.check_private`, as the object root does.
+    each database setting but the URL stops the startup. The file holds
+    content, so it must pass :func:`~katra.objects.check_private`, as the
+    object root does.
     """
     refuse_unread(
         env,

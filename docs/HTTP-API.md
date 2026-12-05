@@ -571,9 +571,9 @@ another user, or is open to a group or to others. The directory of the file
 has the same rule as the object root, because SQLite opens the file by its
 path for each connection and keeps the `-wal` and `-shm` files of WAL mode
 beside it. The startup and the migration step stop when that directory has
-another owner than the service user, or a group or others can open it. Make it with `install -d -m 0700
-/var/lib/katra`. A SQLite database takes no other database setting, and
-each one stops the startup.
+another owner than the service user, or a group or others can open it.
+Make it with `install -d -m 0700 /var/lib/katra`. A SQLite database takes
+no other database setting, and each one stops the startup.
 
 #### PostgreSQL
 
