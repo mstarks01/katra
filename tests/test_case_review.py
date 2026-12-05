@@ -62,8 +62,10 @@ UNREVIEWED: dict[str, str] = {
     "02-iot-fleet-telemetry": (
         "the #2542 ruling of 2026-12-05 changed the firmware poll's protocol in"
         " model.json from HTTPS to unknown, and the note of the spoofing claim on"
-        " that flow no longer says HTTPS; the reader read a model that stated HTTPS,"
-        " and no reader has read the changed model or the note"
+        " that flow no longer says HTTPS; the same ruling added a tampering claim"
+        " for an image replaced in flight on that poll; the reader read a model"
+        " that stated HTTPS, and no reader has read the changed model, the note or"
+        " the new claim"
     ),
     "06-cookbook-online-game": (
         "the #2542 ruling of 2026-12-05 added an assumption on the player's"

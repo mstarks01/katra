@@ -317,7 +317,7 @@
       "assumption": "The player uses the client on their own machine, and no network carries this flow.",
       "element_id": "flow:entity:player>process:game-client>launch-and-play",
       "attribute": "protocol",
-      "basis": "The source says \"The player launches the client and plays through it.\""
+      "basis": "The source says \"Players run our game client on their own machines.\""
     }
   ]
 }

@@ -135,7 +135,7 @@ category.
 
 ---
 
-## Part 2 — the 16 recorded STRIDE threats
+## Part 2 — the 17 recorded STRIDE threats
 
 Only after your own list exists.
 
@@ -305,6 +305,14 @@ on either of them. That is the finding this sitting exists for.
 
 > mark:
 
+**17.** An attacker on the network path between a node and the firmware bucket replaces the image in flight, and the node installs it, if the poll carries no transport protection, which is unverified.
+
+- `flow:entity:sensor-node>store:firmware-bucket>poll-firmware`, `entity:sensor-node`
+- severity: medium/high · verb: `alter-in-transit`
+- The source names no transport for the poll, the bucket is public read, and the nodes install what they find. This needs an on-path position, where the plant entry needs write access to the bucket; the ballot of 2026-10-24 rules the two different.
+
+> mark:
+
 ---
 
 ## What was on your list and not on either of theirs
@@ -351,7 +359,7 @@ your missing list, your notes and a digest of each file you read:
       "opened_digests": {
       "source.md": "fc745e273aff8be740a814f0a9b4a45d6f3c6fe39dc7c8efa2b879d4f270ac74",
       "model.json": "813efdcb4f1c937096475bc51e68a74f51059430ea8daf2e4e82e5f0734be07a",
-      "claims/stride.json": "c03da0c6b286e5db55e07cfe7d37a88b21a42c29f60a4f55cfeaccaeafb45e83"
+      "claims/stride.json": "e1a02b3a578fe32fbdce938829d9d9183e9a457b9c4bc9bcce072d0b441c7649"
       }
     }
   }

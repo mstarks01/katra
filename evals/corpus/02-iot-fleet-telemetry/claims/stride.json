@@ -234,5 +234,20 @@
     },
     "notes": "Provenance: own-list 02.10, 2026-09-21; drafted by the maintainer on 2026-09-22. The list preceded the full marks set but followed exposure to earlier corpus findings; it was not blind. Content-integrity scenario, distinct from volume flooding at reference 11. Gateway acceptance and ineffective domain validation are prerequisites. The separate consumer-crash outcome is omitted to keep this tampering claim focused.",
     "verb": "plant"
+  },
+  {
+    "category": "tampering",
+    "affected_element_ids": [
+      "flow:entity:sensor-node>store:firmware-bucket>poll-firmware",
+      "entity:sensor-node"
+    ],
+    "claim": "An attacker on the network path between a node and the firmware bucket replaces the image in flight, and the node installs it, if the poll carries no transport protection, which is unverified.",
+    "tier": "expected",
+    "severity": {
+      "likelihood": "medium",
+      "impact": "high"
+    },
+    "notes": "The source names no transport for the poll, the bucket is public read, and the nodes install what they find. This needs an on-path position, where the plant entry needs write access to the bucket; the ballot of 2026-10-24 rules the two different.",
+    "verb": "alter-in-transit"
   }
 ]
