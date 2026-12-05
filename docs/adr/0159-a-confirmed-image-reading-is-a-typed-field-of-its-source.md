@@ -1,0 +1,71 @@
+# 159. A confirmed image reading is a typed field of its Source
+
+- **Status**: accepted
+- **Date**: 2026-12-05
+- **Effort**: the image-upload map [#2573](https://github.com/mstarks01/katra/issues/2573),
+  ticket [#2569](https://github.com/mstarks01/katra/issues/2569)
+- **Relates to**: [ADR 0001](0001-sources-replace-description.md), whose
+  Sources carry equal weight and whose extraction alone writes elements;
+  [ADR 0119](0119-a-source-names-the-owner-file-it-copies.md), whose
+  `owner_file_id` the service sets and refuses from a caller;
+  [ADR 0121](0121-mermaid-s-own-parsers-read-a-diagram-s-structure.md), whose
+  gate checks nodes and edges but no type and no group
+
+## Context
+
+A model reads an uploaded diagram image once into a typed DFD: nodes with a
+type, edges with a direction, and groups with a kind. A person checks the
+reading beside the image, corrects it and confirms it. The reading then
+becomes a `diagram` Source.
+
+ADR 0121 checks no type and no group, because a hand-drawn shape or group has
+no fixed meaning. A confirmed reading states each type and each zone kind, and
+a person confirmed them. The gate can check them only if it can tell a reading
+from a hand-drawn diagram, and only if it reads the facts that the person
+confirmed.
+
+## Decision
+
+**The typed DFD is a field of the Source.** A `diagram` Source from a
+confirmed reading carries the typed DFD beside its text. Code writes the
+Mermaid text from the field, with the convention of `katra.mermaid`, and never
+takes the text from outside. The service sets the field from the store and
+refuses a submitted Source that carries one, as it refuses `owner_file_id`.
+
+**Extraction and the gate read the field.** The fence after a reading's text
+holds the typed DFD as JSON, in the place of the parser structure. The ADR
+0121 parser does not run for a reading. Beyond the checks of ADR 0121, the
+gate checks the type of each node that is not `unknown`, and the zone of each
+element that the reading places. The zone of an element is the nearest
+`trust_zone` group that contains its node. A node with no such group states no
+zone.
+
+**A difference is repaired, or it is a conflict.** The gate reports a type or
+zone that differs from the reading as a validity issue, so the Repair Pass
+gets it. Extraction may differ from the reading only where it records a
+conflict with another Source: `unknown` for a zone, and an Assumption that
+names the disagreement for a type. Code turns each recorded conflict into an
+Early Question that shows each value and the Source that states it. The
+reading does not outrank another Source.
+
+## Consequences
+
+- A hand-drawn `diagram` Source works as before. Only a reading carries the
+  field.
+- A reading costs no Node start.
+- The extraction prompt has a second form of diagram evidence, so its guidance
+  has a branch for a reading.
+- Extraction judges whether another Source disagrees. A wrong judgement can
+  hide a slip as a conflict, or hide a conflict by obeying the reading.
+
+## Considered options
+
+- **The gate reads types and zones back from the Mermaid shapes.** Rejected:
+  the gate would decide from shapes alone whether a diagram is a reading, so a
+  hand-drawn diagram with the same shapes would get checks that nobody
+  confirmed.
+- **The gate always enforces the reading.** Rejected: the reading would
+  outrank the other Sources, against ADR 0001.
+- **The gate checks no type and no zone, and code asks about each
+  difference.** Rejected: each careless slip of extraction would become a
+  question, and a slip has no Source to show beside its value.
