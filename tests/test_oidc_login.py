@@ -373,6 +373,32 @@ class TestAFirstLogin:
         assert account_of(store, "priya").role == "administrator"
         assert rows(store, select(invitations_table)) == []
 
+    def test_a_refused_login_keeps_the_invitation(self, web, provider, monkeypatch):
+        """The identity gets its account after the callback reads it and
+        before the write: the store refuses the login with ``has-account``,
+        and the Invitation stays for the person it names."""
+        client, store = web
+        source_id = source_for_people(client, store, provider, admits="open")
+        made = client.post(
+            "/accounts/invitations", json={"role": "member"}, headers=SAME_ORIGIN
+        )
+        assert made.status_code == 201, made.text
+        code = made.json()["link"].split("#code=")[1]
+        person_login(client, provider, source_id, "priya")
+
+        async def read_before_the_first_login(self, source_id, sub, rp_id):
+            return None
+
+        monkeypatch.setattr(IdentitySources, "oidc_holder", read_before_the_first_login)
+        client.cookies.clear()
+        started = client.post(
+            "/invitation/oidc", json={"code": code}, headers=SAME_ORIGIN
+        )
+        back = provider.authorize(started.json()["next"], "priya")
+
+        assert client.get(back, follow_redirects=False).status_code == 403
+        assert len(rows(store, select(invitations_table))) == 1
+
     def test_a_revoke_before_the_login_record_is_refused(
         self, web, provider, monkeypatch
     ):
@@ -967,6 +993,28 @@ class TestARecentLogin:
         answer = client.get(back, follow_redirects=False)
         assert (answer.status_code, answer.headers["location"]) == (303, "/accounts")
 
+    @pytest.mark.parametrize("who", ["bob", "carol"])
+    def test_it_refuses_another_identity_and_keeps_the_session(
+        self, web, provider, who
+    ):
+        """The confirm record holds the session that asked for it, so an
+        identity of another account, or a new identity, does not log in, and
+        the session stays."""
+        client, store = web
+        source_id = source_for_people(client, store, provider, admits="open")
+        person_login(client, provider, source_id, "bob")
+        person_login(client, provider, source_id, "alice")
+        session = client.cookies.get(SESSION_COOKIE)
+        started = client.post(
+            "/account/confirm/oidc", json={"page": "/"}, headers=SAME_ORIGIN
+        )
+        back = provider.authorize(started.json()["next"], who)
+
+        assert client.get(back, follow_redirects=False).status_code == 403
+        assert client.cookies.get(SESSION_COOKIE) == session
+        assert account_of(store, "carol") is None
+        assert client.get("/account/detail").status_code == 200
+
     @pytest.mark.parametrize("page", ["//intranet", "https://evil.test/", "/a?b"])
     def test_a_return_page_that_leaves_the_app_returns_home(self, web, provider, page):
         client, store = web
@@ -1087,11 +1135,14 @@ class TestTheCallbackRefuses:
         ("claims", "iss"),
         [
             ({"nonce": "another-nonce"}, ISSUER),
+            ({"nonce": "n\u00e9"}, ISSUER),
+            ({"nonce": "\ud800"}, ISSUER),
             ({"iss": "https://idp.test/other"}, ISSUER),
             ({"aud": "another-client"}, ISSUER),
             ({"azp": "another-client"}, ISSUER),
             ({"exp": 1}, ISSUER),
             ({}, "https://evil.test"),
+            ({}, "https://idp.t\u00e9st"),
             ({}, None),
         ],
     )
@@ -1116,6 +1167,22 @@ class TestTheCallbackRefuses:
         answer = client.get(back.replace("state=", "state=x"), follow_redirects=False)
         assert answer.status_code == 400
         assert account_of(store, "mallory") is None
+
+    def test_a_wrong_state_does_not_cancel_the_login(self, web, provider):
+        """A link from another site with a wrong state leaves the login
+        record and its cookie, so the provider's own callback still logs the
+        person in."""
+        client, store = web
+        source_id = source_for_people(client, store, provider, admits="open")
+        client.cookies.clear()
+        started = client.post(f"/login/sources/{source_id}", headers=SAME_ORIGIN)
+        back = provider.authorize(started.json()["next"], "alice")
+
+        forged = client.get("/login/callback?state=x", follow_redirects=False)
+
+        assert forged.status_code == 400
+        assert client.get(back, follow_redirects=False).status_code == 303
+        assert account_of(store, "alice") is not None
 
     def test_a_login_record_is_used_once(self, web, provider):
         client, store = web
@@ -1157,6 +1224,25 @@ class TestTheBackChannelLogout:
             store,
             select(sessions_table).where(sessions_table.c.owner_id == bob.owner_id),
         )
+
+    def test_a_replayed_token_is_refused(self, web, provider):
+        """The service keeps the ``jti`` of each accepted logout token until
+        its ``exp``, so a second use of the token ends no later session."""
+        client, store = web
+        source_id = source_for_people(client, store, provider, admits="open")
+        person_login(client, provider, source_id, "alice", sid="sid-1")
+        token = provider.logout_token(sid="sid-1")
+        assert self.logout(client, source_id, token).status_code == 200
+        person_login(client, provider, source_id, "alice", sid="sid-1")
+
+        assert self.logout(client, source_id, token).status_code == 400
+        assert client.get("/workspace/runs").status_code == 200
+
+    def test_a_jti_that_is_not_text_is_refused(self, web, provider):
+        client, store = web
+        source_id = source_for_people(client, store, provider, admits="open")
+        token = provider.logout_token(sid="sid-1", jti=7)
+        assert self.logout(client, source_id, token).status_code == 400
 
     def test_a_sid_never_ends_a_session_of_another_source(self, web, provider):
         client, store = web

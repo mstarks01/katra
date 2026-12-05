@@ -202,7 +202,7 @@ from webapp.login import (
     setup_code,
     shown,
 )
-from webapp.oidc import SourceKeys
+from webapp.oidc import LogoutTokenIds, SourceKeys
 from webapp.oidc_login import add_oidc_login_routes
 from webapp.own_account import add_own_account_routes
 from webapp.page import (
@@ -437,6 +437,7 @@ def create_app(
     app.state.oidc = OidcState(
         requests=requests,
         source_keys=SourceKeys(requests),
+        logout_ids=LogoutTokenIds(),
         keys=deployment_settings.keys,
         keep_keys=deployment_settings.keep_keys,
     )

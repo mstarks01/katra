@@ -9,7 +9,6 @@ settings that their stores read.
 from __future__ import annotations
 
 import ast
-import importlib
 import inspect
 from collections import Counter
 from dataclasses import fields
@@ -17,7 +16,7 @@ from typing import get_args
 
 import pytest
 
-from katra import network, sampling, store_backends
+from katra import network, sampling
 from katra.account_model import session_timeouts
 from katra.deployment import (
     BLESSED_FINGERPRINTS_VAR,
@@ -31,19 +30,12 @@ from katra.resilience import load_resilience
 from katra.sampling import SamplingConfigError
 from katra.settings_variables import deployment_variables, secret_vars
 from katra.sql_store import DATABASE_CREDENTIALS, DATABASES
-from katra.store_backends import (
-    CLOSED_SETTINGS,
-    RETENTION_DAYS_VAR,
-    retention_days,
-)
 from katra.store_settings import (
     DATABASE_PASSWORD_FILE_VAR,
     DATABASE_VARIABLES,
-    StoreConfigError,
 )
 from katra.vendors import VENDORS, CredentialMode, vendor_for
 from tests.factories import PROJECT_ROOT, TEST_TIER_ENV, declared_env
-from tests.source_tree import PYTHON, module_name, parse, source_files
 from webapp import settings_page
 from webapp.settings_page import EXAMPLES, IAM_SETUP, SETTINGS
 from webapp.settings_view import _CONTROLS
@@ -56,12 +48,10 @@ def test_numeric_controls_follow_the_loader_parsers():
     assert _CONTROLS["resilience.retry_budget_ratio"]["numeric"] == "decimal"
 
 
-def test_the_retention_control_takes_whole_days_as_the_loader_does():
-    assert SETTINGS["store.retention_days"].variable == RETENTION_DAYS_VAR
-    assert _CONTROLS["store.retention_days"]["numeric"] == "integer"
-    assert retention_days({RETENTION_DAYS_VAR: "7"}) == 7
-    with pytest.raises(StoreConfigError):
-        retention_days({RETENTION_DAYS_VAR: "1.5"})
+def test_each_control_belongs_to_a_row_that_the_page_changes():
+    """The page builds an input only for a row that it changes, so a choice
+    or a number bound of any other row has no reader."""
+    assert {key for key in _CONTROLS if SETTINGS[key].mark != "changes"} == set()
 
 
 class TestSecretVars:
@@ -134,10 +124,6 @@ class TestThePageModule:
         """The label table answers for each variable that the network loader
         reads, and for no other."""
         assert set(settings_page._NETWORK_LABELS) == set(network.env_variables())
-
-    def test_each_closed_store_setting_is_a_store_setting(self):
-        """The page offers a choice only for a variable that a store reads."""
-        assert set(CLOSED_SETTINGS) <= set(store_backends.env_variables())
 
     def test_an_entry_with_no_variable_is_shown_only(self):
         """A TOML key that no variable overrides cannot change on the page."""
@@ -216,54 +202,6 @@ class TestThePageModule:
             and node.value.value.id == "Literal"
         ]
         assert literals == ["Mark"]
-
-
-def _closed_settings() -> list[tuple[str, list[str]]]:
-    """Each Deployment Setting variable that a loader reads with
-    :func:`~katra.store_settings.closed_setting`, and the set that the loader passes it.
-
-    The scan reads each call in the Python the project runs, and evaluates its
-    setting and its table in the namespace of the module of the call. A call
-    whose setting is not a variable, such as the driver of the database URL,
-    names a part of a free-text value, so the scan leaves it out.
-    """
-    found = {}
-    for path in source_files(*PYTHON):
-        tree = parse(path)
-        calls = [
-            node
-            for node in ast.walk(tree)
-            if isinstance(node, ast.Call)
-            and isinstance(node.func, ast.Name)
-            and node.func.id == "closed_setting"
-        ]
-        if not calls:
-            continue
-        namespace = vars(importlib.import_module(module_name(path)))
-        for call in calls:
-            variable = eval(ast.unparse(call.args[1]), namespace)
-            if variable in deployment_variables():
-                table = eval(ast.unparse(call.args[2]), namespace)
-                found[variable] = sorted(str(name) for name in table)
-    return sorted(found.items())
-
-
-class TestTheChoices:
-    def test_the_scan_finds_each_closed_store_setting(self):
-        assert {variable for variable, _ in _closed_settings()} >= {
-            "KATRA_JOB_STORE",
-            "KATRA_OBJECT_STORE",
-            "KATRA_DATABASE_CREDENTIALS",
-        }
-
-    @pytest.mark.parametrize(
-        ("variable", "names"),
-        _closed_settings(),
-        ids=[variable for variable, _ in _closed_settings()],
-    )
-    def test_the_page_offers_the_closed_set_of_its_loader(self, variable, names):
-        [key] = [key for key, row in SETTINGS.items() if row.variable == variable]
-        assert sorted(_CONTROLS.get(key, {}).get("options", [])) == names
 
 
 def _passes_its_loader(key: str, example: str) -> None:

@@ -38,6 +38,7 @@ from katra.job_answers import (
     Submission,
     UnreadableSchema,
     Withheld,
+    built_off_loop,
 )
 from katra.job_controls import ControlScopeEntry, controls_used
 from katra.job_state import run_origin
@@ -160,7 +161,11 @@ async def _refusal_words(
         answerable = await answers.answerable(run_id, owner_id)
     except (NoSuchJob, NotCompleted, Withheld):
         return str(refused)
-    label = answerable.state().questions.label(refused.question)
+    question = refused.question
+    label = await built_off_loop(
+        answerable.record.owner_id,
+        lambda: answerable.state().questions.label(question),
+    )
     if label is None:
         return str(refused)
     return f'The answer to "{label}" was refused: {refused.reason}'
