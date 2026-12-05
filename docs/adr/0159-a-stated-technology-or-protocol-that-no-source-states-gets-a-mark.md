@@ -54,7 +54,8 @@ The check follows ADR 0157 in each other respect.
   name and no source text.
 
 **The measured rate.** Over 5 fresh extraction sweeps of the 21 corpus cases
-(QA-2026-12-05-01, the before arm), the check marks 2 of 342 values (0.6%). Over
+(QA-2026-12-05-01, the before arm), the check marks 2 of 342 values (0.6%). On
+the blessed corpus models it marks none of 75 values, and a test holds that. Over
 the archived reports, it marks 129 of 1,549 values (8.3%); most of those
 reports ran on earlier extraction prompts. The live rate on submitted
 descriptions is unmeasured, and the log line measures it.

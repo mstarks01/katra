@@ -11,6 +11,8 @@ from __future__ import annotations
 from typing import get_args
 from unittest import mock
 
+from evals import verify_corpus
+from evals.harness.reference import load_case
 from katra import basis
 from katra.basis import (
     ATTRIBUTE_EQUIVALENTS,
@@ -123,3 +125,15 @@ def test_a_flag_holds_only_while_the_model_states_its_value_unassumed():
     assert flag.stated_in(valid_model())
     assert not flag.stated_in(_with(LOGIN, "protocol", "HTTP"))
     assert not flag.stated_in(_assumed(valid_model(), LOGIN, "protocol"))
+
+
+def test_the_corpus_runs_clean_through_the_shipped_reader():
+    """No blessed corpus value gets the mark: each value a person kept is
+    stated in its Source, or an Assumption records it as inferred."""
+    marked = []
+    for case_dir in verify_corpus.case_dirs():
+        case = load_case(case_dir)
+        sources = {source.label: source.text for source in case.sources}
+        marked.extend(unbased_attributes(case.model, sources))
+
+    assert marked == []
