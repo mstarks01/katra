@@ -60,7 +60,7 @@ from katra.sources import (
 from katra.store_backends import audited_delete, owned_by_caller, requested_cause
 from webapp.cell import Cell, Current
 from webapp.job_refusals import REFUSAL_STATUS, refusal_key
-from webapp.login import check_stream
+from webapp.login import check_stream, count_or_refuse
 from webapp.page import fields_refusal, json_body, json_message, model_body
 from webapp.progress import progress_line
 from webapp.workspace import Workspace, job_or_none
@@ -176,6 +176,19 @@ async def _refusal_words(
 EndFrame = Literal[
     "failed", "questions", "done", "rejected", "stopped", "continuing", "continued"
 ]
+
+
+def _count_answer_post(request: Request) -> None:
+    """Count one post of the caller's account on the ``answer_posts`` row of
+    the limiter, or refuse it past the row's bound (ADR 0151). The row counts
+    the account, not the address, so one account cannot spread its posts
+    over many addresses."""
+    count_or_refuse(
+        request,
+        "answer_posts",
+        caller_of(request).account.owner_id,
+        "Too many answers sent. Wait a minute, then send again.",
+    )
 
 
 def _owned_by_viewer(record: JobRecord, request: Request) -> bool:
@@ -541,6 +554,7 @@ def add_run_routes(app: FastAPI, cell: Cell, workspace: Workspace) -> None:
         new revision. ``control_scopes`` states the resolution of each Control
         a paused run copied (ADR 0124).
         """
+        _count_answer_post(request)
         current = cell.read()
         answers = current.answers
         raw = await _job_body(request, current)
@@ -589,6 +603,7 @@ def add_run_routes(app: FastAPI, cell: Cell, workspace: Workspace) -> None:
         The new run reads the paused run's sources with the amendment added,
         pauses again, and carries the paused run's answers.
         """
+        _count_answer_post(request)
         current = cell.read()
         answers = current.answers
         try:
@@ -646,6 +661,7 @@ def add_run_routes(app: FastAPI, cell: Cell, workspace: Workspace) -> None:
     @app.post("/correct/{run_id}")
     async def correct(run_id: str, request: Request) -> Response:
         """Correct a final report's answers, and run nothing (ADR 0054)."""
+        _count_answer_post(request)
         current = cell.read()
         answers = current.answers
         try:

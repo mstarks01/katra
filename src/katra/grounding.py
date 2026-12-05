@@ -328,6 +328,8 @@ def match_normalized(
     that question.** :func:`verify_normalized` asks whether the answer exists,
     :func:`locate_quote` asks where it is, and :func:`placements` asks how many
     answers there are, so no two of them can accept a quote a third rejects.
+    :func:`lands_on` asks where an answer's words sit, and it runs the same
+    search (:func:`_match_folded`) over fragments that its caller folded.
 
     ``start`` is where the search opens, so :func:`placements` can ask for the
     next placement without a matcher of its own. It defaults to the head of the
@@ -347,10 +349,26 @@ def match_normalized(
     Half-open offsets into ``haystack``, one pair per fragment that survived
     normalization, in the order the quote wrote them.
     """
+    return _match_folded(folded_fragments(quote), haystack, start)
+
+
+def folded_fragments(quote: str) -> tuple[str, ...]:
+    """Each of ``quote``'s :func:`fragments`, as :func:`normalize` folds it.
+
+    A caller that asks where one quote lands in many lines folds it once
+    and passes the result to :func:`lands_on`.
+    """
+    return tuple(normalize(raw) for raw in fragments(quote))
+
+
+def _match_folded(
+    parts: Sequence[str], haystack: str, start: int = 0
+) -> tuple[tuple[int, int], ...] | None:
+    """Where each of the folded ``parts`` sits in ``haystack``, in order, or
+    ``None``: the search of :func:`match_normalized`."""
     found_at: list[tuple[int, int]] = []
     cursor = start
-    for raw in fragments(quote):
-        fragment = normalize(raw)
+    for fragment in parts:
         found = haystack.find(fragment, cursor)
         if found < 0:
             return None
@@ -397,25 +415,27 @@ def placements(quote: str, haystack: str, *, limit: int = 2) -> int:
     return seen
 
 
-def lands_on(quote: str, haystack: str, spans: Sequence[tuple[int, int]]) -> bool:
-    """Whether some placement of ``quote`` in ``haystack`` puts a fragment
-    over one of ``spans``.
+def lands_on(
+    parts: Sequence[str], haystack: str, spans: Sequence[tuple[int, int]]
+) -> bool:
+    """Whether some placement of a quote in ``haystack`` puts a fragment
+    over one of ``spans``. ``parts`` are the quote's
+    :func:`folded_fragments`.
 
     ``haystack`` is normalized, and ``spans`` are half-open offsets into it.
     An empty span holds no words, so no quote lands on it.
-    :func:`match_normalized` gives the first placement only, and the words of
+    :func:`_match_folded` gives the first placement only, and the words of
     a span can also sit before it. So a fragment lands on a span where it sits
     over the span, after the place where the fragments before it can end at
     the earliest, and before the place where the fragments after it can start
-    at the latest. :func:`match_normalized` gives the earliest ends; a search
+    at the latest. :func:`_match_folded` gives the earliest ends; a search
     from the back gives the latest starts. Each fragment then takes one search
     for each span, so the work grows with the fragments times the line, not
     with the places a fragment can sit.
     """
-    placed = match_normalized(quote, haystack)
+    placed = _match_folded(parts, haystack)
     if placed is None:
         return False
-    parts = [normalize(piece) for piece in fragments(quote)]
     after = [0, *(end for _, end in placed)]
     before = [len(haystack)] * (len(parts) + 1)
     for at in range(len(parts) - 1, -1, -1):

@@ -2359,6 +2359,21 @@ def _reads_the_carried_variable(node: ast.AST) -> bool:
     return _calls(node, "get") and any(_loads(arg, "CARRIED_VAR") for arg in node.args)
 
 
+def _folds_each_fragment(node: ast.AST) -> bool:
+    """Whether ``node`` is a loop or a comprehension over ``fragments(...)``
+    that calls ``normalize``."""
+    iters: list[ast.expr]
+    if isinstance(node, ast.For):
+        iters = [node.iter]
+    elif isinstance(node, (ast.GeneratorExp, ast.ListComp, ast.SetComp)):
+        iters = [each.iter for each in node.generators]
+    else:
+        return False
+    return any(_calls(each, "fragments") for each in iters) and any(
+        _calls(inner, "normalize") for inner in ast.walk(node)
+    )
+
+
 @dataclasses.dataclass(frozen=True)
 class _OneReader:
     """A rule that one function reads.
@@ -3646,6 +3661,22 @@ ONE_READERS: dict[str, _OneReader] = {
                 "it refuses a cut quote as the needle of a repair, and splits no quote"
             ),
         },
+        "",
+    ),
+    "the fold of a quote's fragments": _OneReader(
+        _folds_each_fragment,
+        ("src/katra/grounding.py", "folded_fragments"),
+        {},
+        "",
+    ),
+    "the fold of an answer row's quotes": _OneReader(
+        lambda node: (
+            _calls(node, "normalize")
+            and bool(node.args)
+            and _loads_attribute(node.args[0], "quote")
+        ),
+        ("src/katra/fact_answers.py", "answer_quotes"),
+        {},
         "",
     ),
     "which kind a fact is": _OneReader(

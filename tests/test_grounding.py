@@ -19,6 +19,7 @@ from katra import grounding
 from katra.grounding import (
     MAX_REPAIR_QUOTE_CHARS,
     REPAIR_THRESHOLD,
+    folded_fragments,
     fragments,
     index_source,
     lands_on,
@@ -814,28 +815,28 @@ class TestAQuoteThatLandsOnASpan:
         ["tls 1.3", '"tls 1.3".', "The tls of edge is … 1.3", 'is "tls 1.3'],
     )
     def test_a_quote_of_the_value(self, quote):
-        assert lands_on(quote, self.LINE, (self.VALUE,))
+        assert lands_on(folded_fragments(quote), self.LINE, (self.VALUE,))
 
     @pytest.mark.parametrize(
         "quote",
         ['".', "The tls of edge is", 'From the Control "tls 1.3 edge".', "nothing"],
     )
     def test_a_quote_beside_the_value(self, quote):
-        assert not lands_on(quote, self.LINE, (self.VALUE,))
+        assert not lands_on(folded_fragments(quote), self.LINE, (self.VALUE,))
 
     def test_a_later_placement_of_a_fragment(self):
         """The first ``tls`` is the attribute's name; a cut lands on the value."""
-        assert lands_on("The … tls … From", self.LINE, (self.VALUE,))
+        assert lands_on(folded_fragments("The … tls … From"), self.LINE, (self.VALUE,))
 
     def test_an_empty_span_holds_no_words(self):
         """A value that normalizes to nothing leaves an empty span."""
         line = normalize('The v of e is "**".')
         empty = (line.index('""') + 1,) * 2
-        assert not lands_on('""', line, (empty,))
-        assert not lands_on('is "".', line, (empty,))
+        assert not lands_on(folded_fragments('""'), line, (empty,))
+        assert not lands_on(folded_fragments('is "".'), line, (empty,))
 
     def test_no_span_is_covered_by_nothing(self):
-        assert not lands_on("tls 1.3", self.LINE, ())
+        assert not lands_on(folded_fragments("tls 1.3"), self.LINE, ())
 
     def test_each_fragment_takes_one_search_for_each_span(self):
         """Each fragment takes one search per span, whatever places it can sit.
@@ -855,7 +856,7 @@ class TestAQuoteThatLandsOnASpan:
         spans = ((start, start + 1000),)
         limit = len(fragments(quote)) * (2 + len(spans))
         searched = _SearchedLine(line, limit)
-        assert not lands_on(quote, searched, spans)
+        assert not lands_on(folded_fragments(quote), searched, spans)
         assert searched.searches == limit
 
     @pytest.mark.parametrize("seed", range(20))
@@ -870,9 +871,9 @@ class TestAQuoteThatLandsOnASpan:
             ]
             begin = rng.randint(0, len(line))
             span = (begin, rng.randint(begin, len(line)))
-            assert lands_on(" … ".join(parts), line, (span,)) == _any_placement(
-                parts, line, span
-            )
+            assert lands_on(
+                folded_fragments(" … ".join(parts)), line, (span,)
+            ) == _any_placement(parts, line, span)
 
 
 def _any_placement(parts, line, span, cursor=0, landed=False):

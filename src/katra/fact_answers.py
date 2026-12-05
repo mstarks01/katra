@@ -98,6 +98,7 @@ __all__ = [
     "FactStatus",
     "SkipKey",
     "answer_facets",
+    "answer_quotes",
     "answered_control",
     "answered_keys",
     "answered_row",
@@ -459,8 +460,22 @@ def stated_spans(fact: FactAnswer) -> tuple[tuple[int, int], ...]:
     )
 
 
-def quotes_answer(entry: Assertion, lines: Sequence[str]) -> bool:
-    """Whether ``entry`` is an answer row that one of ``lines`` wrote.
+def answer_quotes(entry: Assertion) -> tuple[str, ...]:
+    """The quote of each span of ``entry`` on the answers Source, as
+    :func:`~katra.grounding.normalize` folds it, or none where ``entry`` is
+    no answer row. :func:`quotes_answer` reads them."""
+    if not answered(entry):
+        return ()
+    return tuple(
+        normalize(span.quote)
+        for span in entry.support
+        if span.source_label == ANSWERS_LABEL
+    )
+
+
+def quotes_answer(quotes: Sequence[str], lines: Sequence[str]) -> bool:
+    """Whether the answer row of ``quotes`` (:func:`answer_quotes`) is one
+    that one of ``lines`` wrote.
 
     The writer gives each
     row an answer writes a span on the whole line of the answers Source that
@@ -468,13 +483,10 @@ def quotes_answer(entry: Assertion, lines: Sequence[str]) -> bool:
     line of it, which starts with that line (:func:`control_line`). So a row
     rests on an answer where its quote starts with the answer's line, and a
     row at the same place that another answer wrote quotes another line.
-    ``lines`` are normalized (:func:`~katra.grounding.normalize`).
+    ``lines`` are normalized (:func:`~katra.grounding.normalize`). A caller
+    that asks of many lines folds the quotes of each row once.
     """
-    return answered(entry) and any(
-        span.source_label == ANSWERS_LABEL
-        and normalize(span.quote).startswith(tuple(lines))
-        for span in entry.support
-    )
+    return any(quote.startswith(tuple(lines)) for quote in quotes)
 
 
 def control_line(name: str, fact: FactAnswer) -> str:
