@@ -5,7 +5,7 @@
 // box for each part (a position on the image) would add. State lives in this
 // page only. Every name is set through text nodes, never through innerHTML.
 
-(() => {
+const startPrototype = () => {
   const VARIANTS = {
     A: "Rows: a table for parts, groups and flows",
     B: "Canvas: drag parts between zone boxes",
@@ -31,7 +31,16 @@
     other: "The model could not read a data-flow diagram from this image.",
   };
 
+  // The hash holds variant-scenario-host-boxes, e.g. #B-normal-files-0; the
+  // query string works too.
+  const [hv, hs, hh, hb] = location.hash.slice(1).split("-");
   const params = new URLSearchParams(location.search);
+  if (hv) {
+    params.set("variant", hv);
+    params.set("scenario", hs === "nodfd" ? "no-dfd" : hs || "normal");
+    params.set("host", hh || "files");
+    params.set("boxes", hb || "0");
+  }
   const variant = VARIANTS[params.get("variant")] ? params.get("variant") : "A";
   const scenario = SCENARIOS[params.get("scenario")] ? params.get("scenario") : "normal";
   const host = HOSTS[params.get("host")] ? params.get("host") : "files";
@@ -296,13 +305,18 @@
 
   const mermaidBox = () => h("details", {}, h("summary", {}, "Mermaid text the analysis gets"), h("pre", { class: "mermaid-text" }, mermaid()));
 
+  const say = (text) => {
+    const note = document.getElementById("proto-note");
+    note.textContent = text;
+    note.hidden = false;
+  };
   const confirmBar = () => {
     const label = host === "files" ? "Confirm and save to Files" : "Confirm and use in this analysis";
     return h("div", { class: "confirm-bar" },
       h("span", { class: "hint" }, host === "form" ? "An unconfirmed reading is deleted after 24 hours." : "Files keeps the confirmed reading, not the image."),
-      h("button", { type: "button", on: { click: () => alert("PROTOTYPE: a new reading would replace this one.") } }, "Read again"),
-      h("button", { type: "button", on: { click: () => alert("PROTOTYPE: cancel drops the reading.") } }, "Cancel"),
-      h("button", { type: "button", class: "primary", on: { click: () => alert(`PROTOTYPE: confirmed with ${changes()} changes.\n\n${mermaid()}`) } }, label));
+      h("button", { type: "button", on: { click: () => say("PROTOTYPE: a new reading would replace this one.") } }, "Read again"),
+      h("button", { type: "button", on: { click: () => say("PROTOTYPE: cancel drops the reading.") } }, "Cancel"),
+      h("button", { type: "button", class: "primary", on: { click: () => say(`PROTOTYPE: confirmed with ${changes()} changes. The analysis gets the Mermaid text above.`) } }, label));
   };
 
   const hostHead = () => {
@@ -529,23 +543,28 @@
   };
 
   const go = (changes) => {
-    const next = new URLSearchParams(location.search);
-    for (const [k, v] of Object.entries(changes)) next.set(k, v);
-    location.search = next.toString();
+    const next = { variant, scenario, host, boxes: boxes ? "1" : "0", ...changes };
+    location.hash = [next.variant, next.scenario === "no-dfd" ? "nodfd" : next.scenario, next.host, next.boxes].join("-");
   };
   const keys = Object.keys(VARIANTS);
   const cycle = (delta) => go({ variant: keys[(keys.indexOf(variant) + delta + keys.length) % keys.length] });
-  document.getElementById("proto-switcher").append(
+  document.getElementById("proto-switcher").replaceChildren(
     h("button", { type: "button", "aria-label": "Previous variant", on: { click: () => cycle(-1) } }, "←"),
     h("span", {}, `${variant} (${VARIANTS[variant]})`),
     h("button", { type: "button", "aria-label": "Next variant", on: { click: () => cycle(1) } }, "→"),
     select(SCENARIOS, scenario, (v) => go({ scenario: v }), "Scenario"),
     select(HOSTS, host, (v) => go({ host: v }), "Host"),
     h("label", {}, h("input", { type: "checkbox", checked: boxes, on: { change: (e) => go({ boxes: e.target.checked ? "1" : "0" }) } }), " boxes"));
+  rerender();
+  return cycle;
+};
+
+(() => {
+  let cycle = startPrototype();
+  window.addEventListener("hashchange", () => { cycle = startPrototype(); });
   document.addEventListener("keydown", (ev) => {
     if (ev.target.closest("input, textarea, select, [contenteditable]")) return;
     if (ev.key === "ArrowLeft") cycle(-1);
     if (ev.key === "ArrowRight") cycle(1);
   });
-  rerender();
 })();
