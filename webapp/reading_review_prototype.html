@@ -12,6 +12,27 @@
   .review.top { grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); }
   .review.top .image-pane { position:static; }
   .tools { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); gap:20px; margin-top:16px; border-top:1px solid var(--line); padding-top:8px; }
+  .board { position:relative; }
+  .board .canvas { gap:28px; }
+  .board .zone .children { gap:28px; }
+  .board .zone.loose { border-style:dotted; }
+  .board .chip.shape { position:relative; z-index:4; min-width:9em; }
+  .board .chip.target, .board .zone.target { outline:2px dashed var(--accent); cursor:crosshair; }
+  .board .selected-zone { outline:2px solid var(--accent); }
+  .board .mini { display:flex; flex-wrap:wrap; gap:4px; margin-top:6px; font-weight:400; }
+  .board header .mini { display:inline-flex; margin:0 0 0 8px; }
+  .board .mini input, .board .mini select, .board .mini button { font-size:12px; padding:2px 6px; }
+  .board .mini input { width:8em; }
+  .board .inline-name { font-size:13px; width:10em; }
+  svg.wires { position:absolute; inset:0; pointer-events:none; z-index:1; color:var(--text); overflow:visible; }
+  svg.wires .wire { stroke:currentColor; stroke-width:1.5; }
+  svg.wires .wire.group-end { stroke-dasharray:5 4; }
+  svg.wires .wire.open { stroke:var(--accent); stroke-width:3; }
+  .wire-labels { position:absolute; inset:0; pointer-events:none; z-index:3; }
+  .wire-labels:has(.flow-pop) { z-index:6; }
+  .wire-label { position:absolute; transform:translate(-50%, -50%); pointer-events:auto; font-size:11px; padding:1px 6px; border-radius:10px; border:1px solid var(--line); background:var(--canvas); cursor:pointer; white-space:nowrap; }
+  .flow-pop { position:absolute; transform:translateX(-50%); pointer-events:auto; background:var(--canvas); border:1px solid var(--line); border-radius:8px; padding:10px; box-shadow:0 6px 20px rgba(0,0,0,.2); width:16rem; font-size:13px; display:grid; gap:6px; z-index:5; }
+  .flow-pop input, .flow-pop select { width:100%; }
   .check-list { list-style:none; padding:0; margin:0; }
   .check-list li { padding:4px 0; border-bottom:1px solid var(--line); }
   .check-list button.on { outline:2px solid var(--accent); }

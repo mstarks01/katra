@@ -11,6 +11,7 @@ const startPrototype = () => {
     B: "Canvas: drag parts between zone boxes",
     C: "Doubts first: walk only the doubtful items",
     D: "DFD on top: image and canvas, then the tools",
+    E: "Edit in the drawing: no tool panels",
   };
   const SCENARIOS = {
     normal: "Network diagram, 7 parts",
@@ -492,6 +493,152 @@ const startPrototype = () => {
       canvas, inspector(), flows, mermaidBox(), confirmBar()));
   };
 
+  // ---- variant E: edit in the drawn diagram -----------------------------------------------------
+
+  let connecting = null;
+  let editing = null;
+  let flowOpen = null;
+  const variantE = () => {
+    const done = (fn) => (ev) => { fn(ev.target.value); editing = null; rerender(); };
+    const nameField = (item) => h("input", {
+      type: "text", value: item.name, "aria-label": "Name", maxlength: 200, class: "inline-name",
+      on: {
+        change: done((v) => { if (v.trim()) { item.name = v.trim(); item.name_stated = true; } }),
+        keydown: (ev) => { if (ev.key === "Escape") { editing = null; rerender(); } },
+      },
+    });
+    const nameText = (item) => h("span", {
+      class: "name", title: "Double-click to rename", on: { dblclick: (ev) => { ev.stopPropagation(); editing = item.id; rerender(); } },
+    }, item.name);
+    const finishConnect = (targetId) => {
+      made += 1;
+      reading.edges.push({ id: `new-e${made}`, from: connecting, to: targetId, data: "", protocol: "", direction: "one", added: true });
+      connecting = null;
+      flowOpen = `new-e${made}`;
+      rerender();
+    };
+
+    const shape = (n) => h("div", {
+      class: `chip shape${selected === n.id ? " selected" : ""}${connecting && connecting !== n.id ? " target" : ""}`,
+      draggable: editing === n.id ? "false" : "true", "data-type": n.type, "data-el": n.id, tabindex: 0,
+      on: {
+        dragstart: (ev) => ev.dataTransfer.setData("text/plain", n.id),
+        click: (ev) => {
+          ev.stopPropagation();
+          if (connecting && connecting !== n.id) finishConnect(n.id);
+          else { selected = n.id; flowOpen = null; rerender(); }
+        },
+      },
+    }, editing === n.id ? nameField(n) : nameText(n), " ", madeUp(n), added(n),
+      h("small", {}, [TYPES[n.type], n.technology].filter(Boolean).join(" · ")),
+      selected === n.id && !connecting ? h("div", { class: "mini", on: { click: (ev) => ev.stopPropagation() } },
+        select(TYPES, n.type, (v) => { n.type = v; rerender(); }, "Type"),
+        input(n.technology, (v) => { n.technology = v; rerender(); }, "Technology", "technology"),
+        h("button", { type: "button", title: "Draw a flow from this part", on: { click: () => { connecting = n.id; rerender(); } } }, "→ Flow"),
+        h("button", { type: "button", class: "danger", on: { click: () => { removeNode(n.id); selected = null; rerender(); } } }, "Delete")) : null);
+
+    const dropTarget = (el, groupId) => {
+      el.addEventListener("dragover", (ev) => { ev.preventDefault(); ev.stopPropagation(); el.classList.add("over"); });
+      el.addEventListener("dragleave", () => el.classList.remove("over"));
+      el.addEventListener("drop", (ev) => {
+        ev.preventDefault(); ev.stopPropagation();
+        const n = nodeOf(ev.dataTransfer.getData("text/plain"));
+        if (n) { n.group = groupId; rerender(); }
+      });
+      return el;
+    };
+    const zoneBox = (g) => dropTarget(h("div", {
+      class: `zone${g.kind === "trust_zone" ? " trust" : ""}${selected === g.id ? " selected-zone" : ""}${connecting ? " target" : ""}`, "data-el": g.id,
+      on: { click: (ev) => {
+        ev.stopPropagation();
+        if (connecting) finishConnect(g.id);
+        else { selected = g.id; flowOpen = null; rerender(); }
+      } },
+    }, h("header", {}, g.kind === "trust_zone" ? "Trust zone: " : "Group: ", editing === g.id ? nameField(g) : nameText(g), madeUp(g), added(g),
+      selected === g.id && !connecting ? h("span", { class: "mini", on: { click: (ev) => ev.stopPropagation() } },
+        select({ trust_zone: "Trust zone", group: "Group only" }, g.kind, (v) => { g.kind = v; rerender(); }, "Kind"),
+        h("button", { type: "button", on: { click: () => addPart(g.id) } }, "+ Part"),
+        h("button", { type: "button", on: { click: () => addGroup(g.id) } }, "+ Zone inside"),
+        h("button", { type: "button", class: "danger", on: { click: () => { removeGroup(g.id); selected = null; rerender(); } } }, "Delete box")) : null),
+    h("div", { class: "children" }, reading.nodes.filter((n) => n.group === g.id).map(shape),
+      reading.groups.filter((c) => c.parent === g.id).map(zoneBox))), g.id);
+
+    const outside = dropTarget(h("div", { class: "zone loose", on: { click: () => { selected = null; flowOpen = null; connecting = null; rerender(); } } },
+      h("header", {}, "Outside every zone",
+        h("span", { class: "mini" },
+          h("button", { type: "button", on: { click: (ev) => { ev.stopPropagation(); addPart(""); } } }, "+ Part"),
+          h("button", { type: "button", on: { click: (ev) => { ev.stopPropagation(); addGroup(""); } } }, "+ Zone"))),
+      h("div", { class: "children" }, reading.nodes.filter((n) => !n.group).map(shape))), "");
+
+    const lines = s("svg", { class: "wires", "aria-hidden": "true" });
+    const labels = h("div", { class: "wire-labels" });
+    const board = h("div", { class: "board" },
+      h("div", { class: "canvas" }, reading.groups.filter((g) => !g.parent).map(zoneBox), outside), lines, labels);
+
+    // Draws each flow as a line between the two shapes, once the layout is known.
+    const edgePoint = (r, tx, ty) => {
+      const cx = r.x + r.w / 2;
+      const cy = r.y + r.h / 2;
+      const dx = tx - cx;
+      const dy = ty - cy;
+      const k = Math.min(Math.abs((r.w / 2) / (dx || 1e-6)), Math.abs((r.h / 2) / (dy || 1e-6)));
+      return [cx + dx * k, cy + dy * k];
+    };
+    const wire = () => {
+      const base = board.getBoundingClientRect();
+      const rect = (id) => {
+        const el = board.querySelector(`[data-el="${id}"]`);
+        if (!el) return null;
+        const r = el.getBoundingClientRect();
+        return { x: r.left - base.left, y: r.top - base.top, w: r.width, h: r.height };
+      };
+      lines.setAttribute("width", base.width);
+      lines.setAttribute("height", base.height);
+      const marker = s("marker", { id: "warr", viewBox: "0 0 10 10", refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: "auto-start-reverse" });
+      marker.append(s("path", { d: "M0,0 L10,5 L0,10 z", fill: "currentColor" }));
+      const defs = s("defs");
+      defs.append(marker);
+      lines.replaceChildren(defs);
+      labels.replaceChildren();
+      for (const e of reading.edges) {
+        const a = rect(e.from);
+        const b = rect(e.to);
+        if (!a || !b) continue;
+        const [x1, y1] = edgePoint(a, b.x + b.w / 2, b.y + b.h / 2);
+        const [x2, y2] = edgePoint(b, a.x + a.w / 2, a.y + a.h / 2);
+        const groupEnd = isGroupEnd(e.from) || isGroupEnd(e.to);
+        lines.append(s("line", { x1, y1, x2, y2, class: `wire${flowOpen === e.id ? " open" : ""}${groupEnd ? " group-end" : ""}`,
+          "marker-end": e.direction === "none" ? "" : "url(#warr)", "marker-start": e.direction === "two" ? "url(#warr)" : "" }));
+        const text = [e.data, e.protocol && (e.data ? `(${e.protocol})` : e.protocol)].filter(Boolean).join(" ") || "·";
+        const tag = h("button", { type: "button", class: `wire-label${groupEnd ? " flag" : ""}`, title: "Edit this flow",
+          style: `left:${(x1 + x2) / 2}px; top:${(y1 + y2) / 2}px`,
+          on: { click: (ev) => { ev.stopPropagation(); flowOpen = e.id; selected = null; rerender(); } } }, text);
+        labels.append(tag);
+        if (flowOpen === e.id) {
+          labels.append(h("div", { class: "flow-pop", style: `left:${(x1 + x2) / 2}px; top:${(y1 + y2) / 2 + 16}px`, on: { click: (ev) => ev.stopPropagation() } },
+            h("b", {}, `${endName(e.from)} → ${endName(e.to)}`),
+            groupEnd ? h("p", { class: "flag" }, "One end is a group, so the gate does not check this flow.") : null,
+            h("label", {}, "From ", select(endOptions(), e.from, (v) => { e.from = v; rerender(); }, "From")),
+            h("label", {}, "To ", select(endOptions(), e.to, (v) => { e.to = v; rerender(); }, "To")),
+            h("label", {}, "Data ", input(e.data, (v) => { e.data = v; rerender(); }, "Data", "none stated")),
+            h("label", {}, "Protocol ", input(e.protocol, (v) => { e.protocol = v; rerender(); }, "Protocol", "none stated")),
+            select(DIRECTIONS, e.direction, (v) => { e.direction = v; rerender(); }, "Direction"),
+            h("div", { class: "dialog-actions" },
+              h("button", { type: "button", class: "danger", on: { click: () => { reading.edges = reading.edges.filter((x) => x !== e); flowOpen = null; rerender(); } } }, "Delete flow"),
+              h("button", { type: "button", on: { click: () => { flowOpen = null; rerender(); } } }, "Close"))));
+        }
+      }
+    };
+    requestAnimationFrame(wire);
+    new ResizeObserver(() => wire()).observe(board);
+
+    const help = connecting
+      ? h("p", { class: "notice" }, `Click the part or the box that the flow from ${endName(connecting)} goes to. `,
+        h("button", { type: "button", on: { click: () => { connecting = null; rerender(); } } }, "Cancel"))
+      : h("p", { class: "hint" }, "Drag a part into a box to move it. Double-click a name to rename it. Click a part, a box or a flow label to edit it.");
+    return h("div", {}, tally(), h("div", { class: "review" }, imagePane(), h("div", {}, help, board)), mermaidBox(), confirmBar());
+  };
+
   // ---- variant C: doubts first ----------------------------------------------------------------
 
   let step = 0;
@@ -563,7 +710,7 @@ const startPrototype = () => {
   const rerender = () => {
     const scrollY = window.scrollY;
     root.replaceChildren(...hostHead(),
-      reading.outcome === "no_dfd" ? noDfdView() : { A: variantA, B: () => variantB("B"), C: variantC, D: () => variantB("D") }[variant]());
+      reading.outcome === "no_dfd" ? noDfdView() : { A: variantA, B: () => variantB("B"), C: variantC, D: () => variantB("D"), E: variantE }[variant]());
     window.scrollTo(0, scrollY);
   };
 
