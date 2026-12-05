@@ -27,6 +27,7 @@ from typing import TYPE_CHECKING, Literal
 
 from katra.account_model import Actor
 from katra.audit import SERVICE, emit
+from katra.authorization import Caller, owns
 from katra.jobs import DeleteRefusal, JobStore, Surface, WorkStore
 from katra.objects import (
     OBJECT_ROOT_VAR,
@@ -219,15 +220,11 @@ DeleteCause = Literal[
 ]
 
 
-def owned_by_caller(owner_id: str, caller_owner_id: str) -> bool:
-    """Whether the caller's account owns the job of ``owner_id``."""
-    return owner_id == caller_owner_id
-
-
-def requested_cause(owner_id: str, caller_owner_id: str) -> DeleteCause:
-    """The cause of a delete that a caller asks for: ``owner`` where the
-    caller's account owns the job, else ``administrator`` (ADR 0149)."""
-    return "owner" if owned_by_caller(owner_id, caller_owner_id) else "administrator"
+def requested_cause(caller: Caller, owner_id: str) -> DeleteCause:
+    """The cause of a delete that ``caller`` asks for: ``owner`` where the
+    caller's account owns the job of ``owner_id``, else ``administrator``
+    (ADR 0149)."""
+    return "owner" if owns(caller, owner_id) else "administrator"
 
 
 async def audited_delete(

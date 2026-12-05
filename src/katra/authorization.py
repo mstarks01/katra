@@ -401,6 +401,15 @@ def _install_permission(family: Family, verb: Verb) -> Permission:
     return _permission(family, verb, "" if bare in PERMISSIONS else "_any")
 
 
+def owns(caller: Caller, owner_id: str | None) -> bool:
+    """Whether the caller's account owns an object of the account
+    ``owner_id``. It is the one reader of ownership: the scope of a
+    permission, the Audit Record of an access, the cause of a delete and the
+    cause of an end of a session read it. ``tests/test_one_reader_lints.py``
+    holds this rule."""
+    return owner_id == caller.account.owner_id
+
+
 def scoped_permission(
     caller: Caller, family: Family, verb: Verb, owner_id: str
 ) -> Permission:
@@ -409,9 +418,7 @@ def scoped_permission(
     object, else the ``_any`` form (ADR 0149). It is the one reader of the
     scope: :func:`authorize` and each page that asks what a write needs call
     it. ``tests/test_one_reader_lints.py`` holds this rule."""
-    scope: Literal["_own", "_any"] = (
-        "_own" if owner_id == caller.account.owner_id else "_any"
-    )
+    scope: Literal["_own", "_any"] = "_own" if owns(caller, owner_id) else "_any"
     return _permission(family, verb, scope)
 
 
@@ -462,7 +469,7 @@ async def _decide(
         raise NotFound(target.id)
     permission = scoped_permission(caller, family, verb, found)
     if permission not in held_now:
-        if permission.endswith("_any"):
+        if not owns(caller, found):
             raise NotFound(target.id)
         raise Forbidden(permission)
     _recent(caller, permission)
@@ -485,7 +492,7 @@ async def authorize(
     Record before the route reads the object.
     """
     permission, owner = await _decide(checks, caller, family, verb, target)
-    if target is None or not permission.endswith("_any"):
+    if target is None or owns(caller, owner):
         return Grant(permission=permission, owner_id=owner)
     rows = await checks.audit_records.audit(
         AuditEntry(

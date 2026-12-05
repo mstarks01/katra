@@ -20,6 +20,7 @@ from katra.authorization import (
     ReauthRequired,
     Target,
     authorize,
+    owns,
     route_permissions,
     scoped_permission,
 )
@@ -308,6 +309,13 @@ def test_the_scope_of_a_permission_follows_the_owner(owner_id, permission):
         assert scoped_permission(caller(role), "work", "change", owner_id) == (
             permission
         )
+
+
+@pytest.mark.parametrize(
+    ("owner_id", "owned"), [("alice", True), ("bob", False), (None, False)]
+)
+def test_the_caller_owns_only_an_object_of_its_own_account(owner_id, owned):
+    assert owns(caller(), owner_id) is owned
 
 
 def test_a_family_with_no_scoped_form_has_no_scoped_permission():

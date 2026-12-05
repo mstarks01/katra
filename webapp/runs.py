@@ -26,7 +26,7 @@ from katra.answer_bodies import (
     read_corrections,
 )
 from katra.api import EventStreams, FrameworkRequest, JobSubmission, StreamsFull
-from katra.authorization import caller_of, granted_owner
+from katra.authorization import caller_of, granted_owner, owns
 from katra.controls import CONTROL_ID, MAX_CONTROLS_CEILING
 from katra.errors import refusal_text
 from katra.job_answers import (
@@ -57,7 +57,7 @@ from katra.sources import (
     OWNER_FILE_ID,
     clean_system_name,
 )
-from katra.store_backends import audited_delete, owned_by_caller, requested_cause
+from katra.store_backends import audited_delete, requested_cause
 from webapp.cell import Cell, Current
 from webapp.job_refusals import REFUSAL_STATUS, refusal_key
 from webapp.login import check_stream
@@ -181,7 +181,7 @@ EndFrame = Literal[
 def _owned_by_viewer(record: JobRecord, request: Request) -> bool:
     """Whether the account of ``request``'s caller owns ``record``. The page
     continues a pause that asks nothing only for its owner."""
-    return owned_by_caller(record.owner_id, caller_of(request).account.owner_id)
+    return owns(caller_of(request), record.owner_id)
 
 
 def _frame(event: EndFrame, data: dict[str, object]) -> str:
@@ -430,7 +430,7 @@ def add_run_routes(app: FastAPI, cell: Cell, workspace: Workspace) -> None:
                 workspace.store,
                 job.id,
                 job.owner_id,
-                requested_cause(job.owner_id, caller.account.owner_id),
+                requested_cause(caller, job.owner_id),
             )
             if not isinstance(removed, DeleteRefusal):
                 deleted.append(job.id)

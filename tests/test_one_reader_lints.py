@@ -4553,27 +4553,63 @@ def test_the_rows_of_a_refused_known_caller_have_one_bound():
     assert _sites(reads_the_bound) == [("src/katra/authorization.py", "bounded_record")]
 
 
-def _names_the_own_scope(node: ast.AST) -> bool:
-    """Whether ``node`` spells the ``_own`` scope, or a permission of it."""
-    return (
-        isinstance(node, ast.Constant)
-        and isinstance(node.value, str)
-        and (
-            node.value == "_own"
-            or (node.value.endswith("_own") and node.value in PERMISSIONS)
-        )
-    )
+def _names_a_scope(node: ast.AST) -> bool:
+    """Whether ``node`` spells the ``_own`` or the ``_any`` scope, or a
+    permission of the ``_own`` scope."""
+    if not (isinstance(node, ast.Constant) and isinstance(node.value, str)):
+        return False
+    own_permission = node.value.endswith("_own") and node.value in PERMISSIONS
+    return node.value in ("_own", "_any") or own_permission
 
 
 def test_the_scope_of_a_permission_has_one_reader():
     """Only ``scoped_permission`` chooses the ``_own`` or the ``_any`` form
-    of a permission, and every other site calls it. Three other sites spell
+    of a permission, and every other site calls it. Four other sites spell
     the scope and choose nothing: the table of permissions, the type of the
-    scope that ``_permission`` takes, and the forms that
-    ``RouteRow.permissions`` lists."""
-    assert _sites(_names_the_own_scope) == [
+    scope that ``_permission`` takes, the install form of
+    ``_install_permission``, and the forms that ``RouteRow.permissions``
+    lists."""
+    assert _sites(_names_a_scope) == [
         ("src/katra/authorization.py", MODULE_OWNER),
+        ("src/katra/authorization.py", "_install_permission"),
         ("src/katra/authorization.py", "_permission"),
         ("src/katra/authorization.py", "permissions"),
         ("src/katra/authorization.py", "scoped_permission"),
     ]
+
+
+def _compares_with_the_caller_s_account(node: ast.AST) -> bool:
+    """Whether ``node`` compares a value with ``<x>.account.owner_id``."""
+    if not isinstance(node, ast.Compare):
+        return False
+    return any(
+        isinstance(side, ast.Attribute)
+        and side.attr == "owner_id"
+        and isinstance(side.value, ast.Attribute)
+        and side.value.attr == "account"
+        for side in (node.left, *node.comparators)
+    )
+
+
+#: Each site that compares an account with ``<x>.account.owner_id`` for a
+#: rule other than ownership, with the rule.
+NOT_OWNERSHIP: dict[Site, str] = {
+    ("webapp/login.py", "_log_in"): (
+        "a passkey confirms only the account of the Session that asked for it"
+    ),
+    ("webapp/oidc_login.py", "_person_login"): (
+        "an OIDC login confirms only the account of the Session that asked for it"
+    ),
+}
+
+
+def test_ownership_has_one_reader():
+    """Only ``owns`` compares an owner with the caller's account; the scope
+    of a permission, the Audit Record of an access, the cause of a delete
+    and the cause of an end of a session call it."""
+    found = set(_sites(_compares_with_the_caller_s_account)) - NOT_OWNERSHIP.keys()
+    assert found == {("src/katra/authorization.py", "owns")}
+
+
+def test_each_declared_comparison_of_an_account_is_still_one():
+    assert NOT_OWNERSHIP.keys() <= set(_sites(_compares_with_the_caller_s_account))
