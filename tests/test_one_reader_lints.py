@@ -1744,6 +1744,7 @@ def _resolves_a_dotted_module(node: ast.AST) -> bool:
         return starred or slashed
     return (
         isinstance(node, ast.JoinedStr)
+        and bool(node.values)
         and isinstance(node.values[-1], ast.Constant)
         and str(node.values[-1].value).endswith(".py")
         and any(_splits_on_a_dot(inner) for inner in ast.walk(node))
