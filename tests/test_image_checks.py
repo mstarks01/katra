@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import re
 import sysconfig
+from pathlib import Path
 
 import pytest
 
@@ -81,6 +82,10 @@ def test_a_kept_folder_that_is_not_installed_stops_the_cut(
         {"keep": {"s3": "kept"}},
         {"reason": "the models", "keep": ["s3"]},
         {"reason": "the models", "keep": {"s3": "kept"}, "extra": "x"},
+        {"reason": " ", "keep": {"s3": "kept"}},
+        {"reason": "the models", "keep": {"s3": 3}},
+        {"reason": "the models", "keep": {"s3": ""}},
+        "",
     ],
 )
 def test_a_value_of_another_shape_stops_the_cut(tmp_path, value):
@@ -117,8 +122,8 @@ def test_the_build_deletes_each_listed_path_and_keeps_the_rest(tmp_path):
 
 @pytest.mark.parametrize("cuts", [_CUTS, {}])
 def test_a_listed_path_that_is_not_installed_stops_the_build(tmp_path, cuts):
-    """A key with a reason that names no installed path, or an empty table,
-    stops the build, and the build deletes nothing."""
+    """A key with a reason that names no installed path, or a table with no
+    installed listed path, stops the build, and the build deletes nothing."""
     _install(tmp_path, "tool", "sdk/data/s3", "sdk/data/sts", "sdk/data/ec2")
 
     with pytest.raises(FileNotFoundError):
@@ -139,17 +144,12 @@ def test_a_listed_path_that_is_still_installed_fails_the_check(tmp_path, monkeyp
     image_checks.check_that_no_listed_path_is_installed()
 
 
-def test_each_listed_path_and_each_kept_name_states_its_reason():
-    reasons = []
-    for value in image_checks.listed_paths().values():
-        match value:
-            case str():
-                reasons.append(value)
-            case {"reason": str() as reason, "keep": dict() as keep}:
-                reasons += [reason, *keep.values()]
+def test_the_table_has_the_shape_that_the_build_reads():
+    """Each entry of the table states its reasons, and each kept folder is
+    installed in the packages of the suite."""
+    site = Path(sysconfig.get_path("purelib"))
 
-    assert reasons
-    assert all(isinstance(reason, str) and reason.strip() for reason in reasons)
+    assert installed_cuts(site, image_checks.listed_paths())
 
 
 @pytest.mark.parametrize("name", list(image_checks.RUN_TIME_CHECKS))

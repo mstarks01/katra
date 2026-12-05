@@ -166,7 +166,8 @@ SERVICE_ENTRY_POINTS: dict[str, str] = {
     "image_cuts": (
         "reads no setting: the image build runs it after uv sync, and it stops"
         " the build with FileNotFoundError where a listed path or a kept"
-        " folder is not installed"
+        " folder is not installed or no listed path is installed, and with"
+        " ValueError where a value of the table has another shape"
     ),
     "katra.frameworks.asvs.roster": (
         "reads no setting: it rewrites the ASVS lane skills from the catalog"

@@ -40,13 +40,13 @@ from katra.objects import (
     OBJECT_CREDENTIALS_VAR,
     OBJECT_REGION_VAR,
     OBJECT_STORE_VAR,
-    S3_KEY_FILES,
+    OBJECT_STORES,
 )
 from katra.s3_objects import S3ObjectStore
 from katra.sources import Source
 from katra.sql_store import DATABASE_IAM
 from katra.store_settings import DATABASE_REGION_VAR
-from katra.vendors import vendor_for
+from katra.vendors import CredentialMode, vendor_for
 from tests.factories import (
     DESCRIPTION_TEXT,
     PROJECT_ROOT,
@@ -213,7 +213,7 @@ def _answer_aws(endpoint: Endpoint, request: AWSRequest) -> AWSResponse:
 
 
 @contextmanager
-def _platform_identity(folder: Path) -> Iterator[None]:
+def _stub_web_identity(folder: Path) -> Iterator[None]:
     """A web identity of the platform, as an EKS pod gets it, in place of
     each AWS setting of the environment, and the stub transport for each
     botocore request."""
@@ -236,19 +236,19 @@ def _platform_identity(folder: Path) -> Iterator[None]:
         yield
 
 
-def _put_an_object(mode: str, key_files: bool) -> None:
+def _put_an_object(mode: CredentialMode) -> None:
     """The ``s3`` object store builds its client from the settings in the
-    credential mode ``mode``, and puts one object through the stub transport.
-    ``key_files`` gives it the files of a static key pair."""
-    with tempfile.TemporaryDirectory() as folder, _platform_identity(Path(folder)):
+    credential mode ``mode``, with a file for each setting that the mode
+    reads, and puts one object through the stub transport."""
+    with tempfile.TemporaryDirectory() as folder, _stub_web_identity(Path(folder)):
         env = {
             OBJECT_STORE_VAR: "s3",
             OBJECT_CREDENTIALS_VAR: mode,
             OBJECT_BUCKET_VAR: "katra-image-check",
             OBJECT_REGION_VAR: _REGION,
         }
-        for argument, var in S3_KEY_FILES.items() if key_files else ():
-            key_file = Path(folder, argument)
+        for var in OBJECT_STORES["s3"].mode_reads.get(mode, ()):
+            key_file = Path(folder, var)
             key_file.write_text("image-check", encoding="utf-8")
             key_file.chmod(0o600)
             env[var] = str(key_file)
@@ -258,13 +258,13 @@ def _put_an_object(mode: str, key_files: bool) -> None:
 
 def send_an_s3_request() -> None:
     """The ``api_key`` mode loads the s3 model."""
-    _put_an_object("api_key", key_files=True)
+    _put_an_object(CredentialMode.API_KEY)
 
 
 def send_an_s3_request_on_the_platform_identity() -> None:
     """The ``iam`` mode loads the s3 model, and the sts model, through which
     botocore exchanges the web identity for credentials."""
-    _put_an_object("iam", key_files=False)
+    _put_an_object(CredentialMode.IAM)
 
 
 def make_an_rds_token() -> None:
@@ -276,7 +276,7 @@ def make_an_rds_token() -> None:
     async def sign() -> str:
         return await token(url, {DATABASE_REGION_VAR: _REGION})()
 
-    with tempfile.TemporaryDirectory() as folder, _platform_identity(Path(folder)):
+    with tempfile.TemporaryDirectory() as folder, _stub_web_identity(Path(folder)):
         if "X-Amz-Signature=" not in asyncio.run(sign()):
             raise ImageCheckFailed("botocore made an rds token with no signature")
 

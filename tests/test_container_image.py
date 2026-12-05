@@ -982,20 +982,50 @@ def test_the_compose_file_keeps_each_state_directory_of_the_image():
     assert set(STATE_VOLUMES.values()) <= set(_IMAGE_USER.split())
 
 
+#: The methods of boto3 and botocore that start a client of an AWS service,
+#: and so load the model of the service.
+_CLIENT_METHODS = frozenset({"client", "resource", "create_client"})
+
+
+def _service_name(node: ast.Call) -> str | None:
+    """The service of a call that starts a client: the first argument or the
+    keyword ``service_name``, as a constant string."""
+    named = [word.value for word in node.keywords if word.arg == "service_name"]
+    match [*node.args[:1], *named]:
+        case [ast.Constant(value=str() as service)]:
+            return service
+    return None
+
+
 def _aws_services() -> set[str]:
-    """Each AWS service that the app makes a client for: the first argument
-    of each call ``<session>.client("<service>", ...)``."""
+    """Each AWS service that the app starts a client for, in each shape:
+    ``<x>.client("<service>")``, ``<x>.resource(service_name="<service>")``
+    and ``<x>.create_client("<service>")``."""
     return {
-        node.args[0].value
+        service
         for path in source_files(*PYTHON)
         for node in ast.walk(parse(path))
         if isinstance(node, ast.Call)
         and isinstance(node.func, ast.Attribute)
-        and node.func.attr == "client"
-        and node.args
-        and isinstance(node.args[0], ast.Constant)
-        and isinstance(node.args[0].value, str)
+        and node.func.attr in _CLIENT_METHODS
+        and (service := _service_name(node)) is not None
     }
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        'session.client("kms")',
+        'session.client(service_name="kms")',
+        'boto3.resource("kms")',
+        'session.create_client("kms", region_name="x")',
+    ],
+)
+def test_the_scan_reads_each_shape_of_a_client_call(call):
+    node = ast.parse(call, mode="eval").body
+
+    assert isinstance(node, ast.Call)
+    assert _service_name(node) == "kms"
 
 
 def test_the_image_keeps_the_model_of_each_aws_service_that_the_app_calls():

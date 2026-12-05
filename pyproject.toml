@@ -183,7 +183,7 @@ override-dependencies = [
 "tqdm" = "the progress bars of huggingface_hub, which the image deletes. openai requires it, but no openai module imports it"
 
 [tool.katra.image-cuts."botocore/data"]
-reason = "the API models of the AWS services that katra does not call. A model loads only when a client of its service starts, and a new service model of a botocore update is cut too. The files at the root of the folder stay"
+reason = "the API models of the AWS services that katra does not call. A model loads only when a client of its service starts, and the build also deletes the model of each new service that a botocore update adds. The files at the root of the folder stay"
 
 [tool.katra.image-cuts."botocore/data".keep]
 s3 = "the s3 object store"
