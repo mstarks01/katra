@@ -2874,9 +2874,7 @@ def _shows_a_code_point(node: ast.AST) -> bool:
         and isinstance(node.value, str)
         and "<U+" in node.value
     )
-    return spells or any(
-        _loads(node, name) for name in ("BIDI_CONTROLS", "ZERO_WIDTH", "_CODE_POINTS")
-    )
+    return spells or any(_loads(node, name) for name in ("INVISIBLE", "_CODE_POINTS"))
 
 
 #: Each rule a docstring calls "the one reader" of, by the rule's name.
@@ -4197,7 +4195,7 @@ ONE_READERS: dict[str, _OneReader] = {
         },
         "",
     ),
-    "the visible form of a bidi control or a zero-width character (#2562)": (
+    "the visible form of an invisible character (#2562, #2565)": (
         _OneReader(
             _shows_a_code_point,
             ("src/katra/visible_text.py", "visible"),
