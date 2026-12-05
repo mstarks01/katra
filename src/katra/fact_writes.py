@@ -29,13 +29,13 @@ from katra.assertions import (
     Assertion,
     AssertionCatalog,
     CatalogIssue,
-    Subject,
     SupportSpan,
     answered,
     assertion_id,
     disagree,
     graph_subject_type,
     place_identity,
+    plain_subject,
     projected_attribute,
     states_value,
     subjects_of,
@@ -630,9 +630,10 @@ def fact_rows(
     ]
     labels = {
         **{
-            element.id: Subject(id=element.id, type=subject_type, label=element.name)
+            element.id: subject
             for element in model.elements()
             if (subject_type := graph_subject_type(element.id)) is not None
+            and (subject := plain_subject(element.id, subject_type, element.name))
         },
         **{subject.id: subject for subject in catalog.subjects},
     }

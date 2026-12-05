@@ -79,6 +79,7 @@ from katra.assertions import (
 from katra.claims import Ground
 from katra.deployment import DEFAULT_PROMPTS_DIR
 from katra.evidence import evidence_catalog, unknown_evidence_ref
+from katra.fact_writes import fact_rows
 from katra.grounding import normalize
 from katra.sources import ANSWERS_LABEL, MAX_SOURCES_CEILING
 from katra.system_model import (
@@ -402,6 +403,14 @@ class TestSubjectIdentity:
         )
         renamed = subject.model_copy(update={"label": "Retail customers"})
         assert renamed.id == subject.id
+
+    @pytest.mark.parametrize(
+        "label", ["Shop\u202epers", "Shop\u200bpers", "Shop\npers"]
+    )
+    def test_a_label_is_a_plain_name(self, label):
+        """A report page shows the label, so it holds no formatting character."""
+        with pytest.raises(ValidationError, match="carries a"):
+            Subject(id="principal:shoppers", type="principal", label=label)
 
 
 class TestAssertionIdentity:
@@ -1411,6 +1420,100 @@ class TestResolvingAProposal:
         assert issues == []
         assert [s.id for s in held.subjects] == ["principal:shopper-accounts"]
         assert len(held.entries) == 1
+
+    def test_a_refused_principal_label_costs_only_its_own_row(self):
+        """One label the plain-name rule refuses drops its row, not the job."""
+        grant = {
+            "subject_type": "principal",
+            "predicate": "authorization-grant",
+            "value": "reads every column",
+            "basis": "stated",
+            "scope": [
+                Qualifier(kind="resource", value="the warehouse"),
+                Qualifier(kind="operation", value="read"),
+            ],
+            "quotes": [
+                QuoteProposal(source_label=SOURCE_LABEL, quote="Shoppers sign in")
+            ],
+        }
+        held, issues = self.resolve(
+            AssertionProposal(subject="Support\u202e staff", **grant),
+            AssertionProposal(subject="Shopper accounts", **grant),
+        )
+        assert codes(issues) == ["dangling-subject"]
+        assert issues[0].row == 0
+        assert [s.id for s in held.subjects] == ["principal:shopper-accounts"]
+        assert len(held.entries) == 1
+
+    def test_a_refused_element_name_costs_only_the_rows_about_it(self):
+        """An element name is a graph-bound subject's label, so it obeys the rule."""
+        model = shop_model()
+        model.data_flows[0].name = "place\u202e order"
+        record = AssertionRecord.of(
+            CatalogProposal(
+                assertions=[
+                    self.row(),
+                    self.row(
+                        subject_type="principal",
+                        subject="Shopper accounts",
+                        predicate="authorization-grant",
+                        value="reads every column",
+                        scope=[
+                            Qualifier(kind="resource", value="the warehouse"),
+                            Qualifier(kind="operation", value="read"),
+                        ],
+                        quotes=[
+                            QuoteProposal(
+                                source_label=SOURCE_LABEL, quote="Shoppers sign in"
+                            )
+                        ],
+                    ),
+                ]
+            ),
+            model,
+            SOURCES,
+        )
+        assert codes(record.issues) == ["dangling-subject"]
+        assert [s.id for s in record.catalog.subjects] == ["principal:shopper-accounts"]
+        answered, issues = fact_rows(record.catalog, model, [], [])
+        assert issues == []
+        assert answered.subjects == record.catalog.subjects
+
+    def test_a_refused_element_name_does_not_re_type_its_row(self):
+        """The element still decides the type, so no principal is invented."""
+        model = shop_model()
+        model.data_flows[0].name = "place\u202e order"
+        record = AssertionRecord.of(
+            CatalogProposal(
+                assertions=[
+                    self.row(
+                        subject_type="principal",
+                        predicate="mfa-requirement",
+                        value="required",
+                    )
+                ]
+            ),
+            model,
+            SOURCES,
+        )
+        assert codes(record.issues) == ["dangling-subject"]
+        assert record.catalog.subjects == []
+
+    def test_a_refused_referent_label_costs_only_its_own_row(self):
+        """A reference value is a subject too, so its label obeys the rule."""
+        held, issues = self.resolve(
+            self.row(
+                predicate="credential-presented",
+                value="session\u202e cookie",
+                quotes=[QuoteProposal(source_label=SOURCE_LABEL, quote="a session")],
+            ),
+            self.row(),
+        )
+        assert codes(issues) == ["illegal-value"]
+        assert issues[0].row == 0
+        assert [entry.predicate for entry in held.entries] == [
+            "authentication-mechanism"
+        ]
 
     def test_a_reference_value_resolves_into_a_subject_the_catalog_declares(self):
         """The model writes a name; code builds the ID and declares the referent."""

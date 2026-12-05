@@ -65,7 +65,13 @@ from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Literal, NamedTuple, Self, get_args
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    field_validator,
+    model_validator,
+)
 
 from katra.analysis import (
     ControlAttribute,
@@ -90,6 +96,7 @@ from katra.sources import (
     ANSWERS_LABEL,
     MAX_LABEL_CHARS,
     check_answer_quotes,
+    plain_name,
     text_digest,
 )
 from katra.system_model import (
@@ -195,6 +202,7 @@ __all__ = [
     "parse_predicate",
     "parse_subject_type",
     "place_identity",
+    "plain_subject",
     "project",
     "projected_attribute",
     "projection_fields",
@@ -1178,6 +1186,9 @@ class Subject(BaseModel):
 
     A graph-bound subject's ``id`` is the **Element ID** itself, so the binding
     cannot drift from the thing it binds.
+
+    ``label`` obeys :func:`~katra.sources.plain_name`, because a report page
+    shows it and a link question posts it back exactly.
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -1185,6 +1196,27 @@ class Subject(BaseModel):
     id: str = Field(max_length=ELEMENT_ID_MAX_CHARS, pattern=ELEMENT_ID)
     type: SubjectType
     label: str = Field(min_length=1, max_length=200)
+
+    @field_validator("label")
+    @classmethod
+    def _plain_label(cls, value: str) -> str:
+        return plain_name(value)
+
+
+def plain_subject(
+    identity: str, subject_type: SubjectType, label: str
+) -> Subject | None:
+    """The subject, or ``None`` where :func:`~katra.sources.plain_name`
+    refuses ``label``.
+
+    Each seam that builds a subject from model output calls this, so a refused
+    label costs only the rows about that subject and never the job.
+    """
+    try:
+        plain_name(label)
+    except ValueError:
+        return None
+    return Subject(id=identity, type=subject_type, label=label)
 
 
 class Assertion(BaseModel):
@@ -3100,6 +3132,27 @@ def _subject(
     and an ambiguous one does not. One of this layer's own is a name, and its
     ID is the name's slug — the same derivation an element ID has, so two
     spellings of one principal are one subject.
+
+    A label that :func:`plain_subject` refuses names no subject either.
+    """
+    identity = _subject_identity(subject_type, written, element_ids, labels)
+    if identity is None:
+        return None
+    label = labels[identity] if subject_type in GRAPH_BOUND else written.strip()
+    return plain_subject(identity, subject_type, label)
+
+
+def _subject_identity(
+    subject_type: SubjectType,
+    written: str,
+    element_ids: Collection[str],
+    labels: Mapping[str, str],
+) -> str | None:
+    """The ID of the subject a model's word names, or ``None`` where it names
+    none, by the two resolutions of :func:`_subject`.
+
+    It reads no label, so the type that :func:`subject_type_of` gives a row
+    does not turn on whether a label is a plain name.
     """
     prefixes = SUBJECT_PREFIXES[subject_type]
     if subject_type in GRAPH_BOUND:
@@ -3108,12 +3161,11 @@ def _subject(
         )
         if not found or found.split(":", 1)[0] not in prefixes:
             return None
-        return Subject(id=found, type=subject_type, label=labels[found])
+        return found
     try:
-        identity = subject_id(subject_type, written)
+        return subject_id(subject_type, written)
     except ValueError:
         return None
-    return Subject(id=identity, type=subject_type, label=written.strip())
 
 
 def subject_type_of(
@@ -3139,7 +3191,7 @@ def subject_type_of(
     on_graph = [
         subject_type
         for subject_type in sorted(accepted & GRAPH_BOUND)
-        if _subject(subject_type, row.subject, element_ids, labels)
+        if _subject_identity(subject_type, row.subject, element_ids, labels)
     ]
     off_graph = sorted(accepted - GRAPH_BOUND)
     if len(on_graph) == 1:
