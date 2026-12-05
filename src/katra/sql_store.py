@@ -1706,14 +1706,29 @@ def _children(parent_id: str) -> CompoundSelect:
     return _admission_view(lambda table: table.c.parent_id == parent_id)
 
 
-def _countable_jobs_view(since: datetime) -> CompoundSelect:
-    """The admission view of each job a bound can count: those in flight, and
-    those that started inside the window."""
+def _countable_jobs_view(since: datetime, owner_id: str) -> CompoundSelect:
+    """The admission view of each job of ``owner_id`` a bound can count: those
+    in flight, and those that started inside the window."""
     return _admission_view(
-        lambda table: or_(
-            table.c.created_at >= since,
-            table.c.status.not_in(sorted(TERMINAL_STATUSES)),
+        lambda table: and_(
+            table.c.owner_id == owner_id,
+            or_(
+                table.c.created_at >= since,
+                table.c.status.not_in(sorted(TERMINAL_STATUSES)),
+            ),
         )
+    )
+
+
+def _other_tokens(since: datetime, owner_id: str) -> Select[Any]:
+    """What the jobs of every owner but ``owner_id`` that started at or after
+    ``since`` spent: the rule of :func:`~katra.budgets.spent_tokens` in SQL,
+    the measured tokens where known and the reserved ones where not."""
+    view = _admission_view(
+        lambda table: and_(table.c.created_at >= since, table.c.owner_id != owner_id)
+    ).subquery()
+    return select(
+        func.sum(func.coalesce(view.c.measured_tokens, view.c.reserved_tokens))
     )
 
 
@@ -2078,17 +2093,18 @@ class SqlJobStore:
         budget: BudgetPolicy,
         places: int,
     ) -> Admission:
-        """:func:`check_bounds` over the jobs that ``connection`` counts."""
-        counted = await connection.execute(_countable_jobs_view(budget.window_start()))
-        held: list[Envelope | UsageRow] = []
-        for row in counted.all():
-            if row.owner_id == record.owner_id:
-                held.append(await self._admission_record(connection, row))
-            else:
-                held.append(UsageRow(**row._mapping))
+        """:func:`check_bounds` over the jobs that ``connection`` counts: the
+        rows of the record's owner, and one sum for every other owner."""
+        since = budget.window_start()
+        counted = await connection.execute(_countable_jobs_view(since, record.owner_id))
+        held = [await self._admission_record(connection, row) for row in counted.all()]
+        # PostgreSQL sums a BIGINT column as NUMERIC, so the sum comes back as
+        # a Decimal there and as an int on SQLite.
+        other_tokens = await connection.scalar(_other_tokens(since, record.owner_id))
         return check_bounds(
             record,
             held,
+            other_tokens=int(other_tokens or 0),
             ceiling=ceiling,
             budget=budget,
             places=places,

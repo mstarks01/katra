@@ -249,6 +249,11 @@ def spent_tokens(charges: Iterable[tuple[int, int | None]]) -> int:
     what it measured — the reconciliation — and a live one contributes what it
     reserved. Nothing accumulates, so a window's total cannot double-count a job
     or fall below zero however a job ended.
+
+    The ``sql`` store sums the tokens of the other owners by the same rule in
+    SQL (:func:`katra.sql_store._other_tokens`), and
+    ``tests/test_job_store.py::TestTheTokenBounds::test_the_tokens_of_the_other_owners_are_spent_tokens_of_their_jobs``
+    holds the two together.
     """
     return sum(
         reserved if measured is None else measured for reserved, measured in charges
