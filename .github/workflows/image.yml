@@ -47,7 +47,6 @@ on:
       - frameworks/**
       - prompts/**
       - tests/factories.py
-      - tests/factories.py
       - tests/image_checks.py
       - .github/workflows/image.yml
   workflow_dispatch:

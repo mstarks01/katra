@@ -30,7 +30,7 @@ def test_a_listed_path_that_is_still_installed_fails_the_check(tmp_path, monkeyp
     image_checks.check_that_no_listed_path_is_installed()
 
 
-def test_each_cut_states_its_reason():
+def test_each_listed_path_states_its_reason():
     reasons = image_checks.listed_paths()
 
     assert reasons

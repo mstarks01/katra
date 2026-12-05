@@ -13,8 +13,10 @@ build stages install the locked dependencies. The final stage installs
 nothing and copies only the result of the build stages.
 """
 
+import ast
 import re
 import sys
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -25,7 +27,6 @@ from tests.source_tree import (
     REPO_ROOT,
     WHOLE_TREE,
     held_files,
-    imports,
     parse,
     source_files,
     without,
@@ -804,8 +805,8 @@ def test_a_dockerignore_that_lets_in_another_path_fails(old, new, fault):
     assert any(fault in found for found in faults), faults
 
 
-def workflow_paths(text: str, event: str) -> set[str]:
-    """The ``paths`` filter of ``event`` in the workflow ``text``."""
+def workflow_paths(text: str, event: str) -> list[str]:
+    """The ``paths`` filter of ``event`` in the workflow ``text``, in order."""
     block = re.search(
         rf"^  {event}:\n(?:    .*\n)*?    paths:\n((?:      - .*\n)+)",
         text,
@@ -813,7 +814,23 @@ def workflow_paths(text: str, event: str) -> set[str]:
     )
     if block is None:
         raise ValueError(f"the workflow has no paths filter for {event}")
-    return {line.split("- ", 1)[1].strip() for line in block[1].splitlines()}
+    return [line.split("- ", 1)[1].strip() for line in block[1].splitlines()]
+
+
+def _imported_names(tree: ast.Module) -> Iterator[str]:
+    """The dotted name of each name that an import in ``tree`` reads, as
+    ``tests`` code writes it: ``import tests.factories``,
+    ``from tests.factories import x``, ``from tests import factories``, and
+    the relative forms ``from .factories import x`` and
+    ``from . import factories``, which read the package ``tests``."""
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            yield from (alias.name for alias in node.names)
+        elif isinstance(node, ast.ImportFrom):
+            parts = ["tests"] if node.level else []
+            if node.module:
+                parts.append(node.module)
+            yield from (".".join([*parts, alias.name]) for alias in node.names)
 
 
 def imported_test_modules(module: str) -> set[str]:
@@ -827,12 +844,30 @@ def imported_test_modules(module: str) -> set[str]:
             continue
         found.add(path)
         waiting.extend(
-            target.split(".")[1]
-            for target in imports(parse(REPO_ROOT / path)).values()
-            if target.startswith("tests.")
-            and (REPO_ROOT / "tests" / f"{target.split('.')[1]}.py").is_file()
+            name.split(".")[1]
+            for name in _imported_names(parse(REPO_ROOT / path))
+            if name.startswith("tests.")
+            and (REPO_ROOT / "tests" / f"{name.split('.')[1]}.py").is_file()
         )
     return found
+
+
+def test_the_walk_reads_each_import_shape(tmp_path, monkeypatch):
+    """Each import shape of :func:`_imported_names` reaches the closure."""
+    shapes = {
+        "one": "import tests.two\n",
+        "two": "from .three import x\n",
+        "three": "from . import four\n",
+        "four": "from tests import five\n",
+        "five": "from tests.six import y\n",
+        "six": "",
+    }
+    (tmp_path / "tests").mkdir()
+    for name, text in shapes.items():
+        (tmp_path / "tests" / f"{name}.py").write_text(text, encoding="utf-8")
+    monkeypatch.setattr(sys.modules[__name__], "REPO_ROOT", tmp_path)
+
+    assert imported_test_modules("one") == {f"tests/{name}.py" for name in shapes}
 
 
 def test_the_image_checks_import_a_module_of_tests():
@@ -860,7 +895,7 @@ def test_the_image_workflow_runs_on_each_path_that_the_image_uses(event):
         path if (REPO_ROOT / path).is_file() else f"{path}/**" for path in CONTEXT
     }
 
-    assert workflow_paths(text, event) == expected
+    assert sorted(workflow_paths(text, event)) == sorted(expected)
 
 
 #: The parts of :data:`~tests.source_tree.PYTHON` that the web app does not
