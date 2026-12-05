@@ -26,6 +26,8 @@ from tests.source_tree import (
     REPO_ROOT,
     WHOLE_TREE,
     held_files,
+    import_closure,
+    module_file,
     source_files,
     without,
 )
@@ -97,6 +99,16 @@ STAGES: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
                 r' do set -- "\$@" --extra "\$extra"; done'
                 r" && uv sync --frozen --no-cache --no-default-groups --group web"
                 r' "\$@"'
+                # The build deletes each listed path (ADR 0161). `rm` without
+                # `-f` stops the build on a listed path that does not exist.
+                + re.escape(
+                    " && .venv/bin/python -c 'import sysconfig, tomllib;"
+                    ' site = sysconfig.get_path("purelib");'
+                    ' cuts = tomllib.load(open("pyproject.toml", "rb"))'
+                    '["tool"]["katra"]["image-cuts"];'
+                    ' print(*(f"{site}/{cut}" for cut in cuts), sep="\\n")\''
+                    " > /tmp/cuts && xargs -d '\\n' rm -r -- < /tmp/cuts"
+                )
             ),
         ),
         (
@@ -818,8 +830,8 @@ def test_a_dockerignore_that_lets_in_another_path_fails(old, new, fault):
     assert any(fault in found for found in faults), faults
 
 
-def workflow_paths(text: str, event: str) -> set[str]:
-    """The ``paths`` filter of ``event`` in the workflow ``text``."""
+def workflow_paths(text: str, event: str) -> list[str]:
+    """The ``paths`` filter of ``event`` in the workflow ``text``, in order."""
     block = re.search(
         rf"^  {event}:\n(?:    .*\n)*?    paths:\n((?:      - .*\n)+)",
         text,
@@ -827,20 +839,70 @@ def workflow_paths(text: str, event: str) -> set[str]:
     )
     if block is None:
         raise ValueError(f"the workflow has no paths filter for {event}")
-    return {line.split("- ", 1)[1].strip() for line in block[1].splitlines()}
+    return [line.split("- ", 1)[1].strip() for line in block[1].splitlines()]
+
+
+def image_check_files() -> set[str]:
+    """The file ``tests/image_checks.py``, which the image job runs, the
+    ``__init__`` of ``tests``, which Python runs first, and the file of each
+    module of ``tests`` that the script imports, at any depth."""
+    source = REPO_ROOT / "tests" / "image_checks.py"
+    modules = {"tests", "tests.image_checks"} | import_closure(
+        [source], "tests", REPO_ROOT
+    )
+    return {
+        path.relative_to(REPO_ROOT).as_posix()
+        for module in modules
+        if (path := module_file(module, REPO_ROOT)) is not None
+    }
+
+
+def test_the_walk_reads_each_import_shape(tmp_path):
+    """Each import shape that ``tests`` code writes reaches the closure."""
+    shapes = {
+        "one": "import tests.two\n",
+        "two": "from .three import x\n",
+        "three": "from . import four\n",
+        "four": "from tests import five\n",
+        "five": "from tests.six import y\n",
+        "six": "",
+    }
+    (tmp_path / "tests").mkdir()
+    for name, text in shapes.items():
+        (tmp_path / "tests" / f"{name}.py").write_text(text, encoding="utf-8")
+
+    assert import_closure([tmp_path / "tests" / "one.py"], "tests", tmp_path) == {
+        f"tests.{name}" for name in shapes if name != "one"
+    }
+
+
+def test_the_image_checks_import_a_module_of_tests():
+    """Guards the closure: a walk that finds no import agrees with any filter."""
+    assert image_check_files() >= {
+        "tests/__init__.py",
+        "tests/image_checks.py",
+        "tests/factories.py",
+    }
 
 
 @pytest.mark.parametrize("event", ["push", "pull_request"])
 def test_the_image_workflow_runs_on_each_path_that_the_image_uses(event):
     """The ``.dockerignore`` and the path filter of the image workflow are two
-    readers of one list, so this test holds them together."""
+    readers of one list, so this test holds them together. The image job runs
+    ``tests/image_checks.py`` in the image (ADR 0161), so the filter holds it
+    and each module of ``tests`` that it imports."""
     text = (REPO_ROOT / ".github/workflows/image.yml").read_text(encoding="utf-8")
-    files = {"Dockerfile", ".dockerignore", ".github/workflows/image.yml"}
+    files = {
+        "Dockerfile",
+        ".dockerignore",
+        ".github/workflows/image.yml",
+        *image_check_files(),
+    }
     expected = files | {
         path if (REPO_ROOT / path).is_file() else f"{path}/**" for path in CONTEXT
     }
 
-    assert workflow_paths(text, event) == expected
+    assert sorted(workflow_paths(text, event)) == sorted(expected)
 
 
 #: The parts of :data:`~tests.source_tree.PYTHON` that the web app does not

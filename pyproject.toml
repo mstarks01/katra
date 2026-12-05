@@ -165,6 +165,16 @@ override-dependencies = [
     "opentelemetry-sdk==1.45.2",
 ]
 
+[tool.katra.image-cuts]
+# The listed paths: the files of installed packages that the image deletes
+# after `uv sync` (ADR 0161). Each key is a path under `site-packages`, and
+# its value is the reason that the app does not need it. The build stops when
+# a key names no file. `tests/image_checks.py` checks the built image.
+"litellm/rust_bridge/_native.abi3.so" = "litellm's optional Rust code. The chat route of litellm runs Python only, LITELLM_RUST is unset, and get_native_bridge returns None when the file is absent. Only OCR and Bedrock transcription need it, and katra calls neither"
+"litellm/proxy/_experimental/out" = "the built admin web UI of the litellm proxy server, which katra does not run"
+"litellm/proxy/swagger" = "the Swagger UI files of the litellm proxy server, which katra does not run"
+"google/adk/cli/browser" = "the ADK developer web UI, which only the adk web command serves; katra does not run the ADK command line"
+
 [tool.hatch.build.targets.wheel]
 # `src/katra/py.typed` rides along inside the package, which is what
 # makes the annotations visible to an integrator's own checker -- without the

@@ -14,7 +14,6 @@ does not need one.
 
 from __future__ import annotations
 
-import ast
 import re
 import subprocess
 from pathlib import Path
@@ -26,8 +25,9 @@ from tests.source_tree import (
     PYTHON,
     REPO_ROOT,
     WORKFLOWS,
+    import_closure,
+    imported_modules,
     matching,
-    parse,
     source_files,
 )
 
@@ -51,49 +51,6 @@ def _package_modules() -> set[str]:
     return {path.stem for path in source_files(*PYTHON) if path.parent == PACKAGE}
 
 
-def _module_file(dotted: str) -> Path | None:
-    """The file behind one ``katra`` module, or ``None``."""
-    path = PACKAGE.parent.joinpath(*dotted.split("."))
-    for candidate in (path.with_suffix(".py"), path / "__init__.py"):
-        if candidate.is_file():
-            return candidate
-    return None
-
-
-#: The spellings of the flag that is true only for a type checker.
-_TYPE_CHECKING = frozenset({"TYPE_CHECKING", "typing.TYPE_CHECKING"})
-
-
-def _imported(source: Path) -> set[str]:
-    """Every ``katra`` module ``source`` imports, dotted.
-
-    A ``from`` import names a module or a name inside one, so each name is
-    tried as a submodule and kept only where a file stands behind it.
-
-    An import under ``if TYPE_CHECKING:`` never runs, so a change to the module
-    it names cannot change an eval outcome. The walk skips that block and
-    reads its ``else`` branch.
-    """
-    found = set()
-    pending: list[ast.AST] = [parse(source)]
-    while pending:
-        node = pending.pop()
-        if isinstance(node, ast.If) and ast.unparse(node.test) in _TYPE_CHECKING:
-            pending.extend(node.orelse)
-            continue
-        pending.extend(ast.iter_child_nodes(node))
-        if isinstance(node, ast.ImportFrom):
-            module = node.module or ""
-            if module.startswith("katra"):
-                found.add(module)
-                found |= {f"{module}.{alias.name}" for alias in node.names}
-        elif isinstance(node, ast.Import):
-            found |= {
-                alias.name for alias in node.names if alias.name.startswith("katra")
-            }
-    return {module for module in found if _module_file(module) is not None}
-
-
 def _reachable_from_evals() -> set[str]:
     """Every top-level package module the eval harness reaches, at any depth.
 
@@ -102,17 +59,15 @@ def _reachable_from_evals() -> set[str]:
     ``__init__`` is not walked, because it re-exports every public name and
     reaching one of them reaches only the module that defines it.
     """
-    pending: set[str] = set()
-    for source in source_files(*PYTHON):
-        if source.is_relative_to(REPO_ROOT / "evals"):
-            pending |= _imported(source)
-    reached: set[str] = set()
-    while pending:
-        module = pending.pop()
-        reached.add(module)
-        path = _module_file(module)
-        if path is not None and module != "katra":
-            pending |= _imported(path) - reached
+    reached = import_closure(
+        (
+            source
+            for source in source_files(*PYTHON)
+            if source.is_relative_to(REPO_ROOT / "evals")
+        ),
+        "katra",
+        PACKAGE.parent,
+    )
     return {module.split(".")[1] for module in reached if module.count(".") >= 1}
 
 
@@ -176,7 +131,10 @@ def test_the_walk_skips_a_type_only_import(tmp_path):
         encoding="utf-8",
     )
 
-    assert _imported(source) == {"katra", "katra.report"}
+    assert imported_modules(source, "katra", PACKAGE.parent) == {
+        "katra",
+        "katra.report",
+    }
 
 
 def test_the_walk_follows_a_subpackage():
