@@ -365,6 +365,22 @@
   // ---- variant B: canvas ------------------------------------------------------------------
 
   let selected = null;
+  let made = 0;
+  const added = (item) => (item.added ? h("span", { class: "made-up", title: "Not in the image: you added it" }, "added by you") : null);
+  const addPart = (groupId) => {
+    made += 1;
+    const n = { id: `new-n${made}`, name: `New part ${made}`, name_stated: true, technology: "", type: "unknown", group: groupId, added: true };
+    reading.nodes.push(n);
+    selected = n.id;
+    rerender();
+  };
+  const addGroup = (parentId) => {
+    made += 1;
+    const g = { id: `new-g${made}`, name: `New zone ${made}`, name_stated: true, kind: "trust_zone", parent: parentId, added: true };
+    reading.groups.push(g);
+    selected = g.id;
+    rerender();
+  };
   const variantB = () => {
     const chip = (n) => hoverable(h("div", {
       class: `chip${selected === n.id ? " selected" : ""}`, draggable: "true", "data-type": n.type, tabindex: 0,
@@ -373,7 +389,7 @@
         click: () => { selected = n.id; rerender(); },
         keydown: (ev) => { if (ev.key === "Enter") { selected = n.id; rerender(); } },
       },
-    }, n.name, " ", madeUp(n), h("small", {}, [TYPES[n.type], n.technology].filter(Boolean).join(" · "))), n.id);
+    }, n.name, " ", madeUp(n), added(n), h("small", {}, [TYPES[n.type], n.technology].filter(Boolean).join(" · "))), n.id);
     const dropTarget = (el, groupId) => {
       el.addEventListener("dragover", (ev) => { ev.preventDefault(); el.classList.add("over"); ev.stopPropagation(); });
       el.addEventListener("dragleave", () => el.classList.remove("over"));
@@ -385,11 +401,15 @@
       return el;
     };
     const box = (g) => hoverable(dropTarget(h("div", { class: `zone${g.kind === "trust_zone" ? " trust" : ""}` },
-      h("header", {}, g.kind === "trust_zone" ? "Trust zone:" : "Group:", " ", g.name, madeUp(g),
-        h("button", { type: "button", on: { click: () => { selected = g.id; rerender(); } } }, "Edit")),
+      h("header", {}, g.kind === "trust_zone" ? "Trust zone:" : "Group:", " ", g.name, madeUp(g), added(g),
+        h("button", { type: "button", on: { click: () => { selected = g.id; rerender(); } } }, "Edit"),
+        h("button", { type: "button", on: { click: () => addPart(g.id) } }, "+ Part"),
+        h("button", { type: "button", on: { click: () => addGroup(g.id) } }, "+ Zone inside")),
       h("div", { class: "children" }, reading.nodes.filter((n) => n.group === g.id).map(chip),
         reading.groups.filter((c) => c.parent === g.id).map(box))), g.id), g.id);
-    const outside = dropTarget(h("div", { class: "zone" }, h("header", {}, "Outside every group (unplaced)"),
+    const outside = dropTarget(h("div", { class: "zone" }, h("header", {}, "Outside every group (unplaced)",
+        h("button", { type: "button", on: { click: () => addPart("") } }, "+ Part"),
+        h("button", { type: "button", on: { click: () => addGroup("") } }, "+ Zone")),
       h("div", { class: "children" }, reading.nodes.filter((n) => !n.group).map(chip))), "");
 
     const inspector = () => {
@@ -406,6 +426,13 @@
           h("ul", {}, reading.edges.filter((e) => e.from === n.id || e.to === n.id).map((e) => h("li", {},
             `${endName(e.from)} ${DIRECTIONS[e.direction].split(" ")[0]} ${endName(e.to)}`, e.data || e.protocol ? `: ${[e.data, e.protocol].filter(Boolean).join(" (")}${e.data && e.protocol ? ")" : ""}` : "",
             " ", h("button", { type: "button", on: { click: () => { reading.edges = reading.edges.filter((x) => x !== e); rerender(); } } }, "Delete")))),
+          h("p", {}, "Add a flow from this part to ",
+            select(Object.fromEntries([["", "(pick a part)"], ...Object.entries(endOptions()).filter(([k]) => k !== n.id)]), "", (v) => {
+              if (!v) return;
+              made += 1;
+              reading.edges.push({ id: `new-e${made}`, from: n.id, to: v, data: "", protocol: "", direction: "one", added: true });
+              rerender();
+            }, "Add a flow to")),
           h("button", { type: "button", class: "danger", on: { click: () => { removeNode(n.id); selected = null; rerender(); } } }, "Delete this part"));
       }
       if (g) {
