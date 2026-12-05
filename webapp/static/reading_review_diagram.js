@@ -88,7 +88,7 @@ const drawReadingModel = (() => {
     // last, in a column of their own.
     const zones = model.trust_boundaries.map(b => ({ id: b.id, name: b.name, members: [] }));
     const zoneOf = new Map(zones.map(zone => [zone.id, zone]));
-    const unplaced = { id: null, name: "Zone not stated", members: [] };
+    const unplaced = { id: null, name: "No trust boundary stated", members: [] };
     nodes.forEach((node, i) => (zoneOf.get(node.e.trust_zone) || unplaced).members.push(i));
     // An empty zone keeps a column, last, so a zone the person just added shows.
     const lead = zone => (zone.members.length ? Math.min(...zone.members.map(i => rank[i])) : Infinity);

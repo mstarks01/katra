@@ -14,8 +14,8 @@ const startPrototype = () => {
     E: "Edit in the drawing: no tool panels",
   };
   const SCENARIOS = {
-    normal: "Network diagram, 7 parts",
-    large: "Large diagram, 24 parts",
+    normal: "Network diagram, 7 elements",
+    large: "Large diagram, 24 elements",
     "no-dfd": "Not a diagram (no_dfd)",
   };
   const HOSTS = { files: "Files page", form: "Analysis form" };
@@ -162,7 +162,7 @@ const startPrototype = () => {
       why: [!n.name_stated && "The model made this name up.", n.type === "unknown" && "The model could not tell the type."].filter(Boolean).join(" "),
     })),
     ...reading.edges.filter((e) => isGroupEnd(e.from) || isGroupEnd(e.to)).map((e) => ({
-      kind: "edge", id: e.id, why: "One end is a group, so the gate does not check this flow.",
+      kind: "edge", id: e.id, why: "One end is a group, so the gate does not check this data flow.",
     })),
   ];
   const changes = () => {
@@ -291,16 +291,16 @@ const startPrototype = () => {
 
   const imagePane = () => h("div", { class: "image-pane" }, drawImage(),
     h("div", { class: "caption" }, `${original.file} · read by ${original.model}`,
-      boxes ? " · hover a part to find it on the image" : " · the reading holds no position, so the page cannot point at a part"));
+      boxes ? " · hover an element to find it on the image" : " · the reading holds no position, so the page cannot point at an element"));
 
   // ---- shared chrome ---------------------------------------------------------------
 
   const tally = () => {
     const d = doubts();
     return h("div", { class: "tally" },
-      h("span", {}, h("b", {}, String(reading.nodes.length)), " parts"),
-      h("span", {}, h("b", {}, String(reading.edges.length)), " flows"),
-      h("span", {}, h("b", {}, String(reading.groups.filter((g) => g.kind === "trust_zone").length)), " trust zones"),
+      h("span", {}, h("b", {}, String(reading.nodes.length)), " elements"),
+      h("span", {}, h("b", {}, String(reading.edges.length)), " data flows"),
+      h("span", {}, h("b", {}, String(reading.groups.filter((g) => g.kind === "trust_zone").length)), " trust boundaries"),
       h("span", {}, h("b", {}, String(d.length)), " to check"),
       h("span", {}, h("b", {}, String(changes())), " changed by you"));
   };
@@ -325,7 +325,7 @@ const startPrototype = () => {
     if (host === "files") {
       return [h("h1", {}, "Files"), h("h2", {}, "Check the reading of ", h("q", {}, original.file)),
         h("p", { class: "muted" }, variant === "D"
-          ? "Check each part against the image. Click a part, a zone or a flow to edit it, double-click a name to rename it, drag a part into another zone to move it, and drag a zone to reorder the zones. Then confirm. An analysis uses only what you confirm."
+          ? "Check each element against the image. Click an element, a trust boundary or a data flow to edit it, double-click a name to rename it, drag an element into another trust boundary to move it, and drag a trust boundary to reorder the trust boundaries. Then confirm. An analysis uses only what you confirm."
           : "Check each part against the image, correct what is wrong, then confirm. An analysis uses only what you confirm.")];
     }
     return [h("h1", {}, "New analysis"),
@@ -393,14 +393,14 @@ const startPrototype = () => {
   const added = (item) => (item.added ? h("span", { class: "made-up", title: "Not in the image: you added it" }, "added by you") : null);
   const addPart = (groupId) => {
     made += 1;
-    const n = { id: `new-n${made}`, name: `New part ${made}`, name_stated: true, technology: "", type: "unknown", group: groupId, added: true };
+    const n = { id: `new-n${made}`, name: `New element ${made}`, name_stated: true, technology: "", type: "unknown", group: groupId, added: true };
     reading.nodes.push(n);
     selected = n.id;
     rerender();
   };
   const addGroup = (parentId) => {
     made += 1;
-    const g = { id: `new-g${made}`, name: `New zone ${made}`, name_stated: true, kind: "trust_zone", parent: parentId, added: true };
+    const g = { id: `new-g${made}`, name: `New trust boundary ${made}`, name_stated: true, kind: "trust_zone", parent: parentId, added: true };
     reading.groups.push(g);
     selected = g.id;
     rerender();
@@ -451,14 +451,14 @@ const startPrototype = () => {
       const g = groupOf(selected);
       const e = reading.edges.find((x) => x.id === selected);
       if (n) {
-        const others = Object.fromEntries([["", "+ Flow to…"], ...Object.entries(endOptions()).filter(([k]) => k !== n.id)]);
-        return h("div", { class: "inspector" }, h("b", {}, "Part"),
+        const others = Object.fromEntries([["", "+ Data flow to…"], ...Object.entries(endOptions()).filter(([k]) => k !== n.id)]);
+        return h("div", { class: "inspector" }, h("b", {}, "Element"),
           field("Name", input(n.name, (v) => { n.name = v; n.name_stated = true; rerender(); }, "Name")),
           field("Technology", input(n.technology, (v) => { n.technology = v; rerender(); }, "Technology", "none stated")),
           segmented("Type", Object.entries(TYPES), n.type, (k) => { n.type = k; rerender(); }),
           field("Inside", select(groupOptions(), n.group, (v) => { n.group = v; rerender(); }, "Inside")),
-          h("p", { class: "hint" }, "Trust zone: ", zoneOf(n)),
-          h("div", { class: "field" }, h("span", { class: "field-name" }, "Flows"),
+          h("p", { class: "hint" }, "Trust boundary: ", zoneOf(n)),
+          h("div", { class: "field" }, h("span", { class: "field-name" }, "Data flows"),
             h("ul", { class: "flow-list" }, reading.edges.filter((x) => x.from === n.id || x.to === n.id).map((x) => h("li", {},
               h("button", { type: "button", class: "link", on: { click: () => { selected = x.id; rerender(); } } }, flowText(x))))),
             select(others, "", (v) => {
@@ -467,21 +467,21 @@ const startPrototype = () => {
               reading.edges.push({ id: `new-e${made}`, from: n.id, to: v, data: "", protocol: "", direction: "one", added: true });
               selected = `new-e${made}`;
               rerender();
-            }, "Add a flow to")),
-          actions(null, h("button", { type: "button", class: "danger", on: { click: () => { removeNode(n.id); selected = null; rerender(); } } }, "Delete part")));
+            }, "Add a data flow to")),
+          actions(null, h("button", { type: "button", class: "danger", on: { click: () => { removeNode(n.id); selected = null; rerender(); } } }, "Delete element")));
       }
       if (g) {
-        return h("div", { class: "inspector" }, h("b", {}, g.kind === "trust_zone" ? "Trust zone" : "Group"),
+        return h("div", { class: "inspector" }, h("b", {}, g.kind === "trust_zone" ? "Trust boundary" : "Group"),
           field("Name", input(g.name, (v) => { g.name = v; g.name_stated = true; rerender(); }, "Name")),
-          segmented("Kind", [["trust_zone", "Trust zone"], ["group", "Group only"]], g.kind, (k) => { g.kind = k; rerender(); }),
+          segmented("Kind", [["trust_zone", "Trust boundary"], ["group", "Group only"]], g.kind, (k) => { g.kind = k; rerender(); }),
           field("Inside", select(groupOptions(g.id), g.parent, (v) => { g.parent = v; rerender(); }, "Inside")),
-          actions(h("button", { type: "button", on: { click: () => addPart(g.id) } }, "+ Part"),
-            h("button", { type: "button", class: "danger", title: "Its parts stay, one level up", on: { click: () => { removeGroup(g.id); selected = null; rerender(); } } }, "Delete box")));
+          actions(h("button", { type: "button", on: { click: () => addPart(g.id) } }, "+ Element"),
+            h("button", { type: "button", class: "danger", title: "Its elements stay, one level up", on: { click: () => { removeGroup(g.id); selected = null; rerender(); } } }, "Delete box")));
       }
       if (e) {
         const groupEnd = isGroupEnd(e.from) || isGroupEnd(e.to);
-        return h("div", { class: "inspector" }, h("b", {}, "Flow"), added(e),
-          groupEnd ? h("p", { class: "flag" }, "One end is a group, so the gate does not check this flow, and the drawing does not show it.") : null,
+        return h("div", { class: "inspector" }, h("b", {}, "Data flow"), added(e),
+          groupEnd ? h("p", { class: "flag" }, "One end is a group, so the gate does not check this data flow, and the drawing does not show it.") : null,
           h("div", { class: "field-row" },
             field("From", select(endOptions(), e.from, (v) => { e.from = v; rerender(); }, "From")),
             field("Direction", select(DIRECTIONS, e.direction, (v) => { e.direction = v; rerender(); }, "Direction")),
@@ -489,9 +489,9 @@ const startPrototype = () => {
           h("div", { class: "field-row" },
             field("Data", input(e.data, (v) => { e.data = v; rerender(); }, "Data", "none stated")),
             field("Protocol", input(e.protocol, (v) => { e.protocol = v; rerender(); }, "Protocol", "none stated"))),
-          actions(null, h("button", { type: "button", class: "danger", on: { click: () => { reading.edges = reading.edges.filter((x) => x !== e); selected = null; rerender(); } } }, "Delete flow")));
+          actions(null, h("button", { type: "button", class: "danger", on: { click: () => { reading.edges = reading.edges.filter((x) => x !== e); selected = null; rerender(); } } }, "Delete data flow")));
       }
-      return h("div", { class: "inspector hint" }, "Select a part, a zone or a flow to edit it.");
+      return h("div", { class: "inspector hint" }, "Select an element, a trust boundary or a data flow to edit it.");
     };
     const flows = h("details", {}, h("summary", {}, `All flows (${reading.edges.length})`),
       h("ul", {}, reading.edges.map((e) => hoverable(h("li", {}, `${endName(e.from)} ${DIRECTIONS[e.direction].split(" ")[0]} ${endName(e.to)}`,
@@ -501,8 +501,8 @@ const startPrototype = () => {
     if (layout === "D") {
       const pick = (d) => { selected = d.id; rerender(); };
       const label = (d) => (d.kind === "edge"
-        ? (() => { const e = reading.edges.find((x) => x.id === d.id); return `Flow ${endName(e.from)} → ${endName(e.to)}`; })()
-        : `${d.kind === "group" ? "Box" : "Part"} ${(nodeOf(d.id) || groupOf(d.id)).name}`);
+        ? (() => { const e = reading.edges.find((x) => x.id === d.id); return `Data flow ${endName(e.from)} → ${endName(e.to)}`; })()
+        : `${d.kind === "group" ? "Group" : "Element"} ${(nodeOf(d.id) || groupOf(d.id)).name}`);
       const toCheck = h("ul", { class: "check-list" }, doubts().map((d) => hoverable(h("li", {},
         h("button", { type: "button", class: selected === d.id ? "on" : "", on: { click: () => pick(d) } }, label(d)),
         h("span", { class: "hint" }, ` ${d.why}`)), d.id)));
@@ -525,7 +525,7 @@ const startPrototype = () => {
     while (g && g.kind !== "trust_zone") g = groupOf(g.parent);
     return g ? g.id : "";
   };
-  const flowName = (e) => [e.data, e.protocol && (e.data ? `(${e.protocol})` : e.protocol)].filter(Boolean).join(" ") || "flow";
+  const flowName = (e) => [e.data, e.protocol && (e.data ? `(${e.protocol})` : e.protocol)].filter(Boolean).join(" ") || "data flow";
   const thumbnail = () => h("div", { class: `thumb${imageOpen ? " pinned" : ""}`, tabindex: 0, role: "button",
             "aria-label": `Your image ${original.file}. Hover or focus to enlarge, click to keep it open.`,
             on: {
@@ -712,11 +712,11 @@ const startPrototype = () => {
         thumbnail(),
         // A new zone or part opens its name for editing where the drawing
         // shows it, and the page scrolls to it.
-        h("button", { type: "button", on: { click: () => { labelEdit = { kind: "zone", id: `new-g${made + 1}` }; addGroup(""); } } }, "+ Zone"),
-        h("button", { type: "button", on: { click: () => { labelEdit = { kind: "part", id: `new-n${made + 1}` }; addPart(into); } } }, into ? `+ Part in ${groupOf(into).name}` : "+ Part")),
+        h("button", { type: "button", on: { click: () => { labelEdit = { kind: "zone", id: `new-g${made + 1}` }; addGroup(""); } } }, "+ Trust boundary"),
+        h("button", { type: "button", on: { click: () => { labelEdit = { kind: "part", id: `new-n${made + 1}` }; addPart(into); } } }, into ? `+ Element in ${groupOf(into).name}` : "+ Element")),
       figure,
       plainGroups.length
-        ? h("p", { class: "hint" }, "Groups that the drawing does not show, because they are not trust zones: ",
+        ? h("p", { class: "hint" }, "Groups that the drawing does not show, because they are not trust boundaries: ",
           plainGroups.map((g, i) => [i ? ", " : "", h("button", { type: "button", class: "link", on: { click: () => { selected = g.id; rerender(); } } }, g.name)]))
         : null);
   };
@@ -845,7 +845,7 @@ const startPrototype = () => {
         if (flowOpen === e.id) {
           labels.append(h("div", { class: "flow-pop", style: `left:${(x1 + x2) / 2}px; top:${(y1 + y2) / 2 + 16}px`, on: { click: (ev) => ev.stopPropagation() } },
             h("b", {}, `${endName(e.from)} → ${endName(e.to)}`),
-            groupEnd ? h("p", { class: "flag" }, "One end is a group, so the gate does not check this flow.") : null,
+            groupEnd ? h("p", { class: "flag" }, "One end is a group, so the gate does not check this data flow.") : null,
             h("label", {}, "From ", select(endOptions(), e.from, (v) => { e.from = v; rerender(); }, "From")),
             h("label", {}, "To ", select(endOptions(), e.to, (v) => { e.to = v; rerender(); }, "To")),
             h("label", {}, "Data ", input(e.data, (v) => { e.data = v; rerender(); }, "Data", "none stated")),
