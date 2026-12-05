@@ -326,6 +326,13 @@ def create_app(
     recovery_number(process_env)
     keys = load_keys(process_env)
     network = network_settings(process_env)
+    if network.plain_http_off_loopback:
+        logger.warning(
+            "the bind %s is not loopback and the Public Origin %s is http:"
+            " publish this port on 127.0.0.1 only, or set an https origin",
+            network.bind,
+            network.origin,
+        )
     if workspace is None:
         store = build_app_store(process_env)
         logger.info("job store: %s", type(store).__name__)

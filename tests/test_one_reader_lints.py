@@ -2824,6 +2824,12 @@ ONE_READERS: dict[str, _OneReader] = {
         {},
         "webapp/",
     ),
+    "whether a bind is loopback (ADR 0141)": _OneReader(
+        lambda node: _is_attribute(node, "is_loopback"),
+        ("src/katra/network.py", "_is_loopback"),
+        {},
+        "",
+    ),
     "the recent-login window (ADR 0139)": _OneReader(
         lambda node: (
             _is_name(node, "RECENT_LOGIN")

@@ -126,10 +126,10 @@ The app uses real models. It keeps the runs of each account in its job store
 default; to serve a network, see
 [Network settings](docs/Configuration.md#network-settings).
 
-To run the app in a container, build the image from the
-[`Dockerfile`](Dockerfile) and start it with
-`docker run -p 127.0.0.1:8000:8000`. Keep the job store and the settings
-directory on volumes; see
+To run the app in a container, run `docker compose up --build`. The
+[`compose.yaml`](compose.yaml) builds the image from the
+[`Dockerfile`](Dockerfile), publishes the port on `127.0.0.1:8000` only and
+keeps the job store and the settings directory on volumes; see
 [Run the app in a container](docs/First-Run.md#run-the-app-in-a-container).
 
 You can also embed [`Engine`](docs/Integration-Guide.md) directly or use the

@@ -133,6 +133,14 @@ class NetworkSettings:
         """Whether each response carries :data:`HSTS`."""
         return self.origin.scheme == "https"
 
+    @property
+    def plain_http_off_loopback(self) -> bool:
+        """Whether the app serves plain ``http`` on a bind that is not
+        loopback. A container binds ``0.0.0.0`` with the default origin, and
+        the app cannot see on which host addresses Docker publishes the port, so
+        the start logs a warning (ADR 0141)."""
+        return self.origin.scheme == "http" and not _is_loopback(self.bind)
+
 
 def network_settings(env: Mapping[str, str]) -> NetworkSettings:
     """The network settings of ``env``, or :class:`NetworkConfigError`.
@@ -152,7 +160,7 @@ def network_settings(env: Mapping[str, str]) -> NetworkSettings:
     tls = None
     if cert or key:
         tls = _tls(env, origin, cert, key)
-    elif origin.scheme == "https" and not ipaddress.ip_address(bind).is_loopback:
+    elif origin.scheme == "https" and not _is_loopback(bind):
         raise NetworkConfigError(
             f"an https {PUBLIC_ORIGIN_VAR} with the bind {bind} needs the app's"
             f" own TLS: set {TLS_CERT_FILE_VAR} and {TLS_KEY_FILE_VAR}, or bind"
@@ -221,6 +229,13 @@ def _bind(text: str) -> str:
         raise NetworkConfigError(
             f"{BIND_VAR} must be an IP address, such as 127.0.0.1 or 0.0.0.0"
         ) from None
+
+
+def _is_loopback(bind: str) -> bool:
+    """Whether the bind, which :func:`_bind` checked, is a loopback address.
+    The one reader of that rule: the start check and
+    :attr:`NetworkSettings.plain_http_off_loopback` call it."""
+    return ipaddress.ip_address(bind).is_loopback
 
 
 def _origin(text: str) -> PublicOrigin:
