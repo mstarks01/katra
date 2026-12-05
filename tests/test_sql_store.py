@@ -1526,6 +1526,13 @@ class TestTheWorkOfOneAdmission:
     #: The sweep's figure: 1,000 owners that each started 30 jobs in the window.
     OTHER_OWNERS = 1000
     JOBS_EACH = 30
+    #: A budget that the rows of the other owners do not reach.
+    WIDE = BudgetPolicy(
+        window_seconds=3600,
+        max_jobs_per_window=100,
+        max_tokens_per_window=10**9,
+        global_max_tokens_per_window=10**12,
+    )
 
     def test_an_admission_beside_many_owners_parses_only_its_owners_rows(
         self, env, monkeypatch
@@ -1551,27 +1558,18 @@ class TestTheWorkOfOneAdmission:
                 await connection.execute(insert(usage_rows), rows)
             await seed_account(store, "alice")
             await store.reserve(
-                new_record("alice"), ceiling=100, budget=WIDE, places=100
+                new_record("alice"), ceiling=100, budget=self.WIDE, places=100
             )
             parsed = Mock(wraps=store._admission_record)
             monkeypatch.setattr(store, "_admission_record", parsed)
             built = Mock(wraps=UsageRow)
             monkeypatch.setattr("katra.sql_store.UsageRow", built)
             admission = await store.reserve(
-                new_record("alice"), ceiling=100, budget=WIDE, places=100
+                new_record("alice"), ceiling=100, budget=self.WIDE, places=100
             )
             return admission, parsed.call_count + built.call_count
 
-        admission, read = asyncio.run(scenario())
+        admission, rows_built = asyncio.run(scenario())
 
-        assert read == 1
+        assert rows_built == 1
         assert admission.global_tokens == 90 * len(rows)
-
-
-#: A budget no row of the test above reaches.
-WIDE = BudgetPolicy(
-    window_seconds=3600,
-    max_jobs_per_window=100,
-    max_tokens_per_window=10**9,
-    global_max_tokens_per_window=10**12,
-)

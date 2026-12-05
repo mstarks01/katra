@@ -1528,22 +1528,21 @@ def check_bounds(
     """
     since = budget.window_start()
     held = list(held)
-    mine = [job for job in held if job.owner_id == record.owner_id]
     applied = partial(
         Admission, ceiling=ceiling, max_owner_tokens=budget.max_tokens_per_window
     )
 
-    active = sum(1 for job in mine if holds_a_slot(job))
+    active = sum(1 for job in held if holds_a_slot(job))
     if active >= ceiling:
         return applied(outcome="at_ceiling", active=active)
 
-    started = sum(1 for job in mine if job.created_at >= since)
+    started = sum(1 for job in held if job.created_at >= since)
     if started >= budget.max_jobs_per_window:
         return applied(outcome="over_rate", active=active)
 
     owner_tokens = spent_tokens(
         (job.reserved_tokens, job.measured_tokens)
-        for job in mine
+        for job in held
         if job.created_at >= since
     )
     if owner_tokens + record.reserved_tokens > budget.max_tokens_per_window:
