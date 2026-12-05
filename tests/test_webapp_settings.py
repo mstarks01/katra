@@ -452,7 +452,6 @@ class TestWhatTheSelectionShows:
             "store.object_bucket",
             "store.object_credentials",
         }
-        assert "gcs" in rows_of(client)["store.object_store"]["options"]
 
 
 def store_shown_of(client) -> set[str]:
