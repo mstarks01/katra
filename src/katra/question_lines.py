@@ -13,13 +13,11 @@ import re
 from dataclasses import dataclass
 from typing import Literal, get_args
 
+from katra.question_kinds import KindAnswer
+
 #: What a question line asks about. ``element`` needs one element of the
 #: model, ``system`` names none, and ``either`` takes one or none.
 QuestionScope = Literal["element", "system", "either"]
-#: How a page takes the answer to a question line: yes or no, the parts of a
-#: fixed list, or free text. Each is a kind of
-#: :data:`~katra.answer_forms.FormKind`, and a test holds the two together.
-LineForm = Literal["choice", "facets", "text"]
 
 #: The answers a ``choice`` line takes. A person can also answer "I don't
 #: know" to any question, which is not a choice
@@ -28,7 +26,8 @@ LineForm = Literal["choice", "facets", "text"]
 LineChoice = Literal["yes", "no"]
 
 QUESTION_SCOPES: tuple[QuestionScope, ...] = get_args(QuestionScope)
-LINE_FORMS: tuple[LineForm, ...] = get_args(LineForm)
+#: The forms a question line takes: the forms of a question kind.
+LINE_FORMS: tuple[KindAnswer, ...] = get_args(KindAnswer)
 LINE_CHOICES: tuple[LineChoice, ...] = get_args(LineChoice)
 
 #: Where an ``element`` or ``either`` line puts the element's words.
@@ -66,7 +65,7 @@ class QuestionLine:
     """One unit's question, its scope and the kind of its answer form."""
 
     scope: QuestionScope
-    form: LineForm
+    form: KindAnswer
     line: str
     #: Who accepted the line's wording, its scope and its form; ``None``
     #: until the maintainer reads it.

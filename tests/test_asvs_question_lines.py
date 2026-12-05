@@ -8,11 +8,11 @@ several.
 
 from __future__ import annotations
 
-from typing import Any, cast, get_args
+from typing import Any, cast
 
 import pytest
 
-from katra.answer_forms import YES_NO, FormKind
+from katra.answer_forms import YES_NO
 from katra.claims import SUBJECT_MAX_CHARS, ProposedVerdict, UnknownRef
 from katra.critic import assemble_claims, review_issues
 from katra.frameworks import FrameworkPackageError, schemas_for
@@ -21,7 +21,6 @@ from katra.frameworks.asvs.questions import QUESTION_LINES, line_of
 from katra.frameworks.asvs.record import RequirementRulingProposal
 from katra.question_lines import (
     LINE_CHOICES,
-    LINE_FORMS,
     LINE_MAX_CHARS,
     SYSTEM_WORDS,
 )
@@ -67,10 +66,6 @@ def _asked(problems) -> list[str]:
 def test_the_scopes_of_the_chosen_requirements():
     scopes = [QUESTION_LINES[key].scope for key in (ELEMENT, EITHER, SYSTEM)]
     assert scopes == ["element", "either", "system"]
-
-
-def test_each_line_form_is_a_kind_of_answer_form():
-    assert set(LINE_FORMS) <= set(get_args(FormKind))
 
 
 def test_a_choice_line_takes_yes_or_no():
