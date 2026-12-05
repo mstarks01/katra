@@ -1021,8 +1021,32 @@ def _stop_worker(dbapi_connection: Any) -> None:
     dbapi_connection.driver_connection.stop()
 
 
+def _require_wal_mode(dbapi_connection: Any) -> None:
+    """Put the database in WAL mode, or stop the connection: fail closed.
+
+    In WAL mode a read transaction never keeps a write from its commit. So
+    open event streams do not make the writes of other requests wait
+    (#2540). SQLite keeps the mode in the file, and answers the pragma with
+    the mode that the database has after it. A database that cannot take WAL
+    mode, such as one on a file system with no shared memory, answers with
+    its old mode.
+    """
+    cursor = dbapi_connection.cursor()
+    try:
+        cursor.execute("PRAGMA journal_mode = WAL")
+        (mode,) = cursor.fetchone()
+    finally:
+        cursor.close()
+    if mode != "wal":
+        raise StoreConfigError(
+            f"the database that {DATABASE_URL_VAR} names cannot run in WAL"
+            " mode; keep the file on a local file system"
+        )
+
+
 def _prepare_sqlite(engine: AsyncEngine) -> None:
-    """Open each SQLite write transaction with ``BEGIN IMMEDIATE``.
+    """Open each SQLite write transaction with ``BEGIN IMMEDIATE``, and run
+    each connection in WAL mode (:func:`_require_wal_mode`).
 
     The driver's own ``BEGIN`` is off, so the store states each one. A write
     transaction takes the database's write lock when it begins, which makes
@@ -1042,6 +1066,7 @@ def _prepare_sqlite(engine: AsyncEngine) -> None:
         cursor = dbapi_connection.cursor()
         cursor.execute("PRAGMA foreign_keys = ON")
         cursor.close()
+        _require_wal_mode(dbapi_connection)
 
     @event.listens_for(engine.sync_engine, "begin")
     def _begin(connection: Connection) -> None:
@@ -1231,7 +1256,8 @@ def _sqlite_file(url: URL) -> Path:
 
     The store checks the file once, and SQLite then opens it by its path for
     each connection and follows a symbolic link. SQLite also makes and reads
-    its journal beside the file, and plays back a journal it finds there. So
+    the ``-wal`` and ``-shm`` files of WAL mode beside the file, with the
+    mode of the file. It plays back a ``-wal`` file that it finds there. So
     a user who can write the directory can change what each connection
     opens, and the private directory is what stops it. A user who can write a
     directory above it can also replace the directory: the store assumes
@@ -1251,12 +1277,22 @@ def _sqlite_file(url: URL) -> Path:
     return path
 
 
-def _sqlite(url: URL, env: Mapping[str, str]) -> dict[str, Any]:
-    """No connect arguments: a SQLite database is a local file.
+#: How long a SQLite connection waits for the write lock before it fails
+#: with "database is locked". In WAL mode only a write waits for a write, and
+#: each write transaction of the store holds the lock for a few statements.
+#: Under CPU load, 200 writes at one time beside 6 readers waited 1.3 s at
+#: most. So a write fails only when another writer does not end.
+SQLITE_BUSY_SECONDS = 30.0
 
-    It takes no credentials and no TLS, so each database setting but the URL
-    stops the startup. The file holds content, so it must pass
-    :func:`~katra.objects.check_private`, as the object root does.
+
+def _sqlite(url: URL, env: Mapping[str, str]) -> dict[str, Any]:
+    """The connect arguments of SQLite: the wait for the write lock
+    (:data:`SQLITE_BUSY_SECONDS`).
+
+    A SQLite database is a local file. It takes no credentials and no TLS, so
+    each database setting but the URL stops the startup. The file holds
+    content, so it must pass :func:`~katra.objects.check_private`, as the
+    object root does.
     """
     refuse_unread(
         env,
@@ -1269,7 +1305,7 @@ def _sqlite(url: URL, env: Mapping[str, str]) -> dict[str, Any]:
         f"the database file that {DATABASE_URL_VAR} names",
         directory=False,
     )
-    return {}
+    return {"timeout": SQLITE_BUSY_SECONDS}
 
 
 def _create_sqlite(url: URL) -> None:
