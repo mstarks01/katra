@@ -23,6 +23,7 @@ another way would make the same job run two ways on two deployments.
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 from contextlib import suppress
@@ -204,6 +205,9 @@ def read_diagram(text: str) -> DiagramReading:
             text=True,
             timeout=READ_TIMEOUT_SECONDS,
             cwd=DEFAULT_DIAGRAM_READER_DIR,
+            # PATH alone, so the system finds Node. Node sees no secret of the
+            # service, and no NODE_OPTIONS loads code before the reader.
+            env={"PATH": os.environ.get("PATH", os.defpath)},
             check=False,
         )
     except FileNotFoundError as exc:

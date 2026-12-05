@@ -309,6 +309,19 @@ class TestTheReader:
         with pytest.raises(DiagramReaderMissing, match="npm ci"):
             read_diagram("flowchart LR\n  a --> b\n")
 
+    def test_the_reader_s_environment_holds_path_alone(self, tmp_path, monkeypatch):
+        """Node gets no variable of the service but ``PATH``: no secret, and
+        no ``NODE_OPTIONS`` that loads code before the reader."""
+        (tmp_path / "read.mjs").write_text(
+            "console.log(JSON.stringify("
+            '{ refused: Object.keys(process.env).sort().join(" ") }));\n'
+        )
+        monkeypatch.setattr(deployment, "DEFAULT_DIAGRAM_READER_DIR", tmp_path)
+        monkeypatch.setenv("KATRA_SECRET_PROBE", "secret")
+        monkeypatch.setenv("NODE_OPTIONS", "--max-old-space-size=64")
+        reading = read_diagram("flowchart LR\n  a --> b\n")
+        assert reading == DiagramRefusal(refused="PATH", cause="reader")
+
     def test_a_missing_node_raises_with_the_install_step(self, monkeypatch):
         monkeypatch.setattr(subprocess, "run", _ran(raises=FileNotFoundError("node")))
         with pytest.raises(DiagramReaderMissing, match="install Node"):
