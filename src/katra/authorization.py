@@ -401,6 +401,20 @@ def _install_permission(family: Family, verb: Verb) -> Permission:
     return _permission(family, verb, "" if bare in PERMISSIONS else "_any")
 
 
+def scoped_permission(
+    caller: Caller, family: Family, verb: Verb, owner_id: str
+) -> Permission:
+    """The permission of an access by ``caller`` to an object of the account
+    ``owner_id``: the ``_own`` form where the caller's account owns the
+    object, else the ``_any`` form (ADR 0149). It is the one reader of the
+    scope: :func:`authorize` and each page that asks what a write needs call
+    it. ``tests/test_one_reader_lints.py`` holds this rule."""
+    scope: Literal["_own", "_any"] = (
+        "_own" if owner_id == caller.account.owner_id else "_any"
+    )
+    return _permission(family, verb, scope)
+
+
 def recent_login_left(caller: Caller) -> timedelta:
     """How long the caller's login still counts as a recent login: below
     zero once it is older than :data:`~katra.account_model.RECENT_LOGIN`,
@@ -446,10 +460,9 @@ async def _decide(
     found = await checks.accounts.owner_of(target.kind, target.id)
     if found is None:
         raise NotFound(target.id)
-    scope: Literal["_own", "_any"] = "_own" if found == owner else "_any"
-    permission = _permission(family, verb, scope)
+    permission = scoped_permission(caller, family, verb, found)
     if permission not in held_now:
-        if scope == "_any":
+        if permission.endswith("_any"):
             raise NotFound(target.id)
         raise Forbidden(permission)
     _recent(caller, permission)
@@ -472,7 +485,7 @@ async def authorize(
     Record before the route reads the object.
     """
     permission, owner = await _decide(checks, caller, family, verb, target)
-    if owner == caller.account.owner_id or target is None:
+    if target is None or not permission.endswith("_any"):
         return Grant(permission=permission, owner_id=owner)
     rows = await checks.audit_records.audit(
         AuditEntry(

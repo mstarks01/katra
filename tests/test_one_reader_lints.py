@@ -26,6 +26,7 @@ from evals.harness.critic_replay import UNRULED
 from evals.harness.critic_yield import FATES, OMITTED
 from evals.harness.prices import UnitPrices
 from katra.analysis import CONTROL_ATTRIBUTES
+from katra.authorization import PERMISSIONS
 from katra.claims import UNKNOWN_KEY_FIELDS, CriticStep, Ruling
 from katra.sql_store import DIGEST_COLUMNS
 from tests.source_tree import (
@@ -4550,3 +4551,29 @@ def test_the_rows_of_a_refused_known_caller_have_one_bound():
         )
 
     assert _sites(reads_the_bound) == [("src/katra/authorization.py", "bounded_record")]
+
+
+def _names_the_own_scope(node: ast.AST) -> bool:
+    """Whether ``node`` spells the ``_own`` scope, or a permission of it."""
+    return (
+        isinstance(node, ast.Constant)
+        and isinstance(node.value, str)
+        and (
+            node.value == "_own"
+            or (node.value.endswith("_own") and node.value in PERMISSIONS)
+        )
+    )
+
+
+def test_the_scope_of_a_permission_has_one_reader():
+    """Only ``scoped_permission`` chooses the ``_own`` or the ``_any`` form
+    of a permission, and every other site calls it. Three other sites spell
+    the scope and choose nothing: the table of permissions, the type of the
+    scope that ``_permission`` takes, and the forms that
+    ``RouteRow.permissions`` lists."""
+    assert _sites(_names_the_own_scope) == [
+        ("src/katra/authorization.py", MODULE_OWNER),
+        ("src/katra/authorization.py", "_permission"),
+        ("src/katra/authorization.py", "permissions"),
+        ("src/katra/authorization.py", "scoped_permission"),
+    ]

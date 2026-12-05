@@ -25,7 +25,12 @@ from katra.answer_forms import answer_form
 from katra.answer_shares import SharedAnswer
 from katra.answer_state import ANSWER_LIMITS, AnswerState
 from katra.assertions import FACET_ANSWERS
-from katra.authorization import PERMISSIONS, caller_of, granted_owner
+from katra.authorization import (
+    PERMISSIONS,
+    caller_of,
+    granted_owner,
+    scoped_permission,
+)
 from katra.claims import (
     SETTLED_UNRECONCILED_KINDS,
     UNIT_VERDICT_WORDS,
@@ -75,7 +80,6 @@ from katra.report_marks import (
     unverified_by_claim,
 )
 from katra.sources import ANSWERS_LABEL
-from katra.store_backends import owned_by_caller
 from katra.system_model import ELEMENT_TYPE_NOUNS
 from webapp.cell import Cell
 from webapp.login import recent_login_fields, shown
@@ -502,12 +506,11 @@ def _section(record: JobRecord, report: Report) -> list[SectionEntry]:
 def _recent_login(request: Request, owner_id: str) -> dict[str, int | bool]:
     """The recent-login fields of the page (ADR 0139) where a save of the
     page needs a recent login, else none. A save to the job of ``owner_id``
-    needs ``work.change_own`` or ``work.change_any``, and the row of that
-    permission decides."""
+    needs the ``work.change`` permission that :func:`scoped_permission`
+    picks, and the row of that permission decides."""
     caller = caller_of(request)
-    own = owned_by_caller(owner_id, caller.account.owner_id)
-    row = PERMISSIONS["work.change_own"] if own else PERMISSIONS["work.change_any"]
-    if not row.recent_login:
+    permission = scoped_permission(caller, "work", "change", owner_id)
+    if not PERMISSIONS[permission].recent_login:
         return {}
     return recent_login_fields(caller)
 
