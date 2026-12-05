@@ -354,7 +354,7 @@ docker run -p 127.0.0.1:8000:8000 \
   -v katra-data:/home/katra/.local/share/katra \
   -v katra-config:/home/katra/.config/katra \
   --read-only --cap-drop ALL --security-opt no-new-privileges:true \
-  --tmpfs /tmp --memory 2g --memory-swap 2g --pids-limit 256 \
+  --tmpfs /tmp --memory 2g --memory-swap 2g --pids-limit 1024 \
   katra-web
 ```
 
@@ -406,7 +406,7 @@ docker run -p 127.0.0.1:8000:8000 \
   -v "$PWD/katra.key:/run/secrets/katra.key:ro" \
   -e KATRA_SECRET_KEY_FILE=/run/secrets/katra.key \
   --read-only --cap-drop ALL --security-opt no-new-privileges:true \
-  --tmpfs /tmp --memory 2g --memory-swap 2g --pids-limit 256 \
+  --tmpfs /tmp --memory 2g --memory-swap 2g --pids-limit 1024 \
   katra-web
 ```
 
@@ -419,8 +419,8 @@ The container runs with these run-time settings. `compose.yaml` and each
 | No Linux capability | `--cap-drop ALL` | The app needs no capability: it listens on port 8000, above 1024. |
 | No gain of privileges | `--security-opt no-new-privileges:true` | A setuid binary does not give a process more privileges. |
 | A tmpfs for temporary files | `--tmpfs /tmp` | Python's temporary files and the temporary files of SQLite go to `/tmp`, in memory. |
-| A memory limit of 2 GiB, with no swap | `--memory 2g --memory-swap 2g` | The kernel stops the container before it takes the memory of the host. |
-| A limit of 256 tasks | `--pids-limit 256` | A process cannot start more processes and threads than this. |
+| A memory limit of 2 GiB, with no swap | `--memory 2g --memory-swap 2g` | When the container goes above the limit, the kernel stops a process in it. So the container cannot take the memory of the host. |
+| A limit of 1024 tasks | `--pids-limit 1024` | A process cannot start more processes and threads than this. |
 
 The app writes to these places at run time, and to no other place:
 
@@ -433,18 +433,24 @@ The app writes to these places at run time, and to no other place:
 
 The diagram reader writes no file, and the image sets
 `PYTHONDONTWRITEBYTECODE=1`, so Python writes no bytecode cache. If
-`XDG_DATA_HOME`, `KATRA_SETTINGS_DIR`, `KATRA_DATABASE_URL` or
-`KATRA_OBJECT_ROOT` puts a file of the app at a different path, mount a
+`XDG_DATA_HOME`, `XDG_CONFIG_HOME`, `KATRA_SETTINGS_DIR`, `KATRA_DATABASE_URL`
+or `KATRA_OBJECT_ROOT` puts a file of the app at a different path, mount a
 volume at that path.
 
-The limits come from the image job of CI, which prints the peak memory and
-the peak task count of the app and of its run-time checks. The app holds two
-diagram reads at one time, and each Node process can use 256 MiB of heap.
-If a large job stops with exit code 137, the kernel stopped the container at
-the memory limit: give it more memory.
+The image job of CI checks that the peak memory and the peak task count of
+the app and of its run-time checks stay at or below half of each limit. At
+the memory limit, the kernel stops one process of the container. If it stops
+a Node process, that diagram read fails. If it stops the app, the container
+stops with exit code 137. If this occurs, give the container more memory.
 
 On Kubernetes, give the container the equal settings. Use a persistent volume
-for each of the two state directories, and an `emptyDir` in memory for `/tmp`:
+for each of the two state directories, and an `emptyDir` in memory for `/tmp`.
+Mount each persistent volume on the directory above the state directory. The
+kubelet gives the root of a volume with `fsGroup` the group write permission,
+and the app refuses a settings directory or an object root that the group can
+write. On the directory above, the app makes each state directory itself, with
+mode `0700`. `fsGroupChangePolicy: OnRootMismatch` stops the kubelet from a
+change to the modes of the files in the volume at each start:
 
 ```yaml
 spec:
@@ -453,6 +459,7 @@ spec:
     runAsUser: 10001
     runAsGroup: 10001
     fsGroup: 10001
+    fsGroupChangePolicy: OnRootMismatch
   containers:
     - name: katra
       image: katra-web
@@ -466,9 +473,9 @@ spec:
           memory: 2Gi
       volumeMounts:
         - name: katra-data
-          mountPath: /home/katra/.local/share/katra
+          mountPath: /home/katra/.local/share
         - name: katra-config
-          mountPath: /home/katra/.config/katra
+          mountPath: /home/katra/.config
         - name: tmp
           mountPath: /tmp
   volumes:
@@ -484,7 +491,7 @@ spec:
 ```
 
 Kubernetes has no task limit for one container. The kubelet setting
-`podPidsLimit` sets the limit for each pod: set it to 256.
+`podPidsLimit` sets the limit for each pod: set it to 1024.
 
 Back the key file up. [The secret key](Configuration.md#the-secret-key) gives
 its rules. Give each other start setting with `-e` or `--env-file`, for
