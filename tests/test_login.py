@@ -572,7 +572,7 @@ class TestTheRateLimit:
 
 def stream_request(client, token: str):
     """The request of an open event stream of the Session ``token``, as the
-    guard leaves it: the Session's ID and the origin of the request that
+    guard leaves it: the Session's ID and the actor of the request that
     opened the stream. The test client gives a whole stream at once, so a
     test drives the check as the stream drives it."""
     from types import SimpleNamespace
