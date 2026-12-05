@@ -1717,26 +1717,51 @@ def test_a_held_phrase_is_written_only_in_its_own_file():
     assert [site for site in sites if site[0] not in own] == []
 
 
-def _resolves_a_dotted_module(node: ast.AST) -> bool:
-    """A call that builds a path from the parts of a dotted module name, such
-    as ``root.joinpath(*name.split("."))``."""
-    return isinstance(node, ast.Call) and any(
-        isinstance(arg, ast.Starred)
-        and isinstance(arg.value, ast.Call)
-        and isinstance(arg.value.func, ast.Attribute)
-        and arg.value.func.attr == "split"
-        and [ast.unparse(part) for part in arg.value.args] == ["'.'"]
-        for arg in node.args
+def _splits_on_a_dot(node: ast.AST) -> bool:
+    """A call ``<name>.split(".")``."""
+    return (
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr == "split"
+        and [ast.unparse(part) for part in node.args] == ["'.'"]
     )
 
 
-def test_an_import_reaches_its_file_through_module_file():
-    """``tests.source_tree.import_closure`` walks the imports of a path filter,
-    and ``module_file`` finds the file of each module. So no other function
-    walks an import closure with its own rule for a module file."""
+def _resolves_a_dotted_module(node: ast.AST) -> bool:
+    """An expression that builds a path from a dotted module name, in each of
+    its three shapes: ``root.joinpath(*name.split("."))``,
+    ``name.replace(".", "/")`` and ``f"{name.split('.')[1]}.py"``."""
+    if isinstance(node, ast.Call):
+        starred = any(
+            isinstance(arg, ast.Starred) and _splits_on_a_dot(arg.value)
+            for arg in node.args
+        )
+        slashed = (
+            isinstance(node.func, ast.Attribute)
+            and node.func.attr == "replace"
+            and [ast.unparse(part) for part in node.args] == ["'.'", "'/'"]
+        )
+        return starred or slashed
+    return (
+        isinstance(node, ast.JoinedStr)
+        and isinstance(node.values[-1], ast.Constant)
+        and str(node.values[-1].value).endswith(".py")
+        and any(_splits_on_a_dot(inner) for inner in ast.walk(node))
+    )
+
+
+def test_a_dotted_module_name_reaches_its_file_through_module_file():
+    """``tests.source_tree.module_file`` builds the file of a dotted module, and
+    ``import_closure`` walks the imports of a path filter through it. So no
+    other function builds a module file from a dotted name."""
     sites = _sites(_resolves_a_dotted_module, (*FILES, *source_files(*TESTS)))
 
-    assert sites == [("tests/source_tree.py", "module_file")]
+    assert sites == [
+        ("tests/source_tree.py", "module_file"),
+        # It names the folder of a package, to list the modules in it, and
+        # follows no import.
+        ("tests/test_vendor_neutrality.py", "_shipped_modules"),
+    ]
 
 
 _PATH_PARSE = re.compile(r"location\.pathname\??\.(?:split|match)\(")
