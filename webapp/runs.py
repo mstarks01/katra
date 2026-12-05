@@ -194,6 +194,7 @@ async def _stream(
     progress: Callable[[Sequence[JobEvent]], dict[str, object]] | None,
     *,
     owner_id: str,
+    owned_by_viewer: bool,
     check: Callable[[], Awaitable[StreamClose | None]],
     gone: Callable[[], Awaitable[bool]],
 ) -> AsyncIterator[str]:
@@ -207,7 +208,9 @@ async def _stream(
     The store's event log is the one record of the run. The page acts on its
     end, so the last frame carries what the page shows for it: the questions
     a pause asks, where a report is, why a report is withheld, why a
-    description was refused, or why a run failed. A refusal of ``check``,
+    description was refused, or why a run failed. The questions frame says
+    whether the viewer's account owns the job (``owned_by_viewer``): the page
+    continues a pause that asks nothing only for its owner. A refusal of ``check``,
     or a client that left (``gone``), ends the stream with no such frame.
     """
 
@@ -267,7 +270,12 @@ async def _stream(
             yield _frame("failed", {"message": str(refusal)})
             return
         not_continued = refusal_key(await workspace.why_not_continued(record))
-        yield _frame("questions", {"run": run_id} | payload | not_continued)
+        yield _frame(
+            "questions",
+            {"run": run_id, "owned_by_viewer": owned_by_viewer}
+            | payload
+            | not_continued,
+        )
     elif status == "completed":
         # The envelope read above refuses an unreadable record. The frame
         # names why a report is withheld, which
@@ -611,6 +619,7 @@ def add_run_routes(app: FastAPI, cell: Cell, workspace: Workspace) -> None:
             # earlier build, with node names that no graph holds.
             None if ended(record) else await _running_line(workspace, record),
             owner_id=record.owner_id,
+            owned_by_viewer=record.owner_id == caller_of(request).account.owner_id,
             check=partial(check_stream, request, run_id),
             gone=request.is_disconnected,
         )

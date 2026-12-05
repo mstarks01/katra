@@ -2717,14 +2717,29 @@ calls.push(document.getElementById("invite").textContent);
     assert invite.startswith("Have more information?")
 
 
-def test_a_pause_with_nothing_to_ask_starts_the_analysis_at_once():
-    steps = """
-await ids.analyze.listeners.submit({ preventDefault() {} }); await settle();
-streams[0].listeners.questions({ data: JSON.stringify({ run: "r1", element_hues: {}, link_questions: [],
-  early_questions: [], early_stop: "nothing-left", answered_early: [], answered_links: [] }) });
+def _nothing_to_ask(owned_by_viewer: bool) -> dict:
+    """The page after the frame of a pause that asks nothing, for a viewer
+    who owns the job or for one who does not."""
+    frame = {
+        "run": "r1",
+        "owned_by_viewer": owned_by_viewer,
+        "element_hues": {},
+        "link_questions": [],
+        "early_questions": [],
+        "early_stop": "nothing-left",
+        "answered_early": [],
+        "answered_links": [],
+    }
+    steps = f"""
+await ids.analyze.listeners.submit({{ preventDefault() {{}} }}); await settle();
+streams[0].listeners.questions({{ data: JSON.stringify({json.dumps(frame)}) }});
 await settle();
 """
-    seen = _run_form_script(steps)
+    return _run_form_script(steps)
+
+
+def test_a_pause_with_nothing_to_ask_starts_the_analysis_at_once():
+    seen = _nothing_to_ask(owned_by_viewer=True)
 
     assert seen["calls"][1] == {
         "url": "/answer/r1",
@@ -2732,6 +2747,40 @@ await settle();
     }
     assert seen["streams"] == ["/events/r1", "/events/r2"]
     assert not seen["asked"]
+
+
+@pytest.mark.parametrize(("owner", "owned"), [(WEB_OWNER, True), ("bob", False)])
+def test_the_questions_frame_says_whether_the_viewer_owns_the_job(
+    tiers,
+    owner,
+    owned,
+):
+    """The administrator's stream of a member's pause says that the viewer
+    does not own the job, so the page does not continue it."""
+    from tests.factories import in_thread, seed_account
+    from tests.test_pause import waiting
+
+    client, store = seeded_client(tiers)
+    with client:
+        in_thread(seed_account(store, "bob"))
+        job = waiting(store, owner=owner)
+        stream = client.get(f"/events/{job}").text
+    [frame] = [
+        json.loads(data)
+        for event, data in re.findall(r"event: (\w+)\ndata: (.*)\n", stream)
+        if event == "questions"
+    ]
+    assert frame["owned_by_viewer"] is owned
+
+
+def test_a_pause_of_another_account_s_job_waits_for_the_start_button():
+    """An administrator who opens a member's pause that asks nothing sees the
+    pause and its start button, and the page sends no answer."""
+    seen = _nothing_to_ask(owned_by_viewer=False)
+
+    assert [call["url"] for call in seen["calls"]] == ["/analyze"]
+    assert seen["streams"] == ["/events/r1"]
+    assert seen["asked"]
 
 
 @pytest.mark.parametrize(
