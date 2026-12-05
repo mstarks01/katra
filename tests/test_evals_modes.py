@@ -572,7 +572,7 @@ class TestTheAssertionMode:
 
 
 class TestAProjectionIsComparedTheWayItsFieldSays:
-    """Finding 10 of #961: a state reduction erased the value of an enum.
+    """A closed vocabulary is compared by its value, not by its state.
 
     ``exposure`` and ``trust_zone`` are compared as written; a mechanism is
     still compared as a state, because no reviewed semantic label exists to
@@ -956,7 +956,8 @@ def test_end_to_end_mode_runs_the_production_entry(case):
 
 
 class TestAnEndToEndRunKeepsItsFirstPass:
-    """#961 finding 14: the report holds the model after repair, and nothing else held the emissions."""
+    """An end-to-end run keeps what ``extract`` and ``repair`` each emitted,
+    beside the report, which holds the model after repair."""
 
     def broken(self, case):
         raw = json.loads(emitted(case.model))
@@ -2285,7 +2286,7 @@ class TestTheFalsificationFixtures:
 
 
 class TestThePartitionFigureIsReadThreeWays:
-    """Finding 6 of #961: one pooled agreement hid which kind of pair was lost.
+    """The partition figure says which kind of pair a run loses.
 
     A pair correctly kept apart and a pair correctly kept together count alike
     in ``zone_partition_agreement``, and a pair with a dropped element is

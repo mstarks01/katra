@@ -437,8 +437,8 @@ class TestReadsAndSaves:
 
     def test_owned_leaves_the_checkpoint_and_the_resumption_behind(self, store):
         """A waiting job's checkpoint and a resumed job's parent checkpoint are
-        each a whole model and catalog, and the envelope reads neither (run 11,
-        finding 2). The one route that needs a checkpoint asks for it by name."""
+        each a whole model and catalog, and the envelope reads neither. The one
+        route that needs a checkpoint asks for it by name."""
 
         parent = completed(store)
 

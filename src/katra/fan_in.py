@@ -97,6 +97,16 @@ logger = logging.getLogger(__name__)
 
 _NO_TEXTS: Mapping[str, str] = MappingProxyType({})
 
+#: The most quote grounds that one join checks. The check searches the source
+#: that a quote names once for each quote, so its work is this count times the
+#: source, which ``max_source_bytes`` bounds. The lane bounds admit
+#: :data:`~katra.claims.MAX_CLAIMS_PER_BATCH` times
+#: :data:`~katra.claims.MAX_QUOTES_PER_PROPOSAL` quotes for each lane, and
+#: the lanes of a package multiply that, so they do not bound the product.
+#: The largest archived join holds 196 quotes. At this count and a 100 KiB
+#: source, a join of short quotes that the source does not hold took 0.44 s.
+MAX_QUOTES_PER_JOIN = 4000
+
 
 class FanIn(NamedTuple):
     """What one framework's fan-in produced, as one value.
@@ -380,9 +390,10 @@ def returned_to_deferred(
 class DraftJoinError(ValueError):
     """One framework's lane agents' output fails a mechanical check.
 
-    Two rules raise it: a merged draft resting on a ground the model cannot
-    support, and a lane emitting more than :data:`MAX_CLAIMS_PER_BATCH`
-    proposals.
+    Three rules raise it: a merged draft resting on a ground the model cannot
+    support, a lane emitting more than :data:`MAX_CLAIMS_PER_BATCH`
+    proposals, and drafts that hold more than :data:`MAX_QUOTES_PER_JOIN`
+    quote grounds.
     """
 
 
@@ -962,6 +973,10 @@ def join_drafts(
     on one. ``assertions`` is what
     :func:`fan_in` was handed, so an assertion ground resolves against the
     same catalog the agent selected from.
+
+    Raises :class:`DraftJoinError` where a merged draft rests on a ground
+    the model cannot support, and where the drafts hold more than
+    :data:`MAX_QUOTES_PER_JOIN` quote grounds and ``sources`` is not empty.
     """
     # One index for the whole fan-in. Each check below asks the model who
     # carries an ID and what a flow runs between, once per claim and once per
@@ -985,6 +1000,14 @@ def join_drafts(
     targeted, untargeted = _drop_untargeted(bounded.drafts)
     scoped = _scope_grounds(targeted, index, assertions)
     quotes_checked = bool(sources)
+    quotes = sum(
+        ground.kind == "quote" for draft in scoped.drafts for ground in draft.grounds
+    )
+    if quotes_checked and quotes > MAX_QUOTES_PER_JOIN:
+        raise DraftJoinError(
+            f"the {package.name} lane agents quoted {quotes} times, and one join"
+            f" checks at most {MAX_QUOTES_PER_JOIN} quotes"
+        )
     checked = (
         _verify_quotes(scoped.drafts, sources)
         if quotes_checked

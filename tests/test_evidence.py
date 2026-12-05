@@ -1469,8 +1469,8 @@ HOSTILE = "admins | x ## a heading\n```\nfenced\n```"
 
 
 def test_a_written_value_stays_inside_its_cell():
-    """A line break or a ``|`` in a gloss ended the row, and the rest read as a
-    heading or a fence of its own (run 11)."""
+    """A line break or a ``|`` in a gloss stays inside its cell, so no part of
+    the gloss reads as a row, a heading or a fence of its own."""
     hostile = row(value="required", scope=[Qualifier(kind="principal", value=HOSTILE)])
     held = assertions(hostile)
     rendered = render_catalog(

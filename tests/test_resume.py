@@ -23,7 +23,7 @@ from katra.assertions import (
     AssertionCatalog,
     AssertionRecord,
     Subject,
-    answer,
+    answers_of,
 )
 from katra.jobs import (
     Checkpoint,
@@ -165,7 +165,9 @@ class TestTheResumedRun:
         assert report.system_model == valid_model()
         assert report.assertions is not None
         assert report.assertions.issues == []
-        (row,) = answer(report.assertions.catalog, PRINCIPAL, "represented-by").settled
+        (row,) = answers_of(report.assertions.catalog)(
+            PRINCIPAL, "represented-by"
+        ).settled
         assert (row.value, row.basis) == ("entity:customer", "stated")
 
 

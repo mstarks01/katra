@@ -1,0 +1,1068 @@
+{
+  "raw": {
+    "external_entities": [
+      {
+        "id": "entity:colleague",
+        "name": "colleague",
+        "description": "A colleague who signs in through the identity broker.",
+        "assets": [
+          "pii"
+        ],
+        "source_excerpt": "Everything colleagues use signs them in through one identity broker.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The text does not state where colleagues are located or whether they use a second factor.",
+        "kind": "human",
+        "trust_zone": "unknown"
+      },
+      {
+        "id": "entity:franchise-colleague",
+        "name": "franchise colleague",
+        "description": "A colleague from a franchise store who signs in through their own identity provider.",
+        "assets": [
+          "pii"
+        ],
+        "source_excerpt": "Franchise colleagues do not have staff accounts with us; their own identity provider vouches for them and the broker takes that as a sign-in.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The text does not identify which franchise colleagues the identity provider is allowed to vouch for.",
+        "kind": "human",
+        "trust_zone": "unknown"
+      },
+      {
+        "id": "entity:own-device",
+        "name": "own device",
+        "description": "A colleague's own device used to sign in from home.",
+        "assets": [],
+        "source_excerpt": "including their own devices at home",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The text refers to colleagues' own devices in the plural; this element represents that device category.",
+        "kind": "external-system",
+        "trust_zone": "boundary:home-device"
+      },
+      {
+        "id": "entity:hr-system",
+        "name": "HR system",
+        "description": "The system from which colleague and group-membership changes are pulled overnight.",
+        "assets": [
+          "pii"
+        ],
+        "source_excerpt": "Group membership is not maintained there by hand \u2014 it comes from the HR system overnight.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The text does not state where the HR system runs.",
+        "kind": "external-system",
+        "trust_zone": "unknown"
+      },
+      {
+        "id": "entity:identity-provider",
+        "name": "identity provider",
+        "description": "A franchise's identity provider that vouches for franchise colleagues.",
+        "assets": [
+          "credentials",
+          "pii"
+        ],
+        "source_excerpt": "their own identity provider vouches for them",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The text does not identify the provider or specify which colleagues it may vouch for.",
+        "kind": "external-system",
+        "trust_zone": "boundary:franchise-identity-provider"
+      }
+    ],
+    "processes": [
+      {
+        "id": "process:identity-broker",
+        "name": "identity broker",
+        "description": "Signs colleagues in, issues tokens, validates federated sign-ins, and provides public signing-key material to applications.",
+        "assets": [
+          "credentials",
+          "pii",
+          "secrets"
+        ],
+        "source_excerpt": "Everything colleagues use signs them in through one identity broker.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The text does not state the broker's interface kind, exposure, transport protocol, or whether colleagues are asked for a second factor.",
+        "technology": "unknown",
+        "trust_zone": "boundary:corporate-network",
+        "exposure": "unknown",
+        "interface_kind": "unknown"
+      },
+      {
+        "id": "process:store-admin-console",
+        "name": "store admin console",
+        "description": "An application that uses broker-issued tokens to authorize price changes and transaction voids.",
+        "assets": [
+          "credentials",
+          "financial"
+        ],
+        "source_excerpt": "If the token has the store-manager group in it, the console lets the holder change prices and void transactions.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The console does not check which store the colleague belongs to, so a store-manager token works against every store. The text does not state its interface kind, exposure, or transport protocol.",
+        "technology": "unknown",
+        "trust_zone": "boundary:corporate-network",
+        "exposure": "unknown",
+        "interface_kind": "unknown"
+      }
+    ],
+    "data_stores": [
+      {
+        "id": "store:key-store",
+        "name": "key store",
+        "description": "A store holding the signing key used by the identity broker to sign tokens.",
+        "assets": [
+          "secrets"
+        ],
+        "source_excerpt": "The broker signs tokens with a signing key it keeps in a key store.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The text does not say whether the key store is encrypted where it sits.",
+        "technology": "unknown",
+        "trust_zone": "boundary:corporate-network",
+        "data_classification": "confidential",
+        "encryption_at_rest": {
+          "state": "unknown",
+          "detail": "The text does not state whether the key store is encrypted where it sits."
+        }
+      },
+      {
+        "id": "store:directory",
+        "name": "directory",
+        "description": "The identity broker's directory of colleagues and their group memberships.",
+        "assets": [
+          "pii"
+        ],
+        "source_excerpt": "The broker keeps the colleagues and the groups they are in its own directory.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The text does not say whether the directory is encrypted where it sits.",
+        "technology": "unknown",
+        "trust_zone": "boundary:corporate-network",
+        "data_classification": "confidential",
+        "encryption_at_rest": {
+          "state": "unknown",
+          "detail": "The text does not state whether the directory is encrypted where it sits."
+        }
+      },
+      {
+        "id": "store:audit-log",
+        "name": "audit log",
+        "description": "A log to which the broker writes sign-ins.",
+        "assets": [
+          "pii"
+        ],
+        "source_excerpt": "The broker writes sign-ins to an audit log.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "Nobody has written down what the log records or whether it covers the franchise route. The text does not say whether the log is encrypted where it sits.",
+        "technology": "unknown",
+        "trust_zone": "boundary:corporate-network",
+        "data_classification": "confidential",
+        "encryption_at_rest": {
+          "state": "unknown",
+          "detail": "The text does not state whether the audit log is encrypted where it sits."
+        }
+      }
+    ],
+    "data_flows": [
+      {
+        "id": "flow:entity:colleague>process:identity-broker>sign-in",
+        "name": "sign-in",
+        "description": "A colleague signs in through the identity broker.",
+        "assets": [
+          "credentials",
+          "pii"
+        ],
+        "source_excerpt": "Colleagues sign in to it from wherever they are",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "entity:colleague",
+        "destination": "process:identity-broker",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "stated",
+          "detail": "identity broker sign-in"
+        },
+        "data_description": "The colleague's sign-in information.",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "The text does not state transport encryption."
+        },
+        "operations": "unknown"
+      },
+      {
+        "id": "flow:entity:own-device>process:identity-broker>sign-in",
+        "name": "sign-in",
+        "description": "A colleague's own device is used to sign in to the identity broker from home.",
+        "assets": [
+          "credentials",
+          "pii"
+        ],
+        "source_excerpt": "including their own devices at home",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "entity:own-device",
+        "destination": "process:identity-broker",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "stated",
+          "detail": "identity broker sign-in"
+        },
+        "data_description": "The colleague's sign-in information.",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "The text does not state transport encryption."
+        },
+        "operations": "unknown"
+      },
+      {
+        "id": "flow:entity:franchise-colleague>process:identity-broker>federated-sign-in",
+        "name": "federated sign-in",
+        "description": "A franchise colleague is signed in through the identity broker using a vouch from the colleague's identity provider.",
+        "assets": [
+          "credentials",
+          "pii"
+        ],
+        "source_excerpt": "Franchise colleagues do not have staff accounts with us; their own identity provider vouches for them and the broker takes that as a sign-in.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "entity:franchise-colleague",
+        "destination": "process:identity-broker",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "stated",
+          "detail": "federated sign-in via the franchise colleague's identity provider"
+        },
+        "data_description": "Federated sign-in information for the franchise colleague.",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "The text does not state transport encryption."
+        },
+        "operations": "unknown"
+      },
+      {
+        "id": "flow:entity:identity-provider>process:identity-broker>vouch",
+        "name": "vouch",
+        "description": "The franchise identity provider vouches for a franchise colleague to the identity broker.",
+        "assets": [
+          "credentials",
+          "pii"
+        ],
+        "source_excerpt": "their own identity provider vouches for them",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "entity:identity-provider",
+        "destination": "process:identity-broker",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "stated",
+          "detail": "identity provider vouching"
+        },
+        "data_description": "A vouch for a franchise colleague's identity.",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "The text does not state transport encryption."
+        },
+        "operations": "write"
+      },
+      {
+        "id": "flow:process:identity-broker>process:store-admin-console>issue-token",
+        "name": "issue token",
+        "description": "The identity broker issues a token that the store admin console takes and uses for authorization.",
+        "assets": [
+          "credentials",
+          "pii"
+        ],
+        "source_excerpt": "Once the broker has signed a colleague in it issues them a token.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "process:identity-broker",
+        "destination": "process:store-admin-console",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "stated",
+          "detail": "broker-issued token"
+        },
+        "data_description": "A token carrying the colleague's staff id and group list.",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "The text does not state transport encryption."
+        },
+        "operations": "write"
+      },
+      {
+        "id": "flow:entity:colleague>process:store-admin-console>change-prices",
+        "name": "change prices",
+        "description": "A colleague uses the store admin console to change prices or void transactions when authorized by the token.",
+        "assets": [
+          "credentials",
+          "financial"
+        ],
+        "source_excerpt": "the console lets the holder change prices and void transactions",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The console permits these actions when the token has the store-manager group.",
+        "source": "entity:colleague",
+        "destination": "process:store-admin-console",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "stated",
+          "detail": "broker-issued token with the store-manager group"
+        },
+        "data_description": "Store prices and transaction changes.",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "The text does not state transport encryption."
+        },
+        "operations": "write"
+      },
+      {
+        "id": "flow:entity:franchise-colleague>process:store-admin-console>change-prices",
+        "name": "change prices",
+        "description": "A franchise colleague uses the store admin console to change prices or void transactions when authorized by the token.",
+        "assets": [
+          "credentials",
+          "financial"
+        ],
+        "source_excerpt": "the console lets the holder change prices and void transactions",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The text describes franchise colleagues as being admitted through the broker but does not separately describe their console use.",
+        "source": "entity:franchise-colleague",
+        "destination": "process:store-admin-console",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "stated",
+          "detail": "broker-issued token with the store-manager group"
+        },
+        "data_description": "Store prices and transaction changes.",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "The text does not state transport encryption."
+        },
+        "operations": "write"
+      },
+      {
+        "id": "flow:process:store-admin-console>process:identity-broker>fetch-public-key",
+        "name": "fetch public key",
+        "description": "The store admin console fetches the public half of the signing key from the identity broker.",
+        "assets": [],
+        "source_excerpt": "Applications fetch the public half from the broker to check the signature.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "process:store-admin-console",
+        "destination": "process:identity-broker",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "The text does not state how applications authenticate when fetching the public key."
+        },
+        "data_description": "The public half of the token-signing key.",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "The text does not state transport encryption."
+        },
+        "operations": "read"
+      },
+      {
+        "id": "flow:process:identity-broker>store:key-store>keep-signing-key",
+        "name": "keep signing key",
+        "description": "The identity broker stores and uses the signing key in the key store.",
+        "assets": [
+          "secrets"
+        ],
+        "source_excerpt": "The broker signs tokens with a signing key it keeps in a key store.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "process:identity-broker",
+        "destination": "store:key-store",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "The text does not state authentication for access to the key store."
+        },
+        "data_description": "The token-signing key.",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "The text does not state transport encryption."
+        },
+        "operations": "read-write"
+      },
+      {
+        "id": "flow:process:identity-broker>store:directory>maintain-directory",
+        "name": "maintain directory",
+        "description": "The identity broker maintains its directory of colleagues and group memberships.",
+        "assets": [
+          "pii"
+        ],
+        "source_excerpt": "The broker keeps the colleagues and the groups they are in its own directory.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "process:identity-broker",
+        "destination": "store:directory",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "The text does not state authentication for access to the directory."
+        },
+        "data_description": "Colleague identities and group memberships.",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "The text does not state transport encryption."
+        },
+        "operations": "read-write"
+      },
+      {
+        "id": "flow:process:identity-broker>store:audit-log>write-sign-ins",
+        "name": "write sign-ins",
+        "description": "The identity broker writes sign-in events to the audit log.",
+        "assets": [
+          "pii"
+        ],
+        "source_excerpt": "The broker writes sign-ins to an audit log.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "process:identity-broker",
+        "destination": "store:audit-log",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "The text does not state authentication for access to the audit log."
+        },
+        "data_description": "Sign-in events.",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "The text does not state transport encryption."
+        },
+        "operations": "write"
+      },
+      {
+        "id": "flow:process:identity-broker>entity:hr-system>pull-changes",
+        "name": "pull changes",
+        "description": "The identity broker pulls overnight colleague and group-membership changes from the HR system.",
+        "assets": [
+          "pii"
+        ],
+        "source_excerpt": "The broker pulls the changes once a night",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "process:identity-broker",
+        "destination": "entity:hr-system",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "The text does not state authentication for the HR-system connection."
+        },
+        "data_description": "Colleague and group-membership changes.",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "The text does not state transport encryption."
+        },
+        "operations": "read"
+      }
+    ],
+    "trust_boundaries": [
+      {
+        "id": "boundary:corporate-network",
+        "name": "corporate network",
+        "description": "The corporate network where the identity broker, store admin console, key store, directory, and audit log run or are kept.",
+        "assets": [],
+        "source_excerpt": "The broker runs on the corporate network.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "kind": "network"
+      },
+      {
+        "id": "boundary:home-device",
+        "name": "home device",
+        "description": "A colleague-controlled home-device zone from which sign-in may occur.",
+        "assets": [],
+        "source_excerpt": "including their own devices at home",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "kind": "tenant"
+      },
+      {
+        "id": "boundary:franchise-identity-provider",
+        "name": "franchise identity provider",
+        "description": "The zone controlled by the franchise identity provider.",
+        "assets": [],
+        "source_excerpt": "their own identity provider vouches for them",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "kind": "tenant"
+      }
+    ],
+    "assumptions": [
+      {
+        "assumption": "The key store is confidential because it holds a signing key.",
+        "element_id": "store:key-store",
+        "attribute": "data_classification",
+        "basis": "The source states that the key store holds the broker's signing key; signing keys are secrets."
+      },
+      {
+        "assumption": "The directory is confidential because it holds colleagues and their group memberships.",
+        "element_id": "store:directory",
+        "attribute": "data_classification",
+        "basis": "The source states that the directory holds colleagues and the groups they are in; colleague identity information is personal data."
+      },
+      {
+        "assumption": "The audit log is confidential because it holds sign-in records.",
+        "element_id": "store:audit-log",
+        "attribute": "data_classification",
+        "basis": "The source states that the broker writes sign-ins to the audit log; sign-in records describe identifiable colleagues."
+      }
+    ]
+  },
+  "normalized": {
+    "external_entities": [
+      {
+        "id": "entity:colleague",
+        "name": "colleague",
+        "description": "A colleague who signs in through the identity broker.",
+        "assets": [
+          "pii"
+        ],
+        "source_excerpt": "Everything colleagues use signs them in through one identity broker.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The text does not state where colleagues are located or whether they use a second factor.",
+        "kind": "human",
+        "trust_zone": "unknown"
+      },
+      {
+        "id": "entity:franchise-colleague",
+        "name": "franchise colleague",
+        "description": "A colleague from a franchise store who signs in through their own identity provider.",
+        "assets": [
+          "pii"
+        ],
+        "source_excerpt": "Franchise colleagues do not have staff accounts with us; their own identity provider vouches for them and the broker takes that as a sign-in.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The text does not identify which franchise colleagues the identity provider is allowed to vouch for.",
+        "kind": "human",
+        "trust_zone": "unknown"
+      },
+      {
+        "id": "entity:own-device",
+        "name": "own device",
+        "description": "A colleague's own device used to sign in from home.",
+        "assets": [],
+        "source_excerpt": "including their own devices at home",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The text refers to colleagues' own devices in the plural; this element represents that device category.",
+        "kind": "external-system",
+        "trust_zone": "boundary:home-device"
+      },
+      {
+        "id": "entity:hr-system",
+        "name": "HR system",
+        "description": "The system from which colleague and group-membership changes are pulled overnight.",
+        "assets": [
+          "pii"
+        ],
+        "source_excerpt": "Group membership is not maintained there by hand \u2014 it comes from the HR system overnight.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The text does not state where the HR system runs.",
+        "kind": "external-system",
+        "trust_zone": "unknown"
+      },
+      {
+        "id": "entity:identity-provider",
+        "name": "identity provider",
+        "description": "A franchise's identity provider that vouches for franchise colleagues.",
+        "assets": [
+          "credentials",
+          "pii"
+        ],
+        "source_excerpt": "their own identity provider vouches for them",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The text does not identify the provider or specify which colleagues it may vouch for.",
+        "kind": "external-system",
+        "trust_zone": "boundary:franchise-identity-provider"
+      }
+    ],
+    "processes": [
+      {
+        "id": "process:identity-broker",
+        "name": "identity broker",
+        "description": "Signs colleagues in, issues tokens, validates federated sign-ins, and provides public signing-key material to applications.",
+        "assets": [
+          "credentials",
+          "pii",
+          "secrets"
+        ],
+        "source_excerpt": "Everything colleagues use signs them in through one identity broker.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The text does not state the broker's interface kind, exposure, transport protocol, or whether colleagues are asked for a second factor.",
+        "technology": "unknown",
+        "trust_zone": "boundary:corporate-network",
+        "exposure": "unknown",
+        "interface_kind": "unknown"
+      },
+      {
+        "id": "process:store-admin-console",
+        "name": "store admin console",
+        "description": "An application that uses broker-issued tokens to authorize price changes and transaction voids.",
+        "assets": [
+          "credentials",
+          "financial"
+        ],
+        "source_excerpt": "If the token has the store-manager group in it, the console lets the holder change prices and void transactions.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The console does not check which store the colleague belongs to, so a store-manager token works against every store. The text does not state its interface kind, exposure, or transport protocol.",
+        "technology": "unknown",
+        "trust_zone": "boundary:corporate-network",
+        "exposure": "unknown",
+        "interface_kind": "unknown"
+      }
+    ],
+    "data_stores": [
+      {
+        "id": "store:key-store",
+        "name": "key store",
+        "description": "A store holding the signing key used by the identity broker to sign tokens.",
+        "assets": [
+          "secrets"
+        ],
+        "source_excerpt": "The broker signs tokens with a signing key it keeps in a key store.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The text does not say whether the key store is encrypted where it sits.",
+        "technology": "unknown",
+        "trust_zone": "boundary:corporate-network",
+        "data_classification": "confidential",
+        "encryption_at_rest": {
+          "state": "unknown",
+          "detail": "The text does not state whether the key store is encrypted where it sits."
+        }
+      },
+      {
+        "id": "store:directory",
+        "name": "directory",
+        "description": "The identity broker's directory of colleagues and their group memberships.",
+        "assets": [
+          "pii"
+        ],
+        "source_excerpt": "The broker keeps the colleagues and the groups they are in its own directory.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The text does not say whether the directory is encrypted where it sits.",
+        "technology": "unknown",
+        "trust_zone": "boundary:corporate-network",
+        "data_classification": "confidential",
+        "encryption_at_rest": {
+          "state": "unknown",
+          "detail": "The text does not state whether the directory is encrypted where it sits."
+        }
+      },
+      {
+        "id": "store:audit-log",
+        "name": "audit log",
+        "description": "A log to which the broker writes sign-ins.",
+        "assets": [
+          "pii"
+        ],
+        "source_excerpt": "The broker writes sign-ins to an audit log.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "Nobody has written down what the log records or whether it covers the franchise route. The text does not say whether the log is encrypted where it sits.",
+        "technology": "unknown",
+        "trust_zone": "boundary:corporate-network",
+        "data_classification": "confidential",
+        "encryption_at_rest": {
+          "state": "unknown",
+          "detail": "The text does not state whether the audit log is encrypted where it sits."
+        }
+      }
+    ],
+    "data_flows": [
+      {
+        "id": "flow:entity:colleague>process:identity-broker>sign-in",
+        "name": "sign-in",
+        "description": "A colleague signs in through the identity broker.",
+        "assets": [
+          "credentials",
+          "pii"
+        ],
+        "source_excerpt": "Colleagues sign in to it from wherever they are",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "entity:colleague",
+        "destination": "process:identity-broker",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "stated",
+          "detail": "identity broker sign-in"
+        },
+        "data_description": "The colleague's sign-in information.",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "The text does not state transport encryption."
+        },
+        "operations": "unknown"
+      },
+      {
+        "id": "flow:entity:own-device>process:identity-broker>sign-in",
+        "name": "sign-in",
+        "description": "A colleague's own device is used to sign in to the identity broker from home.",
+        "assets": [
+          "credentials",
+          "pii"
+        ],
+        "source_excerpt": "including their own devices at home",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "entity:own-device",
+        "destination": "process:identity-broker",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "stated",
+          "detail": "identity broker sign-in"
+        },
+        "data_description": "The colleague's sign-in information.",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "The text does not state transport encryption."
+        },
+        "operations": "unknown"
+      },
+      {
+        "id": "flow:entity:franchise-colleague>process:identity-broker>federated-sign-in",
+        "name": "federated sign-in",
+        "description": "A franchise colleague is signed in through the identity broker using a vouch from the colleague's identity provider.",
+        "assets": [
+          "credentials",
+          "pii"
+        ],
+        "source_excerpt": "Franchise colleagues do not have staff accounts with us; their own identity provider vouches for them and the broker takes that as a sign-in.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "entity:franchise-colleague",
+        "destination": "process:identity-broker",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "stated",
+          "detail": "federated sign-in via the franchise colleague's identity provider"
+        },
+        "data_description": "Federated sign-in information for the franchise colleague.",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "The text does not state transport encryption."
+        },
+        "operations": "unknown"
+      },
+      {
+        "id": "flow:entity:identity-provider>process:identity-broker>vouch",
+        "name": "vouch",
+        "description": "The franchise identity provider vouches for a franchise colleague to the identity broker.",
+        "assets": [
+          "credentials",
+          "pii"
+        ],
+        "source_excerpt": "their own identity provider vouches for them",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "entity:identity-provider",
+        "destination": "process:identity-broker",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "stated",
+          "detail": "identity provider vouching"
+        },
+        "data_description": "A vouch for a franchise colleague's identity.",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "The text does not state transport encryption."
+        },
+        "operations": "write"
+      },
+      {
+        "id": "flow:process:identity-broker>process:store-admin-console>issue-token",
+        "name": "issue token",
+        "description": "The identity broker issues a token that the store admin console takes and uses for authorization.",
+        "assets": [
+          "credentials",
+          "pii"
+        ],
+        "source_excerpt": "Once the broker has signed a colleague in it issues them a token.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "process:identity-broker",
+        "destination": "process:store-admin-console",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "stated",
+          "detail": "broker-issued token"
+        },
+        "data_description": "A token carrying the colleague's staff id and group list.",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "The text does not state transport encryption."
+        },
+        "operations": "write"
+      },
+      {
+        "id": "flow:entity:colleague>process:store-admin-console>change-prices",
+        "name": "change prices",
+        "description": "A colleague uses the store admin console to change prices or void transactions when authorized by the token.",
+        "assets": [
+          "credentials",
+          "financial"
+        ],
+        "source_excerpt": "the console lets the holder change prices and void transactions",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The console permits these actions when the token has the store-manager group.",
+        "source": "entity:colleague",
+        "destination": "process:store-admin-console",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "stated",
+          "detail": "broker-issued token with the store-manager group"
+        },
+        "data_description": "Store prices and transaction changes.",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "The text does not state transport encryption."
+        },
+        "operations": "write"
+      },
+      {
+        "id": "flow:entity:franchise-colleague>process:store-admin-console>change-prices",
+        "name": "change prices",
+        "description": "A franchise colleague uses the store admin console to change prices or void transactions when authorized by the token.",
+        "assets": [
+          "credentials",
+          "financial"
+        ],
+        "source_excerpt": "the console lets the holder change prices and void transactions",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "The text describes franchise colleagues as being admitted through the broker but does not separately describe their console use.",
+        "source": "entity:franchise-colleague",
+        "destination": "process:store-admin-console",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "stated",
+          "detail": "broker-issued token with the store-manager group"
+        },
+        "data_description": "Store prices and transaction changes.",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "The text does not state transport encryption."
+        },
+        "operations": "write"
+      },
+      {
+        "id": "flow:process:store-admin-console>process:identity-broker>fetch-public-key",
+        "name": "fetch public key",
+        "description": "The store admin console fetches the public half of the signing key from the identity broker.",
+        "assets": [],
+        "source_excerpt": "Applications fetch the public half from the broker to check the signature.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "process:store-admin-console",
+        "destination": "process:identity-broker",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "The text does not state how applications authenticate when fetching the public key."
+        },
+        "data_description": "The public half of the token-signing key.",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "The text does not state transport encryption."
+        },
+        "operations": "read"
+      },
+      {
+        "id": "flow:process:identity-broker>store:key-store>keep-signing-key",
+        "name": "keep signing key",
+        "description": "The identity broker stores and uses the signing key in the key store.",
+        "assets": [
+          "secrets"
+        ],
+        "source_excerpt": "The broker signs tokens with a signing key it keeps in a key store.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "process:identity-broker",
+        "destination": "store:key-store",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "The text does not state authentication for access to the key store."
+        },
+        "data_description": "The token-signing key.",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "The text does not state transport encryption."
+        },
+        "operations": "read-write"
+      },
+      {
+        "id": "flow:process:identity-broker>store:directory>maintain-directory",
+        "name": "maintain directory",
+        "description": "The identity broker maintains its directory of colleagues and group memberships.",
+        "assets": [
+          "pii"
+        ],
+        "source_excerpt": "The broker keeps the colleagues and the groups they are in its own directory.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "process:identity-broker",
+        "destination": "store:directory",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "The text does not state authentication for access to the directory."
+        },
+        "data_description": "Colleague identities and group memberships.",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "The text does not state transport encryption."
+        },
+        "operations": "read-write"
+      },
+      {
+        "id": "flow:process:identity-broker>store:audit-log>write-sign-ins",
+        "name": "write sign-ins",
+        "description": "The identity broker writes sign-in events to the audit log.",
+        "assets": [
+          "pii"
+        ],
+        "source_excerpt": "The broker writes sign-ins to an audit log.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "process:identity-broker",
+        "destination": "store:audit-log",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "The text does not state authentication for access to the audit log."
+        },
+        "data_description": "Sign-in events.",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "The text does not state transport encryption."
+        },
+        "operations": "write"
+      },
+      {
+        "id": "flow:process:identity-broker>entity:hr-system>pull-changes",
+        "name": "pull changes",
+        "description": "The identity broker pulls overnight colleague and group-membership changes from the HR system.",
+        "assets": [
+          "pii"
+        ],
+        "source_excerpt": "The broker pulls the changes once a night",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "process:identity-broker",
+        "destination": "entity:hr-system",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": "The text does not state authentication for the HR-system connection."
+        },
+        "data_description": "Colleague and group-membership changes.",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": "The text does not state transport encryption."
+        },
+        "operations": "read"
+      }
+    ],
+    "trust_boundaries": [
+      {
+        "id": "boundary:corporate-network",
+        "name": "corporate network",
+        "description": "The corporate network where the identity broker, store admin console, key store, directory, and audit log run or are kept.",
+        "assets": [],
+        "source_excerpt": "The broker runs on the corporate network.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "kind": "network"
+      },
+      {
+        "id": "boundary:home-device",
+        "name": "home device",
+        "description": "A colleague-controlled home-device zone from which sign-in may occur.",
+        "assets": [],
+        "source_excerpt": "including their own devices at home",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "kind": "tenant"
+      },
+      {
+        "id": "boundary:franchise-identity-provider",
+        "name": "franchise identity provider",
+        "description": "The zone controlled by the franchise identity provider.",
+        "assets": [],
+        "source_excerpt": "their own identity provider vouches for them",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "kind": "tenant"
+      }
+    ],
+    "assumptions": [
+      {
+        "assumption": "The key store is confidential because it holds a signing key.",
+        "element_id": "store:key-store",
+        "attribute": "data_classification",
+        "basis": "The source states that the key store holds the broker's signing key; signing keys are secrets."
+      },
+      {
+        "assumption": "The directory is confidential because it holds colleagues and their group memberships.",
+        "element_id": "store:directory",
+        "attribute": "data_classification",
+        "basis": "The source states that the directory holds colleagues and the groups they are in; colleague identity information is personal data."
+      },
+      {
+        "assumption": "The audit log is confidential because it holds sign-in records.",
+        "element_id": "store:audit-log",
+        "attribute": "data_classification",
+        "basis": "The source states that the broker writes sign-ins to the audit log; sign-in records describe identifiable colleagues."
+      }
+    ],
+    "capabilities": [],
+    "excerpt_repairs": []
+  },
+  "issues": [],
+  "repair": null
+}

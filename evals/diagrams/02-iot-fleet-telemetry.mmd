@@ -21,7 +21,7 @@ flowchart LR
     linkStyle 0 stroke:#c0392b,stroke-width:2px
     n3 -->|"look up device (Firestore API)"| n5
     n4 -->|"load readings (BigQuery API)"| n6
-    n0 -->|"poll firmware (HTTPS)"| n7
+    n0 -->|"poll firmware"| n7
     linkStyle 3 stroke:#c0392b,stroke-width:2px
     n1 -->|"local service session (local serial console)"| n0
     n2 -->|"query dashboards (BigQuery API)"| n6
