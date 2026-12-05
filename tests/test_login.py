@@ -702,6 +702,53 @@ class TestAnEndedSession:
         assert ended == [("session_ended", '{"cause": "idle-timeout"}')]
 
 
+class TestTheLastUseOfASession:
+    """A page read writes the last use of its Session only where the stored
+    one is a minute old or older, so most page reads take no write lock of
+    the database."""
+
+    def read(self, client):
+        gate = client.app.state.access
+        view, _ = asyncio.run(
+            gate.tables.sessions.session(
+                digest(client.cookies[SESSION_COOKIE]), gate.timeouts, rp_id=gate.rp_id
+            )
+        )
+        return view
+
+    def test_a_page_read_of_a_fresh_session_reads_while_another_writer_holds_the_lock(
+        self, started
+    ):
+        import sqlite3
+
+        client, store = started(KATRA_SETUP_CODE=CODE)
+        set_up(client)
+        writer = sqlite3.connect(
+            store._engine.url.database, isolation_level=None, timeout=0
+        )
+        try:
+            writer.execute("BEGIN IMMEDIATE")
+            assert self.read(client) is not None
+        finally:
+            writer.close()
+
+    @pytest.mark.parametrize(
+        ("age", "written"),
+        [(timedelta(seconds=30), False), (timedelta(minutes=2), True)],
+    )
+    def test_a_read_writes_a_last_use_a_minute_old_or_older(
+        self, started, age, written
+    ):
+        client, store = started(KATRA_SETUP_CODE=CODE)
+        set_up(client)
+        stored = datetime.now(UTC) - age
+        write(store, update(sessions_table).values(last_used_at=stored))
+        view = self.read(client)
+        [session] = rows(store, select(sessions_table))
+        assert (session.last_used_at != stored) is written
+        assert view.last_used_at == session.last_used_at
+
+
 class TestTheEventFrames:
     def test_the_check_runs_before_each_batch_and_each_30_seconds(self, monkeypatch):
         """ADR 0139: the stream reads the session before each batch of events

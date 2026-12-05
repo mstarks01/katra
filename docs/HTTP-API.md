@@ -435,7 +435,9 @@ never the `sub`. `/v1` never makes a Principal or an Account.
 
 A submission that a disable reaches after the token check gets the same `403` and no Audit Record.
 
-Each key and each Principal stores the time of its last use. The rate limit
+Each key and each Principal stores the time of its last use, to the
+minute: a use writes the time only where the stored one is a minute old or
+older. The rate limit
 counts refused credentials for each client address in a sliding
 window of 10 minutes. The 31st refused credential gets `429` with
 `Retry-After`, and the refusal that fills a window writes one summary Audit

@@ -27,6 +27,7 @@ from katra.account_model import (
     SessionTimeouts,
     SessionView,
     digest,
+    last_use_due,
     mfa_met,
     new_token,
 )
@@ -63,12 +64,14 @@ class Sessions:
 
         A session that :func:`_end_cause` ends, ends here, with an Audit
         Record.
-        ``touch`` gives a live one a new last-use time; an event stream reads
-        with ``touch=False``, so its reads do not keep the session alive.
-        A read with ``touch=False`` of a live session writes nothing, so on
-        SQLite it never waits for the write lock of the database (#2504).
-        Only the end of a session takes the lock, in a transaction of its own
-        that reads the row again, so two reads of one ended session write one
+        ``touch`` gives a live one a new last-use time where
+        :func:`~katra.account_model.last_use_due` says so; an event stream
+        reads with ``touch=False``, so its reads do not keep the session
+        alive. A read of a live session that writes no last use writes
+        nothing, so on SQLite it never waits for the write lock of the
+        database. The write of the last use and the end of a session each
+        take the lock in a transaction of their own. The end reads the row
+        again under the lock, so two reads of one ended session write one
         Audit Record.
         """
         t = sql_tables()
@@ -87,13 +90,14 @@ class Sessions:
             is_passkey_source().label("on_passkey_source"),
             t.identity_sources.c.mfa_rule,
         ).where(key)
-        async with self._transaction(writes=touch) as connection:
+        async with self._transaction() as connection:
             row = (await connection.execute(query)).one_or_none()
-            if row is None:
-                return None, []
-            cause = _end_cause(row, account_of(row), timeouts, now)
-            touched = touch and cause is None
-            if touched:
+        if row is None:
+            return None, []
+        cause = _end_cause(row, account_of(row), timeouts, now)
+        touched = touch and cause is None and last_use_due(row.last_used_at, now)
+        if touched:
+            async with self._transaction(writes=True) as connection:
                 await connection.execute(
                     update(t.sessions).where(key).values(last_used_at=now)
                 )

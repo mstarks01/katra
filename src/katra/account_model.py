@@ -177,6 +177,18 @@ def key_expired(expires_at: datetime, now: datetime) -> bool:
     return expires_at <= now
 
 
+#: How old the stored last use of a Session or of a ``/v1`` credential may
+#: grow before a use writes it again.
+LAST_USE_INTERVAL = timedelta(minutes=1)
+
+
+def last_use_due(last_use: datetime | None, now: datetime) -> bool:
+    """Whether a use at ``now`` writes its time over the stored ``last_use``:
+    where none is stored, or where it is :data:`LAST_USE_INTERVAL` old or
+    older. A use that writes nothing takes no write lock of the database."""
+    return last_use is None or now - last_use >= LAST_USE_INTERVAL
+
+
 def is_api_key(bearer: str) -> bool:
     """Whether ``/v1`` reads the bearer value ``bearer`` as an API Key and
     not as a JWT: the prefix decides (ADR 0151)."""

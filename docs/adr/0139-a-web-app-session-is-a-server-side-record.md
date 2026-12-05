@@ -38,7 +38,10 @@ record for 10 minutes. `__Host-katra-session` holds the session ID and has no
 `Sec-Fetch-Site: same-origin` check on each write stays the CSRF control.
 
 **The server enforces two timeouts.** The idle timeout is 1 hour by default and
-5 minutes to 1 hour in range. The absolute lifetime is 8 hours by default and
+5 minutes to 1 hour in range. A request writes the last-use time of its
+session only where the stored one is a minute old or older, so most requests
+take no write lock of the database, and a session can end up to a minute
+before its idle timeout. The absolute lifetime is 8 hours by default and
 1 to 24 hours in range. An administrator sets both as `install` Deployment
 Settings, and the service refuses a value outside the range. At the end of a
 session the person goes back to the provider, which applies its own policy

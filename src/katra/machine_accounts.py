@@ -38,6 +38,7 @@ from katra.account_model import (
     KeyView,
     digest,
     key_expired,
+    last_use_due,
     new_api_key,
 )
 from katra.account_rows import (
@@ -288,8 +289,11 @@ class MachineAccounts:
     async def use_credential(
         self, credential: Credential, actor: Actor
     ) -> list[AuditRow]:
-        """Store the time of this use of ``credential``. The first use writes
-        an Audit Record; each later use writes nothing (ADR 0146).
+        """Store the time of this use of ``credential`` where
+        :func:`~katra.account_model.last_use_due` says so. The first use
+        writes an Audit Record; each later use writes no record (ADR 0146),
+        and a later use that the rule passes over writes nothing and takes no
+        write lock of the database.
 
         One ``UPDATE`` that matches only a row with no last use decides the
         first use, so two first uses at once write one record. A first use
@@ -301,7 +305,12 @@ class MachineAccounts:
         table = getattr(t, table_name)
         which = table.c.id == credential.id
         last = table.c[column_name]
-        now = {column_name: datetime.now(UTC)}
+        used_at = datetime.now(UTC)
+        async with self._transaction() as connection:
+            stored = await connection.scalar(select(last).where(which))
+        if not last_use_due(stored, used_at):
+            return []
+        now = {column_name: used_at}
         async with self._transaction(writes=True) as connection:
             if await connection.scalar(select(last).where(which)) is not None:
                 await connection.execute(update(table).where(which).values(now))
