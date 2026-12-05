@@ -1589,8 +1589,10 @@ is TLS too. An `https` origin on a loopback bind can run plain `http` behind a
 proxy on the same host. The start refuses an `http` origin with
 `KATRA_TLS_CERT_FILE` or `KATRA_TLS_KEY_FILE`, because the browser then opens
 `http` and the app serves only TLS. An `http` `localhost` origin on `0.0.0.0` is allowed,
-because a container needs it. The start writes one log line that names the
-bind, the port and the origin.
+because a container needs it. The start then logs a warning: publish the port
+on `127.0.0.1` only, or set an `https` origin. The app cannot see on which
+host addresses Docker publishes the port. The start also writes an info line
+that names the bind, the port and the origin.
 
 The app serves TLS 1.2 or later. A new certificate takes effect at the next
 start. Each browser that opens the app must trust the certificate, because a
