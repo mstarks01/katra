@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import fcntl
 import os
 import re
 import stat
@@ -317,9 +318,31 @@ def _folder(root: Path, folders: Sequence[str], *, create: bool) -> Iterator[int
         os.close(descriptor)
 
 
+@contextlib.contextmanager
+def _folders_lock(root: Path, kind: int) -> Iterator[None]:
+    """The lock of the folders under ``root``, of ``kind``: ``LOCK_SH`` for a
+    put, ``LOCK_EX`` for the removal of a folder.
+
+    A put holds it from its walk of the key to its new file, so a delete
+    never removes a folder that a put holds open while it is still empty.
+    Puts share it. ``flock`` locks an open file description, so the lock
+    holds between threads and between processes. Each holder opens the
+    root itself, with ``O_NOFOLLOW``, and the close releases the lock.
+    """
+    descriptor = os.open(root, _DIRECTORY)
+    try:
+        fcntl.flock(descriptor, kind)
+        yield
+    finally:
+        os.close(descriptor)
+
+
 def _write(root: Path, parts: list[str], data: bytes) -> None:
     *folders, name = parts
-    with _folder(root, folders, create=True) as folder:
+    with (
+        _folders_lock(root, fcntl.LOCK_SH),
+        _folder(root, folders, create=True) as folder,
+    ):
         create_file(folder, name, data)
 
 
@@ -338,13 +361,15 @@ def _delete(root: Path, parts: list[str]) -> bool:
             os.unlink(name, dir_fd=folder)
     except FileNotFoundError:
         return False
-    # A job's or a Control's directory goes with its last object. An owner's
-    # directory stays: every job, Owner File and Control of the owner writes
-    # under it, so a removal could race another write.
+    # A job's or a Control's directory goes with its last object, while no
+    # put holds it (:func:`_folders_lock`). ``rmdir`` removes only an empty
+    # directory. An owner's directory stays: every job, Owner File and
+    # Control of the owner writes under it.
     if len(folders) < 2:
         return True
     with (
         contextlib.suppress(OSError),
+        _folders_lock(root, fcntl.LOCK_EX),
         _folder(root, folders[:-1], create=False) as parent,
     ):
         os.rmdir(folders[-1], dir_fd=parent)
