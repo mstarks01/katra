@@ -952,6 +952,33 @@ STATE_VOLUMES = {
     "katra-config": "/home/katra/.config/katra",
 }
 
+#: The memory limit of the container, in GiB, with no swap above it. The image
+#: job fails where the peak memory of the app or of its run-time checks goes
+#: above half of it.
+MEMORY_GIB = 2
+
+#: The limit on the tasks (processes and threads) of the container. The image
+#: job fails where the peak task count of the app or of its run-time checks
+#: goes above half of it.
+PIDS_LIMIT = 1024
+
+#: The run-time settings of the container, as the ``docker run`` flag and the
+#: lines of ``compose.yaml`` of each: a root file system that nothing in the
+#: container can write, no capability, no gain of privileges through a setuid
+#: binary, a tmpfs for ``/tmp``, and the limits.
+RUN_SETTINGS = {
+    "--read-only": ("    read_only: true",),
+    "--cap-drop ALL": ("    cap_drop:", "      - ALL"),
+    "--security-opt no-new-privileges:true": (
+        "    security_opt:",
+        "      - no-new-privileges:true",
+    ),
+    "--tmpfs /tmp": ("    tmpfs:", "      - /tmp"),
+    f"--memory {MEMORY_GIB}g": (f"    mem_limit: {MEMORY_GIB}g",),
+    f"--memory-swap {MEMORY_GIB}g": (f"    memswap_limit: {MEMORY_GIB}g",),
+    f"--pids-limit {PIDS_LIMIT}": (f"    pids_limit: {PIDS_LIMIT}",),
+}
+
 #: Each line of ``compose.yaml`` that is not blank and not a comment. The one
 #: port publishes on the loopback address of the host only (ADR 0141).
 COMPOSE = (
@@ -963,12 +990,37 @@ COMPOSE = (
     '      - "127.0.0.1:8000:8000"',
     "    volumes:",
     *(f"      - {name}:{path}" for name, path in STATE_VOLUMES.items()),
+    *(line for lines in RUN_SETTINGS.values() for line in lines),
     "volumes:",
     *(line for name in STATE_VOLUMES for line in (f"  {name}:", f"    name: {name}")),
 )
 
+#: The lines of the Kubernetes pod of the guide that equal the run-time
+#: settings, with the user of the image, the group of the volumes, and the
+#: mount of each persistent volume on the directory above its state directory.
+KUBERNETES_SETTINGS = (
+    "runAsNonRoot: true",
+    "runAsUser: 10001",
+    "fsGroup: 10001",
+    "fsGroupChangePolicy: OnRootMismatch",
+    "readOnlyRootFilesystem: true",
+    "allowPrivilegeEscalation: false",
+    'drop: ["ALL"]',
+    f"memory: {MEMORY_GIB}Gi",
+    *(f"mountPath: {path.rsplit('/', 1)[0]}" for path in STATE_VOLUMES.values()),
+    "mountPath: /tmp",
+    "medium: Memory",
+)
 
-def test_the_compose_file_publishes_on_loopback_only():
+#: Kubernetes has no limit on the tasks of one container: the kubelet sets a
+#: limit for each pod.
+KUBERNETES_TASK_LIMIT = (
+    "The kubelet setting `podPidsLimit` sets the limit for each pod: set it"
+    f" to {PIDS_LIMIT}."
+)
+
+
+def test_the_compose_file_holds_the_fixed_lines():
     lines = [
         line
         for line in _text(REPO_ROOT / "compose.yaml").splitlines()
@@ -976,6 +1028,40 @@ def test_the_compose_file_publishes_on_loopback_only():
     ]
 
     assert lines == list(COMPOSE)
+
+
+def _docker_runs(text: str) -> list[str]:
+    """Each ``docker run`` command of ``text``, with each line that ends in
+    ``\\`` joined to the next line and each run of white space as one space."""
+    joined = re.sub(r"\\\n", " ", text)
+    return [
+        " ".join(command.split()) for command in re.findall(r"docker run .*", joined)
+    ]
+
+
+@pytest.mark.parametrize("path", [".github/workflows/image.yml", "docs/First-Run.md"])
+def test_each_docker_run_command_has_the_run_settings_of_the_compose_file(path):
+    """The image job runs the image with the settings of ``compose.yaml``, and
+    the guide gives them to each ``docker run`` command."""
+    commands = _docker_runs(_text(REPO_ROOT / path))
+    missing = {
+        command: [flag for flag in RUN_SETTINGS if f" {flag} " not in command]
+        for command in commands
+    }
+
+    assert commands
+    assert {command: flags for command, flags in missing.items() if flags} == {}
+
+
+def test_the_guide_gives_the_run_settings_for_kubernetes():
+    """The one YAML block of the guide holds each line of the pod, and the
+    sentence after it gives the task limit."""
+    text = _text(REPO_ROOT / "docs/First-Run.md")
+    (block,) = re.findall(r"```yaml\n(.*?)```", text, re.DOTALL)
+    lines = {line.strip().removeprefix("- ") for line in block.splitlines()}
+
+    assert [line for line in KUBERNETES_SETTINGS if line not in lines] == []
+    assert KUBERNETES_TASK_LIMIT in " ".join(text.split())
 
 
 def test_the_compose_file_keeps_each_state_directory_of_the_image():
