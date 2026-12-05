@@ -48,7 +48,6 @@ from katra.assertions import (
     Subject,
     SupportSpan,
     answer,
-    answered,
     disagree,
     settled,
     subjects_of,
@@ -56,6 +55,7 @@ from katra.assertions import (
 from katra.claims import UnknownKey
 from katra.fact_answers import (
     FactAnswer,
+    answer_quotes,
     control_line,
     fact_line,
     merged_facts,
@@ -522,28 +522,33 @@ def _refuse_disagreeing_facts(
 def _disagreeing_keys(
     catalog: AssertionCatalog, model: SystemModel, answers: Sequence[FactAnswer]
 ) -> set[frozenset[UnknownKey]]:
-    """Each pair of answers, by key, whose rows disagree when written together."""
+    """Each pair of answers, by key, whose rows disagree when written together.
+
+    Each answer's line and each row's quotes are folded once, and only two
+    rows about one subject can disagree (:func:`~katra.assertions.conflicts`),
+    so the work grows with the answers and with the rows of each subject.
+    """
     written, _ = apply_answers(catalog, model, [], answers)
-    paired = [
-        entry
-        for entry in written.entries
-        if answered(entry) and entry.predicate in _PAIRED_PREDICATES
-    ]
-    rows = {
-        answer.key: wrote
-        for answer in answers
-        if (
-            wrote := [
-                entry
-                for entry in paired
-                if quotes_answer(entry, [normalize(fact_line(answer))])
-            ]
-        )
-    }
+    lines = {answer.key: normalize(fact_line(answer)) for answer in answers}
+    by_subject: defaultdict[str, list[tuple[Assertion, list[UnknownKey]]]] = (
+        defaultdict(list)
+    )
+    for entry in written.entries:
+        if entry.predicate not in _PAIRED_PREDICATES:
+            continue
+        quotes = answer_quotes(entry)
+        if keys := [
+            key for key, line in lines.items() if quotes_answer(quotes, [line])
+        ]:
+            by_subject[entry.subject].append((entry, keys))
     return {
         frozenset((one, other))
-        for one, other in combinations(rows, 2)
-        if any(disagree(first, second) for first in rows[one] for second in rows[other])
+        for rows in by_subject.values()
+        for (first, ones), (second, others) in combinations(rows, 2)
+        if disagree(first, second)
+        for one in ones
+        for other in others
+        if one != other
     }
 
 

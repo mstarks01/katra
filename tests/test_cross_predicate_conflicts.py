@@ -339,8 +339,7 @@ class TestTheWorkOfOneCheck:
         ]
         model = model.model_copy(update={"data_flows": flows})
         facts = [
-            kind_answer(flow.id, "content-validation", validates="no")
-            for flow in flows
+            kind_answer(flow.id, "content-validation", validates="no") for flow in flows
         ]
         calls = 0
 
