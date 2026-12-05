@@ -572,6 +572,30 @@ const startPrototype = () => {
       clearing = setTimeout(() => { if (selected === id && !labelEdit) { selected = null; rerender(); } }, 400);
     }
   };
+  // The legend draws each shape and line with the drawing's own classes, so
+  // it always matches the drawing.
+  const legend = () => {
+    const swatch = (draw) => { const svg = s("svg", { viewBox: "0 0 40 24", "aria-hidden": "true" }); draw(svg); return svg; };
+    const element = (kind, shape) => swatch((svg) => { const g = s("g", { class: `element ${kind}` }); shape(g); svg.append(g); });
+    const box = (rx) => (g) => g.append(s("rect", { x: 3, y: 4, width: 34, height: 16, rx, class: "element-box" }));
+    const line = (kind) => swatch((svg) => {
+      svg.append(s("path", { d: "M3,12 H31", class: `flow ${kind}`.trim() }),
+        s("path", { d: "M31,8 L37,12 L31,16 z", class: `arrowhead ${kind === "crosses" ? "crosses" : ""}`.trim() }));
+    });
+    const items = [
+      [element("entity", box(1.5)), "External entity"],
+      [element("process", box(8)), "Process"],
+      [element("store", (g) => g.append(s("rect", { x: 3, y: 4, width: 34, height: 16, class: "element-fill" }),
+        s("path", { d: "M3,4 H37 M3,20 H37", class: "element-line" }))), "Data store"],
+      [element("unknown", (g) => g.append(s("polygon", { points: "9,4 31,4 37,12 31,20 9,20 3,12", class: "element-box" }))), "Type not sure"],
+      [line(""), "Data flow"],
+      [line("crosses"), "Crosses a trust boundary"],
+      [line("undecided"), "May cross: a trust boundary is not stated"],
+      [swatch((svg) => svg.append(s("rect", { x: 2, y: 2, width: 36, height: 20, rx: 4, class: "zone-box" }))), "Trust boundary"],
+    ];
+    return h("ul", { class: "model-diagram legend", "aria-label": "Legend" },
+      items.map(([icon, label]) => h("li", {}, icon, h("span", {}, label))));
+  };
   const reportDrawing = () => {
     const note = (n) => [!n.name_stated && "name made up", n.added && "added by you"].filter(Boolean).join(", ");
     const element = (n) => ({ id: n.id, name: n.name, trust_zone: nearestZoneId(n), note: note(n) });
@@ -846,6 +870,7 @@ const startPrototype = () => {
         h("button", { type: "button", on: { click: () => { labelEdit = { kind: "zone", id: `new-g${made + 1}` }; addGroup(""); } } }, "+ Trust boundary"),
         h("button", { type: "button", on: { click: () => { labelEdit = { kind: "part", id: `new-n${made + 1}` }; addPart(into); } } }, into ? `+ Element in ${groupOf(into).name}` : "+ Element")),
       figure,
+      legend(),
       plainGroups.length
         ? h("p", { class: "hint" }, "Groups that the drawing does not show, because they are not trust boundaries: ",
           plainGroups.map((g, i) => [i ? ", " : "", h("button", { type: "button", class: "link", on: { click: () => { selected = g.id; rerender(); } } }, g.name)]))
