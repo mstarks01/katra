@@ -10,6 +10,7 @@ const startPrototype = () => {
     A: "Rows: a table for parts, groups and flows",
     B: "Canvas: drag parts between zone boxes",
     C: "Doubts first: walk only the doubtful items",
+    D: "DFD on top: image and canvas, then the tools",
   };
   const SCENARIOS = {
     normal: "Network diagram, 7 parts",
@@ -345,6 +346,20 @@ const startPrototype = () => {
 
   // ---- variant A: rows ----------------------------------------------------------------
 
+  let selected = null;
+  const flowTable = () => {
+    const flowRows = reading.edges.map((e) => hoverable(h("tr", { class: selected === e.id ? "hot" : "" },
+      h("td", {}, select(endOptions(), e.from, (v) => { e.from = v; rerender(); }, "From")),
+      h("td", {}, select(DIRECTIONS, e.direction, (v) => { e.direction = v; rerender(); }, "Direction")),
+      h("td", {}, select(endOptions(), e.to, (v) => { e.to = v; rerender(); }, "To")),
+      h("td", {}, input(e.data, (v) => { e.data = v; rerender(); }, "Data", "none stated")),
+      h("td", {}, input(e.protocol, (v) => { e.protocol = v; rerender(); }, "Protocol", "none stated")),
+      h("td", {}, isGroupEnd(e.from) || isGroupEnd(e.to) ? h("span", { class: "flag", title: "The gate does not check a flow with a group end" }, "group end") : null,
+        h("button", { type: "button", on: { click: () => { reading.edges = reading.edges.filter((x) => x !== e); rerender(); } } }, "Delete"))), e.id));
+    return h("div", { class: "files-table-wrap" }, h("table", { class: "rows" },
+      h("thead", {}, h("tr", {}, ["From", "", "To", "Data", "Protocol", ""].map((c) => h("th", {}, c)))), h("tbody", {}, flowRows)));
+  };
+
   const variantA = () => {
     const partRows = reading.nodes.map((n) => hoverable(h("tr", {},
       h("td", {}, input(n.name, (v) => { n.name = v; n.name_stated = true; rerender(); }, "Name"), madeUp(n)),
@@ -358,27 +373,18 @@ const startPrototype = () => {
       h("td", {}, select({ trust_zone: "Trust zone", group: "Group only" }, g.kind, (v) => { g.kind = v; rerender(); }, "Kind")),
       h("td", {}, select(groupOptions(g.id), g.parent, (v) => { g.parent = v; rerender(); }, "Inside")),
       h("td", {}, h("button", { type: "button", on: { click: () => { removeGroup(g.id); rerender(); } } }, "Delete"))), g.id));
-    const flowRows = reading.edges.map((e) => hoverable(h("tr", {},
-      h("td", {}, select(endOptions(), e.from, (v) => { e.from = v; rerender(); }, "From")),
-      h("td", {}, select(DIRECTIONS, e.direction, (v) => { e.direction = v; rerender(); }, "Direction")),
-      h("td", {}, select(endOptions(), e.to, (v) => { e.to = v; rerender(); }, "To")),
-      h("td", {}, input(e.data, (v) => { e.data = v; rerender(); }, "Data", "none stated")),
-      h("td", {}, input(e.protocol, (v) => { e.protocol = v; rerender(); }, "Protocol", "none stated")),
-      h("td", {}, isGroupEnd(e.from) || isGroupEnd(e.to) ? h("span", { class: "flag", title: "The gate does not check a flow with a group end" }, "group end") : null,
-        h("button", { type: "button", on: { click: () => { reading.edges = reading.edges.filter((x) => x !== e); rerender(); } } }, "Delete"))), e.id));
     return h("div", { class: "review" }, imagePane(), h("div", {}, tally(),
       h("h3", {}, "Parts"),
       h("table", { class: "rows" }, h("thead", {}, h("tr", {}, ["Name", "Technology", "Type", "Inside", "Trust zone", ""].map((c) => h("th", {}, c)))), h("tbody", {}, partRows)),
       h("h3", {}, "Zones and groups"),
       h("table", { class: "rows" }, h("thead", {}, h("tr", {}, ["Name", "Kind", "Inside", ""].map((c) => h("th", {}, c)))), h("tbody", {}, groupRows)),
       h("h3", {}, "Flows"),
-      h("table", { class: "rows" }, h("thead", {}, h("tr", {}, ["From", "", "To", "Data", "Protocol", ""].map((c) => h("th", {}, c)))), h("tbody", {}, flowRows)),
+      flowTable(),
       mermaidBox(), confirmBar()));
   };
 
   // ---- variant B: canvas ------------------------------------------------------------------
 
-  let selected = null;
   let made = 0;
   const added = (item) => (item.added ? h("span", { class: "made-up", title: "Not in the image: you added it" }, "added by you") : null);
   const addPart = (groupId) => {
@@ -395,7 +401,7 @@ const startPrototype = () => {
     selected = g.id;
     rerender();
   };
-  const variantB = () => {
+  const variantB = (layout = "B") => {
     const chip = (n) => hoverable(h("div", {
       class: `chip${selected === n.id ? " selected" : ""}`, draggable: "true", "data-type": n.type, tabindex: 0,
       on: {
@@ -456,15 +462,34 @@ const startPrototype = () => {
             h("button", { type: "button", class: g.kind === k ? "on" : "", on: { click: () => { g.kind = k; rerender(); } } }, v))),
           h("button", { type: "button", class: "danger", on: { click: () => { removeGroup(g.id); selected = null; rerender(); } } }, "Delete this box, keep its parts"));
       }
+      if (reading.edges.some((e) => e.id === selected)) {
+        return h("div", { class: "inspector hint" }, "This flow has a mark in the Flows table below. Edit it there.");
+      }
       return h("div", { class: "inspector hint" }, "Select a part or a box to edit it. Drag a part into a box to change its zone.");
     };
     const flows = h("details", {}, h("summary", {}, `All flows (${reading.edges.length})`),
       h("ul", {}, reading.edges.map((e) => hoverable(h("li", {}, `${endName(e.from)} ${DIRECTIONS[e.direction].split(" ")[0]} ${endName(e.to)}`,
         e.data || e.protocol ? `: ${[e.data, e.protocol].filter(Boolean).join(" / ")}` : "",
         isGroupEnd(e.from) || isGroupEnd(e.to) ? h("span", { class: "flag" }, " group end") : null), e.id))));
+    const canvas = h("div", { class: "canvas" }, reading.groups.filter((g) => !g.parent).map(box), outside);
+    if (layout === "D") {
+      const pick = (d) => { selected = d.id; rerender(); };
+      const label = (d) => (d.kind === "edge"
+        ? (() => { const e = reading.edges.find((x) => x.id === d.id); return `Flow ${endName(e.from)} → ${endName(e.to)}`; })()
+        : `${d.kind === "group" ? "Box" : "Part"} ${(nodeOf(d.id) || groupOf(d.id)).name}`);
+      const toCheck = h("ul", { class: "check-list" }, doubts().map((d) => hoverable(h("li", {},
+        h("button", { type: "button", class: selected === d.id ? "on" : "", on: { click: () => pick(d) } }, label(d)),
+        h("span", { class: "hint" }, ` ${d.why}`)), d.id)));
+      return h("div", {}, tally(),
+        h("div", { class: "review top" }, imagePane(), canvas),
+        h("div", { class: "tools" },
+          h("section", {}, h("h3", {}, "Selected"), inspector()),
+          h("section", {}, h("h3", {}, `To check (${doubts().length})`), toCheck)),
+        h("h3", {}, `Flows (${reading.edges.length})`),
+        flowTable(), mermaidBox(), confirmBar());
+    }
     return h("div", { class: "review" }, imagePane(), h("div", {}, tally(),
-      h("div", { class: "canvas" }, reading.groups.filter((g) => !g.parent).map(box), outside),
-      inspector(), flows, mermaidBox(), confirmBar()));
+      canvas, inspector(), flows, mermaidBox(), confirmBar()));
   };
 
   // ---- variant C: doubts first ----------------------------------------------------------------
@@ -538,7 +563,7 @@ const startPrototype = () => {
   const rerender = () => {
     const scrollY = window.scrollY;
     root.replaceChildren(...hostHead(),
-      reading.outcome === "no_dfd" ? noDfdView() : { A: variantA, B: variantB, C: variantC }[variant]());
+      reading.outcome === "no_dfd" ? noDfdView() : { A: variantA, B: () => variantB("B"), C: variantC, D: () => variantB("D") }[variant]());
     window.scrollTo(0, scrollY);
   };
 
