@@ -204,8 +204,8 @@ class TestTheStart:
         warned,
     ):
         """The start warns where the bind is not loopback and the origin is
-        ``http``, because the app cannot see on which host addresses a
-        container's port is published (ADR 0141)."""
+        ``http``, because the app cannot see on which host addresses Docker
+        publishes the port (ADR 0141)."""
         env = {**os.environ, BIND_VAR: bind}
         if https:
             env[PUBLIC_ORIGIN_VAR] = EXAMPLE

@@ -372,11 +372,13 @@ the line with this command:
 
 ```sh
 docker compose logs katra 2>&1 | grep 'setup#code='
-docker logs <container> 2>&1 | grep 'setup#code='
 ```
 
-The first command reads the log of the Compose service, and the second reads
-the log of a container that `docker run` started.
+For a container that `docker run` started, use this command:
+
+```sh
+docker logs <container> 2>&1 | grep 'setup#code='
+```
 
 The `message` field of that line holds the link.
 
@@ -425,10 +427,13 @@ extra. Give the extras to the build in `KATRA_EXTRAS`, separated by spaces:
 
 ```sh
 docker compose build --build-arg KATRA_EXTRAS="bedrock gcs"
-docker build --build-arg KATRA_EXTRAS="bedrock gcs" -t katra-web .
 ```
 
-Each command builds the image `katra-web`. Use one of them.
+Without Compose, use this command:
+
+```sh
+docker build --build-arg KATRA_EXTRAS="bedrock gcs" -t katra-web .
+```
 
 The build stops on a name that is not an extra. When the Settings page or the
 log says `install katra[<extra>]`, build the image again with that extra.

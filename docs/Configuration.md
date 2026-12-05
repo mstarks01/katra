@@ -1591,8 +1591,8 @@ proxy on the same host. The start refuses an `http` origin with
 `http` and the app serves only TLS. An `http` `localhost` origin on `0.0.0.0` is allowed,
 because a container needs it. The start then logs a warning: publish the port
 on `127.0.0.1` only, or set an `https` origin. The app cannot see on which
-host addresses a container's port is published. The start writes one log
-line that names the bind, the port and the origin.
+host addresses Docker publishes the port. The start also writes an info line
+that names the bind, the port and the origin.
 
 The app serves TLS 1.2 or later. A new certificate takes effect at the next
 start. Each browser that opens the app must trust the certificate, because a

@@ -137,7 +137,7 @@ class NetworkSettings:
     def plain_http_off_loopback(self) -> bool:
         """Whether the app serves plain ``http`` on a bind that is not
         loopback. A container binds ``0.0.0.0`` with the default origin, and
-        the app cannot see on which host addresses the port is published, so
+        the app cannot see on which host addresses Docker publishes the port, so
         the start logs a warning (ADR 0141)."""
         return self.origin.scheme == "http" and not _is_loopback(self.bind)
 
