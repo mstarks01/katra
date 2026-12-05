@@ -9,7 +9,9 @@
   the maintainer's ruling on
   [#2437](https://github.com/mstarks01/katra/issues/2437) (2026-11-30),
   the maintainer's ruling on
-  [#2464](https://github.com/mstarks01/katra/issues/2464) (2026-12-01)
+  [#2464](https://github.com/mstarks01/katra/issues/2464) (2026-12-01),
+  the maintainer's ruling on
+  [#2513](https://github.com/mstarks01/katra/issues/2513) (2026-12-04)
 
 ## Context
 
@@ -72,6 +74,15 @@ that names the setting, unless each of these is true:
 An `http` `localhost` origin with a non-loopback bind is allowed, because a
 container needs it. The startup writes one log line that names the bind and
 the origin.
+
+> **Amended by the maintainer's ruling on [#2513](https://github.com/mstarks01/katra/issues/2513) (2026-12-04).**
+> The startup also logs a warning for an `http` origin with a non-loopback
+> bind: publish the port on `127.0.0.1` only, or set an `https` origin. The
+> app cannot see how the host publishes the port, because the address
+> translation of Docker gives a local client and a remote client the same
+> peer address. The `compose.yaml` of the repository publishes the port on
+> `127.0.0.1:8000`, and the first-run guide gives it as the first way to run
+> the image.
 
 **A change of the network settings on the Settings page is a Pending Change.** The
 network settings are the origin, the bind, the certificate file, the key file
