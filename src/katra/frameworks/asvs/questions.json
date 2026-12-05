@@ -33,15 +33,18 @@
  "V1.2.3": {
   "scope": "either",
   "form": "choice",
-  "line": "Does {element} escape untrusted values when it generates JavaScript or JSON output, so that a value cannot change the code structure?",
+  "line": "Does {element} encode or escape untrusted values when it generates JavaScript or JSON, for example with a safe JSON serializer?",
   "follow_up": null,
   "reviewed_by": null
  },
  "V1.2.4": {
   "scope": "element",
   "form": "choice",
-  "line": "Does {element} send every query with bound parameters or through an ORM, and never join untrusted values into the query string?",
-  "follow_up": null,
+  "line": "Does {element} protect every database query against injection, for example by bound parameters, an ORM or an allowlist for names it cannot bind?",
+  "follow_up": {
+   "question": "How does it protect them?",
+   "opens_on": "yes"
+  },
   "reviewed_by": null
  },
  "V1.2.5": {
@@ -57,9 +60,9 @@
  "V1.2.6": {
   "scope": "either",
   "form": "choice",
-  "line": "Does {element} escape untrusted values in the LDAP filters and names it builds?",
+  "line": "Does {element} protect the LDAP filters and names it builds against injection, for example by escaping untrusted values or by a safe filter API?",
   "follow_up": {
-   "question": "Which escape function does it use?",
+   "question": "How does it protect them?",
    "opens_on": "yes"
   },
   "reviewed_by": null
@@ -74,8 +77,11 @@
  "V1.2.8": {
   "scope": "either",
   "form": "choice",
-  "line": "Does {element} run LaTeX with shell escape turned off and with an allowlist of permitted commands?",
-  "follow_up": null,
+  "line": "Does {element} configure its LaTeX processor securely, for example with shell escape off, and accept only commands on an allowlist?",
+  "follow_up": {
+   "question": "How does it configure the processor?",
+   "opens_on": "yes"
+  },
   "reviewed_by": null
  },
  "V1.2.9": {
@@ -95,9 +101,9 @@
  "V1.3.1": {
   "scope": "either",
   "form": "choice",
-  "line": "Does {element} clean untrusted HTML with a well-known, maintained sanitizer library before it stores or shows that HTML?",
+  "line": "Does {element} clean untrusted HTML with a well-known sanitizer library or framework feature before it stores or shows that HTML?",
   "follow_up": {
-   "question": "Which library does it use?",
+   "question": "How does it sanitize that HTML?",
    "opens_on": "yes"
   },
   "reviewed_by": null
@@ -115,9 +121,9 @@
  "V1.3.3": {
   "scope": "either",
   "form": "choice",
-  "line": "Before {element} passes untrusted data to a query, command or template, does it permit only safe characters and cut data that is too long?",
+  "line": "Before {element} passes untrusted data to a query, command or template, does it sanitize that data, for example by an allowlist of characters and a length limit?",
   "follow_up": {
-   "question": "Which contexts does it check this way?",
+   "question": "How does it sanitize the data?",
    "opens_on": "yes"
   },
   "reviewed_by": null
@@ -125,9 +131,9 @@
  "V1.3.4": {
   "scope": "either",
   "form": "choice",
-  "line": "Does {element} strip scripts, foreignObject and other unsafe tags from SVG content that comes from users or other untrusted sources?",
+  "line": "Does {element} reject or sanitize untrusted SVG content so that only safe tags and attributes stay, with no scripts or foreignObject?",
   "follow_up": {
-   "question": "Which tool strips them?",
+   "question": "How does it check or clean that content?",
    "opens_on": "yes"
   },
   "reviewed_by": null
@@ -165,9 +171,9 @@
  "V1.3.8": {
   "scope": "either",
   "form": "choice",
-  "line": "Does {element} sanitize untrusted input before each JNDI lookup, and block lookups to remote servers?",
+  "line": "Does {element} sanitize untrusted input before each JNDI lookup, and configure JNDI securely, for example by blocking remote lookups?",
   "follow_up": {
-   "question": "How does it validate the lookup names?",
+   "question": "How does it protect the lookups?",
    "opens_on": "yes"
   },
   "reviewed_by": null
@@ -197,7 +203,7 @@
   "form": "choice",
   "line": "Does {element} send mail with user-supplied headers or content?",
   "follow_up": {
-   "question": "How does it strip line breaks and control characters from them?",
+   "question": "How does it sanitize them against SMTP or IMAP injection?",
    "opens_on": "yes"
   },
   "reviewed_by": null
@@ -205,7 +211,7 @@
  "V1.3.12": {
   "scope": "either",
   "form": "choice",
-  "line": "Are the regular expressions in {element} free of nested quantifiers that can backtrack exponentially, with input length limited before matching?",
+  "line": "Are the regular expressions in {element} safe from exponential backtracking, for example by no nested quantifiers or a linear-time engine, with input sanitized first?",
   "follow_up": null,
   "reviewed_by": null
  },
@@ -236,16 +242,16 @@
  "V1.5.1": {
   "scope": "either",
   "form": "choice",
-  "line": "Does {element} parse XML with external entities and DTD processing turned off?",
+  "line": "Does {element} parse XML with a restrictive setup that turns off external entities, for example by turning off DTD processing?",
   "follow_up": null,
   "reviewed_by": null
  },
  "V1.5.2": {
   "scope": "either",
   "form": "choice",
-  "line": "When {element} deserializes untrusted data, does it create only object types on an allowlist?",
+  "line": "When {element} deserializes untrusted data, does it limit the object types the data can create, for example by an allowlist or a data-only format?",
   "follow_up": {
-   "question": "Which format and library does it use?",
+   "question": "How does it limit those types?",
    "opens_on": "yes"
   },
   "reviewed_by": null
@@ -412,7 +418,7 @@
  "V3.3.4": {
   "scope": "either",
   "form": "choice",
-  "line": "Do the session cookie and every other script-hidden cookie from {element} carry HttpOnly, and does that value reach the browser only in Set-Cookie?",
+  "line": "Does every cookie from {element} that scripts need not read, such as a session cookie, carry HttpOnly and reach the browser only in Set-Cookie?",
   "follow_up": null,
   "reviewed_by": null
  },
@@ -502,7 +508,7 @@
  "V3.5.3": {
   "scope": "either",
   "form": "choice",
-  "line": "Do all sensitive actions of {element} need POST, PUT, PATCH or DELETE, never GET, HEAD or OPTIONS, unless strict Sec-Fetch checks apply?",
+  "line": "Do all sensitive actions of {element} need an unsafe method such as POST or DELETE, never a safe one such as GET, HEAD or OPTIONS, unless strict Sec-Fetch checks apply?",
   "follow_up": null,
   "reviewed_by": null
  },
@@ -582,7 +588,7 @@
  "V3.7.5": {
   "scope": "system",
   "form": "choice",
-  "line": "When a browser lacks a security feature that the app needs, does the app warn or block the user as its documents say?",
+  "line": "When a browser lacks a security feature that the application needs, does the application act as its documents say, for example with a warning or a block?",
   "follow_up": null,
   "reviewed_by": null
  },
@@ -713,7 +719,7 @@
  "V5.1.1": {
   "scope": "either",
   "form": "text",
-  "line": "For each upload feature of {element}, what do your documents give as the allowed file types, extensions and size limits, and the handling of a malicious file?",
+  "line": "For each upload feature of {element}, what do your documents give as the allowed file types, extensions and size limits, and the way files are made safe, such as the handling of a malicious file?",
   "follow_up": null,
   "reviewed_by": null
  },
@@ -813,7 +819,7 @@
  "V6.1.1": {
   "scope": "system",
   "form": "choice",
-  "line": "Do your documents say how login throttling and bot defences are set up, and how they stop an attacker from locking out real users?",
+  "line": "Do your documents say how the defences against password guessing, such as rate limits or anti-automation, are set up, and how they stop an attacker from locking out real users?",
   "follow_up": null,
   "reviewed_by": null
  },
@@ -989,9 +995,9 @@
  "V6.4.1": {
   "scope": "either",
   "form": "choice",
-  "line": "Does {element} make each first-time password or activation code from a secure random source, expire it soon, and make the user replace it?",
+  "line": "Does {element} make each first-time password or activation code from a secure random source, expire it soon or after first use, and make the user replace it?",
   "follow_up": {
-   "question": "How long does each one stay valid?",
+   "question": "When does each one expire?",
    "opens_on": "yes"
   },
   "reviewed_by": null
@@ -1162,9 +1168,9 @@
  "V6.8.1": {
   "scope": "either",
   "form": "choice",
-  "line": "Does {element} identify each user by a key that includes the identity provider, so that one provider cannot claim the user of another?",
+  "line": "Does {element} stop one identity provider from claiming the user of another, for example by a user key that includes the provider ID?",
   "follow_up": {
-   "question": "Which key does it use?",
+   "question": "How does it keep the users of each provider apart?",
    "opens_on": "yes"
   },
   "reviewed_by": null
@@ -1333,9 +1339,9 @@
  "V7.6.1": {
   "scope": "either",
   "form": "choice",
-  "line": "Do the session lifetime and logout of {element} and its identity provider behave as documented, with a new login when the maximum time passes?",
+  "line": "Do the session lifetime and logout of {element} and its identity provider behave as documented, with a new login when needed, such as after a maximum time?",
   "follow_up": {
-   "question": "What is that maximum time?",
+   "question": "When does it require a new login?",
    "opens_on": "yes"
   },
   "reviewed_by": null
@@ -1357,7 +1363,7 @@
  "V8.1.2": {
   "scope": "system",
   "form": "choice",
-  "line": "Do the authorization documents state, per field, who may read it and who may change it, including rules that depend on the record state?",
+  "line": "Do the authorization documents state, per field, who may read it and who may change it, including any rules that depend on other values such as the record state?",
   "follow_up": null,
   "reviewed_by": null
  },
@@ -1481,7 +1487,7 @@
  "V9.2.2": {
   "scope": "either",
   "form": "choice",
-  "line": "Does {element} check the token type before use, so that it accepts only access tokens for access decisions and only ID tokens as proof of login?",
+  "line": "Does {element} check the type and purpose of each token before use, for example access tokens only for access decisions and ID tokens only as proof of login?",
   "follow_up": null,
   "reviewed_by": null
  },
@@ -1528,7 +1534,7 @@
   "form": "choice",
   "line": "Does {element} confirm which authorization server sent each response, for example by the iss value?",
   "follow_up": {
-   "question": "Which value does it check?",
+   "question": "How does it confirm the sender?",
    "opens_on": "yes"
   },
   "reviewed_by": null
@@ -1553,21 +1559,21 @@
  "V10.3.2": {
   "scope": "either",
   "form": "choice",
-  "line": "Does {element} base its access decisions on the subject, scope and authorization details carried in the access token?",
+  "line": "Does {element} base its access decisions on the delegated-authorization claims in the access token, such as sub, scope and authorization_details, where the token carries them?",
   "follow_up": null,
   "reviewed_by": null
  },
  "V10.3.3": {
   "scope": "either",
   "form": "choice",
-  "line": "Does {element} identify the user in an access token by the issuer and subject pair, not by a value such as an e-mail that can pass to another user?",
+  "line": "Does {element} identify the user in an access token by claims that cannot pass to another user, for example the issuer and subject pair?",
   "follow_up": null,
   "reviewed_by": null
  },
  "V10.3.4": {
   "scope": "either",
   "form": "choice",
-  "line": "Does {element} check the acr, amr or auth_time claims of each token against the login strength, method or recency that it needs?",
+  "line": "Does {element} check that each access token meets the login strength, method or recency it needs, for example by the acr, amr or auth_time claims?",
   "follow_up": null,
   "reviewed_by": null
  },
@@ -1685,16 +1691,19 @@
  "V10.4.15": {
   "scope": "either",
   "form": "choice",
-  "line": "For server-side clients, does {element} take the authorization details only from the client back end, by PAR or a signed request, so users cannot alter them?",
-  "follow_up": null,
+  "line": "For server-side clients, does {element} make sure that users cannot alter the authorization details, for example by PAR or a signed request?",
+  "follow_up": {
+   "question": "How does it make sure of this?",
+   "opens_on": "yes"
+  },
   "reviewed_by": null
  },
  "V10.4.16": {
   "scope": "either",
   "form": "choice",
-  "line": "Does {element} require each client to be confidential and to authenticate with mutual TLS or a private key JWT?",
+  "line": "Does {element} require each client to be confidential and to use strong public-key authentication, for example mutual TLS or a private key JWT?",
   "follow_up": {
-   "question": "Which method do the clients use?",
+   "question": "How do the clients authenticate?",
    "opens_on": "yes"
   },
   "reviewed_by": null
@@ -1702,14 +1711,17 @@
  "V10.5.1": {
   "scope": "either",
   "form": "choice",
-  "line": "Does {element} check that the nonce in each ID token equals the nonce it sent in that login request?",
-  "follow_up": null,
+  "line": "Does {element} protect against ID token replay, for example by a check that the nonce in each ID token equals the nonce it sent?",
+  "follow_up": {
+   "question": "How does it protect against replay?",
+   "opens_on": "yes"
+  },
   "reviewed_by": null
  },
  "V10.5.2": {
   "scope": "either",
   "form": "choice",
-  "line": "Does {element} identify a user from the ID token by the sub claim of a given provider, not by a value such as an e-mail that can change owner?",
+  "line": "Does {element} identify a user from the ID token by a claim that cannot pass to another user, for example the sub claim of a given provider?",
   "follow_up": null,
   "reviewed_by": null
  },
@@ -1730,7 +1742,7 @@
  "V10.5.5": {
   "scope": "either",
   "form": "choice",
-  "line": "Does {element} check each logout token for the logout+jwt type, the events claim, no nonce and a short lifetime?",
+  "line": "Does {element} check each logout token for the logout+jwt type, the events claim and no nonce?",
   "follow_up": null,
   "reviewed_by": null
  },
@@ -1923,7 +1935,7 @@
  "V11.5.2": {
   "scope": "either",
   "form": "choice",
-  "line": "Does {element} draw its random values from the operating system CSPRNG, which stays safe under heavy load?",
+  "line": "Does {element} draw its random values from a generator that stays secure under heavy demand, for example the operating system CSPRNG?",
   "follow_up": null,
   "reviewed_by": null
  },
@@ -1964,7 +1976,7 @@
  "V12.1.1": {
   "scope": "element",
   "form": "choice",
-  "line": "Does {element} accept only TLS 1.2 and 1.3, with TLS 1.3 preferred and all older versions turned off?",
+  "line": "Does {element} accept only the latest recommended TLS versions, such as 1.2 and 1.3, with the newest version preferred?",
   "follow_up": null,
   "reviewed_by": null
  },
@@ -2129,7 +2141,7 @@
  "V13.2.6": {
   "scope": "element",
   "form": "choice",
-  "line": "Does the code behind {element} use the documented pool size, timeouts, retries and over-limit behaviour?",
+  "line": "Does the code behind {element} follow the documented settings of each connection, such as pool size, timeouts, retries and over-limit behaviour?",
   "follow_up": null,
   "reviewed_by": null
  },
@@ -2156,7 +2168,7 @@
  "V13.3.3": {
   "scope": "either",
   "form": "choice",
-  "line": "Does {element} perform all key operations inside a vault or HSM, so key material never leaves the module?",
+  "line": "Does {element} perform all key operations inside an isolated security module, such as a vault or HSM, so key material never leaves the module?",
   "follow_up": null,
   "reviewed_by": null
  },
@@ -2444,7 +2456,7 @@
  "V15.4.1": {
   "scope": "either",
   "form": "choice",
-  "line": "Does the multi-threaded code in {element} protect shared caches, files and in-memory objects with locks or thread-safe types?",
+  "line": "Does the multi-threaded code in {element} protect shared caches, files and in-memory objects with thread-safe types or synchronization, such as locks or semaphores?",
   "follow_up": null,
   "reviewed_by": null
  },
@@ -2465,7 +2477,7 @@
  "V15.4.4": {
   "scope": "either",
   "form": "choice",
-  "line": "Do the thread pools or schedulers in {element} give low-priority work a fair share, so that no thread waits forever?",
+  "line": "Does {element} share resources fairly, for example through thread pools, so that low-priority threads still proceed in reasonable time?",
   "follow_up": null,
   "reviewed_by": null
  },
@@ -2479,7 +2491,7 @@
  "V16.2.1": {
   "scope": "either",
   "form": "choice",
-  "line": "Does each log entry from {element} record the time, the source, the actor and the action?",
+  "line": "Does each log entry from {element} carry the metadata needed to rebuild a timeline, such as the time, the source, the actor and the action?",
   "follow_up": null,
   "reviewed_by": null
  },
@@ -2520,7 +2532,7 @@
  "V16.3.1": {
   "scope": "either",
   "form": "choice",
-  "line": "Does {element} log every login attempt, both successful and failed, with the method and factors used?",
+  "line": "Does {element} log every login attempt, both successful and failed, with metadata such as the method and factors used?",
   "follow_up": null,
   "reviewed_by": null
  },
@@ -2534,7 +2546,7 @@
  "V16.3.3": {
   "scope": "either",
   "form": "choice",
-  "line": "Does {element} log the security events your documents define, plus attempts to get around validation, business rules or anti-automation controls?",
+  "line": "Does {element} log the security events your documents define, plus attempts to get around security controls, such as validation, business rules or anti-automation?",
   "follow_up": null,
   "reviewed_by": null
  },
