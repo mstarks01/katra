@@ -1536,7 +1536,7 @@ def reading_usage(reading_id: str, owner_id: str, tokens: int) -> UsageRow:
 
 def counts_as_a_job(job: Envelope | UsageRow) -> bool:
     """Whether the rate limit counts ``job``: every job, and no usage row of
-    an image reading. **The one reader of that rule**, for both stores."""
+    an image reading. Both stores reach it through :func:`check_bounds`."""
     return not (isinstance(job, UsageRow) and is_reading_id(job.job_id))
 
 

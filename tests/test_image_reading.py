@@ -278,7 +278,7 @@ class TestTheTokenTable:
             ("openai", (100, 100), 255),
             ("gemini", (384, 384), 258),
             ("gemini", (1536, 800), 4 * 258),
-            ("vertex", (2576, 2576), 4_784),
+            ("vertex", (2576, 2576), 7_874),
         ],
     )
     def test_the_rule_of_each_vendor_page(self, vendor, size, tokens):

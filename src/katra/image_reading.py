@@ -251,7 +251,7 @@ async def _call(
         responses = [
             response
             async for response in reader.model.generate_content_async(
-                image_request(decoded.png, reader.sampling)
+                image_request(decoded.png, reader.sampling), False
             )
         ]
     except LiveInferenceRefused:

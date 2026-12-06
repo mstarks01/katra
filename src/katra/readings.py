@@ -104,8 +104,7 @@ READING_ID = r"^reading-[0-9a-f]{32}$"
 
 
 def is_reading_id(value: str) -> bool:
-    """Whether ``value`` has the shape of a reading ID: the one reader of
-    :data:`READING_ID` outside a field pattern."""
+    """Whether ``value`` has the shape of a reading ID (:data:`READING_ID`)."""
     return re.fullmatch(READING_ID, value) is not None
 
 
