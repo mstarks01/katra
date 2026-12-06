@@ -8,6 +8,7 @@ path every node's model call takes, and one real graph run through it.
 from __future__ import annotations
 
 import asyncio
+import re
 
 from google.adk.agents import LlmAgent
 from google.adk.models.llm_request import LlmRequest
@@ -17,11 +18,13 @@ from pydantic import BaseModel, Field
 from katra import graph
 from katra.budgets import retried_prompt_tokens
 from katra.provider import (
+    REASK_ERRORS_MAX_BYTES,
     REASK_INSTRUCTION,
     REASKS_METADATA_KEY,
     ExecutedLlm,
     GenerationRequest,
     GenerationResult,
+    schema_errors,
 )
 from katra.report import NodeRun, TokenUsage
 from katra.retry import ATTEMPTS_METADATA_KEY, RetryBudget, RetryPolicy
@@ -191,3 +194,42 @@ def test_a_graph_run_survives_one_bad_lane_answer():
     assert by_node(run)[lane].reasks == 1
     assert by_node(run)[lane].attempts == 2
     assert len(executor.seen) == 2
+
+
+class _Items(BaseModel):
+    items: list[int]
+
+
+def _answered(text: str) -> GenerationResult:
+    return GenerationResult(
+        content=types.Content(role="model", parts=[types.Part(text=text)]),
+        served_model=None,
+        usage=None,
+        finish_reason=None,
+        reported_charge_usd=None,
+        served_upstream=None,
+        cache_write_tokens=None,
+        schema_path=None,
+        refusal_category=None,
+    )
+
+
+def test_a_short_error_list_reaches_the_re_ask_whole():
+    errors = schema_errors(_Items, [_answered('{"items": ["a", "b"]}')])
+
+    assert errors is not None
+    assert errors.count("\n") == 1
+    assert "not shown" not in errors
+
+
+def test_the_errors_of_a_re_ask_stay_inside_their_bound():
+    """An answer can hold an error in each of many short items; the re-ask
+    sends no more error text than REASK_ERRORS_MAX_BYTES, and its last line
+    counts the errors left out."""
+    errors = schema_errors(
+        _Items, [_answered('{"items": ' + '["a"' + ',"a"' * 5000 + "]}")]
+    )
+
+    assert errors is not None
+    assert len(errors.encode()) <= REASK_ERRORS_MAX_BYTES
+    assert re.fullmatch(r"\(\d+ more errors not shown\)", errors.splitlines()[-1])

@@ -65,7 +65,12 @@ not write it.
 **A reading spends from the Account's token window.** Before the model call,
 a reading reserves an estimate in the same atomic step as a job's admission:
 the tokens of the sent PNG, the instruction and the output bound. A table keyed
-by Vendor gives the token count of an image. The measured usage replaces the
+by Vendor gives the token count of an image. The adapter can ask again once
+when an answer fails its schema, and the second call sends the image and the
+first answer again. So the estimate is the sum of each call that the adapter
+can make: the first call, and each re-ask that `MAX_REASKS` allows. Each
+re-ask adds the image, the text, the earlier answers, the error text and one
+more output bound. The measured usage replaces the
 estimate at the end. Several readings can start at once, so a check before the
 call and an addition after it would let them all pass the window together. No
 count limit of rows applies.

@@ -43,6 +43,7 @@ from katra.deployment import DEFAULT_IMAGE_DECODER_DIR
 __all__ = [
     "DECODER",
     "DECODE_TIMEOUT_SECONDS",
+    "MAX_SENT_EDGE",
     "DecodeOutcome",
     "DecodedImage",
     "DecoderCause",
@@ -80,6 +81,11 @@ _HEIC_BRANDS = frozenset(
     {b"heic", b"heix", b"hevc", b"hevx", b"heim", b"heis", b"hevm", b"hevs"}
     | {b"mif1", b"msf1"}
 )
+
+#: The longest edge of a PNG that the decoder writes: ``LONG_EDGE`` in
+#: ``image_decoder/src/main.rs``, which a test holds equal. A reading reserves
+#: its tokens for an image of this size before the decode.
+MAX_SENT_EDGE = 2_576
 
 #: The most bytes of the JSON line before the PNG. The line of a correct
 #: decoder holds four numbers.
