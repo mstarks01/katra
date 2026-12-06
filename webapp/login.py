@@ -1753,6 +1753,10 @@ if (link) {
     if (!code) { shown("The link holds no Link Code. Open the link that you got."); return; }
     try { started = await passkeys.post("/link/options", {code}); }
     catch (error) { shown(error.message); return; }
+    if (typeof started?.account !== "string" || !Array.isArray(started.passkeys)) {
+      shown("The service did not answer as expected. Open the link again.");
+      return;
+    }
     document.getElementById("link-account").textContent =
       `This Link Code adds a passkey to the account ${started.account}.`;
     const list = document.getElementById("link-passkeys");
