@@ -8,7 +8,7 @@ import json
 from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from contextlib import nullcontext, suppress
 from functools import partial
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, TypedDict
 
 from fastapi import FastAPI, Request
 from fastapi.responses import (
@@ -63,6 +63,7 @@ from webapp.cell import Cell, Current
 from webapp.job_refusals import REFUSAL_STATUS, refusal_key
 from webapp.login import check_stream, count_or_refuse
 from webapp.page import fields_refusal, json_body, json_message, model_body
+from webapp.page_words import READ_FROM_AN_IMAGE, FilesUsedNote
 from webapp.progress import progress_line
 from webapp.workspace import Workspace, job_or_none
 
@@ -330,8 +331,11 @@ async def _stream(
         yield _frame("failed", {"message": record.error or "The analysis failed."})
 
 
-#: The note of "Files used" for a Source that holds a confirmed reading.
-READ_FROM_AN_IMAGE = "Read from an image"
+class FilesUsedEntry(TypedDict):
+    """One Source that "Files used" lists: its label and its note."""
+
+    label: str
+    note: FilesUsedNote
 
 
 def _listed_in_files_used(source: Source) -> bool:
@@ -340,7 +344,7 @@ def _listed_in_files_used(source: Source) -> bool:
     return source.owner_file_id is not None or source.reading is not None
 
 
-def _files_used(sources: Sequence[Source]) -> list[dict[str, str]]:
+def _files_used(sources: Sequence[Source]) -> list[FilesUsedEntry]:
     """The label and the note of each Source that "Files used" lists, in the
     order of the job's own Sources, so a later edit or delete in Files changes
     nothing (ADRs 0119, 0162).

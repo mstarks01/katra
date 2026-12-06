@@ -40,6 +40,7 @@ from tests.source_tree import (
     without,
 )
 from tests.test_five_class_read import HELD_ROWS
+from webapp.page_words import READ_FROM_AN_IMAGE
 
 pytestmark = pytest.mark.lint
 
@@ -4856,3 +4857,15 @@ def test_ownership_has_one_reader():
 
 def test_each_declared_comparison_of_an_account_is_still_one():
     assert NOT_OWNERSHIP.keys() <= set(_sites(_compares_with_the_caller_s_account))
+
+
+def test_only_the_page_words_spell_the_note_of_a_reading():
+    """ "Files used" and the report's Source line read the note of a reading
+    from :data:`webapp.page_words.READ_FROM_AN_IMAGE`. No other module, page
+    or script of the service spells it."""
+    spelled = [
+        path.relative_to(REPO_ROOT).as_posix()
+        for path in source_files(*PYTHON, suffixes=(".py", ".js", ".html"))
+        if READ_FROM_AN_IMAGE in path.read_text(encoding="utf-8")
+    ]
+    assert spelled == ["webapp/page_words.py"]

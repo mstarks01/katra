@@ -27,6 +27,7 @@ from katra.job_state import (
     PageStatus,
 )
 from katra.report_changes import Change, FindingChange
+from katra.sources import SourceKind
 
 #: Why an open fact is still open, as the owner reads it under a finding.
 WHY_OPEN: Mapping[FactStatus, str] = MappingProxyType(
@@ -153,6 +154,28 @@ def change_line(change: FindingChange) -> str:
     )
 
 
+#: The note beside a Source that a model read from an image.
+ReadingNote = Literal["Read from an image"]
+
+#: The note of a reading: in "Files used" and on the report's Source line.
+READ_FROM_AN_IMAGE: ReadingNote = "Read from an image"
+
+#: The note of each Source that "Files used" lists: the kind of a copy of a
+#: text Owner File, or :data:`READ_FROM_AN_IMAGE` for a reading. The set holds
+#: the kind ``answers`` too, which no Owner File has, so no entry shows it.
+FilesUsedNote = Literal[SourceKind, ReadingNote]
+
+#: A field of a :class:`~katra.report.SourceRef` that the report notes beside
+#: its label.
+NotedSourceField = Literal["image"]
+
+#: The note beside the label of a Source on the report's Source line, by the
+#: field of the Source that holds a value. A Source with no entry shows its label alone.
+SOURCE_NOTES: Mapping[NotedSourceField, ReadingNote] = MappingProxyType(
+    {"image": READ_FROM_AN_IMAGE}
+)
+
+
 #: The keys of the ``report_words`` island, as ``report_view.js`` reads them.
 ReportTable = Literal[
     "why_open",
@@ -162,6 +185,7 @@ ReportTable = Literal[
     "ground_kind",
     "severity",
     "recommendations",
+    "source_notes",
 ]
 
 #: Every table the report page reads, by its key in the ``report_words`` island.
@@ -174,6 +198,7 @@ REPORT_WORDS: Mapping[ReportTable, Mapping[Any, object]] = MappingProxyType(
         "ground_kind": GROUND_KIND_WORDS,
         "severity": SEVERITY_LABELS,
         "recommendations": RECOMMENDATION_HEADINGS,
+        "source_notes": SOURCE_NOTES,
     }
 )
 
