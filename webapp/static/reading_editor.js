@@ -258,15 +258,18 @@ function mountReadingEditor(container, reading, { typeNouns, limits, imageUrl, o
   // Whether a new edit may start: an open label editor closes first, and one
   // that refuses its text stays open with the reason.
   const mayEdit = () => !labelEditor || labelEditor.close(true);
-  // While a label editor refuses its text, a press, a click or a double-click
-  // anywhere else in the editor does nothing. This is the one guard of each
-  // edit path: a drag, a button, a choice, a row of "To check" and Confirm.
-  // The focus stays in the label editor, so no key reaches another control.
-  ["pointerdown", "mousedown", "click", "dblclick"].forEach(type => root.addEventListener(type, event => {
-    if (labelEditor && !labelEditor.node.contains(event.target) && !mayEdit()) {
-      event.preventDefault();
-      event.stopPropagation();
-    }
+  // While a label editor refuses its text, a press, a click, a double-click
+  // or a key anywhere else in the editor does nothing, and the editor says
+  // the reason again. This guards each pointer and key path: a drag, a
+  // button, a choice, a row of "To check" and Confirm. A label editor with a
+  // valid text passes each event, and it saves when the focus leaves it.
+  // A cancelled pointerdown sends no mousedown, so pointerdown is only
+  // stopped, and mousedown is cancelled, which keeps the focus.
+  ["pointerdown", "mousedown", "click", "dblclick", "keydown"].forEach(type => root.addEventListener(type, event => {
+    if (!labelEditor || labelEditor.node.contains(event.target) || !labelEditor.refuses()) return;
+    if (type !== "pointerdown") event.preventDefault();
+    event.stopPropagation();
+    if (type === "mousedown") labelEditor.close(true);
   }, true));
   const model = () => {
     const model = { trust_boundaries: boundaries.map(b => ({ id: b.key, name: b.name })), data_flows: [] };
@@ -630,7 +633,10 @@ function mountReadingEditor(container, reading, { typeNouns, limits, imageUrl, o
     editor.style.top = `${box.top - base.top + figure.scrollTop}px`;
     editor.style.minWidth = `${Math.max(box.width, 160)}px`;
     figure.append(editor);
-    labelEditor = { close, node: editor };
+    // Whether the text of the editor is refused, with no save.
+    const refuses = () => item.kind !== "flow"
+      && Boolean(nameRefusal(inputs[0].value.trim(), item.kind === "element" ? elements : boundaries, thing));
+    labelEditor = { close, refuses, node: editor };
     editor.scrollIntoView({ block: "nearest", inline: "nearest" });
     inputs[0].focus({ preventScroll: true });
     inputs[0].select();

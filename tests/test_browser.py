@@ -3351,6 +3351,33 @@ def test_a_refused_label_keeps_its_editor_open(browser):
     assert changes == 0
 
 
+def test_a_drag_saves_a_valid_label_and_goes_on(browser):
+    """A label editor with a valid name lets a drag start: the editor saves
+    the name when the focus leaves it, and the drag adds its data flow."""
+    page, errors = _editor_page(browser, _reading())
+    page.dblclick(_element_at("Box 1"))
+    page.fill(".reading-label-edit input", "Proxy")
+    page.hover(_element_at("Browser"))
+    _drag(
+        page,
+        _centre(page, "circle.port >> nth=2"),
+        _centre(page, _element_at("Admin")),
+    )
+    page.keyboard.press("Escape")
+    after = _last_change(page)
+    page.close()
+
+    assert errors == []
+    assert "Proxy" in {e.name for e in after.elements}
+    assert (
+        after.data_flows[-1].source.name,
+        after.data_flows[-1].destination.name,
+    ) == (
+        "Browser",
+        "Admin",
+    )
+
+
 def test_delete_removes_the_selected_item_only_from_the_drawing(browser):
     """Delete and Backspace remove the selected item while the focus is in
     the drawing, and do nothing while the focus is on a button."""
