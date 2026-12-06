@@ -939,7 +939,7 @@ function mountReadingEditor(container, reading, {
       // origin the editor does not know, changes nothing: the server still
       // holds its own origins, and the next save or load shows them.
       const fits = lists.every(([items, kept]) => Array.isArray(kept) && kept.length === items.length
-        && kept.every(item => Object.hasOwn(ORIGINS, item.origin)));
+        && kept.every(item => Object.hasOwn(ORIGINS, item?.origin)));
       if (!fits) return;
       for (const [items, kept] of lists) {
         items.forEach((item, at) => { item.origin = kept[at].origin; });

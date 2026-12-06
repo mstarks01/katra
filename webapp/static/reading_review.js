@@ -60,15 +60,18 @@ function mountReadingReview(host, row, {
     unsaved = null;
     const sent = ++saves;
     const saved = await readingRequest("PUT", url, { dfd }, "The service did not save the edit.");
+    // A newer save or the confirm sends the whole reading again, so its
+    // answer, not this one, tells the person the outcome.
+    if (sent !== saves) return;
     if (saved.error) {
       problem(saved.error);
       return;
     }
     if (unsaved) return;
     problem("");
-    // The server decides each origin. With no newer save sent or edit
+    // The server decides each origin. With no newer save sent and no edit
     // waiting, the editor's lists are the ones it saved, in the same order.
-    if (sent === saves) editor.takeOrigins(saved.body.dfd);
+    editor.takeOrigins(saved.body.dfd);
   };
 
   const onChange = (dfd) => {
