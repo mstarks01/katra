@@ -3339,8 +3339,7 @@ def test_a_refused_label_keeps_its_editor_open(browser):
         )
         page.click(".reading-selected .danger")
         page.click(".reading-check button >> nth=0")
-        page.focus(_element_at("Admin"))
-        page.keyboard.press("Delete")
+        page.dispatch_event(_element_at("Admin"), "keydown", {"key": "Delete"})
         seen.append(
             (
                 page.locator(".reading-label-edit").count(),
@@ -3420,7 +3419,8 @@ def test_a_click_saves_a_valid_label_and_acts(browser):
 
 def test_a_double_tap_edits_a_label_on_a_touch_screen(browser):
     """A tap selects an item, and a later tap clears it. A second tap within
-    500 ms on the same item edits its label, as a double-click does."""
+    500 ms on the same item edits its label, as a double-click does, and the
+    label editor keeps the focus also where the tap is not under it."""
     page, errors = _editor_page(browser, _reading(), has_touch=True)
     page.tap(_element_at("Web app"))
     selected = page.locator(".reading-selected h3").inner_text()
@@ -3431,10 +3431,22 @@ def test_a_double_tap_edits_a_label_on_a_touch_screen(browser):
     page.tap(_element_at("Web app"))
     page.tap(_element_at("Web app"))
     editing = page.input_value(".reading-label-edit input")
+    page.keyboard.press("Escape")
+    zone = page.locator(f"{_zone_at('Internet')} > rect").bounding_box()
+    below = (zone["x"] + 20, zone["y"] + zone["height"] - 20)
+    page.wait_for_timeout(600)
+    page.touchscreen.tap(*below)
+    page.touchscreen.tap(*below)
+    page.wait_for_timeout(300)
+    zone_editing = [
+        page.locator(".reading-label-edit").count(),
+        page.evaluate("document.activeElement.value"),
+    ]
     page.close()
 
     assert errors == []
     assert (selected, cleared, editing) == ("Selected element", True, "Web app")
+    assert zone_editing == [1, "Internet"]
 
 
 def test_delete_removes_the_selected_item_only_from_the_drawing(browser):

@@ -819,7 +819,17 @@ function mountReadingEditor(container, reading, { typeNouns, limits, imageUrl, o
   // on one item edits its label: for a mouse, the second press of the
   // browser's count of the clicks; for a touch or a pen, which sends its
   // mousedown after the release, a second tap within 500 ms.
-  figure.addEventListener("mousedown", event => { if (press) press.count = event.detail; });
+  // The label editor that a touch double tap opened keeps the focus: the
+  // mousedown that the touch sends after the release must not move it.
+  let tapOpened = null;
+  figure.addEventListener("mousedown", event => {
+    if (press) press.count = event.detail;
+    const opened = tapOpened;
+    tapOpened = null;
+    if (opened !== null && event.timeStamp - opened < 1000 && labelEditor && !labelEditor.node.contains(event.target)) {
+      event.preventDefault();
+    }
+  });
   const tapped = (event, tap) => {
     if (!tap || Math.hypot(event.clientX - tap.x, event.clientY - tap.y) > 6) return;
     const again = Boolean(lastTap) && same(lastTap.item, tap.item);
@@ -828,6 +838,7 @@ function mountReadingEditor(container, reading, { typeNouns, limits, imageUrl, o
     if (twice) {
       select(tap.item);
       openLabel(tap.item);
+      if (event.pointerType !== "mouse") tapOpened = event.timeStamp;
     } else {
       select(same(tap.item, selected) ? null : tap.item);
     }
