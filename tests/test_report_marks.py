@@ -10,19 +10,18 @@ from collections import Counter
 
 import pytest
 
-from katra import Report, graph
+from katra import Report, graph, report_marks
 from katra.basis import unbased_attributes, unbased_controls
 from katra.claims import ClaimSources
 from katra.grounding import meaning_moved
 from katra.jobs import Checkpoint, JobRecord, PipelineCompleted, Resumption
 from katra.pipeline import _seeded_state
-from katra import report_marks
 from katra.readings import TypedDfd
 from katra.report_marks import (
     ADDED_BY_ANALYST,
     UNBASED_ATTRIBUTE,
-    analyst_added,
     UNBASED_CONTROL,
+    analyst_added,
     claim_sources,
     rest_only_lines,
     sources_line,
@@ -33,10 +32,10 @@ from katra.sources import DEFAULT_DESCRIPTION_LABEL, Source, text_digest
 from tests.factories import (
     DESCRIPTION_TEXT,
     claims_json,
-    sample_proposal,
-    valid_model,
     reading_source,
+    sample_proposal,
     sample_selection,
+    valid_model,
     valid_reading,
 )
 from tests.factories import scripted_pipeline as build
@@ -261,7 +260,8 @@ class TestTheItemsTheAnalystAdded:
     def test_an_added_element_of_an_unknown_type_marks_nothing(self):
         reading = added(valid_reading(), elements=("Web App",))
         elements = tuple(
-            each.model_copy(update={"type": "unknown"}) if each.name == "Web App"
+            each.model_copy(update={"type": "unknown"})
+            if each.name == "Web App"
             else each
             for each in reading.elements
         )
@@ -298,7 +298,9 @@ class TestTheItemsTheAnalystAdded:
     def test_an_added_flow_that_two_report_flows_match_marks_neither(self):
         model = valid_model()
         [login, order] = model.data_flows
-        second = login.model_copy(update={"id": f"{LOGIN}-again", "name": "Login again"})
+        second = login.model_copy(
+            update={"id": f"{LOGIN}-again", "name": "Login again"}
+        )
         model = model.model_copy(update={"data_flows": [login, second, order]})
         reading = added(valid_reading(), flows=(0,))
         assert analyst_added(model, [reading]) == []

@@ -45,6 +45,7 @@ class Report:
     shared_element_names: list[
         SharedElementName
     ]  # different-typed elements sharing one name slug
+    analyst_added: list[str]  # IDs of the items the analyst added to a confirmed reading
     unbased_controls: (
         list[UnbasedControl] | None
     )  # stated controls no word of their Source states; null before 4.2
@@ -711,6 +712,31 @@ is why it carries element IDs and no `claim_id` — and why it sits on the
 envelope beside the model it describes rather than on any block. It is
 recomputable from the
 report's own embedded `system_model`, by design.
+
+## `analyst_added` — the items that the analyst added to a reading
+
+A list of Element IDs. Each names an element or a data flow of
+`system_model` that the analyst added to a confirmed **Reading** of the job,
+so the model did not read it from the image. Code decides the list
+(`katra.report_marks.analyst_added`), and no model does.
+
+- An element matches each element and trust boundary of the job's confirmed
+  readings whose Element ID, from `derive_element_id`, is its ID.
+- A data flow matches each data flow of the readings between the elements of
+  its two ends: in its direction for a `one_way` flow, and either way for the
+  others. A reading's flow has no label, so its two ends are the part of its
+  flow identity that a reading holds.
+- The ID goes on the list only where exactly one item matches and that item
+  has the `origin` `added`. A reading's flow that matches two data flows of the
+  model marks neither. A missing mark is the safe error; a wrong mark is not.
+- An item of the type `unknown` has no Element ID, so it gets no mark.
+
+The report page lists each item under "Added by the analyst", and the
+Markdown export lists it under "Marks on the system model". The readings stay
+out of the report, so a load checks only that each ID names an element of
+`system_model`. The field defaults to an empty list, so the schema version
+stays 4.3, as for `SourceRef.image` in
+[ADR 0164](adr/0164-a-reading-is-a-row-in-both-uploads.md).
 
 ## `unbased_controls` — stated controls that no source states
 

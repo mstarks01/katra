@@ -340,8 +340,9 @@ def _diagram_issues(
     return _graph_issues(model, source_label, nodes, edges, node_names)
 
 
-#: The arrow of each direction of a reading's data flow.
-_ARROWS: dict[Direction, Arrow] = {
+#: The arrow of each direction of a reading's data flow. The gate and
+#: :func:`~katra.report_marks.analyst_added` read it.
+READING_ARROWS: dict[Direction, Arrow] = {
     "one_way": "forward",
     "two_ways": "both",
     "none": "none",
@@ -349,6 +350,7 @@ _ARROWS: dict[Direction, Arrow] = {
 
 #: The element class of each type that a reading states, and ``None`` for
 #: ``unknown``, which names no class, so the gate checks no unknown type.
+#: The gate and :func:`~katra.report_marks.analyst_added` read it.
 READING_TYPE_CLASSES: dict[ElementType, type[Element] | None] = {
     "external_entity": ExternalEntity,
     "process": Process,
@@ -378,7 +380,7 @@ def _reading_issues(
         (
             index[flow.source.name],
             index[flow.destination.name],
-            _ARROWS[flow.direction],
+            READING_ARROWS[flow.direction],
             None,
         )
         for flow in dfd.data_flows

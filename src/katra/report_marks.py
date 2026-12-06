@@ -36,7 +36,7 @@ from katra.system_model import (
     TrustBoundary,
     derive_element_id,
 )
-from katra.validation import READING_TYPE_CLASSES
+from katra.validation import READING_ARROWS, READING_TYPE_CLASSES
 
 __all__ = [
     "ADDED_BY_ANALYST",
@@ -244,7 +244,8 @@ def analyst_added(model: SystemModel, readings: Iterable[TypedDfd]) -> list[str]
     An element of the model matches each element and trust boundary of the
     readings whose Element ID is its ID. A data flow of the model matches
     each data flow of the readings between the elements of its two ends:
-    in its direction for a ``one_way`` flow, and either way for the others.
+    in its direction for a ``one_way`` flow, and either way for the others,
+    as the gate reads them (:data:`~katra.validation.READING_ARROWS`).
     A reading's flow states no label, so its two ends are all of its flow
     identity that a reading holds.
 
@@ -273,7 +274,10 @@ def analyst_added(model: SystemModel, readings: Iterable[TypedDfd]) -> list[str]
             if source is not None and destination is not None:
                 flows.append(
                     _ReadFlow(
-                        source, destination, flow.direction != "one_way", flow.origin
+                        source,
+                        destination,
+                        READING_ARROWS[flow.direction] != "forward",
+                        flow.origin,
                     )
                 )
 
