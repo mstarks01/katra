@@ -121,6 +121,13 @@ FORM_READINGS_FULL = (
     " one, or wait for one to end."
 )
 
+#: How long a reading of the form waits before it tries again, while a Files
+#: upload of the same account holds the account's one place in the decode,
+#: and how many times it tries. A decode takes 20 s at most, so the tries
+#: cover 30 s.
+BUSY_WAIT_SECONDS = 0.5
+BUSY_TRIES = 60
+
 #: The answer of a reading of the form that failed with no refusal. The log
 #: holds the type of the fault.
 _READING_FAULT = "The service could not read the image. Remove it and try again."
@@ -509,9 +516,14 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
         reading_id: str, data: bytes, name: str, owner: str
     ) -> None:
         """Read the image of a direct upload into the row ``reading_id``.
-        One owner's readings run one at a time, in the order of their
-        uploads. A reading that the form removed during its call deletes its
-        row at the end."""
+        One owner's readings of the form run one at a time, in the order of
+        their uploads. ``read_image`` decodes the image and calls the model in
+        one call, and it refuses a second decode of an owner, so the turn
+        covers the whole call: a second reading of the form then never meets
+        that refusal. A reading that the form removed during its call deletes
+        any row that it wrote at the end; where that delete fails, the row
+        stays until the sweep of its lifetime, and no route of the form
+        answers it while the entry is held."""
         entry = form_readings.held[reading_id]
         outcome: ReadingRow | str | None = _READING_FAULT
         try:
@@ -523,7 +535,9 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
             try:
                 with anyio.CancelScope(shield=True):
                     if entry.removed and isinstance(outcome, ReadingRow):
-                        await store.remove_direct_reading(reading_id, owner)
+                        await store.remove_direct_reading(
+                            reading_id, owner, datetime.now(UTC)
+                        )
             except Exception as exc:  # noqa: BLE001 -- no request waits
                 # The row stays until the sweep of its lifetime.
                 logger.error(
@@ -542,33 +556,44 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
     ) -> ReadingRow | str | None:
         """The row of a direct upload's reading in its turn, or the message of
         its failure. ``None`` for a reading that the form removed before its
-        turn, which spends nothing."""
-        if entry.removed:
-            return None
-        current = cell.read()
-        reader = current.image_model
-        if reader is None:
-            return NO_IMAGES
-        try:
-            outcome = await read_image(
-                data,
-                reading_id=reading_id,
-                owner_id=owner,
-                owner_file_id=None,
-                name=name,
-                reader=reader,
-                store=store,
-                budget=current.answers.budget,
-                keep_file=None,
-                source_size=None,
-            )
-        except ImageReaderMissing:
-            # image_reading logged the fault, quoted as one value.
-            return _NO_DECODER
-        except Exception as exc:  # noqa: BLE001 -- no request waits
-            logger.error("a reading of the form failed (%s)", type(exc).__name__)
-            return _READING_FAULT
-        return outcome.message if isinstance(outcome, ReadingRefusal) else outcome
+        turn, which spends nothing.
+
+        A Files upload of the same account can hold the account's one place
+        in the decode. The reading then waits and tries again, up to
+        :data:`BUSY_TRIES` times. The refusal comes before the reservation,
+        so a try that meets it spends nothing."""
+        for _ in range(BUSY_TRIES):
+            if entry.removed:
+                return None
+            current = cell.read()
+            reader = current.image_model
+            if reader is None:
+                return NO_IMAGES
+            try:
+                outcome = await read_image(
+                    data,
+                    reading_id=reading_id,
+                    owner_id=owner,
+                    owner_file_id=None,
+                    name=name,
+                    reader=reader,
+                    store=store,
+                    budget=current.answers.budget,
+                    keep_file=None,
+                    source_size=None,
+                )
+            except ImageReaderMissing:
+                # image_reading logged the fault, quoted as one value.
+                return _NO_DECODER
+            except Exception as exc:  # noqa: BLE001 -- no request waits
+                logger.error("a reading of the form failed (%s)", type(exc).__name__)
+                return _READING_FAULT
+            if not isinstance(outcome, ReadingRefusal):
+                return outcome
+            if outcome.cause != "busy":
+                return outcome.message
+            await asyncio.sleep(BUSY_WAIT_SECONDS)
+        return outcome.message
 
     @app.post("/workspace/readings")
     async def start_form_reading(request: Request) -> Response:
@@ -606,12 +631,13 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
         return JSONResponse({"id": reading_id}, status_code=202)
 
     async def held_direct(reading_id: str, request: Request) -> ReadingRow | None:
-        """The caller's direct upload's reading ``reading_id``, or ``None``."""
-        if not is_reading_id(reading_id):
+        """The caller's direct upload's reading ``reading_id``, or ``None``.
+        ``None`` too while the form holds an entry of the reading: its call
+        runs, it failed, or the form removed it. The store is not asked."""
+        owner = granted_owner(request)
+        if not is_reading_id(reading_id) or form_readings.of(reading_id, owner):
             return None
-        return await store.direct_reading(
-            reading_id, granted_owner(request), datetime.now(UTC)
-        )
+        return await store.direct_reading(reading_id, owner, datetime.now(UTC))
 
     @app.get("/workspace/readings/{reading_id}")
     async def form_reading(reading_id: str, request: Request) -> Response:
@@ -619,6 +645,8 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
         runs, ``failed`` with its message, or the reading row."""
         entry = form_readings.of(reading_id, granted_owner(request))
         if entry is not None:
+            if entry.removed:
+                return json_message(404, MISSING_DIAGRAM)
             if entry.failure_message is None:
                 return JSONResponse({"id": reading_id, "state": "reading"})
             return JSONResponse(
@@ -652,13 +680,15 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
         owner = granted_owner(request)
         entry = form_readings.of(reading_id, owner)
         if entry is not None:
+            if entry.removed:
+                return json_message(404, MISSING_DIAGRAM)
             if entry.failure_message is None:
                 entry.removed = True
             else:
                 del form_readings.held[reading_id]
             return Response(status_code=204)
         if not is_reading_id(reading_id) or not await store.remove_direct_reading(
-            reading_id, owner
+            reading_id, owner, datetime.now(UTC)
         ):
             return json_message(404, MISSING_DIAGRAM)
         return Response(status_code=204)
@@ -717,10 +747,11 @@ class _FormReadings:
 
     def of(self, reading_id: str, owner_id: str) -> _FormReading | None:
         """The held reading ``reading_id`` of ``owner_id``, or ``None``:
-        another owner's reading, and one that the form removed, read as a
-        missing one."""
+        another owner's reading reads as a missing one. A removed entry is
+        given, so that each route answers it as missing and never asks the
+        store."""
         entry = self.held.get(reading_id)
-        if entry is None or entry.owner_id != owner_id or entry.removed:
+        if entry is None or entry.owner_id != owner_id:
             return None
         return entry
 

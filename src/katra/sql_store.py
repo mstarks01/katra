@@ -3432,13 +3432,23 @@ class SqlJobStore:
         row = _reading_row(dict(found._mapping))
         return None if row.expired(now) else row
 
-    async def remove_direct_reading(self, reading_id: str, owner_id: str) -> bool:
+    async def remove_direct_reading(
+        self, reading_id: str, owner_id: str, now: datetime
+    ) -> bool:
         """Delete the owner's direct upload's reading ``reading_id`` in any
-        state. False where no such row is held."""
+        state. False where no such row is held, or where the row is past its
+        lifetime at ``now``: the sweep deletes it, and the answer is the one
+        of a missing row."""
+        held = _file_reading(reading_id, None, owner_id)
         async with self._transaction(writes=True) as connection:
-            removed = await connection.execute(
-                delete(readings).where(*_file_reading(reading_id, None, owner_id))
-            )
+            found = (
+                await connection.execute(
+                    select(readings).where(*held).with_for_update()
+                )
+            ).one_or_none()
+            if found is None or _reading_row(dict(found._mapping)).expired(now):
+                return False
+            removed = await connection.execute(delete(readings).where(*held))
         return removed.rowcount == 1
 
     async def sweep_readings(self, now: datetime) -> int:

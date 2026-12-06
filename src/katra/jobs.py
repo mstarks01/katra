@@ -1381,10 +1381,13 @@ class WorkStore(JobStore, Protocol):
         nothing about another owner."""
         ...
 
-    async def remove_direct_reading(self, reading_id: str, owner_id: str) -> bool:
+    async def remove_direct_reading(
+        self, reading_id: str, owner_id: str, now: datetime
+    ) -> bool:
         """Delete the owner's direct upload's reading ``reading_id`` in any
-        state (ADR 0164). False where no such row is held: a reading of an
-        Owner File goes only with a discard, a confirm or its file."""
+        state (ADR 0164). False where no such row is held, and for a row past
+        :data:`~katra.readings.DIRECT_READING_LIFETIME` at ``now``: a reading
+        of an Owner File goes only with a discard, a confirm or its file."""
         ...
 
     async def confirmed_reading(
