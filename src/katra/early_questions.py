@@ -708,6 +708,10 @@ def uncompared(
     question keeps its place, because it is an ordinary open-fact question.
     """
     question = REGISTRY["network-membership"].question
+    zones = {
+        UnknownRef(element_id=element, attribute=ZONE_ATTRIBUTE).key
+        for element in placed
+    }
     return tuple(
         replace(
             asked,
@@ -718,8 +722,7 @@ def uncompared(
                 compared=False,
             ),
         )
-        if key_ref(asked.key).attribute == ZONE_ATTRIBUTE
-        and key_ref(asked.key).element_id in placed
+        if asked.key in zones
         else asked
         for asked in questions
     )
