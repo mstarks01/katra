@@ -171,6 +171,26 @@ const questionList = ({
   };
 
   // ---- Rows ---------------------------------------------------------------
+  // The values the Sources state for a fact where they disagree, in the
+  // service's fixed words (ADR 0163): the lead sentence, the question, then
+  // one line for each value. Every line is untrusted and lands as text.
+  const conflictOf = (q) => {
+    if (!q.conflict) return [];
+    const box = document.createElement("div");
+    box.className = "source-conflict";
+    const lead = document.createElement("p");
+    lead.textContent = q.conflict.lead;
+    const ask = document.createElement("p");
+    ask.textContent = q.conflict.question;
+    const lines = document.createElement("ul");
+    for (const text of q.conflict.lines) {
+      const line = document.createElement("li");
+      line.textContent = text;
+      lines.append(line);
+    }
+    box.append(lead, ask, lines);
+    return [box];
+  };
   // A fact row: label, context, editor. `read` is the answer as the service
   // takes it, or null; `set` writes an answer into the editor.
   const drawFact = (row, prefill) => {
@@ -189,7 +209,7 @@ const questionList = ({
     fields.className = "answer-fields";
     fields.append(" ", ...nodes, " ", ...extras(row));
     row.node.dataset.layout = q.choices?.length ? "split" : "stack";
-    row.node.replaceChildren(...(row.tick ? [row.tick] : []), title, ...notes(row), fields);
+    row.node.replaceChildren(...(row.tick ? [row.tick] : []), title, ...conflictOf(q), ...notes(row), fields);
   };
   // A saved answer, compact and in place, with "Change".
   const drawCompact = (row, answer) => {

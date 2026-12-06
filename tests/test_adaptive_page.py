@@ -653,3 +653,34 @@ calls.push({ said: text(ids.questions).toLowerCase(), saveHidden: ids.save.hidde
     assert "round" not in seen[-1]["said"]
     assert "next" not in seen[-1]["said"]
     assert seen[-1]["saveHidden"], "no save button shows while nothing is unsaved"
+
+
+def test_a_conflict_shows_each_value_its_source_and_its_quote_as_text():
+    """The service's fixed words land as text, an untrusted quote included."""
+    zone = _text_row(["process:web-app", "trust_zone", "", "", "", ""], "Zone?") | {
+        "kind": "attribute",
+        "group": "trust_zone",
+        "group_heading": "What is the trust zone for each part?",
+        "conflict": {
+            "lead": "Your sources state this differently.",
+            "question": "Which zone does Web App run in?",
+            "lines": [
+                "Internal Network: Whiteboard, the confirmed diagram reading",
+                'Internet: Description, "<b>runs</b> in the internet zone."',
+            ],
+            "compared": True,
+        },
+    }
+    steps = """
+const box = ids.list.children[0];
+const shown = walk(box).find((n) => n.className === "source-conflict");
+calls.push({ shown: shown.children.map(text), html: walk(box).some((n) => n.tag === "b" && text(n) === "runs") });
+"""
+    seen = run(payload(early_questions=[zone]), steps)["calls"][-1]
+    assert seen["shown"] == [
+        "Your sources state this differently.",
+        "Which zone does Web App run in?",
+        "Internal Network: Whiteboard, the confirmed diagram reading"
+        'Internet: Description, "<b>runs</b> in the internet zone."',
+    ]
+    assert not seen["html"]

@@ -1469,7 +1469,7 @@ A waiting job also lists `early_questions`: the open facts of its model, the
 most likely needed first, before any finding exists. Each entry is
 `{key, kind, label, reasons, frameworks, choices, form, suggestions, facets,
 asks, max_length, decisions, group, group_heading, element, parent, gates,
-excerpt, reason, rank}`. `kind`, `form`, `suggestions`, `facets`, `asks` and
+conflict, excerpt, reason, rank}`. `kind`, `form`, `suggestions`, `facets`, `asks` and
 `max_length` have the meaning that they have for
 [the report's open facts](#the-reports-open-facts). An early question asks
 every facet of its question. `frameworks` names the selected frameworks that
@@ -1480,6 +1480,20 @@ It is empty where the question names no element. `group` is the question kind
 or the attribute. `group_heading` is its question with no element named, so a
 page can ask each question once and list the elements under it by their
 `element` name. The list keeps its order in a group and across the groups.
+
+`conflict` is `null` unless the Sources state different values for the
+field ([ADR 0163](adr/0163-an-answer-is-the-adjudication-of-a-conflict.md)).
+It is then `{lead, question, lines, compared}`, in fixed words: the lead
+sentence "Your sources state this differently.", the question of the field
+about the element, and one line for each value. A line gives the value, then
+each Source that states it and its quote. A confirmed reading shows "the
+confirmed diagram reading" in place of its quote. The values come first among
+the `choices`, and the question comes before each field question with no
+conflict in its framework's turn. Where the deployment sets
+`KATRA_ASSERTIONS` off, no rows compare the Sources. A zone question about an
+element that a confirmed reading places then has `compared` false, and its
+one line is "This deployment does not compare sources, so their values are
+not shown." It keeps its place in the list. Show each string as text.
 
 `reasons` gives the effect sentence of each rule that reads the fact on the
 element: what an answer informs. Where no rule reads the fact, it gives one
