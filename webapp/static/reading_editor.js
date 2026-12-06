@@ -233,7 +233,7 @@ function mountReadingEditor(container, reading, { typeNouns, limits, imageUrl, o
       "Click to select, and double-click a label to edit it. Drag an element into another column,"
       + ` or a column to another place. Drag from a dot on an element to another element to add a ${FLOW}.`));
   const figure = html("figure", { class: "model-diagram reading-drawing" });
-  const legend = html("figcaption", {}, modelDiagram.legend(typeNouns));
+  const legend = html("div", { class: "model-diagram reading-legend" }, modelDiagram.legend(typeNouns));
   const selectedPanel = html("section", { class: "reading-selected", hidden: true });
   const checkPanel = html("section", { class: "reading-check" });
   const confirmReason = html("p", { class: "reading-refusal", id: `reading-refusal-${Math.random().toString(36).slice(2)}` });
@@ -403,8 +403,8 @@ function mountReadingEditor(container, reading, { typeNouns, limits, imageUrl, o
       ? elements.filter(e => e.boundary === end.key).map(e => e.key)
       : (openGroups.find(g => g.name === end.name) || { members: [] }).members;
     return [
-      { value: "", text: `${end.name} (${drawnWords(end.kind)}, not an element)`, disabled: true },
-      { group: `In ${end.name}`, options: all.filter(o => members.includes(o.value)) },
+      { value: "", text: `${endName(end)} (${drawnWords(end.kind)}, not an element)`, disabled: true },
+      { group: `In ${endName(end)}`, options: all.filter(o => members.includes(o.value)) },
       { group: "Other elements", options: all.filter(o => !members.includes(o.value)) },
     ];
   };
@@ -480,7 +480,7 @@ function mountReadingEditor(container, reading, { typeNouns, limits, imageUrl, o
       const why = ["source", "destination"].flatMap(side => {
         const end = f[side];
         if (end.kind !== "element") {
-          return [`The ${side} end is the ${drawnWords(end.kind)} ${end.name}, not an element, so the gate does not`
+          return [`The ${side} end is the ${drawnWords(end.kind)} ${endName(end)}, not an element, so the gate does not`
             + ` check this ${FLOW}. Point the end at an element.`];
         }
         return marks.filter(m => m.flow === f.key && m.end === side).map(m =>

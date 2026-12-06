@@ -3213,7 +3213,7 @@ def test_the_reading_editor_lists_what_to_check(browser):
     assert "The model made up this name." in rows[0]
     assert "The model could not tell the type." in rows[1]
     assert "The reading added this element" in rows[2]
-    assert "not an element, so the gate does not check" in rows[3]
+    assert "end is the trust boundary Core, not an element, so the gate" in rows[3]
     assert "The image drew the destination end at the trust boundary Partner" in rows[4]
     assert selected == "Selected element"
 
@@ -3352,16 +3352,18 @@ def test_the_reading_editor_shows_the_image_as_a_thumbnail(browser):
 
 def test_the_reading_editor_uses_the_stride_terms(browser):
     """The editor names an element, a data flow and a trust boundary in the
-    STRIDE terms, and an element with no trust boundary is under "No trust
-    boundary stated"."""
+    STRIDE terms, an element with no trust boundary is under "No trust
+    boundary stated", and the legend of the drawing is under the drawing."""
     page, errors = _editor_page(browser, _reading())
     page.click(_element_at("Web app"))
     text = page.locator("#host").inner_text()
     drawn = page.locator("g.zone.unplaced").text_content()
+    swatch = page.locator(".reading-legend svg").first.bounding_box()
     page.close()
 
     assert errors == []
     assert "No trust boundary stated" in drawn
+    assert (swatch["width"], swatch["height"]) == (40, 24)
     for term in ("Selected element", "Trust boundary", "Add a data flow to"):
         assert term in text, term
     for word in ("zone", "node", "edge", "part "):
