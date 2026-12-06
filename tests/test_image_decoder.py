@@ -332,7 +332,7 @@ def test_a_refusal_line_too_deep_to_parse_does_not_decode(monkeypatch):
         raise RecursionError("maximum recursion depth exceeded")
 
     monkeypatch.setattr(images, "_run", refused)
-    monkeypatch.setattr(images.json, "loads", too_deep)
+    monkeypatch.setattr(json, "loads", too_deep)
 
     assert _refused(_png(1, 1)).cause == "undecodable"
 
