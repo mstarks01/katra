@@ -123,13 +123,20 @@ const formDiagrams = (() => {
 
   // ---- the review ----
 
+  // The saves and the confirms that closed reviews still send. Each open
+  // reads its reading after them.
+  let pending = Promise.resolve();
+
   // Close the review. With `keep`, the review sends the unsaved edit at
-  // once, and the promise gives the error of that save, or "". Without it,
-  // the review drops the unsaved edit.
+  // once, and the promise gives the error of that save, or "", once that
+  // save and a confirm in flight end. Without it, the review drops the
+  // unsaved edit.
   const closeReview = (keep) => {
     let saved = Promise.resolve("");
-    if (review && keep) saved = review.close();
-    else if (review) review.destroy();
+    if (review && keep) {
+      saved = review.close();
+      pending = Promise.all([pending, saved]);
+    } else if (review) review.destroy();
     review = null;
     open = null;
     el("diagram-review").hidden = true;
@@ -160,8 +167,8 @@ const formDiagrams = (() => {
   // mount its review, and only while its row stays open.
   let opens = 0;
 
-  // The review of the row opens after the save of the closed review's
-  // unsaved edit, so it reads that edit where the row is the same.
+  // The review of the row opens after each save and confirm that a closed
+  // review still sends, so it reads the newest reading of its row.
   const openReview = async (row) => {
     const ticket = ++opens;
     const left = open;
@@ -182,7 +189,8 @@ const formDiagrams = (() => {
         el("diagram-review").hidden = false;
       }
     }
-    // A later open, a Remove or a confirm of the row ends this open.
+    await pending;
+    // A later open or a Remove of the row ends this open.
     const ended = () => ticket !== opens || open !== row;
     if (ended()) return;
     const { reading, error: failed } = await readingOf(row);
@@ -196,7 +204,7 @@ const formDiagrams = (() => {
       return;
     }
     const files = row.source === "files";
-    review = mountReadingReview(el("diagram-review-host"), reading, {
+    const mounted = mountReadingReview(el("diagram-review-host"), reading, {
       url: files ? `${filesBase(row)}/readings/${encodeURIComponent(reading.id)}` : directUrl(row),
       typeNouns: IMAGES.type_nouns,
       limits: IMAGES.limits,
@@ -210,10 +218,12 @@ const formDiagrams = (() => {
         row.readingId = done.id;
         row.reading = done;
         setState(row, "confirmed");
-        if (open === row) closeReview();
+        // Only the review that sent the confirm closes.
+        if (review === mounted) closeReview();
         draw();
       },
     });
+    review = mounted;
   };
 
   // ---- the changes of the list ----

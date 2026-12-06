@@ -20,7 +20,8 @@
 // - confirmed(row): called with the confirmed row.
 //
 // close() sends the unsaved edit of a draft at once, and its promise gives
-// the error of that save, or "". destroy() drops the unsaved edit. After
+// the error of that save, or "", once that save and a confirm in flight end.
+// destroy() drops the unsaved edit. After
 // either, a confirm that answers still calls confirmed(row), and no answer
 // changes a line or the editor.
 
@@ -110,8 +111,14 @@ function mountReadingReview(host, row, {
     saveTimer = setTimeout(saveDraft, SAVE_DELAY_MS);
   };
 
-  const onConfirm = async (dfd) => {
-    if (confirming) return;
+  // The confirm in flight, or a resolved promise.
+  let confirmation = Promise.resolve();
+
+  const onConfirm = (dfd) => {
+    if (!confirming) confirmation = confirm(dfd);
+  };
+
+  const confirm = async (dfd) => {
     stopSave();
     const sent = saves;
     confirming = true;
@@ -137,12 +144,13 @@ function mountReadingReview(host, row, {
   });
   return {
     // Close the review and send the unsaved edit of a draft at once. The
-    // promise gives the error of the last save, or "" once the saves end.
+    // promise gives the error of the last save, or "", once the saves and a
+    // confirm in flight end.
     close() {
       closed = true;
       const flushed = saveDraft();
       editor.destroy();
-      return flushed;
+      return Promise.all([flushed, confirmation]).then(([error]) => error);
     },
     // Remove the review and drop the unsaved edit.
     destroy() {

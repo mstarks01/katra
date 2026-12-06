@@ -9187,17 +9187,19 @@ def test_the_review_shows_the_origin_that_the_server_decides(image_form):
     assert added not in again_notes
 
 
+#: The time that the review waits after an edit before it saves the draft:
+#: ``SAVE_DELAY_MS`` of ``reading_review.js``.
+SAVE_DELAY_MS = 600
+
 #: A page script that holds each timer of the review's save delay until the
 #: test calls ``fireSaves()``, so the test decides when an unsaved edit saves.
-#: The delay is ``SAVE_DELAY_MS`` of ``reading_review.js``: 600 ms. A change of
-#: that delay changes the number here.
 HELD_SAVE_TIMERS = """() => {
   const later = window.setTimeout;
   const stop = window.clearTimeout;
   const held = new Map();
   let next = 1e9;
   window.setTimeout = (fn, ms, ...rest) => {
-    if (ms !== 600) return later(fn, ms, ...rest);
+    if (ms !== SAVE_DELAY_MS) return later(fn, ms, ...rest);
     held.set(++next, fn);
     return next;
   };
@@ -9207,7 +9209,21 @@ HELD_SAVE_TIMERS = """() => {
     held.clear();
     due.forEach((fn) => fn());
   };
-}"""
+}""".replace("SAVE_DELAY_MS", str(SAVE_DELAY_MS))
+
+
+def test_the_held_save_delay_is_the_delay_of_the_review():
+    """The page script of the tests holds the timers of the delay that
+    ``reading_review.js`` states."""
+    import re
+
+    script = (
+        Path(__file__).parents[1] / "webapp" / "static" / "reading_review.js"
+    ).read_text(encoding="utf-8")
+    stated = re.search(r"const SAVE_DELAY_MS = (\d+);", script)
+
+    assert stated is not None
+    assert int(stated.group(1)) == SAVE_DELAY_MS
 
 
 #: A page script that holds the first request of the method that it takes
@@ -9462,16 +9478,18 @@ def test_a_confirm_that_answers_after_a_close_leaves_the_next_review_open(
     image_form,
 ):
     """A confirm whose answer comes after the person opened another row's
-    review marks its own row confirmed, and the review that is open stays."""
+    review marks its own row confirmed. That review opens after the confirm,
+    and it stays open."""
     page, errors = image_form
     _two_rows_in_review(page)
     page.evaluate(HELD_FIRST_REQUEST, "POST")
     page.click("#diagram-review .reading-confirm button")
     page.wait_for_function("() => window.sent === 1")
-    _open_review(page, "b.png")
+    page.click("#diagram-rows li:has-text('b.png') >> text=Review")
     page.evaluate("window.releaseFirst()")
     page.wait_for_selector("#diagram-rows li:has-text('a.png · Confirmed')")
     page.wait_for_function("() => window.answered === 1")
+    page.wait_for_selector("#diagram-review canvas.reading-thumb-small")
     shown = page.is_visible("#diagram-review")
     heading = page.inner_text("#diagram-review-name")
     editors = page.locator("#diagram-review .reading-editor").count()
@@ -9479,3 +9497,46 @@ def test_a_confirm_that_answers_after_a_close_leaves_the_next_review_open(
 
     assert errors == []
     assert (shown, heading, editors, problem) == (True, "b.png", 1, "")
+
+
+def test_an_open_waits_for_the_save_of_an_earlier_close(image_form):
+    """A review that opens while the save of an earlier close is in flight
+    reads its reading after that save, so it shows the saved edit."""
+    page, errors = image_form
+    _two_rows_in_review(page)
+    page.evaluate(HELD_FIRST_REQUEST, "PUT")
+    _rename(page, "Browser", "Shopper")
+    page.click("#diagram-rows li:has-text('b.png') >> text=Review")
+    page.click("#diagram-rows li:has-text('a.png') >> text=Review")
+    reads_while_held = page.evaluate("window.reads")
+    page.evaluate("window.releaseFirst()")
+    _open_review(page, "a.png")
+    shown = page.locator(_element_at("Shopper")).count()
+
+    assert errors == []
+    assert (reads_while_held, shown) == (0, 1)
+
+
+def test_a_confirm_that_answers_after_its_row_opens_again_keeps_that_review(
+    image_form,
+):
+    """A row whose review opens again while its confirm is in flight opens
+    after the confirm, on the confirmed reading, and the answer of the
+    confirm leaves that review open."""
+    page, errors = image_form
+    _two_rows_in_review(page)
+    page.evaluate(HELD_FIRST_REQUEST, "POST")
+    page.click("#diagram-review .reading-confirm button")
+    page.wait_for_function("() => window.sent === 1")
+    page.click("#diagram-rows li:has-text('b.png') >> text=Review")
+    page.click("#diagram-rows li:has-text('a.png') >> text=Review")
+    reads_while_held = page.evaluate("window.reads")
+    page.evaluate("window.releaseFirst()")
+    page.wait_for_selector("#diagram-rows li:has-text('a.png · Confirmed')")
+    page.wait_for_function("() => window.answered === 1")
+    page.wait_for_selector("#diagram-review canvas.reading-thumb-small", timeout=5_000)
+    heading = page.inner_text("#diagram-review-name")
+    editors = page.locator("#diagram-review-host .reading-editor").count()
+
+    assert errors == []
+    assert (reads_while_held, heading, editors) == (0, "a.png", 1)
