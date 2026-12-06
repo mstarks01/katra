@@ -231,16 +231,21 @@
     filesDialog.showModal();
   };
   document.getElementById("files-cancel").addEventListener("click", () => filesDialog.close());
+  // The unticked files go first, so their places are free. Then the ticked
+  // images and the ticked text files go in while the analysis has room.
   document.getElementById("files-select").addEventListener("click", () => {
     const images = [];
+    const texts = [];
     for (const tick of filesRows.querySelectorAll("input[type=checkbox]")) {
       if (tick.dataset.image) {
         if (tick.checked) images.push(tick.value);
-      } else if (tick.checked) chosen.add(tick.value);
-      else chosen.delete(tick.value);
+      } else if (tick.checked) {
+        if (!chosen.has(tick.value)) texts.push(tick.value);
+      } else chosen.delete(tick.value);
     }
     filesDialog.close();
     formDiagrams.chooseFiles(images, ownerFiles, sourceRoom, fail);
+    for (const id of formDiagrams.within(texts, sourceRoom(), fail)) chosen.add(id);
     drawChosen();
   });
 
@@ -290,21 +295,29 @@
   };
   Object.keys(UPLOADS).forEach(kind => document.getElementById(`${kind}-remove`)
     .addEventListener("click", () => hold(kind, null, "")));
-  // Each image goes to the diagram list, one row each. Each text file takes
-  // the place of its kind's upload, in the order of the choice.
+  // Each image goes to the diagram list, one row each. A text file takes
+  // the place of its kind's upload. One choice holds one file of each kind:
+  // the first one stays, and the page names it.
   uploadFile.addEventListener("change", async () => {
     const files = [...uploadFile.files];
     uploadFile.value = "";
     problem.hidden = true;
     const images = files.filter((file) => formDiagrams.isImage(file.name));
     if (images.length) formDiagrams.addImages(images, sourceRoom(), fail);
+    const kept = {};
     for (const file of files.filter((each) => !images.includes(each))) {
       const read = await textFile.read(file, maxUploadBytes, "The page reads");
       if (read.error) {
         fail(read.error);
         continue;
       }
-      hold(read.row.default_kind, read.text, file.name);
+      const kind = read.row.default_kind;
+      if (kept[kind]) {
+        fail(`The form takes one ${UPLOADS[kind].label.toLowerCase()}. It keeps ${kept[kind]}.`);
+        continue;
+      }
+      kept[kind] = file.name;
+      hold(kind, read.text, file.name);
     }
   });
 

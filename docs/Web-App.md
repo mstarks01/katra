@@ -476,9 +476,15 @@ other sources of the form.
   confirm changes the reading in Files for later analyses. The thumbnail of a
   direct row is the file that the page holds, drawn on a canvas.
 - **Remove.** Each row has Remove in every state. On a direct row,
-  `DELETE /workspace/readings/{reading_id}` deletes the reading at once; where
-  the call still runs, the server deletes its result at the end. Remove never
+  `DELETE /workspace/readings/{reading_id}` deletes the reading at once. From
+  then on, no route of the form answers the reading. Where the call still
+  runs, the server deletes any row that the call writes at the end; where that
+  delete fails, the row stays until the sweep of its lifetime. Remove never
   deletes an Owner File or its readings.
+- **A busy decode.** An account decodes one image at a time. A reading of the
+  form that starts while a Files upload of the same account decodes waits for
+  the decode and tries again, for up to 30 s (`BUSY_TRIES`,
+  `BUSY_WAIT_SECONDS`). A try that waits spends nothing.
 - **The wait.** "Prepare analysis" stays disabled while a row is *Reading*,
   *Review*, *Failed* or *Missing*, and a line says how many diagrams need
   review.

@@ -8931,3 +8931,60 @@ def test_the_files_dialog_adds_images_only_while_the_analysis_has_room(image_for
     assert errors == []
     assert rows == room + 1
     assert problem.startswith("An analysis takes at most")
+
+
+def test_the_files_dialog_adds_text_files_only_while_the_analysis_has_room(
+    image_form,
+):
+    """The text files of the Files dialog take the one room rule of the
+    form: a ticked file goes in only while the analysis takes another
+    source."""
+    page, errors = image_form
+    for name in ("first.vtt", "second.vtt"):
+        page.evaluate(
+            """(name) => fetch('/workspace/files', {method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({name, kind: 'transcript', format: 'text/plain',
+            text: 'Ana: hi'})})""",
+            name,
+        )
+    page.fill("#description", "A web app talks to a database.")
+    # The description takes one source, and one place stays free.
+    room = page.evaluate("formDiagrams.maxSources") - 2
+    _add_images(page, *[f"{n}.png" for n in range(room)])
+    page.wait_for_function(
+        f"document.querySelectorAll('#diagram-rows li.diagram-row').length === {room}"
+    )
+    page.click("#upload")
+    page.click("#upload-files")
+    page.wait_for_selector("#files-dialog[open] #files-rows label")
+    for tick in page.locator("#files-rows input[type=checkbox]").all():
+        tick.check()
+    page.click("#files-select")
+    chosen = page.locator("#chosen-files li").count()
+    problem = page.inner_text("#problem")
+
+    assert errors == []
+    assert chosen == 1
+    assert problem.startswith("An analysis takes at most")
+
+
+def test_one_choice_keeps_one_file_of_each_kind_and_names_it(page):
+    """Of two transcripts in one choice, the form keeps the first one, and
+    says which one it keeps."""
+    page.click("#upload")
+    with page.expect_file_chooser() as chosen:
+        page.click("#upload-computer")
+    chosen.value.set_files(
+        [
+            {"name": "first.txt", "mimeType": "text/plain", "buffer": b"Ana: hi"},
+            {"name": "second.txt", "mimeType": "text/plain", "buffer": b"Bo: hi"},
+        ]
+    )
+    page.wait_for_selector("#transcript-note:not([hidden])")
+    page.wait_for_selector("#problem:not([hidden])")
+    kept = page.inner_text("#transcript-name")
+    problem = page.inner_text("#problem")
+
+    assert kept == "first.txt"
+    assert problem == "The form takes one uploaded transcript. It keeps first.txt."

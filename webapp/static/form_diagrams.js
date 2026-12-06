@@ -75,9 +75,11 @@ const formDiagrams = (() => {
     changed();
   };
 
+  // A row that goes missing keeps no reading, so no review opens on it.
   const setState = (row, state, message = "") => {
     row.state = state;
     row.message = message;
+    if (state === "missing") row.reading = null;
   };
 
   // ---- the state of each reading ----
@@ -232,6 +234,8 @@ const formDiagrams = (() => {
       draw();
       return;
     }
+    // A Remove during the read of the file sends nothing.
+    if (!rows.includes(row)) return;
     const started = await readingRequest("POST", "/workspace/readings", { name: file.name, data },
       "The service did not take the image. Remove it and try again.");
     if (!rows.includes(row)) {
@@ -276,6 +280,8 @@ const formDiagrams = (() => {
       this.refreshFiles(files);
     },
     maxSources: IMAGES.max_sources,
+    // The one room rule of the form's sources, for the text files too.
+    within,
     fileIds: () => rows.filter((row) => row.source === "files").map((row) => row.fileId),
     // Read the state of each Files row again from the Files list `files`.
     refreshFiles(files) {

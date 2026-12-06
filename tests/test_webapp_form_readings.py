@@ -247,7 +247,7 @@ class TestTheDirectUpload:
         model = HeldModel(model="held", answer=scripted().answer)
         with Form(tiers, model) as app:
 
-            async def broken(reading_id: str, owner_id: str) -> bool:
+            async def broken(reading_id: str, owner_id: str, now: datetime) -> bool:
                 raise RuntimeError("the store is down")
 
             app.store.remove_direct_reading = broken
