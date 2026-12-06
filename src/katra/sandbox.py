@@ -10,7 +10,8 @@ The filter refuses each system call of its table with the errno of the table.
 It also refuses a ``clone`` that makes a process and not a thread, a
 ``clone`` with a namespace flag, a signal to each process but the command
 itself, and each ``fcntl`` or ``ioctl`` command that makes the kernel send the
-signals of a file to a process. :data:`READER_DENIED` is the table of the diagram reader.
+signals of a file to a process. :data:`READER_DENIED` is the table of the
+diagram reader.
 
 The filter holds the system call numbers of x86_64. On another architecture,
 or where the kernel refuses the filter, the launcher writes the reason to
@@ -44,7 +45,6 @@ SystemCall = Literal[
     "kill",
     "fcntl",
     "ioctl",
-    "fcntl",
     "ptrace",
     "rt_sigqueueinfo",
     "pivot_root",

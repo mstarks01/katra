@@ -20,7 +20,7 @@ from tests import image_checks
 #: Each reach of a Python program under the reader's filter, with no
 #: permission model of Node: the error name of each refusal, or ``reached``.
 _FILTERED = """\
-import errno, fcntl, json, os, socket, threading
+import errno, fcntl, json, os, socket, struct, threading
 
 reaches = {}
 
@@ -35,9 +35,13 @@ def fork():
     if os.fork() == 0:
         os._exit(0)
 
-def own_a_pipe():
+def on_a_pipe(call):
     read_end, write_end = os.pipe()
-    fcntl.fcntl(read_end, fcntl.F_SETOWN, os.getppid())
+    try:
+        call(read_end)
+    finally:
+        os.close(read_end)
+        os.close(write_end)
 
 def thread():
     started = threading.Thread(target=int)
@@ -50,7 +54,29 @@ attempt("spawn", lambda: os.posix_spawn("/bin/true", ["true"], {}))
 attempt("make a namespace", lambda: os.unshare(os.CLONE_NEWUSER))
 attempt("signal the parent", lambda: os.kill(os.getppid(), 0))
 attempt("signal itself", lambda: os.kill(os.getpid(), 0))
-attempt("give the signals of a pipe to the parent", own_a_pipe)
+attempt(
+    "give the signals of a pipe to the parent",
+    lambda: on_a_pipe(lambda fd: fcntl.fcntl(fd, fcntl.F_SETOWN, os.getppid())),
+)
+attempt(
+    "give the signals of a pipe to the parent with F_SETOWN_EX",
+    lambda: on_a_pipe(
+        lambda fd: fcntl.fcntl(fd, 15, struct.pack("ii", 1, os.getppid()))
+    ),
+)
+attempt("choose the signal of a pipe", lambda: on_a_pipe(lambda fd: fcntl.fcntl(fd, 10, 9)))
+attempt(
+    "give the signals of a pipe to the parent with FIOSETOWN",
+    lambda: on_a_pipe(
+        lambda fd: fcntl.ioctl(fd, 0x8901, struct.pack("i", os.getppid()))
+    ),
+)
+attempt(
+    "give the signals of a pipe to the parent with SIOCSPGRP",
+    lambda: on_a_pipe(
+        lambda fd: fcntl.ioctl(fd, 0x8902, struct.pack("i", os.getppid()))
+    ),
+)
 attempt("start a thread", thread)
 print(json.dumps(reaches))
 """
@@ -88,6 +114,10 @@ def test_the_filter_refuses_each_socket_process_namespace_and_signal():
         "signal the parent": "EPERM",
         "signal itself": "reached",
         "give the signals of a pipe to the parent": "EPERM",
+        "give the signals of a pipe to the parent with F_SETOWN_EX": "EPERM",
+        "choose the signal of a pipe": "EPERM",
+        "give the signals of a pipe to the parent with FIOSETOWN": "EPERM",
+        "give the signals of a pipe to the parent with SIOCSPGRP": "EPERM",
         "start a thread": "reached",
     }
 
