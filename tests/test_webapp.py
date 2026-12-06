@@ -1954,16 +1954,34 @@ def test_each_workspace_script_reads_a_refusal_through_message_of():
     assert {name: hits for name, hits in found.items() if hits} == {}
 
 
-#: Every client script the apps serve, as :data:`PAGE_SCRIPTS` names them.
+#: Each client component that no page loads, with the test that mounts it.
+#: A page that loads one names it in :data:`PAGE_SCRIPTS`.
+COMPONENT_SCRIPTS = {
+    "reading_editor.js": "tests/test_browser.py",
+}
+
+#: Every client script the apps serve or mount, as :data:`PAGE_SCRIPTS` and
+#: :data:`COMPONENT_SCRIPTS` name them.
 #: :func:`~tests.test_reader_lints.test_every_client_script_belongs_to_a_page`
 #: holds the set to the files in ``webapp/static``.
 STATIC_SCRIPTS = sorted(
     {
-        name
-        for value in PAGE_SCRIPTS.values()
-        for name in ((value,) if isinstance(value, str) else value)
+        *COMPONENT_SCRIPTS,
+        *(
+            name
+            for value in PAGE_SCRIPTS.values()
+            for name in ((value,) if isinstance(value, str) else value)
+        ),
     }
 )
+
+
+@pytest.mark.parametrize("script", sorted(COMPONENT_SCRIPTS))
+def test_a_component_script_is_mounted_by_its_test(script):
+    """A component that no page loads is mounted by the test it names, so
+    the script is live code."""
+    assert script in Path(COMPONENT_SCRIPTS[script]).read_text(encoding="utf-8")
+
 
 #: Each script that calls ``.json()``, with the count of its calls and the
 #: count of them that have no ``.catch(`` directly on them. ``jsonOf`` of
