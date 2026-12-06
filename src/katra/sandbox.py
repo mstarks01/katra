@@ -272,7 +272,7 @@ class Confinement(NamedTuple):
     Node reserves more address space than it uses, so the diagram reader gets
     its memory limit from a Node option instead. The C library and libuv of
     Node can try a call that a newer kernel adds, so the reader's filter
-    reads no highest number. The static decoder makes no call above
+    reads no highest number. The static decoder makes no call newer than
     ``fchmodat2``, so its filter refuses each call newer than ``fchmodat2``
     with ``ENOSYS``."""
 
