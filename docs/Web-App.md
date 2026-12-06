@@ -407,8 +407,9 @@ transcripts and Mermaid diagrams that you add to any of your analyses
   Sources, such as "Uploaded transcript", a name you already use, and an
   upload over the count limit.
 - **Delete.** A dialog says that each analysis that used the file keeps its
-  own copy. `DELETE /workspace/files/{file_id}` removes the row and the text,
-  and keeps nothing.
+  own copy of the text or of the confirmed reading.
+  `DELETE /workspace/files/{file_id}` removes the row, the text or the image,
+  and the readings of the file, and keeps nothing.
 - **Upload a diagram image.** Where the model row of `read_image` states
   `reads_images`, the page also takes a PNG, JPEG, WebP, GIF, BMP or TIFF
   image of 10 MB or less (`MAX_IMAGE_BYTES` in `katra.images`). Otherwise the
@@ -445,7 +446,9 @@ job as a Source with the file's name as its label (ADR 0119). A diagram image
 from Files goes to the list of diagrams (see below). A later delete or a new
 upload changes no job and no report. When a chosen file is gone, the
 submission is refused and the form shows the file as "Missing". An analysis
-that you open again lists "Files used" from its own copies.
+that you open again lists "Files used" from its own Sources: the label and the
+kind of each copied file, and the label of each diagram reading with the words
+"Read from an image". A later edit or delete in Files changes nothing there.
 
 ### Diagrams on the form
 
