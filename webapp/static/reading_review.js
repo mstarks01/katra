@@ -42,11 +42,15 @@ function mountReadingReview(host, row, {
   let saveTimer = null;
   let unsaved = null;
   let confirming = false;
+  // The count of saves sent and stopped: only the answer to the last save or
+  // to the confirm may change the problem line or the editor's lists.
+  let saves = 0;
 
   const stopSave = () => {
     if (saveTimer) clearTimeout(saveTimer);
     saveTimer = null;
     unsaved = null;
+    saves += 1;
   };
 
   const saveDraft = async () => {
@@ -54,9 +58,20 @@ function mountReadingReview(host, row, {
     if (!unsaved || row.state !== "draft") return;
     const dfd = unsaved;
     unsaved = null;
+    const sent = ++saves;
     const saved = await readingRequest("PUT", url, { dfd }, "The service did not save the edit.");
-    if (saved.error) problem(saved.error);
-    else if (!unsaved) problem("");
+    // A newer save or the confirm sends the whole reading again, so its
+    // answer, not this one, tells the person the outcome.
+    if (sent !== saves) return;
+    if (saved.error) {
+      problem(saved.error);
+      return;
+    }
+    if (unsaved) return;
+    problem("");
+    // The server decides each origin. With no newer save sent and no edit
+    // waiting, the editor's lists are the ones it saved, in the same order.
+    editor.takeOrigins(saved.body.dfd);
   };
 
   const onChange = (dfd) => {
@@ -72,6 +87,7 @@ function mountReadingReview(host, row, {
   const onConfirm = async (dfd) => {
     if (confirming) return;
     stopSave();
+    const sent = saves;
     confirming = true;
     busy(true);
     const done = await readingRequest("POST", `${url}/confirm`, { dfd }, "The service did not confirm the reading.");
@@ -82,6 +98,7 @@ function mountReadingReview(host, row, {
       return;
     }
     problem("");
+    if (sent === saves && !unsaved) editor.takeOrigins(done.body.dfd);
     confirmed(done.body);
   };
 

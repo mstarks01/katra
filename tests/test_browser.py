@@ -9125,3 +9125,63 @@ def test_a_remove_during_the_read_of_the_file_sends_no_image(image_form):
 
     assert errors == []
     assert (rows, posts) == (0, [])
+
+
+def test_the_review_shows_the_origin_that_the_server_decides(image_form):
+    """After each save, the review shows the ``origin`` of the saved row,
+    which the server decides from the draft of the model's read. A renamed
+    read element shows as added by the person; a read element that the
+    person deletes and adds again shows as read."""
+    page, errors = image_form
+    added = "You added this item."
+    _add_images(page, "net.png")
+    page.wait_for_selector("#diagram-rows li:has-text('net.png · Needs review')")
+    page.click("#diagram-rows li:has-text('net.png') >> text=Review")
+    page.wait_for_selector("#diagram-review canvas.reading-thumb-small")
+
+    def saved(action) -> None:
+        with page.expect_response(
+            lambda answer: answer.request.method == "PUT" and answer.ok
+        ):
+            action()
+
+    def pick(name: str) -> None:
+        # A click on the selected item clears the selection.
+        page.click(_element_at(name))
+        if page.locator(".reading-selected").is_hidden():
+            page.click(_element_at(name))
+        page.wait_for_selector(f'g.element.picked[aria-label^="{name},"]')
+        page.locator(".reading-selected").wait_for()
+
+    def rename() -> None:
+        page.dblclick(_element_at("Browser"))
+        page.fill(".reading-label-edit input", "Shopper")
+        page.keyboard.press("Enter")
+
+    saved(rename)
+    pick("Shopper")
+    page.locator(".reading-selected .reading-note", has_text=added).wait_for()
+    renamed_notes = page.locator(".reading-selected .reading-note").all_inner_texts()
+
+    def delete() -> None:
+        page.click(_element_at("API"))
+        page.keyboard.press("Delete")
+
+    def add_again() -> None:
+        page.click("text=+ Element")
+        page.keyboard.type("API")
+        page.keyboard.press("Enter")
+
+    saved(delete)
+    saved(add_again)
+    pick("API")
+    page.wait_for_function(
+        "(words) => ![...document.querySelectorAll("
+        "'.reading-selected .reading-note')].some(p => p.textContent === words)",
+        arg=added,
+    )
+    again_notes = page.locator(".reading-selected .reading-note").all_inner_texts()
+
+    assert errors == []
+    assert added in renamed_notes
+    assert added not in again_notes

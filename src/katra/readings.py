@@ -87,7 +87,9 @@ GroupKind = Literal["trust_zone", "group"]
 Direction = Literal["one_way", "two_ways", "none"]
 #: Why an image holds no DFD.
 NoDfdReason = Literal["not_a_diagram", "other_diagram", "unreadable", "other"]
-#: Who wrote an item: the reading, or the person in the review.
+#: Who wrote an item: the reading, or the person in the review. The store
+#: decides it from the draft of the model's read
+#: (:func:`~katra.reading_origins.decided_origins`); a request cannot set it.
 Origin = Literal["read", "added"]
 #: The state of a reading row.
 ReadingState = Literal["draft", "confirmed"]

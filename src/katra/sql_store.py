@@ -193,6 +193,7 @@ from katra.objects import (
     object_key,
 )
 from katra.owner_files import IMAGE_FORMAT, FileAdmission, FileFormat, OwnerFile
+from katra.reading_origins import decided_origins
 from katra.readings import (
     DIRECT_READING_LIFETIME,
     ImageFacts,
@@ -793,7 +794,10 @@ owner_files = Table(
 #: The ``readings`` table (ADR 0164): one row for each reading of a diagram
 #: image. A Files reading names its Owner File, and the delete of the file
 #: deletes it in the same statement. A direct upload's reading names the
-#: image instead. A file holds one row of each state at most.
+#: image instead. A file holds one row of each state at most. ``read_dfd``
+#: holds the draft that :func:`~katra.readings.flatten` wrote from the model's
+#: read, and no write changes it: each edit and each confirm decides the
+#: ``origin`` of each item from it (:func:`~katra.reading_origins.decided_origins`).
 readings = Table(
     "readings",
     METADATA,
@@ -808,6 +812,7 @@ readings = Table(
     Column("name", Text),
     Column("state", String(16), nullable=False),
     Column("dfd", _Json, nullable=False),
+    Column("read_dfd", _Json, nullable=False),
     Column("png_sha256", String(64), nullable=False),
     Column("model", Text, nullable=False),
     Column("source_width", Integer, nullable=False),
@@ -3214,53 +3219,47 @@ class SqlJobStore:
         return True
 
     async def add_reading(self, row: ReadingRow) -> None:
-        """Insert the reading row ``row`` (ADR 0164).
+        """Insert the draft reading row ``row`` (ADR 0164), and keep its typed
+        DFD as the row's draft of the model's read (``read_dfd``).
 
         The image name of a direct upload becomes a Source label. So this
         raises :class:`ValueError` where :class:`~katra.sources.Source`
-        refuses the name as a label. It also raises where the owner holds no
-        account, where ``row`` names no image Owner File of its owner, and
-        where the file already holds a confirmed reading. A draft of a file takes
-        the place of the file's draft in the same transaction.
+        refuses the name as a label. It also raises where ``row`` is not a
+        draft, where the owner holds no account, and where ``row`` names no
+        image Owner File of its owner. A draft of a file takes the place of
+        the file's draft in the same transaction, under the owner's lock and
+        the file row's lock, so two drafts of one file never meet.
         """
+        if row.state != "draft":
+            raise ValueError(
+                f"the reading {row.id} is {row.state}; the store adds only a draft"
+            )
         if row.name is not None:
             # The row holds no name that a Source refuses.
             as_label(row.name)
-        try:
-            async with self._transaction(writes=True) as connection:
-                # The owner's lock first, as the delete of the account takes
-                # it, then the file row (see _file_locked).
-                await self._owner_lock(connection, row.owner_id)
-                await _owner_held(connection, row.owner_id)
-                if row.owner_file_id is not None:
-                    file = await _file_locked(
-                        connection, row.owner_file_id, row.owner_id
+        async with self._transaction(writes=True) as connection:
+            # The owner's lock first, as the delete of the account takes
+            # it, then the file row (see _file_locked).
+            await self._owner_lock(connection, row.owner_id)
+            await _owner_held(connection, row.owner_id)
+            if row.owner_file_id is not None:
+                file = await _file_locked(connection, row.owner_file_id, row.owner_id)
+                if file is None:
+                    raise ValueError(
+                        f"the reading {row.id} names no image Owner File of its owner"
                     )
-                    if file is None:
-                        raise ValueError(
-                            f"the reading {row.id} names no image Owner File of"
-                            " its owner"
-                        )
-                    if row.state == "draft":
-                        await connection.execute(
-                            delete(readings).where(
-                                readings.c.owner_file_id == row.owner_file_id, _draft
-                            )
-                        )
-                await connection.execute(insert(readings).values(_reading_values(row)))
-        except IntegrityError as exc:
-            if row.owner_file_id is None:
-                raise
-            held = select(readings.c.id).where(
-                readings.c.owner_file_id == row.owner_file_id,
-                readings.c.state == row.state,
+                await connection.execute(
+                    delete(readings).where(
+                        readings.c.owner_file_id == row.owner_file_id, _draft
+                    )
+                )
+            # A draft holds the model's read as flatten wrote it, so its
+            # typed DFD is the draft that the row keeps.
+            await connection.execute(
+                insert(readings).values(
+                    _reading_values(row) | {"read_dfd": row.dfd.model_dump_json()}
+                )
             )
-            async with self._transaction() as connection:
-                if await connection.scalar(held) is None:
-                    raise
-            raise ValueError(
-                f"the file {row.owner_file_id} already holds a {row.state} reading"
-            ) from exc
 
     async def confirmed_reading(
         self, reading_id: str, owner_id: str, now: datetime
@@ -3305,17 +3304,38 @@ class SqlJobStore:
             )
             return [_reading_row(dict(row._mapping)) for row in rows]
 
+    async def _decided(
+        self, held: tuple[ColumnElement[bool], ...], dfd: TypedDfd
+    ) -> TypedDfd | None:
+        """``dfd`` with the ``origin`` of each item decided from the draft of
+        the model's read of the row that ``held`` selects, or ``None`` where
+        no such row is held. No write changes a row's ``read_dfd``, so the
+        draft is read in its own transaction, and the decision runs in a
+        thread before the write transaction opens."""
+        async with self._transaction() as connection:
+            read = await connection.scalar(select(readings.c.read_dfd).where(*held))
+        if read is None:
+            return None
+        return await asyncio.to_thread(
+            lambda: decided_origins(TypedDfd.model_validate_json(read), dfd)
+        )
+
     async def edit_reading(
         self, reading_id: str, file_id: str | None, owner_id: str, dfd: TypedDfd
     ) -> ReadingRow | None:
         """Write ``dfd`` to the owned draft ``reading_id`` of the file
         ``file_id``, or of a direct upload where ``file_id`` is ``None``, and
-        give the row; ``None`` where no such draft is held."""
+        give the row; ``None`` where no such draft is held. The store decides
+        the ``origin`` of each item from the row's draft of the model's read
+        (:func:`~katra.reading_origins.decided_origins`), and ignores the
+        origin that ``dfd`` sends."""
+        held = (*_file_reading(reading_id, file_id, owner_id), _draft)
+        decided = await self._decided(held, dfd)
+        if decided is None:
+            return None
         async with self._transaction(writes=True) as connection:
             moved = await connection.execute(
-                update(readings)
-                .where(*_file_reading(reading_id, file_id, owner_id), _draft)
-                .values(dfd=dfd.model_dump_json())
+                update(readings).where(*held).values(dfd=decided.model_dump_json())
             )
             if moved.rowcount != 1:
                 return None
@@ -3337,11 +3357,15 @@ class SqlJobStore:
 
         The confirm of a draft deletes the file's confirmed row in the same
         transaction, so a later submission of that row's ID is refused. A
-        confirmed row takes ``dfd`` and the new confirmation. Raises
-        :class:`~katra.readings.NotConfirmable` where ``dfd`` is not
-        confirmable (:func:`~katra.readings.confirmed`).
+        confirmed row takes ``dfd`` and the new confirmation. The store
+        decides the ``origin`` of each item, as :meth:`edit_reading` does.
+        Raises :class:`~katra.readings.NotConfirmable` where the reading is
+        held and ``dfd`` is not confirmable (:func:`~katra.readings.confirmed`).
         """
-        dfd = confirmed(dfd)
+        decided = await self._decided(_file_reading(reading_id, file_id, owner_id), dfd)
+        if decided is None:
+            return None
+        dfd = confirmed(decided)
         try:
             return await self._confirm(
                 reading_id, file_id, owner_id, dfd, confirmed_by, now

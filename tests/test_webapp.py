@@ -71,6 +71,7 @@ from tests.factories import (
     assert_each_route_checks_the_job_id,
     assert_job_ids_read_as_missing,
     held_image,
+    kept_reading,
     memory_store,
     reading_row,
     reading_source,
@@ -2671,7 +2672,7 @@ class TestReadingsInAnAnalysis:
         store = memory_store()
         asyncio.run(seed_account(store, WEB_OWNER))
         row = reading_row(WEB_OWNER)
-        asyncio.run(store.add_reading(row))
+        asyncio.run(kept_reading(store, row))
         app = create_app(startup_for(tiers), workspace=Workspace(store=store))
         return TestClient(app, base_url=LOOPBACK), store, row.id
 
@@ -2698,7 +2699,7 @@ class TestReadingsInAnAnalysis:
         client, store, direct_id = self.client_with_a_reading(tiers)
         image = held_image(store, WEB_OWNER, name="Network diagram")
         filed = reading_row(WEB_OWNER, owner_file_id=image.id)
-        asyncio.run(store.add_reading(filed))
+        asyncio.run(kept_reading(store, filed))
         body = posted("A web app.") | {"readings": [filed.id, direct_id]}
         started = client.post("/analyze", json=body, headers=SAME_ORIGIN)
         assert started.status_code == 200, started.text

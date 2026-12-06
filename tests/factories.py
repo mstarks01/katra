@@ -1917,13 +1917,35 @@ def refuse_to_make_a_key(path):
     raise PermissionError(13, "Permission denied", str(path))
 
 
+async def kept_reading(store: Any, row: ReadingRow) -> ReadingRow:
+    """Keep ``row`` in ``store`` as the service does: the store adds only a
+    draft, so a confirmed ``row`` goes in as a draft and then its confirm."""
+    if row.state == "draft":
+        await store.add_reading(row)
+        return row
+    assert row.confirmed_by is not None and row.confirmed_at is not None
+    draft = row.model_copy(
+        update={"state": "draft", "confirmed_by": None, "confirmed_at": None}
+    )
+    await store.add_reading(draft)
+    held = await store.confirm_reading(
+        row.id,
+        row.owner_file_id,
+        row.owner_id,
+        row.dfd,
+        confirmed_by=row.confirmed_by,
+        now=row.confirmed_at,
+    )
+    assert held == row
+    return row
+
+
 def held_reading(store: Any, owner: str = "alice", **made: Any) -> ReadingRow:
     """Add a reading row of ``owner`` to ``store``, with an account where it
-    holds none (:func:`reading_row`)."""
+    holds none (:func:`reading_row`, :func:`kept_reading`)."""
     row = reading_row(owner, **made)
     asyncio.run(seed_account(store, owner))
-    asyncio.run(store.add_reading(row))
-    return row
+    return asyncio.run(kept_reading(store, row))
 
 
 #: The bytes of an image Owner File: a store keeps them and checks their

@@ -25,7 +25,13 @@ from katra.images import MAX_IMAGE_BYTES, DecodedImage, ImageDecoderMissing
 from katra.job_answers import OWNER_FILE_GONE
 from katra.readings import DfdEnd
 from tests import test_webapp
-from tests.factories import WEB_OWNER, memory_store, seed_account
+from tests.factories import (
+    WEB_OWNER,
+    dfd_element,
+    dfd_flow,
+    memory_store,
+    seed_account,
+)
 from tests.test_image_reading import DECODED, SAMPLING, SELECTION, scripted
 from tests.test_webapp import (
     CARRIED,
@@ -305,6 +311,38 @@ class TestTheReview:
         run = started.json()["run"]
         sources = asyncio.run(images.store.sources(run, WEB_OWNER))
         assert (sources[-1].kind, sources[-1].label) == ("diagram", "Network diagram")
+
+    def test_the_server_decides_the_origin_of_each_item(self, images):
+        """The page sends ``added`` for each item that the model read and
+        ``read`` for an item the analyst adds. The server ignores both, and
+        the edited draft and the confirmed reading hold its own origins."""
+        added = images.upload()
+        file_id, draft = added["id"], added["reading"]
+        dfd = draft["dfd"]
+        for key in ("trust_boundaries", "elements", "data_flows"):
+            for item in dfd[key]:
+                item["origin"] = "added"
+        dfd["elements"].append(dfd_element("Cache", "data_store", None))
+        dfd["data_flows"].append(dfd_flow("API", "Cache", "Sessions"))
+        expected = {
+            "trust_boundaries": ["read"],
+            "elements": ["read", "read", "added"],
+            "data_flows": ["read", "added"],
+        }
+
+        def origins(answer) -> dict[str, list[str]]:
+            assert answer.status_code == 200, answer.text
+            held = answer.json()["dfd"]
+            return {key: [item["origin"] for item in held[key]] for key in expected}
+
+        url = images.reading_url(file_id, draft["id"])
+        edited = images.client.put(url, json={"dfd": dfd}, headers=SAME_ORIGIN)
+        assert origins(edited) == expected
+        assert origins(images.confirm(file_id, draft, dfd)) == expected
+        [held] = images.readings(file_id)
+        assert {key: [i["origin"] for i in held["dfd"][key]] for key in expected} == (
+            expected
+        )
 
     def test_an_emoji_is_refused_by_the_server_with_its_reason(self, images):
         added = images.upload()

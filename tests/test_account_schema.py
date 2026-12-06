@@ -430,6 +430,7 @@ def reading(db, reading_id="r1", **columns) -> None:
         "owner_file_id": "f1",
         "state": "draft",
         "dfd": "{}",
+        "read_dfd": "{}",
         "png_sha256": "0",
         "model": "m",
         "source_width": 1,

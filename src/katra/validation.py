@@ -340,8 +340,9 @@ def _diagram_issues(
     return _graph_issues(model, source_label, nodes, edges, node_names)
 
 
-#: The arrow of each direction of a reading's data flow. The gate and
-#: :func:`~katra.report_marks.analyst_added` read it.
+#: The arrow of each direction of a reading's data flow. The gate,
+#: :func:`~katra.report_marks.analyst_added` and
+#: :func:`~katra.reading_origins.decided_origins` read it.
 READING_ARROWS: dict[Direction, Arrow] = {
     "one_way": "forward",
     "two_ways": "both",
@@ -351,7 +352,8 @@ READING_ARROWS: dict[Direction, Arrow] = {
 
 #: The directions of each arrow: whether an edge of it stands for a data flow
 #: from its source to its target, and whether for one from its target to its
-#: source.
+#: source. :func:`arrow_pairs`, :func:`runs_either_way` and
+#: :func:`~katra.reading_origins.decided_origins` read it.
 ARROW_DIRECTIONS: dict[Arrow, tuple[bool, bool]] = {
     "forward": (True, False),
     "backward": (False, True),
@@ -368,8 +370,9 @@ def runs_either_way(arrow: Arrow) -> bool:
 
 def arrow_pairs(arrow: Arrow, source: str, target: str) -> set[tuple[str, str]]:
     """The (source, destination) pairs of a data flow that an edge of
-    ``arrow`` from ``source`` to ``target`` stands for. The gate and
-    :func:`~katra.report_marks.analyst_added` read an edge through it."""
+    ``arrow`` from ``source`` to ``target`` stands for. The gate,
+    :func:`~katra.report_marks.analyst_added` and
+    :func:`~katra.reading_origins.decided_origins` read an edge through it."""
     ahead, behind = ARROW_DIRECTIONS[arrow]
     pairs: set[tuple[str, str]] = set()
     if ahead:

@@ -4,6 +4,7 @@
 //
 //   const editor = mountReadingEditor(container, reading, {
 //     typeNouns, limits, imageUrl, imageFile, confirmNote, onChange, onConfirm });
+//   editor.takeOrigins(saved);
 //   editor.destroy();
 //
 // - reading: a TypedDfd of katra.readings, as JSON;
@@ -19,6 +20,12 @@
 // - onChange(reading): called with the edited TypedDfd after each edit;
 // - onConfirm(reading): called with the TypedDfd when the person confirms it.
 //   The server checks the reading again and stays the authority.
+//
+// takeOrigins(saved) copies the `origin` of each item of `saved`, the row
+// that the server wrote from the last reading the editor gave, by its place
+// in each list, and draws again. The server decides each origin from the
+// draft of the model's read (katra.reading_origins), so the notes and the
+// hints follow its decision and not the editor's own guess.
 //
 // Every name in a reading is untrusted. Each one goes in as textContent or as
 // an attribute value through setAttribute, never as markup.
@@ -922,6 +929,23 @@ function mountReadingEditor(container, reading, {
   render();
 
   return {
+    takeOrigins(saved) {
+      const lists = [
+        [boundaries, saved.trust_boundaries],
+        [elements, saved.elements],
+        [flows, saved.data_flows],
+      ];
+      // A row that is not the shape of the editor's lists, or that holds an
+      // origin the editor does not know, changes nothing: the server still
+      // holds its own origins, and the next save or load shows them.
+      const fits = lists.every(([items, kept]) => Array.isArray(kept) && kept.length === items.length
+        && kept.every(item => Object.hasOwn(ORIGINS, item?.origin)));
+      if (!fits) return;
+      for (const [items, kept] of lists) {
+        items.forEach((item, at) => { item.origin = kept[at].origin; });
+      }
+      render();
+    },
     destroy() {
       cancelAnimationFrame(frame);
       window.removeEventListener("resize", resized);

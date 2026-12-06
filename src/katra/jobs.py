@@ -1322,11 +1322,14 @@ class WorkStore(JobStore, Protocol):
 
         The image name of a direct upload becomes a Source label. So this
         raises :class:`ValueError` where a Source refuses the name as a label.
-        It also raises where the owner holds no account, where ``row`` names
-        no image Owner File of its owner, and where that file already holds a
-        confirmed reading: a file holds one confirmed reading and one draft at
-        most. A draft of a file takes the place of the file's draft in the same
-        transaction, because a second "read again" replaces the draft.
+        It also raises where ``row`` is not a draft, because the store keeps
+        the row's typed DFD as its draft of the model's read, which decides
+        each ``origin`` (:meth:`edit_reading`). It raises where the owner holds
+        no account and where ``row`` names no image Owner File of its owner.
+        A file holds one confirmed reading and one draft at most: a draft of a
+        file takes the place of the file's draft in the same transaction,
+        because a second "read again" replaces the draft, and only a confirm
+        makes a confirmed reading.
         """
         ...
 
@@ -1341,7 +1344,13 @@ class WorkStore(JobStore, Protocol):
         """Write the edited ``dfd`` to the owned draft ``reading_id`` of the
         file ``file_id``, or of a direct upload where ``file_id`` is
         ``None``, and give the row. ``None`` where no such draft is held, so
-        another owner's ID reads as a missing one."""
+        another owner's ID reads as a missing one.
+
+        The store keeps the draft that :func:`~katra.readings.flatten` wrote
+        from the model's read, and decides the ``origin`` of each item from it
+        (:func:`~katra.reading_origins.decided_origins`). The origin that
+        ``dfd`` sends is ignored.
+        """
         ...
 
     async def confirm_reading(
@@ -1360,7 +1369,9 @@ class WorkStore(JobStore, Protocol):
         ``None`` where no such reading is held.
 
         The confirm of a draft deletes the file's confirmed row in the same
-        transaction. Raises :class:`~katra.readings.NotConfirmable` where
+        transaction. The store decides the ``origin`` of each item, as
+        :meth:`edit_reading` does. Raises
+        :class:`~katra.readings.NotConfirmable` where the reading is held and
         ``dfd`` is not confirmable (:func:`~katra.readings.confirmed`).
         """
         ...

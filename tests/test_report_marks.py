@@ -10,7 +10,7 @@ from collections import Counter
 
 import pytest
 
-from katra import Report, graph, report_marks
+from katra import Report, graph, reading_origins
 from katra.api import MAX_SOURCES_PER_BODY
 from katra.basis import unbased_attributes, unbased_controls
 from katra.claims import ClaimSources
@@ -262,13 +262,13 @@ class TestTheItemsTheAnalystAdded:
 
     def test_the_match_calls_the_one_element_id_function(self, monkeypatch):
         called = []
-        derive = report_marks.derive_element_id
+        derive = reading_origins.derive_element_id
 
         def spy(element):
             called.append(element.name)
             return derive(element)
 
-        monkeypatch.setattr(report_marks, "derive_element_id", spy)
+        monkeypatch.setattr(reading_origins, "derive_element_id", spy)
         reading = added(valid_reading(), elements=("Web App",))
         assert analyst_added(valid_model(), [reading]) == ["process:web-app"]
         assert "Web App" in called
