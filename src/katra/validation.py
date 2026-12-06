@@ -349,7 +349,7 @@ _ARROWS: dict[Direction, Arrow] = {
 
 #: The element class of each type that a reading states, and ``None`` for
 #: ``unknown``, which names no class, so the gate checks no unknown type.
-_TYPE_CLASSES: dict[ElementType, type[Element] | None] = {
+READING_TYPE_CLASSES: dict[ElementType, type[Element] | None] = {
     "external_entity": ExternalEntity,
     "process": Process,
     "data_store": DataStore,
@@ -395,7 +395,7 @@ def _reading_issues(
     for drawn, held, boundary in drawn_elements(model, dfd):
         if not held:
             continue
-        kind = _TYPE_CLASSES[drawn.type]
+        kind = READING_TYPE_CLASSES[drawn.type]
         if kind is not None and not any(
             isinstance(each, kind) or each.id in assumed for each in held
         ):

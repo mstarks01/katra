@@ -16,8 +16,12 @@ from katra.claims import ClaimSources
 from katra.grounding import meaning_moved
 from katra.jobs import Checkpoint, PipelineCompleted, Resumption
 from katra.pipeline import _seeded_state
+from katra import report_marks
+from katra.readings import TypedDfd
 from katra.report_marks import (
+    ADDED_BY_ANALYST,
     UNBASED_ATTRIBUTE,
+    analyst_added,
     UNBASED_CONTROL,
     claim_sources,
     rest_only_lines,
@@ -31,6 +35,7 @@ from tests.factories import (
     claims_json,
     sample_proposal,
     valid_model,
+    valid_reading,
 )
 from tests.factories import scripted_pipeline as build
 from tests.source_tree import REPO_ROOT
@@ -189,6 +194,112 @@ class TestAValueNoSourceStates:
             if "stated-attribute source check" in record.getMessage()
         ]
         assert line == "stated-attribute source check read 4 values and marked 1"
+
+
+def added(
+    dfd: TypedDfd,
+    elements: tuple[str, ...] = (),
+    flows: tuple[int, ...] = (),
+    boundaries: tuple[str, ...] = (),
+) -> TypedDfd:
+    """``dfd`` with the origin ``added`` on the named elements and trust
+    boundaries and on the flows at the given positions."""
+
+    def origin(item, chosen: bool):
+        return item.model_copy(update={"origin": "added"}) if chosen else item
+
+    return dfd.model_copy(
+        update={
+            "elements": tuple(
+                origin(each, each.name in elements) for each in dfd.elements
+            ),
+            "trust_boundaries": tuple(
+                origin(each, each.name in boundaries) for each in dfd.trust_boundaries
+            ),
+            "data_flows": tuple(
+                origin(each, at in flows) for at, each in enumerate(dfd.data_flows)
+            ),
+        }
+    )
+
+
+LOGIN = "flow:entity:customer>process:web-app>login"
+STORE_ORDER = "flow:process:web-app>store:orders-db>store-order"
+
+
+class TestTheItemsTheAnalystAdded:
+    """A report element or data flow is marked when exactly one item of the
+    job's confirmed readings matches it and that item has the origin
+    ``added`` (story 16). A missing mark is the safe error."""
+
+    def test_an_added_element_marks_the_element_of_its_id(self):
+        reading = added(valid_reading(), elements=("Web App",))
+        assert analyst_added(valid_model(), [reading]) == ["process:web-app"]
+
+    def test_an_item_the_reading_read_marks_nothing(self):
+        assert analyst_added(valid_model(), [valid_reading()]) == []
+
+    def test_an_added_trust_boundary_marks_the_boundary_of_its_id(self):
+        reading = added(valid_reading(), boundaries=("Internet",))
+        assert analyst_added(valid_model(), [reading]) == ["boundary:internet"]
+
+    def test_the_match_calls_the_one_element_id_function(self, monkeypatch):
+        called = []
+        derive = report_marks.derive_element_id
+
+        def spy(element):
+            called.append(element.name)
+            return derive(element)
+
+        monkeypatch.setattr(report_marks, "derive_element_id", spy)
+        reading = added(valid_reading(), elements=("Web App",))
+        assert analyst_added(valid_model(), [reading]) == ["process:web-app"]
+        assert "Web App" in called
+
+    def test_an_added_element_of_an_unknown_type_marks_nothing(self):
+        reading = added(valid_reading(), elements=("Web App",))
+        elements = tuple(
+            each.model_copy(update={"type": "unknown"}) if each.name == "Web App"
+            else each
+            for each in reading.elements
+        )
+        reading = reading.model_copy(update={"elements": elements})
+        assert analyst_added(valid_model(), [reading]) == []
+
+    def test_an_id_that_two_items_carry_marks_nothing(self):
+        first = added(valid_reading(), elements=("Web App",))
+        assert analyst_added(valid_model(), [first, valid_reading()]) == []
+        assert analyst_added(valid_model(), [first, first]) == []
+
+    def test_an_added_flow_marks_the_flow_between_its_ends(self):
+        reading = added(valid_reading(), flows=(0,))
+        assert analyst_added(valid_model(), [reading]) == [LOGIN]
+
+    def test_a_one_way_flow_marks_no_flow_the_other_way(self):
+        reading = added(valid_reading(), flows=(0,))
+        [login, order] = reading.data_flows
+        turned = login.model_copy(
+            update={"source": login.destination, "destination": login.source}
+        )
+        reading = reading.model_copy(update={"data_flows": (turned, order)})
+        assert analyst_added(valid_model(), [reading]) == []
+        both = turned.model_copy(update={"direction": "two_ways"})
+        reading = reading.model_copy(update={"data_flows": (both, order)})
+        assert analyst_added(valid_model(), [reading]) == [LOGIN]
+
+    def test_a_flow_that_two_reading_flows_match_marks_nothing(self):
+        reading = added(valid_reading(), flows=(0,))
+        [login, order] = reading.data_flows
+        twice = reading.model_copy(update={"data_flows": (login, login, order)})
+        assert analyst_added(valid_model(), [twice]) == []
+
+    def test_an_added_flow_that_two_report_flows_match_marks_neither(self):
+        model = valid_model()
+        [login, order] = model.data_flows
+        second = login.model_copy(update={"id": f"{LOGIN}-again", "name": "Login again"})
+        model = model.model_copy(update={"data_flows": [login, second, order]})
+        reading = added(valid_reading(), flows=(0,))
+        assert analyst_added(model, [reading]) == []
 
 
 class TestTheSourcesOfEachClaim:

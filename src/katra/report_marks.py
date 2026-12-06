@@ -13,8 +13,9 @@ these words, so the three views of one report say the same thing.
 
 from __future__ import annotations
 
-from collections import Counter
+from collections import Counter, defaultdict
 from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
 
 from katra.assertions import AssertionCatalog, assertion_id
 from katra.basis import UnbasedAttribute, UnbasedControl
@@ -26,12 +27,23 @@ from katra.claims import (
     UnverifiedGround,
 )
 from katra.evidence import ground_places
-from katra.system_model import ModelIndex, SystemModel
+from katra.readings import Origin, TypedDfd
+from katra.system_model import (
+    DataFlow,
+    Element,
+    ModelIndex,
+    SystemModel,
+    TrustBoundary,
+    derive_element_id,
+)
+from katra.validation import READING_TYPE_CLASSES
 
 __all__ = [
+    "ADDED_BY_ANALYST",
     "NO_EVIDENCE_LINE",
     "UNBASED_ATTRIBUTE",
     "UNBASED_CONTROL",
+    "analyst_added",
     "claim_sources",
     "refused_count_line",
     "rest_only_lines",
@@ -186,4 +198,97 @@ def rest_only_lines(
     return [
         f"{count} {'finding rests' if count == 1 else 'findings rest'} only on {label}"
         for label, count in alone.items()
+    ]
+
+
+#: The mark beside an element or a data flow that the analyst added to a
+#: confirmed reading of the job (story 16).
+ADDED_BY_ANALYST = "Added by the analyst"
+
+
+@dataclass(frozen=True)
+class _ReadFlow:
+    """A data flow of a reading, by the Element IDs of its two ends."""
+
+    source: str
+    destination: str
+    either_way: bool
+    origin: Origin
+
+    def matches(self, flow: DataFlow) -> bool:
+        """Whether ``flow`` runs between the ends of this flow: in its
+        direction, or either way where the reading draws no one direction."""
+        ends = (flow.source, flow.destination)
+        return ends == (self.source, self.destination) or (
+            self.either_way and ends == (self.destination, self.source)
+        )
+
+
+def _reading_id(kind: type[Element] | None, name: str) -> str | None:
+    """The Element ID of a reading's item of class ``kind`` and ``name``, from
+    the one function that builds Element IDs. An item of the type
+    ``unknown`` names no class, and a name with no slug has no ID: both give
+    ``None``."""
+    if kind is None:
+        return None
+    try:
+        return derive_element_id(kind.model_construct(name=name))
+    except ValueError:
+        return None
+
+
+def analyst_added(model: SystemModel, readings: Iterable[TypedDfd]) -> list[str]:
+    """The ID of each element and data flow of ``model`` that the analyst
+    added to one of ``readings``, the job's confirmed readings (story 16).
+
+    An element of the model matches each element and trust boundary of the
+    readings whose Element ID is its ID. A data flow of the model matches
+    each data flow of the readings between the elements of its two ends:
+    in its direction for a ``one_way`` flow, and either way for the others.
+    A reading's flow states no label, so its two ends are all of its flow
+    identity that a reading holds.
+
+    The mark goes on where exactly one item of the readings matches, and
+    that item has the origin ``added``. A reading's flow that matches two
+    data flows of the model marks neither. A missing mark is the safe
+    error; a wrong mark is not. Code decides this, and no model.
+    """
+    origins: defaultdict[str, list[Origin]] = defaultdict(list)
+    flows: list[_ReadFlow] = []
+    for dfd in readings:
+        ids = {
+            element.name: _reading_id(READING_TYPE_CLASSES[element.type], element.name)
+            for element in dfd.elements
+        }
+        for element in dfd.elements:
+            element_id = ids[element.name]
+            if element_id is not None:
+                origins[element_id].append(element.origin)
+        for boundary in dfd.trust_boundaries:
+            boundary_id = _reading_id(TrustBoundary, boundary.name)
+            if boundary_id is not None:
+                origins[boundary_id].append(boundary.origin)
+        for flow in dfd.data_flows:
+            source, destination = ids[flow.source.name], ids[flow.destination.name]
+            if source is not None and destination is not None:
+                flows.append(
+                    _ReadFlow(
+                        source, destination, flow.direction != "one_way", flow.origin
+                    )
+                )
+
+    def flow_added(flow: DataFlow) -> bool:
+        found = [read for read in flows if read.matches(flow)]
+        if len(found) != 1 or found[0].origin != "added":
+            return False
+        return sum(found[0].matches(each) for each in model.data_flows) == 1
+
+    return [
+        element.id
+        for element in model.elements()
+        if (
+            flow_added(element)
+            if isinstance(element, DataFlow)
+            else origins.get(element.id) == ["added"]
+        )
     ]
