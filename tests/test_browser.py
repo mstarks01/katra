@@ -3812,7 +3812,8 @@ _EDITOR_REDRAW = """(n) => {
 #: The largest share of the drawing time that the work of the editor can take
 #: in one redraw. A slow runner slows the editor and the drawing together, so
 #: the share stays near 0.46 at full speed and near 0.5 with the CPU 4 or 6
-#: times slower. 0.75 is more than 1.4 times the largest share measured.
+#: times slower (CDP `Emulation.setCPUThrottlingRate`). 0.75 is 1.45 times the
+#: largest share measured, 0.515.
 _EDITOR_SHARE_OF_DRAWING = 0.75
 
 
