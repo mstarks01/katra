@@ -79,7 +79,7 @@ from katra.objects import (
     object_key,
 )
 from katra.owner_files import OwnerFile
-from katra.readings import DIRECT_READING_LIFETIME
+from katra.readings import DIRECT_READING_LIFETIME, new_reading_id
 from katra.report import SCHEMA_VERSION, NodeRun, TokenUsage
 from katra.sources import Source, text_digest
 from katra.sql_store import DATABASES, SqlJobStore
@@ -891,6 +891,75 @@ class TestTheTokenBounds:
         assert outcome.global_tokens == spent_tokens(
             [(300, None), (500, 40), (200, 70)]
         )
+
+
+def reserve_reading(store, tokens: int, owner: str = "alice", **ids):
+    """Reserve ``tokens`` for a new reading of ``owner``, and give the owner an
+    account where it has none."""
+    reading_id = ids.get("reading_id", new_reading_id())
+
+    async def reserving_reading():
+        await seed_account(store, owner)
+        return await store.reserve_reading(reading_id, owner, tokens, budget=POLICY)
+
+    return reading_id, asyncio.run(reserving_reading())
+
+
+class TestAReadingSpendsFromTheTokenWindow:
+    """A reading reserves its tokens in the step that admits a job, and a job
+    reads the same window (ADR 0164)."""
+
+    def test_a_reading_over_the_owner_s_window_is_refused_and_keeps_no_row(self, store):
+        _, admission = reserve_reading(store, POLICY.max_tokens_per_window + 1)
+        assert admission.outcome == "over_owner_budget"
+        assert reserve(store, new_record(reserved=1000)).outcome == "admitted"
+
+    def test_a_job_after_a_reading_counts_the_reading_s_tokens(self, store):
+        _, admission = reserve_reading(store, 600)
+        assert admission.outcome == "admitted"
+        assert reserve(store, new_record(reserved=600)).outcome == "over_owner_budget"
+
+    def test_a_reading_after_a_job_counts_the_job_s_tokens(self, store):
+        reserve(store, new_record(reserved=600))
+        assert reserve_reading(store, 600)[1].outcome == "over_owner_budget"
+
+    def test_the_measured_usage_replaces_the_reservation(self, store):
+        reading_id, _ = reserve_reading(store, 900)
+        asyncio.run(store.settle_reading(reading_id, measured=10, status="completed"))
+        assert reserve(store, new_record(reserved=900)).outcome == "admitted"
+
+    def test_a_failed_reading_that_measured_nothing_keeps_its_reservation(self, store):
+        reading_id, _ = reserve_reading(store, 900)
+        asyncio.run(store.settle_reading(reading_id, measured=None, status="failed"))
+        assert reserve(store, new_record(reserved=900)).outcome == "over_owner_budget"
+
+    def test_the_global_window_counts_the_readings_of_every_owner(self, store):
+        reserve_reading(store, 900, "bob")
+        reserve_reading(store, 900, "carol")
+        assert reserve(store, new_record(reserved=900)).outcome == "over_global_budget"
+
+    def test_a_reading_starts_no_job_of_the_rate_limit(self, store):
+        for _ in range(POLICY.max_jobs_per_window):
+            reserve_reading(store, 1)
+        assert reserve(store, new_record(reserved=1)).outcome == "admitted"
+
+    def test_an_id_that_a_row_holds_is_a_duplicate(self, store):
+        reading_id, _ = reserve_reading(store, 1)
+        assert reserve_reading(store, 1, reading_id=reading_id)[1].outcome == (
+            "duplicate"
+        )
+
+    def test_a_settle_of_no_reservation_raises(self, store):
+        with pytest.raises(LookupError):
+            asyncio.run(
+                store.settle_reading(new_reading_id(), measured=1, status="completed")
+            )
+
+    def test_a_reservation_that_nothing_settles_keeps_its_tokens(self, store):
+        """A crash between the reservation and the settle leaves a row that
+        has ended and keeps its reservation inside its window."""
+        reserve_reading(store, 900)
+        assert reserve(store, new_record(reserved=900)).outcome == "over_owner_budget"
 
 
 class TestOrderingAndAtomicity:

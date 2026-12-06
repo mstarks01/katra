@@ -40,7 +40,7 @@ from collections.abc import (
     Mapping,
     Sequence,
 )
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from functools import partial
 from time import monotonic
@@ -93,7 +93,7 @@ from katra.job_controls import (
 from katra.links import MAX_HELD_LINKS
 from katra.owner_files import FileAdmission, OwnerFile
 from katra.prompt_bounds import PromptBounds
-from katra.readings import ReadingRow
+from katra.readings import ReadingRow, is_reading_id
 from katra.report import (
     SCHEMA_VERSION,
     FrameworkSelection,
@@ -1328,6 +1328,32 @@ class WorkStore(JobStore, Protocol):
         how many. A Files reading lasts as long as its Owner File."""
         ...
 
+    async def reserve_reading(
+        self, reading_id: str, owner_id: str, tokens: int, *, budget: BudgetPolicy
+    ) -> Admission:
+        """Check ``tokens`` against the owner's token window and keep the usage
+        row of the reading ``reading_id``, as one step (ADR 0164).
+
+        The step takes the lock of :meth:`reserve`, so a reading and a job
+        cannot both pass the window together. :func:`check_tokens` decides,
+        over the owner's jobs and readings and the account's Limit Override.
+        A disabled account gets ``account_disabled`` and an ID that a row
+        already holds gets ``duplicate``. Only an ``admitted`` outcome keeps
+        the row, from :func:`reading_usage`.
+        """
+        ...
+
+    async def settle_reading(
+        self, reading_id: str, *, measured: int | None, status: JobStatus
+    ) -> None:
+        """End the usage row of the reading ``reading_id`` with ``status``.
+
+        ``measured`` replaces the reservation where the call measured its
+        tokens. ``None`` keeps the reservation, as a failed call that measured
+        nothing keeps it. A row that does not exist raises :class:`LookupError`.
+        """
+        ...
+
     async def add_control(
         self,
         control: Control,
@@ -1467,11 +1493,17 @@ def check_save(
 
 @dataclass(frozen=True)
 class UsageRow:
-    """What admission still reads of a deleted job (ADR 0066).
+    """What admission still reads of a deleted job (ADR 0066), or the tokens
+    of one image reading (ADR 0164).
 
     A delete removes a job's content and keeps this row, so an owner cannot
     delete jobs to reset the rate limit, the token budgets or the rule that a
     job takes one follow-up. No read serves it, and the job reads as missing.
+
+    A reading writes a row under its reading ID when it reserves its tokens,
+    and a delete of the reading keeps the row, so a delete does not reset the
+    token budgets either. :func:`counts_as_a_job` keeps such a row out of the
+    rate limit: a reading spends tokens and starts no job.
     """
 
     job_id: str
@@ -1483,11 +1515,36 @@ class UsageRow:
     parent_id: str | None
 
 
+def reading_usage(reading_id: str, owner_id: str, tokens: int) -> UsageRow:
+    """The usage row of a reading that reserves ``tokens`` now (ADR 0164).
+
+    It is ``failed`` and unmeasured until the reading settles it, so the row
+    of a reading that a crash stops keeps its reservation, ends with no
+    restart scan, and counts only inside its window, as each terminal row
+    does.
+    """
+    return UsageRow(
+        job_id=reading_id,
+        owner_id=owner_id,
+        created_at=datetime.now(UTC),
+        reserved_tokens=tokens,
+        measured_tokens=None,
+        status="failed",
+        parent_id=None,
+    )
+
+
+def counts_as_a_job(job: Envelope | UsageRow) -> bool:
+    """Whether the rate limit counts ``job``: every job, and no usage row of
+    an image reading. Both stores reach it through :func:`check_bounds`."""
+    return not (isinstance(job, UsageRow) and is_reading_id(job.job_id))
+
+
 def holds_a_slot(job: Envelope | UsageRow) -> bool:
     """Whether ``job`` holds one of its owner's in-flight slots: it has not
-    :func:`ended`. A usage row holds none, because a store deletes only a job
-    that has ended. A store also keeps a job whose child holds a slot
-    (ADR 0107)."""
+    :func:`ended`. A usage row holds none: a store deletes only a job that has
+    ended, and the row of an image reading counts tokens and holds no slot. A
+    store also keeps a job whose child holds a slot (ADR 0107)."""
     return not isinstance(job, UsageRow) and not ended(job)
 
 
@@ -1572,30 +1629,54 @@ def check_bounds(
     if active >= ceiling:
         return applied(outcome="at_ceiling", active=active)
 
-    started = sum(1 for job in held if job.created_at >= since)
+    started = sum(1 for job in held if job.created_at >= since and counts_as_a_job(job))
     if started >= budget.max_jobs_per_window:
         return applied(outcome="over_rate", active=active)
 
+    tokens = check_tokens(
+        record.reserved_tokens, held, other_tokens=other_tokens, budget=budget
+    )
+    return replace(
+        tokens,
+        active=active,
+        ceiling=ceiling,
+        waits=tokens.outcome == "admitted" and running + waiting >= places,
+    )
+
+
+def check_tokens(
+    tokens: int,
+    held: Iterable[Envelope | UsageRow],
+    *,
+    other_tokens: int,
+    budget: BudgetPolicy,
+) -> Admission:
+    """Check ``tokens`` against the owner's and the install's token budgets,
+    over the owner's jobs and readings ``held``.
+
+    **The one reader of the token bounds.** :func:`check_bounds` asks it for
+    a job, and a store asks it for an image reading inside the same atomic
+    step as a job's admission (ADR 0164). ``other_tokens`` is what every other
+    owner spent inside the window. The owner's budget comes first, so a
+    refusal names the bound that the owner can change.
+    """
+    since = budget.window_start()
+    applied = partial(
+        Admission, active=0, max_owner_tokens=budget.max_tokens_per_window
+    )
     owner_tokens = spent_tokens(
         (job.reserved_tokens, job.measured_tokens)
         for job in held
         if job.created_at >= since
     )
-    if owner_tokens + record.reserved_tokens > budget.max_tokens_per_window:
-        return applied(
-            outcome="over_owner_budget", active=active, owner_tokens=owner_tokens
-        )
-
+    if owner_tokens + tokens > budget.max_tokens_per_window:
+        return applied(outcome="over_owner_budget", owner_tokens=owner_tokens)
     global_tokens = owner_tokens + other_tokens
     outcome: AdmissionOutcome = "admitted"
-    if global_tokens + record.reserved_tokens > budget.global_max_tokens_per_window:
+    if global_tokens + tokens > budget.global_max_tokens_per_window:
         outcome = "over_global_budget"
     return applied(
-        outcome=outcome,
-        active=active,
-        owner_tokens=owner_tokens,
-        global_tokens=global_tokens,
-        waits=outcome == "admitted" and running + waiting >= places,
+        outcome=outcome, owner_tokens=owner_tokens, global_tokens=global_tokens
     )
 
 

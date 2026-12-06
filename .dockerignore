@@ -12,6 +12,7 @@
 !domains/
 !examples/orders.md
 !frameworks/
+!image_decoder/
 !prompts/
 !src/
 !webapp/
@@ -21,6 +22,7 @@
 # paths in again.
 diagram_reader/node_modules
 diagram_reader/dist
+image_decoder/target
 **/__pycache__
 **/.env
 **/.env.*

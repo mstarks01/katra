@@ -39,8 +39,12 @@ const modelDiagram = (() => {
     ["unknowns", "unknown"],
   ];
   // The noun of each kind: the service's noun of each element type, and
-  // "type not sure" for the one kind that is not an element type.
-  const nounsOf = typeNouns => ({ ...typeNouns, unknown: "type not sure" });
+  // "type not sure" for the one kind that is not an element type. The
+  // reading editor names each type with it too.
+  const kindNouns = typeNouns => ({ ...typeNouns, unknown: "type not sure" });
+  // The name of the column of the elements with no stated trust boundary.
+  // The reading editor names that choice with it too.
+  const unplacedName = typeNouns => `No ${typeNouns.boundary} stated`;
   // The arrowheads of each direction of a data flow: one at the destination,
   // one at each end for two ways, none for no direction. A data flow with no
   // direction field goes one way.
@@ -113,7 +117,7 @@ const modelDiagram = (() => {
     emptyBoundaries = false, fillWidth = 0, columnOrder = null,
   }) {
     const nodes = KINDS.flatMap(([field, kind]) => (model[field] || []).map(e => ({ kind, e })));
-    const nouns = nounsOf(typeNouns);
+    const nouns = kindNouns(typeNouns);
     const index = new Map(nodes.map((node, i) => [node.e.id, i]));
     const flows = model.data_flows.filter(f => index.has(f.source) && index.has(f.destination));
 
@@ -153,7 +157,7 @@ const modelDiagram = (() => {
     // column of their own.
     const zones = model.trust_boundaries.map(b => ({ id: b.id, name: b.name, members: [] }));
     const zoneOf = new Map(zones.map(zone => [zone.id, zone]));
-    const unplaced = { id: null, name: `No ${typeNouns.boundary} stated`, members: [] };
+    const unplaced = { id: null, name: unplacedName(typeNouns), members: [] };
     nodes.forEach((node, i) => (zoneOf.get(node.e.trust_zone) || unplaced).members.push(i));
     const lead = zone => (zone.members.length ? Math.min(...zone.members.map(i => rank[i])) : Infinity);
     const mean = zone => (zone.members.length
@@ -415,8 +419,9 @@ const modelDiagram = (() => {
       const label = { x: spot.x - w / 2, y: spot.y - 8, w, h: 16 };
       taken.push(label);
       labels.append(
-        svg("rect", { x: label.x, y: label.y, width: label.w, height: label.h, rx: 8, class: `flow-label-box ${kind}`.trim() }),
-        svg("text", { x: spot.x, y: spot.y + 3.5, class: "flow-label" }, text),
+        svg("rect", { x: label.x, y: label.y, width: label.w, height: label.h, rx: 8,
+          class: `flow-label-box ${kind}`.trim(), "data-flow": r.f.id }),
+        svg("text", { x: spot.x, y: spot.y + 3.5, class: "flow-label", "data-flow": r.f.id }, text),
       );
     });
     root.append(lines);
@@ -447,7 +452,7 @@ const modelDiagram = (() => {
   // drawn with the drawing's own classes, so that it matches the drawing in
   // each theme. `typeNouns` is the same table that `draw` takes.
   function legend(typeNouns) {
-    const nouns = nounsOf(typeNouns);
+    const nouns = kindNouns(typeNouns);
     const capital = text => text.charAt(0).toUpperCase() + text.slice(1);
     const swatch = (...nodes) => {
       const icon = svg("svg", { viewBox: "0 0 40 24", "aria-hidden": "true" });
@@ -483,5 +488,5 @@ const modelDiagram = (() => {
     return list;
   }
 
-  return { draw, legend };
+  return { draw, legend, kindNouns, unplacedName };
 })();

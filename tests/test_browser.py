@@ -45,6 +45,7 @@ from katra.system_model import (
 from tests import test_webapp_questions as web
 from tests.factories import DESCRIPTION_TEXT
 from tests.test_webapp import CARRIED
+from webapp.page import WORKSPACE_STYLE
 from webapp.progress import STEP_WORDS
 
 tiers = web.tiers
@@ -2639,7 +2640,7 @@ def _diagram_page(browser):
         r"<style[^>]*>(.*?)</style>",
         (Path(__file__).parents[1] / "webapp/report_view.html").read_text(),
         re.DOTALL,
-    )[1]
+    )[1].replace("<!--workspace_style-->", WORKSPACE_STYLE)
     page = browser.new_page()
     errors: list[str] = []
     page.on("pageerror", lambda error: errors.append(str(error)))
@@ -2831,6 +2832,1010 @@ def test_a_redraw_of_24_elements_is_fast_and_keeps_memory_flat(browser):
         f"DOM nodes {nodes_before:.0f} -> {nodes_after:.0f}, "
         f"JS heap {heap_before / 1e6:.2f} -> {heap_after / 1e6:.2f} MB"
     )
+    assert nodes_after <= nodes_before, memory
+    assert heap_after < heap_before * 1.1, memory
+
+
+# --- the reading editor ------------------------------------------------------
+
+#: A small picture for the thumbnail of the reading editor.
+_IMAGE = (
+    "data:image/svg+xml,"
+    "%3Csvg xmlns='http://www.w3.org/2000/svg' width='640' height='420'%3E"
+    "%3Crect width='640' height='420' fill='%23fff'/%3E"
+    "%3Crect x='40' y='60' width='160' height='80' fill='none' stroke='%23000'/%3E"
+    "%3Crect x='400' y='260' width='160' height='80' fill='none' stroke='%23000'/%3E"
+    "%3Cpath d='M200 100 L400 300' stroke='%23000'/%3E%3C/svg%3E"
+)
+
+
+def _image_read():
+    """The model's read of a diagram image: three trust boundaries, one of
+    them with a made-up name and a plain group inside it, an empty trust
+    boundary, an element of no sure type with a made-up name, an element
+    with no trust boundary, and a data flow end at a trust boundary of two
+    elements and at the empty trust boundary."""
+    from katra.readings import ImageRead, ReadEdge, ReadEnd, ReadGroup, ReadNode
+
+    def node(name, type_, group, stated=True):
+        return ReadNode(
+            name=name, technology="", type=type_, group=group, name_stated=stated
+        )
+
+    def zone(name, kind="trust_zone", parent=None, stated=True):
+        return ReadGroup(name=name, kind=kind, parent=parent, name_stated=stated)
+
+    def edge(source, target, direction, data, protocol=""):
+        return ReadEdge(
+            source=ReadEnd(kind=source[0], name=source[1]),
+            target=ReadEnd(kind=target[0], name=target[1]),
+            direction=direction,
+            data=data,
+            protocol=protocol,
+        )
+
+    return ImageRead(
+        outcome="dfd",
+        groups=(
+            zone("Internet"),
+            zone("DMZ"),
+            zone("Core", stated=False),
+            zone("Cluster", kind="group", parent="Core"),
+            zone("Partner"),
+        ),
+        nodes=(
+            node("Browser", "external_entity", "Internet"),
+            node("Web app", "process", "DMZ"),
+            node("Box 1", "unknown", "DMZ", stated=False),
+            node("Worker", "process", "Cluster"),
+            node("Orders", "data_store", "Cluster"),
+            node("Admin", "external_entity", None),
+        ),
+        edges=(
+            edge(
+                ("node", "Browser"), ("node", "Web app"), "one_way", "orders", "HTTPS"
+            ),
+            edge(("node", "Web app"), ("group", "Cluster"), "one_way", "jobs"),
+            edge(("node", "Worker"), ("node", "Orders"), "two_ways", "rows", "SQL"),
+            edge(("node", "Web app"), ("group", "Partner"), "none", "feed"),
+            edge(("node", "Admin"), ("node", "Web app"), "one_way", "settings"),
+        ),
+    )
+
+
+def _reading() -> dict:
+    """The draft reading of :func:`_image_read`, as the server flattens it."""
+    from katra.readings import flatten
+
+    return flatten(_image_read()).model_dump(mode="json")
+
+
+def _editor_page(
+    browser, reading: dict, *, color_scheme="light", width=1200, has_touch=False
+):
+    """A blank page that mounts the reading editor on ``reading`` with the
+    service's nouns and limits, its script errors, and the readings that
+    ``onChange`` and ``onConfirm`` got in ``changes`` and ``confirmed``."""
+    from katra.model_size import MAX_ELEMENTS
+    from katra.readings import DATA_MAX_CHARS, NAME_MAX_CHARS
+    from katra.system_model import ELEMENT_TYPE_NOUNS
+    from webapp.page import client_script
+
+    page = browser.new_page(
+        color_scheme=color_scheme,
+        viewport={"width": width, "height": 900},
+        has_touch=has_touch,
+    )
+    errors: list[str] = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    options = {
+        "typeNouns": dict(ELEMENT_TYPE_NOUNS),
+        "limits": {
+            "items": MAX_ELEMENTS,
+            "name": NAME_MAX_CHARS,
+            "data": DATA_MAX_CHARS,
+        },
+        "imageUrl": _IMAGE,
+    }
+    page.set_content(
+        f"<!doctype html><style>{WORKSPACE_STYLE}"
+        " main { padding: 16px; }</style><main id='host'></main>"
+        f"<script>{client_script('model_diagram.js')}\n"
+        f"{client_script('reading_editor.js')}\n"
+        "window.changes = []; window.confirmed = [];"
+        "window.mount = (reading) => {"
+        " if (window.editor) window.editor.destroy();"
+        " window.editor = mountReadingEditor(document.getElementById('host'),"
+        f" reading, {{ ...{json.dumps(options)},"
+        " onChange: r => changes.push(r), onConfirm: r => confirmed.push(r) }); };"
+        "</script>"
+    )
+    page.evaluate("(reading) => mount(reading)", reading)
+    return page, errors
+
+
+def _last_change(page):
+    """The last reading that ``onChange`` got, validated as a TypedDfd."""
+    from katra.readings import TypedDfd
+
+    return TypedDfd.model_validate(page.evaluate("changes.at(-1)"))
+
+
+def _element_at(name: str) -> str:
+    return f'g.element[aria-label^="{name},"]'
+
+
+def _zone_at(name: str) -> str:
+    return f'g.zone[aria-label^="Trust boundary {name}"]'
+
+
+def _centre(page, selector: str) -> tuple[float, float]:
+    box = page.locator(selector).first.bounding_box()
+    return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+
+
+def _drag(page, start, end) -> None:
+    page.mouse.move(*start)
+    page.mouse.down()
+    page.mouse.move(*end, steps=10)
+    page.mouse.up()
+
+
+def _columns(page) -> list[str]:
+    return page.evaluate(
+        "[...document.querySelectorAll('g.zone')].map(z =>"
+        " z.getAttribute('aria-label') || 'unplaced')"
+    )
+
+
+def test_the_reading_editor_selects_and_edits_each_label(browser):
+    """A click selects an item and a second click clears it. A double-click
+    edits a label: an element's name and type, a trust boundary's name, a
+    data flow's data and protocol. Each edit gives back a TypedDfd, and a
+    name that the person states is no longer made up."""
+    page, errors = _editor_page(browser, _reading())
+
+    page.click(_element_at("Web app"))
+    picked = page.locator("g.element.picked").count()
+    panel = page.locator(".reading-selected h3").inner_text()
+    page.click(_element_at("Web app"))
+    cleared = page.locator(".reading-selected").is_hidden()
+
+    page.dblclick(_element_at("Box 1"))
+    page.fill(".reading-label-edit input", "Load balancer")
+    page.select_option(".reading-label-edit select", "process")
+    page.click(".reading-label-edit button")
+    element = _last_change(page).elements[2]
+
+    page.dblclick(f"{_zone_at('Core')} .zone-label")
+    page.fill(".reading-label-edit input", "Back end")
+    page.keyboard.press("Enter")
+    boundary = _last_change(page).trust_boundaries[2]
+
+    page.dblclick("text.flow-label >> nth=0")
+    page.fill(".reading-label-edit input[aria-label=Data]", "carts")
+    page.fill(".reading-label-edit input[aria-label=Protocol]", "TLS")
+    page.keyboard.press("Enter")
+    flow = _last_change(page).data_flows[0]
+    page.close()
+
+    assert errors == []
+    assert (picked, panel, cleared) == (1, "Selected element", True)
+    assert (element.name, element.type, element.name_stated) == (
+        "Load balancer",
+        "process",
+        True,
+    )
+    assert (boundary.name, boundary.name_stated) == ("Back end", True)
+    assert (flow.data, flow.protocol) == ("carts", "TLS")
+
+
+def test_the_reading_editor_moves_elements_columns_and_data_flow_ends(browser):
+    """A drag moves an element into another trust boundary, and a drag of a
+    trust boundary moves its column. A selected data flow shows a handle at
+    each end, and a drag of a handle onto an element moves that end. A drag
+    from a connection point of an element to another element adds a data
+    flow that the person added. Each edit gives back a TypedDfd."""
+    page, errors = _editor_page(browser, _reading())
+
+    _drag(
+        page, _centre(page, _element_at("Box 1")), _centre(page, _zone_at("Internet"))
+    )
+    moved = {e.name: e.trust_boundary for e in _last_change(page).elements}["Box 1"]
+
+    before = _columns(page)
+    header = page.locator(f"{_zone_at('Internet')} .zone-label").bounding_box()
+    last = page.locator("g.zone.unplaced > rect").bounding_box()
+    _drag(page, (header["x"] + 4, header["y"] + 4), (last["x"] - 20, header["y"] + 4))
+    after = _columns(page)
+
+    page.click("text.flow-label >> nth=0")
+    handles = page.locator("circle.end-handle").count()
+    _drag(
+        page,
+        _centre(page, 'circle.end-handle[data-end="destination"]'),
+        _centre(page, _element_at("Orders")),
+    )
+    pointed = _last_change(page).data_flows[0]
+
+    page.click("text.flow-label >> nth=0")
+    page.hover(_element_at("Browser"))
+    ports = page.locator("circle.port").count()
+    _drag(
+        page, _centre(page, "circle.port >> nth=2"), _centre(page, _element_at("Admin"))
+    )
+    page.keyboard.press("Escape")
+    added = _last_change(page).data_flows[-1]
+    page.close()
+
+    assert errors == []
+    assert moved == "Internet"
+    assert before.index("Trust boundary Internet") < len(before) - 2
+    assert after[-2:] == ["Trust boundary Internet", "unplaced"]
+    assert sorted(after) == sorted(before)
+    assert handles == 2
+    assert (pointed.source.name, pointed.destination.name) == ("Browser", "Orders")
+    assert ports == 4
+    assert (added.source.name, added.destination.name, added.origin) == (
+        "Browser",
+        "Admin",
+        "added",
+    )
+
+
+def test_the_reading_editor_adds_and_deletes_items(browser):
+    """The buttons "+ Trust boundary" and "+ Element" add an item that the
+    person added, open its name editor where the drawing shows it, and
+    scroll to it. A new trust boundary goes last before "No trust boundary
+    stated", and a new element goes into the selected trust boundary. The Delete
+    key removes the selected item, and a data flow with it, and the marks of
+    the edge-end rules follow the data flows that stay."""
+    page, errors = _editor_page(browser, _reading(), width=700)
+
+    page.click("text=+ Trust boundary")
+    editing = page.evaluate("document.activeElement.value")
+    page.keyboard.type("Vendor")
+    page.keyboard.press("Enter")
+    boundary = _last_change(page).trust_boundaries[-1]
+    columns = _columns(page)
+
+    page.click("text=+ Element")
+    box = page.locator(".reading-label-edit").bounding_box()
+    page.keyboard.type("Cache")
+    page.keyboard.press("Enter")
+    element = _last_change(page).elements[-1]
+    rows = page.locator(".reading-check li").all_inner_texts()
+    cache = next(row for row in rows if row.startswith("Cache"))
+
+    page.click(_element_at("Browser"))
+    page.keyboard.press("Delete")
+    after = _last_change(page)
+    page.close()
+
+    assert errors == []
+    assert editing == "New trust boundary"
+    assert (boundary.name, boundary.origin, boundary.name_stated) == (
+        "Vendor",
+        "added",
+        True,
+    )
+    assert columns[-2:] == ["Trust boundary Vendor", "unplaced"]
+    assert 0 <= box["y"] <= 900 - box["height"]
+    assert (element.name, element.origin, element.trust_boundary) == (
+        "Cache",
+        "added",
+        "Vendor",
+    )
+    assert cache.endswith("Choose a type.")
+    assert "The model" not in cache
+    assert "Browser" not in {e.name for e in after.elements}
+    assert len(after.data_flows) == 4
+    assert {
+        (after.data_flows[mark.flow].data, mark.end, mark.drawn_at)
+        for mark in after.end_marks
+    } == {("jobs", "destination", "Core"), ("feed", "destination", "Partner")}
+
+
+def test_the_reading_editor_works_from_the_keyboard(browser):
+    """Each item of the drawing is a stop of the keyboard: Space selects it
+    and clears it, Enter opens its label editor, and Delete removes it. The
+    "Selected" editor moves an element into another trust boundary, moves a
+    column, points a data flow end and adds a data flow, so no edit needs a
+    pointer."""
+    page, errors = _editor_page(browser, _reading())
+
+    page.focus(_element_at("Worker"))
+    page.keyboard.press(" ")
+    selected = page.locator(".reading-selected h3").inner_text()
+    page.keyboard.press(" ")
+    cleared = page.locator(".reading-selected").is_hidden()
+    page.keyboard.press("Enter")
+    page.keyboard.type("Queue worker")
+    page.keyboard.press("Enter")
+    renamed = _last_change(page).elements[3].name
+
+    page.select_option('.reading-selected select[data-field="boundary"]', label="DMZ")
+    zone = _last_change(page).elements[3].trust_boundary
+    page.select_option('.reading-selected select[data-field="connect"]', label="Orders")
+    page.keyboard.press("Escape")
+    connected = _last_change(page).data_flows[-1]
+
+    before = _columns(page).index("Trust boundary DMZ")
+    page.focus(_zone_at("DMZ"))
+    page.keyboard.press(" ")
+    page.click('.reading-selected button[data-field="right"]')
+    columns = _columns(page)
+
+    page.click(".reading-check button >> text=/to Core/")
+    page.select_option(
+        '.reading-selected select[data-field="destination"]', label="Orders"
+    )
+    pointed = _last_change(page)
+
+    page.focus(_element_at("Admin"))
+    page.keyboard.press(" ")
+    page.keyboard.press("Delete")
+    deleted = _last_change(page)
+    page.close()
+
+    assert errors == []
+    assert (selected, cleared, renamed, zone) == (
+        "Selected element",
+        True,
+        "Queue worker",
+        "DMZ",
+    )
+    assert (connected.source.name, connected.destination.name) == (
+        "Queue worker",
+        "Orders",
+    )
+    assert columns.index("Trust boundary DMZ") == before + 1
+    assert pointed.open_ends() == 0
+    assert "Admin" not in {e.name for e in deleted.elements}
+
+
+def test_the_reading_editor_lists_what_to_check(browser):
+    """The list "To check" holds each made-up name, each type the model could
+    not tell, the element and each data flow end of the edge-end rules, and
+    the data flow that the gate does not check, and a click selects the item.
+    An element that the edge-end rules added asks for a type: the model drew
+    no element there."""
+    page, errors = _editor_page(browser, _reading())
+    rows = page.locator(".reading-check li").all_inner_texts()
+    labels = page.locator(".reading-check li button").all_inner_texts()
+    page.click(".reading-check button >> text=/Partner/ >> nth=0")
+    selected = page.locator(".reading-selected h3").inner_text()
+    page.close()
+
+    assert errors == []
+    assert labels == [
+        "Trust boundary Core",
+        "Box 1",
+        "Partner",
+        "Data flow Web app to Core",
+        "Data flow Web app to Partner",
+    ]
+    assert "The model made up this name." in rows[0]
+    assert "The model could not tell the type." in rows[1]
+    assert "The reading added this element" in rows[2]
+    assert "Choose a type." in rows[2] and "could not tell" not in rows[2]
+    assert "end is the trust boundary Core, not an element, so the gate" in rows[3]
+    assert "The image drew the destination end at the trust boundary Partner" in rows[4]
+    assert selected == "Selected element"
+
+
+def _wide_reading(items: int) -> dict:
+    """A reading of ``items`` elements with no trust boundary."""
+    from katra.readings import TypedDfd
+
+    return TypedDfd.model_validate(
+        {
+            "trust_boundaries": [],
+            "elements": [
+                {
+                    "name": f"E{n}",
+                    "technology": "",
+                    "type": "process",
+                    "trust_boundary": None,
+                    "name_stated": True,
+                    "origin": "read",
+                }
+                for n in range(items)
+            ],
+            "data_flows": [],
+            "end_marks": [],
+            "added_elements": [],
+            "open_groups": [],
+        }
+    ).model_dump(mode="json")
+
+
+def test_confirm_is_refused_where_the_server_refuses_the_reading(browser):
+    """The editor refuses Confirm on the rule of
+    :func:`~katra.readings.require_confirmable`, which the server applies
+    again: while a data flow end is not an element, and while the reading
+    holds more items than a System Model may. A reading that the rule
+    admits goes to ``onConfirm``."""
+    from katra.model_size import MAX_ELEMENTS
+    from katra.readings import TypedDfd, require_confirmable
+
+    def server_admits(reading: dict) -> bool:
+        try:
+            require_confirmable(TypedDfd.model_validate(reading))
+        except ValueError:
+            return False
+        return True
+
+    page, errors = _editor_page(browser, _reading())
+    seen = []
+    for reading in (
+        _reading(),
+        _wide_reading(MAX_ELEMENTS + 1),
+        _wide_reading(MAX_ELEMENTS),
+    ):
+        page.evaluate("(reading) => mount(reading)", reading)
+        seen.append((page.is_enabled("text=Confirm"), server_admits(reading)))
+    page.evaluate("(reading) => mount(reading)", _reading())
+    reason = page.locator(".reading-confirm .reading-refusal").inner_text()
+    page.click(".reading-check button >> text=/Core/ >> nth=1")
+    page.select_option(
+        '.reading-selected select[data-field="destination"]', label="Worker"
+    )
+    page.click("text=Confirm")
+    confirmed = page.evaluate("confirmed")
+    page.close()
+
+    assert errors == []
+    assert seen == [(False, False), (False, False), (True, True)]
+    assert "Point each such end at an element" in reason
+    assert len(confirmed) == 1
+    require_confirmable(TypedDfd.model_validate(confirmed[-1]))
+
+
+def test_a_name_stays_made_up_until_the_person_changes_it(browser):
+    """A made-up name stays made up where the person saves the label editor
+    with the same name, as when only the type changes; a new name is
+    stated."""
+    page, errors = _editor_page(browser, _reading())
+    page.dblclick(_element_at("Box 1"))
+    page.select_option(".reading-label-edit select", "process")
+    page.click(".reading-label-edit button")
+    kept = _last_change(page).elements[2]
+    page.dblclick(_element_at("Box 1"))
+    page.fill(".reading-label-edit input", "Proxy")
+    page.keyboard.press("Enter")
+    renamed = _last_change(page).elements[2]
+    page.close()
+
+    assert errors == []
+    assert (kept.name, kept.type, kept.name_stated) == ("Box 1", "process", False)
+    assert (renamed.name, renamed.name_stated) == ("Proxy", True)
+
+
+def test_a_refused_label_keeps_its_editor_open(browser):
+    """The label editor keeps a refused name, an empty one or one that
+    another element holds, open with the reason. While it is open, no other
+    edit starts: a click or a double-click on another item selects nothing
+    and opens no second editor, a drag adds no data flow and moves no
+    element, and the delete button, a row of "To check" and a key outside
+    the label editor do nothing."""
+    page, errors = _editor_page(browser, _reading())
+    seen = []
+    for name, reason in (("", "Give a name."), ("Web app", "Another item")):
+        page.dblclick(_element_at("Box 1"))
+        page.fill(".reading-label-edit input", name)
+        page.keyboard.press("Enter")
+        page.dblclick(_element_at("Browser"))
+        page.hover(_element_at("Browser"))
+        _drag(
+            page,
+            _centre(page, "circle.port >> nth=2"),
+            _centre(page, _element_at("Admin")),
+        )
+        _drag(
+            page,
+            _centre(page, _element_at("Web app")),
+            _centre(page, _zone_at("Internet")),
+        )
+        page.click(".reading-selected .danger")
+        page.click(".reading-check button >> nth=0")
+        page.dispatch_event(_element_at("Admin"), "keydown", {"key": "Delete"})
+        seen.append(
+            (
+                page.locator(".reading-label-edit").count(),
+                page.input_value(".reading-label-edit input"),
+                reason in page.locator(".reading-label-edit").inner_text(),
+                page.input_value('.reading-selected input[data-field="name"]'),
+            )
+        )
+        page.keyboard.press("Escape")
+    changes = page.evaluate("changes.length")
+    page.close()
+
+    assert errors == []
+    assert seen == [(1, "", True, "Box 1"), (1, "Web app", True, "Box 1")]
+    assert changes == 0
+
+
+def test_a_drag_saves_a_valid_label_and_goes_on(browser):
+    """A label editor with a valid name lets a drag start: the editor saves
+    the name when the focus leaves it, and the drag adds its data flow."""
+    page, errors = _editor_page(browser, _reading())
+    page.dblclick(_element_at("Box 1"))
+    page.fill(".reading-label-edit input", "Proxy")
+    page.hover(_element_at("Browser"))
+    _drag(
+        page,
+        _centre(page, "circle.port >> nth=2"),
+        _centre(page, _element_at("Admin")),
+    )
+    page.keyboard.press("Escape")
+    after = _last_change(page)
+    page.close()
+
+    assert errors == []
+    assert "Proxy" in {e.name for e in after.elements}
+    assert (
+        after.data_flows[-1].source.name,
+        after.data_flows[-1].destination.name,
+    ) == (
+        "Browser",
+        "Admin",
+    )
+
+
+def test_a_click_saves_a_valid_label_and_acts(browser):
+    """A label editor with a valid name saves it on a click elsewhere, and
+    the click still acts: a row of "To check" and an item of the drawing
+    each select their item. A new height of the "Selected" editor does not
+    scroll the drawing away from the pointer between two clicks."""
+    page, errors = _editor_page(browser, _reading())
+    picked = []
+    steps = (
+        ("Browser", "Shop", ".reading-check button >> nth=0"),
+        ("Shop", "Store", _element_at("Worker")),
+    )
+    for name, new_name, target in steps:
+        page.dblclick(_element_at(name))
+        page.fill(".reading-label-edit input", new_name)
+        page.click(target)
+        picked.append(
+            (
+                page.locator(".reading-label-edit").count(),
+                page.locator(".reading-selected h3").inner_text(),
+                page.input_value('.reading-selected input[data-field="name"]'),
+            )
+        )
+    names = {e.name for e in _last_change(page).elements}
+    page.close()
+
+    assert errors == []
+    assert picked == [
+        (0, "Selected trust boundary", "Core"),
+        (0, "Selected element", "Worker"),
+    ]
+    assert "Store" in names
+
+
+def test_a_double_tap_edits_a_label_on_a_touch_screen(browser):
+    """A tap selects an item, and a later tap clears it. A second tap within
+    500 ms on the same item edits its label, as a double-click does, and the
+    label editor keeps the focus also where the tap is not under it. The next
+    press elsewhere closes the label editor."""
+    page, errors = _editor_page(browser, _reading(), has_touch=True)
+    page.tap(_element_at("Web app"))
+    selected = page.locator(".reading-selected h3").inner_text()
+    page.wait_for_timeout(600)
+    page.tap(_element_at("Web app"))
+    cleared = page.locator(".reading-selected").is_hidden()
+    page.wait_for_timeout(600)
+    page.tap(_element_at("Web app"))
+    page.tap(_element_at("Web app"))
+    editing = page.input_value(".reading-label-edit input")
+    page.keyboard.press("Escape")
+    zone = page.locator(f"{_zone_at('Internet')} > rect").bounding_box()
+    below = (zone["x"] + 20, zone["y"] + zone["height"] - 20)
+    page.wait_for_timeout(600)
+    page.touchscreen.tap(*below)
+    page.touchscreen.tap(*below)
+    page.wait_for_timeout(300)
+    zone_editing = [
+        page.locator(".reading-label-edit").count(),
+        page.evaluate("document.activeElement.value"),
+    ]
+    page.mouse.click(*_centre(page, _element_at("Worker")))
+    page.wait_for_timeout(600)
+    # A double tap whose touch sends no mousedown, then a mouse press: the
+    # press closes the label editor.
+    page.evaluate(
+        """([x, y]) => {
+          const at = document.elementFromPoint(x, y);
+          const send = type => at.dispatchEvent(new PointerEvent(type, {
+            bubbles: true, pointerType: "touch", button: 0, clientX: x, clientY: y }));
+          for (let n = 0; n < 2; n++) { send("pointerdown"); send("pointerup"); }
+        }""",
+        list(below),
+    )
+    tapped = page.locator(".reading-label-edit").count()
+    page.mouse.click(*_centre(page, _element_at("Worker")))
+    closed = page.locator(".reading-label-edit").count()
+    page.wait_for_timeout(600)
+    # A pen double tap, then the mousedown that the pen sends after the
+    # release: the editor cancels it and stays open.
+    pen = page.evaluate(
+        """([x, y, worker]) => {
+          const at = document.elementFromPoint(x, y);
+          const send = type => at.dispatchEvent(new PointerEvent(type, {
+            bubbles: true, pointerType: "pen", button: 0, clientX: x, clientY: y }));
+          for (let n = 0; n < 2; n++) { send("pointerdown"); send("pointerup"); }
+          const late = document.querySelector(worker).dispatchEvent(new MouseEvent(
+            "mousedown", { bubbles: true, cancelable: true, detail: 1, clientX: x, clientY: y }));
+          return [late, document.querySelectorAll(".reading-label-edit").length];
+        }""",
+        [*below, _element_at("Worker")],
+    )
+    page.close()
+
+    assert errors == []
+    assert (selected, cleared, editing) == ("Selected element", True, "Web app")
+    assert zone_editing == [1, "Internet"]
+    assert (tapped, closed) == (1, 0)
+    assert pen == [False, 1]
+
+
+def test_a_click_with_no_pointer_selects_its_item(browser):
+    """A click that no pointer sends, as from a screen reader, selects its
+    item, and a second one clears it."""
+    page, errors = _editor_page(browser, _reading())
+    page.dispatch_event(_element_at("Worker"), "click")
+    selected = page.input_value('.reading-selected input[data-field="name"]')
+    page.dispatch_event(_element_at("Worker"), "click")
+    cleared = page.locator(".reading-selected").is_hidden()
+    page.close()
+
+    assert errors == []
+    assert (selected, cleared) == ("Worker", True)
+
+
+def test_delete_removes_the_selected_item_only_from_the_drawing(browser):
+    """Delete and Backspace remove the selected item while the focus is in
+    the drawing, and do nothing while the focus is on a button."""
+    page, errors = _editor_page(browser, _reading())
+    page.click(_element_at("Admin"))
+    page.focus(".reading-thumb")
+    page.keyboard.press("Delete")
+    page.focus(".reading-tools button >> nth=1")
+    page.keyboard.press("Backspace")
+    page.focus('.reading-selected button[data-field="left"], .reading-selected .danger')
+    page.keyboard.press("Delete")
+    kept = page.evaluate("changes.length")
+    page.focus(_element_at("Admin"))
+    page.keyboard.press("Backspace")
+    after = _last_change(page)
+    page.click(_element_at("Worker"))
+    page.keyboard.press("Delete")
+    last = _last_change(page)
+    page.close()
+
+    assert errors == []
+    assert kept == 0
+    assert "Admin" not in {e.name for e in after.elements}
+    assert "Worker" not in {e.name for e in last.elements}
+
+
+def test_the_reading_editor_refuses_a_value_it_does_not_know(browser):
+    """A type, a direction, an end kind, a drawn kind or an origin with no row in the editor throws
+    when the editor mounts, also where the value names a property that each
+    object has."""
+    page, errors = _editor_page(browser, _reading())
+    refusals = []
+    for field, at, key, value in (
+        ("elements", 0, "type", "toString"),
+        ("data_flows", 0, "direction", "constructor"),
+        ("end_marks", 0, "drawn_kind", "toString"),
+        ("data_flows", 0, "source", {"kind": "toString", "name": "Browser"}),
+        ("elements", 0, "origin", "toString"),
+    ):
+        reading = _reading()
+        reading[field][at][key] = value
+        refusals.append(
+            page.evaluate(
+                "(r) => { try { mount(r); return null; } catch (e) { return e.message; } }",
+                reading,
+            )
+        )
+    page.close()
+
+    assert errors == []
+    assert all("which the editor does not know" in (r or "") for r in refusals), (
+        refusals
+    )
+
+
+def test_a_data_flow_to_its_own_element_keeps_its_ends_in_the_editor(browser):
+    """The "From" and "To" choices of a data flow from an element to itself
+    show that element, though a new end may not point at the element of the
+    other end."""
+    reading = _reading()
+    reading["data_flows"].append(
+        {
+            "source": {"kind": "element", "name": "Worker"},
+            "destination": {"kind": "element", "name": "Worker"},
+            "direction": "one_way",
+            "data": "retries",
+            "protocol": "",
+            "origin": "read",
+        }
+    )
+    page, errors = _editor_page(browser, reading)
+    page.click("text.flow-label >> text=retries")
+    shown = [
+        page.eval_on_selector(
+            f'.reading-selected select[data-field="{side}"]',
+            "s => s.selectedOptions[0].textContent",
+        )
+        for side in ("source", "destination")
+    ]
+    page.close()
+
+    assert errors == []
+    assert shown == ["Worker", "Worker"]
+
+
+def test_the_reading_editor_marks_a_crossing_as_the_model_does(browser):
+    """Each drawn data flow carries the crossing that
+    :meth:`~katra.system_model.SystemModel.boundary_crossings` gives for the
+    same elements, zones and data flows: it crosses a trust boundary, it may
+    cross one, or it crosses none."""
+    from katra.readings import TypedDfd
+    from katra.system_model import UNKNOWN
+    from tests.factories import valid_model
+
+    reading = _reading()
+    page, errors = _editor_page(browser, reading)
+    drawn = page.evaluate(
+        "[...document.querySelectorAll('.reading-drawing path.flow')].map(p =>"
+        " [p.querySelector('title').textContent.split(': ').at(-1),"
+        " p.getAttribute('class')])"
+    )
+    page.close()
+
+    dfd = TypedDfd.model_validate(reading)
+    flows = [
+        f
+        for f in dfd.data_flows
+        if f.source.kind == "element" and f.destination.kind == "element"
+    ]
+    template = valid_model()
+    ids = {e.name: f"process:e{n}" for n, e in enumerate(dfd.elements)}
+
+    def zone(name):
+        return UNKNOWN if name is None else f"boundary:{name}"
+
+    model = template.model_copy(
+        update={
+            "external_entities": [],
+            "data_stores": [],
+            "assumptions": [],
+            "processes": [
+                template.processes[0].model_copy(
+                    update={
+                        "id": ids[e.name],
+                        "name": e.name,
+                        "trust_zone": zone(e.trust_boundary),
+                    }
+                )
+                for e in dfd.elements
+            ],
+            "trust_boundaries": [
+                template.trust_boundaries[0].model_copy(
+                    update={"id": zone(b.name), "name": b.name}
+                )
+                for b in dfd.trust_boundaries
+            ],
+            "data_flows": [
+                template.data_flows[0].model_copy(
+                    update={
+                        "id": f"flow{n}",
+                        "source": ids[f.source.name],
+                        "destination": ids[f.destination.name],
+                    }
+                )
+                for n, f in enumerate(flows)
+            ],
+        }
+    )
+    kinds = {
+        c.flow_id: "crosses" if c.decided else "undecided"
+        for c in model.boundary_crossings()
+    }
+    expected = {
+        f"{f.source.name} to {f.destination.name}": (
+            f"flow {kinds.get(f'flow{n}', '')}".strip()
+        )
+        for n, f in enumerate(flows)
+    }
+
+    assert errors == []
+    assert dict(drawn) == expected
+    assert set(expected.values()) == {"flow", "flow crosses", "flow undecided"}
+
+
+def test_the_reading_editor_shows_the_image_as_a_thumbnail(browser):
+    """The image is a 64 × 42 px thumbnail at the start of the toolbar. It
+    enlarges on hover and on a click, and a second click closes it."""
+    page, errors = _editor_page(browser, _reading())
+    first = page.evaluate(
+        "document.querySelector('.reading-tools').firstElementChild.className"
+    )
+    small = page.locator(".reading-thumb-small").bounding_box()
+    large = page.locator(".reading-thumb-large")
+    page.hover(".reading-thumb")
+    hovered = large.is_visible()
+    page.mouse.move(5, 890)
+    left = large.is_visible()
+    page.click(".reading-thumb")
+    page.mouse.move(5, 890)
+    pinned = large.is_visible()
+    page.click(".reading-thumb")
+    closed = large.is_visible()
+    page.close()
+
+    assert errors == []
+    assert first == "reading-thumb"
+    assert (small["width"], small["height"]) == (64, 42)
+    assert (hovered, left, pinned, closed) == (True, False, True, False)
+
+
+def test_the_reading_editor_uses_the_stride_terms(browser):
+    """The editor names an element, a data flow and a trust boundary in the
+    STRIDE terms, an element with no trust boundary is under "No trust
+    boundary stated", and the legend of the drawing is under the drawing."""
+    page, errors = _editor_page(browser, _reading())
+    page.click(_element_at("Web app"))
+    text = page.locator("#host").inner_text()
+    drawn = page.locator("g.zone.unplaced").text_content()
+    swatch = page.locator(".reading-legend svg").first.bounding_box()
+    page.close()
+
+    assert errors == []
+    assert "No trust boundary stated" in drawn
+    assert (swatch["width"], swatch["height"]) == (40, 24)
+    for term in ("Selected element", "Trust boundary", "Add a data flow to"):
+        assert term in text, term
+    for word in ("zone", "node", "edge", "part "):
+        assert word not in text.lower(), word
+
+
+def test_destroy_removes_the_window_listeners_of_the_editor(browser):
+    """``destroy`` removes each window listener that the editor added, and
+    empties its container."""
+    page, errors = _editor_page(browser, _reading())
+    session = page.context.new_cdp_session(page)
+
+    def listeners() -> int:
+        window = session.send("Runtime.evaluate", {"expression": "window"})
+        found = session.send(
+            "DOMDebugger.getEventListeners", {"objectId": window["result"]["objectId"]}
+        )
+        return len(found["listeners"])
+
+    mounted = listeners()
+    page.evaluate("editor.destroy()")
+    destroyed = listeners()
+    empty = page.evaluate("document.getElementById('host').childElementCount")
+    page.close()
+
+    assert errors == []
+    assert mounted == destroyed + 1
+    assert empty == 0
+
+
+def _large_reading() -> dict:
+    """:func:`_large_model` as a reading: 24 elements in six trust
+    boundaries."""
+    from katra.readings import TypedDfd
+
+    model = _large_model()
+    types = {
+        "external_entities": "external_entity",
+        "processes": "process",
+        "data_stores": "data_store",
+    }
+    names = {e["id"]: e["id"] for field in types for e in model[field]}
+    zones = {b["id"]: b["name"] for b in model["trust_boundaries"]}
+    return TypedDfd.model_validate(
+        {
+            "trust_boundaries": [
+                {"name": name, "name_stated": True, "origin": "read"}
+                for name in zones.values()
+            ],
+            "elements": [
+                {
+                    "name": e["id"],
+                    "technology": "",
+                    "type": type_,
+                    "trust_boundary": zones[e["trust_zone"]],
+                    "name_stated": True,
+                    "origin": "read",
+                }
+                for field, type_ in types.items()
+                for e in model[field]
+            ],
+            "data_flows": [
+                {
+                    "source": {"kind": "element", "name": names[f["source"]]},
+                    "destination": {"kind": "element", "name": names[f["destination"]]},
+                    "direction": "one_way",
+                    "data": f["name"],
+                    "protocol": "",
+                    "origin": "read",
+                }
+                for f in model["data_flows"]
+            ],
+            "end_marks": [],
+            "added_elements": [],
+            "open_groups": [],
+        }
+    ).model_dump(mode="json")
+
+
+#: The median time of one redraw of the editor and of its drawing alone, in
+#: milliseconds, after a warm-up. A click on "Move right" or "Move left" of
+#: the selected trust boundary draws the editor again.
+_EDITOR_REDRAW = """(n) => {
+  if (!window.drawing) {
+    const draw = modelDiagram.draw;
+    window.drawing = 0;
+    modelDiagram.draw = (...args) => {
+      const start = performance.now();
+      const out = draw(...args);
+      window.drawing = performance.now() - start;
+      return out;
+    };
+  }
+  const redraw = () => {
+    const move = document.querySelector('.reading-selected button[data-field="right"]:not([disabled])')
+      || document.querySelector('.reading-selected button[data-field="left"]');
+    const start = performance.now();
+    move.click();
+    return [performance.now() - start, window.drawing];
+  };
+  for (let i = 0; i < 20; i++) redraw();
+  const times = Array.from({ length: n }, redraw);
+  const median = list => list.sort((a, b) => a - b)[Math.floor(list.length / 2)];
+  return { total: median(times.map(t => t[0])), drawing: median(times.map(t => t[1])),
+    editor: median(times.map(t => t[0] - t[1])) };
+}"""
+
+
+def test_a_redraw_of_the_editor_is_fast_and_keeps_memory_flat(browser):
+    """A redraw of the editor on a reading of 24 elements keeps the drawing
+    under 16 ms, adds little work of its own, and keeps the JS heap and the
+    DOM flat over 1,500 redraws."""
+    page, errors = _editor_page(browser, _large_reading())
+    page.focus(_zone_at("Zone 2"))
+    page.keyboard.press(" ")
+    times = page.evaluate(_EDITOR_REDRAW, 201)
+    session = page.context.new_cdp_session(page)
+    session.send("Performance.enable")
+    page.evaluate(_EDITOR_REDRAW, 300)
+    heap_before, nodes_before = _heap(session)
+    page.evaluate(_EDITOR_REDRAW, 1500)
+    heap_after, nodes_after = _heap(session)
+    page.close()
+
+    timing = (
+        f"median redraw {times['total']:.2f} ms: drawing {times['drawing']:.2f} ms,"
+        f" editor {times['editor']:.2f} ms"
+    )
+    memory = (
+        f"DOM nodes {nodes_before:.0f} -> {nodes_after:.0f}, "
+        f"JS heap {heap_before / 1e6:.2f} -> {heap_after / 1e6:.2f} MB"
+    )
+    assert errors == []
+    assert times["drawing"] < 16, timing
+    assert times["editor"] < 4, timing
     assert nodes_after <= nodes_before, memory
     assert heap_after < heap_before * 1.1, memory
 

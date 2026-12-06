@@ -25,6 +25,7 @@ on:
       - domains/**
       - examples/orders.md
       - frameworks/**
+      - image_decoder/**
       - prompts/**
       - tests/__init__.py
       - tests/factories.py
@@ -46,6 +47,7 @@ on:
       - domains/**
       - examples/orders.md
       - frameworks/**
+      - image_decoder/**
       - prompts/**
       - tests/__init__.py
       - tests/factories.py

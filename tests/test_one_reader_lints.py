@@ -489,6 +489,10 @@ NEWLINE_SPLITS: dict[Site, str] = {
         "the inverse of the \\n join of render_catalog's rows"
     ),
     ("src/katra/graph.py", "unfence"): ("the inverse of the \\n join of render_fenced"),
+    ("src/katra/images.py", "_decoded"): (
+        "the image decoder writes one JSON line that ends in \\n and then the"
+        " PNG bytes, so a split at another line end would cut the PNG"
+    ),
     ("src/katra/sources.py", "diagram_header"): (
         "diagram_reader/read.mjs splits a Mermaid text on the same string, and"
         " tests/test_sources.py runs both on one set of headers"
@@ -3488,7 +3492,12 @@ ONE_READERS: dict[str, _OneReader] = {
     "the admission bounds": _OneReader(
         _compares_an_admission_bound,
         ("src/katra/jobs.py", "check_bounds"),
-        {},
+        {
+            ("src/katra/jobs.py", "check_tokens"): (
+                "the token half of check_bounds, which check_bounds calls; the"
+                " reservation of an image reading calls it alone (ADR 0164)"
+            ),
+        },
         "",
     ),
     "whether two routes share a source vendor": _OneReader(
@@ -3854,7 +3863,7 @@ ONE_READERS: dict[str, _OneReader] = {
                 "it picks the tier block for an override that has no block of"
                 " its own, and binding_of has already given it that binding"
             ),
-            ("src/katra/model_tiers.py", "tiers_in_use"): (
+            ("src/katra/model_tiers.py", "nodes_on_tiers"): (
                 "it reads the raw override table before validation, and a test"
                 " holds its answer equal to the bindings that binding_of gives"
             ),

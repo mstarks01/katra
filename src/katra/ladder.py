@@ -48,6 +48,11 @@ PATH_OF_RUNG: Mapping[Rung, SchemaPath | None] = {
 #: node reads.
 OUTPUT_TOOL_NAME = "submit_answer"
 
+#: The most schema re-asks of one node call. The adapter asks again this many
+#: times where an answer fails its output schema, a node run records at most
+#: this many, and a reading reserves its tokens for each of them.
+MAX_REASKS = 1
+
 #: The translator arguments each rung adds. ``response_format=None`` keeps any
 #: structured-output field off the wire, because ADK applies the translator's
 #: arguments over the one it derives. The forced ``tool_choice`` rides the
