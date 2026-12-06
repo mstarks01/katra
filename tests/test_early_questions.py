@@ -719,3 +719,62 @@ class TestTheListIsKept:
         after = early_questions(answered, LEVEL_2, None)
         assert after is not before
         assert capability.key not in {q.key for q in after}
+
+
+class TestAConflictIsAskedFirst:
+    """A field that two Sources state differently is asked with each value, its
+    Source and its quote, before each field question with no conflict
+    (ADR 0163)."""
+
+    def asked(self, rates):
+        from tests.test_reading_rows import WEB_APP, membership, record
+
+        model = valid_model()
+        model.get(PROCESS).trust_zone = UNKNOWN
+        catalog = record(
+            membership(PROCESS, "Internet", "Description", WEB_APP)
+        ).catalog
+        return early_questions(model, {"stride": {}}, catalog, prior_of(rates))
+
+    def zone(self, asked):
+        key = UnknownRef(element_id=PROCESS, attribute=ZONE_ATTRIBUTE).key
+        return next(question for question in asked if question.key == key)
+
+    def test_the_question_carries_each_value_its_source_and_its_quote(self):
+        question = self.zone(self.asked({"Process": {"trust_zone": 1.0}}))
+
+        assert question.conflict is not None
+        assert question.conflict.to_json() == {
+            "lead": "Your sources state this differently.",
+            "question": "Which zone does Web App run in?",
+            "lines": [
+                "Internal Network: Whiteboard, the confirmed diagram reading",
+                'Internet: Description, "The web app runs in the internet zone."',
+            ],
+            "compared": True,
+        }
+
+    def test_the_values_come_first_among_the_choices(self):
+        question = self.zone(self.asked({"Process": {"trust_zone": 1.0}}))
+
+        assert question.form.choices == (
+            "boundary:internal-network",
+            "boundary:internet",
+        )
+
+    def test_a_conflict_question_comes_before_a_more_relevant_field(self):
+        asked = self.asked(
+            {"Process": {"trust_zone": 0.01}, "DataStore": {"encryption_at_rest": 5.0}}
+        )
+        fields = [question.key for question in asked if question.kind == "attribute"]
+
+        assert fields[0] == self.zone(asked).key
+        assert len(fields) > 1
+
+    def test_a_field_with_no_conflict_carries_none(self):
+        asked = self.asked(
+            {"Process": {"trust_zone": 1.0}, "DataStore": {"encryption_at_rest": 5.0}}
+        )
+        assert [question.conflict for question in asked if question.key[0] == STORE] == [
+            None
+        ]

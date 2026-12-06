@@ -77,13 +77,22 @@ from __future__ import annotations
 import json
 from collections import Counter, OrderedDict
 from collections.abc import Collection, Container, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any, get_args
 
 from katra.answer_forms import AnswerForm, answer_form
-from katra.assertions import AssertionCatalog, PredicateName
+from katra.assertions import (
+    REGISTRY,
+    Assertion,
+    AssertionCatalog,
+    PredicateName,
+    conflicts,
+    disputed,
+    parse_predicate,
+    projected_attribute,
+)
 from katra.candidates import Candidate, generate_candidates
 from katra.capabilities import CAPABILITIES, lineage
 from katra.claims import (
@@ -109,16 +118,21 @@ from katra.open_facts import (
 from katra.parsing import non_negative, table_entry
 from katra.question_kinds import QUESTION_KINDS, parse_question_kind
 from katra.system_model import Element, SystemModel
+from katra.visible_text import visible
 
 __all__ = [
     "GATE_REASON",
     "KIND_REASON",
+    "CONFLICT_LEAD",
+    "NOT_COMPARED",
     "PRIOR_REASON",
+    "READING_QUOTE",
     "QUESTION_PRIOR",
     "QUESTION_PRIOR_PATH",
     "EarlyQuestion",
     "PriorError",
     "PriorRow",
+    "SourceConflict",
     "asked_parent",
     "capability_questions",
     "early_questions",
@@ -143,6 +157,41 @@ KIND_REASON = "An answer informs which findings about {covers} the analysis repo
 
 #: The reason a gate question gives, once for each framework it decides.
 GATE_REASON = "Whether the {framework} analysis runs depends on this fact."
+
+#: The first sentence of a question on a fact that the Sources state
+#: differently (ADR 0163).
+CONFLICT_LEAD = "Your sources state this differently."
+#: What a value's line shows in place of a confirmed reading's Mermaid line.
+READING_QUOTE = "the confirmed diagram reading"
+#: What a page shows in place of the values where no rows compare the
+#: Sources: a deployment with ``KATRA_ASSERTIONS`` off.
+NOT_COMPARED = "This deployment does not compare sources, so their values are not shown."
+
+
+@dataclass(frozen=True)
+class SourceConflict:
+    """The values that the Sources state for one open fact (ADR 0163).
+
+    ``question`` is the question of the predicate whose rows disagree, about
+    the element. ``lines`` holds one line for each value: the value as a page
+    names it, then each Source that states it and its quote, or
+    :data:`READING_QUOTE` for a confirmed reading. ``values`` holds the values
+    in the order of ``lines``. ``compared`` is false where the deployment has
+    no rows, so the page shows :data:`NOT_COMPARED` in place of the lines.
+    """
+
+    question: str
+    lines: tuple[str, ...]
+    values: tuple[str, ...]
+    compared: bool = True
+
+    def to_json(self) -> dict[str, object]:
+        return {
+            "lead": CONFLICT_LEAD,
+            "question": self.question,
+            "lines": list(self.lines) if self.compared else [NOT_COMPARED],
+            "compared": self.compared,
+        }
 
 
 @dataclass(frozen=True)
@@ -291,6 +340,9 @@ class EarlyQuestion:
     #: :func:`~katra.answer_state.passes_floor` reads it, so one
     #: framework's bands never decide another framework's floor (ADR 0071).
     framework_bands: tuple[tuple[FrameworkName, int], ...] = ()
+    #: The values the Sources state for this fact where they disagree, or
+    #: ``None``. A question with one comes first in each framework's turn.
+    conflict: SourceConflict | None = None
 
     @property
     def decisions(self) -> int:
@@ -325,6 +377,7 @@ class EarlyQuestion:
             "element": self.element,
             "parent": None if self.parent is None else list(self.parent),
             "gates": list(self.gates),
+            "conflict": None if self.conflict is None else self.conflict.to_json(),
         }
 
 
@@ -506,7 +559,11 @@ def _early_questions(
         for key, value in score.items()
     ]
     asked.sort(
-        key=lambda question: (-question.relevance / question.decisions, question.key)
+        key=lambda question: (
+            question.conflict is None,
+            -question.relevance / question.decisions,
+            question.key,
+        )
     )
     return (*deciding, *capability_questions(model, runnable), *asked)
 
@@ -537,19 +594,89 @@ def _question(
     """One early question about an element's fact, with the form its answer takes."""
     ref = key_ref(key)
     group, heading = group_of(ref)
+    conflict = source_conflict(key, catalog, names)
+    form = answer_form(key, model, catalog)
+    if conflict is not None:
+        first = tuple(value for value in conflict.values if value in form.choices)
+        rest = tuple(choice for choice in form.choices if choice not in first)
+        form = replace(form, choices=first + rest)
     return EarlyQuestion(
         key=key,
         kind=fact_kind(key),
         label=label_of(ref, names, model),
         reasons=reasons,
         frameworks=frameworks,
-        form=answer_form(key, model, catalog),
+        form=form,
+        conflict=conflict,
         group=group,
         group_heading=heading,
         element=names.get(ref.element_id, ref.element_id),
         score=score,
         relevance=relevance,
         gates=gates,
+    )
+
+
+def source_conflict(
+    key: UnknownKey, catalog: AssertionCatalog | None, names: Mapping[str, str]
+) -> SourceConflict | None:
+    """The values the Sources state for an attribute where they disagree.
+
+    The rows come from :func:`~katra.assertions.conflicts`, the one reader of
+    a disagreement: an unscoped conflict about the element, of a predicate
+    that projects into the attribute. The first such conflict, by that
+    reader's order, gives the values, in the order it sorts them. ``None`` for any other fact, and where
+    there is no catalog.
+    """
+    ref = key_ref(key)
+    if catalog is None or ref.kind != "attribute":
+        return None
+    found = next(
+        (
+            conflict
+            for conflict in conflicts(catalog)
+            if conflict.subject == ref.element_id
+            and conflict.unscoped
+            and projected_attribute(conflict.predicate, conflict.subject)
+            == ref.attribute
+        ),
+        None,
+    )
+    name = None if found is None else parse_predicate(found.predicate)
+    if found is None or name is None:
+        return None
+    readings = {
+        entry.support[0].source_label
+        for entry in catalog.entries
+        if entry.origin == "reading" and entry.support
+    }
+    stated: dict[str, list[Assertion]] = {}
+    for entry in disputed(catalog):
+        if (entry.subject, entry.predicate) == (found.subject, found.predicate):
+            if not entry.scope:
+                stated.setdefault(entry.value, []).append(entry)
+    predicate = REGISTRY[name]
+    values = tuple(value for value in found.values if value in stated)
+
+    def shown(value: str) -> str:
+        return names.get(value, value) if predicate.value == "reference" else value
+
+    def line(value: str) -> str:
+        said = [
+            f"{visible(span.source_label)}, {READING_QUOTE}"
+            if span.source_label in readings
+            else f'{visible(span.source_label)}, "{visible(span.quote)}"'
+            for entry in stated[value]
+            for span in entry.support
+        ]
+        return f"{visible(shown(value))}: {'; '.join(said)}"
+
+    return SourceConflict(
+        question=predicate.question.format(
+            subject=names.get(found.subject, found.subject)
+        ),
+        lines=tuple(map(line, values)),
+        values=values,
     )
 
 

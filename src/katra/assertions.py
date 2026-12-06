@@ -1668,6 +1668,11 @@ class Conflict:
     scope: str
     values: tuple[str, ...]
 
+    @property
+    def unscoped(self) -> bool:
+        """Whether the rows that disagree state no scope."""
+        return self.scope == _scope_key(())
+
 
 def subject_id(subject_type: SubjectType, name: str) -> str:
     """The deterministic ID a non-graph subject's type and name imply.
