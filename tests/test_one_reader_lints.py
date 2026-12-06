@@ -2868,9 +2868,11 @@ def _builds_a_caller_from_a_session(node: ast.AST) -> bool:
 
 #: The sets and tables of :mod:`katra.visible_text` that only its reader reads.
 _VISIBLE_TEXT_TABLES = (
-    "INVISIBLE",
+    "SHOWN_AS_CODE_POINT",
     "PREPENDED_CONCATENATION_MARKS",
-    "IDEOGRAPHIC_VARIATION_SELECTORS",
+    "VARIATION_SELECTORS",
+    "COMBINING_GRAPHEME_JOINER",
+    "HANGUL_FILLERS",
     "_FORMAT_RANGES",
     "_CODE_POINTS",
 )
@@ -4227,7 +4229,7 @@ ONE_READERS: dict[str, _OneReader] = {
         {},
         "",
     ),
-    "the visible form of an invisible character (#2562, #2565)": (
+    "the visible form of a character that a report shows as its code point (#2562, #2565, #2600)": (
         _OneReader(
             _shows_a_code_point,
             ("src/katra/visible_text.py", "visible"),
@@ -4236,7 +4238,7 @@ ONE_READERS: dict[str, _OneReader] = {
                     "the module builds the table of code points once, and only"
                     " the reader reads it"
                 ),
-                ("src/katra/visible_text.py", "invisible"): (
+                ("src/katra/visible_text.py", "shown_as_code_point"): (
                     "the entry rules of a name and of model-written text refuse"
                     " each character that the reader shows, and write no"
                     " visible form"
@@ -4244,6 +4246,14 @@ ONE_READERS: dict[str, _OneReader] = {
             },
             "",
         )
+    ),
+    "the removal of each emoji from an uploaded source (#2600)": _OneReader(
+        lambda node: (
+            _loads(node, "_EMOJI_SEQUENCE") or _loads_attribute(node, "_EMOJI_SEQUENCE")
+        ),
+        ("src/katra/emoji.py", "without_emoji"),
+        {},
+        "",
     ),
 }
 
