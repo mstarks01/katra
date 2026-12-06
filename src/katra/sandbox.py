@@ -10,10 +10,10 @@ it run under the filter, and no process of the command runs without it.
 The row of the parser in :data:`CONFINEMENTS` gives the mode of its filter.
 A ``deny`` filter refuses each system call of its table with the errno of the
 table. It also refuses a ``clone`` that makes a process and not a thread, a
-``clone`` with a namespace flag, a signal to each process but the command
-itself, and each ``fcntl`` or ``ioctl`` command that makes the kernel send the
-signals of a file to a process. :data:`READER_DENIED` is the table of the
-diagram reader.
+``clone`` with a namespace flag, each call of :data:`PROCESS_TARGETS` that
+names another process, a process group or a user, and each ``fcntl``,
+``ioctl`` or ``prctl`` command of :data:`_PROCESS_COMMANDS` that acts on
+another process. :data:`READER_DENIED` is the table of the diagram reader.
 
 An ``allow`` filter lets through only the calls of its table, and refuses
 each other call with ``EPERM``. :data:`DECODER_ALLOWED` is the table of the
@@ -107,6 +107,26 @@ SystemCall = Literal[
     "pidfd_open",
     "clone3",
     "mount_setattr",
+    "setpriority",
+    "sched_setparam",
+    "sched_setscheduler",
+    "sched_setaffinity",
+    "quotactl",
+    "keyctl",
+    "ioprio_set",
+    "migrate_pages",
+    "get_robust_list",
+    "move_pages",
+    "perf_event_open",
+    "prlimit64",
+    "kcmp",
+    "sched_setattr",
+    "bpf",
+    "pidfd_getfd",
+    "process_madvise",
+    "quotactl_fd",
+    "process_mrelease",
+    "prctl",
 ]
 
 #: The x86_64 number of each system call that the filter reads.
@@ -164,13 +184,35 @@ _X86_64: dict[SystemCall, int] = {
     "pidfd_open": 434,
     "clone3": 435,
     "mount_setattr": 442,
+    "setpriority": 141,
+    "sched_setparam": 142,
+    "sched_setscheduler": 144,
+    "sched_setaffinity": 203,
+    "quotactl": 179,
+    "keyctl": 250,
+    "ioprio_set": 251,
+    "migrate_pages": 256,
+    "get_robust_list": 274,
+    "move_pages": 279,
+    "perf_event_open": 298,
+    "prlimit64": 302,
+    "kcmp": 312,
+    "sched_setattr": 314,
+    "bpf": 321,
+    "pidfd_getfd": 438,
+    "process_madvise": 440,
+    "quotactl_fd": 443,
+    "process_mrelease": 448,
+    "prctl": 157,
 }
 
 #: Each system call that the diagram reader never makes, and the errno it
 #: gets: each network socket, each new process, ``io_uring``, ``ptrace``, the
-#: memory of another process, and each namespace and mount call. ``clone3``
-#: and ``io_uring_setup`` get ``ENOSYS``, so that the C library and libuv use
-#: ``clone`` and plain reads in their place.
+#: memory of another process, each namespace and mount call, and each call
+#: that can name another process, a process group or a user where the filter
+#: cannot read the name, or where the reader has no use for the call.
+#: ``clone3`` and ``io_uring_setup`` get ``ENOSYS``, so that the C library
+#: and libuv use ``clone`` and plain reads in their place.
 READER_DENIED: Mapping[SystemCall, int] = {
     "socket": errno.EACCES,
     "socketpair": errno.EACCES,
@@ -198,6 +240,16 @@ READER_DENIED: Mapping[SystemCall, int] = {
     "fsmount": errno.EPERM,
     "fspick": errno.EPERM,
     "mount_setattr": errno.EPERM,
+    "pidfd_getfd": errno.EPERM,
+    "process_madvise": errno.EPERM,
+    "process_mrelease": errno.EPERM,
+    "kcmp": errno.EPERM,
+    "get_robust_list": errno.EPERM,
+    "perf_event_open": errno.EPERM,
+    "bpf": errno.EPERM,
+    "keyctl": errno.EPERM,
+    "quotactl": errno.EPERM,
+    "quotactl_fd": errno.EPERM,
 }
 
 #: Each system call that the image decoder makes, from a trace of the
@@ -272,25 +324,73 @@ CONFINEMENTS: Mapping[Parser, Confinement] = {
     ),
 }
 
-#: The system calls that send a signal to the process or thread group of
-#: their first argument. The filter lets each one through only for the
-#: command itself.
-_SIGNALS: tuple[SystemCall, ...] = (
-    "kill",
-    "tkill",
-    "tgkill",
-    "rt_sigqueueinfo",
-    "rt_tgsigqueueinfo",
-)
 
-#: The commands that set which process gets the signals of a file, or which
-#: signal an ``O_ASYNC`` file sends, by the call that takes them: ``fcntl``
-#: ``F_SETOWN``, ``F_SETSIG`` and ``F_SETOWN_EX``, and ``ioctl`` ``FIOSETOWN``
-#: and ``SIOCSPGRP``. The kernel then sends a signal to that process, so the
-#: filter refuses each command.
-_SIGNAL_OWNER_COMMANDS: dict[SystemCall, tuple[int, ...]] = {
-    "fcntl": (8, 10, 15),
-    "ioctl": (0x8901, 0x8902),
+class Target(NamedTuple):
+    """Where a system call names the process that it acts on.
+
+    ``pid`` is the index of the argument that holds the process ID. ``zero``
+    says whether the ID 0 names the caller. ``which`` is ``None`` where the
+    ID always names a process. Otherwise it is the index of the argument that
+    says whether the ID names a process, a process group or a user, and
+    ``process`` is its value for a process.
+    """
+
+    pid: int
+    zero: bool
+    which: int | None = None
+    process: int = 0
+
+
+#: Each system call that can act on another process, on a process group or on
+#: each process of a user, and that a ``deny`` filter lets through only where
+#: it names the parser itself: by its process ID, or by 0 where 0 names the
+#: caller. Each other call that can act on another process is in
+#: :data:`READER_DENIED`, or its commands that act on another process are in
+#: :data:`_PROCESS_COMMANDS`. A call that only reads a fact of another process,
+#: such as ``getpriority``, goes through. The filter reads no thread ID, so a
+#: thread of the parser that names itself by its own thread ID gets ``EPERM``.
+#: ``kill`` with 0 names the process group of the caller, which holds the
+#: service, so the signals take no 0. ``setpriority`` and ``ioprio_set`` name a
+#: process only with ``PRIO_PROCESS`` and ``IOPRIO_WHO_PROCESS``.
+PROCESS_TARGETS: Mapping[SystemCall, Target] = {
+    "kill": Target(0, zero=False),
+    "tkill": Target(0, zero=False),
+    "tgkill": Target(0, zero=False),
+    "rt_sigqueueinfo": Target(0, zero=False),
+    "rt_tgsigqueueinfo": Target(0, zero=False),
+    "prlimit64": Target(0, zero=True),
+    "setpriority": Target(1, zero=True, which=0, process=0),
+    "ioprio_set": Target(1, zero=True, which=0, process=1),
+    "sched_setparam": Target(0, zero=True),
+    "sched_setscheduler": Target(0, zero=True),
+    "sched_setaffinity": Target(0, zero=True),
+    "sched_setattr": Target(0, zero=True),
+    "migrate_pages": Target(0, zero=True),
+    "move_pages": Target(0, zero=True),
+}
+
+
+class Commands(NamedTuple):
+    """The commands of one system call that a ``deny`` filter refuses:
+    ``argument`` is the index of the argument that holds the command."""
+
+    argument: int
+    refused: tuple[int, ...]
+
+
+#: The commands that act on another process, by the call that takes them.
+#: ``fcntl`` ``F_SETOWN``, ``F_SETSIG`` and ``F_SETOWN_EX``, and ``ioctl``
+#: ``FIOSETOWN`` and ``SIOCSPGRP``, set which process gets the signals of a
+#: file, or which signal an ``O_ASYNC`` file sends. ``ioctl`` ``TIOCSPGRP``
+#: sets the process group that gets the signals of a terminal, and
+#: ``TIOCSTI`` puts input in a terminal that another process reads.
+#: ``prctl`` ``PR_SCHED_CORE`` reads or sets the core scheduling cookie of
+#: another process, a thread group or a process group. A ``deny`` filter
+#: refuses each command, and lets through each other command of the call.
+_PROCESS_COMMANDS: dict[SystemCall, Commands] = {
+    "fcntl": Commands(1, (8, 10, 15)),
+    "ioctl": Commands(1, (0x8901, 0x8902, 0x5410, 0x5412)),
+    "prctl": Commands(0, (62,)),
 }
 
 #: The ``clone`` flag of a thread, and each namespace flag of ``clone``.
@@ -304,7 +404,7 @@ _JUMP_EQUAL = 0x15
 _JUMP_AT_LEAST = 0x35
 _JUMP_ANY_BIT = 0x45
 _RETURN = 0x06
-_NR, _ARCH, _ARG0, _ARG1 = 0, 4, 16, 24
+_NR, _ARCH = 0, 4
 _AUDIT_ARCH_X86_64 = 0xC000003E
 _X32_SYSCALL_BIT = 0x40000000
 _ALLOW = 0x7FFF0000
@@ -328,6 +428,12 @@ class SandboxFault(OSError):
     x86_64 Linux."""
 
 
+def _arg(index: int) -> int:
+    """The offset in ``struct seccomp_data`` of the low word of the argument
+    at ``index``: the arguments start at byte 16, eight bytes each."""
+    return 16 + 8 * index
+
+
 def _op(code: int, k: int, jump_true: int = 0, jump_false: int = 0) -> bytes:
     """One ``struct sock_filter``."""
     return struct.pack("HBBI", code, jump_true, jump_false, k)
@@ -340,7 +446,7 @@ def filter_program(
 
     Each filter kills a call of another architecture, refuses each x32 call,
     and refuses each call above ``newest_call`` with ``ENOSYS``. Then a
-    ``deny`` filter refuses its calls and each signal to a process but
+    ``deny`` filter refuses its calls and each call that names a process but
     ``own_pid``, and an ``allow`` filter lets through its calls and the
     ``execveat`` of ``exec_fd``.
     """
@@ -380,14 +486,14 @@ def _allowed(allowed: frozenset[SystemCall], exec_fd: int) -> list[bytes]:
         ops += [_op(_JUMP_EQUAL, _X86_64[name], 0, 1), _op(_RETURN, _ALLOW)]
     return ops + [
         _op(_JUMP_EQUAL, _X86_64["seccomp"], 0, 6),
-        _op(_LOAD_WORD, _ARG0),
+        _op(_LOAD_WORD, _arg(0)),
         _op(_JUMP_EQUAL, _SECCOMP_SET_MODE_FILTER, 0, 3),
-        _op(_LOAD_WORD, _ARG1),
+        _op(_LOAD_WORD, _arg(1)),
         _op(_JUMP_EQUAL, 0, 0, 1),
         _op(_RETURN, _ALLOW),
         _op(_RETURN, _ERRNO | errno.EPERM),
         _op(_JUMP_EQUAL, _X86_64["execveat"], 0, 3),
-        _op(_LOAD_WORD, _ARG0),
+        _op(_LOAD_WORD, _arg(0)),
         _op(_JUMP_EQUAL, exec_fd, 0, 1),
         _op(_RETURN, _ALLOW),
         _op(_RETURN, _ERRNO | errno.EPERM),
@@ -395,43 +501,51 @@ def _allowed(allowed: frozenset[SystemCall], exec_fd: int) -> list[bytes]:
 
 
 def _denied(denied: Mapping[SystemCall, int], own_pid: int) -> list[bytes]:
-    """Refuse ``denied`` and each signal to a process but ``own_pid``, and
-    let through each other call."""
+    """Refuse ``denied``, and each call of :data:`PROCESS_TARGETS` that
+    names a process but ``own_pid``, and let through each other call."""
     ops = []
     for name, code in denied.items():
         ops += [_op(_JUMP_EQUAL, _X86_64[name], 0, 1), _op(_RETURN, _ERRNO | code)]
     ops += [
         _op(_JUMP_EQUAL, _X86_64["clone"], 0, 5),
-        _op(_LOAD_WORD, _ARG0),
+        _op(_LOAD_WORD, _arg(0)),
         _op(_JUMP_ANY_BIT, _CLONE_NAMESPACES, 2, 0),
         _op(_JUMP_ANY_BIT, _CLONE_THREAD, 0, 1),
         _op(_RETURN, _ALLOW),
         _op(_RETURN, _ERRNO | errno.EPERM),
     ]
-    for name, commands in _SIGNAL_OWNER_COMMANDS.items():
-        count = len(commands)
+    for name, commands in _PROCESS_COMMANDS.items():
+        count = len(commands.refused)
         ops += [
             _op(_JUMP_EQUAL, _X86_64[name], 0, count + 3),
-            _op(_LOAD_WORD, _ARG1),
+            _op(_LOAD_WORD, _arg(commands.argument)),
         ]
         ops += [
             _op(_JUMP_EQUAL, command, count - index, 0)
-            for index, command in enumerate(commands)
+            for index, command in enumerate(commands.refused)
         ]
         ops += [_op(_RETURN, _ALLOW), _op(_RETURN, _ERRNO | errno.EPERM)]
-    count = len(_SIGNALS)
-    ops += [
-        _op(_JUMP_EQUAL, _X86_64[name], count - index, 0)
-        for index, name in enumerate(_SIGNALS)
+    for name, target in PROCESS_TARGETS.items():
+        block = _target_block(target, own_pid)
+        ops += [_op(_JUMP_EQUAL, _X86_64[name], 0, len(block)), *block]
+    return ops + [_op(_RETURN, _ALLOW)]
+
+
+def _target_block(target: Target, own_pid: int) -> list[bytes]:
+    """Refuse the call of ``target`` with ``EPERM``, unless it names a
+    process and that process is ``own_pid``, or the caller by 0."""
+    own = (own_pid, 0) if target.zero else (own_pid,)
+    names = [_op(_LOAD_WORD, _arg(target.pid))]
+    names += [
+        _op(_JUMP_EQUAL, value, len(own) - index, 0) for index, value in enumerate(own)
     ]
-    ops += [
-        _op(_RETURN, _ALLOW),
-        _op(_LOAD_WORD, _ARG0),
-        _op(_JUMP_EQUAL, own_pid, 0, 1),
-        _op(_RETURN, _ALLOW),
-        _op(_RETURN, _ERRNO | errno.EPERM),
-    ]
-    return ops
+    kind = []
+    if target.which is not None:
+        kind = [
+            _op(_LOAD_WORD, _arg(target.which)),
+            _op(_JUMP_EQUAL, target.process, 0, len(names)),
+        ]
+    return [*kind, *names, _op(_RETURN, _ERRNO | errno.EPERM), _op(_RETURN, _ALLOW)]
 
 
 def _prctl(*args: int | ctypes.c_void_p) -> None:
