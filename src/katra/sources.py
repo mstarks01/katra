@@ -48,7 +48,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from katra.diagrams import DiagramReading, DiagramRefusal, DiagramStructure
 from katra.grounding import normalize
-from katra.visible_text import invisible
+from katra.visible_text import shown_as_code_point
 
 # Closed and load-bearing: each kind names the register rendered around its
 # text. A new kind needs a register in _REGISTERS, and an edit to
@@ -204,8 +204,10 @@ def carries_line_break(value: str) -> bool:
 def refused_in_a_name(char: str) -> bool:
     """Whether a name refuses ``char``: a control or format character, or a
     character that a report shows as its code point
-    (:func:`~katra.visible_text.invisible`)."""
-    return unicodedata.category(char) in FORMATTING_CATEGORIES or invisible(char)
+    (:func:`~katra.visible_text.shown_as_code_point`), such as an emoji."""
+    return unicodedata.category(char) in FORMATTING_CATEGORIES or shown_as_code_point(
+        char
+    )
 
 
 def _carries_a_refused_character(value: str) -> bool:
@@ -523,7 +525,7 @@ def plain_name(value: str) -> str:
     if carries_line_break(value):
         raise ValueError("carries a line break")
     if _carries_a_refused_character(value):
-        raise ValueError("carries a control, formatting or invisible character")
+        raise ValueError("carries a control, formatting, invisible or emoji character")
     return value
 
 
@@ -532,7 +534,7 @@ def quotable(value: str) -> bool:
 
     **The one rule of a quoted phrase.** A line of the answers Source quotes
     a question, and a lane quotes that line with the submitter's authority. A
-    phrase that holds a line break, a control, formatting or invisible
+    phrase that holds a line break, a control, formatting, invisible or emoji
     character, or a character that the grounding ladder reads as a double
     quote could close its quote and add a sentence that nobody wrote.
     """

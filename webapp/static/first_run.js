@@ -14,6 +14,13 @@
   const idle = () => {
     status.hidden = true;
   };
+  // State the count of emoji that the service removed from the text it
+  // keeps, or clear the note of an earlier run.
+  const removedEmoji = (answer) => {
+    const note = document.getElementById("workspace-message");
+    if (!note) return;
+    note.textContent = answer.removed_emoji ? `Removed ${answer.removed_emoji} emoji from the sources.` : "";
+  };
 
   // The picker. A checkbox reaches its own option controls through the row
   // that contains them, never through a selector built from its value: the
@@ -389,8 +396,10 @@
         formControls.load();
         return;
       }
-      const run = (await jsonOf(started))?.run;
+      const answer = await jsonOf(started);
+      const run = answer?.run;
       if (!run) throw new Error("the answer names no run");
+      removedEmoji(answer);
       follow(run);
     } catch {
       fail("The connection was interrupted. Check Analyses before starting again.");
@@ -1460,7 +1469,9 @@
         refuse(await messageOf(amended, "The service could not read the corrected description. Try again."));
         return;
       }
-      const run = (await jsonOf(amended))?.run;
+      const answer = await jsonOf(amended);
+      const run = answer?.run;
+      if (run) removedEmoji(answer);
       if (!run) {
         refuse("The connection was interrupted. Reload this analysis to check whether the service reads the description again.");
         return;
