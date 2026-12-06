@@ -1109,7 +1109,8 @@ class JobAnswers:
         """Start the job that extracts a paused job's description again (ADR 0072).
 
         The amendment loses each emoji (:func:`~katra.emoji.without_emoji`),
-        and ``removed_emoji`` of the answer counts them. The new job reads the
+        and ``removed_emoji`` of the answer counts them. The source rule then
+        refuses an amendment that held only emoji, as a blank one. The new job reads the
         paused job's sources with the amendment added,
         pauses again, and carries the paused job's answers, which its own
         questions take where they still ask them. It copies the paused job's
@@ -1120,11 +1121,6 @@ class JobAnswers:
         parent = answerable.record
         await self.refuse_unrunnable(parent, caller_role=caller_role)
         text, removed = await anyio.to_thread.run_sync(without_emoji, text)
-        if removed and not text.strip():
-            raise Refused(
-                "The amendment holds only emoji, and the service removes each"
-                " emoji. Write what is true in words."
-            )
         state = answerable.state()
         amended = await anyio.to_thread.run_sync(
             partial(
