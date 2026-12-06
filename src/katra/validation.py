@@ -371,11 +371,12 @@ def arrow_pairs(arrow: Arrow, source: str, target: str) -> set[tuple[str, str]]:
     ``arrow`` from ``source`` to ``target`` stands for. The gate and
     :func:`~katra.report_marks.analyst_added` read an edge through it."""
     ahead, behind = ARROW_DIRECTIONS[arrow]
-    return {
-        pair
-        for pair, held in [((source, target), ahead), ((target, source), behind)]
-        if held
-    }
+    pairs: set[tuple[str, str]] = set()
+    if ahead:
+        pairs.add((source, target))
+    if behind:
+        pairs.add((target, source))
+    return pairs
 
 
 #: The element class of each type that a reading states, and ``None`` for
@@ -580,7 +581,7 @@ def _graph_issues(
         ):
             continue
         start, end = nodes[source][0], nodes[target][0]
-        if arrow == "backward":
+        if not ARROW_DIRECTIONS[arrow][0]:
             start, end = end, start
         either = " in either direction" if runs_either_way(arrow) else ""
         issues.append(
