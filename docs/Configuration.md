@@ -1254,13 +1254,16 @@ On Cloud Run, set the service so that one instance runs at all times:
 - Use the second-generation execution environment. The diagram reader and the
   image decoder run under a seccomp filter that the app puts on itself
   (ADR 0165, `katra.sandbox`). Where the kernel refuses the filter, the
-  launcher exits with `FAULT_EXIT`, and each diagram read and each image
-  decode fails. The first generation runs on gVisor, which emulates most but
-  not all system calls. No test shows that gVisor applies a filter that the
+  launcher exits with `FAULT_EXIT`, the service refuses each job with a
+  diagram Source, and each image read fails. The first generation runs on
+  gVisor, which emulates most but not all system calls. No test shows that gVisor applies a filter that the
   app puts on itself. The second generation is a microVM with full Linux.
-- Set the memory to 2 GiB, the memory limit of the container in
+- Set the memory to at least 2 GiB, the memory limit of the container in
   [Run the app in a container](First-Run.md#run-the-app-in-a-container). The
-  second generation needs at least 512 MiB.
+  second generation needs at least 512 MiB. Cloud Run keeps each file that
+  the app writes outside a volume mount in the memory of the instance. So a
+  SQLite job store, a `filesystem` object root or `secret.key` with no volume
+  uses that memory.
 
 ```sh
 gcloud run deploy katra --execution-environment=gen2 --memory=2Gi \

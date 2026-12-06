@@ -494,10 +494,10 @@ this deployment declared — its filesystem, and its outbound network. Nothing i
 this repository contains that. The repository ships a `Dockerfile`, a
 `compose.yaml` and the run settings of the container
 ([Run the app in a container](First-Run.md#run-the-app-in-a-container)).
-LiteLLM runs in the web app process in that container, with the vendor keys.
-No setting of the image or the container isolates LiteLLM, and no setting
-controls egress. An operator running this service in production owns that
-boundary. What it should look like is set out in
+LiteLLM runs in the web app process in that container, with the provider
+credentials. No setting of the image or the container isolates LiteLLM, and
+no setting controls egress. An operator running this service in production
+owns that boundary. What it should look like is set out in
 [#502](https://github.com/mstarks01/katra/issues/502).
 
 What the repository *does* bound is the seam — the set of values this service
