@@ -191,7 +191,7 @@ from katra.objects import (
     key_parts,
     object_key,
 )
-from katra.owner_files import FileAdmission, OwnerFile
+from katra.owner_files import IMAGE_FORMAT, FileAdmission, FileFormat, OwnerFile
 from katra.readings import (
     DIRECT_READING_LIFETIME,
     ImageFacts,
@@ -199,6 +199,7 @@ from katra.readings import (
     ReadingState,
     Size,
     TypedDfd,
+    confirmed,
 )
 from katra.report import Report
 from katra.settings_rows import SettingsRows
@@ -768,12 +769,14 @@ owner_files = Table(
     ),
     Column("name", Text, nullable=False),
     Column("kind", String(32), nullable=False),
+    Column("format", String(32), nullable=False),
     Column("sha256", String(64), nullable=False),
     Column("size_bytes", BigInteger, nullable=False),
     Column("created_at", _UtcTime, nullable=False),
     # Refuses a second file of one name for one owner: two names are one where
     # the strings are equal.
     UniqueConstraint("owner_id", "name"),
+    CheckConstraint(_one_of("format", get_args(FileFormat)), name="owner_file_format"),
 )
 
 #: The ``readings`` table (ADR 0164): one row for each reading of a diagram
@@ -862,6 +865,28 @@ def _reading_row(columns: Mapping[str, Any]) -> ReadingRow:
         confirmed_by=columns["confirmed_by"],
         confirmed_at=columns["confirmed_at"],
     )
+
+
+def _file_reading(reading_id: str, file_id: str, owner_id: str) -> tuple[Any, ...]:
+    """The clauses of the reading ``reading_id`` of the file ``file_id`` of
+    ``owner_id``: another owner's ID reads as a missing one."""
+    return (
+        readings.c.id == reading_id,
+        readings.c.owner_file_id == file_id,
+        readings.c.owner_id == owner_id,
+    )
+
+
+#: The clause of a draft reading row.
+_draft = readings.c.state == "draft"
+
+
+async def _reading_by_id(connection: AsyncConnection, reading_id: str) -> ReadingRow:
+    """The reading row ``reading_id``, which the transaction holds."""
+    found = (
+        await connection.execute(select(readings).where(readings.c.id == reading_id))
+    ).one()
+    return _reading_row(dict(found._mapping))
 
 
 #: The ``controls`` table (ADR 0127): one row for each Control, which holds
@@ -3000,9 +3025,25 @@ class SqlJobStore:
         The object goes first, so a row never names an object that does not
         exist, and it goes again at once where the insert is refused or raises.
         """
-        data = text.encode("utf-8")
+        if file.is_image:
+            raise ValueError(f"file {file.id} is an image; keep it with add_image")
+        return await self._add_object(file, text.encode("utf-8"), limit=limit)
+
+    async def add_image(
+        self, file: OwnerFile, png: bytes, *, limit: int
+    ) -> FileAdmission:
+        """Keep the image Owner File ``file`` and its decoded PNG, as
+        :meth:`add_file` keeps a text (ADR 0164)."""
+        if not file.is_image:
+            raise ValueError(f"file {file.id} is not an image")
+        return await self._add_object(file, png, limit=limit)
+
+    async def _add_object(
+        self, file: OwnerFile, data: bytes, *, limit: int
+    ) -> FileAdmission:
+        """Put the object ``data`` of ``file``, then count and insert the row."""
         if file.sha256 != object_digest(data):
-            raise ValueError(f"file {file.id} holds another digest than its text")
+            raise ValueError(f"file {file.id} holds another digest than its object")
         key = file_key(file.owner_id, file.id)
         await self._objects.put(key, data)
         try:
@@ -3064,9 +3105,28 @@ class SqlJobStore:
         self, file_id: str, owner_id: str
     ) -> tuple[OwnerFile, str] | None:
         """The row first, by the file ID and the owner ID, then the object
-        that the row names, checked against the row's digest."""
+        that the row names, checked against the row's digest. An image file
+        holds no text, so it gives ``None``."""
+        found = await self._file_object(file_id, owner_id, image=False)
+        if found is None:
+            return None
+        file, data = found
+        return file, data.decode("utf-8")
+
+    async def file_png(
+        self, file_id: str, owner_id: str
+    ) -> tuple[OwnerFile, bytes] | None:
+        """The owned image file and its PNG, as :meth:`file_text` reads a
+        text. A text file gives ``None``."""
+        return await self._file_object(file_id, owner_id, image=True)
+
+    async def _file_object(
+        self, file_id: str, owner_id: str, *, image: bool
+    ) -> tuple[OwnerFile, bytes] | None:
+        """The owned file whose :attr:`~katra.owner_files.OwnerFile.is_image`
+        is ``image``, and its object, checked against the row's digest."""
         file = await self._file_row(file_id, owner_id)
-        if file is None:
+        if file is None or file.is_image != image:
             return None
         data = await self._objects.get(file_key(file.owner_id, file.id))
         if data is None and await self._file_row(file_id, owner_id) is None:
@@ -3080,7 +3140,7 @@ class SqlJobStore:
                 file.owner_id,
             )
             raise CorruptObject(file.id)
-        return file, data.decode("utf-8")
+        return file, data
 
     async def delete_file(self, file_id: str, owner_id: str) -> bool:
         """Delete the row, then the object. An object whose delete fails
@@ -3103,8 +3163,9 @@ class SqlJobStore:
         The image name of a direct upload becomes a Source label. So this
         raises :class:`ValueError` where :class:`~katra.sources.Source`
         refuses the name as a label. It also raises where the owner holds no
-        account, where ``row`` names no Owner File of its owner, and where
-        the file already holds a reading of the row's state.
+        account, where ``row`` names no image Owner File of its owner, and
+        where the file already holds a confirmed reading. A draft of a file takes
+        the place of the file's draft in the same transaction.
         """
         if row.name is not None:
             # Build a Source with the name as its label, and discard it. Then
@@ -3117,10 +3178,19 @@ class SqlJobStore:
                     file = select(owner_files.c.id).where(
                         owner_files.c.id == row.owner_file_id,
                         owner_files.c.owner_id == row.owner_id,
+                        owner_files.c.format == IMAGE_FORMAT,
                     )
                     if await connection.scalar(file) is None:
                         raise ValueError(
-                            f"the reading {row.id} names no Owner File of its owner"
+                            f"the reading {row.id} names no image Owner File of"
+                            " its owner"
+                        )
+                    if row.state == "draft":
+                        await connection.execute(
+                            delete(readings).where(
+                                readings.c.owner_file_id == row.owner_file_id,
+                                readings.c.state == "draft",
+                            )
                         )
                 await connection.execute(insert(readings).values(_reading_values(row)))
         except IntegrityError as exc:
@@ -3165,6 +3235,97 @@ class SqlJobStore:
         if label is None:
             raise ValueError(f"the reading {row.id} names no label")
         return row, label
+
+    async def file_readings(self, file_id: str, owner_id: str) -> list[ReadingRow]:
+        """The reading rows of the owned file ``file_id``: none, or its
+        confirmed row and its draft, the confirmed row first."""
+        async with self._transaction() as connection:
+            rows = await connection.execute(
+                select(readings)
+                .where(
+                    readings.c.owner_file_id == file_id,
+                    readings.c.owner_id == owner_id,
+                )
+                .order_by(readings.c.state)
+            )
+            return [_reading_row(dict(row._mapping)) for row in rows]
+
+    async def edit_reading(
+        self, reading_id: str, file_id: str, owner_id: str, dfd: TypedDfd
+    ) -> ReadingRow | None:
+        """Write ``dfd`` to the owned draft ``reading_id`` of the file
+        ``file_id``, and give the row; ``None`` where no such draft is held."""
+        async with self._transaction(writes=True) as connection:
+            moved = await connection.execute(
+                update(readings)
+                .where(*_file_reading(reading_id, file_id, owner_id), _draft)
+                .values(dfd=dfd.model_dump_json())
+            )
+            if moved.rowcount != 1:
+                return None
+            return await _reading_by_id(connection, reading_id)
+
+    async def confirm_reading(
+        self,
+        reading_id: str,
+        file_id: str,
+        owner_id: str,
+        dfd: TypedDfd,
+        *,
+        confirmed_by: str,
+        now: datetime,
+    ) -> ReadingRow | None:
+        """Confirm the owned reading ``reading_id`` of the file ``file_id`` as
+        ``dfd`` (ADR 0164), and give the row; ``None`` where no such reading
+        is held.
+
+        The confirm of a draft deletes the file's confirmed row in the same
+        transaction, so a later submission of the old ID is refused. A
+        confirmed row takes ``dfd`` and the new confirmation. Raises
+        :class:`ValueError` where ``dfd`` is not confirmable
+        (:func:`~katra.readings.confirmed`).
+        """
+        dfd = confirmed(dfd)
+        async with self._transaction(writes=True) as connection:
+            held = await connection.scalar(
+                select(readings.c.state).where(
+                    *_file_reading(reading_id, file_id, owner_id)
+                )
+            )
+            if held is None:
+                return None
+            if held == "draft":
+                await connection.execute(
+                    delete(readings).where(
+                        readings.c.owner_file_id == file_id,
+                        readings.c.state == "confirmed",
+                    )
+                )
+            await connection.execute(
+                update(readings)
+                .where(readings.c.id == reading_id)
+                .values(
+                    state="confirmed",
+                    dfd=dfd.model_dump_json(),
+                    confirmed_by=confirmed_by,
+                    confirmed_at=now,
+                )
+            )
+            return await _reading_by_id(connection, reading_id)
+
+    async def discard_reading(
+        self, reading_id: str, file_id: str, owner_id: str
+    ) -> bool:
+        """Delete the owned draft ``reading_id`` of the file ``file_id``.
+        False where no such draft is held: a confirmed reading goes only with
+        a confirm of a draft or with its file."""
+        async with self._transaction(writes=True) as connection:
+            removed = await connection.execute(
+                delete(readings).where(
+                    *_file_reading(reading_id, file_id, owner_id), _draft
+                )
+            )
+        return removed.rowcount == 1
 
     async def sweep_readings(self, now: datetime) -> int:
         """Delete each direct upload's reading row that is past its lifetime

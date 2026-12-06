@@ -374,6 +374,7 @@ def test_the_migration_keeps_a_copy_of_each_closed_set():
         TokenAuthMethod,
     )
     from katra.audit import AuditEvent, AuditOutcome
+    from katra.owner_files import FileFormat
     from katra.readings import ReadingState
 
     path = (
@@ -392,6 +393,7 @@ def test_the_migration_keeps_a_copy_of_each_closed_set():
     assert migration.AUDIT_OUTCOMES == get_args(AuditOutcome)
     assert migration.AUDIT_EVENTS == get_args(AuditEvent)
     assert migration.READING_STATES == get_args(ReadingState)
+    assert migration.FILE_FORMATS == get_args(FileFormat)
 
 
 def owner_file(db, file_id="f1") -> None:
@@ -403,6 +405,7 @@ def owner_file(db, file_id="f1") -> None:
             "owner_id": "a1",
             "name": file_id,
             "kind": "diagram",
+            "format": "image/png",
             "sha256": "0",
             "size_bytes": 1,
             "created_at": NOW,

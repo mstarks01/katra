@@ -1926,6 +1926,22 @@ def held_reading(store: Any, owner: str = "alice", **made: Any) -> ReadingRow:
     return row
 
 
+#: The bytes of an image Owner File: a store keeps them and checks their
+#: digest, and no test decodes them.
+IMAGE_PNG = b"\x89PNG\r\n\x1a\nan image file of a test"
+
+
+def held_image(store: Any, owner: str = "alice", name: str = "Network diagram") -> Any:
+    """Add an image Owner File of ``owner`` to ``store``, with an account
+    where it holds none, and give its row."""
+    from katra.owner_files import OwnerFile
+
+    file = OwnerFile.create_image(owner_id=owner, name=name, png=IMAGE_PNG)
+    asyncio.run(seed_account(store, owner))
+    assert asyncio.run(store.add_image(file, IMAGE_PNG, limit=100)) == "added"
+    return file
+
+
 #: The digest of the image of :func:`valid_reading`.
 READING_IMAGE_SHA256 = "ab" * 32
 

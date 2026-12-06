@@ -93,7 +93,7 @@ from katra.job_controls import (
 from katra.links import MAX_HELD_LINKS
 from katra.owner_files import FileAdmission, OwnerFile
 from katra.prompt_bounds import PromptBounds
-from katra.readings import ReadingRow, is_reading_id
+from katra.readings import ReadingRow, TypedDfd, is_reading_id
 from katra.report import (
     SCHEMA_VERSION,
     FrameworkSelection,
@@ -1273,6 +1273,14 @@ class WorkStore(JobStore, Protocol):
         """
         ...
 
+    async def add_image(
+        self, file: OwnerFile, png: bytes, *, limit: int
+    ) -> FileAdmission:
+        """Keep the image Owner File ``file`` and its decoded PNG ``png``, as
+        :meth:`add_file` keeps a text (ADR 0164). ``file.sha256`` must be the
+        digest of ``png``."""
+        ...
+
     async def owned_files(self, owner_id: str) -> list[OwnerFile]:
         """Every Owner File of the owner, the newest first."""
         ...
@@ -1284,8 +1292,15 @@ class WorkStore(JobStore, Protocol):
 
         ``None`` too where the file is another owner's, so an ID tells
         nothing about another owner. A text whose digest does not match its
-        row raises.
+        row raises. An image file holds no text, so it gives ``None`` too.
         """
+        ...
+
+    async def file_png(
+        self, file_id: str, owner_id: str
+    ) -> tuple[OwnerFile, bytes] | None:
+        """The owned image file and its PNG, or ``None``, as
+        :meth:`file_text` reads a text file. A text file gives ``None``."""
         ...
 
     async def delete_file(self, file_id: str, owner_id: str) -> bool:
@@ -1302,10 +1317,51 @@ class WorkStore(JobStore, Protocol):
         The image name of a direct upload becomes a Source label. So this
         raises :class:`ValueError` where a Source refuses the name as a label.
         It also raises where the owner holds no account, where ``row`` names
-        no Owner File of its owner, and where that file already holds a
-        reading of the row's state: a file holds one confirmed reading and one
-        draft at most.
+        no image Owner File of its owner, and where that file already holds a
+        confirmed reading: a file holds one confirmed reading and one draft at
+        most. A draft of a file takes the place of the file's draft in the same
+        transaction, because a second "read again" replaces the draft.
         """
+        ...
+
+    async def file_readings(self, file_id: str, owner_id: str) -> list[ReadingRow]:
+        """The reading rows of the owned file ``file_id``, the confirmed row
+        first. Another owner's file has none."""
+        ...
+
+    async def edit_reading(
+        self, reading_id: str, file_id: str, owner_id: str, dfd: TypedDfd
+    ) -> ReadingRow | None:
+        """Write the edited ``dfd`` to the owned draft ``reading_id`` of the
+        file ``file_id``, and give the row. ``None`` where no such draft is
+        held, so another owner's ID reads as a missing one."""
+        ...
+
+    async def confirm_reading(
+        self,
+        reading_id: str,
+        file_id: str,
+        owner_id: str,
+        dfd: TypedDfd,
+        *,
+        confirmed_by: str,
+        now: datetime,
+    ) -> ReadingRow | None:
+        """Confirm the owned reading ``reading_id`` of the file ``file_id`` as
+        ``dfd`` by the account ``confirmed_by`` at ``now``, and give the row
+        (ADR 0164). ``None`` where no such reading is held.
+
+        The confirm of a draft deletes the file's confirmed row in the same
+        transaction. Raises :class:`ValueError` where ``dfd`` is not
+        confirmable (:func:`~katra.readings.confirmed`).
+        """
+        ...
+
+    async def discard_reading(
+        self, reading_id: str, file_id: str, owner_id: str
+    ) -> bool:
+        """Delete the owned draft ``reading_id`` of the file ``file_id``.
+        False where no such draft is held."""
         ...
 
     async def confirmed_reading(

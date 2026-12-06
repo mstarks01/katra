@@ -79,7 +79,7 @@ from katra.objects import (
     object_key,
 )
 from katra.owner_files import OwnerFile
-from katra.readings import DIRECT_READING_LIFETIME, new_reading_id
+from katra.readings import DIRECT_READING_LIFETIME, DfdEnd, new_reading_id
 from katra.report import SCHEMA_VERSION, NodeRun, TokenUsage
 from katra.sources import Source, text_digest
 from katra.sql_store import DATABASES, SqlJobStore
@@ -90,6 +90,8 @@ from tests.factories import (
     SEEDING_BUDGET,
     StubPipelineRunner,
     admit,
+    IMAGE_PNG,
+    held_image,
     held_reading,
     memory_store,
     reading_row,
@@ -3043,7 +3045,23 @@ class TestOwnerFiles:
     def test_the_kind_gives_the_format(self, kind, file_format):
         file = OwnerFile.create(owner_id="alice", name="A file", kind=kind, text="x")
         assert file.format == file_format
-        assert "format" not in file.model_dump()
+
+    @pytest.mark.parametrize("kind", ["description", "transcript"])
+    @pytest.mark.parametrize("file_format", ["text/vnd.mermaid", "image/png"])
+    def test_a_text_kind_holds_only_its_format(self, kind, file_format):
+        file = OwnerFile.create(owner_id="alice", name="A file", kind=kind, text="x")
+        with pytest.raises(ValidationError, match="is not"):
+            file.model_validate(file.model_dump() | {"format": file_format})
+
+    def test_an_image_is_a_diagram_in_png(self):
+        image = OwnerFile.create_image(owner_id="alice", name="A", png=IMAGE_PNG)
+        assert (image.kind, image.format, image.is_image) == (
+            "diagram",
+            "image/png",
+            True,
+        )
+        with pytest.raises(ValidationError, match="is not"):
+            image.model_validate(image.model_dump() | {"kind": "transcript"})
 
     def test_a_kind_that_no_format_allows_is_refused(self):
         with pytest.raises(ValidationError, match="no upload format allows"):
@@ -3829,7 +3847,7 @@ class TestReadings:
         assert self.confirmed(store, row) == (row, "Whiteboard")
 
     def test_a_files_reading_takes_the_file_name(self, store):
-        file, _ = add(store)
+        file = held_image(store)
         row = held_reading(store, owner_file_id=file.id, created_at=self.NOW)
         assert self.confirmed(store, row) == (row, file.name)
 
@@ -3843,7 +3861,7 @@ class TestReadings:
     def test_a_direct_reading_expires_after_a_day_and_a_files_reading_does_not(
         self, store
     ):
-        file, _ = add(store)
+        file = held_image(store)
         direct = held_reading(store, created_at=self.NOW)
         kept = held_reading(store, owner_file_id=file.id, created_at=self.NOW)
         later = self.NOW + DIRECT_READING_LIFETIME
@@ -3852,26 +3870,121 @@ class TestReadings:
         assert self.confirmed(store, kept, now=later + timedelta(days=30))
 
     def test_the_delete_of_a_file_deletes_its_readings(self, store):
-        file, _ = add(store)
+        file = held_image(store)
         row = held_reading(store, owner_file_id=file.id, created_at=self.NOW)
         held_reading(store, state="draft", owner_file_id=file.id)
         assert asyncio.run(store.delete_file(file.id, "alice")) is True
         assert self.confirmed(store, row) is None
-        again, _ = add(store)
+        again = held_image(store, name="Again")
         held_reading(store, owner_file_id=again.id)
         held_reading(store, state="draft", owner_file_id=again.id)
 
+    def files(self, store, file, owner="alice"):
+        return asyncio.run(store.file_readings(file.id, owner))
+
     def test_a_file_holds_one_confirmed_reading_and_one_draft(self, store):
-        file, _ = add(store)
-        held_reading(store, owner_file_id=file.id)
+        file = held_image(store)
+        kept = held_reading(store, owner_file_id=file.id)
         held_reading(store, state="draft", owner_file_id=file.id)
-        for state in ("confirmed", "draft"):
-            with pytest.raises(ValueError, match="already holds"):
-                held_reading(store, state=state, owner_file_id=file.id)
+        with pytest.raises(ValueError, match="already holds"):
+            held_reading(store, owner_file_id=file.id)
+        # A second "read again" replaces the draft in one transaction.
+        later = held_reading(store, state="draft", owner_file_id=file.id)
+        assert self.files(store, file) == [kept, later]
+
+    def test_a_reading_names_only_an_image_file(self, store):
+        file, _ = add(store)
+        with pytest.raises(ValueError, match="no image Owner File"):
+            held_reading(store, owner_file_id=file.id)
+
+    def test_an_image_file_keeps_its_png_and_holds_no_text(self, store):
+        file = held_image(store)
+        text, _ = add(store, name="Notes")
+        assert asyncio.run(store.file_png(file.id, "alice")) == (file, IMAGE_PNG)
+        assert asyncio.run(store.file_text(file.id, "alice")) is None
+        assert asyncio.run(store.file_png(text.id, "alice")) is None
+        assert asyncio.run(store.file_png(file.id, "bob")) is None
+
+    def test_an_edit_writes_only_a_draft_of_the_owner(self, store):
+        file = held_image(store)
+        kept = held_reading(store, owner_file_id=file.id)
+        draft = held_reading(store, state="draft", owner_file_id=file.id)
+        dfd = draft.dfd.model_copy(update={"data_flows": ()})
+        edit = store.edit_reading
+        assert asyncio.run(edit(draft.id, file.id, "bob", dfd)) is None
+        assert asyncio.run(edit(kept.id, file.id, "alice", dfd)) is None
+        assert asyncio.run(edit(draft.id, "file-" + "0" * 32, "alice", dfd)) is None
+        edited = asyncio.run(edit(draft.id, file.id, "alice", dfd))
+        assert edited == draft.model_copy(update={"dfd": dfd})
+        assert self.files(store, file) == [kept, edited]
+
+    def test_the_confirm_of_a_draft_deletes_the_old_row(self, store):
+        file = held_image(store)
+        old = held_reading(store, owner_file_id=file.id, created_at=self.NOW)
+        draft = held_reading(store, state="draft", owner_file_id=file.id)
+        # Until the confirm, the old ID still builds a Source.
+        assert self.confirmed(store, old) is not None
+        row = asyncio.run(
+            store.confirm_reading(
+                draft.id,
+                file.id,
+                "alice",
+                draft.dfd,
+                confirmed_by="carol",
+                now=self.NOW,
+            )
+        )
+        assert row is not None
+        assert (row.state, row.confirmed_by, row.confirmed_at) == (
+            "confirmed",
+            "carol",
+            self.NOW,
+        )
+        assert self.confirmed(store, old) is None
+        assert self.confirmed(store, row) == (row, file.name)
+        assert self.files(store, file) == [row]
+
+    def test_a_confirm_refuses_an_open_end_and_another_owner(self, store):
+        file = held_image(store)
+        draft = held_reading(store, state="draft", owner_file_id=file.id)
+        flow = draft.dfd.data_flows[0]
+        boundary = draft.dfd.trust_boundaries[0].name
+        opened = draft.dfd.model_copy(
+            update={
+                "data_flows": (
+                    flow.model_copy(
+                        update={"source": DfdEnd(kind="trust_boundary", name=boundary)}
+                    ),
+                    *draft.dfd.data_flows[1:],
+                )
+            }
+        )
+
+        def confirm(dfd, owner="alice"):
+            return asyncio.run(
+                store.confirm_reading(
+                    draft.id, file.id, owner, dfd, confirmed_by=owner, now=self.NOW
+                )
+            )
+
+        with pytest.raises(ValueError, match="point each end at an element"):
+            confirm(opened)
+        assert confirm(draft.dfd, owner="bob") is None
+        assert self.files(store, file) == [draft]
+
+    def test_a_discard_deletes_only_a_draft(self, store):
+        file = held_image(store)
+        kept = held_reading(store, owner_file_id=file.id)
+        draft = held_reading(store, state="draft", owner_file_id=file.id)
+        discard = store.discard_reading
+        assert asyncio.run(discard(draft.id, file.id, "bob")) is False
+        assert asyncio.run(discard(kept.id, file.id, "alice")) is False
+        assert asyncio.run(discard(draft.id, file.id, "alice")) is True
+        assert self.files(store, file) == [kept]
 
     def test_a_reading_names_only_a_file_of_its_owner(self, store):
-        file, _ = add(store, "bob")
-        with pytest.raises(ValueError, match="no Owner File"):
+        file = held_image(store, "bob")
+        with pytest.raises(ValueError, match="no image Owner File"):
             held_reading(store, owner_file_id=file.id)
 
     def test_an_image_name_follows_the_rule_of_a_name(self, store):
@@ -3881,7 +3994,7 @@ class TestReadings:
             asyncio.run(store.add_reading(row))
 
     def test_the_sweep_deletes_each_direct_reading_past_its_day(self, store):
-        file, _ = add(store)
+        file = held_image(store)
         old = held_reading(store, created_at=self.NOW - DIRECT_READING_LIFETIME)
         young = held_reading(store, created_at=self.NOW)
         kept = held_reading(

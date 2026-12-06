@@ -63,6 +63,7 @@ from tests.factories import (
     SEEDING_BUDGET,
     StubPipelineRunner,
     admit,
+    held_image,
     held_reading,
     memory_store,
     reading_source,
@@ -1263,8 +1264,8 @@ class TestReadingSources:
 
     def test_a_files_reading_takes_the_file_name_as_its_label(self):
         store = memory_store()
-        file = held_file(store, name="Network diagram")
-        row = held_reading(store, owner_file_id=file.id)
+        file = held_image(store, OWNER, name="Network diagram")
+        row = held_reading(store, OWNER, owner_file_id=file.id)
         record = self.submit(operations(store), submission(readings=[row.id]))
         assert record.sources[-1].label == "Network diagram"
         assert record.sources[-1].owner_file_id is None

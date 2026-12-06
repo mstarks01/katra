@@ -52,6 +52,7 @@ LOGIN_PURPOSES = (
 LINK_METHODS = ("setup", "invitation", "link_code", "open_source")
 TOKEN_AUTH_METHODS = ("client_secret_basic", "client_secret_post")
 READING_STATES = ("draft", "confirmed")
+FILE_FORMATS = ("text/plain", "text/vnd.mermaid", "image/png")
 AUDIT_OUTCOMES = ("allowed", "refused")
 AUDIT_EVENTS = (
     "setup_completed",
@@ -566,10 +567,12 @@ def upgrade() -> None:
         _account(),
         sa.Column("name", sa.Text(), nullable=False),
         sa.Column("kind", sa.String(32), nullable=False),
+        sa.Column("format", sa.String(32), nullable=False),
         sa.Column("sha256", sa.String(64), nullable=False),
         sa.Column("size_bytes", sa.BigInteger(), nullable=False),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.UniqueConstraint("owner_id", "name"),
+        sa.CheckConstraint(_one_of("format", FILE_FORMATS), name="owner_file_format"),
     )
     op.create_table(
         "readings",
