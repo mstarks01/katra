@@ -53,8 +53,8 @@ const workspace = (() => {
     // A reopened analysis lists the copies its job holds, by the names they
     // had when it ran, and offers no choice (ADR 0119).
     el("chosen-files").hidden = true;
-    el("files-used-list").replaceChildren(...(data.owner_files || []).map((file) => node("li", `${file.label} (${file.kind})`)));
-    el("files-used").hidden = !(data.owner_files || []).length;
+    el("files-used-list").replaceChildren(...(data.files_used || []).map((file) => node("li", `${file.label} (${file.note})`)));
+    el("files-used").hidden = !(data.files_used || []).length;
     formControls.drawUsed(data.controls_used);
     el("upload-file").disabled = true;
     el("ask").disabled = true;

@@ -330,6 +330,35 @@ async def _stream(
         yield _frame("failed", {"message": record.error or "The analysis failed."})
 
 
+#: The note of "Files used" for a Source that holds a confirmed reading.
+READ_FROM_AN_IMAGE = "Read from an image"
+
+
+def _file_used(source: Source) -> bool:
+    """Whether "Files used" lists ``source``: a copy of an Owner File
+    (ADR 0119) or a Source of a confirmed reading (ADR 0162)."""
+    return source.owner_file_id is not None or source.reading is not None
+
+
+def _files_used(sources: Sequence[Source]) -> list[dict[str, str]]:
+    """The label and the note of each Source that "Files used" lists, in the
+    order of the job's own copies, so a later edit or delete in Files changes
+    nothing.
+
+    A Source with a reading notes :data:`READ_FROM_AN_IMAGE`, whether it came
+    from a Files image or a direct upload. A copy of a text Owner File notes
+    its kind.
+    """
+    return [
+        {
+            "label": source.label,
+            "note": READ_FROM_AN_IMAGE if source.reading is not None else source.kind,
+        }
+        for source in sources
+        if _file_used(source)
+    ]
+
+
 def add_run_routes(app: FastAPI, cell: Cell, workspace: Workspace) -> None:
     """Add the routes of the runs of the workspace to ``app``: the list, the
     read, the stop, the delete and the title of an analysis, the submission,
@@ -381,21 +410,14 @@ def add_run_routes(app: FastAPI, cell: Cell, workspace: Workspace) -> None:
         sources = await store.sources(record.id, owner_id)
         if sources is None:
             await answers.missing(record, "sources")
-        # The text of an Owner File's copy stays out of the description; the
-        # page lists each copy under "Files used" (ADR 0119). The text of a
-        # reading's Source is the service's, so it stays out too (ADR 0162).
+        # The page lists the copies of Owner Files and the readings under
+        # "Files used", so their text stays out of the description.
         payload["description"] = "\n\n".join(
             source.text
             for source in sources
-            if source.kind != "answers"
-            and source.owner_file_id is None
-            and source.reading is None
+            if source.kind != "answers" and not _file_used(source)
         )
-        payload["owner_files"] = [
-            {"id": source.owner_file_id, "label": source.label, "kind": source.kind}
-            for source in sources
-            if source.owner_file_id is not None
-        ]
+        payload["files_used"] = _files_used(sources)
         # Read from the job's copy, so a later edit or delete of a Control
         # changes nothing here (ADR 0127).
         copies = await store.controls(record.id, owner_id)

@@ -4136,6 +4136,35 @@ def test_a_chosen_file_goes_into_the_analysis_and_shows_when_it_opens_again(page
     assert page.is_hidden("#chosen-files")
 
 
+def test_files_used_writes_each_reading_label_as_text(page):
+    """ "Files used" writes the label of a reading and its note as text, so a
+    label that holds markup runs no script."""
+    from tests.test_webapp import posted
+
+    run = page.evaluate(
+        """async (body) => (await (await fetch("/analyze", {method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify(body)})).json()).run""",
+        posted("A web app talks to a database.") | {"questions": True},
+    )
+    hostile = '<img src=x onerror="window.ran=1">Whiteboard'
+
+    def with_a_reading(route):
+        response = route.fetch()
+        reopened = response.json()
+        reopened["files_used"] = [{"label": hostile, "note": "Read from an image"}]
+        route.fulfill(response=response, json=reopened)
+
+    page.route(f"**/workspace/runs/{run}", with_a_reading)
+    page.goto(f"/?run={run}")
+    page.wait_for_selector("#asked", state="visible")
+    page.click("#description-nav")
+    page.wait_for_selector("#files-used", state="visible")
+    assert page.inner_text("#files-used-list") == f"{hostile} (Read from an image)"
+    assert page.locator("#files-used-list img").count() == 0
+    assert page.evaluate("window.ran") is None
+
+
 def test_a_file_deleted_before_the_submission_shows_as_missing(page):
     page.goto("/files")
     upload_to_files(page, "call.vtt", "Ana: hi")

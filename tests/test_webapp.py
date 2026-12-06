@@ -69,6 +69,7 @@ from tests.factories import (
     admit,
     assert_each_route_checks_the_job_id,
     assert_job_ids_read_as_missing,
+    held_image,
     memory_store,
     reading_row,
     reading_source,
@@ -2640,8 +2641,8 @@ class TestOwnerFilesInAnAnalysis:
         run = started.json()["run"]
         client.get(f"/events/{run}")
         page = client.get(f"/workspace/runs/{run}").json()
-        assert page["owner_files"] == [
-            {"id": file.id, "label": "Kickoff call", "kind": "transcript"}
+        assert page["files_used"] == [
+            {"label": "Kickoff call", "note": "transcript"}
         ]
         assert page["description"] == "A web app."
 
@@ -2689,6 +2690,31 @@ class TestReadingsInAnAnalysis:
         assert sources[1].reading is not None
         client.get(f"/events/{run}")
         page = client.get(f"/workspace/runs/{run}").json()
+        assert page["description"] == "A web app."
+
+    def test_a_reopened_analysis_lists_each_reading_from_its_own_copy(self, tiers):
+        """A reading of a Files image and a reading of a direct upload both
+        show under "Files used", and a later delete in Files changes nothing
+        there (ADR 0119)."""
+        client, store, direct_id = self.client_with_a_reading(tiers)
+        image = held_image(store, WEB_OWNER, name="Network diagram")
+        filed = reading_row(WEB_OWNER, owner_file_id=image.id)
+        asyncio.run(store.add_reading(filed))
+        body = posted("A web app.") | {"readings": [filed.id, direct_id]}
+        started = client.post("/analyze", json=body, headers=SAME_ORIGIN)
+        assert started.status_code == 200, started.text
+        run = started.json()["run"]
+        client.get(f"/events/{run}")
+        listed = [
+            {"label": "Network diagram", "note": "Read from an image"},
+            {"label": "Whiteboard", "note": "Read from an image"},
+        ]
+        assert client.get(f"/workspace/runs/{run}").json()["files_used"] == listed
+
+        assert asyncio.run(store.delete_file(image.id, WEB_OWNER))
+
+        page = client.get(f"/workspace/runs/{run}").json()
+        assert page["files_used"] == listed
         assert page["description"] == "A web app."
 
     def test_a_submitted_typed_dfd_is_refused(self, tiers):
