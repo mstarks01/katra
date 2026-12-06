@@ -88,6 +88,7 @@ from webapp.login import MAX_LOGIN_BODY_BYTES, ROUTES
 from webapp.main import create_app
 from webapp.oidc_login import MAX_START_BODY_BYTES
 from webapp.report_page import render_report
+from webapp.runs import READ_FROM_AN_IMAGE
 from webapp.settings_save import MAX_SAVE_BYTES
 from webapp.uploads import PAGE_SOURCE_LABELS, FileRefusal
 from webapp.workspace import Workspace
@@ -2733,8 +2734,6 @@ class TestReadingsInAnAnalysis:
     def test_the_form_and_the_report_name_a_reading_in_one_wording(self):
         """ "Files used" and the report's list of sources mark a reading with
         the same words."""
-        from webapp.runs import READ_FROM_AN_IMAGE
-
         report_view = PROJECT_ROOT / "webapp" / "static" / "report_view.js"
         assert f"({READ_FROM_AN_IMAGE}, " in report_view.read_text(encoding="utf-8")
 
