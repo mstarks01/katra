@@ -49,7 +49,7 @@ answer the facts a reviewer names differently on each run
 from __future__ import annotations
 
 from collections import Counter, defaultdict
-from collections.abc import Callable, Container, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Container, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from functools import cached_property, partial
 from types import MappingProxyType
@@ -80,6 +80,7 @@ from katra.early_questions import (
     EarlyQuestion,
     early_questions,
     framework_gates,
+    uncompared,
     waiting_parts,
 )
 from katra.fact_answers import (
@@ -128,8 +129,10 @@ from katra.open_facts import (
     prepared_model,
 )
 from katra.questions import FactQuestion, fact_questions
+from katra.readings import TypedDfd
 from katra.sources import LimitBreach, Source, SourceLimits
 from katra.system_model import ModelIndex, SystemModel
+from katra.validation import drawn_elements
 
 if TYPE_CHECKING:
     # ``jobs`` imports this module for the skip vocabulary.
@@ -809,6 +812,7 @@ def question_set(
     shown: Sequence[UnknownKey],
     skipped: Sequence[SkipKey] = (),
     resumed_by: str | None = None,
+    readings: Sequence[TypedDfd] = (),
 ) -> QuestionSet:
     """The questions a job asks: a waiting job's list, or its report's list.
 
@@ -826,7 +830,10 @@ def question_set(
     are written in here, as the resumed run writes them. ``resumed_by`` is the
     job this one's answers started and that locks it, which a store reads
     (:meth:`~katra.jobs.JobStore.resumed_by`); such a job asks
-    nothing.
+    nothing. ``readings`` holds the typed DFD of each confirmed reading among
+    the job's Sources. Where the job has no catalog, a zone question about an
+    element that a reading places says that the deployment does not compare
+    Sources (:func:`~katra.early_questions.uncompared`).
     """
     if resumed_by is not None:
         return QuestionSet(
@@ -886,12 +893,34 @@ def question_set(
             skipped_links=(),
         )
     done = answered_keys(answered.facts)
-    first = early_questions(model, frameworks, catalog)
+    placed = (
+        frozenset(
+            element.id
+            for dfd in readings
+            for drawn, held in drawn_elements(model, dfd)
+            if drawn.trust_boundary is not None
+            for element in held
+        )
+        if catalog is None
+        else frozenset()
+    )
+
+    def ask(
+        model: SystemModel,
+        frameworks: Mapping[FrameworkName, Mapping[str, Any]],
+        catalog: AssertionCatalog | None,
+        assume: Collection[FrameworkName] = (),
+    ) -> tuple[EarlyQuestion, ...]:
+        """The early list, with each zone question :func:`uncompared` marks."""
+        listed = early_questions(model, frameworks, catalog, assume=assume)
+        return uncompared(listed, placed)
+
+    first = ask(model, frameworks, catalog)
     asked_links = link_questions(catalog, model)
     view = answered_model(model, answered.facts)
     if catalog is not None:
         catalog = apply_answers(catalog, view, answered.links, answered.facts)[0]
-    listed = early_questions(view, frameworks, catalog)
+    listed = ask(view, frameworks, catalog)
     # An answer to a gate question counts toward no kind's limit, so the key
     # stays exempt once its answer has decided the gate and it is no longer
     # listed as one.
@@ -931,7 +960,7 @@ def question_set(
         listed_keys = {question.key for question in listed} | {
             question.key for question, _ in held
         }
-        would_ask = early_questions(
+        would_ask = ask(
             view,
             {name: frameworks[name] for name in undecided},
             catalog,
@@ -1722,6 +1751,11 @@ class AnswerState:
             shown=self.shown,
             skipped=self.skipped,
             resumed_by=self.resumed_by,
+            readings=[
+                source.reading.dfd
+                for source in self.sources
+                if source.reading is not None
+            ],
         )
 
     @cached_property

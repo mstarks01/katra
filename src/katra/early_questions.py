@@ -117,7 +117,7 @@ from katra.open_facts import (
 )
 from katra.parsing import non_negative, table_entry
 from katra.question_kinds import QUESTION_KINDS, parse_question_kind
-from katra.system_model import Element, SystemModel
+from katra.system_model import ZONE_ATTRIBUTE, Element, SystemModel
 from katra.visible_text import visible
 
 __all__ = [
@@ -140,6 +140,7 @@ __all__ = [
     "framework_gates",
     "load_prior",
     "reads",
+    "uncompared",
     "waiting_parts",
 ]
 
@@ -677,6 +678,35 @@ def source_conflict(
         ),
         lines=tuple(map(line, values)),
         values=values,
+    )
+
+
+def uncompared(
+    questions: tuple[EarlyQuestion, ...], placed: Collection[str]
+) -> tuple[EarlyQuestion, ...]:
+    """``questions``, with each zone question about an element of ``placed``
+    marked as one whose Sources no row compares.
+
+    ``placed`` holds the elements that a confirmed reading places, in a job
+    with no catalog: a deployment with ``KATRA_ASSERTIONS`` off writes no rows,
+    so no conflict is known, and the page says so (:data:`NOT_COMPARED`). The
+    question keeps its place, because it is an ordinary open-fact question.
+    """
+    question = REGISTRY["network-membership"].question
+    return tuple(
+        replace(
+            asked,
+            conflict=SourceConflict(
+                question=question.format(subject=asked.element),
+                lines=(),
+                values=(),
+                compared=False,
+            ),
+        )
+        if key_ref(asked.key).attribute == ZONE_ATTRIBUTE
+        and key_ref(asked.key).element_id in placed
+        else asked
+        for asked in questions
     )
 
 

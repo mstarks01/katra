@@ -771,6 +771,32 @@ class TestAConflictIsAskedFirst:
         assert fields[0] == self.zone(asked).key
         assert len(fields) > 1
 
+    def test_an_answer_settles_the_zone_and_the_list_asks_it_no_more(self):
+        from katra.assertions import disputed
+        from katra.fact_writes import answered_model
+        from katra.links import apply_answers
+        from tests.test_reading_rows import WEB_APP, membership, record
+
+        model = valid_model()
+        model.get(PROCESS).trust_zone = UNKNOWN
+        key = UnknownRef(element_id=PROCESS, attribute=ZONE_ATTRIBUTE).key
+        answer = FactAnswer(key=key, value="boundary:internet")
+        view = answered_model(model, [answer])
+        catalog, _ = apply_answers(
+            record(membership(PROCESS, "Internet", "Description", WEB_APP)).catalog,
+            view,
+            [],
+            [answer],
+        )
+        rates = prior_of({"Process": {"trust_zone": 1.0}})
+
+        assert view.get(PROCESS).trust_zone == "boundary:internet"
+        assert disputed(catalog) == ()
+        assert key not in [
+            question.key
+            for question in early_questions(view, {"stride": {}}, catalog, rates)
+        ]
+
     def test_a_field_with_no_conflict_carries_none(self):
         asked = self.asked(
             {"Process": {"trust_zone": 1.0}, "DataStore": {"encryption_at_rest": 5.0}}
@@ -778,3 +804,50 @@ class TestAConflictIsAskedFirst:
         assert [question.conflict for question in asked if question.key[0] == STORE] == [
             None
         ]
+
+
+class TestAJobWithNoRowsComparesNoSources:
+    """With ``KATRA_ASSERTIONS`` off, no rows exist, so a zone that a reading
+    places is an ordinary open-fact question, and the page says the
+    deployment does not compare sources (ADR 0162)."""
+
+    def listed(self, readings):
+        from katra.answer_state import question_set
+        from tests.factories import valid_reading
+
+        model = valid_model()
+        model.get(PROCESS).trust_zone = UNKNOWN
+        asked = question_set(
+            model,
+            None,
+            {"stride": {}},
+            [],
+            asks=True,
+            waiting=True,
+            answered=AnswerSet(),
+            final=False,
+            shown=[],
+            readings=[valid_reading()] if readings else [],
+        )
+        key = UnknownRef(element_id=PROCESS, attribute=ZONE_ATTRIBUTE).key
+        served = asked.to_json()
+        return next(
+            row
+            for name in ("early_questions", "early_below_floor")
+            for row in served[name]
+            if tuple(row["key"]) == key
+        )
+
+    def test_a_zone_a_reading_places_says_so(self):
+        assert self.listed(readings=True)["conflict"] == {
+            "lead": "Your sources state this differently.",
+            "question": "Which zone does Web App run in?",
+            "lines": [
+                "This deployment does not compare sources, so their values are not"
+                " shown."
+            ],
+            "compared": False,
+        }
+
+    def test_a_job_with_no_reading_says_nothing(self):
+        assert self.listed(readings=False)["conflict"] is None
