@@ -125,6 +125,11 @@ REASK_INSTRUCTION = (
 )
 REASK_CLOSING = "Answer again with the complete corrected JSON, and nothing else."
 
+#: The most bytes of the errors in one re-ask. An answer can hold an error in
+#: each of many short items, so its errors can be longer than the answer; past
+#: this bound, one last line counts the errors left out.
+REASK_ERRORS_MAX_BYTES = 8_000
+
 #: What the model reads about :data:`~katra.ladder.OUTPUT_TOOL_NAME`.
 OUTPUT_TOOL_DESCRIPTION = (
     "Submit your answer. The arguments are the answer, and must match this schema."
@@ -541,13 +546,11 @@ class ExecutedLlm(BaseLlm):
         errors = schema_errors(llm_request.config.response_schema, results)
         while errors is not None and reasks < MAX_REASKS:
             answer = results[-1].content if results else None
-            later, later_attempt = await self._answered(
-                request.reasked(answer, errors), node
-            )
+            request = request.reasked(answer, errors)
+            later, later_attempt = await self._answered(request, node)
             results = [results[-1].followed_by(later[-1]), *later[:-1]]
             attempt += later_attempt
             reasks += 1
-            request = request.reasked(answer, errors)
             errors = schema_errors(llm_request.config.response_schema, results)
         responses = [result.into_response() for result in results]
         for response in stamp_reasks(stamp_attempt(responses, attempt), reasks):
@@ -751,12 +754,29 @@ def schema_errors(schema: Any, results: Sequence[GenerationResult]) -> str | Non
     try:
         validate_schema(schema, text)
     except ValidationError as exc:
-        return "\n".join(
-            f"- {'.'.join(str(step) for step in error['loc']) or '(root)'}:"
-            f" {error['msg']}"
-            for error in exc.errors(include_input=False, include_url=False)
+        return _bounded_errors(
+            [
+                f"- {'.'.join(str(step) for step in error['loc']) or '(root)'}:"
+                f" {error['msg']}"
+                for error in exc.errors(include_input=False, include_url=False)
+            ]
         )
     return None
+
+
+def _bounded_errors(lines: Sequence[str]) -> str:
+    """``lines`` joined, in :data:`REASK_ERRORS_MAX_BYTES` at most: each line
+    that fits, then one line that counts the lines left out."""
+    room = REASK_ERRORS_MAX_BYTES - len(f"- and {len(lines)} more errors".encode())
+    kept: list[str] = []
+    size = 0
+    for line in lines:
+        size += len(line.encode()) + 1
+        if size > room:
+            kept.append(f"- and {len(lines) - len(kept)} more errors")
+            break
+        kept.append(line)
+    return "\n".join(kept)
 
 
 def stamp_reasks(

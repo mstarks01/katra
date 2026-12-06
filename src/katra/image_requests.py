@@ -32,7 +32,12 @@ from katra.budgets import tokens_of
 from katra.images import MAX_SENT_EDGE
 from katra.ladder import MAX_REASKS
 from katra.model_tiers import READ_IMAGE_NODE
-from katra.provider import NODE_LABEL, REASK_CLOSING, REASK_INSTRUCTION
+from katra.provider import (
+    NODE_LABEL,
+    REASK_CLOSING,
+    REASK_ERRORS_MAX_BYTES,
+    REASK_INSTRUCTION,
+)
 from katra.readings import ImageRead
 from katra.sampling import TierSampling
 from katra.vendors import VendorName
@@ -173,15 +178,16 @@ def call_tokens(vendor: VendorName, output_bound: int, reasks: int) -> int:
 
     A re-ask sends each earlier message again, the image too. Each earlier
     answer adds ``output_bound``, and each re-ask turn adds its fixed text and
-    its errors. Each error names one item of the answer, so the errors of one
-    turn take ``output_bound`` at most.
+    its errors, which :data:`~katra.provider.REASK_ERRORS_MAX_BYTES` bounds.
     """
     text = _INSTRUCTION + _USER_TEXT + json.dumps(ImageRead.model_json_schema())
-    turn = tokens_of(len((REASK_INSTRUCTION + REASK_CLOSING).encode()))
+    turn = tokens_of(
+        len((REASK_INSTRUCTION + REASK_CLOSING).encode()) + REASK_ERRORS_MAX_BYTES
+    )
     return (
         IMAGE_TOKENS[vendor](MAX_SENT_EDGE, MAX_SENT_EDGE)
         + tokens_of(len(text.encode()))
-        + reasks * (2 * output_bound + turn)
+        + reasks * (output_bound + turn)
         + output_bound
     )
 
