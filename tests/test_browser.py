@@ -2464,8 +2464,8 @@ def test_the_diagram_draws_each_element_in_its_zone_and_each_flow_once(browser):
 def _unplaced_report():
     """The sample report with its data store in no stated trust boundary and
     its process in an inferred one, so that it has a data flow that crosses a
-    trust boundary and one that may cross one. Also the store and the
-    process."""
+    trust boundary and one that may cross one. It returns the report, the
+    store and the process."""
     from katra.system_model import Assumption
     from tests.factories import sample_report
 
