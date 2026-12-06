@@ -423,8 +423,8 @@ transcripts and Mermaid diagrams that you add to any of your analyses
   the read closes the dialog. The server goes on with the read, and the page
   stays on Files. When the read ends, the page names the file in Files, or says
   why the file is not there. Where the answer is lost, or is not a refusal with
-  the service's message, the page says that it does not know whether the file is
-  in Files, in the dialog or above the list, and reads the list again. The list
+  the service's message, the page says, in the dialog or above the list, that it
+  does not know whether the file is in Files, and reads the list again. The list
   shows the format "PNG image" and the state of the file's readings, with a
   "Review" link.
 - **Review a reading.** `/files/{file_id}/reading` mounts the reading editor on

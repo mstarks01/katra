@@ -1657,7 +1657,7 @@ _LOGIN_PAGE = (
 
 _PASSKEY_SCRIPT = (
     '"use strict";\n'
-    + client_scripts("passkey.js")
+    + client_scripts("service_answer.js", "passkey.js")
     + r"""
 const shown = (message) => { document.getElementById("error").textContent = message || ""; };
 const setup = document.getElementById("setup");

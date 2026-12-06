@@ -1305,7 +1305,8 @@
     }
     try {
       if (!response.ok || !data) {
-        refuse(data?.message ? `${unsaved} ${data.message}` : unsaved);
+        const said = refusalMessage(data);
+        refuse(said ? `${unsaved} ${said}` : unsaved);
         return false;
       }
       answerProblem.hidden = true;

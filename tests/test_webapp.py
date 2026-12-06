@@ -1960,21 +1960,23 @@ EVAL_PAGES = frozenset(
 )
 
 
-def test_each_workspace_script_reads_a_refusal_through_message_of():
-    """A plain error page is not JSON, so a refusal's message has a fallback.
-    The lint finds a read of the parsed answer's message in one expression,
-    with no fallback; ``messageOf`` of service_answer.js is the read with
-    one."""
+def test_each_workspace_script_reads_a_refusal_through_refusal_message():
+    """A plain error page is not JSON, and a JSON body can hold an empty or a
+    non-string message, so a refusal's message has one reader:
+    ``refusalMessage`` of service_answer.js, which ``messageOf`` calls. The
+    lint finds a read of the message of a parsed answer, in one expression
+    or through a name that holds the body."""
     unguarded = re.compile(
         r"\.json\(\)\)\??\.message"
         r"|\.json\(\)\.catch\(\(\) => \(\{\}\)\)\)\??\.message"
+        r"|(?<![.\w])(?:body|data|payload|refused|refusal|reply)\??\.message\b"
     )
     served = {
         name
         for page, scripts in PAGE_SCRIPTS.items()
         if page not in EVAL_PAGES
         for name in ((scripts,) if isinstance(scripts, str) else scripts)
-    }
+    } - {"service_answer.js"}
     found = {name: unguarded.findall(page_javascript(name)) for name in served}
     assert {name: hits for name, hits in found.items() if hits} == {}
 
@@ -2029,12 +2031,10 @@ def test_the_reading_editor_knows_each_value_of_a_reading():
 
 #: Each script that calls ``.json()``, with the count of its calls and the
 #: count of them that have no ``.catch(`` directly on them. ``jsonOf`` of
-#: service_answer.js is the one read, and each page loads that script.
-#: passkey.js reads its own answers, since the login pages load no
-#: service_answer.js.
+#: service_answer.js is the one read, and each page that reads a refusal
+#: loads that script.
 JSON_READS: dict[str, tuple[int, int]] = {
     "service_answer.js": (1, 0),
-    "passkey.js": (1, 0),
     # "Log out" reads the answer's next page on each page, also the plain
     # page of a member, which loads no service_answer.js.
     "sidebar.js": (1, 0),
