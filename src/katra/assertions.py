@@ -92,7 +92,9 @@ from katra.grounding import (
     placements,
     verify_quote,
 )
+from katra.mermaid import reading_nodes
 from katra.parsing import Sha256Hex, member, table_entry
+from katra.readings import TypedDfd
 from katra.references import canonical
 from katra.sources import (
     ANSWERS_LABEL,
@@ -123,7 +125,7 @@ from katra.system_model import (
     make_element_id,
     normalize_name,
 )
-from katra.validation import validate
+from katra.validation import placed_zones, validate
 
 __all__ = [
     "ABSENT",
@@ -368,7 +370,9 @@ Assessment = Literal["unchecked", "supported", "unsupported", "unresolved"]
 #: Who wrote a row. ``assertion-pass`` is a row :func:`_resolve` builds
 #: from a proposal: the assertion pass's, or a corpus reference's. ``answer`` is
 #: a row code writes from a submitter's answer to a question this service asked.
-Origin = Literal["answer", "assertion-pass"]
+#: ``reading`` is a ``network-membership`` row code writes for each zone that a
+#: confirmed reading places (ADR 0162).
+Origin = Literal["answer", "assertion-pass", "reading"]
 
 #: Why a value is :data:`UNKNOWN`. ``silent`` is a source that does not answer,
 #: ``hedged`` is a speaker who voiced uncertainty, ``unmeasured`` is a predicate
@@ -1494,13 +1498,15 @@ class AssertionRecord(BaseModel):
         proposal: CatalogProposal,
         model: SystemModel,
         sources: Mapping[str, str],
+        *,
+        readings: Mapping[str, TypedDfd] = MappingProxyType({}),
     ) -> AssertionRecord:
         """The record that :meth:`resolved` builds and gates from one proposal.
 
         **What the node's proposal came to**, read through :meth:`resolved`,
         the one reader of it.
         """
-        record, _ = cls.resolved(proposal, model, sources)
+        record, _ = cls.resolved(proposal, model, sources, readings=readings)
         return record
 
     @classmethod
@@ -1509,6 +1515,8 @@ class AssertionRecord(BaseModel):
         proposal: CatalogProposal,
         model: SystemModel,
         sources: Mapping[str, str],
+        *,
+        readings: Mapping[str, TypedDfd] = MappingProxyType({}),
     ) -> tuple[AssertionRecord, dict[int, tuple[str, ...]]]:
         """The record of one proposal, resolved and gated, and each proposed
         row the record lost, by index, with its codes.
@@ -1523,7 +1531,7 @@ class AssertionRecord(BaseModel):
         built it. A reader that keys a proposed row's fate on
         :attr:`CatalogIssue.row` sees neither, because neither carries a row.
         """
-        catalog, issues, identities = _resolve(proposal, model, sources)
+        catalog, issues, identities = _resolve(proposal, model, sources, readings)
         record = cls.over(
             catalog,
             model,
@@ -1659,6 +1667,11 @@ class Conflict:
     predicate: str
     scope: str
     values: tuple[str, ...]
+
+    @property
+    def unscoped(self) -> bool:
+        """Whether the rows that disagree state no scope."""
+        return self.scope == _scope_key(())
 
 
 def subject_id(subject_type: SubjectType, name: str) -> str:
@@ -2049,9 +2062,26 @@ def conflicts(catalog: AssertionCatalog) -> tuple[Conflict, ...]:
     (:func:`states_present`). Each side is reported under its own predicate,
     so both sides are open questions (:func:`disputed`).
 
+    **An answer adjudicates a conflict** (ADR 0163). A group that holds an
+    answer row that can set the value (:func:`_drives_value`) is no conflict:
+    :func:`settled` reads the answer and each row that agrees with it, and a
+    row that disagrees stays in the catalog unsettled. :func:`disagree` still
+    reads the rule without the answer, because a writer asks it row by row.
+
     Sorted by subject, then predicate, then scope, so two runs over one catalog
     report the same order.
     """
+    adjudicated = _adjudications(catalog)
+    return tuple(
+        conflict
+        for conflict in _disagreements(catalog)
+        if (conflict.subject, conflict.predicate, conflict.scope) not in adjudicated
+    )
+
+
+def _disagreements(catalog: AssertionCatalog) -> tuple[Conflict, ...]:
+    """Every group of rows that disagree, an answered group too: the rule of
+    :func:`conflicts` before an answer adjudicates."""
     groups = _value_groups(catalog)
     found = set(_cross_conflicts(groups))
     for (subject, predicate, scope), rows in groups.items():
@@ -2075,12 +2105,34 @@ def conflicts(catalog: AssertionCatalog) -> tuple[Conflict, ...]:
 
 
 def disagree(first: Assertion, second: Assertion) -> bool:
-    """Whether two rows contradict each other, by :func:`conflicts`'s rule.
+    """Whether two rows contradict each other: the rule of :func:`conflicts`
+    before an answer adjudicates.
 
-    A writer and the answer check ask it of one row against another, so the
-    rows they remove or refuse are the rows :func:`disputed` makes open.
+    A writer and the answer check ask it of one row against another, so they
+    remove or refuse each row that disagrees with an answer, whether or not
+    the answer already adjudicates its group.
     """
-    return bool(conflicts(AssertionCatalog(entries=[first, second])))
+    return bool(_disagreements(AssertionCatalog(entries=[first, second])))
+
+
+def _adjudications(
+    catalog: AssertionCatalog,
+) -> dict[tuple[str, str, str], Assertion]:
+    """The answer row that adjudicates each group, by :func:`_group_key`.
+
+    A group is adjudicated where an answer row there can set the value
+    (:func:`_drives_value`). Two such answers that disagree with each other
+    adjudicate nothing, so the group stays a conflict.
+    """
+    answers: dict[tuple[str, str, str], list[Assertion]] = {}
+    for entry in catalog.entries:
+        if _drives_value(entry):
+            answers.setdefault(_group_key(entry), []).append(entry)
+    return {
+        key: rows[0]
+        for key, rows in answers.items()
+        if not any(disagree(rows[0], other) for other in rows[1:])
+    }
 
 
 def _value_groups(
@@ -2233,12 +2285,15 @@ AnswerAt = Callable[[str, str], Answer]
 def disputed(catalog: AssertionCatalog) -> tuple[Assertion, ...]:
     """Every row that would be settled but for a disagreement, in catalog order.
 
-    **The other side of** :func:`settled`: an admissible row holding a value,
-    at a subject, predicate and scope where :func:`conflicts` finds another
-    admissible row stating something else, of the same predicate or of the
-    other predicate of a :data:`CROSS_CONFLICTS` pair. Neither side is a fact, and the
-    disagreement is itself a question, so the evidence catalog offers each
-    side as an open one.
+    An admissible row holding a value, at a subject, predicate and scope where
+    :func:`conflicts` finds another admissible row stating something else, of
+    the same predicate or of the other predicate of a :data:`CROSS_CONFLICTS`
+    pair. Neither side is a fact, and the disagreement is itself a question,
+    so the evidence catalog offers each side as an open one.
+
+    A row that an answer overrules is neither disputed nor settled: the
+    answer adjudicates its group (ADR 0163), so the fact is no open question,
+    and the row stays in the catalog as what its Source stated.
     """
     return _rows_in(catalog, _conflict_keys(conflicts(catalog)))
 
@@ -2262,12 +2317,24 @@ def settled(catalog: AssertionCatalog) -> tuple[Assertion, ...]:
     ``inferred`` and ``derived`` rows are settled: they are this service's
     conclusions rather than the source's, and every reader labels them by
     ``basis`` rather than dropping them, so an inference is visible as one.
+
+    **An answer is the adjudication of a conflict** (ADR 0163). Where the
+    rows of a group disagree and an answer there can set the value, the
+    answer and each row that agrees with it are settled, and a row that
+    disagrees with the answer is not. This holds for every predicate.
     """
-    keys = _conflict_keys(conflicts(catalog))
+    disputes = _conflict_keys(_disagreements(catalog))
+    adjudicated = _adjudications(catalog)
+
+    def counts(entry: Assertion) -> bool:
+        key = _group_key(entry)
+        if key not in disputes:
+            return True
+        answer = adjudicated.get(key)
+        return answer is not None and not disagree(entry, answer)
+
     return tuple(
-        entry
-        for entry in catalog.entries
-        if states_value(entry) and _group_key(entry) not in keys
+        entry for entry in catalog.entries if states_value(entry) and counts(entry)
     )
 
 
@@ -2899,6 +2966,7 @@ def _resolve(
     proposal: CatalogProposal,
     model: SystemModel,
     sources: Mapping[str, str],
+    readings: Mapping[str, TypedDfd],
 ) -> tuple[AssertionCatalog, list[CatalogIssue], dict[int, str]]:
     """Build the catalog a proposal describes, and say what it cost.
 
@@ -2930,6 +2998,14 @@ def _resolve(
     The count is checked first and returns alone, as the gate's is: this is
     where :data:`MAX_ASSERTIONS` is enforced, because the schema cannot carry
     it without costing a vendor.
+
+    **A confirmed reading's zones are code's** (ADR 0162). ``readings`` maps
+    the label of each ``diagram`` Source from a confirmed reading to its typed
+    DFD. A proposed ``network-membership`` row loses each quote of such a
+    Source, and a row left with no quote is not built and costs no issue.
+    Code then writes a row of the ``origin`` ``reading`` for each zone the
+    reading places (:func:`_reading_rows`). A proposed row that states the
+    same fact joins it, behind the reading's quote.
     """
     if len(proposal.assertions) > MAX_ASSERTIONS:
         return (
@@ -2958,7 +3034,10 @@ def _resolve(
     issues: list[CatalogIssue] = []
     identities: dict[int, str] = {}
 
-    for index, row in enumerate(proposal.assertions):
+    for index, proposed in enumerate(proposal.assertions):
+        row = _without_reading_zones(proposed, readings)
+        if row is None:
+            continue
         resolved = _resolve_row(
             index, row, element_ids, labels, subjects, prepared, checked, issues
         )
@@ -2969,6 +3048,18 @@ def _resolve(
         held = kept.get(identity)
         kept[identity] = entry if held is None else _merge(held, entry)
 
+    for entry, about in _reading_rows(model, readings, sources):
+        identity = assertion_id(entry)
+        declared = {**subjects, **{subject.id: subject for subject in about}}
+        refused = _entry_issues(entry, identity, declared, checked)
+        if refused:
+            issues.extend(refused)
+            continue
+        for subject in about:
+            subjects.setdefault(subject.id, subject)
+        held = kept.get(identity)
+        kept[identity] = entry if held is None else _joined(entry, held)
+
     entries, cut = _bounded(kept.values())
     issues.extend(cut)
 
@@ -2978,6 +3069,62 @@ def _resolve(
     # table naming something no row is about says the catalog holds a fact it
     # does not.
     return _catalog(entries, subjects), issues, identities
+
+
+def _without_reading_zones(
+    row: AssertionProposal, readings: Mapping[str, TypedDfd]
+) -> AssertionProposal | None:
+    """``row`` without its quotes of a confirmed reading where it states a
+    zone, or ``None`` where no quote is left: code writes a reading's zones
+    (:func:`_reading_rows`), and the assertion pass does not."""
+    if row.predicate != "network-membership":
+        return row
+    quotes = [quote for quote in row.quotes if quote.source_label not in readings]
+    if len(quotes) == len(row.quotes):
+        return row
+    return row.model_copy(update={"quotes": quotes}) if quotes else None
+
+
+def _reading_rows(
+    model: SystemModel,
+    readings: Mapping[str, TypedDfd],
+    sources: Mapping[str, str],
+) -> list[tuple[Assertion, tuple[Subject, Subject]]]:
+    """A ``network-membership`` row for each zone a confirmed reading places,
+    with the two subjects it names (ADR 0162).
+
+    The row quotes the element's line in the reading's Mermaid text
+    (:func:`~katra.mermaid.reading_nodes`), cut to the longest quote a span
+    takes. Its value is the model's trust boundary of the zone's name
+    (:func:`~katra.validation.placed_zones`). An element or a zone whose name
+    :class:`Subject` refuses gets no row.
+
+    Raises :class:`ValueError` where the Source's text does not hold the
+    line, because code wrote that text from the same reading.
+    """
+    rows = []
+    for label, dfd in readings.items():
+        lines = reading_nodes(dfd)
+        for drawn, element, boundary in placed_zones(model, dfd):
+            span = support_span(
+                lines[drawn.name][:EXCERPT_MAX_CHARS], label, sources[label]
+            )
+            if span is None:
+                raise ValueError(f"the reading {label!r} does not hold its own line")
+            component = plain_subject(element.id, "component", element.name)
+            zone = plain_subject(boundary.id, "zone", boundary.name)
+            if component is None or zone is None:
+                continue
+            row = Assertion(
+                subject=element.id,
+                predicate="network-membership",
+                value=boundary.id,
+                basis="stated",
+                origin="reading",
+                support=[span],
+            )
+            rows.append((row, (component, zone)))
+    return rows
 
 
 def _bounded(
@@ -3324,6 +3471,14 @@ def _merge(held: Assertion, found: Assertion) -> Assertion:
     Source and another source on one row.
     """
     first, second = sorted((held, found), key=_merge_rank)
+    return _joined(first, second)
+
+
+def _joined(first: Assertion, second: Assertion) -> Assertion:
+    """Two rows of one identity as one row: the fields of ``first``, its spans
+    then each span of ``second`` it lacks, and ``exclusive`` where either row
+    states it. :func:`_merge` and the join of a reading row both call it, and
+    each decides which row is ``first``. The row is validated again."""
     spans = list(first.support)
     for span in second.support:
         if span not in spans:
@@ -3332,7 +3487,7 @@ def _merge(held: Assertion, found: Assertion) -> Assertion:
         {
             **dict(first),
             "support": spans,
-            "exclusive": held.exclusive or found.exclusive,
+            "exclusive": first.exclusive or second.exclusive,
         }
     )
 

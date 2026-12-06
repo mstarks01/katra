@@ -34,8 +34,27 @@ to every predicate.
 open fact carries a `conflict` field that lists each value, its Source and its
 quote. Its choices are the values, then the field's closed set, then the
 own-words note; a scope goes in the note. In each framework's turn, a conflict
-question comes before each field question with no conflict, and the limits and
-the floor still apply.
+question comes before each field question with no conflict.
+
+**A conflict question passes the floor and needs no prior rate.** The person
+settles the conflict before the analysis, so the list asks it for each
+framework the job runs, a data store's zone and an ASVS job included, whatever
+its score. It gives the effect of each rule that reads its fact, or, where no
+rule reads it, the sentence "An answer settles which value the analysis
+reads." It takes its place under the limits as each field question does, and
+field questions have no limit (ADR 0088).
+
+**An answer settles both sides of a `CROSS_CONFLICTS` pair.** The answer
+removes each disagreeing row of both predicates, so the conflict does not come
+back in a later run. A part row of a question kind removes nothing (ADR 0125).
+
+**Where no rows compare the Sources, the page shows no values.** With
+`KATRA_ASSERTIONS` off, no code knows that the Sources disagree. A zone
+question about an element that a confirmed reading places then leaves out the
+sentence "Your sources state this differently." and the values. It shows the
+question and the note "This deployment does not compare sources, so their
+values are not shown." It is an ordinary question: it keeps its place and the
+floor applies.
 
 ## Consequences
 

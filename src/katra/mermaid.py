@@ -45,7 +45,7 @@ from katra.system_model import (
 )
 from katra.visible_text import visible
 
-__all__ = ["model_mermaid", "reading_mermaid", "styled_mermaid"]
+__all__ = ["model_mermaid", "reading_mermaid", "reading_nodes", "styled_mermaid"]
 
 #: The characters a label writes as an entity code: the quote that closes the
 #: label, the start of an entity code, the edge label delimiter, the backtick
@@ -180,6 +180,18 @@ def model_mermaid(model: SystemModel) -> str:
     return "\n".join(lines) + "\n"
 
 
+def reading_nodes(dfd: TypedDfd) -> dict[str, str]:
+    """Each element of a reading, by its name, as its node in
+    :func:`reading_mermaid`'s text: the line that a row about the element
+    quotes."""
+    return {
+        element.name: _shaped(
+            f"n{at}", element.type, _with_detail(element.name, element.technology)
+        )
+        for at, element in enumerate(dfd.elements)
+    }
+
+
 def reading_mermaid(dfd: TypedDfd) -> str:
     """A confirmed reading's typed DFD as Mermaid ``flowchart`` text: the
     one text of a Source from a reading.
@@ -189,14 +201,7 @@ def reading_mermaid(dfd: TypedDfd) -> str:
     """
     require_confirmable(dfd)
     ids = {element.name: f"n{at}" for at, element in enumerate(dfd.elements)}
-    nodes = {
-        element.name: _shaped(
-            ids[element.name],
-            element.type,
-            _with_detail(element.name, element.technology),
-        )
-        for element in dfd.elements
-    }
+    nodes = reading_nodes(dfd)
     lines = _flowchart(
         SHAPE_CONVENTION + _UNKNOWN_SHAPE,
         [
