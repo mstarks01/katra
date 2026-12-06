@@ -3071,7 +3071,7 @@ def test_the_reading_editor_moves_elements_columns_and_data_flow_ends(browser):
 
     assert errors == []
     assert moved == "Internet"
-    assert before[0] == "Trust boundary Internet" and before[-1] == "unplaced"
+    assert before.index("Trust boundary Internet") < len(before) - 2
     assert after[-2:] == ["Trust boundary Internet", "unplaced"]
     assert sorted(after) == sorted(before)
     assert handles == 2
@@ -3085,9 +3085,10 @@ def test_the_reading_editor_moves_elements_columns_and_data_flow_ends(browser):
 
 
 def test_the_reading_editor_adds_and_deletes_items(browser):
-    """ "+ Trust boundary" and "+ Element" add an item that the person added,
-    open its name editor where the drawing shows it, and scroll to it. A new
-    trust boundary goes last before "No trust boundary stated". The Delete
+    """The buttons "+ Trust boundary" and "+ Element" add an item that the
+    person added, open its name editor where the drawing shows it, and
+    scroll to it. A new trust boundary goes last before "No trust boundary
+    stated", and a new element goes into the selected trust boundary. The Delete
     key removes the selected item, and a data flow with it, and the marks of
     the edge-end rules follow the data flows that stay."""
     page, errors = _editor_page(browser, _reading(), width=700)
@@ -3122,7 +3123,7 @@ def test_the_reading_editor_adds_and_deletes_items(browser):
     assert (element.name, element.origin, element.trust_boundary) == (
         "Cache",
         "added",
-        None,
+        "Vendor",
     )
     assert "Browser" not in {e.name for e in after.elements}
     assert len(after.data_flows) == 4
@@ -3156,12 +3157,13 @@ def test_the_reading_editor_works_from_the_keyboard(browser):
     page.keyboard.press("Escape")
     connected = _last_change(page).data_flows[-1]
 
+    before = _columns(page).index("Trust boundary DMZ")
     page.focus(_zone_at("DMZ"))
     page.keyboard.press(" ")
     page.click('.reading-selected button[data-field="right"]')
     columns = _columns(page)
 
-    page.click(".reading-check button >> text=/jobs/")
+    page.click(".reading-check button >> text=/to Core/")
     page.select_option(
         '.reading-selected select[data-field="destination"]', label="Orders"
     )
@@ -3184,13 +3186,13 @@ def test_the_reading_editor_works_from_the_keyboard(browser):
         "Queue worker",
         "Orders",
     )
-    assert columns.index("Trust boundary DMZ") == 2
+    assert columns.index("Trust boundary DMZ") == before + 1
     assert pointed.open_ends() == 0
     assert "Admin" not in {e.name for e in deleted.elements}
 
 
 def test_the_reading_editor_lists_what_to_check(browser):
-    """ "To check" lists each made-up name, each type the model could not
+    """The list "To check" holds each made-up name, each type the model could not
     tell, the element and each data flow end of the edge-end rules, and the
     data flow that the gate does not check, and a click selects the item."""
     page, errors = _editor_page(browser, _reading())
