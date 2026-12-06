@@ -257,6 +257,9 @@ function mountReadingEditor(container, reading, {
     return canvas;
   };
   let pinned = false;
+  // Whether Escape closed the large image: it then stays closed while the
+  // thumbnail keeps the focus.
+  let escaped = false;
   // Pin the large image open, or close it until the pointer or the focus
   // leaves the thumbnail.
   const pin = state => {
@@ -271,8 +274,15 @@ function mountReadingEditor(container, reading, {
     "aria-label": "The uploaded image. Hover, focus or click to enlarge it. Escape closes it.",
     on: {
       click: () => pin(!pinned),
-      pointerleave: () => thumb.classList.remove("shut"),
-      blur: () => thumb.classList.remove("shut"),
+      pointerleave: () => {
+        if (escaped && document.activeElement === thumb) return;
+        escaped = false;
+        thumb.classList.remove("shut");
+      },
+      blur: () => {
+        escaped = false;
+        thumb.classList.remove("shut");
+      },
     },
   }, picture({ alt: "", class: "reading-thumb-small" }), large);
   const addButton = (text, add) => html("button", { type: "button", on: { click: () => {
@@ -931,10 +941,15 @@ function mountReadingEditor(container, reading, {
     frame = requestAnimationFrame(render);
   };
   window.addEventListener("resize", resized);
-  // Escape or a click outside the thumbnail closes the pinned image.
+  // Escape closes the large image where it shows, and a click outside the
+  // thumbnail closes the pinned image.
   const unpin = event => {
-    if (!pinned) return;
-    if (event.type === "keydown" ? event.key === "Escape" : !thumb.contains(event.target)) pin(false);
+    if (event.type === "click") {
+      if (pinned && !thumb.contains(event.target)) pin(false);
+    } else if (event.key === "Escape" && (pinned || thumb.matches(":hover, :focus-visible"))) {
+      escaped = true;
+      pin(false);
+    }
   };
   document.addEventListener("keydown", unpin, true);
   document.addEventListener("click", unpin, true);
