@@ -3378,6 +3378,39 @@ def test_a_drag_saves_a_valid_label_and_goes_on(browser):
     )
 
 
+def test_a_click_saves_a_valid_label_and_acts(browser):
+    """A label editor with a valid name saves it on a click elsewhere, and
+    the click still acts: a row of "To check" and an item of the drawing
+    each select their item. A new height of the "Selected" editor does not
+    scroll the drawing away from the pointer between two clicks."""
+    page, errors = _editor_page(browser, _reading())
+    picked = []
+    steps = (
+        ("Browser", "Shop", ".reading-check button >> nth=0"),
+        ("Shop", "Store", _element_at("Worker")),
+    )
+    for name, new_name, target in steps:
+        page.dblclick(_element_at(name))
+        page.fill(".reading-label-edit input", new_name)
+        page.click(target)
+        picked.append(
+            (
+                page.locator(".reading-label-edit").count(),
+                page.locator(".reading-selected h3").inner_text(),
+                page.input_value('.reading-selected input[data-field="name"]'),
+            )
+        )
+    names = {e.name for e in _last_change(page).elements}
+    page.close()
+
+    assert errors == []
+    assert picked == [
+        (0, "Selected trust boundary", "Core"),
+        (0, "Selected element", "Worker"),
+    ]
+    assert "Store" in names
+
+
 def test_delete_removes_the_selected_item_only_from_the_drawing(browser):
     """Delete and Backspace remove the selected item while the focus is in
     the drawing, and do nothing while the focus is on a button."""

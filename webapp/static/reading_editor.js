@@ -262,15 +262,31 @@ function mountReadingEditor(container, reading, { typeNouns, limits, imageUrl, o
   // or a key anywhere else in the editor does nothing, and the editor says
   // the reason again. This guards each pointer and key path: a drag, a
   // button, a choice, a row of "To check" and Confirm. A label editor with a
-  // valid text passes each event, and it saves when the focus leaves it.
+  // valid text passes each event, and it saves when the focus leaves it or
+  // when a button outside the drawing is clicked.
   // A cancelled pointerdown sends no mousedown, so pointerdown is only
   // stopped, and mousedown is cancelled, which keeps the focus.
   ["pointerdown", "mousedown", "click", "dblclick", "keydown"].forEach(type => root.addEventListener(type, event => {
-    if (!labelEditor || labelEditor.node.contains(event.target) || !labelEditor.refuses()) return;
+    if (!labelEditor || labelEditor.node.contains(event.target)) return;
+    if (!labelEditor.refuses()) {
+      onValidEditor(type, event);
+      return;
+    }
     if (type !== "pointerdown") event.preventDefault();
     event.stopPropagation();
-    if (type === "mousedown") labelEditor.close(true);
+    if (type === "mousedown" || type === "keydown") labelEditor.close(true);
   }, true));
+  // A label editor with a valid text saves before a click on a button
+  // outside the drawing acts. The save draws the panels again, so the button
+  // keeps the focus off until its click: the mousedown is cancelled, the
+  // click saves first, and the click then reaches the button that the
+  // person pressed.
+  const onValidEditor = (type, event) => {
+    const button = event.target.closest && event.target.closest("button");
+    if (!button || figure.contains(button)) return;
+    if (type === "mousedown") event.preventDefault();
+    if (type === "click") labelEditor.close(true);
+  };
   const model = () => {
     const model = { trust_boundaries: boundaries.map(b => ({ id: b.key, name: b.name })), data_flows: [] };
     Object.values(TYPES).forEach(({ field }) => { model[field] = []; });
@@ -536,7 +552,7 @@ function mountReadingEditor(container, reading, { typeNouns, limits, imageUrl, o
     selectedPanel.replaceChildren(...(selected ? editorOf(selected) : []));
     if (focused) {
       const again = selectedPanel.querySelector(`[data-field="${CSS.escape(focused)}"]`);
-      if (again) again.focus();
+      if (again) again.focus({ preventScroll: true });
     }
     const rows = checks();
     checkPanel.replaceChildren(html("h3", {}, `To check (${rows.length})`),
@@ -550,12 +566,26 @@ function mountReadingEditor(container, reading, { typeNouns, limits, imageUrl, o
     confirmReason.textContent = refused || "";
   };
 
-  const select = item => {
+  // Run `work`, and keep the drawing where it was on the page. A panel of a
+  // new height must not let the page scroll the drawing away from the
+  // pointer, as the scroll anchoring of a browser can.
+  const steady = work => {
+    const top = figure.getBoundingClientRect().top;
+    work();
+    const shift = figure.getBoundingClientRect().top - top;
+    if (!shift) return;
+    let box = figure.parentElement;
+    while (box && !(box.scrollHeight > box.clientHeight && /auto|scroll/.test(getComputedStyle(box).overflowY))) {
+      box = box.parentElement;
+    }
+    (box || document.scrollingElement).scrollTop += shift;
+  };
+  const select = item => steady(() => {
     selected = item;
     showSelection();
     showPanels();
-  };
-  const render = () => {
+  });
+  const render = () => steady(() => {
     const focused = root.contains(document.activeElement) && drawn && drawn.contains(document.activeElement)
       ? itemAt(document.activeElement) : null;
     draw();
@@ -564,9 +594,9 @@ function mountReadingEditor(container, reading, { typeNouns, limits, imageUrl, o
     showPanels();
     if (focused && itemBy(focused)) {
       const again = nodeOf(focused);
-      if (again) again.focus();
+      if (again) again.focus({ preventScroll: true });
     }
-  };
+  });
   const change = () => {
     onChange(edited());
     render();
@@ -645,7 +675,11 @@ function mountReadingEditor(container, reading, { typeNouns, limits, imageUrl, o
   // ---- the pointer and the keyboard ----
 
   let drag = null;
-  let dragged = false;
+  // The item under the last press of the pointer, and the item of the last
+  // tap. A tap reads its item at the press, so a save that draws the drawing
+  // again before the release does not lose it.
+  let press = null;
+  let lastTap = null;
   const toDrawing = (x, y) => {
     const m = drawn.getScreenCTM();
     return { x: (x - m.e) / m.a, y: (y - m.f) / m.d };
@@ -664,7 +698,7 @@ function mountReadingEditor(container, reading, { typeNouns, limits, imageUrl, o
 
   figure.addEventListener("pointerdown", event => {
     if (!drawn || event.button !== 0 || !drawn.contains(event.target)) return;
-    dragged = false;
+    press = null;
     const port = event.target.closest(".port");
     const handle = event.target.closest(".end-handle");
     if (port) {
@@ -676,7 +710,9 @@ function mountReadingEditor(container, reading, { typeNouns, limits, imageUrl, o
         start: { x: Number(other.getAttribute("cx")), y: Number(other.getAttribute("cy")) } };
     } else {
       const item = itemAt(event.target);
-      if (!item || item.kind === "flow") return;
+      if (!item) return;
+      press = { item, x: event.clientX, y: event.clientY };
+      if (item.kind === "flow") return;
       drag = { kind: item.kind, key: item.key };
     }
     Object.assign(drag, { x: event.clientX, y: event.clientY, started: false, pointer: event.pointerId });
@@ -729,8 +765,10 @@ function mountReadingEditor(container, reading, { typeNouns, limits, imageUrl, o
     const done = drag;
     drag = null;
     figure.classList.remove("dragging");
-    if (!done || !done.started) return;
-    dragged = true;
+    if (!done || !done.started) {
+      tapped(event);
+      return;
+    }
     if (done.kind === "connect") {
       const target = under(event, "g.element");
       if (target && mayJoin({ kind: "element", key: done.from }, target.dataset.element)) {
@@ -766,24 +804,28 @@ function mountReadingEditor(container, reading, { typeNouns, limits, imageUrl, o
   figure.addEventListener("pointerup", drop);
   figure.addEventListener("pointercancel", () => {
     drag = null;
+    press = null;
     figure.classList.remove("dragging");
     render();
   });
   figure.addEventListener("pointerleave", () => { if (!drag) showPorts(selectedElement()); });
-  figure.addEventListener("click", event => {
-    if (dragged) {
-      dragged = false;
-      return;
+  // A tap on an item selects it, and a second tap clears it. The second
+  // press of a double-click (the browser's count of the clicks) on the item
+  // of the first edits its label.
+  figure.addEventListener("mousedown", event => { if (press) press.count = event.detail; });
+  const tapped = event => {
+    const tap = press;
+    press = null;
+    if (!tap || Math.hypot(event.clientX - tap.x, event.clientY - tap.y) > 6) return;
+    const twice = tap.count === 2 && same(lastTap, tap.item);
+    lastTap = tap.item;
+    if (twice) {
+      select(tap.item);
+      openLabel(tap.item);
+    } else {
+      select(same(tap.item, selected) ? null : tap.item);
     }
-    const item = drawn && drawn.contains(event.target) ? itemAt(event.target) : null;
-    if (item) select(same(item, selected) ? null : item);
-  });
-  figure.addEventListener("dblclick", event => {
-    const item = drawn && drawn.contains(event.target) ? itemAt(event.target) : null;
-    if (!item) return;
-    select(item);
-    openLabel(item);
-  });
+  };
   root.addEventListener("keydown", event => {
     if (["INPUT", "SELECT", "TEXTAREA"].includes(event.target.tagName)) return;
     const item = drawn && drawn.contains(event.target) ? itemAt(event.target) : null;
