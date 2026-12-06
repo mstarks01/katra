@@ -2641,9 +2641,7 @@ class TestOwnerFilesInAnAnalysis:
         run = started.json()["run"]
         client.get(f"/events/{run}")
         page = client.get(f"/workspace/runs/{run}").json()
-        assert page["files_used"] == [
-            {"label": "Kickoff call", "note": "transcript"}
-        ]
+        assert page["files_used"] == [{"label": "Kickoff call", "note": "transcript"}]
         assert page["description"] == "A web app."
 
     def test_a_file_that_is_gone_is_refused_with_one_sentence(self, tiers):

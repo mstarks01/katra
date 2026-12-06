@@ -445,7 +445,9 @@ job as a Source with the file's name as its label (ADR 0119). A diagram image
 from Files goes to the list of diagrams (see below). A later delete or a new
 upload changes no job and no report. When a chosen file is gone, the
 submission is refused and the form shows the file as "Missing". An analysis
-that you open again lists "Files used" from its own copies.
+that you open again lists "Files used" from its own Sources: the name and the
+kind of each copied file, and the name of each diagram image with the words
+"Read from an image". A later edit or delete in Files changes nothing there.
 
 ### Diagrams on the form
 

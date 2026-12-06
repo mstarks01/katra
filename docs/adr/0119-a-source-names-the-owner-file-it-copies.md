@@ -7,6 +7,7 @@
 - **Relates to**: [ADR 0001](0001-sources-replace-description.md), which sets
   the Source; [ADR 0118](0118-an-owner-file-is-an-object-and-a-row.md), which
   sets the store of an **Owner File**
+- **Amended by**: [#2618](https://github.com/mstarks01/katra/issues/2618)
 
 ## Context
 
@@ -59,6 +60,12 @@ those Sources under `owner_files`, and the read-only form shows the label and
 the kind of each one under "Files used". The list comes from the job's own
 Sources, so it stays correct after the owner deletes or replaces the Owner
 File.
+
+> **Amended by [#2618](https://github.com/mstarks01/katra/issues/2618).** The
+> payload lists `files_used`: the label and a note of each Source that copies an Owner File or holds a confirmed
+> **Reading** (ADR 0162), in the order of the job. The note of a copy is its
+> kind. The note of a reading is "Read from an image", for a Files image and
+> for a direct upload. The payload holds no Owner File ID.
 
 ## Considered options
 
