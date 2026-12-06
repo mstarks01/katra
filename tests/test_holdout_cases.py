@@ -2,9 +2,11 @@
 
 Two halves. The rule has one reader, :func:`~evals.harness.reference.diagnosable`,
 and these tests hold what calls it. The lint below finds every site that loads
-the corpus by reading the modules, so a diagnosis command added tomorrow either
-filters through :func:`~evals.harness.reference.development_cases` or says here why
-it reads a holdout case.
+the corpus or one case by reading the modules, so a diagnosis command added
+tomorrow either filters through
+:func:`~evals.harness.reference.development_cases` or
+:func:`~evals.harness.reference.refuse_holdout`, or says here why it reads a
+holdout case.
 """
 
 from __future__ import annotations
@@ -14,11 +16,19 @@ import dataclasses
 import importlib
 import json
 import shutil
+import types
 from pathlib import Path
 
 import pytest
 
-from evals.harness import applicability, audit, comparison, early_policies, scorer
+from evals.harness import (
+    applicability,
+    audit,
+    comparison,
+    early_policies,
+    reference,
+    scorer,
+)
 from evals.harness.bundle import UnreadableReport
 from evals.harness.provenance import REPO_ROOT
 from evals.harness.reference import (
@@ -35,9 +45,10 @@ pytestmark = pytest.mark.lint
 
 CORPUS = REPO_ROOT / "evals" / "corpus"
 
-#: The functions that load the corpus and read holdout cases, and why. Every
-#: other caller of ``load_corpus`` outside the tests filters through
-#: ``development_cases``.
+#: The functions and modules that read holdout cases, and why. Every other
+#: caller of ``load_corpus`` outside the tests filters through
+#: ``development_cases``, and every other caller of ``load_case`` calls
+#: ``refuse_holdout`` or ``diagnosable`` in the same function.
 HOLDOUT_READERS = {
     "evals/harness/run.py:command_run": "a sweep scores every case",
     "evals/harness/run.py:command_score": "scoring reports holdout figures apart",
@@ -49,8 +60,47 @@ HOLDOUT_READERS = {
     ),
     "evals/harness/promotion.py": "a promotion gate is what the holdout serves",
     "evals/build_reading_exports.py:main": (
-        "the reading eval set holds an export of each case (#2597); the image"
-        " is the input of a reading, which no extraction diagnosis reads"
+        "it draws an export image of each case for the reading eval set (#2597),"
+        " holdout case 21 too"
+    ),
+    "evals/harness/reading_set.py:load_reading": (
+        "the reading eval set scores an image of each case (#2597); score_reading"
+        " and render report the figures of holdout case 21 beside the others"
+    ),
+    "evals/harness/reference.py:load_corpus": (
+        "it is the corpus loader; each caller filters it or has its own row"
+    ),
+    "evals/critic_review/loading.py:corpus_sources": (
+        "it reads the sources of the case that a critic-review fixture names"
+    ),
+    "evals/harness/critic_replay.py:_from_failure": (
+        "its one command, critic-replay, calls refuse_holdout on the case first"
+    ),
+    "evals/harness/judge_replay.py:moved_sources": (
+        "it compares the source digest of each case that a sweep scored; it"
+        " reads no loss of a case"
+    ),
+    "evals/harness/near_misses.py": (
+        "a person rules a near miss on any case, as a sitting holds any case"
+    ),
+    "evals/harness/preflight.py:keys_of": (
+        "the pre-flight of a corpus addition reads the recorded findings of"
+        " each case, as a sitting holds any case"
+    ),
+    **dict.fromkeys(
+        (
+            "evals/experiments/QA-2026-10-09-03/summarize.py",
+            "evals/experiments/QA-2026-11-02-05/position_ballot.py",
+            "evals/experiments/QA-2026-11-02-05/position_rescore.py",
+            "evals/experiments/QA-2026-11-02-05/read_ballot.py",
+            "evals/experiments/QA-2026-11-03-01/score_stage.py",
+            "evals/experiments/QA-2026-11-05-01/request_digest.py",
+            "evals/experiments/QA-2026-11-25-01/build.py",
+            "evals/experiments/QA-2026-11-25-01/census.py",
+            "evals/experiments/QA-2026-11-25-01/e2/e2_summary.py",
+        ),
+        "the script of a finished experiment, kept as the record of its ledger"
+        " row; it read the cases that the row names",
     ),
     "evals/harness/sitting.py": "a person holds a sitting on a holdout case too",
     "evals/harness/envelope.py": "the offline sitting reads every case",
@@ -68,8 +118,19 @@ HOLDOUT_READERS = {
 }
 
 
+#: The calls that read a case of the golden corpus: the corpus, or one case.
+_READERS = {"load_corpus": load_corpus, "load_case": load_case}
+#: A call of one of these in a function guards its read of one case.
+_GUARDS = {"refuse_holdout", "diagnosable"}
+
+
 def _loaders() -> set[str]:
-    """Every call that reaches the golden ``load_corpus`` unfiltered, by site."""
+    """Every call that reads a case of the golden corpus unfiltered, by site.
+
+    A ``load_corpus`` call is filtered inside ``development_cases``. A
+    ``load_case`` call is filtered where its function also calls
+    ``refuse_holdout`` or ``diagnosable``.
+    """
     found = set()
     for path in source_files(*PYTHON):
         tree = parse(path)
@@ -84,23 +145,45 @@ def _loaders() -> set[str]:
                 if isinstance(call, ast.Call) and _name(call) == "development_cases"
                 for argument in call.args
             }
+            guarded = any(
+                isinstance(call, ast.Call) and _name(call) in _GUARDS
+                for call in ast.walk(function)
+            )
             for call in ast.walk(function):
                 if not (
                     isinstance(call, ast.Call)
-                    and _name(call) == "load_corpus"
+                    and _name(call) in _READERS
                     and id(call) not in wrapped
+                    and not (guarded and _name(call) == "load_case")
                 ):
                     continue
-                module = module or importlib.import_module(
-                    relative.removesuffix(".py").replace("/", ".")
-                )
-                if _resolves_to_the_loader(module, call.func):
+                module = module or _module(relative, tree)
+                if _resolves_to_the_loader(module, call.func, _READERS[_name(call)]):
                     found.add(f"{relative}:{function.name}")
     return found
 
 
-def _resolves_to_the_loader(module: object, func: ast.expr) -> bool:
-    """Whether the called name is the golden corpus's loader, through any alias.
+def _module(relative: str, tree: ast.Module) -> object:
+    """The module at ``relative``, or, for a script that imports a module
+    beside it, a stand-in that holds each name the script imports from
+    ``evals.harness.reference``: an experiment script runs from its own
+    folder, so it does not import from the repository root."""
+    try:
+        return importlib.import_module(relative.removesuffix(".py").replace("/", "."))
+    except ImportError:
+        names = {
+            alias.asname or alias.name: getattr(reference, alias.name, None)
+            for node in ast.walk(tree)
+            if isinstance(node, ast.ImportFrom)
+            and node.module == "evals.harness.reference"
+            for alias in node.names
+        }
+        return types.SimpleNamespace(**names)
+
+
+def _resolves_to_the_loader(module: object, func: ast.expr, loader: object) -> bool:
+    """Whether the called name is ``loader`` of the golden corpus, through any
+    alias.
 
     Resolved on the imported module, not read off the import line: the sitting
     modules call a re-export, and the adversarial corpus has a ``load_corpus``
@@ -109,7 +192,7 @@ def _resolves_to_the_loader(module: object, func: ast.expr) -> bool:
     target = module
     for part in ast.unparse(func).split("."):
         target = getattr(target, part, None)
-    return target is load_corpus
+    return target is loader
 
 
 def _name(call: ast.Call) -> str:
@@ -151,6 +234,11 @@ def test_the_lint_sees_an_unfiltered_call_and_passes_a_filtered_one():
     assert any(site.startswith("evals/review_submission.py:") for site in sites)
     # A diagnosis command that filters is not reported.
     assert "evals/harness/run.py:command_near_misses" not in sites
+    # A read of one case is reported, also from an experiment script that
+    # imports a module beside it, and a guarded read is not.
+    assert "evals/harness/reading_set.py:load_reading" in sites
+    assert "evals/experiments/QA-2026-11-25-01/census.py:signed_cases" in sites
+    assert "evals/harness/judge_replay.py:case_input" not in sites
 
 
 @pytest.fixture
