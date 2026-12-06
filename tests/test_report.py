@@ -47,11 +47,13 @@ from katra.frameworks.stride.record import (
     ThreatRulings,
     build_stride_summary,
 )
-from katra.report import Report
+from katra.report import InputRef, Report
 from katra.sampling import TierSampling
 from katra.system_model import all_attribute_names, attribute_names
 from tests.eval_factories import unreconciled
+from katra.sources import Source
 from tests.factories import (
+    reading_source,
     sample_draft,
     sample_fingerprint,
     sample_proposal,
@@ -1201,3 +1203,20 @@ class TestARulingRulesOnItsUnit:
 
     def test_a_rejection_archived_before_the_cause_existed_reads_as_a_ruling(self):
         assert self._ruled("rejected", None).rules_on_unit()
+
+
+class TestASourceReadFromAnImage:
+    """ADR 0164: ``SourceRef.image`` names the image and the model of a
+    reading, and no Account."""
+
+    def test_the_ref_of_a_reading_carries_its_image(self):
+        source = reading_source()
+        ref = InputRef.of(system_name="Shop", sources=[source]).sources[0]
+        assert ref.image == source.reading.image
+        assert "confirmed_by" not in ref.model_dump_json()
+
+    def test_a_ref_of_typed_text_carries_no_image(self):
+        ref = InputRef.of(
+            system_name="Shop", sources=[Source.description("x")]
+        ).sources[0]
+        assert ref.image is None
