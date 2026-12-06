@@ -3276,7 +3276,7 @@ def test_confirm_is_refused_where_the_server_refuses_the_reading(browser):
     assert errors == []
     assert seen == [(False, False), (False, False), (True, True)]
     assert "Point each such end at an element" in reason
-    assert len(confirmed) == 2
+    assert len(confirmed) == 1, [len(r["elements"]) for r in confirmed]
     require_confirmable(TypedDfd.model_validate(confirmed[-1]))
 
 
