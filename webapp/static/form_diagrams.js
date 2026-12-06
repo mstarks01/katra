@@ -123,9 +123,9 @@ const formDiagrams = (() => {
 
   // ---- the review ----
 
-  // Close the review. With `keep`, the review sends the waiting edit at
+  // Close the review. With `keep`, the review sends the unsaved edit at
   // once, and the promise gives the error of that save, or "". Without it,
-  // the review drops the waiting edit.
+  // the review drops the unsaved edit.
   const closeReview = (keep) => {
     let saved = Promise.resolve("");
     if (review && keep) saved = review.close();
@@ -142,25 +142,28 @@ const formDiagrams = (() => {
     el(id).hidden = !text;
   };
 
-  // The reading row of a row: a direct row's comes with its state; a Files
-  // row's comes from the file's readings.
+  // The reading row of a row, or null, and the error of a request that
+  // failed: a direct row's reading comes with its state; a Files row's comes
+  // from the file's readings.
   const readingOf = async (row) => {
     if (row.source === "direct") {
       await askDirect(row);
-      return row.reading || null;
+      return { reading: row.reading || null, error: "" };
     }
     const listed = await readingRequest("GET", `${filesBase(row)}/readings`, undefined,
       "Could not load the reading. Try again.");
-    if (listed.error) {
-      say("diagram-review-problem")(listed.error);
-      return null;
-    }
-    return (listed.body || []).find((each) => each.id === row.readingId) || null;
+    if (listed.error) return { reading: null, error: listed.error };
+    return { reading: (listed.body || []).find((each) => each.id === row.readingId) || null, error: "" };
   };
 
+  // The count of the reviews that the person opened: only the last open may
+  // mount its review.
+  let opens = 0;
+
   // The review of the row opens after the save of the closed review's
-  // waiting edit, so it reads that edit where the row is the same.
+  // unsaved edit, so it reads that edit where the row is the same.
   const openReview = async (row) => {
+    const ticket = ++opens;
     const left = open;
     const saved = closeReview(true);
     open = row;
@@ -171,11 +174,12 @@ const formDiagrams = (() => {
     // The line stays where another review opened during the save.
     const error = await saved;
     if (error) say("diagram-review-problem")(`Your last edit of ${left.name} is not saved. ${error}`);
-    if (open !== row) return;
-    const reading = await readingOf(row);
-    if (open !== row) return;
+    if (ticket !== opens) return;
+    const { reading, error: failed } = await readingOf(row);
+    if (ticket !== opens) return;
+    if (failed) say("diagram-review-problem")(failed);
     if (!reading) {
-      if (row.source === "files" && !el("diagram-review-problem").textContent) setState(row, "missing");
+      if (row.source === "files" && !failed) setState(row, "missing");
       draw();
       if (row.state === "missing") closeReview();
       return;
@@ -195,7 +199,7 @@ const formDiagrams = (() => {
         row.readingId = done.id;
         row.reading = done;
         setState(row, "confirmed");
-        closeReview();
+        if (open === row) closeReview();
         draw();
       },
     });

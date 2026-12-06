@@ -9188,7 +9188,9 @@ def test_the_review_shows_the_origin_that_the_server_decides(image_form):
 
 
 #: A page script that holds each timer of the review's save delay until the
-#: test calls ``fireSaves()``, so the test decides when a waiting edit saves.
+#: test calls ``fireSaves()``, so the test decides when an unsaved edit saves.
+#: The delay is ``SAVE_DELAY_MS`` of ``reading_review.js``: 600 ms. A change of
+#: that delay changes the number here.
 HELD_SAVE_TIMERS = """() => {
   const later = window.setTimeout;
   const stop = window.clearTimeout;
@@ -9204,6 +9206,24 @@ HELD_SAVE_TIMERS = """() => {
     const due = [...held.values()];
     held.clear();
     due.forEach((fn) => fn());
+  };
+}"""
+
+
+#: A page script that holds the first request of the method that it takes
+#: until the test calls ``releaseFirst()``, and counts the requests of that
+#: method that the page sends (``puts``) and that the service answers
+#: (``answered``).
+HELD_FIRST_REQUEST = """(method) => {
+  const send = window.fetch;
+  window.puts = 0;
+  window.answered = 0;
+  window.fetch = (url, init = {}) => {
+    if (init.method !== method) return send(url, init);
+    window.puts += 1;
+    const go = () => send(url, init).finally(() => { window.answered += 1; });
+    if (window.puts > 1) return go();
+    return new Promise((resolve) => { window.releaseFirst = () => resolve(go()); });
   };
 }"""
 
@@ -9242,8 +9262,8 @@ def _two_rows_in_review(page) -> None:
     _open_review(page, "a.png")
 
 
-def test_a_close_of_the_review_sends_the_waiting_edit(image_form):
-    """An edit that waits for its save goes to the service at once when the
+def test_a_close_of_the_review_sends_the_unsaved_edit(image_form):
+    """An unsaved edit goes to the service at once when the
     person opens another row's review, and that review opens after the save."""
     page, errors = image_form
     _two_rows_in_review(page)
@@ -9257,7 +9277,7 @@ def test_a_close_of_the_review_sends_the_waiting_edit(image_form):
 
 
 def test_a_failed_save_at_the_close_of_the_review_says_so(image_form):
-    """Where the save of the waiting edit fails at the close of the review,
+    """Where the save of the unsaved edit fails at the close of the review,
     the next review says which row's edit the service did not keep."""
     page, errors = image_form
     _two_rows_in_review(page)
@@ -9289,29 +9309,60 @@ def test_a_save_waits_for_the_save_in_flight_and_the_newest_edit_stays(
     edit even where the network holds the older save."""
     page, errors = image_form
     _two_rows_in_review(page)
-    page.evaluate(
-        """() => {
-          const send = window.fetch;
-          window.puts = 0;
-          window.answered = 0;
-          window.fetch = (url, init = {}) => {
-            if (init.method !== 'PUT') return send(url, init);
-            window.puts += 1;
-            const go = () => send(url, init).finally(() => { window.answered += 1; });
-            if (window.puts > 1) return go();
-            return new Promise((resolve) => { window.releaseFirst = () => resolve(go()); });
-          };
-        }"""
-    )
+    page.evaluate(HELD_FIRST_REQUEST, "PUT")
     _rename(page, "Browser", "First")
     page.evaluate("fireSaves()")
     _rename(page, "First", "Second")
     page.evaluate("fireSaves()")
     sent_while_held = page.evaluate("window.puts")
     page.evaluate("window.releaseFirst()")
-    page.wait_for_function("() => window.puts === 2 && window.answered === 2")
+    page.wait_for_function("() => window.answered >= 2")
+    sent = page.evaluate("window.puts")
     stored = _stored_names(page, 0)
 
     assert errors == []
-    assert sent_while_held == 1
+    assert (sent_while_held, sent) == (1, 2)
     assert "Second" in stored
+
+
+def test_a_close_during_a_save_sends_the_unsaved_edit_after_it(image_form):
+    """An edit made while a save is in flight goes after that save when the
+    person opens another row's review, and that review opens after both."""
+    page, errors = image_form
+    _two_rows_in_review(page)
+    page.evaluate(HELD_FIRST_REQUEST, "PUT")
+    _rename(page, "Browser", "First")
+    page.evaluate("fireSaves()")
+    _rename(page, "First", "Second")
+    page.click("#diagram-rows li:has-text('b.png') >> text=Review")
+    page.evaluate("window.releaseFirst()")
+    _open_review(page, "b.png")
+    sent = page.evaluate("window.puts")
+    stored = _stored_names(page, 0)
+
+    assert errors == []
+    assert sent == 2
+    assert "Second" in stored
+
+
+def test_a_confirm_that_answers_after_a_close_leaves_the_next_review_open(
+    image_form,
+):
+    """A confirm whose answer comes after the person opened another row's
+    review marks its own row confirmed, and the review that is open stays."""
+    page, errors = image_form
+    _two_rows_in_review(page)
+    page.evaluate(HELD_FIRST_REQUEST, "POST")
+    page.click("#diagram-review .reading-confirm button")
+    page.wait_for_function("() => window.puts === 1")
+    _open_review(page, "b.png")
+    page.evaluate("window.releaseFirst()")
+    page.wait_for_selector("#diagram-rows li:has-text('a.png · Confirmed')")
+    page.wait_for_function("() => window.answered === 1")
+    shown = page.is_visible("#diagram-review")
+    heading = page.inner_text("#diagram-review-name")
+    editors = page.locator("#diagram-review .reading-editor").count()
+    problem = page.inner_text("#diagram-review-problem")
+
+    assert errors == []
+    assert (shown, heading, editors, problem) == (True, "b.png", 1, "")

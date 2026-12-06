@@ -479,7 +479,7 @@ other sources of the form.
   the routes of the Files review, and a line above Confirm says that the
   confirm changes the reading in Files for later analyses. The thumbnail of a
   direct row is the file that the page holds, drawn on a canvas. When the
-  person opens another row's review, the page sends the waiting edit at once
+  person opens another row's review, the page sends the unsaved edit at once
   and opens the next review after that save. Where that save fails, a line
   names the row whose last edit the service did not keep.
 - **Remove.** Each row has Remove in every state. On a direct row,

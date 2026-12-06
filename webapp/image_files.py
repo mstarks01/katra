@@ -541,7 +541,7 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
                     if entry.removed and isinstance(outcome, ReadingRow):
                         await delete_removed(reading_id, owner)
         finally:
-            # A cancel, or a fault of the delete, still ends the entry, so it
+            # A cancel, or a fault of the call, still ends the entry, so it
             # does not hold a place of the owner for ever. The release of the
             # turn does not suspend, so no request runs between the check of
             # the delete and the end of the entry: a remove sees the entry or

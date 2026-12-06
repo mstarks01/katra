@@ -19,8 +19,10 @@
 // - busy(state): called with true while a confirm runs, and false after it;
 // - confirmed(row): called with the confirmed row.
 //
-// close() sends the waiting edit of a draft at once, and its promise gives
-// the error of that save, or "". destroy() drops the waiting edit.
+// close() sends the unsaved edit of a draft at once, and its promise gives
+// the error of that save, or "". destroy() drops the unsaved edit. After
+// either, a confirm that answers still calls confirmed(row), and no answer
+// changes a line or the editor.
 
 // A request to the service. A failed one gives the server's message, or
 // `fallback` where the answer is not the service's JSON.
@@ -50,8 +52,8 @@ function mountReadingReview(host, row, {
   // save at a time, so the service stores the edits in the order of the
   // person's edits, and the newest edit stays.
   let saving = null;
-  // Whether the review is closed: the answer of a save then changes no line
-  // and no list of the editor.
+  // Whether the review is closed or destroyed: the answer of a save or of a
+  // confirm then changes no line and no list of the editor.
   let closed = false;
   // The count of saves sent and stopped: only the answer to the last save or
   // to the confirm may change the problem line or the editor's lists.
@@ -64,7 +66,7 @@ function mountReadingReview(host, row, {
     saves += 1;
   };
 
-  // Send the waiting edit, and each edit that the person makes during that
+  // Send the unsaved edit, and each edit that the person makes during that
   // save, one at a time. The answer is the last save's error, or "".
   const sendSaves = async () => {
     let error = "";
@@ -117,6 +119,10 @@ function mountReadingReview(host, row, {
     const done = await readingRequest("POST", `${url}/confirm`, { dfd }, "The service did not confirm the reading.");
     confirming = false;
     busy(false);
+    if (closed) {
+      if (!done.error) confirmed(done.body);
+      return;
+    }
     if (done.error) {
       problem(done.error);
       return;
@@ -130,7 +136,7 @@ function mountReadingReview(host, row, {
     typeNouns, limits, imageUrl, imageFile, confirmNote, onChange, onConfirm,
   });
   return {
-    // Close the review and send the waiting edit of a draft at once. The
+    // Close the review and send the unsaved edit of a draft at once. The
     // promise gives the error of the last save, or "" once the saves end.
     close() {
       closed = true;
@@ -138,8 +144,9 @@ function mountReadingReview(host, row, {
       editor.destroy();
       return flushed;
     },
-    // Remove the review and drop the waiting edit.
+    // Remove the review and drop the unsaved edit.
     destroy() {
+      closed = true;
       stopSave();
       editor.destroy();
     },
