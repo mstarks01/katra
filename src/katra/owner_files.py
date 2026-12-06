@@ -42,6 +42,7 @@ from katra.sources import (
     Source,
     SourceFormat,
     SourceKind,
+    as_label,
     is_read_diagram_type,
     plain_name,
     text_digest,
@@ -288,7 +289,7 @@ def image_name_refusal(name: str, *, page_labels: Collection[str]) -> str | None
     if name in page_labels:
         return _reserved_name(name)
     try:
-        Source(kind="diagram", label=name, text="flowchart LR")
+        as_label(name)
     except ValidationError:
         return NAME_RULE
     return None

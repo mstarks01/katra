@@ -1296,6 +1296,11 @@ class WorkStore(JobStore, Protocol):
         """
         ...
 
+    async def image_file(self, file_id: str, owner_id: str) -> OwnerFile | None:
+        """The row of the owned image file, or ``None``, with no read of its
+        PNG. Another owner's file and a text file give ``None`` too."""
+        ...
+
     async def file_png(
         self, file_id: str, owner_id: str
     ) -> tuple[OwnerFile, bytes] | None:
@@ -1352,8 +1357,8 @@ class WorkStore(JobStore, Protocol):
         (ADR 0164). ``None`` where no such reading is held.
 
         The confirm of a draft deletes the file's confirmed row in the same
-        transaction. Raises :class:`ValueError` where ``dfd`` is not
-        confirmable (:func:`~katra.readings.confirmed`).
+        transaction. Raises :class:`~katra.readings.NotConfirmable` where
+        ``dfd`` is not confirmable (:func:`~katra.readings.confirmed`).
         """
         ...
 

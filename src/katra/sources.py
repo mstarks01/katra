@@ -571,6 +571,14 @@ def plain_name(value: str) -> str:
     return value
 
 
+def as_label(name: str) -> str:
+    """``name``, or :class:`~pydantic.ValidationError` where a Source refuses
+    it as a label: the label rule of a name that a job takes as a label before
+    the Source exists, such as the name of an image."""
+    Source(kind="diagram", label=name, text="flowchart LR")
+    return name
+
+
 def quotable(value: str) -> bool:
     """Whether ``value`` can sit between double quotes in one line.
 

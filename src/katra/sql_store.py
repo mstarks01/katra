@@ -84,6 +84,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     and_,
+    case,
     delete,
     event,
     func,
@@ -203,7 +204,7 @@ from katra.readings import (
 )
 from katra.report import Report
 from katra.settings_rows import SettingsRows
-from katra.sources import Source
+from katra.sources import Source, as_label
 from katra.store_settings import (
     DATABASE_CA_FILE_VAR,
     DATABASE_CREDENTIALS_VAR,
@@ -867,7 +868,9 @@ def _reading_row(columns: Mapping[str, Any]) -> ReadingRow:
     )
 
 
-def _file_reading(reading_id: str, file_id: str, owner_id: str) -> tuple[Any, ...]:
+def _file_reading(
+    reading_id: str, file_id: str, owner_id: str
+) -> tuple[ColumnElement[bool], ...]:
     """The clauses of the reading ``reading_id`` of the file ``file_id`` of
     ``owner_id``: another owner's ID reads as a missing one."""
     return (
@@ -877,8 +880,9 @@ def _file_reading(reading_id: str, file_id: str, owner_id: str) -> tuple[Any, ..
     )
 
 
-#: The clause of a draft reading row.
+#: The clauses of a draft reading row and of a confirmed one.
 _draft = readings.c.state == "draft"
+_confirmed = readings.c.state == "confirmed"
 
 
 async def _reading_by_id(connection: AsyncConnection, reading_id: str) -> ReadingRow:
@@ -3113,6 +3117,11 @@ class SqlJobStore:
         file, data = found
         return file, data.decode("utf-8")
 
+    async def image_file(self, file_id: str, owner_id: str) -> OwnerFile | None:
+        """The row of the owned image file, with no read of its object."""
+        file = await self._file_row(file_id, owner_id)
+        return file if file is not None and file.is_image else None
+
     async def file_png(
         self, file_id: str, owner_id: str
     ) -> tuple[OwnerFile, bytes] | None:
@@ -3168,9 +3177,8 @@ class SqlJobStore:
         the place of the file's draft in the same transaction.
         """
         if row.name is not None:
-            # Build a Source with the name as its label, and discard it. Then
-            # the row holds no name that a Source refuses.
-            Source(kind="diagram", label=row.name, text="flowchart LR")
+            # The row holds no name that a Source refuses.
+            as_label(row.name)
         try:
             async with self._transaction(writes=True) as connection:
                 await _owner_held(connection, row.owner_id)
@@ -3188,8 +3196,7 @@ class SqlJobStore:
                     if row.state == "draft":
                         await connection.execute(
                             delete(readings).where(
-                                readings.c.owner_file_id == row.owner_file_id,
-                                readings.c.state == "draft",
+                                readings.c.owner_file_id == row.owner_file_id, _draft
                             )
                         )
                 await connection.execute(insert(readings).values(_reading_values(row)))
@@ -3246,7 +3253,7 @@ class SqlJobStore:
                     readings.c.owner_file_id == file_id,
                     readings.c.owner_id == owner_id,
                 )
-                .order_by(readings.c.state)
+                .order_by(case((readings.c.state == "confirmed", 0), else_=1))
             )
             return [_reading_row(dict(row._mapping)) for row in rows]
 
@@ -3282,8 +3289,8 @@ class SqlJobStore:
         The confirm of a draft deletes the file's confirmed row in the same
         transaction, so a later submission of that row's ID is refused. A
         confirmed row takes ``dfd`` and the new confirmation. Raises
-        :class:`ValueError` where ``dfd`` is not confirmable
-        (:func:`~katra.readings.confirmed`).
+        :class:`~katra.readings.NotConfirmable` where ``dfd`` is not
+        confirmable (:func:`~katra.readings.confirmed`).
         """
         dfd = confirmed(dfd)
         async with self._transaction(writes=True) as connection:
@@ -3297,8 +3304,7 @@ class SqlJobStore:
             if held == "draft":
                 await connection.execute(
                     delete(readings).where(
-                        readings.c.owner_file_id == file_id,
-                        readings.c.state == "confirmed",
+                        readings.c.owner_file_id == file_id, _confirmed
                     )
                 )
             await connection.execute(

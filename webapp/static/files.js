@@ -80,7 +80,7 @@
         el("delete-dialog").showModal();
       });
       const actions = document.createElement("td");
-      if (file.readings) {
+      if (file.format === images.format) {
         const review = document.createElement("a");
         review.href = `/files/${encodeURIComponent(file.id)}/reading`;
         review.textContent = "Review";
@@ -217,7 +217,7 @@
   // in its sandbox and refuses each image that it does not read.
   const pickImage = (file, pick) => {
     if (file.size > images.max_bytes) {
-      show("files-problem", `This image is larger than ${images.max_bytes / 1000000} MB, the most that the service reads. Export it as PNG or JPEG, then upload it again.`);
+      show("files-problem", images.too_large);
       return;
     }
     const reader = new FileReader();

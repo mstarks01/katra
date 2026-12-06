@@ -547,7 +547,7 @@ async def _session_caller(request: Request) -> Caller:
 
 #: The refusal of a missing target, by its kind. The table answers for every
 #: name of :data:`~katra.account_model.TargetKind`.
-_NOT_FOUND: dict[TargetKind, str] = {
+NOT_FOUND: dict[TargetKind, str] = {
     "job": "This analysis is no longer available.",
     "control": "This Control is no longer in Controls.",
     "file": "This file is no longer in Files.",
@@ -685,7 +685,7 @@ def _answer_to(refusal: Refusal, target: Target | None) -> Answer:
     """The page's answer to a refusal of :func:`~katra.authorization.authorize`."""
     if isinstance(refusal, NotFound):
         kind: TargetKind = "account" if target is None else target.kind
-        return Answer(JSONResponse({"message": _NOT_FOUND[kind]}, status_code=404))
+        return Answer(JSONResponse({"message": NOT_FOUND[kind]}, status_code=404))
     if isinstance(refusal, ReauthRequired):
         return _refusal(401, "reauth-required")
     return Answer(

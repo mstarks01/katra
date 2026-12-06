@@ -171,6 +171,7 @@ def _read(model: BaseLlm, store, *, selection=SELECTION, budget=BUDGET):
         reader=ImageModel(model=model, selection=selection, sampling=SAMPLING),
         store=store,
         budget=budget,
+        keep_file=None,
     )
 
 
@@ -451,6 +452,27 @@ class TestTheReading:
             "file-" + "a" * 32,
             None,
         )
+
+    def test_a_files_upload_names_its_file_through_keep_file_alone(self, decode, store):
+        async def keep(_: DecodedImage) -> str:
+            return "file-" + "a" * 32
+
+        with pytest.raises(ValueError, match="keep_file alone"):
+            asyncio.run(
+                read_image(
+                    b"the uploaded bytes",
+                    owner_id="owner-1",
+                    owner_file_id=None,
+                    name="diagram.png",
+                    reader=ImageModel(
+                        model=scripted(), selection=SELECTION, sampling=SAMPLING
+                    ),
+                    store=store,
+                    budget=BUDGET,
+                    keep_file=keep,
+                )
+            )
+        assert usage_of(store) == []
 
     def test_a_refused_file_makes_no_call_and_spends_nothing(self, decode, store):
         model = scripted()

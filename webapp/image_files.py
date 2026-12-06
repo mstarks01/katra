@@ -30,13 +30,19 @@ from pydantic import BaseModel, ConfigDict
 from katra.authorization import caller_of, granted_owner
 from katra.errors import refusal_text
 from katra.image_reading import (
+    ImageModel,
     ImageReaderMissing,
     KeepFile,
     ReadingRefusal,
     RefusalCause,
     read_image,
 )
-from katra.images import IMAGE_EXTENSIONS, MAX_IMAGE_BYTES, DecodedImage
+from katra.images import (
+    IMAGE_EXTENSIONS,
+    MAX_IMAGE_BYTES,
+    TOO_LARGE_FILE,
+    DecodedImage,
+)
 from katra.jobs import WorkStore
 from katra.model_size import MAX_ELEMENTS
 from katra.owner_files import (
@@ -50,13 +56,14 @@ from katra.owner_files import (
 from katra.readings import (
     DATA_MAX_CHARS,
     NAME_MAX_CHARS,
+    NotConfirmable,
     ReadingRow,
     TypedDfd,
     is_reading_id,
 )
 from katra.system_model import ELEMENT_TYPE_NOUNS
 from webapp.cell import Cell, Current
-from webapp.login import shown
+from webapp.login import NOT_FOUND, shown
 from webapp.page import (
     SIDEBAR,
     THEME_SCRIPT,
@@ -82,9 +89,10 @@ _RESERVED_NAMES = frozenset(PAGE_SOURCE_LABELS.values())
 #: JSON around it. A name of 200 characters is 1,200 bytes at most as JSON.
 IMAGE_BODY_LIMIT = 4 * math.ceil(MAX_IMAGE_BYTES / 3) + 4_096
 
-#: The answer to a route of a file or a reading that the caller's account does
-#: not hold: the guard's answer to a missing file.
-_NO_SUCH_FILE = "This file is no longer in Files."
+#: The answer to a route of a file that the caller's account does not hold:
+#: the guard's answer to a missing file.
+_NO_SUCH_FILE = NOT_FOUND["file"]
+#: The answer to a route of a reading that the file does not hold.
 _NO_SUCH_READING = (
     "This reading is no longer on the file. Reload the page to see its readings."
 )
@@ -182,17 +190,15 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
 
     async def read(
         data: bytes,
+        reader: ImageModel,
         current: Current,
         request: Request,
         *,
         owner_file_id: str | None,
         keep_file: KeepFile | None = None,
     ) -> ReadingRow | ReadingRefusal | Response:
-        """The reading of ``data`` for the grant's owner, or the answer of a
-        service that cannot read it."""
-        reader = current.image_model
-        if reader is None:
-            return json_message(409, NO_IMAGES)
+        """The reading of ``data`` by ``reader`` for the grant's owner, or the
+        answer of a service whose decoder cannot run."""
         try:
             return await read_image(
                 data,
@@ -224,7 +230,8 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
                 refusal_text,
             ),
         )
-        if current.image_model is None:
+        reader = current.image_model
+        if reader is None:
             return json_message(409, NO_IMAGES)
         refusal = image_name_refusal(upload.name, page_labels=_RESERVED_NAMES)
         if refusal is not None:
@@ -236,15 +243,16 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
         except binascii.Error:
             return json_message(400, "The image did not arrive whole. Upload it again.")
         owner = granted_owner(request)
-        kept: list[OwnerFile] = []
+        kept: OwnerFile | None = None
 
         async def keep(image: DecodedImage) -> str | ReadingRefusal:
+            nonlocal kept
             file = OwnerFile.create_image(
                 owner_id=owner, name=upload.name, png=image.png
             )
             match await store.add_image(file, image.png, limit=current.max_owner_files):
                 case "added":
-                    kept.append(file)
+                    kept = file
                     return file.id
                 case "name_in_use":
                     return ReadingRefusal(name_in_use(upload.name), "file")
@@ -254,19 +262,22 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
         outcome: ReadingRow | ReadingRefusal | Response | None = None
         try:
             outcome = await read(
-                data, current, request, owner_file_id=None, keep_file=keep
+                data, reader, current, request, owner_file_id=None, keep_file=keep
             )
         finally:
             # A file whose reading failed goes, so an upload keeps a file only
-            # with its reading.
-            if kept and not isinstance(outcome, ReadingRow):
-                await store.delete_file(kept[0].id, owner)
+            # with its reading. The delete runs to its end on a cancel too.
+            if kept is not None and not isinstance(outcome, ReadingRow):
+                with anyio.CancelScope(shield=True):
+                    await store.delete_file(kept.id, owner)
         if isinstance(outcome, ReadingRefusal):
             return _refused(outcome)
         if not isinstance(outcome, ReadingRow):
             return outcome
+        if kept is None:
+            raise RuntimeError("the reading of an upload names no kept file")
         return JSONResponse(
-            {"id": kept[0].id, "name": kept[0].name, "reading": reading_view(outcome)},
+            {"id": kept.id, "name": kept.name, "reading": reading_view(outcome)},
             status_code=201,
         )
 
@@ -287,10 +298,9 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
     @app.get("/files/{file_id}/reading", response_class=HTMLResponse)
     async def reading_page(file_id: str, request: Request) -> Response:
         """The review page of the readings of an image file."""
-        found = await store.file_png(file_id, granted_owner(request))
-        if found is None:
+        file = await store.image_file(file_id, granted_owner(request))
+        if file is None:
             return json_message(404, _NO_SUCH_FILE)
-        file, _ = found
         return response(
             shown(
                 render(
@@ -318,7 +328,7 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
         """The readings of an image file: none, or its confirmed reading and
         its draft."""
         owner = granted_owner(request)
-        if await store.file_png(file_id, owner) is None:
+        if await store.image_file(file_id, owner) is None:
             return json_message(404, _NO_SUCH_FILE)
         rows = await store.file_readings(file_id, owner)
         return JSONResponse([reading_view(row) for row in rows])
@@ -328,19 +338,23 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
         """Read the image again into a draft beside the confirmed reading. A
         draft that the file holds goes in the same transaction (ADR 0164)."""
         current = cell.read()
+        reader = current.image_model
+        if reader is None:
+            return json_message(409, NO_IMAGES)
         found = await store.file_png(file_id, granted_owner(request))
         if found is None:
             return json_message(404, _NO_SUCH_FILE)
         _, png = found
-        outcome = await read(png, current, request, owner_file_id=file_id)
+        outcome = await read(png, reader, current, request, owner_file_id=file_id)
         if isinstance(outcome, ReadingRefusal):
             return _refused(outcome)
         if not isinstance(outcome, ReadingRow):
             return outcome
         return JSONResponse(reading_view(outcome), status_code=201)
 
-    def reading_body(request: Request):
-        return model_body(
+    async def reading_body(request: Request) -> _ReadingBody:
+        """The edited typed DFD of an edit or a confirm."""
+        return await model_body(
             request,
             _ReadingBody,
             cell.read().body_limit(),
@@ -383,7 +397,7 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
                 confirmed_by=caller_of(request).account.owner_id,
                 now=datetime.now(UTC),
             )
-        except ValueError as exc:
+        except NotConfirmable as exc:
             return json_message(422, str(exc))
         if row is None:
             return json_message(404, _NO_SUCH_READING)
@@ -409,6 +423,7 @@ class ImageUpload(TypedDict):
     max_bytes: int
     format: str
     format_label: str
+    too_large: str
 
 
 def image_upload_fields(current: Current) -> ImageUpload:
@@ -421,4 +436,5 @@ def image_upload_fields(current: Current) -> ImageUpload:
         "max_bytes": MAX_IMAGE_BYTES,
         "format": IMAGE_FORMAT,
         "format_label": FORMAT_LABELS[IMAGE_FORMAT],
+        "too_large": TOO_LARGE_FILE,
     }

@@ -425,7 +425,7 @@ def test_a_refusal_with_no_client_address_writes_no_row():
     ("table", "closed"),
     [
         ("ID_PATTERNS", "TargetKind"),
-        ("_NOT_FOUND", "TargetKind"),
+        ("NOT_FOUND", "TargetKind"),
         ("OWNER_TABLES", "TargetKind"),
         ("LIMITS", "LimitedRoute"),
         ("PERMISSIONS", "Permission"),
@@ -448,7 +448,7 @@ def test_each_table_answers_for_its_closed_set(table, closed):
 
     homes = {
         "ID_PATTERNS": authorization,
-        "_NOT_FOUND": web_login,
+        "NOT_FOUND": web_login,
         "OWNER_TABLES": accounts,
         "LIMITS": rate_limit,
         "PERMISSIONS": authorization,

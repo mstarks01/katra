@@ -3904,6 +3904,9 @@ class TestReadings:
         assert asyncio.run(store.file_text(file.id, "alice")) is None
         assert asyncio.run(store.file_png(text.id, "alice")) is None
         assert asyncio.run(store.file_png(file.id, "bob")) is None
+        assert asyncio.run(store.image_file(file.id, "alice")) == file
+        assert asyncio.run(store.image_file(text.id, "alice")) is None
+        assert asyncio.run(store.image_file(file.id, "bob")) is None
 
     def test_an_edit_writes_only_a_draft_of_the_owner(self, store):
         file = held_image(store)

@@ -47,6 +47,7 @@ __all__ = [
     "IMAGE_EXTENSIONS",
     "MAX_IMAGE_BYTES",
     "MAX_SENT_EDGE",
+    "TOO_LARGE_FILE",
     "DecodeOutcome",
     "DecodedImage",
     "DecoderCause",
@@ -71,6 +72,13 @@ DECODER = DEFAULT_IMAGE_DECODER_DIR.joinpath(
 #: or JPEG. The bound also holds the request body of an upload, and so the
 #: memory of the service, to a few tens of MB.
 MAX_IMAGE_BYTES = 20_000_000
+
+#: The refusal of a file above :data:`MAX_IMAGE_BYTES`. The Files page shows
+#: it too, for a file that it does not send.
+TOO_LARGE_FILE = (
+    f"The file is larger than {MAX_IMAGE_BYTES / 1_000_000:g} MB, the most that"
+    " the service decodes. Export the image as PNG or JPEG, then upload it again."
+)
 
 #: The file extensions of an image that a page sends to the decoder: the six
 #: formats of the decoder, and HEIC, which the service refuses with the words
@@ -195,12 +203,7 @@ def decode_image(data: bytes) -> DecodeOutcome:
             "heic",
         )
     if len(data) > MAX_IMAGE_BYTES:
-        return ImageRefusal(
-            f"The file is larger than {MAX_IMAGE_BYTES / 1_000_000:g} MB, the most"
-            " that the service decodes. Export the image as PNG or JPEG, then"
-            " upload it again.",
-            "too_large",
-        )
+        return ImageRefusal(TOO_LARGE_FILE, "too_large")
     if not DECODER.is_file():
         raise ImageDecoderMissing(
             f"the image decoder is not built: {DECODER} does not exist;"

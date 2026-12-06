@@ -37,6 +37,7 @@ verb that no route uses, so `files` has no `change` until a route edits a file.
 > **Amended by [#2595](https://github.com/mstarks01/katra/issues/2595).** The routes that edit, confirm,
 > discard and read again the readings of an image file check `files.change_own`
 > or `files.change_any`.
+
 An administrative permission is a bare name with no `_own` or `_any` form,
 such as `teams.change`, and it acts on the whole install. Each permission row
 states whether the action needs a recent login (ADR 0139).

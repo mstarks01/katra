@@ -146,7 +146,7 @@ async def read_image(
     reader: ImageModel,
     store: WorkStore,
     budget: BudgetPolicy,
-    keep_file: KeepFile | None = None,
+    keep_file: KeepFile | None,
 ) -> ReadingRow | ReadingRefusal:
     """Read the image ``data`` into a draft reading row for ``owner_id``.
 
@@ -156,6 +156,8 @@ async def read_image(
     The row is in ``store`` when this returns it. Raises
     :class:`ImageReaderMissing` where the decoder cannot run.
     """
+    if keep_file is not None and (owner_file_id is not None or name is not None):
+        raise ValueError("a Files upload names its file through keep_file alone")
     if not reader.selection.reads_images:
         return ReadingRefusal(
             "The model of read_image does not state reads_images, so the"

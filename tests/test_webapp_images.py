@@ -37,6 +37,7 @@ from tests.test_webapp import (
 )
 from webapp.cell import Startup
 from webapp.image_files import IMAGE_BODY_LIMIT, NO_IMAGES, REFUSAL_STATUS
+from webapp.login import NOT_FOUND
 from webapp.main import create_app
 from webapp.workspace import Workspace
 
@@ -46,7 +47,7 @@ tiers = test_webapp.tiers
 UPLOAD = b"\xff\xd8\xff\xe0 a JPEG of a test"
 #: The bytes of a HEIC file, by its first bytes.
 HEIC = b"\x00\x00\x00\x18ftypheic\x00\x00\x00\x00mif1heic"
-MISSING_FILE = "This file is no longer in Files."
+MISSING_FILE = NOT_FOUND["file"]
 MISSING_READING = (
     "This reading is no longer on the file. Reload the page to see its readings."
 )
@@ -269,7 +270,7 @@ class TestTheImage:
                 MISSING_FILE,
             )
 
-    def test_the_review_page_shows_only_its_own_images(self, images):
+    def test_the_review_page_grants_img_src_self_and_escapes_the_name(self, images):
         added = images.upload(name="<b>Network</b>")
         page = images.client.get(f"/files/{added['id']}/reading")
         assert page.status_code == 200

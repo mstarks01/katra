@@ -33,7 +33,7 @@ from katra.sources import (
 )
 from webapp.cell import Cell
 from webapp.image_files import image_upload_fields
-from webapp.login import shown
+from webapp.login import NOT_FOUND, shown
 from webapp.page import (
     SIDEBAR,
     THEME_SCRIPT,
@@ -102,10 +102,6 @@ async def _listed_view(
             "draft": rows.get("draft"),
         }
     return view
-
-
-#: The answer to a delete of a file that the caller's account does not hold.
-_NO_SUCH_FILE = "This file is no longer in Files."
 
 
 class FilesLimits(TypedDict):
@@ -232,5 +228,5 @@ def add_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
         """Delete an Owner File and keep nothing. Each job that used it keeps
         its own copy (ADR 0119)."""
         if not await store.delete_file(file_id, granted_owner(request)):
-            return json_message(404, _NO_SUCH_FILE)
+            return json_message(404, NOT_FOUND["file"])
         return Response(status_code=204)
