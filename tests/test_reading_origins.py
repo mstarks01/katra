@@ -14,13 +14,21 @@ from katra.readings import MAX_READ_ITEMS, DfdEnd, OpenGroup, TypedDfd
 from tests.factories import dfd_element, dfd_flow, valid_reading
 
 
-def edited(read: TypedDfd, **changes) -> TypedDfd:
-    """``read`` as JSON with ``changes``, each item sent with the origin
-    ``added``, so only the server's decision can give ``read``."""
-    data = read.model_dump(mode="json") | changes
+def edited(read: TypedDfd, origin: str = "added") -> TypedDfd:
+    """``read`` with each item sent with ``origin``."""
+    data = read.model_dump(mode="json")
     for key in ("trust_boundaries", "elements", "data_flows"):
-        data[key] = [item | {"origin": "added"} for item in data[key]]
+        data[key] = [item | {"origin": origin} for item in data[key]]
     return TypedDfd.model_validate(data)
+
+
+def decide(read: TypedDfd, dfd: TypedDfd) -> TypedDfd:
+    """The decision on ``dfd`` against the draft ``read``, sent twice: once
+    with each item ``read`` and once with each item ``added``. The two
+    decisions are equal, so only the draft gives each origin."""
+    each = [decided_origins(read, edited(dfd, origin)) for origin in ("read", "added")]
+    assert origins(each[0]) == origins(each[1])
+    return each[1]
 
 
 def origins(dfd: TypedDfd) -> tuple[list[str], list[str], list[str]]:
@@ -35,7 +43,7 @@ READ = valid_reading()
 
 
 def test_each_item_of_the_draft_is_read_whatever_origin_the_request_sends():
-    assert origins(decided_origins(READ, edited(READ))) == (
+    assert origins(decide(READ, READ)) == (
         ["read", "read"],
         ["read", "read", "read"],
         ["read", "read"],
@@ -43,13 +51,13 @@ def test_each_item_of_the_draft_is_read_whatever_origin_the_request_sends():
 
 
 def test_an_item_that_the_draft_does_not_hold_is_added_whatever_the_request_sends():
-    """The request sends ``read`` for each new item."""
     data = READ.model_dump(mode="json")
-    data["trust_boundaries"].append({"name": "DMZ", "name_stated": True})
+    data["trust_boundaries"].append(
+        {"name": "DMZ", "name_stated": True, "origin": "read"}
+    )
     data["elements"].append(dfd_element("Cache", "data_store", "DMZ"))
     data["data_flows"].append(dfd_flow("Web App", "Cache", "Sessions"))
-    data["trust_boundaries"][-1]["origin"] = "read"
-    decided = decided_origins(READ, edited(TypedDfd.model_validate(data)))
+    decided = decide(READ, TypedDfd.model_validate(data))
     assert origins(decided) == (
         ["read", "read", "added"],
         ["read", "read", "read", "added"],
@@ -76,7 +84,7 @@ def test_a_renamed_item_is_added_and_so_is_each_flow_at_a_renamed_element():
     data["trust_boundaries"][0]["name"] = "Public Internet"
     data["elements"][0] |= {"name": "Shopper", "trust_boundary": "Public Internet"}
     data["data_flows"][0]["source"]["name"] = "Shopper"
-    assert origins(decided_origins(READ, edited(TypedDfd.model_validate(data)))) == (
+    assert origins(decide(READ, TypedDfd.model_validate(data))) == (
         ["added", "read"],
         ["added", "read", "read"],
         ["added", "read"],
@@ -88,9 +96,7 @@ def test_a_name_that_spells_the_same_slug_is_the_same_item():
     data["elements"][1]["name"] = "web-app"
     data["data_flows"][0]["destination"]["name"] = "web-app"
     data["data_flows"][1]["source"]["name"] = "web-app"
-    assert origins(decided_origins(READ, edited(TypedDfd.model_validate(data))))[
-        1:
-    ] == (
+    assert origins(decide(READ, TypedDfd.model_validate(data)))[1:] == (
         ["read", "read", "read"],
         ["read", "read"],
     )
@@ -102,9 +108,7 @@ def test_a_change_of_type_or_of_a_text_keeps_an_element_read():
     data["elements"][1] |= {"type": "data_store", "technology": "Lambda"}
     data["elements"][2]["type"] = "unknown"
     data["data_flows"][0] |= {"data": "Credentials", "protocol": "gRPC"}
-    assert origins(decided_origins(READ, edited(TypedDfd.model_validate(data))))[
-        1:
-    ] == (
+    assert origins(decide(READ, TypedDfd.model_validate(data)))[1:] == (
         ["read", "read", "read"],
         ["read", "read"],
     )
@@ -129,7 +133,7 @@ def test_a_flow_is_read_where_the_draft_runs_each_way_that_it_runs(drawn, sent, 
     )
     dfd = read.model_dump(mode="json")
     dfd["data_flows"][0]["direction"] = sent
-    decided = decided_origins(read, edited(TypedDfd.model_validate(dfd)))
+    decided = decide(read, TypedDfd.model_validate(dfd))
     assert decided.data_flows[0].origin == origin
 
 
@@ -142,7 +146,7 @@ def test_a_name_with_no_slug_matches_its_exact_text():
     for key in ("trust_boundaries", "elements", "data_flows"):
         data[key][-1]["origin"] = "read"
     read = TypedDfd.model_validate(data)
-    assert origins(decided_origins(read, edited(read))) == (
+    assert origins(decide(read, read)) == (
         ["read", "read", "read"],
         ["read", "read", "read", "read"],
         ["read", "read", "read"],
@@ -150,7 +154,7 @@ def test_a_name_with_no_slug_matches_its_exact_text():
     renamed = read.model_dump(mode="json")
     renamed["elements"][-1]["name"] = "表"
     renamed["data_flows"][-1]["destination"]["name"] = "表"
-    decided = decided_origins(read, edited(TypedDfd.model_validate(renamed)))
+    decided = decide(read, TypedDfd.model_validate(renamed))
     assert origins(decided)[1:] == (
         ["read", "read", "read", "added"],
         ["read", "read", "added"],
@@ -161,7 +165,7 @@ def test_a_reversed_one_way_flow_is_added():
     data = READ.model_dump(mode="json")
     flow = data["data_flows"][0]
     flow["source"], flow["destination"] = flow["destination"], flow["source"]
-    decided = decided_origins(READ, edited(TypedDfd.model_validate(data)))
+    decided = decide(READ, TypedDfd.model_validate(data))
     assert decided.data_flows[0].origin == "added"
 
 
@@ -189,7 +193,7 @@ def test_an_open_end_that_the_analyst_points_at_an_element_in_it_stays_read():
             "open_groups": (OpenGroup(name="Backend", members=("Orders DB",)),),
         }
     )
-    assert origins(decided_origins(read, edited(pointed)))[2] == ["read", "read"]
+    assert origins(decide(read, pointed))[2] == ["read", "read"]
     outside = pointed.model_copy(
         update={
             "data_flows": (
@@ -200,7 +204,7 @@ def test_an_open_end_that_the_analyst_points_at_an_element_in_it_stays_read():
             )
         }
     )
-    assert origins(decided_origins(read, edited(outside)))[2] == ["added", "read"]
+    assert origins(decide(read, outside))[2] == ["added", "read"]
 
 
 def test_the_match_calls_the_one_function_that_builds_element_ids(monkeypatch):
@@ -212,7 +216,7 @@ def test_the_match_calls_the_one_function_that_builds_element_ids(monkeypatch):
         return derive(element)
 
     monkeypatch.setattr(reading_origins, "derive_element_id", spy)
-    decided_origins(READ, edited(READ))
+    decide(READ, READ)
     assert {"Web App", "Internet"} <= set(seen)
 
 
@@ -223,7 +227,7 @@ def test_an_open_end_that_the_edit_keeps_open_stays_read():
         "name": "Internal Network",
     }
     read = TypedDfd.model_validate(data)
-    assert origins(decided_origins(read, edited(read)))[2] == ["read", "read"]
+    assert origins(decide(read, read))[2] == ["read", "read"]
 
 
 def test_the_decision_reads_each_flow_at_the_item_limits():
@@ -267,7 +271,7 @@ def test_the_decision_reads_each_flow_at_the_item_limits():
             )
         }
     )
-    decided = decided_origins(read, edited(pointed))
+    decided = decide(read, pointed)
     assert {flow.origin for flow in decided.data_flows} == {"read"}
 
 
@@ -277,7 +281,7 @@ def test_a_second_item_of_the_key_of_a_read_item_is_read_too():
     data = READ.model_dump(mode="json")
     data["elements"].append(dfd_element("web-app", "process", None))
     data["data_flows"].append(dfd_flow("Customer", "Web App", "Cart"))
-    decided = decided_origins(READ, edited(TypedDfd.model_validate(data)))
+    decided = decide(READ, TypedDfd.model_validate(data))
     assert origins(decided)[1:] == (
         ["read", "read", "read", "read"],
         ["read", "read", "read"],

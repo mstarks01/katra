@@ -16,7 +16,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from functools import cache
 
-from katra.readings import DfdEnd, DfdFlow, Origin, TypedDfd
+from katra.readings import DfdEnd, DfdFlow, DrawnKind, Origin, TypedDfd
 from katra.system_model import Element, Process, TrustBoundary, derive_element_id
 from katra.validation import ARROW_DIRECTIONS, READING_ARROWS, arrow_pairs
 
@@ -65,7 +65,13 @@ def _end_key(end: DfdEnd, elements: Mapping[str, str]) -> str:
     drawn at. An open key never equals an element key."""
     if end.kind == "element":
         return elements[end.name]
-    return f"{end.kind}:{end.name}"
+    return _open_key(end.kind, end.name)
+
+
+def _open_key(kind: DrawnKind, name: str) -> str:
+    """The key of an open end drawn at the trust boundary or the plain group
+    ``name``: its kind and the name. No element key starts with a kind."""
+    return f"{kind}:{name}"
 
 
 @dataclass(frozen=True)
@@ -97,11 +103,13 @@ def _drawn_flows(read: TypedDfd, elements: Mapping[str, str]) -> list[_DrawnFlow
     members: defaultdict[str, set[str]] = defaultdict(set)
     for element in read.elements:
         if element.trust_boundary is not None:
-            members[f"trust_boundary:{element.trust_boundary}"].add(
+            members[_open_key("trust_boundary", element.trust_boundary)].add(
                 elements[element.name]
             )
     for group in read.open_groups:
-        members[f"group:{group.name}"] = {elements[name] for name in group.members}
+        members[_open_key("group", group.name)] = {
+            elements[name] for name in group.members
+        }
 
     def keys(end: DfdEnd) -> frozenset[str]:
         own = _end_key(end, elements)

@@ -3371,9 +3371,8 @@ class SqlJobStore:
         transaction, so a later submission of that row's ID is refused. A
         confirmed row takes ``dfd`` and the new confirmation. The store
         decides the ``origin`` of each item, as :meth:`edit_reading` does.
-        Raises
-        :class:`~katra.readings.NotConfirmable` where ``dfd`` is not
-        confirmable (:func:`~katra.readings.confirmed`).
+        Raises :class:`~katra.readings.NotConfirmable` where the reading is
+        held and ``dfd`` is not confirmable (:func:`~katra.readings.confirmed`).
         """
         decided = await self._decided(_file_reading(reading_id, file_id, owner_id), dfd)
         if decided is None:

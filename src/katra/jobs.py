@@ -1368,8 +1368,8 @@ class WorkStore(JobStore, Protocol):
         The confirm of a draft deletes the file's confirmed row in the same
         transaction. The store decides the ``origin`` of each item, as
         :meth:`edit_reading` does. Raises
-        :class:`~katra.readings.NotConfirmable` where ``dfd`` is not
-        confirmable (:func:`~katra.readings.confirmed`).
+        :class:`~katra.readings.NotConfirmable` where the reading is held and
+        ``dfd`` is not confirmable (:func:`~katra.readings.confirmed`).
         """
         ...
 
