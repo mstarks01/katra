@@ -151,8 +151,10 @@ def _sites(
     ``diagnosable`` in the same function, not in a function or a lambda inside
     it, that comes before it and takes the same case, or that holds the
     ``load_case`` call as its argument. A ``load_case`` call with no
-    positional case is never guarded. An experiment script's top level is read by the
-    names of its calls alone, because an import of such a script runs it.
+    positional case is guarded only by a guard that holds it as its argument,
+    and a guard in a lambda never counts, even around the read. An
+    experiment script's top level and class bodies are read by the names of
+    their calls alone, because an import of such a script runs them.
     """
     scopes: list[tuple[str, ast.AST]] = [(relative, tree)]
     scopes += [
@@ -181,7 +183,9 @@ def _sites(
                 _guards(guard, call) for guard in guards
             ):
                 continue
-            by_name = scope is tree and relative.startswith("evals/experiments/")
+            by_name = relative.startswith("evals/experiments/") and not isinstance(
+                scope, ast.FunctionDef | ast.AsyncFunctionDef
+            )
             module = UNRESOLVED if by_name else module_of()
             if module is UNRESOLVED or _resolves_to_the_loader(
                 module, call.func, _READERS[_name(call)]
@@ -606,7 +610,8 @@ _IMPORTED = types.SimpleNamespace(load_case=load_case, refuse_holdout=refuse_hol
 def test_a_guard_binds_only_before_the_read_and_on_its_case(body, reported):
     """A ``load_case`` call is guarded only by a guard call in the same
     function, not in an inner function or a lambda, before it and on the same
-    case, or around it. A read with no positional case is never guarded."""
+    case, or around it. A read with no positional case is guarded only by a
+    guard around it."""
     sites = _sites_in(f"def read(case_id, a, b, entry):\n    {body}\n", _IMPORTED)
     assert (sites == {"x.py:read"}) is reported
 
@@ -634,5 +639,10 @@ def _no_import() -> object:
 
 
 def test_a_read_in_a_class_body_is_reported_under_the_class():
+    """A read in a class body is reported under the class, and in an
+    experiment script by its name alone, with no import."""
     source = "class Fixture:\n    CASE = load_case(CORPUS / '01-payments-checkout')\n"
     assert _sites_in(source, _IMPORTED) == {"x.py:Fixture"}
+    assert _sites("evals/experiments/x.py", ast.parse(source), _no_import) == {
+        "evals/experiments/x.py:Fixture"
+    }
