@@ -1,0 +1,466 @@
+"""Diagram images in the Files section and the review of their readings,
+through the HTTP surface of the web app (ADR 0164).
+
+Each test runs offline on the ``sql`` store over SQLite. The model is the
+scripted model of ``tests/test_image_reading.py``, and a test that needs a
+PNG replaces the sandbox decode with a fixed one, so no test runs the
+decoder binary. The HEIC and size refusals run the real ``decode_image``,
+which refuses them before it looks for the binary.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import base64
+import copy
+import logging
+from typing import get_args
+
+import pytest
+from fastapi.testclient import TestClient
+
+from katra import image_reading
+from katra.image_reading import ImageModel, RefusalCause
+from katra.images import MAX_IMAGE_BYTES, DecodedImage, ImageDecoderMissing
+from katra.job_answers import OWNER_FILE_GONE
+from katra.readings import DfdEnd
+from tests import test_webapp
+from tests.factories import WEB_OWNER, memory_store, seed_account
+from tests.test_image_reading import DECODED, SAMPLING, SELECTION, scripted
+from tests.test_webapp import (
+    CARRIED,
+    LOOPBACK,
+    SAME_ORIGIN,
+    posted,
+    stub_settings,
+    uploaded,
+)
+from webapp.cell import Startup
+from webapp.image_files import IMAGE_BODY_LIMIT, NO_IMAGES, REFUSAL_STATUS
+from webapp.main import create_app
+from webapp.workspace import Workspace
+
+tiers = test_webapp.tiers
+
+#: The bytes that a person uploads. The fixed decode never reads them.
+UPLOAD = b"\xff\xd8\xff\xe0 a JPEG of a test"
+#: The bytes of a HEIC file, by its first bytes.
+HEIC = b"\x00\x00\x00\x18ftypheic\x00\x00\x00\x00mif1heic"
+MISSING_FILE = "This file is no longer in Files."
+MISSING_READING = (
+    "This reading is no longer on the file. Reload the page to see its readings."
+)
+
+
+def image_body(name: str = "Network diagram", data: bytes = UPLOAD) -> dict:
+    """The body that the Files page sends for an image upload."""
+    return {"name": name, "data": base64.b64encode(data).decode()}
+
+
+class Images:
+    """The web app over a store and the scripted model of ``read_image``."""
+
+    def __init__(self, tiers, model=None, reads_images: bool = True) -> None:
+        self.store = memory_store()
+        asyncio.run(seed_account(self.store, WEB_OWNER))
+        self.model = scripted() if model is None else model
+        reader = ImageModel(model=self.model, selection=SELECTION, sampling=SAMPLING)
+        startup = Startup(
+            settings=stub_settings(image_model=reader if reads_images else None),
+            carried_frameworks=CARRIED,
+            tiers=tiers,
+            error=None,
+        )
+        app = create_app(startup, workspace=Workspace(store=self.store))
+        self.client = TestClient(app, base_url=LOOPBACK)
+
+    def upload(self, **body) -> dict:
+        added = self.client.post(
+            "/workspace/files/images", json=image_body(**body), headers=SAME_ORIGIN
+        )
+        assert added.status_code == 201, added.text
+        return added.json()
+
+    def readings(self, file_id: str) -> list[dict]:
+        listed = self.client.get(f"/workspace/files/{file_id}/readings")
+        assert listed.status_code == 200, listed.text
+        return listed.json()
+
+    def reading_url(self, file_id: str, reading_id: str) -> str:
+        return f"/workspace/files/{file_id}/readings/{reading_id}"
+
+    def confirm(self, file_id: str, reading: dict, dfd: dict | None = None):
+        return self.client.post(
+            self.reading_url(file_id, reading["id"]) + "/confirm",
+            json={"dfd": reading["dfd"] if dfd is None else dfd},
+            headers=SAME_ORIGIN,
+        )
+
+    def read_again(self, file_id: str):
+        return self.client.post(
+            f"/workspace/files/{file_id}/readings", headers=SAME_ORIGIN
+        )
+
+    def analyze(self, reading_id: str):
+        body = posted("A web app.") | {"readings": [reading_id]}
+        return self.client.post("/analyze", json=body, headers=SAME_ORIGIN)
+
+
+@pytest.fixture
+def decode(monkeypatch):
+    """Replace the sandbox decode with ``DECODED``."""
+    monkeypatch.setattr(image_reading, "decode_image", lambda _: DECODED)
+
+
+@pytest.fixture
+def images(tiers, decode):
+    return Images(tiers)
+
+
+def test_each_refusal_of_a_reading_has_a_status():
+    assert set(REFUSAL_STATUS) == set(get_args(RefusalCause))
+
+
+class TestTheUpload:
+    def test_the_page_offers_images_only_where_the_row_reads_them(self, tiers):
+        for reads, accepted in ((True, True), (False, False)):
+            page = Images(tiers, reads_images=reads).client.get("/files")
+            assert page.status_code == 200
+            assert (".png" in page.text.split('accept="')[1].split('"')[0]) is accepted
+            assert f'"reads_images": {str(reads).lower()}' in page.text
+
+    def test_an_upload_is_refused_where_the_row_does_not_read_images(self, tiers):
+        app = Images(tiers, reads_images=False)
+        refused = app.client.post(
+            "/workspace/files/images", json=image_body(), headers=SAME_ORIGIN
+        )
+        assert (refused.status_code, refused.json()["message"]) == (409, NO_IMAGES)
+        assert app.client.get("/workspace/files").json() == []
+
+    def test_an_upload_keeps_the_decoded_png_and_reads_it_at_once(self, images):
+        added = images.upload()
+        reading = added["reading"]
+        assert (added["name"], reading["state"]) == ("Network diagram", "draft")
+        assert reading["source_size"] == [3000, 1500]
+        assert reading["sent_size"] == [2576, 1288]
+        [listed] = images.client.get("/workspace/files").json()
+        assert (listed["kind"], listed["format"], listed["format_label"]) == (
+            "diagram",
+            "image/png",
+            "PNG image",
+        )
+        assert listed["readings"] == {"confirmed": None, "draft": reading["id"]}
+        assert listed["size_bytes"] == len(DECODED.png)
+        kept = asyncio.run(images.store.file_png(added["id"], WEB_OWNER))
+        assert kept is not None and kept[1] == DECODED.png
+        assert len(images.model.requests) == 1
+
+    def test_a_reading_that_fails_keeps_no_file(self, tiers, decode):
+        note = "<img src=x onerror=alert(1)> a photo of a cat"
+        model = scripted({"outcome": "no_dfd", "reason": "other", "note": note})
+        app = Images(tiers, model=model)
+        refused = app.client.post(
+            "/workspace/files/images", json=image_body(), headers=SAME_ORIGIN
+        )
+        assert refused.status_code == 422
+        # The page shows the note as text (file_reading.js and files.js set
+        # textContent); the answer carries it as JSON.
+        assert note in refused.json()["message"]
+        assert refused.headers["content-type"] == "application/json"
+        assert app.client.get("/workspace/files").json() == []
+
+    def test_a_name_in_use_is_refused_before_the_model_call(self, images):
+        images.client.post(
+            "/workspace/files",
+            json=uploaded(name="Network diagram"),
+            headers=SAME_ORIGIN,
+        )
+        refused = images.client.post(
+            "/workspace/files/images", json=image_body(), headers=SAME_ORIGIN
+        )
+        assert refused.status_code == 409
+        assert "already have a file named" in refused.json()["message"]
+        assert images.model.requests == []
+
+    @pytest.mark.parametrize("name", ["Uploaded diagram", "white\u202eboard", ""])
+    def test_a_name_that_a_source_refuses_is_refused(self, images, name):
+        refused = images.client.post(
+            "/workspace/files/images", json=image_body(name), headers=SAME_ORIGIN
+        )
+        assert refused.status_code == 400
+        assert images.model.requests == []
+
+    def test_a_heic_file_is_refused_with_the_export_message(self, tiers):
+        app = Images(tiers)
+        refused = app.client.post(
+            "/workspace/files/images", json=image_body(data=HEIC), headers=SAME_ORIGIN
+        )
+        assert refused.status_code == 422
+        assert "Export the image as JPEG or PNG" in refused.json()["message"]
+        assert app.model.requests == []
+        assert app.client.get("/workspace/files").json() == []
+
+    def test_a_file_over_the_limit_never_reaches_the_decoder(self, tiers):
+        app = Images(tiers)
+        over = image_body(data=b"II*\x00" + bytes(MAX_IMAGE_BYTES - 3))
+        refused = app.client.post(
+            "/workspace/files/images", json=over, headers=SAME_ORIGIN
+        )
+        assert refused.status_code == 422
+        assert "larger than 20 MB" in refused.json()["message"]
+        assert app.model.requests == []
+
+    def test_a_body_over_its_limit_is_refused_before_it_is_read(self, images):
+        body = b'{"name": "x", "data": "' + b"A" * IMAGE_BODY_LIMIT + b'"}'
+        refused = images.client.post(
+            "/workspace/files/images",
+            content=body,
+            headers=SAME_ORIGIN | {"Content-Type": "application/json"},
+        )
+        assert refused.status_code == 413
+
+    def test_data_that_is_not_base64_is_refused(self, images):
+        refused = images.client.post(
+            "/workspace/files/images",
+            json={"name": "Diagram", "data": "not base64!"},
+            headers=SAME_ORIGIN,
+        )
+        assert refused.status_code == 400
+        assert images.model.requests == []
+
+    def test_a_missing_decoder_shows_no_word_of_the_fault(
+        self,
+        tiers,
+        monkeypatch,
+        caplog,
+    ):
+        def missing(_: bytes) -> DecodedImage:
+            raise ImageDecoderMissing("the sandbox said <secret words>")
+
+        monkeypatch.setattr(image_reading, "decode_image", missing)
+        app = Images(tiers)
+        with caplog.at_level(logging.ERROR):
+            refused = app.client.post(
+                "/workspace/files/images", json=image_body(), headers=SAME_ORIGIN
+            )
+        assert refused.status_code == 503
+        assert "secret" not in refused.text
+        assert "'the sandbox said <secret words>'" in caplog.text
+        assert app.client.get("/workspace/files").json() == []
+
+
+class TestTheImage:
+    def test_the_png_is_served_as_a_png_with_no_sniff(self, images):
+        added = images.upload()
+        served = images.client.get(f"/workspace/files/{added['id']}/image")
+        assert served.status_code == 200
+        assert served.content == DECODED.png
+        assert served.headers["content-type"] == "image/png"
+        assert served.headers["x-content-type-options"] == "nosniff"
+
+    def test_a_text_file_has_no_image(self, images):
+        text = images.client.post(
+            "/workspace/files", json=uploaded(), headers=SAME_ORIGIN
+        ).json()
+        for path in ("image", "readings"):
+            missing = images.client.get(f"/workspace/files/{text['id']}/{path}")
+            assert (missing.status_code, missing.json()["message"]) == (
+                404,
+                MISSING_FILE,
+            )
+
+    def test_the_review_page_shows_only_its_own_images(self, images):
+        added = images.upload(name="<b>Network</b>")
+        page = images.client.get(f"/files/{added['id']}/reading")
+        assert page.status_code == 200
+        policy = page.headers["content-security-policy"]
+        assert "img-src 'self'" in policy
+        assert "blob:" not in policy and "data:" not in policy
+        assert "unsafe-inline" not in policy
+        assert "&lt;b&gt;Network&lt;/b&gt;" in page.text
+        assert "<b>Network</b>" not in page.text.split("<main")[1].split("</h1>")[0]
+
+
+class TestTheReview:
+    def test_an_edit_writes_the_draft_and_the_confirm_makes_a_source(self, images):
+        added = images.upload()
+        file_id, draft = added["id"], added["reading"]
+        dfd = draft["dfd"]
+        dfd["elements"][0]["name"] = "Web browser"
+        dfd["data_flows"][0]["source"]["name"] = "Web browser"
+        edited = images.client.put(
+            images.reading_url(file_id, draft["id"]),
+            json={"dfd": dfd},
+            headers=SAME_ORIGIN,
+        )
+        assert edited.status_code == 200, edited.text
+        [held] = images.readings(file_id)
+        assert held["dfd"]["elements"][0]["name"] == "Web browser"
+        done = images.confirm(file_id, held)
+        assert done.status_code == 200, done.text
+        assert done.json()["state"] == "confirmed"
+        started = images.analyze(held["id"])
+        assert started.status_code == 200, started.text
+        run = started.json()["run"]
+        sources = asyncio.run(images.store.sources(run, WEB_OWNER))
+        assert (sources[-1].kind, sources[-1].label) == ("diagram", "Network diagram")
+
+    def test_an_emoji_is_refused_by_the_server_with_its_reason(self, images):
+        added = images.upload()
+        draft = added["reading"]
+        dfd = copy.deepcopy(draft["dfd"])
+        dfd["elements"][0]["technology"] = "Chrome \U0001f600"
+        for send in (images.client.put, images.client.post):
+            url = images.reading_url(added["id"], draft["id"])
+            if send == images.client.post:
+                url += "/confirm"
+            refused = send(url, json={"dfd": dfd}, headers=SAME_ORIGIN)
+            assert refused.status_code == 400
+            assert "emoji" in refused.json()["message"]
+        assert images.readings(added["id"])[0]["dfd"] == added["reading"]["dfd"]
+
+    def test_a_confirm_with_an_open_end_is_refused_with_its_reason(self, images):
+        added = images.upload()
+        draft = added["reading"]
+        dfd = draft["dfd"]
+        boundary = dfd["trust_boundaries"][0]["name"]
+        dfd["data_flows"][0]["source"] = DfdEnd(
+            kind="trust_boundary", name=boundary
+        ).model_dump()
+        refused = images.confirm(added["id"], draft, dfd)
+        assert refused.status_code == 422
+        assert "point each end at an element" in refused.json()["message"]
+        assert images.readings(added["id"])[0]["state"] == "draft"
+
+    def test_read_again_confirm_and_discard_follow_adr_0164(self, images):
+        added = images.upload()
+        file_id = added["id"]
+        first = images.confirm(file_id, added["reading"]).json()
+        again = images.read_again(file_id)
+        assert again.status_code == 201, again.text
+        draft = again.json()
+        assert [r["state"] for r in images.readings(file_id)] == ["confirmed", "draft"]
+        # Until the confirm, the old reading ID still starts a job.
+        assert images.analyze(first["id"]).status_code == 200
+        # A second "read again" replaces the draft.
+        second = images.read_again(file_id).json()
+        assert [r["id"] for r in images.readings(file_id)] == [
+            first["id"],
+            second["id"],
+        ]
+        gone = images.client.put(
+            images.reading_url(file_id, draft["id"]),
+            json={"dfd": draft["dfd"]},
+            headers=SAME_ORIGIN,
+        )
+        assert (gone.status_code, gone.json()["message"]) == (404, MISSING_READING)
+        # A discard deletes the draft, and the confirmed reading stays.
+        url = images.reading_url(file_id, second["id"])
+        assert images.client.delete(url, headers=SAME_ORIGIN).status_code == 204
+        assert [r["id"] for r in images.readings(file_id)] == [first["id"]]
+        url = images.reading_url(file_id, first["id"])
+        assert images.client.delete(url, headers=SAME_ORIGIN).status_code == 404
+        # The confirm of a draft deletes the old row, so its ID is gone.
+        third = images.read_again(file_id).json()
+        assert images.confirm(file_id, third).status_code == 200
+        assert [r["id"] for r in images.readings(file_id)] == [third["id"]]
+        refused = images.analyze(first["id"])
+        assert (refused.status_code, refused.json()["message"]) == (
+            400,
+            OWNER_FILE_GONE,
+        )
+
+    def test_a_confirmed_reading_takes_an_edit_only_with_its_confirm(self, images):
+        added = images.upload()
+        held = images.confirm(added["id"], added["reading"]).json()
+        url = images.reading_url(added["id"], held["id"])
+        put = images.client.put(url, json={"dfd": held["dfd"]}, headers=SAME_ORIGIN)
+        assert put.status_code == 404
+        dfd = held["dfd"]
+        dfd["elements"][0]["technology"] = "Firefox"
+        again = images.confirm(added["id"], held, dfd)
+        assert again.status_code == 200
+        assert again.json()["dfd"]["elements"][0]["technology"] == "Firefox"
+
+    def test_a_draft_stays_until_a_confirm_a_discard_or_the_delete(self, images):
+        added = images.upload()
+        file_id = added["id"]
+        assert images.readings(file_id)[0]["id"] == added["reading"]["id"]
+        url = images.reading_url(file_id, added["reading"]["id"])
+        assert images.client.delete(url, headers=SAME_ORIGIN).status_code == 204
+        assert images.readings(file_id) == []
+        [listed] = images.client.get("/workspace/files").json()
+        assert listed["readings"] == {"confirmed": None, "draft": None}
+        draft = images.read_again(file_id).json()
+        assert images.readings(file_id) == [draft]
+
+    def test_the_delete_of_the_image_deletes_its_readings(self, images):
+        added = images.upload()
+        held = images.confirm(added["id"], added["reading"]).json()
+        draft = images.read_again(added["id"]).json()
+        gone = images.client.delete(
+            f"/workspace/files/{added['id']}", headers=SAME_ORIGIN
+        )
+        assert gone.status_code == 204
+        for reading in (held, draft):
+            refused = images.analyze(reading["id"])
+            assert refused.json()["message"] == OWNER_FILE_GONE
+        rows = asyncio.run(images.store.file_readings(added["id"], WEB_OWNER))
+        assert rows == []
+
+    def test_a_malformed_reading_id_reads_as_missing(self, images):
+        added = images.upload()
+        url = images.reading_url(added["id"], "reading-x")
+        for method in ("PUT", "DELETE"):
+            missing = images.client.request(
+                method, url, json={"dfd": added["reading"]["dfd"]}, headers=SAME_ORIGIN
+            )
+            assert (missing.status_code, missing.json()["message"]) == (
+                404,
+                MISSING_READING,
+            )
+
+    def test_an_image_file_goes_into_a_job_only_as_its_reading(self, images):
+        added = images.upload()
+        body = posted("A web app.") | {"owner_files": [added["id"]]}
+        refused = images.client.post("/analyze", json=body, headers=SAME_ORIGIN)
+        assert (refused.status_code, refused.json()["message"]) == (
+            400,
+            OWNER_FILE_GONE,
+        )
+
+
+@pytest.mark.member
+def test_another_accounts_file_reads_as_a_missing_one(tiers, decode):
+    """Each route checks the file's Account: a member who names another
+    account's file or reading gets the answer to a missing file."""
+    app = Images(tiers)
+    other = "another-account"
+    asyncio.run(seed_account(app.store, other))
+    from katra.owner_files import OwnerFile
+    from tests.factories import reading_row
+
+    file = OwnerFile.create_image(owner_id=other, name="Theirs", png=DECODED.png)
+    assert asyncio.run(app.store.add_image(file, DECODED.png, limit=10)) == "added"
+    row = reading_row(other, state="draft", owner_file_id=file.id)
+    asyncio.run(app.store.add_reading(row))
+    missing = f"file-{'0' * 32}"
+    for file_id in (file.id, missing):
+        base = f"/workspace/files/{file_id}"
+        requests = [
+            ("GET", f"{base}/image", None),
+            ("GET", f"/files/{file_id}/reading", None),
+            ("GET", f"{base}/readings", None),
+            ("POST", f"{base}/readings", None),
+            ("PUT", f"{base}/readings/{row.id}", {"dfd": {}}),
+            ("POST", f"{base}/readings/{row.id}/confirm", {"dfd": {}}),
+            ("DELETE", f"{base}/readings/{row.id}", None),
+        ]
+        for method, path, body in requests:
+            answer = app.client.request(method, path, json=body, headers=SAME_ORIGIN)
+            assert (answer.status_code, answer.json()) == (
+                404,
+                {"message": MISSING_FILE},
+            ), (method, path)
+    assert app.model.requests == []
+    assert asyncio.run(app.store.file_readings(file.id, other)) == [row]

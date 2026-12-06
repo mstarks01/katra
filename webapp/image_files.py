@@ -204,8 +204,6 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
         PNG, and read it at once into a draft reading (ADR 0164). The answer
         names the file, so the page opens its review."""
         current = cell.read()
-        if current.image_model is None:
-            return json_message(409, NO_IMAGES)
         upload = await model_body(
             request,
             _ImageUpload,
@@ -216,6 +214,8 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
                 refusal_text,
             ),
         )
+        if current.image_model is None:
+            return json_message(409, NO_IMAGES)
         refusal = image_name_refusal(upload.name, page_labels=_RESERVED_NAMES)
         if refusal is not None:
             return json_message(400, refusal)
