@@ -1,0 +1,345 @@
+"""Diagram images on the analysis form, through the HTTP surface of the web
+app (ADR 0164).
+
+Each test runs offline on the ``sql`` store over SQLite, with the scripted
+model of ``tests/test_image_reading.py`` and a fixed decode in place of the
+sandbox. The client runs as a context, so the reading that a direct upload
+starts runs on the loop of the app between two requests.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import threading
+import time
+from collections.abc import AsyncGenerator
+from datetime import UTC, datetime, timedelta
+
+import pytest
+from fastapi.testclient import TestClient
+from google.adk.models.llm_request import LlmRequest
+from google.adk.models.llm_response import LlmResponse
+
+from katra import image_reading
+from katra.image_reading import ImageModel
+from katra.job_answers import OWNER_FILE_GONE
+from katra.owner_files import OwnerFile
+from tests import test_webapp
+from tests.factories import WEB_OWNER, memory_store, reading_row, seed_account
+from tests.test_image_reading import (
+    DECODED,
+    SAMPLING,
+    SELECTION,
+    ScriptedModel,
+    scripted,
+)
+from tests.test_webapp import CARRIED, LOOPBACK, SAME_ORIGIN, posted, stub_settings
+from tests.test_webapp_images import image_body
+from webapp.cell import Startup
+from webapp.image_files import MISSING_DIAGRAM, NO_IMAGES
+from webapp.main import create_app
+from webapp.workspace import Workspace
+
+tiers = test_webapp.tiers
+
+#: How long a test waits for a reading that the app runs.
+WAIT_SECONDS = 5.0
+
+
+class HeldModel(ScriptedModel):
+    """The scripted model, which answers only after the test releases it."""
+
+    release: threading.Event = threading.Event()
+
+    async def generate_content_async(
+        self, llm_request: LlmRequest, stream: bool = False
+    ) -> AsyncGenerator[LlmResponse, None]:
+        while not self.release.is_set():
+            await asyncio.sleep(0.01)
+        async for response in super().generate_content_async(llm_request, stream):
+            yield response
+
+
+class Form:
+    """The web app over a store and the scripted model of ``read_image``,
+    with its client open as a context."""
+
+    def __init__(self, tiers, model=None, *, rows=(), reads_images=True) -> None:
+        self.store = memory_store()
+        asyncio.run(seed_account(self.store, WEB_OWNER))
+        asyncio.run(seed_account(self.store, "another-account"))
+        for row in rows:
+            asyncio.run(self.store.add_reading(row))
+        self.model = scripted() if model is None else model
+        reader = ImageModel(model=self.model, selection=SELECTION, sampling=SAMPLING)
+        startup = Startup(
+            settings=stub_settings(image_model=reader if reads_images else None),
+            carried_frameworks=CARRIED,
+            tiers=tiers,
+            error=None,
+        )
+        app = create_app(startup, workspace=Workspace(store=self.store))
+        self.client = TestClient(app, base_url=LOOPBACK)
+
+    def __enter__(self) -> Form:
+        self.client.__enter__()
+        return self
+
+    def __exit__(self, *exc) -> None:
+        self.client.__exit__(*exc)
+
+    def start(self, name: str = "whiteboard.jpg") -> str:
+        started = self.client.post(
+            "/workspace/readings", json=image_body(name), headers=SAME_ORIGIN
+        )
+        assert started.status_code == 202, started.text
+        return started.json()["id"]
+
+    def get(self, reading_id: str):
+        return self.client.get(f"/workspace/readings/{reading_id}")
+
+    def settled(self, reading_id: str) -> dict:
+        """The reading once the model call ends."""
+        deadline = time.monotonic() + WAIT_SECONDS
+        while True:
+            answer = self.get(reading_id)
+            assert answer.status_code == 200, answer.text
+            if answer.json()["state"] != "reading":
+                return answer.json()
+            assert time.monotonic() < deadline, "the reading did not end"
+            time.sleep(0.02)
+
+    def confirm(self, reading: dict):
+        return self.client.post(
+            f"/workspace/readings/{reading['id']}/confirm",
+            json={"dfd": reading["dfd"]},
+            headers=SAME_ORIGIN,
+        )
+
+    def remove(self, reading_id: str):
+        return self.client.delete(
+            f"/workspace/readings/{reading_id}", headers=SAME_ORIGIN
+        )
+
+    def analyze(self, *reading_ids: str):
+        body = posted("A web app.") | {"readings": list(reading_ids)}
+        return self.client.post("/analyze", json=body, headers=SAME_ORIGIN)
+
+    def held(self, reading_id: str):
+        """The direct upload's row that the store holds, or ``None``."""
+        return self.client.portal.call(
+            self.store.direct_reading, reading_id, WEB_OWNER, datetime.now(UTC)
+        )
+
+
+@pytest.fixture
+def decode(monkeypatch):
+    """Replace the sandbox decode with ``DECODED``."""
+    monkeypatch.setattr(image_reading, "decode_image", lambda _: DECODED)
+
+
+@pytest.fixture
+def form(tiers, decode):
+    with Form(tiers) as app:
+        yield app
+
+
+class TestTheDirectUpload:
+    def test_each_image_gets_its_own_row_and_model_call(self, form):
+        first, second = form.start("a.png"), form.start("b.png")
+        assert first != second
+        readings = [form.settled(first), form.settled(second)]
+        assert [reading["state"] for reading in readings] == ["draft", "draft"]
+        assert len(form.model.requests) == 2
+        # A direct upload puts nothing into Files.
+        assert form.client.get("/workspace/files").json() == []
+
+    def test_a_running_reading_shows_its_state(self, tiers, decode):
+        model = HeldModel(model="held", answer=scripted().answer)
+        with Form(tiers, model) as app:
+            started = app.start()
+            assert app.get(started).json() == {"id": started, "state": "reading"}
+            model.release.set()
+            assert app.settled(started)["state"] == "draft"
+
+    def test_a_failed_reading_shows_its_reason(self, tiers, decode):
+        note = "<img src=x onerror=alert(1)> a cat"
+        model = scripted({"outcome": "no_dfd", "reason": "other", "note": note})
+        with Form(tiers, model) as app:
+            failed = app.settled(app.start())
+            assert failed["state"] == "failed"
+            assert note in failed["message"]
+
+    def test_the_upload_is_refused_where_the_row_does_not_read_images(
+        self, tiers, decode
+    ):
+        with Form(tiers, reads_images=False) as app:
+            refused = app.client.post(
+                "/workspace/readings", json=image_body(), headers=SAME_ORIGIN
+            )
+            assert (refused.status_code, refused.json()["message"]) == (
+                409,
+                NO_IMAGES,
+            )
+
+    @pytest.mark.parametrize("name", ["Mermaid", "white‮board", ""])
+    def test_a_name_that_a_source_refuses_is_refused_before_the_call(
+        self, form, name
+    ):
+        refused = form.client.post(
+            "/workspace/readings", json=image_body(name), headers=SAME_ORIGIN
+        )
+        assert refused.status_code == 400
+        assert form.model.requests == []
+
+
+class TestTheReview:
+    def test_an_edit_and_a_confirm_give_a_source_with_the_image_name(self, form):
+        draft = form.settled(form.start("whiteboard.jpg"))
+        dfd = draft["dfd"]
+        dfd["elements"][0]["name"] = "Web browser"
+        dfd["data_flows"][0]["source"]["name"] = "Web browser"
+        edited = form.client.put(
+            f"/workspace/readings/{draft['id']}", json={"dfd": dfd}, headers=SAME_ORIGIN
+        )
+        assert edited.status_code == 200, edited.text
+        held = form.get(draft["id"]).json()
+        assert held["dfd"]["elements"][0]["name"] == "Web browser"
+        done = form.confirm(held)
+        assert (done.status_code, done.json()["state"]) == (200, "confirmed")
+        # A confirmed row opens again, and takes a second confirm.
+        assert form.confirm(form.get(draft["id"]).json()).status_code == 200
+        started = form.analyze(draft["id"])
+        assert started.status_code == 200, started.text
+        sources = form.client.portal.call(
+            form.store.sources, started.json()["run"], WEB_OWNER
+        )
+        assert (sources[-1].kind, sources[-1].label) == ("diagram", "whiteboard.jpg")
+
+    def test_a_draft_is_refused_by_the_analysis(self, form):
+        draft = form.settled(form.start())
+        refused = form.analyze(draft["id"])
+        assert (refused.status_code, refused.json()["message"]) == (
+            400,
+            OWNER_FILE_GONE,
+        )
+
+
+class TestTheRemove:
+    def test_a_remove_deletes_the_row_at_once(self, form):
+        draft = form.settled(form.start())
+        assert form.remove(draft["id"]).status_code == 204
+        assert form.get(draft["id"]).status_code == 404
+        assert form.held(draft["id"]) is None
+
+    def test_a_remove_of_a_failed_reading_drops_its_reason(self, tiers, decode):
+        model = scripted({"outcome": "no_dfd", "reason": "unreadable"})
+        with Form(tiers, model) as app:
+            failed = app.settled(app.start())
+            assert app.remove(failed["id"]).status_code == 204
+            assert app.get(failed["id"]).status_code == 404
+
+    def test_a_remove_during_the_call_deletes_its_result_at_the_end(
+        self, tiers, decode
+    ):
+        model = HeldModel(model="held", answer=scripted().answer)
+        with Form(tiers, model) as app:
+            started = app.start()
+            deadline = time.monotonic() + WAIT_SECONDS
+            while not model.requests:
+                assert time.monotonic() < deadline, "the call did not start"
+                time.sleep(0.01)
+            assert app.remove(started).status_code == 204
+            assert app.get(started).status_code == 404
+            # One owner's readings run one at a time, so the next one ends
+            # after the removed one ends.
+            following = app.start()
+            model.release.set()
+            assert app.settled(following)["state"] == "draft"
+            assert len(model.requests) == 2
+            assert app.held(started) is None
+            assert app.get(started).status_code == 404
+
+    def test_a_remove_never_deletes_a_reading_of_an_owner_file(self, tiers, decode):
+        file = OwnerFile.create_image(
+            owner_id=WEB_OWNER, name="Kept", png=DECODED.png, source_size=(30, 15)
+        )
+        app = Form(tiers)
+        assert asyncio.run(app.store.add_image(file, DECODED.png, limit=10)) == "added"
+        row = reading_row(WEB_OWNER, owner_file_id=file.id)
+        asyncio.run(app.store.add_reading(row))
+        with app:
+            answer = app.remove(row.id)
+            assert (answer.status_code, answer.json()) == (
+                404,
+                {"message": MISSING_DIAGRAM},
+            )
+            kept = app.client.portal.call(app.store.file_readings, file.id, WEB_OWNER)
+            assert kept == [row]
+
+
+def test_a_foreign_an_expired_and_a_missing_reading_get_one_answer(tiers, decode):
+    """A reading of another account, a direct upload's reading past its
+    lifetime and an ID with no row get the answer to a missing diagram on
+    each route of the form's readings, and a submission refuses each one as
+    a missing Owner File."""
+    foreign = reading_row("another-account")
+    expired = reading_row(
+        WEB_OWNER, created_at=datetime.now(UTC) - timedelta(hours=25)
+    )
+    missing = f"reading-{'0' * 32}"
+    with Form(tiers, rows=[foreign, expired]) as app:
+        for reading_id in (foreign.id, expired.id, missing):
+            base = f"/workspace/readings/{reading_id}"
+            requests = [
+                ("GET", base, None),
+                ("PUT", base, {"dfd": foreign.dfd.model_dump(mode="json")}),
+                ("POST", f"{base}/confirm", {"dfd": foreign.dfd.model_dump(mode="json")}),
+                ("DELETE", base, None),
+            ]
+            for method, path, body in requests:
+                answer = app.client.request(
+                    method, path, json=body, headers=SAME_ORIGIN
+                )
+                assert (answer.status_code, answer.json()) == (
+                    404,
+                    {"message": MISSING_DIAGRAM},
+                ), (method, path)
+            refused = app.analyze(reading_id)
+            assert refused.json()["message"] == OWNER_FILE_GONE
+        held = app.client.portal.call(
+            app.store.confirmed_reading,
+            foreign.id,
+            "another-account",
+            datetime.now(UTC),
+        )
+        assert held is not None and held[0] == foreign
+
+
+def test_repeated_names_get_numbered_labels_in_list_order(tiers, decode):
+    """The server labels each diagram from its file name, and numbers a
+    repeated name in the order of the list, across Files rows and direct
+    rows."""
+    file = OwnerFile.create_image(
+        owner_id=WEB_OWNER, name="net.png", png=DECODED.png, source_size=(30, 15)
+    )
+    app = Form(tiers)
+    assert asyncio.run(app.store.add_image(file, DECODED.png, limit=10)) == "added"
+    in_files = reading_row(WEB_OWNER, owner_file_id=file.id)
+    asyncio.run(app.store.add_reading(in_files))
+    with app:
+        direct = []
+        for _ in range(2):
+            draft = app.settled(app.start("net.png"))
+            assert app.confirm(draft).status_code == 200
+            direct.append(draft["id"])
+        started = app.analyze(direct[0], in_files.id, direct[1])
+        assert started.status_code == 200, started.text
+        sources = app.client.portal.call(
+            app.store.sources, started.json()["run"], WEB_OWNER
+        )
+        assert [s.label for s in sources if s.kind == "diagram"] == [
+            "net.png",
+            "net.png (2)",
+            "net.png (3)",
+        ]
