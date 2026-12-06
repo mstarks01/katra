@@ -731,9 +731,13 @@ and no model does.
   holds the item and `added` where it does not
   (`katra.reading_origins.decided_origins`). An element or a trust boundary
   is held where the draft holds one of the same Element ID; a change of an
-  element's type keeps it, and a new name does not. A data flow is held
-  where the draft runs each direction that it runs between the same two
-  elements.
+  element's type keeps it, and a new name does not. A name with no slug
+  matches its exact text. A data flow is held where the draft runs each
+  direction that it runs between the same two elements. An open end of the
+  draft can be each element in its trust boundary or plain group, so an end
+  that the analyst points at one of them stays held. An item matches each
+  draft item of its key, so a second item of one key is `read` too; the
+  mark then gives neither a mark.
 - An element or a trust boundary gets the mark where exactly one item of the
   job's confirmed readings carries its Element ID, from `derive_element_id`,
   and that item has the `origin` `added`.

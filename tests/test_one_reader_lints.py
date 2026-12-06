@@ -3289,7 +3289,7 @@ ONE_READERS: dict[str, _OneReader] = {
                 "draws each element in the subgraph of its own zone name, and"
                 " reads no model"
             ),
-            ("src/katra/reading_origins.py", "_drawn_keys"): (
+            ("src/katra/reading_origins.py", "_drawn_flows"): (
                 "lists the elements of a draft in one of its own trust"
                 " boundaries, and reads no model"
             ),

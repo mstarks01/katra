@@ -3316,6 +3316,22 @@ class SqlJobStore:
             )
             return [_reading_row(dict(row._mapping)) for row in rows]
 
+    async def _decided(
+        self, held: tuple[ColumnElement[bool], ...], dfd: TypedDfd
+    ) -> TypedDfd | None:
+        """``dfd`` with the ``origin`` of each item decided from the draft of
+        the model's read of the row that ``held`` selects, or ``None`` where
+        no such row is held. No write changes a row's ``read_dfd``, so the
+        draft is read in its own transaction, and the decision runs in a
+        thread before the write transaction opens."""
+        async with self._transaction() as connection:
+            read = await connection.scalar(select(readings.c.read_dfd).where(*held))
+        if read is None:
+            return None
+        return await asyncio.to_thread(
+            decided_origins, TypedDfd.model_validate_json(read), dfd
+        )
+
     async def edit_reading(
         self, reading_id: str, file_id: str | None, owner_id: str, dfd: TypedDfd
     ) -> ReadingRow | None:
@@ -3326,15 +3342,12 @@ class SqlJobStore:
         (:func:`~katra.reading_origins.decided_origins`), and ignores the
         origin that ``dfd`` sends."""
         held = (*_file_reading(reading_id, file_id, owner_id), _draft)
+        decided = await self._decided(held, dfd)
+        if decided is None:
+            return None
         async with self._transaction(writes=True) as connection:
-            read = await connection.scalar(select(readings.c.read_dfd).where(*held))
-            if read is None:
-                return None
-            # No write changes ``read_dfd`` of a row, so the update needs no
-            # lock between the two statements.
-            dfd = decided_origins(TypedDfd.model_validate_json(read), dfd)
             moved = await connection.execute(
-                update(readings).where(*held).values(dfd=dfd.model_dump_json())
+                update(readings).where(*held).values(dfd=decided.model_dump_json())
             )
             if moved.rowcount != 1:
                 return None
@@ -3362,7 +3375,10 @@ class SqlJobStore:
         :class:`~katra.readings.NotConfirmable` where ``dfd`` is not
         confirmable (:func:`~katra.readings.confirmed`).
         """
-        dfd = confirmed(dfd)
+        decided = await self._decided(_file_reading(reading_id, file_id, owner_id), dfd)
+        if decided is None:
+            return None
+        dfd = confirmed(decided)
         try:
             return await self._confirm(
                 reading_id, file_id, owner_id, dfd, confirmed_by, now
@@ -3394,17 +3410,14 @@ class SqlJobStore:
                 return None
             # The reading row next: a "read again" that replaces this draft
             # waits for the confirm, or the confirm finds no row after it.
-            held = (
-                await connection.execute(
-                    select(readings.c.state, readings.c.read_dfd)
-                    .where(*_file_reading(reading_id, file_id, owner_id))
-                    .with_for_update()
-                )
-            ).one_or_none()
+            held = await connection.scalar(
+                select(readings.c.state)
+                .where(*_file_reading(reading_id, file_id, owner_id))
+                .with_for_update()
+            )
             if held is None:
                 return None
-            dfd = decided_origins(TypedDfd.model_validate_json(held.read_dfd), dfd)
-            if held.state == "draft" and file_id is not None:
+            if held == "draft" and file_id is not None:
                 await connection.execute(
                     delete(readings).where(
                         readings.c.owner_file_id == file_id, _confirmed
