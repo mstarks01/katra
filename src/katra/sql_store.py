@@ -190,6 +190,14 @@ from katra.objects import (
     object_key,
 )
 from katra.owner_files import FileAdmission, OwnerFile
+from katra.readings import (
+    DIRECT_READING_LIFETIME,
+    ImageFacts,
+    ReadingRow,
+    ReadingState,
+    Size,
+    TypedDfd,
+)
 from katra.report import Report
 from katra.settings_rows import SettingsRows
 from katra.sources import Source
@@ -764,6 +772,94 @@ owner_files = Table(
     # the strings are equal.
     UniqueConstraint("owner_id", "name"),
 )
+
+#: The ``readings`` table (ADR 0164): one row for each reading of a diagram
+#: image. A Files reading names its Owner File, and the delete of the file
+#: deletes it in the same statement. A direct upload's reading names the
+#: image instead. A file holds one row of each state at most.
+readings = Table(
+    "readings",
+    METADATA,
+    Column("id", String(64), primary_key=True),
+    _account_key(),
+    Column(
+        "owner_file_id",
+        String(64),
+        ForeignKey("owner_files.id", ondelete="CASCADE"),
+        index=True,
+    ),
+    Column("name", Text),
+    Column("state", String(16), nullable=False),
+    Column("dfd", _Json, nullable=False),
+    Column("png_sha256", String(64), nullable=False),
+    Column("model", Text, nullable=False),
+    Column("source_width", Integer, nullable=False),
+    Column("source_height", Integer, nullable=False),
+    Column("sent_width", Integer, nullable=False),
+    Column("sent_height", Integer, nullable=False),
+    Column("reserved_tokens", BigInteger, nullable=False),
+    Column("created_at", _UtcTime, nullable=False, index=True),
+    Column("confirmed_by", String(64)),
+    Column("confirmed_at", _UtcTime),
+    UniqueConstraint("owner_file_id", "state"),
+    CheckConstraint(_one_of("state", get_args(ReadingState)), name="reading_state"),
+    CheckConstraint(
+        "(owner_file_id IS NULL) <> (name IS NULL)", name="reading_file_or_name"
+    ),
+    CheckConstraint(
+        "(state = 'confirmed')"
+        " = (confirmed_by IS NOT NULL AND confirmed_at IS NOT NULL)",
+        name="reading_confirm",
+    ),
+)
+
+
+def _reading_values(row: ReadingRow) -> dict[str, Any]:
+    """The columns of the reading row ``row``."""
+    image = row.image
+    return {
+        "id": row.id,
+        "owner_id": row.owner_id,
+        "owner_file_id": row.owner_file_id,
+        "name": row.name,
+        "state": row.state,
+        "dfd": row.dfd.model_dump_json(),
+        "png_sha256": image.sha256,
+        "model": image.model,
+        "source_width": image.source_size.width,
+        "source_height": image.source_size.height,
+        "sent_width": image.sent_size.width,
+        "sent_height": image.sent_size.height,
+        "reserved_tokens": row.reserved_tokens,
+        "created_at": row.created_at,
+        "confirmed_by": row.confirmed_by,
+        "confirmed_at": row.confirmed_at,
+    }
+
+
+def _reading_row(columns: Mapping[str, Any]) -> ReadingRow:
+    """The reading row that the columns ``columns`` hold."""
+    return ReadingRow(
+        id=columns["id"],
+        owner_id=columns["owner_id"],
+        owner_file_id=columns["owner_file_id"],
+        name=columns["name"],
+        state=columns["state"],
+        dfd=TypedDfd.model_validate_json(columns["dfd"]),
+        image=ImageFacts(
+            sha256=columns["png_sha256"],
+            model=columns["model"],
+            source_size=Size(
+                width=columns["source_width"], height=columns["source_height"]
+            ),
+            sent_size=Size(width=columns["sent_width"], height=columns["sent_height"]),
+        ),
+        reserved_tokens=columns["reserved_tokens"],
+        created_at=columns["created_at"],
+        confirmed_by=columns["confirmed_by"],
+        confirmed_at=columns["confirmed_at"],
+    )
+
 
 #: The ``controls`` table (ADR 0127): one row for each Control, which holds
 #: the authored document as JSON. The document lists the evidence objects.
@@ -2987,6 +3083,71 @@ class SqlJobStore:
             return False
         await self._remove([file_key(owner_id, file_id)])
         return True
+
+    async def add_reading(self, row: ReadingRow) -> None:
+        """Insert the reading row ``row`` (ADR 0164). Raises
+        :class:`ValueError` where the owner holds no account, where ``row``
+        names no Owner File of its owner, or where the file already holds a
+        reading of the row's state."""
+        try:
+            async with self._transaction(writes=True) as connection:
+                await _owner_held(connection, row.owner_id)
+                if row.owner_file_id is not None:
+                    file = select(owner_files.c.id).where(
+                        owner_files.c.id == row.owner_file_id,
+                        owner_files.c.owner_id == row.owner_id,
+                    )
+                    if await connection.scalar(file) is None:
+                        raise ValueError(
+                            f"the reading {row.id} names no Owner File of its owner"
+                        )
+                await connection.execute(insert(readings).values(_reading_values(row)))
+        except IntegrityError as exc:
+            raise ValueError(
+                f"the file {row.owner_file_id} already holds a {row.state} reading"
+            ) from exc
+
+    async def confirmed_reading(
+        self, reading_id: str, owner_id: str, now: datetime
+    ) -> tuple[ReadingRow, str] | None:
+        """The owner's confirmed reading ``reading_id`` and the label of its
+        Source: its Owner File's name, or the name of its image. ``None``
+        where the row is a draft, another owner's, missing, or a direct
+        upload's row past its lifetime."""
+        async with self._transaction() as connection:
+            found = (
+                await connection.execute(
+                    select(readings, owner_files.c.name.label("file_name"))
+                    .select_from(readings.outerjoin(owner_files))
+                    .where(
+                        readings.c.id == reading_id,
+                        readings.c.owner_id == owner_id,
+                        readings.c.state == "confirmed",
+                    )
+                )
+            ).one_or_none()
+        if found is None:
+            return None
+        row = _reading_row(found._mapping)
+        if row.expired(now):
+            return None
+        label = found.file_name if row.owner_file_id is not None else row.name
+        if label is None:
+            raise ValueError(f"the reading {row.id} names no label")
+        return row, label
+
+    async def sweep_readings(self, now: datetime) -> int:
+        """Delete each direct upload's reading row that is past its lifetime
+        at ``now``, and give how many."""
+        before = now - DIRECT_READING_LIFETIME
+        async with self._transaction(writes=True) as connection:
+            removed = await connection.execute(
+                delete(readings).where(
+                    readings.c.owner_file_id.is_(None),
+                    readings.c.created_at <= before,
+                )
+            )
+        return removed.rowcount
 
     async def add_control(
         self,

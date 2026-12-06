@@ -79,6 +79,7 @@ from katra.objects import (
     object_key,
 )
 from katra.owner_files import OwnerFile
+from katra.readings import DIRECT_READING_LIFETIME, ReadingRow
 from katra.report import SCHEMA_VERSION, NodeRun, TokenUsage
 from katra.sources import Source, text_digest
 from katra.sql_store import DATABASES, SqlJobStore
@@ -90,6 +91,7 @@ from tests.factories import (
     StubPipelineRunner,
     admit,
     memory_store,
+    reading_row,
     sample_report,
     sample_selection,
     seed_account,
@@ -2013,6 +2015,11 @@ class LifespanStore(InMemoryJobStore):
     def __init__(self) -> None:
         super().__init__()
         self.account_tables = memory_store().account_tables
+        self.reading_sweeps: list[datetime] = []
+
+    async def sweep_readings(self, now: datetime) -> int:
+        self.reading_sweeps.append(now)
+        return 0
 
 
 class SweepSpy(LifespanStore):
@@ -2050,6 +2057,12 @@ class TestTheSweepLoop:
         store = SweepSpy()
         asyncio.run(passes_in_lifespan(store, 1))
         assert store.passes == 1
+
+    def test_each_pass_sweeps_the_readings_of_direct_uploads(self, monkeypatch):
+        monkeypatch.delenv("KATRA_RETENTION_DAYS", raising=False)
+        store = SweepSpy()
+        asyncio.run(passes_in_lifespan(store, 1))
+        assert len(store.reading_sweeps) == 1
 
     def test_a_failed_pass_is_logged_and_the_next_pass_runs(self, monkeypatch, caplog):
         monkeypatch.delenv("KATRA_RETENTION_DAYS", raising=False)
@@ -3726,3 +3739,90 @@ class TestTheQuotaReadBeforeTheDiagramRead:
             asyncio.run(admit(store, record))
         assert _quota(store, new_record()).outcome == "over_rate"
         assert reserve(store, new_record(reserved=500)).outcome == "over_rate"
+
+
+def held_reading(store, owner: str = "alice", **made) -> ReadingRow:
+    """Add a reading row of ``owner``, with an account where it holds none."""
+    row = reading_row(owner, **made)
+    asyncio.run(seed_account(store, owner))
+    asyncio.run(store.add_reading(row))
+    return row
+
+
+class TestReadings:
+    """ADR 0164: a reading is a row of its Account, with or without an Owner
+    File."""
+
+    NOW = datetime(2026, 12, 6, 12, tzinfo=UTC)
+
+    @pytest.fixture
+    def store(self, work_store):
+        return work_store
+
+    def confirmed(self, store, row, owner="alice", now=None):
+        return asyncio.run(store.confirmed_reading(row.id, owner, now or self.NOW))
+
+    def test_a_direct_reading_reads_back_with_its_image_name(self, store):
+        row = held_reading(store, created_at=self.NOW)
+        assert self.confirmed(store, row) == (row, "Whiteboard")
+
+    def test_a_files_reading_takes_the_file_name(self, store):
+        file, _ = add(store)
+        row = held_reading(store, owner_file_id=file.id, created_at=self.NOW)
+        assert self.confirmed(store, row) == (row, file.name)
+
+    def test_a_draft_and_another_owners_reading_read_as_missing(self, store):
+        draft = held_reading(store, state="draft", created_at=self.NOW)
+        foreign = held_reading(store, "bob", created_at=self.NOW)
+        assert self.confirmed(store, draft) is None
+        assert self.confirmed(store, foreign) is None
+        assert self.confirmed(store, foreign, owner="bob") is not None
+
+    def test_a_direct_reading_expires_after_a_day_and_a_files_reading_does_not(
+        self, store
+    ):
+        file, _ = add(store)
+        direct = held_reading(store, created_at=self.NOW)
+        kept = held_reading(store, owner_file_id=file.id, created_at=self.NOW)
+        later = self.NOW + DIRECT_READING_LIFETIME
+        assert self.confirmed(store, direct, now=later - timedelta(seconds=1))
+        assert self.confirmed(store, direct, now=later) is None
+        assert self.confirmed(store, kept, now=later + timedelta(days=30))
+
+    def test_the_delete_of_a_file_deletes_its_readings(self, store):
+        file, _ = add(store)
+        row = held_reading(store, owner_file_id=file.id, created_at=self.NOW)
+        held_reading(store, state="draft", owner_file_id=file.id)
+        assert asyncio.run(store.delete_file(file.id, "alice")) is True
+        assert self.confirmed(store, row) is None
+        again, _ = add(store)
+        held_reading(store, owner_file_id=again.id)
+        held_reading(store, state="draft", owner_file_id=again.id)
+
+    def test_a_file_holds_one_confirmed_reading_and_one_draft(self, store):
+        file, _ = add(store)
+        held_reading(store, owner_file_id=file.id)
+        held_reading(store, state="draft", owner_file_id=file.id)
+        for state in ("confirmed", "draft"):
+            with pytest.raises(ValueError, match="already holds"):
+                held_reading(store, state=state, owner_file_id=file.id)
+
+    def test_a_reading_names_only_a_file_of_its_owner(self, store):
+        file, _ = add(store, "bob")
+        with pytest.raises(ValueError, match="no Owner File"):
+            held_reading(store, owner_file_id=file.id)
+
+    def test_the_sweep_deletes_each_direct_reading_past_its_day(self, store):
+        file, _ = add(store)
+        old = held_reading(store, created_at=self.NOW - DIRECT_READING_LIFETIME)
+        young = held_reading(store, created_at=self.NOW)
+        kept = held_reading(
+            store,
+            owner_file_id=file.id,
+            created_at=self.NOW - DIRECT_READING_LIFETIME,
+        )
+        assert asyncio.run(store.sweep_readings(self.NOW)) == 1
+        far = self.NOW - timedelta(days=1)
+        assert self.confirmed(store, old, now=far) is None
+        assert self.confirmed(store, young) is not None
+        assert self.confirmed(store, kept) is not None

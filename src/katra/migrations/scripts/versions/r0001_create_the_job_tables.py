@@ -1,6 +1,6 @@
 """Create the tables of the sql job store: the accounts and their ways in, the
 audit records, the install row, the Deployment Settings, the jobs, their
-events and usage rows, the Owner Files and the Controls.
+events and usage rows, the Owner Files, the readings and the Controls.
 
 Revision ID: 0001
 Revises:
@@ -51,6 +51,7 @@ LOGIN_PURPOSES = (
 )
 LINK_METHODS = ("setup", "invitation", "link_code", "open_source")
 TOKEN_AUTH_METHODS = ("client_secret_basic", "client_secret_post")
+READING_STATES = ("draft", "confirmed")
 AUDIT_OUTCOMES = ("allowed", "refused")
 AUDIT_EVENTS = (
     "setup_completed",
@@ -571,6 +572,40 @@ def upgrade() -> None:
         sa.UniqueConstraint("owner_id", "name"),
     )
     op.create_table(
+        "readings",
+        sa.Column("id", sa.String(64), primary_key=True),
+        _account(),
+        sa.Column(
+            "owner_file_id",
+            sa.String(64),
+            sa.ForeignKey("owner_files.id", ondelete="CASCADE"),
+            index=True,
+        ),
+        sa.Column("name", sa.Text()),
+        sa.Column("state", sa.String(16), nullable=False),
+        sa.Column("dfd", sa.Text(), nullable=False),
+        sa.Column("png_sha256", sa.String(64), nullable=False),
+        sa.Column("model", sa.Text(), nullable=False),
+        sa.Column("source_width", sa.Integer(), nullable=False),
+        sa.Column("source_height", sa.Integer(), nullable=False),
+        sa.Column("sent_width", sa.Integer(), nullable=False),
+        sa.Column("sent_height", sa.Integer(), nullable=False),
+        sa.Column("reserved_tokens", sa.BigInteger(), nullable=False),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, index=True),
+        sa.Column("confirmed_by", sa.String(64)),
+        _time("confirmed_at"),
+        sa.UniqueConstraint("owner_file_id", "state"),
+        sa.CheckConstraint(_one_of("state", READING_STATES), name="reading_state"),
+        sa.CheckConstraint(
+            "(owner_file_id IS NULL) <> (name IS NULL)", name="reading_file_or_name"
+        ),
+        sa.CheckConstraint(
+            "(state = 'confirmed')"
+            " = (confirmed_by IS NOT NULL AND confirmed_at IS NOT NULL)",
+            name="reading_confirm",
+        ),
+    )
+    op.create_table(
         "controls",
         sa.Column("id", sa.String(64), primary_key=True),
         _account(),
@@ -584,6 +619,7 @@ def upgrade() -> None:
 def downgrade() -> None:
     for table in (
         "controls",
+        "readings",
         "owner_files",
         "usage_rows",
         "job_events",
