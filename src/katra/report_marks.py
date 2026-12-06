@@ -16,6 +16,7 @@ from __future__ import annotations
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
+from functools import cache
 
 from katra.assertions import AssertionCatalog, assertion_id
 from katra.basis import UnbasedAttribute, UnbasedControl
@@ -206,22 +207,17 @@ def rest_only_lines(
 ADDED_BY_ANALYST = "Added by the analyst"
 
 
+#: The Element IDs of a data flow's source and destination.
+_Ends = tuple[str, str]
+
+
 @dataclass(frozen=True)
 class _ReadFlow:
-    """A data flow of a reading, by the Element IDs of its two ends."""
+    """A data flow of a reading, by the ends of each data flow of a model
+    that it matches, and its origin."""
 
-    source: str
-    destination: str
-    either_way: bool
+    ends: frozenset[_Ends]
     origin: Origin
-
-    def matches(self, flow: DataFlow) -> bool:
-        """Whether ``flow`` runs between the ends of this flow: in its
-        direction, or either way where the reading draws no one direction."""
-        ends = (flow.source, flow.destination)
-        return ends == (self.source, self.destination) or (
-            self.either_way and ends == (self.destination, self.source)
-        )
 
 
 def _reading_id(kind: type[Element] | None, name: str) -> str | None:
@@ -232,9 +228,17 @@ def _reading_id(kind: type[Element] | None, name: str) -> str | None:
     if kind is None:
         return None
     try:
-        return derive_element_id(kind.model_construct(name=name))
+        return derive_element_id(_blank(kind).model_copy(update={"name": name}))
     except ValueError:
         return None
+
+
+@cache
+def _blank(kind: type[Element]) -> Element:
+    """An element of class ``kind`` with no field set: a copy of it is much
+    cheaper than a new :meth:`~pydantic.BaseModel.model_construct`, which
+    fills each default again."""
+    return kind.model_construct()
 
 
 def analyst_added(model: SystemModel, readings: Iterable[TypedDfd]) -> list[str]:
@@ -255,7 +259,7 @@ def analyst_added(model: SystemModel, readings: Iterable[TypedDfd]) -> list[str]
     error; a wrong mark is not. Code decides this, and no model.
     """
     origins: defaultdict[str, list[Origin]] = defaultdict(list)
-    flows: list[_ReadFlow] = []
+    flows: defaultdict[_Ends, list[_ReadFlow]] = defaultdict(list)
     for dfd in readings:
         ids = {
             element.name: _reading_id(READING_TYPE_CLASSES[element.type], element.name)
@@ -271,21 +275,21 @@ def analyst_added(model: SystemModel, readings: Iterable[TypedDfd]) -> list[str]
                 origins[boundary_id].append(boundary.origin)
         for flow in dfd.data_flows:
             source, destination = ids[flow.source.name], ids[flow.destination.name]
-            if source is not None and destination is not None:
-                flows.append(
-                    _ReadFlow(
-                        source,
-                        destination,
-                        READING_ARROWS[flow.direction] != "forward",
-                        flow.origin,
-                    )
-                )
+            if source is None or destination is None:
+                continue
+            ends = {(source, destination)}
+            if READING_ARROWS[flow.direction] != "forward":
+                ends.add((destination, source))
+            read = _ReadFlow(frozenset(ends), flow.origin)
+            for each in read.ends:
+                flows[each].append(read)
+    model_ends = Counter((flow.source, flow.destination) for flow in model.data_flows)
 
     def flow_added(flow: DataFlow) -> bool:
-        found = [read for read in flows if read.matches(flow)]
+        found = flows.get((flow.source, flow.destination), [])
         if len(found) != 1 or found[0].origin != "added":
             return False
-        return sum(found[0].matches(each) for each in model.data_flows) == 1
+        return sum(model_ends[each] for each in found[0].ends) == 1
 
     return [
         element.id

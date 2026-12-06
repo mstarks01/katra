@@ -11,10 +11,12 @@ from collections import Counter
 import pytest
 
 from katra import Report, graph, report_marks
+from katra.api import MAX_SOURCES_PER_BODY
 from katra.basis import unbased_attributes, unbased_controls
 from katra.claims import ClaimSources
 from katra.grounding import meaning_moved
 from katra.jobs import Checkpoint, JobRecord, PipelineCompleted, Resumption
+from katra.model_size import MAX_ELEMENTS
 from katra.pipeline import _seeded_state
 from katra.readings import TypedDfd
 from katra.report_marks import (
@@ -32,6 +34,8 @@ from katra.sources import DEFAULT_DESCRIPTION_LABEL, Source, text_digest
 from tests.factories import (
     DESCRIPTION_TEXT,
     claims_json,
+    dfd_element,
+    dfd_flow,
     reading_source,
     sample_proposal,
     sample_selection,
@@ -322,6 +326,28 @@ def report_with_reading(dfd: TypedDfd) -> Report:
     outcome, _ = run(pipeline, record)
     assert isinstance(outcome, PipelineCompleted)
     return outcome.report
+
+
+def test_the_mark_reads_each_reading_at_the_item_limits():
+    """A job holds at most ``MAX_SOURCES_PER_BODY`` Sources, and a confirmed
+    reading at most ``MAX_ELEMENTS`` items. The mark reads that many readings
+    in one pass over the items, so each item of one reading still marks."""
+    elements = [dfd_element(f"Store {at}", "data_store", None) for at in range(75)]
+    flows = [dfd_flow(f"Store {at}", f"Store {at + 1}", "copy") for at in range(74)]
+    full = TypedDfd.model_validate(
+        {
+            "trust_boundaries": [],
+            "elements": elements,
+            "data_flows": flows,
+            "end_marks": [],
+            "added_elements": [],
+            "open_groups": [],
+        }
+    )
+    assert full.items() == MAX_ELEMENTS - 1
+    readings = [full] * (MAX_SOURCES_PER_BODY - 1)
+    readings.append(added(valid_reading(), elements=("Web App",)))
+    assert analyst_added(valid_model(), readings) == ["process:web-app"]
 
 
 class TestTheReportMarksWhatTheAnalystAdded:
