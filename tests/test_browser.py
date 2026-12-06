@@ -9212,17 +9212,17 @@ HELD_SAVE_TIMERS = """() => {
 
 #: A page script that holds the first request of the method that it takes
 #: until the test calls ``releaseFirst()``, and counts the requests of that
-#: method that the page sends (``puts``) and that the service answers
+#: method that the page sends (``sent``) and that the service answers
 #: (``answered``).
 HELD_FIRST_REQUEST = """(method) => {
   const send = window.fetch;
-  window.puts = 0;
+  window.sent = 0;
   window.answered = 0;
   window.fetch = (url, init = {}) => {
     if (init.method !== method) return send(url, init);
-    window.puts += 1;
+    window.sent += 1;
     const go = () => send(url, init).finally(() => { window.answered += 1; });
-    if (window.puts > 1) return go();
+    if (window.sent > 1) return go();
     return new Promise((resolve) => { window.releaseFirst = () => resolve(go()); });
   };
 }"""
@@ -9314,10 +9314,10 @@ def test_a_save_waits_for_the_save_in_flight_and_the_newest_edit_stays(
     page.evaluate("fireSaves()")
     _rename(page, "First", "Second")
     page.evaluate("fireSaves()")
-    sent_while_held = page.evaluate("window.puts")
+    sent_while_held = page.evaluate("window.sent")
     page.evaluate("window.releaseFirst()")
     page.wait_for_function("() => window.answered >= 2")
-    sent = page.evaluate("window.puts")
+    sent = page.evaluate("window.sent")
     stored = _stored_names(page, 0)
 
     assert errors == []
@@ -9336,13 +9336,53 @@ def test_a_close_during_a_save_sends_the_unsaved_edit_after_it(image_form):
     _rename(page, "First", "Second")
     page.click("#diagram-rows li:has-text('b.png') >> text=Review")
     page.evaluate("window.releaseFirst()")
-    _open_review(page, "b.png")
-    sent = page.evaluate("window.puts")
+    page.wait_for_selector("#diagram-review canvas.reading-thumb-small")
+    answered_at_the_open = page.evaluate("window.answered")
+    heading = page.inner_text("#diagram-review-name")
     stored = _stored_names(page, 0)
 
     assert errors == []
-    assert sent == 2
+    assert (heading, answered_at_the_open) == ("b.png", 2)
     assert "Second" in stored
+
+
+def test_two_opens_during_a_save_mount_one_review(image_form):
+    """Two clicks on one row's Review during the save of the closed review's
+    edit mount one review."""
+    page, errors = image_form
+    _two_rows_in_review(page)
+    page.evaluate(HELD_FIRST_REQUEST, "PUT")
+    _rename(page, "Browser", "Shopper")
+    page.click("#diagram-rows li:has-text('b.png') >> text=Review")
+    page.click("#diagram-rows li:has-text('b.png') >> text=Review")
+    page.evaluate("window.releaseFirst()")
+    page.wait_for_selector("#diagram-review canvas.reading-thumb-small")
+    page.wait_for_function("() => window.answered === 1")
+    editors = page.locator("#diagram-review-host .reading-editor").count()
+
+    assert errors == []
+    assert editors == 1
+
+
+def test_a_remove_during_the_open_of_a_review_mounts_no_review(image_form):
+    """A Remove of a row while its review waits for the save of the closed
+    review's edit mounts no review for the removed row."""
+    page, errors = image_form
+    _two_rows_in_review(page)
+    page.evaluate(HELD_FIRST_REQUEST, "PUT")
+    _rename(page, "Browser", "Shopper")
+    page.click("#diagram-rows li:has-text('b.png') >> text=Review")
+    page.click("#diagram-rows li:has-text('b.png') >> text=Remove")
+    page.evaluate("window.releaseFirst()")
+    page.wait_for_function("() => window.answered === 1")
+    # The open reads the row's reading at once after the save, so the answer
+    # of a request that the test sends now comes after that read.
+    page.evaluate("fetch('/workspace/files').then(() => null)")
+    editors = page.locator("#diagram-review-host .reading-editor").count()
+    rows = page.locator("#diagram-rows li.diagram-row").count()
+
+    assert errors == []
+    assert (editors, rows) == (0, 1)
 
 
 def test_a_confirm_that_answers_after_a_close_leaves_the_next_review_open(
@@ -9354,7 +9394,7 @@ def test_a_confirm_that_answers_after_a_close_leaves_the_next_review_open(
     _two_rows_in_review(page)
     page.evaluate(HELD_FIRST_REQUEST, "POST")
     page.click("#diagram-review .reading-confirm button")
-    page.wait_for_function("() => window.puts === 1")
+    page.wait_for_function("() => window.sent === 1")
     _open_review(page, "b.png")
     page.evaluate("window.releaseFirst()")
     page.wait_for_selector("#diagram-rows li:has-text('a.png · Confirmed')")

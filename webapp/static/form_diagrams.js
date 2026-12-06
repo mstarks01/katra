@@ -157,7 +157,7 @@ const formDiagrams = (() => {
   };
 
   // The count of the reviews that the person opened: only the last open may
-  // mount its review.
+  // mount its review, and only while its row stays open.
   let opens = 0;
 
   // The review of the row opens after the save of the closed review's
@@ -174,10 +174,13 @@ const formDiagrams = (() => {
     // The line stays where another review opened during the save.
     const error = await saved;
     if (error) say("diagram-review-problem")(`Your last edit of ${left.name} is not saved. ${error}`);
-    if (ticket !== opens) return;
+    // A later open, a Remove or a confirm of the row ends this open.
+    const ended = () => ticket !== opens || open !== row;
+    if (ended()) return;
     const { reading, error: failed } = await readingOf(row);
-    if (ticket !== opens) return;
-    if (failed) say("diagram-review-problem")(failed);
+    if (ended()) return;
+    // The line keeps the error of the closed review's save beside this one.
+    if (failed) say("diagram-review-problem")([el("diagram-review-problem").textContent, failed].filter(Boolean).join(" "));
     if (!reading) {
       if (row.source === "files" && !failed) setState(row, "missing");
       draw();
