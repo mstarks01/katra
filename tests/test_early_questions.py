@@ -907,9 +907,12 @@ class TestAConflictIsAskedFirst:
 
         (found,) = source_conflicts(self.cross(ABSENT, "password"), {}, ()).values()
 
-        assert sorted(found.values) == sorted(
-            (ABSENT, "password", "credential:session-cookie")
-        )
+        assert found.values == (ABSENT, "credential:session-cookie", "password")
+        assert [line.split(":")[0] for line in found.lines] == [
+            ABSENT,
+            "session cookie",
+            "password",
+        ]
 
     def test_a_field_with_no_conflict_carries_none(self):
         asked = self.asked(

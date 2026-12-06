@@ -154,12 +154,17 @@ def _assertion_statement(
 ) -> str:
     """A stated assertion row as words: its subject, its meaning and its value
     (:func:`value_label`)."""
-    subjects = {subject.id: subject.label for subject in catalog.subjects}
+    subjects = subject_labels(catalog)
     row = next(entry for entry in catalog.entries if assertion_id(entry) == identity)
     predicate = table_entry(REGISTRY, row.predicate)
     subject = subjects.get(row.subject) or names.get(row.subject, row.subject)
     value = value_label(row, names, subjects)
     return f"{subject}: {predicate.meaning} \u2014 {value}"
+
+
+def subject_labels(catalog: AssertionCatalog) -> dict[str, str]:
+    """Each subject of ``catalog``, by its ID, as its label."""
+    return {subject.id: subject.label for subject in catalog.subjects}
 
 
 def value_label(
@@ -226,7 +231,7 @@ def assertion_label(
     asked = read_assertion_id(identity)
     if catalog is None or asked is None:
         return UNWORDED_ASSERTION
-    subjects = {subject.id: subject.label for subject in catalog.subjects}
+    subjects = subject_labels(catalog)
     for entry in catalog.entries:
         name = parse_predicate(entry.predicate)
         if name is None:

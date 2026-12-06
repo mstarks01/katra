@@ -115,6 +115,7 @@ from katra.open_facts import (
     label_of,
     open_attribute,
     prepared_model,
+    subject_labels,
     value_label,
 )
 from katra.parsing import non_negative, table_entry
@@ -647,13 +648,13 @@ def source_conflicts(
     :data:`~katra.assertions.CROSS_CONFLICTS` pair are listed, and so is each
     other disputed value there. The values of the first conflict by that
     reader's order come first, in the order it sorts them; each other value
-    follows in catalog order. A field with fewer than two values gets none. ``readings`` holds the label of each Source
-    from a confirmed reading. Empty where there is no catalog. The catalog is
-    read once for the list.
+    follows in catalog order. A field with fewer than two values gets none.
+    ``readings`` holds the label of each Source from a confirmed reading.
+    Empty where there is no catalog. The catalog is read once for the list.
     """
     if catalog is None:
         return {}
-    subjects = {subject.id: subject.label for subject in catalog.subjects}
+    subjects = subject_labels(catalog)
     stated: dict[tuple[str, str], dict[str, list[Assertion]]] = {}
     for entry in disputed(catalog):
         attribute = projected_attribute(entry.predicate, entry.subject)
