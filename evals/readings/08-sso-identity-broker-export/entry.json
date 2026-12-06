@@ -1,4 +1,5 @@
 {
   "kind": "export",
-  "case": "08-sso-identity-broker"
+  "case": "08-sso-identity-broker",
+  "drawn_sha256": "963ee0bee098fc3d83caa04610b2967c3a61ccc650e7fbd18b47b6b756354163"
 }

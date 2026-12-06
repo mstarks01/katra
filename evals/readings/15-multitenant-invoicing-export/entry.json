@@ -1,4 +1,5 @@
 {
   "kind": "export",
-  "case": "15-multitenant-invoicing"
+  "case": "15-multitenant-invoicing",
+  "drawn_sha256": "55a71c8adc0434496dc4e280dbfc108ff84f7bb72dc629515f65560480226bff"
 }

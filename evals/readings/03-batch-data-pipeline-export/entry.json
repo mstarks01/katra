@@ -1,4 +1,5 @@
 {
   "kind": "export",
-  "case": "03-batch-data-pipeline"
+  "case": "03-batch-data-pipeline",
+  "drawn_sha256": "3800082a9fa433aff29c46f4b0e170d578d64b05bde8186dff0d11b0252ce73d"
 }

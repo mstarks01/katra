@@ -161,6 +161,17 @@ class TestTheLoader:
         with pytest.raises(ReadingSetError, match=said):
             load_reading(folder, CORPUS)
 
+    def test_an_image_drawn_from_another_model_is_refused(self, tmp_path):
+        """An entry that states the digest of the model its image shows loads
+        while the answer has that digest, and is refused once the answer
+        changes, with the command that draws the image again."""
+        digest = hashlib.sha256((CORPUS / CASE / "model.json").read_bytes()).hexdigest()
+        same = {"kind": "export", "case": CASE, "drawn_sha256": digest}
+        assert load_reading(_entry(tmp_path / "r", "01-a", same), CORPUS).gated
+        stale = {**same, "drawn_sha256": "0" * 64}
+        with pytest.raises(ReadingSetError, match="build_reading_exports.py"):
+            load_reading(_entry(tmp_path / "r", "01-b", stale), CORPUS)
+
     def test_the_kinds_are_the_closed_set_and_two_gate(self):
         assert reading_set.ReadingKind.__args__ == (
             "export",
@@ -425,13 +436,16 @@ class TestTheGate:
 
 
 def test_the_committed_set_holds_an_export_of_each_corpus_case():
-    """Each corpus case has one ``export`` entry whose image is a PNG, and
-    every entry of the set loads."""
+    """Each corpus case has one ``export`` entry whose image is a PNG drawn
+    from the case's current blessed model, and every entry of the set
+    loads."""
     loaded = load_readings()
     exports = [entry for entry in loaded if entry.kind == "export"]
     cases = {case.id for case in load_corpus(CORPUS)}
     assert sorted(e.case.id for e in exports if e.case) == sorted(cases)
     for entry in exports:
+        drawn = json.loads((entry.image.parent / "entry.json").read_text())
+        assert drawn["drawn_sha256"] == entry.answer_sha256, entry.name
         assert entry.image.suffix == ".png"
         assert entry.image.read_bytes().startswith(PNG), entry.name
 

@@ -59,6 +59,7 @@ from evals.harness.reference import (
     read_digest,
 )
 from katra.analysis import crossings_by_flow
+from katra.parsing import Sha256Hex
 from katra.readings import NAME_MAX_CHARS, ElementType, ImageRead, TypedDfd, flatten
 from katra.system_model import (
     UNKNOWN,
@@ -111,6 +112,11 @@ class ReadingEntry(BaseModel):
 
     kind: ReadingKind
     case: str | None = Field(default=None, pattern=ENTRY_DIR)
+    #: The SHA-256 of the model that the image shows, where code drew the
+    #: image (``evals/build_reading_exports.py``). The loader refuses the
+    #: entry when the answer's digest differs, because the image then shows
+    #: another model.
+    drawn_sha256: Sha256Hex | None = None
 
 
 @dataclass(frozen=True)
@@ -182,13 +188,19 @@ def load_reading(entry_dir: Path, corpus_dir: Path) -> ReadingCase:
         case = load_case(corpus_dir / entry.case)
         answer_file = corpus_dir / entry.case / ANSWER_FILE
         answer = case.model
+    answer_sha256 = read_digest(answer_file)
+    if entry.drawn_sha256 not in (None, answer_sha256):
+        raise ReadingSetError(
+            f"{entry_dir.name}: the image shows another model than the answer;"
+            " run 'python evals/build_reading_exports.py' to draw it again"
+        )
     return ReadingCase(
         name=entry_dir.name,
         kind=entry.kind,
         image=image,
         image_sha256=read_digest(image),
         answer=answer,
-        answer_sha256=read_digest(answer_file),
+        answer_sha256=answer_sha256,
         case=case,
     )
 

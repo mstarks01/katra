@@ -1,4 +1,5 @@
 {
   "kind": "export",
-  "case": "13-dispatch-control-plane"
+  "case": "13-dispatch-control-plane",
+  "drawn_sha256": "7d6b0954ab6043050bb4f3a726aa40e7da3b02494e0430ff942375f10c4b14da"
 }

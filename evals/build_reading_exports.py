@@ -10,7 +10,8 @@ image carries the facts of the Mermaid text that
 drawing.
 
 Each case gets ``readings/<case ID>-export/`` with ``image.png`` and an
-``entry.json`` that names the case. A case that the corpus no longer holds
+``entry.json`` that names the case and the digest of the model that the
+image shows. A case that the corpus no longer holds
 loses its folder; no other entry changes.
 
 **The bytes repeat on one machine.** The page loads no font, no network and
@@ -30,12 +31,13 @@ from pathlib import Path
 
 from evals.harness.entry_refusal import ENTRY_ERRORS, refuse_entry
 from evals.harness.reading_set import (
+    ANSWER_FILE,
     ENTRY_FILE,
     IMAGE_STEM,
     READINGS,
     ReadingEntry,
 )
-from evals.harness.reference import GoldenCase, load_corpus
+from evals.harness.reference import GoldenCase, load_corpus, read_digest
 from katra.analysis import crossings_by_flow
 from katra.element_hues import element_hues
 from katra.system_model import ELEMENT_TYPE_NOUNS
@@ -151,7 +153,11 @@ def main() -> int:
             for case in cases:
                 folder = READINGS / f"{case.id}{EXPORT}"
                 folder.mkdir(exist_ok=True)
-                entry = ReadingEntry(kind="export", case=case.id)
+                entry = ReadingEntry(
+                    kind="export",
+                    case=case.id,
+                    drawn_sha256=read_digest(CORPUS / case.id / ANSWER_FILE),
+                )
                 (folder / ENTRY_FILE).write_text(
                     json.dumps(entry.model_dump(), indent=2) + "\n", encoding="utf-8"
                 )

@@ -1,4 +1,5 @@
 {
   "kind": "export",
-  "case": "12-overclaiming-supplier-portal"
+  "case": "12-overclaiming-supplier-portal",
+  "drawn_sha256": "dcfd28bad38f897c03648d173c9cfd9454673988d6d13e3cd11abed53723c036"
 }

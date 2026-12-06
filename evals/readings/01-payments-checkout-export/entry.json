@@ -1,4 +1,5 @@
 {
   "kind": "export",
-  "case": "01-payments-checkout"
+  "case": "01-payments-checkout",
+  "drawn_sha256": "3355fa03cbed778b99ae0b10e18045fb197d4e72525a7d0c95fcae143eab5c3a"
 }
