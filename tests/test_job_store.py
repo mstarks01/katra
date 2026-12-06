@@ -87,10 +87,10 @@ from katra.store_backends import JOB_STORES, build_store
 from katra.store_settings import StoreConfigError
 from tests import test_resume
 from tests.factories import (
+    IMAGE_PNG,
     SEEDING_BUDGET,
     StubPipelineRunner,
     admit,
-    IMAGE_PNG,
     held_image,
     held_reading,
     memory_store,
@@ -3922,7 +3922,7 @@ class TestReadings:
         file = held_image(store)
         old = held_reading(store, owner_file_id=file.id, created_at=self.NOW)
         draft = held_reading(store, state="draft", owner_file_id=file.id)
-        # Until the confirm, the old ID still builds a Source.
+        # Until the confirm, the confirmed row's ID still builds a Source.
         assert self.confirmed(store, old) is not None
         row = asyncio.run(
             store.confirm_reading(

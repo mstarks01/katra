@@ -166,6 +166,21 @@ _READING_PAGE = (Path(__file__).parent / "file_reading.html").read_text(
 )
 
 
+def _reading_file(file: OwnerFile) -> dict[str, object]:
+    """What the review page reads of its file: the ID and the name, and the
+    nouns and the limits that the reading editor takes."""
+    return {
+        "id": file.id,
+        "name": file.name,
+        "type_nouns": dict(ELEMENT_TYPE_NOUNS),
+        "limits": {
+            "items": MAX_ELEMENTS,
+            "name": NAME_MAX_CHARS,
+            "data": DATA_MAX_CHARS,
+        },
+    }
+
+
 def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
     """Add the image upload, the image and the routes of the review of its
     readings to ``app``."""
@@ -297,18 +312,7 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
                     sidebar=SIDEBAR,
                     theme=THEME_SCRIPT,
                     file_name=escape(file.name),
-                    reading_file=script_json(
-                        {
-                            "id": file.id,
-                            "name": file.name,
-                            "type_nouns": dict(ELEMENT_TYPE_NOUNS),
-                            "limits": {
-                                "items": MAX_ELEMENTS,
-                                "name": NAME_MAX_CHARS,
-                                "data": DATA_MAX_CHARS,
-                            },
-                        }
-                    ),
+                    reading_file=script_json(_reading_file(file)),
                 ),
                 request,
             )
@@ -368,7 +372,7 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
     async def confirm_reading(
         file_id: str, reading_id: str, request: Request
     ) -> Response:
-        """Confirm the edited reading. The confirm of a draft deletes the old
+        """Confirm the edited reading. The confirm of a draft deletes the
         confirmed reading (ADR 0164). The server checks the reading again
         (:func:`~katra.readings.require_confirmable`) and refuses it with its
         reason."""

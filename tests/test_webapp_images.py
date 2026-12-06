@@ -340,7 +340,7 @@ class TestTheReview:
         assert again.status_code == 201, again.text
         draft = again.json()
         assert [r["state"] for r in images.readings(file_id)] == ["confirmed", "draft"]
-        # Until the confirm, the old reading ID still starts a job.
+        # Until the confirm, the confirmed reading's ID still starts a job.
         assert images.analyze(first["id"]).status_code == 200
         # A second "read again" replaces the draft.
         second = images.read_again(file_id).json()
@@ -360,7 +360,7 @@ class TestTheReview:
         assert [r["id"] for r in images.readings(file_id)] == [first["id"]]
         url = images.reading_url(file_id, first["id"])
         assert images.client.delete(url, headers=SAME_ORIGIN).status_code == 404
-        # The confirm of a draft deletes the old row, so its ID is gone.
+        # The confirm of a draft deletes the confirmed row, so its ID is gone.
         third = images.read_again(file_id).json()
         assert images.confirm(file_id, third).status_code == 200
         assert [r["id"] for r in images.readings(file_id)] == [third["id"]]

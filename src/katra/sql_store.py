@@ -3280,7 +3280,7 @@ class SqlJobStore:
         is held.
 
         The confirm of a draft deletes the file's confirmed row in the same
-        transaction, so a later submission of the old ID is refused. A
+        transaction, so a later submission of that row's ID is refused. A
         confirmed row takes ``dfd`` and the new confirmation. Raises
         :class:`ValueError` where ``dfd`` is not confirmable
         (:func:`~katra.readings.confirmed`).
