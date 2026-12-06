@@ -366,6 +366,7 @@ def test_the_migration_keeps_a_copy_of_each_closed_set():
     import importlib.util
     from typing import get_args
 
+    from katra import sql_store
     from katra.account_model import (
         AccountKind,
         LinkMethod,
@@ -376,7 +377,6 @@ def test_the_migration_keeps_a_copy_of_each_closed_set():
     from katra.audit import AuditEvent, AuditOutcome
     from katra.owner_files import FileFormat
     from katra.readings import ReadingState
-    from katra.sql_store import owner_files
 
     path = (
         Path(__file__).resolve().parents[1]
@@ -397,7 +397,7 @@ def test_the_migration_keeps_a_copy_of_each_closed_set():
     assert migration.FILE_FORMATS == get_args(FileFormat)
     [image_size] = [
         constraint
-        for constraint in owner_files.constraints
+        for constraint in sql_store.owner_files.constraints
         if constraint.name == "owner_file_image_size"
     ]
     assert str(image_size.sqltext) == migration.IMAGE_SIZE
