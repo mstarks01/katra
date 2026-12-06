@@ -49,8 +49,8 @@ CORPUS = REPO_ROOT / "evals" / "corpus"
 #: The functions and modules that read holdout cases, and why. Every other
 #: caller of ``load_corpus`` outside the tests filters through
 #: ``development_cases``, and every other caller of ``load_case`` calls
-#: ``refuse_holdout`` or ``diagnosable`` on the same case before it, or around
-#: it.
+#: ``refuse_holdout`` or ``diagnosable`` in the same function, on the same
+#: case before it, or around it.
 HOLDOUT_READERS = {
     "evals/harness/run.py:command_run": "a sweep scores every case",
     "evals/harness/run.py:command_score": "scoring reports holdout figures apart",
@@ -90,13 +90,13 @@ HOLDOUT_READERS = {
             "evals/experiments/QA-2026-10-22-01/e8_count.py",
             "evals/experiments/QA-2026-10-22-01/e8_read.py",
             "evals/experiments/QA-2026-11-02-03/trace_lane_input.py",
-            "evals/experiments/QA-2026-11-06-02/stated_authentication.py",
-            "evals/experiments/QA-2026-11-06-02/zones.py",
             "evals/experiments/QA-2026-11-02-05/position_ballot.py",
             "evals/experiments/QA-2026-11-02-05/position_rescore.py",
             "evals/experiments/QA-2026-11-02-05/read_ballot.py",
             "evals/experiments/QA-2026-11-03-01/score_stage.py",
             "evals/experiments/QA-2026-11-05-01/request_digest.py",
+            "evals/experiments/QA-2026-11-06-02/stated_authentication.py",
+            "evals/experiments/QA-2026-11-06-02/zones.py",
             "evals/experiments/QA-2026-11-25-01/build.py",
             "evals/experiments/QA-2026-11-25-01/census.py",
             "evals/experiments/QA-2026-11-25-01/e2/e2_summary.py",
@@ -143,21 +143,22 @@ def _loaders() -> set[str]:
 def _sites(
     relative: str, tree: ast.Module, module_of: Callable[[], object]
 ) -> set[str]:
-    """The functions of one module that read a case unfiltered, and the
-    module's own path where its top level reads one.
+    """The functions and classes of one module that read a case unfiltered,
+    and the module's own path where its top level reads one.
 
     A ``load_corpus`` call is filtered inside ``development_cases``. A
     ``load_case`` call is filtered by a call of ``refuse_holdout`` or
-    ``diagnosable`` in the same function, not in a function inside it, that
-    comes before it and takes the same case, or that holds the ``load_case``
-    call as its argument. An experiment script's top level is read by the
+    ``diagnosable`` in the same function, not in a function or a lambda inside
+    it, that comes before it and takes the same case, or that holds the
+    ``load_case`` call as its argument. A ``load_case`` call with no
+    positional case is never guarded. An experiment script's top level is read by the
     names of its calls alone, because an import of such a script runs it.
     """
     scopes: list[tuple[str, ast.AST]] = [(relative, tree)]
     scopes += [
         (f"{relative}:{node.name}", node)
         for node in ast.walk(tree)
-        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef)
     ]
     found = set()
     for site, scope in scopes:
@@ -168,7 +169,11 @@ def _sites(
             if _name(call) == "development_cases"
             for argument in call.args
         }
-        guards = [call for call in calls if _name(call) in _GUARDS]
+        guards = [
+            call
+            for call in _own_calls(scope, into_lambdas=False)
+            if _name(call) in _GUARDS
+        ]
         for call in calls:
             if _name(call) not in _READERS or id(call) in wrapped:
                 continue
@@ -185,14 +190,22 @@ def _sites(
     return found
 
 
-def _own_calls(scope: ast.AST) -> list[ast.Call]:
+def _own_calls(scope: ast.AST, *, into_lambdas: bool = True) -> list[ast.Call]:
     """The calls of ``scope`` itself: none inside a function or a class
-    within it, which is a scope of its own."""
+    within it, which is a scope of its own, and with ``into_lambdas`` false
+    none inside a lambda, which may never run."""
+    stops: tuple[type[ast.AST], ...] = (
+        ast.FunctionDef,
+        ast.AsyncFunctionDef,
+        ast.ClassDef,
+    )
+    if not into_lambdas:
+        stops += (ast.Lambda,)
     calls = []
     pending = list(ast.iter_child_nodes(scope))
     while pending:
         node = pending.pop()
-        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
+        if isinstance(node, stops):
             continue
         if isinstance(node, ast.Call):
             calls.append(node)
@@ -584,11 +597,16 @@ _IMPORTED = types.SimpleNamespace(load_case=load_case, refuse_holdout=refuse_hol
             ),
             True,
         ),
+        (
+            "check = lambda: refuse_holdout(case_id)\n    load_case(CORPUS / case_id)",
+            True,
+        ),
     ],
 )
 def test_a_guard_binds_only_before_the_read_and_on_its_case(body, reported):
-    """A ``load_case`` call is guarded only by a guard call before it, on the
-    same case."""
+    """A ``load_case`` call is guarded only by a guard call in the same
+    function, not in an inner function or a lambda, before it and on the same
+    case, or around it. A read with no positional case is never guarded."""
     sites = _sites_in(f"def read(case_id, a, b, entry):\n    {body}\n", _IMPORTED)
     assert (sites == {"x.py:read"}) is reported
 
@@ -613,3 +631,8 @@ def test_a_read_at_module_level_is_reported_under_the_module():
 
 def _no_import() -> object:
     raise AssertionError("an experiment script is read by name, never imported")
+
+
+def test_a_read_in_a_class_body_is_reported_under_the_class():
+    source = "class Fixture:\n    CASE = load_case(CORPUS / '01-payments-checkout')\n"
+    assert _sites_in(source, _IMPORTED) == {"x.py:Fixture"}
