@@ -15,13 +15,12 @@ import re
 import socket
 import struct
 import subprocess
-import time
 import zlib
 from pathlib import Path
 
 import pytest
 
-from katra import images, sandbox
+from katra import images, sandbox, sandbox_runner
 from katra.images import DecodedImage, ImageDecoderMissing, ImageRefusal, decode_image
 from tests.image_checks import png_chunk
 from tests.source_tree import REPO_ROOT
@@ -136,10 +135,10 @@ def test_a_heic_file_is_refused_by_its_first_bytes(monkeypatch):
     """The service refuses HEIC before the decoder runs, and asks for a JPEG
     or a PNG."""
 
-    def no_run(argv, data):
+    def no_run(parser, argv, data, limits, **kwargs):
         raise AssertionError("the decoder ran")
 
-    monkeypatch.setattr(images, "_run", no_run)
+    monkeypatch.setattr(sandbox_runner, "run", no_run)
     refusal = _refused(b"\x00\x00\x00\x18ftypheic\x00\x00\x00\x00mif1heic")
 
     assert refusal.cause == "heic"
@@ -153,10 +152,10 @@ class _Ran(Exception):
 def _no_decoder(monkeypatch) -> None:
     """Stop at the decoder's run, with a decoder path that exists."""
 
-    def ran(argv, data):
+    def ran(parser, argv, data, limits, **kwargs):
         raise _Ran
 
-    monkeypatch.setattr(images, "_run", ran)
+    monkeypatch.setattr(sandbox_runner, "run", ran)
     monkeypatch.setattr(images, "DECODER", Path(__file__))
 
 
@@ -472,82 +471,47 @@ def test_a_refusal_line_too_deep_to_parse_does_not_decode(monkeypatch):
     decode. Python 3.11 raises ``RecursionError`` at 1,000 levels, inside
     the stderr limit; the test raises it at each version."""
 
-    def refused(argv, data):
+    def refused(parser, argv, data, limits, **kwargs):
         return subprocess.CompletedProcess(argv, 3, b"", b"[[[]]]\n")
 
     def too_deep(text):
         raise RecursionError("maximum recursion depth exceeded")
 
-    monkeypatch.setattr(images, "_run", refused)
+    monkeypatch.setattr(sandbox_runner, "run", refused)
     monkeypatch.setattr(json, "loads", too_deep)
 
     assert _refused(_png(1, 1)).cause == "undecodable"
 
 
 def test_a_launcher_fault_is_an_install_fault(monkeypatch):
-    def fault(argv, data):
+    def fault(parser, argv, data, limits, **kwargs):
         return subprocess.CompletedProcess(
             argv, sandbox.FAULT_EXIT, b"", b"the sandbox of image-decoder: refused"
         )
 
-    monkeypatch.setattr(images, "_run", fault)
+    monkeypatch.setattr(sandbox_runner, "run", fault)
     with pytest.raises(ImageDecoderMissing, match="refused"):
         decode_image(_png(1, 1))
 
 
 def test_a_python_that_cannot_start_the_launcher_is_an_install_fault(monkeypatch):
-    def denied(argv, data):
+    def denied(parser, argv, data, limits, **kwargs):
         raise PermissionError(13, "Permission denied")
 
-    monkeypatch.setattr(images, "_run", denied)
+    monkeypatch.setattr(sandbox_runner, "run", denied)
     with pytest.raises(ImageDecoderMissing, match="Permission denied"):
         decode_image(_png(1, 1))
 
 
 def test_a_decode_past_the_time_limit_is_refused(monkeypatch):
-    def slow(argv, data):
+    def slow(parser, argv, data, limits, **kwargs):
         raise subprocess.TimeoutExpired(argv, images.DECODE_TIMEOUT_SECONDS)
 
-    monkeypatch.setattr(images, "_run", slow)
+    monkeypatch.setattr(sandbox_runner, "run", slow)
     refusal = _refused(_png(1, 1))
 
     assert refusal.cause == "timeout"
     assert "longer than 20 s" in refusal.message
-
-
-def test_the_run_kills_a_process_past_the_time_limit(monkeypatch):
-    """The run of the decoder ends at the deadline, also for a process that
-    writes nothing."""
-    monkeypatch.setattr(images, "DECODE_TIMEOUT_SECONDS", 1)
-    started = time.monotonic()
-
-    with pytest.raises(subprocess.TimeoutExpired):
-        images._run(["/bin/sleep", "30"], b"")
-
-    assert time.monotonic() - started < 10
-
-
-def test_the_run_kills_a_process_that_writes_past_its_limit():
-    """A process that writes without end on stdout is killed when its output
-    goes past the largest output of a correct decoder: the JSON line and the
-    largest PNG."""
-    with pytest.raises(images._OutputTooLarge):
-        images._run(["/usr/bin/yes"], b"")
-
-
-def test_the_run_kills_a_process_that_writes_past_its_stderr_limit():
-    """A process that writes without end on stderr is killed when its stderr
-    goes past 4,096 bytes."""
-    with pytest.raises(images._OutputTooLarge):
-        images._run(["/bin/sh", "-c", "exec /usr/bin/yes >&2"], b"")
-
-
-def test_the_run_writes_the_whole_input_and_keeps_the_whole_output():
-    data = bytes(range(256)) * 4_000
-
-    done = images._run(["/bin/cat"], data)
-
-    assert (done.returncode, done.stdout, done.stderr) == (0, data, b"")
 
 
 @pytest.mark.parametrize(
@@ -595,9 +559,9 @@ def test_each_other_end_of_the_decoder_is_an_image_that_does_not_decode(
     """The service reads the decoder's output in its two shapes only, and
     refuses each other output as an image that does not decode."""
 
-    def ended(argv, data):
+    def ended(parser, argv, data, limits, **kwargs):
         return subprocess.CompletedProcess(argv, code, stdout, stderr)
 
-    monkeypatch.setattr(images, "_run", ended)
+    monkeypatch.setattr(sandbox_runner, "run", ended)
 
     assert _refused(_png(1, 1)).cause == "undecodable"

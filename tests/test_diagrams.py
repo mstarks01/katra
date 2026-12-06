@@ -7,13 +7,12 @@ import logging
 import re
 import shutil
 import subprocess
-import sys
 import time
 from pathlib import Path
 
 import pytest
 
-from katra import deployment, execution, sandbox
+from katra import deployment, execution, sandbox, sandbox_runner
 from katra.diagrams import (
     BUNDLE,
     NODE_FLOOR,
@@ -55,15 +54,22 @@ def _ran(
     raises: BaseException | None = None,
     stderr: str = "",
 ):
-    """A fake ``subprocess.run`` that raises ``raises``, or ends with ``code``
-    and prints ``stdout`` and ``stderr``."""
+    """A fake :func:`katra.sandbox_runner.run` that raises ``raises``, or
+    ends with ``code`` and prints ``stdout`` and ``stderr``."""
 
-    def run(argv, **kwargs):
+    def run(parser, argv, data, limits, **kwargs):
         if raises is not None:
             raise raises
-        return subprocess.CompletedProcess(argv, code, stdout=stdout, stderr=stderr)
+        return subprocess.CompletedProcess(
+            argv, code, stdout=stdout.encode(), stderr=stderr.encode()
+        )
 
     return run
+
+
+def _failed_npm(argv, **kwargs):
+    """A fake ``subprocess.run`` of npm that cannot start."""
+    raise PermissionError(13, "Permission denied")
 
 
 #: A structure of the probe's flowchart, as ``read.mjs`` prints it.
@@ -110,8 +116,8 @@ def edges(reading: DiagramStructure) -> list[tuple[str, str, str, str, int | Non
 
 
 #: Each outcome of :func:`read_diagram` on the probe's flowchart that is not a
-#: structure: the fake ``subprocess.run`` that gives it, and what the fault
-#: names.
+#: structure: the fake :func:`katra.sandbox_runner.run` that gives it, and what
+#: the fault names.
 FAULTS = {
     "refused": (_ran(stdout=json.dumps({"refused": "boom"})), "refused a valid"),
     "a crash with no output": (_ran(code=1), "no reading"),
@@ -382,6 +388,41 @@ class TestTheReader:
         reading = read_diagram("flowchart LR\n  a --> b\n")
         assert reading == DiagramRefusal(refused="PATH", cause="reader")
 
+    @staticmethod
+    def _reader(tmp_path, monkeypatch, script: str) -> None:
+        """Put ``script`` in the place of the reader's bundle."""
+        (tmp_path / BUNDLE).parent.mkdir()
+        (tmp_path / BUNDLE).write_text(script)
+        monkeypatch.setattr(deployment, "DEFAULT_DIAGRAM_READER_DIR", tmp_path)
+
+    def test_a_reader_that_writes_past_its_output_limit_gives_no_reading(
+        self, tmp_path, monkeypatch
+    ):
+        """The service keeps no more of the reader's stdout than the largest
+        reading of the diagram, so a last line past the limit is no
+        reading."""
+        self._reader(
+            tmp_path,
+            monkeypatch,
+            'process.stdout.write("x".repeat(1_000_000) + "\\n");\n'
+            'console.log(JSON.stringify({ refused: "the last line" }));\n',
+        )
+        reading = read_diagram("flowchart LR\n  a --> b\n")
+        assert reading.cause == "reader"
+        assert reading.refused.endswith("and no reading")
+
+    def test_a_last_line_too_deep_to_parse_gives_no_reading(
+        self, tmp_path, monkeypatch
+    ):
+        """A JSON line nested deeper than the parser reads is no reading. The
+        line of 20,000 brackets is inside the output limit of a diagram of
+        1,013 bytes."""
+        self._reader(tmp_path, monkeypatch, 'console.log("[".repeat(20_000));\n')
+        reading = read_diagram("flowchart LR\n" + "  a --> b\n" * 100)
+        assert reading == DiagramRefusal(
+            refused="the reader ended with code 0 and no reading", cause="reader"
+        )
+
     def test_a_missing_node_raises_with_the_install_step(self, tmp_path, monkeypatch):
         monkeypatch.setenv("PATH", str(tmp_path))
         with pytest.raises(DiagramReaderMissing, match="install Node"):
@@ -398,13 +439,13 @@ class TestTheReader:
 
     def test_a_reader_that_cannot_start_is_an_install_fault(self, monkeypatch):
         denied = PermissionError(13, "Permission denied")
-        monkeypatch.setattr(subprocess, "run", _ran(raises=denied))
+        monkeypatch.setattr(sandbox_runner, "run", _ran(raises=denied))
         with pytest.raises(DiagramReaderMissing, match="Permission denied"):
             read_diagram("flowchart LR\n  a --> b\n")
 
     @pytest.mark.parametrize("line", ["[1, 2]", '"structure"', "3", "null"])
     def test_a_last_line_that_is_no_json_object_is_no_reading(self, line, monkeypatch):
-        monkeypatch.setattr(subprocess, "run", _ran(stdout=line))
+        monkeypatch.setattr(sandbox_runner, "run", _ran(stdout=line))
         reading = read_diagram("flowchart LR\n  a --> b\n")
         assert reading == DiagramRefusal(
             refused="the reader ended with code 0 and no reading", cause="reader"
@@ -414,7 +455,7 @@ class TestTheReader:
         self, monkeypatch
     ):
         monkeypatch.setattr(
-            subprocess, "run", _ran(raises=subprocess.TimeoutExpired("node", 20))
+            sandbox_runner, "run", _ran(raises=subprocess.TimeoutExpired("node", 20))
         )
         assert read_diagram("flowchart LR\n  a --> b\n").cause == "timeout"
 
@@ -423,7 +464,7 @@ class TestTheReader:
         """Each outcome of :func:`read_diagram` but a structure, as a fake
         ``node`` gives it."""
         run, named = FAULTS[outcome]
-        monkeypatch.setattr(subprocess, "run", run)
+        monkeypatch.setattr(sandbox_runner, "run", run)
         assert named in reader_fault()
 
     def test_the_startup_check_names_a_missing_reader(self, tmp_path, monkeypatch):
@@ -490,7 +531,10 @@ class TestTheReader:
         ids=["missing", "not executable", "other OSError", "timeout", "failed"],
     )
     def test_the_install_does_nothing_where_npm_cannot_run(self, error, monkeypatch):
-        monkeypatch.setattr(subprocess, "run", _ran(raises=error))
+        def npm(argv, **kwargs):
+            raise error
+
+        monkeypatch.setattr(subprocess, "run", npm)
         install_reader()
 
     @pytest.mark.parametrize("outcome", sorted(FAULTS))
@@ -498,12 +542,8 @@ class TestTheReader:
         """ADR 0122: where the second reading also fails, the app logs a
         warning and still starts. A failed npm run is ignored too."""
         run, named = FAULTS[outcome]
-        npm = PermissionError(13, "Permission denied")
-
-        def node_or_npm(argv, **kwargs):
-            return _ran(raises=npm)(argv) if argv[0] == "npm" else run(argv, **kwargs)
-
-        monkeypatch.setattr(subprocess, "run", node_or_npm)
+        monkeypatch.setattr(sandbox_runner, "run", run)
+        monkeypatch.setattr(subprocess, "run", _failed_npm)
         with caplog.at_level(logging.WARNING, logger="webapp"):
             prepare_diagram_reader()
         assert [record.levelname for record in caplog.records] == ["WARNING"]
@@ -512,14 +552,16 @@ class TestTheReader:
     def test_the_app_installs_nothing_where_the_reader_runs(self, monkeypatch, caplog):
         calls = []
 
-        def node_or_npm(argv, **kwargs):
-            calls.append(argv[0])
-            return _ran(stdout=json.dumps({"structure": STRUCTURE}))(argv)
+        def node(parser, argv, data, limits, **kwargs):
+            calls.append(parser)
+            reading = _ran(stdout=json.dumps({"structure": STRUCTURE}))
+            return reading(parser, argv, data, limits)
 
-        monkeypatch.setattr(subprocess, "run", node_or_npm)
+        monkeypatch.setattr(sandbox_runner, "run", node)
+        monkeypatch.setattr(subprocess, "run", _failed_npm)
         with caplog.at_level(logging.INFO, logger="webapp"):
             prepare_diagram_reader()
-        assert calls == [sys.executable]
+        assert calls == ["diagram-reader"]
         assert not caplog.records
 
 

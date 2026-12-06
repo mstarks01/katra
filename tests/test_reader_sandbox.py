@@ -6,22 +6,29 @@ built image too.
 
 from __future__ import annotations
 
+import csv
 import json
+import os
+import resource
 import subprocess
 import sys
 from pathlib import Path
+from typing import Literal, get_args
 
 import pytest
 
-from katra import sandbox
+from katra import sandbox, sandbox_runner
 from katra.diagrams import DiagramReaderMissing, read_diagram
 from tests import image_checks
 
 #: Each reach of a Python program under the reader's filter, with no
 #: permission model of Node: the error name of each refusal, or ``reached``.
 _FILTERED = """\
-import errno, fcntl, json, os, socket, struct, threading
+import ctypes, errno, fcntl, json, os, resource, socket, struct, sys, threading
 
+parent = os.getppid()
+cpu_limit, nice = json.loads(sys.argv[1])
+libc = ctypes.CDLL(None, use_errno=True)
 reaches = {}
 
 def attempt(name, reach):
@@ -80,7 +87,85 @@ attempt(
         lambda fd: fcntl.ioctl(fd, 0x8902, struct.pack("i", os.getppid()))
     ),
 )
+attempt(
+    "give the signals of a terminal to a process group with TIOCSPGRP",
+    lambda: on_a_pipe(
+        lambda fd: fcntl.ioctl(fd, 0x5410, struct.pack("i", os.getpgid(0)))
+    ),
+)
+attempt(
+    "put input in a terminal with TIOCSTI",
+    lambda: on_a_pipe(lambda fd: fcntl.ioctl(fd, 0x5412, b"x")),
+)
 attempt("start a thread", thread)
+
+def checked(found):
+    if found < 0:
+        raise OSError(ctypes.get_errno(), "a libc call")
+    return found
+
+def ioprio(call, *args):
+    return checked(libc.syscall(call, *args))
+
+def own_cpus_by_thread_id():
+    found = []
+    started = threading.Thread(
+        target=lambda: found.append(os.sched_getaffinity(threading.get_native_id()))
+    )
+    started.start()
+    started.join()
+    if not found:
+        raise OSError(errno.EPERM, "the thread read no CPUs")
+
+attempt(
+    "set the CPU limit of the parent",
+    lambda: resource.prlimit(parent, resource.RLIMIT_CPU, tuple(cpu_limit)),
+)
+attempt(
+    "set the CPU limit of itself",
+    lambda: resource.prlimit(0, resource.RLIMIT_CPU, tuple(cpu_limit)),
+)
+attempt(
+    "set the CPU limit of itself by its ID",
+    lambda: resource.prlimit(os.getpid(), resource.RLIMIT_CPU, tuple(cpu_limit)),
+)
+attempt(
+    "set the nice value of the parent",
+    lambda: os.setpriority(os.PRIO_PROCESS, parent, nice),
+)
+attempt("set the nice value of itself", lambda: os.setpriority(os.PRIO_PROCESS, 0, nice))
+attempt(
+    "set the nice value of a process group",
+    lambda: os.setpriority(os.PRIO_PGRP, 2**30, nice),
+)
+attempt(
+    "set the nice value of a user",
+    lambda: os.setpriority(os.PRIO_USER, 2**30, nice),
+)
+attempt(
+    "set the CPUs of the parent",
+    lambda: os.sched_setaffinity(parent, os.sched_getaffinity(parent)),
+)
+attempt("set the CPUs of itself", lambda: os.sched_setaffinity(0, os.sched_getaffinity(0)))
+attempt("read its own CPUs in a thread by its thread ID", own_cpus_by_thread_id)
+attempt(
+    "set the I/O priority of the parent",
+    lambda: ioprio(251, 1, parent, ioprio(252, 1, parent)),
+)
+attempt(
+    "set the scheduling policy of the parent",
+    lambda: os.sched_setscheduler(parent, os.sched_getscheduler(parent), os.sched_param(0)),
+)
+attempt(
+    "set its own thread name with PR_SET_NAME",
+    lambda: checked(libc.prctl(15, ctypes.c_char_p(b"probe"), 0, 0, 0)),
+)
+attempt(
+    "read the core scheduling cookie of the parent",
+    lambda: checked(
+        libc.prctl(62, 0, parent, 0, ctypes.byref(ctypes.c_ulong()))
+    ),
+)
 print(json.dumps(reaches))
 """
 
@@ -99,16 +184,30 @@ def _launch(argv: list[str]) -> subprocess.CompletedProcess[str]:
 def test_the_reader_reaches_no_file_socket_process_or_signal():
     """A probe in the place of the bundle, through the command of
     :func:`read_diagram`, cannot open ``secret.key``, open a socket, start a
-    process or signal the service."""
+    process, signal the service or change its priority."""
     image_checks.check_that_the_reader_reaches_nothing_outside_its_bundle()
 
 
 def test_the_filter_refuses_each_socket_process_namespace_and_signal():
     """The filter alone refuses each of them to native code, also a pipe
-    whose ``SIGIO`` goes to the parent, and lets a thread start and a signal
-    reach the process itself."""
+    whose ``SIGIO`` goes to the parent, and each call that acts on the
+    parent, on a process group or on a user. It lets a thread start, a signal
+    reach the process itself, the process set its own limits and its thread
+    name, and a thread read its own CPUs by its thread ID."""
+    given = [
+        resource.getrlimit(resource.RLIMIT_CPU),
+        os.getpriority(os.PRIO_PROCESS, 0),
+    ]
     done = _launch(
-        sandbox.command("diagram-reader", sys.executable, "-I", "-S", "-c", _FILTERED)
+        sandbox.command(
+            "diagram-reader",
+            sys.executable,
+            "-I",
+            "-S",
+            "-c",
+            _FILTERED,
+            json.dumps(given),
+        )
     )
 
     assert json.loads(done.stdout) == {
@@ -123,7 +222,23 @@ def test_the_filter_refuses_each_socket_process_namespace_and_signal():
         "choose the signal of a pipe": "EPERM",
         "give the signals of a pipe to the parent with FIOSETOWN": "EPERM",
         "give the signals of a pipe to the parent with SIOCSPGRP": "EPERM",
+        "give the signals of a terminal to a process group with TIOCSPGRP": "EPERM",
+        "put input in a terminal with TIOCSTI": "EPERM",
         "start a thread": "reached",
+        "set the CPU limit of the parent": "EPERM",
+        "set the CPU limit of itself": "reached",
+        "set the CPU limit of itself by its ID": "reached",
+        "set the nice value of the parent": "EPERM",
+        "set the nice value of itself": "reached",
+        "set the nice value of a process group": "EPERM",
+        "set the nice value of a user": "EPERM",
+        "set the CPUs of the parent": "EPERM",
+        "set the CPUs of itself": "reached",
+        "read its own CPUs in a thread by its thread ID": "reached",
+        "set the I/O priority of the parent": "EPERM",
+        "set the scheduling policy of the parent": "EPERM",
+        "set its own thread name with PR_SET_NAME": "reached",
+        "read the core scheduling cookie of the parent": "EPERM",
     }
 
 
@@ -162,15 +277,15 @@ def test_a_launcher_fault_is_an_install_fault(monkeypatch):
     """Where the launcher cannot put on the filter, the read raises and Node
     does not run."""
 
-    def fault(argv, **kwargs):
+    def fault(parser, argv, data, limits, **kwargs):
         return subprocess.CompletedProcess(
             argv,
             sandbox.FAULT_EXIT,
-            stdout="",
-            stderr="the sandbox of the reader cannot start: refused",
+            stdout=b"",
+            stderr=b"the sandbox of the reader cannot start: refused",
         )
 
-    monkeypatch.setattr(subprocess, "run", fault)
+    monkeypatch.setattr(sandbox_runner, "run", fault)
     with pytest.raises(DiagramReaderMissing, match="sandbox of the reader"):
         read_diagram("flowchart LR\n  a --> b\n")
 
@@ -193,3 +308,52 @@ def test_a_process_that_sets_not_dumpable_is_not_dumpable():
     )
 
     assert done.stdout.strip() == "0"
+
+
+#: What a system call can do to a process other than the caller: ``acts``
+#: changes it, signals it or reaches its memory, ``reads`` reads a fact of it
+#: and changes nothing, ``own`` reaches only the caller or a child of the
+#: caller, and ``none`` names no process.
+_Reach = Literal["acts", "reads", "own", "none"]
+
+#: The x86_64 system call table of Linux 7.0, with the reach of each call.
+_TABLE = Path(__file__).parent / "fixtures" / "x86_64_system_calls.tsv"
+
+
+def _table() -> list[dict[str, str]]:
+    """Each row of :data:`_TABLE`."""
+    with _TABLE.open(encoding="utf-8") as table:
+        lines = [line for line in table if not line.startswith("#")]
+    return list(csv.DictReader(lines, delimiter="\t"))
+
+
+def test_each_call_that_acts_on_another_process_has_a_rule_of_the_reader():
+    """Each call of the x86_64 table that can act on another process, a
+    process group or a user is in the closed list of calls that must name
+    the reader, in the reader's table of refused calls, or is a call whose
+    commands that name a process the filter refuses."""
+    rows = _table()
+    ruled = (
+        set(sandbox.PROCESS_TARGETS)
+        | set(sandbox.READER_DENIED)
+        | set(sandbox._PROCESS_COMMANDS)
+    )
+
+    assert {row["target"] for row in rows} <= set(get_args(_Reach))
+    assert len(rows) == len({row["name"] for row in rows}) == 385
+    unruled = [row["name"] for row in rows if row["target"] == "acts"]
+    assert [name for name in unruled if name not in ruled] == []
+    assert {
+        row["name"] for row in rows if row["name"] in sandbox.PROCESS_TARGETS
+    } == set(sandbox.PROCESS_TARGETS)
+    assert all(
+        row["target"] == "acts"
+        for row in rows
+        if row["name"] in sandbox.PROCESS_TARGETS
+    )
+
+
+def test_each_number_of_the_filter_is_the_number_of_the_table():
+    numbers = {row["name"]: int(row["number"]) for row in _table()}
+
+    assert {name: numbers[name] for name in sandbox._X86_64} == sandbox._X86_64
