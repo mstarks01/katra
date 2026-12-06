@@ -20,6 +20,7 @@ import pytest
 from fastapi.testclient import TestClient
 from google.adk.models.llm_request import LlmRequest
 from google.adk.models.llm_response import LlmResponse
+from pydantic import Field
 
 from katra import image_reading
 from katra.image_reading import ImageModel
@@ -50,11 +51,13 @@ WAIT_SECONDS = 5.0
 class HeldModel(ScriptedModel):
     """The scripted model, which answers only after the test releases it."""
 
-    release: threading.Event = threading.Event()
+    started: threading.Event = Field(default_factory=threading.Event)
+    release: threading.Event = Field(default_factory=threading.Event)
 
     async def generate_content_async(
         self, llm_request: LlmRequest, stream: bool = False
     ) -> AsyncGenerator[LlmResponse, None]:
+        self.started.set()
         while not self.release.is_set():
             await asyncio.sleep(0.01)
         async for response in super().generate_content_async(llm_request, stream):
@@ -126,9 +129,15 @@ class Form:
         body = posted("A web app.") | {"readings": list(reading_ids)}
         return self.client.post("/analyze", json=body, headers=SAME_ORIGIN)
 
+    def call(self, function, *args):
+        """Run the store's ``function`` on the loop of the app."""
+        portal = self.client.portal
+        assert portal is not None, "the client runs as a context"
+        return portal.call(function, *args)
+
     def held(self, reading_id: str):
         """The direct upload's row that the store holds, or ``None``."""
-        return self.client.portal.call(
+        return self.call(
             self.store.direct_reading, reading_id, WEB_OWNER, datetime.now(UTC)
         )
 
@@ -210,9 +219,7 @@ class TestTheReview:
         assert form.confirm(form.get(draft["id"]).json()).status_code == 200
         started = form.analyze(draft["id"])
         assert started.status_code == 200, started.text
-        sources = form.client.portal.call(
-            form.store.sources, started.json()["run"], WEB_OWNER
-        )
+        sources = form.call(form.store.sources, started.json()["run"], WEB_OWNER)
         assert (sources[-1].kind, sources[-1].label) == ("diagram", "whiteboard.jpg")
 
     def test_a_draft_is_refused_by_the_analysis(self, form):
@@ -244,10 +251,7 @@ class TestTheRemove:
         model = HeldModel(model="held", answer=scripted().answer)
         with Form(tiers, model) as app:
             started = app.start()
-            deadline = time.monotonic() + WAIT_SECONDS
-            while not model.requests:
-                assert time.monotonic() < deadline, "the call did not start"
-                time.sleep(0.01)
+            assert model.started.wait(WAIT_SECONDS), "the call did not start"
             assert app.remove(started).status_code == 204
             assert app.get(started).status_code == 404
             # One owner's readings run one at a time, so the next one ends
@@ -273,7 +277,7 @@ class TestTheRemove:
                 404,
                 {"message": MISSING_DIAGRAM},
             )
-            kept = app.client.portal.call(app.store.file_readings, file.id, WEB_OWNER)
+            kept = app.call(app.store.file_readings, file.id, WEB_OWNER)
             assert kept == [row]
 
 
@@ -308,7 +312,7 @@ def test_a_foreign_an_expired_and_a_missing_reading_get_one_answer(tiers, decode
                 ), (method, path)
             refused = app.analyze(reading_id)
             assert refused.json()["message"] == OWNER_FILE_GONE
-        held = app.client.portal.call(
+        held = app.call(
             app.store.confirmed_reading,
             foreign.id,
             "another-account",
@@ -336,9 +340,7 @@ def test_repeated_names_get_numbered_labels_in_list_order(tiers, decode):
             direct.append(draft["id"])
         started = app.analyze(direct[0], in_files.id, direct[1])
         assert started.status_code == 200, started.text
-        sources = app.client.portal.call(
-            app.store.sources, started.json()["run"], WEB_OWNER
-        )
+        sources = app.call(app.store.sources, started.json()["run"], WEB_OWNER)
         assert [s.label for s in sources if s.kind == "diagram"] == [
             "net.png",
             "net.png (2)",

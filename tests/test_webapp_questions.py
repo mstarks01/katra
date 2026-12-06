@@ -672,10 +672,14 @@ for (const id of ["analyze","description","problem","go","load","ask",
                   "controls-choose","controls-dialog","controls-find","controls-all","controls-none",
                   "controls-count","controls-status","controls-recover","controls-retry","controls-skip","go-wait","controls-unfit","controls-unfit-summary","controls-unfit-rows",
                   "controls-done","frameworks","frameworks-toggle","frameworks-panel",
-                  "frameworks-summary","main"])
+                  "frameworks-summary","main","diagram-rows","diagram-wait","diagram-review",
+                  "diagram-review-name","diagram-review-notice","diagram-review-problem",
+                  "diagram-review-host","diagram_images"])
   ids[id] = new Node(id);
 ids.questions.append(ids.list);
 ids["upload-file"].dataset.maxBytes = "64";
+ids["upload-file"].dataset.maxSources = "10";
+ids.diagram_images.textContent = DIAGRAM_IMAGES;
 ids["upload-file"].files = [];
 ids.description.dataset.maxBytes = "1000000";
 ids["analysis-name"].value = "Test analysis";
@@ -713,6 +717,18 @@ const settle = () => new Promise((r) => setTimeout(r, 0));
 """
 
 
+#: What the form reads of the image upload: a service that reads no image.
+_DIAGRAM_IMAGES = {
+    "reads_images": False,
+    "extensions": [".png"],
+    "max_bytes": 64,
+    "too_large": "Too large.",
+    "max_sources": 10,
+    "type_nouns": dict(ELEMENT_TYPE_NOUNS),
+    "limits": {"items": 24, "name": 200, "data": 1000},
+}
+
+
 def _presented(rows: list[dict]) -> list[list[str]]:
     """The keys of a list a page shows before any answer: every row but a
     part whose parent the list also asks (QuestionSet.presented)."""
@@ -738,6 +754,8 @@ def _run_form_script(steps: str, search: str = "") -> dict:
             "passkey.js",
             "recent_login.js",
             "form_controls.js",
+            "reading_review.js",
+            "form_diagrams.js",
             "first_run.js",
         )
     )
@@ -753,6 +771,7 @@ def _run_form_script(steps: str, search: str = "") -> dict:
         .replace("REFUSALS", json.dumps(json.dumps(file_refusals(64, 3))))
         .replace("PAGE_LABELS", json.dumps(json.dumps(PAGE_SOURCE_LABELS)))
         .replace("TYPE_NOUN_TABLE", json.dumps(json.dumps(dict(ELEMENT_TYPE_NOUNS))))
+        .replace("DIAGRAM_IMAGES", json.dumps(json.dumps(_DIAGRAM_IMAGES)))
         + script
         + "\n(async () => {\nawait settle(); await settle();\n"
         + steps

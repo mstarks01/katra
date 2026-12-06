@@ -130,24 +130,19 @@
   // lists the files in Files in a dialog, and the form lists the chosen ones.
   // The submission sends only the chosen IDs: the server reads each text from
   // the store. A chosen file that the list no longer holds stays on the form
-  // as "Missing" until it is removed. An image file goes in as its confirmed
-  // reading (ADR 0164), so only an image with a confirmed reading is offered.
+  // as "Missing" until it is removed. An image file goes to the diagram list
+  // of form_diagrams.js, and in as its confirmed reading (ADR 0164).
   const filesRows = document.getElementById("files-rows");
   const chosenList = document.getElementById("chosen-files");
   let ownerFiles = [];
   const chosen = new Set();
   const chosenFiles = () => ownerFiles.filter((file) => chosen.has(file.id));
+  const textIds = () => [...chosen];
   // The server counts the text of a reading, not the bytes of its image.
-  const chosenTexts = () => chosenFiles().filter((file) => !file.readings);
-  const chosenImages = () => chosenFiles().filter((file) => file.readings);
-  const textIds = () => {
-    const images = new Set(chosenImages().map((file) => file.id));
-    return [...chosen].filter((id) => !images.has(id));
-  };
   const updateDescriptionRemaining = () => {
     const used = [box.value, ...held().map(([, upload]) => upload.text)]
       .reduce((sum, text) => sum + new TextEncoder().encode(text).length, 0)
-      + chosenTexts().reduce((sum, file) => sum + file.size_bytes, 0);
+      + chosenFiles().reduce((sum, file) => sum + file.size_bytes, 0);
     const remaining = maxDescriptionBytes - used;
     remainingNote.textContent = remaining < 0
       ? "The description and the files are too long. Remove a file or shorten the description."
@@ -155,7 +150,11 @@
     remainingNote.classList.toggle("field-error", remaining < 0);
     return remaining;
   };
-  const needsDescription = () => !held().length && !chosen.size;
+  const needsDescription = () => !held().length && !chosen.size && !formDiagrams.count();
+  // How many more sources the analysis takes: the description where it holds
+  // text, each upload, each chosen file and each diagram count one each.
+  const sourceRoom = () => Number(uploadFile.dataset.maxSources)
+    - (box.value.trim() ? 1 : 0) - held().length - chosen.size - formDiagrams.count();
   const removeButton = (id) => {
     const remove = document.createElement("button");
     remove.type = "button";
@@ -192,7 +191,10 @@
       // A failed read leaves `body` null.
     }
     filesFailed = !Array.isArray(body);
-    if (!filesFailed) ownerFiles = body;
+    if (!filesFailed) {
+      ownerFiles = body;
+      formDiagrams.refreshFiles(ownerFiles);
+    }
     drawChosen();
   };
   // The dialog ticks the chosen files. Select makes the ticked files the
@@ -205,17 +207,15 @@
       const tick = document.createElement("input");
       tick.type = "checkbox";
       tick.value = file.id;
-      tick.checked = chosen.has(file.id);
+      tick.dataset.image = file.readings ? "true" : "";
+      tick.checked = file.readings ? formDiagrams.fileIds().includes(file.id) : chosen.has(file.id);
       const name = document.createElement("span");
       name.className = "file-name";
       name.textContent = file.name;
       const facts = document.createElement("span");
       facts.className = "hint";
       facts.textContent = `${textFile.kindLabel(file.kind)} · ${file.format_label} · ${textFile.size(file.size_bytes)}`;
-      if (file.readings && !file.readings.confirmed) {
-        tick.disabled = !chosen.has(file.id);
-        facts.textContent += " · Confirm its reading in Files first";
-      }
+      if (file.readings && !file.readings.confirmed) facts.textContent += " · Review its reading on this form";
       row.append(tick, name, facts);
       return row;
     });
@@ -232,11 +232,15 @@
   };
   document.getElementById("files-cancel").addEventListener("click", () => filesDialog.close());
   document.getElementById("files-select").addEventListener("click", () => {
+    const images = [];
     for (const tick of filesRows.querySelectorAll("input[type=checkbox]")) {
-      if (tick.checked) chosen.add(tick.value);
+      if (tick.dataset.image) {
+        if (tick.checked) images.push(tick.value);
+      } else if (tick.checked) chosen.add(tick.value);
       else chosen.delete(tick.value);
     }
     filesDialog.close();
+    formDiagrams.chooseFiles(images, ownerFiles);
     drawChosen();
   });
 
@@ -282,20 +286,26 @@
     document.getElementById(`${kind}-note`).hidden = text === null;
     box.required = needsDescription();
     updateDescriptionRemaining();
+    formDiagrams.redraw();
   };
   Object.keys(UPLOADS).forEach(kind => document.getElementById(`${kind}-remove`)
     .addEventListener("click", () => hold(kind, null, "")));
+  // Each image goes to the diagram list, one row each. A text file goes in
+  // as before; of several, each takes its kind's place in turn.
   uploadFile.addEventListener("change", async () => {
-    const [file] = uploadFile.files;
+    const files = [...uploadFile.files];
     uploadFile.value = "";
-    if (!file) return;
-    const read = await textFile.read(file, maxUploadBytes, "The page reads");
-    if (read.error) {
-      fail(read.error);
-      return;
-    }
     problem.hidden = true;
-    hold(read.row.default_kind, read.text, file.name);
+    const images = files.filter((file) => formDiagrams.isImage(file.name));
+    if (images.length) formDiagrams.addImages(images, sourceRoom(), fail);
+    for (const file of files.filter((each) => !images.includes(each))) {
+      const read = await textFile.read(file, maxUploadBytes, "The page reads");
+      if (read.error) {
+        fail(read.error);
+        continue;
+      }
+      hold(read.row.default_kind, read.text, file.name);
+    }
   });
 
   // The description goes with an upload or a file only where it holds text,
@@ -316,10 +326,17 @@
   const closed = document.getElementById("no-framework") !== null;
   let running = false;
   const gate = () => {
-    go.disabled = closed || running || !formControls.ready();
+    go.disabled = closed || running || !formControls.ready() || formDiagrams.waiting() > 0;
     formControls.hold(running);
   };
   formControls.onChange(gate);
+  formDiagrams.init({
+    onChange: () => {
+      box.required = needsDescription();
+      gate();
+    },
+    hasMermaid: () => UPLOADS.diagram.text !== null,
+  });
   // Nodes and strings, never markup. replaceChildren() inserts a string as a
   // text node, so a source label or a validator message that spells markup
   // shows the characters the submitter typed. Same rule as the report viewer,
@@ -370,8 +387,8 @@
       fail("The description and the files are too long. Remove a file or shorten the description.");
       return;
     }
-    if (chosenImages().some((file) => !file.readings.confirmed)) {
-      fail("A chosen diagram image has no confirmed reading. Confirm it in Files, or remove it.");
+    if (formDiagrams.waiting()) {
+      fail("Review each diagram, or remove it, before you start the analysis.");
       return;
     }
 
@@ -395,7 +412,7 @@
           // A chosen file that the list no longer holds goes as a file, and
           // the server refuses it as missing.
           owner_files: textIds().length ? textIds() : undefined,
-          readings: chosenImages().length ? chosenImages().map((file) => file.readings.confirmed) : undefined,
+          readings: formDiagrams.count() ? formDiagrams.readingIds() : undefined,
           controls,
         }),
       });
@@ -1886,6 +1903,7 @@
       ask: ask.checked,
       answersFrom: answersFrom?.value || "",
       ownerFiles: [...chosen],
+      diagrams: formDiagrams.kept(),
       controls: formControls.ticks(),
       uploads: {},
       dropped: [],
@@ -1921,6 +1939,7 @@
         && typeof pick.on === "boolean" && pick.options && typeof pick.options === "object")
       && typeof kept.ask === "boolean" && text(kept.answersFrom)
       && Array.isArray(kept.ownerFiles) && kept.ownerFiles.every(text)
+      && Array.isArray(kept.diagrams) && kept.diagrams.every(formDiagrams.isKept)
       && (kept.controls === null || (Array.isArray(kept.controls) && kept.controls.every(text)))
       && kept.uploads && typeof kept.uploads === "object"
       && Object.values(kept.uploads).every((upload) => text(upload?.text) && text(upload.name))
@@ -1948,6 +1967,7 @@
       }
       for (const id of kept.ownerFiles) chosen.add(id);
       if (chosen.size) loadFiles();
+      formDiagrams.restore(kept.diagrams, loadFiles);
       formControls.restore(kept.controls);
       // This page kept the form when the earlier session ended, so it says so.
       const dropped = kept.dropped.map((label) => ` It could not keep the ${label.toLowerCase()}. Add it again.`);

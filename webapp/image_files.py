@@ -204,6 +204,14 @@ _READING_PAGE = (Path(__file__).parent / "file_reading.html").read_text(
 )
 
 
+#: The limits that the reading editor takes.
+READING_LIMITS = {
+    "items": MAX_ELEMENTS,
+    "name": NAME_MAX_CHARS,
+    "data": DATA_MAX_CHARS,
+}
+
+
 def _reading_file(file: OwnerFile) -> dict[str, object]:
     """What the review page reads of its file: the ID and the name, and the
     nouns and the limits that the reading editor takes."""
@@ -211,11 +219,20 @@ def _reading_file(file: OwnerFile) -> dict[str, object]:
         "id": file.id,
         "name": file.name,
         "type_nouns": dict(ELEMENT_TYPE_NOUNS),
-        "limits": {
-            "items": MAX_ELEMENTS,
-            "name": NAME_MAX_CHARS,
-            "data": DATA_MAX_CHARS,
-        },
+        "limits": READING_LIMITS,
+    }
+
+
+def form_image_fields(current: Current) -> dict[str, object]:
+    """What the analysis form reads of the image upload
+    (``form_diagrams.js``): :func:`image_upload_fields`, the source limit
+    that bounds the list of diagrams, and the nouns and the limits that the
+    reading editor takes."""
+    return {
+        **image_upload_fields(current),
+        "max_sources": current.answers.limits.max_sources,
+        "type_nouns": dict(ELEMENT_TYPE_NOUNS),
+        "limits": READING_LIMITS,
     }
 
 
@@ -352,6 +369,7 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
                         "service_answer.js",
                         "model_diagram.js",
                         "reading_editor.js",
+                        "reading_review.js",
                         "file_reading.js",
                     ),
                     workspace_style=WORKSPACE_STYLE,
@@ -663,9 +681,12 @@ class _FormReadings:
 
     def of(self, reading_id: str, owner_id: str) -> _FormReading | None:
         """The held reading ``reading_id`` of ``owner_id``, or ``None``:
-        another owner's reading reads as a missing one."""
+        another owner's reading, and one that the form removed, read as a
+        missing one."""
         entry = self.held.get(reading_id)
-        return entry if entry is not None and entry.owner_id == owner_id else None
+        if entry is None or entry.owner_id != owner_id or entry.removed:
+            return None
+        return entry
 
     @asynccontextmanager
     async def turn(self, owner_id: str) -> AsyncIterator[None]:
