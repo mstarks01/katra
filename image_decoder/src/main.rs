@@ -39,14 +39,16 @@ use image::metadata::Orientation;
 use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits};
 
 /// The formats that the decoder reads, and the copies of the pixel data that
-/// the decoder of each format holds at its peak. The TIFF decoder holds a
-/// second copy: a 200 MB TIFF of 50 megapixels peaks at 587 MB. A PNG of the
-/// same size peaks at 392 MB, one copy.
+/// the decoder of each format can hold at its peak, measured at 50
+/// megapixels. A PNG of 200 MB peaks at 392 MB, one copy. A TIFF of 200 MB
+/// peaks at 587 MB: the TIFF decoder holds a second copy. A GIF frame inside
+/// a larger canvas is a second copy (440 MB). A progressive JPEG holds its
+/// coefficients beside the output, about two more copies (441 MB).
 const PIXEL_COPIES: [(ImageFormat, u64); 6] = [
     (ImageFormat::Png, 1),
-    (ImageFormat::Jpeg, 1),
+    (ImageFormat::Jpeg, 3),
     (ImageFormat::WebP, 1),
-    (ImageFormat::Gif, 1),
+    (ImageFormat::Gif, 2),
     (ImageFormat::Bmp, 1),
     (ImageFormat::Tiff, 2),
 ];

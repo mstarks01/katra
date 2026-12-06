@@ -296,8 +296,9 @@ def test_the_decoder_reaches_no_file_socket_process_or_program(tmp_path):
     ``secret.key``, connect a socket, start a process, run a program, read
     the limits of its parent, set its CPUs or its priority, make a memory
     file, call ``bpf``, or add a filter with a flag. Its second filter
-    refuses an ``execveat`` of an absolute path on each descriptor. A call newer than ``fchmodat2`` gets ``ENOSYS``. A
-    map of 64 MiB works, and a map of 600 MiB is past the 512 MiB limit."""
+    refuses an ``execveat`` of an absolute path on each descriptor from 0
+    to 63. A call newer than ``fchmodat2`` gets ``ENOSYS``. A map of 64 MiB
+    works, and a map of 600 MiB is past the 512 MiB limit."""
     secret = tmp_path / "secret.key"
     secret.write_text("a secret")
     with (
@@ -370,6 +371,15 @@ def _rust_constant(name: str) -> int:
     source = (REPO_ROOT / "image_decoder" / "src" / "main.rs").read_text("utf-8")
     (value,) = re.findall(rf"^const {name}: \w+ = ([0-9_]+);$", source, re.MULTILINE)
     return int(value)
+
+
+def test_the_decoder_puts_on_its_second_filter_as_its_first_step():
+    """The first statement of the decoder's ``main`` is the call that puts on
+    the filter that refuses each ``execveat``, before the read of stdin."""
+    source = (REPO_ROOT / "image_decoder" / "src" / "main.rs").read_text("utf-8")
+    body = source.split("fn main() -> ExitCode {", 1)[1]
+
+    assert body.lstrip().startswith("if let Err(error) = lockdown::refuse_exec()")
 
 
 def test_the_service_reads_the_decoder_s_own_limits():

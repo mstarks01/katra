@@ -21,10 +21,11 @@ image decoder. The table holds no ``execve``, so the launcher opens the
 command as a file descriptor before the filter, and the filter lets through
 each ``execveat`` whose directory descriptor is that descriptor. A filter
 reads no path, and the kernel ignores the directory descriptor of an
-absolute path, so the filter also lets through the ``seccomp`` call that
-puts on one more filter, with no flag. The command puts on a second filter
-that refuses each ``execveat`` as its first step, before it reads its input,
-so it cannot run another program.
+absolute path, so that rule also lets through an ``execveat`` of an absolute
+path. So the command puts on a second filter that refuses each ``execveat``
+as its first step, before it reads its input, and it cannot run another
+program. The filter lets through the ``seccomp`` call that puts on one more
+filter, with no flag, for that step.
 
 The filter holds the system call numbers of x86_64. On another architecture,
 or where the kernel refuses the filter, the launcher writes the reason to
@@ -69,8 +70,8 @@ SystemCall = Literal[
     "arch_prctl",
     "set_tid_address",
     "exit_group",
-    "getrandom",
     "seccomp",
+    "getrandom",
     "fchmodat2",
     "socket",
     "socketpair",
@@ -126,8 +127,8 @@ _X86_64: dict[SystemCall, int] = {
     "arch_prctl": 158,
     "set_tid_address": 218,
     "exit_group": 231,
-    "getrandom": 318,
     "seccomp": 317,
+    "getrandom": 318,
     "fchmodat2": 452,
     "socket": 41,
     "socketpair": 53,

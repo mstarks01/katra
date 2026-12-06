@@ -9,8 +9,10 @@
 //! input. A second filter can only add limits, and the launcher's filter
 //! lets through only this form of the `seccomp` call.
 
-const SYS_SECCOMP: i64 = 317;
-const SYS_EXECVEAT: u32 = 322;
+/// The number of the `seccomp` system call.
+pub const SYS_SECCOMP: i64 = 317;
+/// The number of the `execveat` system call.
+pub const SYS_EXECVEAT: u32 = 322;
 const SECCOMP_SET_MODE_FILTER: i64 = 1;
 const LOAD_NUMBER: u16 = 0x20;
 const JUMP_EQUAL: u16 = 0x15;
@@ -39,10 +41,30 @@ unsafe extern "C" {
 /// Put on the filter that refuses each `execveat` with `EPERM`.
 pub fn refuse_exec() -> Result<(), std::io::Error> {
     let instructions = [
-        Instruction { code: LOAD_NUMBER, jump_true: 0, jump_false: 0, k: 0 },
-        Instruction { code: JUMP_EQUAL, jump_true: 0, jump_false: 1, k: SYS_EXECVEAT },
-        Instruction { code: RETURN, jump_true: 0, jump_false: 0, k: ERRNO_EPERM },
-        Instruction { code: RETURN, jump_true: 0, jump_false: 0, k: ALLOW },
+        Instruction {
+            code: LOAD_NUMBER,
+            jump_true: 0,
+            jump_false: 0,
+            k: 0,
+        },
+        Instruction {
+            code: JUMP_EQUAL,
+            jump_true: 0,
+            jump_false: 1,
+            k: SYS_EXECVEAT,
+        },
+        Instruction {
+            code: RETURN,
+            jump_true: 0,
+            jump_false: 0,
+            k: ERRNO_EPERM,
+        },
+        Instruction {
+            code: RETURN,
+            jump_true: 0,
+            jump_false: 0,
+            k: ALLOW,
+        },
     ];
     let program = Program {
         len: instructions.len() as u16,
