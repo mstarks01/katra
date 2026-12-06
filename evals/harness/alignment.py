@@ -72,11 +72,11 @@ number an archived sweep reported.
 from __future__ import annotations
 
 from collections import Counter, defaultdict
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal
 
-from evals.harness.reference import GoldenCase
+from evals.harness.reference import ElementAlias, GoldenCase
 from katra.analysis import states_a_protocol
 from katra.system_model import (
     UNKNOWN,
@@ -269,15 +269,26 @@ class Alignment:
 
 def align(case: GoldenCase, produced: SystemModel | None) -> Alignment:
     """Pair the case's blessed model with a produced one, by the rules above."""
+    return align_models(case.model, case.meta.aliases, produced)
+
+
+def align_models(
+    reference: SystemModel,
+    aliases: Sequence[ElementAlias],
+    produced: SystemModel | None,
+) -> Alignment:
+    """Pair a reference model with a produced one, by the rules above, with
+    ``aliases`` as the names a reader ruled supported. The reading eval set
+    calls it for an answer that is no corpus case."""
     if produced is None:
-        return Alignment((), tuple(element.id for element in case.model.elements()), ())
-    reference_ids = [element.id for element in case.model.elements()]
+        return Alignment((), tuple(element.id for element in reference.elements()), ())
+    reference_ids = [element.id for element in reference.elements()]
     produced_ids = [element.id for element in produced.elements()]
     pairs: list[Pair] = []
     ambiguous: list[Ambiguity] = []
-    _align_nodes(case, reference_ids, produced, pairs, ambiguous)
-    _align_zones(case.model, produced, pairs, ambiguous)
-    _align_flows(case, produced, pairs, ambiguous)
+    _align_nodes(aliases, reference_ids, produced, pairs, ambiguous)
+    _align_zones(reference, produced, pairs, ambiguous)
+    _align_flows(reference, aliases, produced, pairs, ambiguous)
     aligned = {pair.reference for pair in pairs}
     found = {pair.produced for pair in pairs}
     return Alignment(
@@ -289,7 +300,7 @@ def align(case: GoldenCase, produced: SystemModel | None) -> Alignment:
 
 
 def _align_nodes(
-    case: GoldenCase,
+    aliases: Sequence[ElementAlias],
     reference_ids: Iterable[str],
     produced: SystemModel,
     pairs: list[Pair],
@@ -319,7 +330,7 @@ def _align_nodes(
     # Every produced element under the alias's key is a claim, so two
     # spellings of one slug reach the ambiguity below as two claims.
     claims: dict[tuple[str, str], str] = {}
-    for alias in case.meta.aliases:
+    for alias in aliases:
         if alias.element in held or alias.element not in nodes:
             continue
         key = slug_key(make_element_id(element_type(alias.element), alias.name))
@@ -450,7 +461,8 @@ def _align_zones(
 
 
 def _align_flows(
-    case: GoldenCase,
+    reference: SystemModel,
+    aliases: Sequence[ElementAlias],
     produced: SystemModel,
     pairs: list[Pair],
     ambiguous: list[Ambiguity],
@@ -463,9 +475,8 @@ def _align_flows(
     with the reader's excerpt. It never reaches across endpoints, because a
     flow under a ruled label between other elements is a different flow.
     """
-    reference = case.model
     aliased: dict[str, list[tuple[str, str]]] = defaultdict(list)
-    for alias in case.meta.aliases:
+    for alias in aliases:
         if element_type(alias.element) == "flow":
             aliased[alias.element].append((normalize_name(alias.name), alias.excerpt))
     produced_of = {pair.reference: pair.produced for pair in pairs}
