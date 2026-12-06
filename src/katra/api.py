@@ -53,7 +53,7 @@ from fastapi import (
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, NonNegativeInt, field_validator
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.types import Receive, Scope, Send
 
@@ -463,7 +463,7 @@ class JobHandle(BaseModel):
 
     job_id: str
     status: JobStatus
-    removed_emoji: int
+    removed_emoji: NonNegativeInt
 
 
 class NodeCompletion(BaseModel):
@@ -1388,7 +1388,7 @@ def create_app(
         emit(made)
         return JSONResponse({"linked": True}, status_code=201)
 
-    @app.post(_SUBMIT_PATH, status_code=201)
+    @app.post(_SUBMIT_PATH, status_code=201, response_model=JobHandle)
     async def submit_job(
         submission: JobSubmission,
         request: Request,

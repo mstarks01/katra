@@ -85,6 +85,7 @@ def test_each_emoji_is_a_symbol_or_the_keycap_mark():
         ),
         ("Heart \u2764\ufe0f goes.", "Heart  goes.", 1),
         ("Digit 1\ufe0f goes.", "Digit  goes.", 1),
+        ("Hash #\ufe0f and star *\ufe0f go.", "Hash  and star  go.", 2),
         ("Fire \u2764\ufe0f\u200d\U0001f525 goes.", "Fire  goes.", 1),
         ("Hearts \u2764\ufe0f\u2764\ufe0f.", "Hearts .", 2),
         (

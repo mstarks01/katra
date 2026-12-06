@@ -4,9 +4,9 @@ The app does not accept or show an emoji. :data:`EMOJI` holds each character
 with the Unicode property ``Emoji_Presentation``, each emoji modifier and
 U+20E3, the keycap mark. An emoji presentation sequence is an emoji too: a
 character with the property ``Emoji`` and U+FE0F, which asks for its emoji
-form, such as U+2764 U+FE0F. The same character with no U+FE0F is text. The properties come from ``emoji-data.txt`` beside
-this module: the file of Unicode 15.1.0, unchanged, under the Unicode License
-v3 (``NOTICE``). ``tests/test_emoji.py`` holds the file to its digest.
+form, such as U+2764 U+FE0F. The same character with no U+FE0F is text. The
+properties come from ``emoji-data.txt`` beside this module: the file of
+Unicode 15.1.0, unchanged, under the Unicode License v3 (``NOTICE``). ``tests/test_emoji.py`` holds the file to its digest.
 
 Three rules read the set:
 
