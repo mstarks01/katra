@@ -893,6 +893,75 @@ class TestTheTokenBounds:
         )
 
 
+def reserve_reading(store, tokens: int, owner: str = "alice", **ids):
+    """Reserve ``tokens`` for a new reading of ``owner``, and give the owner an
+    account where it has none."""
+    reading_id = ids.get("reading_id", f"reading-{uuid4().hex}")
+
+    async def reserving_reading():
+        await seed_account(store, owner)
+        return await store.reserve_reading(reading_id, owner, tokens, budget=POLICY)
+
+    return reading_id, asyncio.run(reserving_reading())
+
+
+class TestAReadingSpendsFromTheTokenWindow:
+    """A reading reserves its tokens in the step that admits a job, and a job
+    reads the same window (ADR 0164)."""
+
+    def test_a_reading_over_the_owner_s_window_is_refused_and_keeps_no_row(
+        self, store
+    ):
+        _, admission = reserve_reading(store, POLICY.max_tokens_per_window + 1)
+        assert admission.outcome == "over_owner_budget"
+        assert reserve(store, new_record(reserved=1000)).outcome == "admitted"
+
+    def test_a_job_after_a_reading_counts_the_reading_s_tokens(self, store):
+        _, admission = reserve_reading(store, 600)
+        assert admission.outcome == "admitted"
+        assert reserve(store, new_record(reserved=600)).outcome == "over_owner_budget"
+
+    def test_a_reading_after_a_job_counts_the_job_s_tokens(self, store):
+        reserve(store, new_record(reserved=600))
+        assert reserve_reading(store, 600)[1].outcome == "over_owner_budget"
+
+    def test_the_measured_usage_replaces_the_reservation(self, store):
+        reading_id, _ = reserve_reading(store, 900)
+        asyncio.run(store.settle_reading(reading_id, measured=10, status="completed"))
+        assert reserve(store, new_record(reserved=900)).outcome == "admitted"
+
+    def test_a_failed_reading_that_measured_nothing_keeps_its_reservation(
+        self, store
+    ):
+        reading_id, _ = reserve_reading(store, 900)
+        asyncio.run(store.settle_reading(reading_id, measured=None, status="failed"))
+        assert reserve(store, new_record(reserved=900)).outcome == "over_owner_budget"
+
+    def test_the_global_window_counts_the_readings_of_every_owner(self, store):
+        reserve_reading(store, 900, "bob")
+        reserve_reading(store, 900, "carol")
+        assert reserve(store, new_record(reserved=900)).outcome == "over_global_budget"
+
+    def test_a_reading_starts_no_job_of_the_rate_limit(self, store):
+        for _ in range(POLICY.max_jobs_per_window):
+            reserve_reading(store, 1)
+        assert reserve(store, new_record(reserved=1)).outcome == "admitted"
+
+    def test_an_id_that_a_row_holds_is_a_duplicate(self, store):
+        reading_id, _ = reserve_reading(store, 1)
+        assert reserve_reading(store, 1, reading_id=reading_id)[1].outcome == (
+            "duplicate"
+        )
+
+    def test_a_settle_of_no_reservation_raises(self, store):
+        with pytest.raises((KeyError, ValueError)):
+            asyncio.run(
+                store.settle_reading(
+                    f"reading-{uuid4().hex}", measured=1, status="completed"
+                )
+            )
+
+
 class TestOrderingAndAtomicity:
     def test_the_soonest_clearing_bound_is_the_one_reported(self, store):
         # A submission over several bounds hears about the ceiling first,

@@ -428,7 +428,7 @@ class InProcessExecutor:
         refusal: SchemaRefusal | None = None
         while True:
             try:
-                results = await self._generate(request, step)
+                results = await self.generate_on(request, step)
             except ProviderCallFailed as failed:
                 refused = failed.failure.schema_refusal
                 if refused is None or schema is None:
@@ -442,9 +442,16 @@ class InProcessExecutor:
                 return results
             return [replace(result, schema_fallback=refusal) for result in results]
 
-    async def _generate(
+    async def generate_on(
         self, request: GenerationRequest, step: int
     ) -> Sequence[GenerationResult]:
+        """One call of ``request`` on the rung of ``step``: the schema in the
+        form of that rung, then the translator of that rung.
+
+        No offline check and no move down the ladder: :meth:`generate` adds
+        both. The build's offline check of an image request
+        (:mod:`katra.binding`) calls it on a translator that sends nothing.
+        """
         rung = self._ladder.rungs[step]
         adapter = self._translators[rung]
         llm_request = self._for_vendor(request).into_llm_request()

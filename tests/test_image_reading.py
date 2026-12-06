@@ -1,0 +1,446 @@
+"""The ``read_image`` node: its request, its build-time check, its token
+reservation and the reading row it writes (ADRs 0162, 0164).
+
+Each test runs offline. The model is a scripted ``BaseLlm`` or the build's
+own translator over a client that sends nothing.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+from collections.abc import AsyncGenerator
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+import pytest
+from google.adk.models.base_llm import BaseLlm
+from google.adk.models.llm_request import LlmRequest
+from google.adk.models.llm_response import LlmResponse
+from google.genai import types
+
+from katra import image_reading
+from katra.binding import build_tier_adapters
+from katra.budgets import BudgetPolicy
+from katra.conformance import REFERENCE_MODELS
+from katra.image_reading import ImageModel, ReadingRefusal, read_image
+from katra.image_requests import IMAGE_TOKENS, image_request, reserved_tokens
+from katra.images import DecodedImage, ImageDecoderMissing, ImageRefusal
+from katra.jobs import UsageRow, check_bounds
+from katra.model_gate import ModelGateError
+from katra.model_tiers import ModelTierConfig, TierSelection
+from katra.readings import ImageRead, ReadingRow
+from katra.resilience import load_resilience
+from katra.retry import RefusedCompletionError, TruncatedCompletionError
+from katra.sampling import TierSampling, load_sampling
+from katra.vendors import VENDOR_NAMES, vendor_for
+from tests.factories import PROJECT_ROOT, declared_env
+from tests.memory_job_store import InMemoryJobStore
+
+SAMPLING = TierSampling(max_output_tokens=16_384)
+SELECTION = TierSelection(vendor="anthropic", model="claude-sonnet-5", reads_images=True)
+PNG = b"\x89PNG\r\n\x1a\nnot-decoded-here"
+DECODED = DecodedImage(png=PNG, source_size=(3000, 1500), sent_size=(2576, 1288))
+BUDGET = BudgetPolicy(
+    window_seconds=3600,
+    max_jobs_per_window=1,
+    max_tokens_per_window=200_000,
+    global_max_tokens_per_window=1_000_000,
+)
+
+A_DFD = {
+    "outcome": "dfd",
+    "nodes": [
+        {
+            "name": "Browser",
+            "technology": "",
+            "type": "external_entity",
+            "group": None,
+            "name_stated": True,
+        },
+        {
+            "name": "API",
+            "technology": "Go",
+            "type": "process",
+            "group": "Pods",
+            "name_stated": True,
+        },
+    ],
+    "groups": [
+        {"name": "VPC", "kind": "trust_zone", "parent": None, "name_stated": True},
+        {"name": "Pods", "kind": "group", "parent": "VPC", "name_stated": False},
+    ],
+    "edges": [
+        {
+            "source": {"kind": "node", "name": "Browser"},
+            "target": {"kind": "group", "name": "VPC"},
+            "direction": "one_way",
+            "data": "orders",
+            "protocol": "HTTPS",
+        }
+    ],
+}
+
+
+class ScriptedModel(BaseLlm):
+    """A model that answers each request with ``answer`` and keeps it, or
+    raises ``error``."""
+
+    answer: str = ""
+    error: Any = None
+    total_tokens: int = 7_000
+    requests: list[LlmRequest] = []
+
+    async def generate_content_async(
+        self, llm_request: LlmRequest, stream: bool = False
+    ) -> AsyncGenerator[LlmResponse, None]:
+        self.requests.append(llm_request)
+        if self.error is not None:
+            raise self.error
+        yield LlmResponse(
+            content=types.Content(role="model", parts=[types.Part(text=self.answer)]),
+            model_version="claude-sonnet-5-served",
+            usage_metadata=types.GenerateContentResponseUsageMetadata(
+                prompt_token_count=self.total_tokens - 1_000,
+                candidates_token_count=1_000,
+                total_token_count=self.total_tokens,
+            ),
+        )
+
+
+def scripted(answer: object = A_DFD, **fields: Any) -> ScriptedModel:
+    return ScriptedModel(model="scripted", answer=json.dumps(answer), requests=[], **fields)
+
+
+@pytest.fixture
+def decode(monkeypatch):
+    """Replace the sandbox decode with ``DECODED``, and count the decodes."""
+    seen: list[bytes] = []
+
+    def fake(data: bytes):
+        seen.append(data)
+        return DECODED
+
+    monkeypatch.setattr(image_reading, "decode_image", fake)
+    return seen
+
+
+@pytest.fixture
+def store():
+    return ReadingStore()
+
+
+class ReadingStore(InMemoryJobStore):
+    """The in-memory store, with the reading rows that the ``sql`` store
+    keeps."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.readings: list[ReadingRow] = []
+
+    async def add_reading(self, row: ReadingRow) -> None:
+        self.readings.append(row)
+
+
+def run(model: BaseLlm, store, *, selection: TierSelection = SELECTION, budget=BUDGET):
+    return asyncio.run(
+        read_image(
+            b"the uploaded bytes",
+            owner_id="owner-1",
+            owner_file_id=None,
+            name="diagram.png",
+            reader=ImageModel(model=model, selection=selection, sampling=SAMPLING),
+            store=store,
+            budget=budget,
+        )
+    )
+
+
+def usage_of(store) -> list[UsageRow]:
+    return list(store._usage.values())
+
+
+class TestTheRequest:
+    def test_the_png_is_a_part_of_the_user_message_and_never_of_the_system(self):
+        request = image_request(PNG, SAMPLING)
+
+        (turn,) = request.contents
+        images = [part.inline_data for part in turn.parts if part.inline_data]
+        assert turn.role == "user"
+        assert [(blob.mime_type, blob.data) for blob in images] == [("image/png", PNG)]
+        assert isinstance(request.config.system_instruction, str)
+        assert request.config.response_schema is ImageRead
+        assert request.config.max_output_tokens == SAMPLING.max_output_tokens
+
+    def test_the_model_fills_a_schema_of_closed_sets(self):
+        schema = json.dumps(ImageRead.model_json_schema())
+
+        for closed in ('"external_entity"', '"trust_zone"', '"two_ways"', '"other"'):
+            assert closed in schema
+
+
+def _tiers(vendor: str) -> ModelTierConfig:
+    base, strong = REFERENCE_MODELS[vendor]
+    raw: dict[str, Any] = {
+        "version": 10,
+        "review_independence": "shared",
+        "tiers": {
+            "base": {"vendor": vendor, "model": base, "reads_images": True},
+            "strong": {"vendor": vendor, "model": strong},
+        },
+    }
+    entry = vendor_for(vendor)
+    if len(entry.credential_modes) > 1:
+        raw["credentials"] = {vendor: entry.credential_modes[0]}
+    if len(entry.charge_modes) > 1:
+        raw["charges"] = {vendor: entry.charge_modes[0]}
+    return ModelTierConfig.model_validate(raw)
+
+
+def _build(tiers: ModelTierConfig, sampling_toml: str | None = None, tmp_path=None):
+    sampling = PROJECT_ROOT / "config" / "sampling.toml"
+    if sampling_toml is not None:
+        sampling = tmp_path / "sampling.toml"
+        sampling.write_text(sampling_toml)
+    vendor = tiers.tiers["base"].vendor
+    return build_tier_adapters(
+        tiers,
+        load_sampling(sampling, env={}),
+        load_resilience(PROJECT_ROOT / "config" / "resilience.toml"),
+        env=declared_env(vendor, tiers.credential_mode(vendor)),
+    )
+
+
+class TestTheBuildCheck:
+    """At the build, offline, the request that LiteLLM gets for each Vendor
+    with ``reads_images`` holds one ``image_url`` part in a user message."""
+
+    @pytest.mark.parametrize("vendor", VENDOR_NAMES)
+    def test_each_vendor_s_request_keeps_its_image(self, vendor):
+        assert _build(_tiers(vendor))
+
+    def test_a_request_that_loses_its_image_fails_the_build(self, monkeypatch):
+        def no_image(png: bytes, sampling: TierSampling) -> LlmRequest:
+            request = image_request(png, sampling)
+            request.contents[0].parts[1].inline_data.mime_type = None
+            return request
+
+        monkeypatch.setattr("katra.image_requests.image_request", no_image)
+
+        with pytest.raises(ModelGateError, match="holds 0 image_url part"):
+            _build(_tiers("anthropic"))
+
+    def test_a_row_that_reads_images_needs_an_output_bound(self, tmp_path):
+        bare = "version = 6\n[tiers.base]\n[tiers.strong]\n"
+
+        with pytest.raises(ModelGateError, match="needs max_output_tokens"):
+            _build(_tiers("openai"), bare, tmp_path)
+
+    def test_the_check_reads_no_vision_flag_of_the_model_map(self, monkeypatch):
+        """``supports_vision`` is a claim in a data file: the check builds the
+        request instead, so a map that says no changes nothing."""
+        import litellm
+
+        monkeypatch.setattr(litellm, "supports_vision", lambda *_, **__: False)
+
+        assert _build(_tiers("anthropic"))
+
+
+class TestTheTokenTable:
+    def test_each_vendor_counts_the_largest_image_the_decoder_sends(self):
+        for vendor in VENDOR_NAMES:
+            assert IMAGE_TOKENS[vendor](2576, 2576) > 0
+
+    @pytest.mark.parametrize(
+        ("vendor", "size", "tokens"),
+        [
+            # 92 x 92 squares of 28 px, held at the 4,784-token shrink.
+            ("anthropic", (2576, 2576), 4_784),
+            # 69 x 39 squares: 1920 x 1080 is not shrunk and costs 2,691.
+            ("anthropic", (1920, 1080), 2_691),
+            # 81 x 81 patches of 32 px, times 1.2.
+            ("openai", (2576, 2576), 7_874),
+            # The tile rule is the larger one for a small image: one tile.
+            ("openai", (100, 100), 255),
+            ("gemini", (384, 384), 258),
+            ("gemini", (1536, 800), 4 * 258),
+            ("vertex", (2576, 2576), 4_784),
+        ],
+    )
+    def test_the_rule_of_each_vendor_page(self, vendor, size, tokens):
+        assert IMAGE_TOKENS[vendor](*size) == tokens
+
+    def test_the_reservation_holds_the_image_the_text_and_the_output_bound(self):
+        tokens = reserved_tokens("anthropic", (1920, 1080), 16_384)
+
+        assert tokens > 2_691 + 16_384
+
+
+class TestTheReading:
+    def test_the_call_writes_a_draft_row_after_the_flatten(self, decode, store):
+        row = run(scripted(), store)
+
+        assert isinstance(row, ReadingRow)
+        assert store.readings == [row]
+        assert row.state == "draft"
+        assert row.name == "diagram.png"
+        assert row.image.model == "claude-sonnet-5-served"
+        assert (row.image.sent_size.width, row.image.source_size.width) == (2576, 3000)
+        # The flatten moved API to the VPC, and pointed the end at the VPC to
+        # its one element.
+        assert [e.trust_boundary for e in row.dfd.elements] == [None, "VPC"]
+        assert row.dfd.data_flows[0].destination.name == "API"
+        assert decode == [b"the uploaded bytes"]
+
+    def test_the_measured_usage_replaces_the_reservation(self, decode, store):
+        row = run(scripted(total_tokens=9_000), store)
+
+        (usage,) = usage_of(store)
+        assert usage.job_id == row.id
+        assert usage.reserved_tokens == row.reserved_tokens
+        assert row.reserved_tokens == reserved_tokens("anthropic", (2576, 1288), 16_384)
+        assert (usage.measured_tokens, usage.status) == (9_000, "completed")
+
+    def test_an_image_with_no_dfd_gives_its_reason_and_writes_no_row(
+        self, decode, store
+    ):
+        answer = {"outcome": "no_dfd", "reason": "other_diagram", "note": "a chart"}
+
+        refusal = run(scripted(answer), store)
+
+        assert refusal == ReadingRefusal(
+            "The model found no data flow diagram (other_diagram). a chart", "no_dfd"
+        )
+        assert store.readings == []
+        assert usage_of(store)[0].status == "completed"
+
+    def test_an_answer_outside_the_schema_writes_no_row(self, decode, store):
+        refusal = run(scripted({"outcome": "maybe"}), store)
+
+        assert isinstance(refusal, ReadingRefusal)
+        assert refusal.cause == "schema"
+        assert store.readings == []
+
+    def test_a_row_that_does_not_read_images_makes_no_call(self, decode, store):
+        model = scripted()
+
+        refusal = run(model, store, selection=SELECTION.model_copy(
+            update={"reads_images": False}
+        ))
+
+        assert isinstance(refusal, ReadingRefusal)
+        assert refusal.cause == "model"
+        assert (model.requests, decode, usage_of(store)) == ([], [], [])
+
+    def test_an_image_the_decoder_refuses_makes_no_call(self, monkeypatch, store):
+        refused = ImageRefusal("HEIC images are not supported.", "heic")
+        monkeypatch.setattr(image_reading, "decode_image", lambda _: refused)
+        model = scripted()
+
+        assert run(model, store) == ReadingRefusal(refused.message, "image")
+        assert (model.requests, usage_of(store)) == ([], [])
+
+    def test_a_missing_decoder_raises_with_no_word_of_the_decoder(
+        self, monkeypatch, store, caplog
+    ):
+        def missing(_: bytes):
+            raise ImageDecoderMissing("decoder says: secret-from-stderr")
+
+        monkeypatch.setattr(image_reading, "decode_image", missing)
+
+        with pytest.raises(image_reading.ImageReaderMissing) as raised:
+            run(scripted(), store)
+        assert "secret-from-stderr" not in str(raised.value)
+        assert raised.value.__cause__ is None
+        assert "secret-from-stderr" in caplog.text
+
+
+class TestARefusalFailsTheReading:
+    @pytest.mark.parametrize(
+        ("error", "words"),
+        [
+            (
+                RefusedCompletionError("stopped", "", "cyber"),
+                "refused to read the image (refusal category: cyber)",
+            ),
+            (TruncatedCompletionError("cut", "{"), "output limit"),
+            (ValueError("the vendor said: no images"), "did not read the image"),
+        ],
+    )
+    def test_a_vendor_refusal_gives_a_reason_and_keeps_the_reservation(
+        self, decode, store, error, words
+    ):
+        refusal = run(scripted(error=error), store)
+
+        assert isinstance(refusal, ReadingRefusal)
+        assert refusal.cause == "vendor"
+        assert words in refusal.message
+        assert "no images" not in refusal.message
+        (usage,) = usage_of(store)
+        assert (usage.measured_tokens, usage.status) == (None, "failed")
+
+    def test_the_window_refuses_a_reading_over_the_owner_s_tokens(
+        self, decode, store
+    ):
+        small = BUDGET.model_copy(update={"max_tokens_per_window": 1_000})
+        model = scripted()
+
+        refusal = run(model, store, budget=small)
+
+        assert refusal == ReadingRefusal(
+            image_reading._WINDOW_MESSAGES["over_owner_budget"], "window"
+        )
+        assert (model.requests, usage_of(store)) == ([], [])
+
+    def test_a_reading_spends_from_the_window_that_a_job_reads(self, decode, store):
+        """The reservation and a job's admission read one window: the tokens
+        of a reading leave less for the next reading."""
+        tight = BUDGET.model_copy(
+            update={"max_tokens_per_window": 2 * reserved_tokens(
+                "anthropic", (2576, 1288), 16_384
+            ) - 1}
+        )
+        failing = scripted(error=ValueError("down"))
+
+        run(failing, store, budget=tight)
+        refusal = run(scripted(), store, budget=tight)
+
+        assert isinstance(refusal, ReadingRefusal)
+        assert refusal.cause == "window"
+
+
+class TestTheRateLimitCountsNoReading:
+    def test_a_reading_usage_row_starts_no_job(self, job_record):
+        reading = UsageRow(
+            job_id="reading-" + "a" * 32,
+            owner_id=job_record.owner_id,
+            created_at=datetime.now(UTC) - timedelta(seconds=5),
+            reserved_tokens=10,
+            measured_tokens=10,
+            status="completed",
+            parent_id=None,
+        )
+        common = {
+            "other_tokens": 0,
+            "ceiling": 5,
+            "budget": BUDGET,
+            "places": 5,
+            "running": 0,
+            "waiting": 0,
+        }
+
+        admitted = check_bounds(job_record, [reading], **common)
+        a_job = check_bounds(
+            job_record, [reading.__class__(**{**reading.__dict__, "job_id": "j"})], **common
+        )
+
+        assert admitted.outcome == "admitted"
+        assert admitted.owner_tokens == 10
+        assert a_job.outcome == "over_rate"
+
+
+@pytest.fixture
+def job_record():
+    from tests.test_job_store import new_record
+
+    return new_record()
