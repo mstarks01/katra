@@ -32,10 +32,12 @@ The module imports no module that imports :mod:`katra.sources`, because a
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Callable, Sequence
 from datetime import datetime, timedelta
 from operator import attrgetter
 from typing import Annotated, Literal, Self
+from uuid import uuid4
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
 
@@ -68,8 +70,10 @@ __all__ = [
     "confirmed",
     "dfd_text",
     "flatten",
+    "is_reading_id",
     "json_row",
     "json_table",
+    "new_reading_id",
     "require_confirmable",
 ]
 
@@ -97,6 +101,18 @@ MAX_READ_ITEMS = MAX_ELEMENTS
 
 #: The shape of a reading ID: it carries its type, as a job ID does.
 READING_ID = r"^reading-[0-9a-f]{32}$"
+
+
+def is_reading_id(value: str) -> bool:
+    """Whether ``value`` has the shape of a reading ID (:data:`READING_ID`)."""
+    return re.fullmatch(READING_ID, value) is not None
+
+
+def new_reading_id() -> str:
+    """A new reading ID, of the shape :data:`READING_ID`."""
+    return f"reading-{uuid4().hex}"
+
+
 #: How long a direct upload's reading row lasts (ADR 0164).
 DIRECT_READING_LIFETIME = timedelta(hours=24)
 
@@ -167,14 +183,31 @@ class ReadEdge(_Shape):
 
 
 class ImageRead(_Shape):
-    """The model's output for one image: a DFD, or why it holds none."""
+    """The model's output for one image: a DFD, or why it holds none.
+
+    The schema states no item limit on ``nodes``, ``groups`` and ``edges``,
+    because a Vendor refuses a cap on a root array of objects
+    (``tests/test_vendor_neutrality.py``). A validator holds each list to
+    :data:`MAX_READ_ITEMS` instead.
+    """
 
     outcome: Literal["dfd", "no_dfd"]
     reason: NoDfdReason | None = None
     note: _Data = ""
-    nodes: tuple[ReadNode, ...] = Field(default=(), max_length=MAX_READ_ITEMS)
-    groups: tuple[ReadGroup, ...] = Field(default=(), max_length=MAX_READ_ITEMS)
-    edges: tuple[ReadEdge, ...] = Field(default=(), max_length=MAX_READ_ITEMS)
+    nodes: tuple[ReadNode, ...] = ()
+    groups: tuple[ReadGroup, ...] = ()
+    edges: tuple[ReadEdge, ...] = ()
+
+    @model_validator(mode="after")
+    def _each_list_is_bounded(self) -> Self:
+        for what, items in (
+            ("nodes", self.nodes),
+            ("groups", self.groups),
+            ("edges", self.edges),
+        ):
+            if len(items) > MAX_READ_ITEMS:
+                raise ValueError(f"{len(items)} {what}, over {MAX_READ_ITEMS}")
+        return self
 
     @model_validator(mode="after")
     def _outcome_holds_its_fields(self) -> Self:

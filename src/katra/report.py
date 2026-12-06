@@ -52,7 +52,7 @@ from katra.charges import MAX_CALL_CHARGE_USD, UPSTREAM_MAX_CHARS
 from katra.claims import FrameworkAnalysis, FrameworkName, SharedElementName
 from katra.evidence import ground_issues
 from katra.frameworks import block_type_for
-from katra.ladder import SchemaPath, SchemaRefusal
+from katra.ladder import MAX_REASKS, SchemaPath, SchemaRefusal
 from katra.model_tiers import ReviewIndependence
 from katra.parsing import Sha256Hex
 from katra.readings import ImageFacts
@@ -469,7 +469,7 @@ class NodeRun(BaseModel):
     duration_ms: int = Field(ge=0)
     usage: TokenUsage | None = None
     attempts: int = Field(default=1, ge=1)
-    reasks: int = Field(default=0, ge=0, le=1)
+    reasks: int = Field(default=0, ge=0, le=MAX_REASKS)
     schema_path: SchemaPath | None = None
     schema_fallback: SchemaRefusal | None = None
     answer_unwrapped: bool = False

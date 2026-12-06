@@ -68,6 +68,7 @@ from pydantic import BaseModel, ValidationError
 
 from katra.charges import CHARGE_METADATA_KEY, UPSTREAM_METADATA_KEY
 from katra.ladder import (
+    MAX_REASKS,
     OUTPUT_TOOL_NAME,
     PATH_OF_RUNG,
     Ladder,
@@ -123,6 +124,13 @@ REASK_INSTRUCTION = (
     " these checks:"
 )
 REASK_CLOSING = "Answer again with the complete corrected JSON, and nothing else."
+
+#: The most bytes of the errors in one re-ask. An answer can hold an error in
+#: each of many short items, so its errors can be longer than the answer; past
+#: this bound, one last line counts the errors left out. 8,000 bytes hold about
+#: 100 error lines of 80 bytes. The value is a prediction, not a measurement:
+#: the archive holds no re-ask text to measure.
+REASK_ERRORS_MAX_BYTES = 8_000
 
 #: What the model reads about :data:`~katra.ladder.OUTPUT_TOOL_NAME`.
 OUTPUT_TOOL_DESCRIPTION = (
@@ -191,8 +199,7 @@ class GenerationRequest:
     def reasked(self, answer: types.Content | None, errors: str) -> Self:
         """This request again, with the answer that failed and why it failed."""
         follow_up = types.Content(
-            role="user",
-            parts=[types.Part(text=f"{REASK_INSTRUCTION}\n{errors}\n{REASK_CLOSING}")],
+            role="user", parts=[types.Part(text=reask_text(errors))]
         )
         earlier = (answer,) if answer is not None else ()
         return replace(self, contents=(*self.contents, *earlier, follow_up))
@@ -428,7 +435,7 @@ class InProcessExecutor:
         refusal: SchemaRefusal | None = None
         while True:
             try:
-                results = await self._generate(request, step)
+                results = await self.generate_on(request, step)
             except ProviderCallFailed as failed:
                 refused = failed.failure.schema_refusal
                 if refused is None or schema is None:
@@ -442,9 +449,16 @@ class InProcessExecutor:
                 return results
             return [replace(result, schema_fallback=refusal) for result in results]
 
-    async def _generate(
+    async def generate_on(
         self, request: GenerationRequest, step: int
     ) -> Sequence[GenerationResult]:
+        """One call of ``request`` on the rung of ``step``: the schema in the
+        form of that rung, then the translator of that rung.
+
+        No offline check and no move down the ladder: :meth:`generate` adds
+        both. The build's offline check of an image request
+        (:mod:`katra.binding`) calls it on a translator that sends nothing.
+        """
         rung = self._ladder.rungs[step]
         adapter = self._translators[rung]
         llm_request = self._for_vendor(request).into_llm_request()
@@ -487,13 +501,13 @@ class InProcessExecutor:
 
 
 #: The label ADK's flow puts on every model request, naming the node that asks.
-_NODE_LABEL = "adk_agent_name"
+NODE_LABEL = "adk_agent_name"
 
 
 def _node_of(llm_request: LlmRequest) -> str | None:
     """The graph node that sent ``llm_request``, from the label ADK sets on it."""
     labels = (llm_request.config.labels if llm_request.config else None) or {}
-    return labels.get(_NODE_LABEL)
+    return labels.get(NODE_LABEL)
 
 
 class ExecutedLlm(BaseLlm):
@@ -531,14 +545,14 @@ class ExecutedLlm(BaseLlm):
         results, attempt = await self._answered(request, node)
         reasks = 0
         errors = schema_errors(llm_request.config.response_schema, results)
-        if errors is not None:
+        while errors is not None and reasks < MAX_REASKS:
             answer = results[-1].content if results else None
-            later, later_attempt = await self._answered(
-                request.reasked(answer, errors), node
-            )
+            request = request.reasked(answer, errors)
+            later, later_attempt = await self._answered(request, node)
             results = [results[-1].followed_by(later[-1]), *later[:-1]]
             attempt += later_attempt
-            reasks = 1
+            reasks += 1
+            errors = schema_errors(llm_request.config.response_schema, results)
         responses = [result.into_response() for result in results]
         for response in stamp_reasks(stamp_attempt(responses, attempt), reasks):
             yield response
@@ -741,12 +755,41 @@ def schema_errors(schema: Any, results: Sequence[GenerationResult]) -> str | Non
     try:
         validate_schema(schema, text)
     except ValidationError as exc:
-        return "\n".join(
-            f"- {'.'.join(str(step) for step in error['loc']) or '(root)'}:"
-            f" {error['msg']}"
-            for error in exc.errors(include_input=False, include_url=False)
+        return _bounded_errors(
+            [
+                f"- {'.'.join(str(step) for step in error['loc']) or '(root)'}:"
+                f" {error['msg']}"
+                for error in exc.errors(include_input=False, include_url=False)
+            ]
         )
     return None
+
+
+def reask_text(errors: str) -> str:
+    """The user turn of a re-ask: the instruction, the ``errors``, and the
+    closing line. A reading reserves its tokens from this text."""
+    return f"{REASK_INSTRUCTION}\n{errors}\n{REASK_CLOSING}"
+
+
+def _more_errors(count: int) -> str:
+    """The last line of a cut error list: a sentence, not an error line, so
+    the model reads no field path in it."""
+    return f"({count} more errors not shown)"
+
+
+def _bounded_errors(lines: Sequence[str]) -> str:
+    """``lines`` joined, in :data:`REASK_ERRORS_MAX_BYTES` at most: each line
+    that fits, then one line that counts the lines left out."""
+    room = REASK_ERRORS_MAX_BYTES - len(_more_errors(len(lines)).encode())
+    kept: list[str] = []
+    size = 0
+    for line in lines:
+        size += len(line.encode()) + 1
+        if size > room:
+            kept.append(_more_errors(len(lines) - len(kept)))
+            break
+        kept.append(line)
+    return "\n".join(kept)
 
 
 def stamp_reasks(

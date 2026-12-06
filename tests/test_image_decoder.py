@@ -402,9 +402,10 @@ def test_the_decoder_puts_on_its_second_filter_as_its_first_step():
 
 
 def test_the_service_reads_the_decoder_s_own_limits():
-    """The largest PNG, the exit code of a refusal and the exit code of a
-    filter that cannot start are the decoder's constants."""
+    """The largest PNG, its longest edge, the exit code of a refusal and the
+    exit code of a filter that cannot start are the decoder's constants."""
     assert images._MAX_PNG_BYTES == _rust_constant("MAX_PNG_BYTES")
+    assert images.MAX_SENT_EDGE == _rust_constant("LONG_EDGE")
     assert images._REFUSED == _rust_constant("REFUSED")
     assert sandbox.FAULT_EXIT == _rust_constant("FAULT_EXIT")
 
