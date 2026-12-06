@@ -112,3 +112,17 @@ def test_analyze_refuses_a_key_it_does_not_read(tiers):
     assert api_status == 422
     assert web_status == 400, web_message
     assert "colour" not in web_message
+
+
+def test_both_count_the_emoji_that_the_sources_lose(tiers):
+    """The web app and /v1 answer one count for one body."""
+    body = posted("Locked \U0001f512 and \u2764\ufe0f.")
+    client, _ = make_client(frameworks=CARRIED)
+    api = client.post("/v1/jobs", json=body, headers=auth())
+    web = client_for(tiers, PausingRunner()).post(
+        "/analyze", json=body, headers=SAME_ORIGIN
+    )
+
+    assert api.status_code == 201, api.text
+    assert web.status_code == 200, web.text
+    assert api.json()["removed_emoji"] == web.json()["removed_emoji"] == 2

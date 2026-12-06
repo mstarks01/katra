@@ -387,6 +387,23 @@ class TestSubmit:
         assert body["status"] == "queued"
         assert response.headers["location"] == f"/v1/jobs/{body['job_id']}"
 
+    def test_the_handle_counts_the_emoji_removed_from_the_sources(self):
+        client, _ = make_client()
+        response = client.post(
+            "/v1/jobs",
+            json=submission(
+                sources=one_source("Locked \U0001f512 \U0001f44d\U0001f3fd")
+            ),
+            headers=auth(),
+        )
+        assert response.status_code == 201, response.text
+        body = response.json()
+        assert body == {
+            "job_id": body["job_id"],
+            "status": "queued",
+            "removed_emoji": 2,
+        }
+
     def test_a_transcript_and_a_document_submit_together(self):
         client, _ = make_client()
         response = client.post(

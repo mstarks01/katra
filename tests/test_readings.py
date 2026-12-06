@@ -464,6 +464,10 @@ class TestNoEmoji:
         assert dfd.elements[0].trust_boundary == "Core"
         assert dfd.data_flows[0].data == "keys"
 
+    def test_the_flatten_removes_each_presentation_sequence(self):
+        dfd = flatten(read([node("\u2764\ufe0f Vault \u2764")]))
+        assert dfd.elements[0].name == "Vault \u2764"
+
     def test_a_name_of_only_emoji_fails_the_flatten(self):
         with pytest.raises(ValidationError):
             flatten(read([node("\U0001f512")]))
@@ -472,14 +476,20 @@ class TestNoEmoji:
         with pytest.raises(ValidationError, match="unique"):
             flatten(read([node("\U0001f512 Vault"), node("\U0001f511 Vault")]))
 
-    def test_a_reading_refuses_an_emoji(self):
+    @pytest.mark.parametrize(
+        "name",
+        ["Vault \U0001f512", "Vault \u2764\ufe0f"],
+        ids=["emoji", "presentation-sequence"],
+    )
+    def test_a_reading_refuses_an_emoji(self, name):
+        """A stored reading row with an emoji fails its load."""
         with pytest.raises(ValidationError, match="emoji"):
             TypedDfd.model_validate(
                 {
                     "trust_boundaries": [],
                     "elements": [
                         {
-                            "name": "Vault \U0001f512",
+                            "name": name,
                             "technology": "",
                             "type": "data_store",
                             "trust_boundary": None,

@@ -53,7 +53,7 @@ from fastapi import (
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, NonNegativeInt, field_validator
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.types import Receive, Scope, Send
 
@@ -455,6 +455,17 @@ class JobSubmission(BaseModel):
         return clean_system_name(value)
 
 
+class JobHandle(BaseModel):
+    """The answer to a submission: the new job, its status, and the count of
+    emoji that its sources lost (:attr:`~katra.job_answers.Started.removed_emoji`)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    job_id: str
+    status: JobStatus
+    removed_emoji: NonNegativeInt
+
+
 class NodeCompletion(BaseModel):
     """One finished pipeline node, as shown in the poll response."""
 
@@ -560,9 +571,14 @@ async def _claim(app: FastAPI, yields: ClaimYield) -> bool:
 
 
 def _started(started: Started) -> JSONResponse:
-    """``201`` with the new job's ID, its status and where to read it."""
+    """``201`` with the :class:`JobHandle` of the new job and where to read it."""
+    handle = JobHandle(
+        job_id=started.job_id,
+        status=started.status,
+        removed_emoji=started.removed_emoji,
+    )
     return JSONResponse(
-        {"job_id": started.job_id, "status": started.status},
+        handle.model_dump(mode="json"),
         status_code=201,
         headers={"Location": f"/v1/jobs/{started.job_id}"},
     )
@@ -1372,7 +1388,7 @@ def create_app(
         emit(made)
         return JSONResponse({"linked": True}, status_code=201)
 
-    @app.post(_SUBMIT_PATH, status_code=201)
+    @app.post(_SUBMIT_PATH, status_code=201, response_model=JobHandle)
     async def submit_job(
         submission: JobSubmission,
         request: Request,
