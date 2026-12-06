@@ -3196,12 +3196,13 @@ def test_the_reading_editor_lists_what_to_check(browser):
     data flow that the gate does not check, and a click selects the item."""
     page, errors = _editor_page(browser, _reading())
     rows = page.locator(".reading-check li").all_inner_texts()
+    labels = page.locator(".reading-check li button").all_inner_texts()
     page.click(".reading-check button >> text=/Partner/ >> nth=0")
     selected = page.locator(".reading-selected h3").inner_text()
     page.close()
 
     assert errors == []
-    assert [row.split(" The ")[0] for row in rows] == [
+    assert labels == [
         "Trust boundary Core",
         "Box 1",
         "Partner",
