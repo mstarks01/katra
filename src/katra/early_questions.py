@@ -565,6 +565,17 @@ def _early_questions(
     relevance: dict[UnknownKey, float] = {}
     helps: dict[UnknownKey, list[FrameworkName]] = {}
     reasons: dict[UnknownKey, list[str]] = {}
+    # A conflict between Sources is asked with no prior rate, for each
+    # framework the job runs (ADR 0163).
+    conflicted = [
+        key
+        for key in disagreements
+        if runnable
+        and key not in decided
+        and open_attribute(
+            model, key_ref(key).element_id, key_ref(key).attribute, catalog
+        )
+    ]
     for name in runnable:
         package = PACKAGES[name]
         rules = {rule.rule_id: rule for rule in package.rules}
@@ -596,15 +607,22 @@ def _early_questions(
                 for candidate in reading:
                     if rules[candidate.rule_id].effect not in said:
                         said.append(rules[candidate.rule_id].effect)
-    # A conflict between Sources is asked with no prior rate, for each
-    # framework the job runs (ADR 0163).
-    for key in disagreements:
-        ref = key_ref(key)
-        if key in score or key in decided or not runnable:
-            continue
-        if open_attribute(model, ref.element_id, ref.attribute, catalog):
-            score[key] = relevance[key] = 0.0
-            helps[key] = list(runnable)
+        for key in conflicted:
+            ref = key_ref(key)
+            said = reasons.setdefault(key, [])
+            for candidate in named.get(ref.element_id, []):
+                rule = rules[candidate.rule_id]
+                if (
+                    reads(candidate, rule.informed_by, ref.attribute)
+                    and rule.effect not in said
+                ):
+                    said.append(rule.effect)
+    for key in conflicted:
+        rated = key in score
+        score.setdefault(key, 0.0)
+        relevance.setdefault(key, 0.0)
+        helps[key] = list(runnable)
+        if not rated and not reasons[key]:
             reasons[key] = [CONFLICT_REASON]
     asked = [
         _question(

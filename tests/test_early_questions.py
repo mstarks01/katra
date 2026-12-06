@@ -948,6 +948,62 @@ class TestAConflictIsAskedFirst:
         assert question.frameworks == ("stride",)
         assert passes_floor(question, [question])
 
+    @pytest.mark.parametrize(
+        ("frameworks", "element"),
+        [
+            ({"asvs": {"level": 1}}, STORE),
+            ({"stride": {}}, STORE),
+            ({"stride": {}, "asvs": {"level": 1}}, PROCESS),
+            ({"stride": {}, "asvs": {"level": 1}}, STORE),
+        ],
+        ids=["asvs-store", "stride-store", "both-process", "both-store"],
+    )
+    def test_a_conflict_is_asked_for_each_framework_the_job_runs(
+        self, frameworks, element
+    ):
+        """With the shipped prior, a zone conflict is asked for each framework
+        the job runs, whether a prior rate names the zone or not, and it passes
+        the floor."""
+        from tests.test_reading_rows import ORDERS_DB, WEB_APP, membership, record
+
+        model = valid_model()
+        model.get(element).trust_zone = UNKNOWN
+        quote = WEB_APP if element == PROCESS else ORDERS_DB
+        catalog = record(membership(element, "Internet", "Description", quote)).catalog
+        asked = early_questions(model, frameworks, catalog, readings={"Whiteboard"})
+        key = UnknownRef(element_id=element, attribute=ZONE_ATTRIBUTE).key
+        (question,) = [question for question in asked if question.key == key]
+
+        assert question.conflict is not None
+        assert question.frameworks == tuple(sorted(frameworks))
+        assert question.reasons
+        assert passes_floor(question, asked)
+
+    @pytest.mark.parametrize(
+        ("frameworks", "unread"),
+        [({"stride": {}}, False), ({"asvs": {"level": 1}}, True)],
+    )
+    def test_a_conflict_with_no_rate_gives_the_effects_of_the_rules_that_read_it(
+        self, frameworks, unread
+    ):
+        """No prior rate names a data store's zone. Where a rule reads the
+        zone, the question gives that rule's effect; where none does, it gives
+        :data:`CONFLICT_REASON`."""
+        from katra.early_questions import CONFLICT_REASON
+        from tests.test_reading_rows import ORDERS_DB, membership, record
+
+        model = valid_model()
+        model.get(STORE).trust_zone = UNKNOWN
+        catalog = record(
+            membership(STORE, "Internet", "Description", ORDERS_DB)
+        ).catalog
+        asked = early_questions(model, frameworks, catalog, readings={"Whiteboard"})
+        key = UnknownRef(element_id=STORE, attribute=ZONE_ATTRIBUTE).key
+        (question,) = [question for question in asked if question.key == key]
+
+        assert (question.reasons == (CONFLICT_REASON,)) is unread
+        assert question.reasons
+
     def test_a_conflict_under_the_floor_rate_passes_the_floor(self):
         asked = self.asked({"Process": {"trust_zone": 0.01}})
         question = self.zone(asked)

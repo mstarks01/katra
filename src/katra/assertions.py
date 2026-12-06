@@ -3058,19 +3058,7 @@ def _resolve(
         for subject in about:
             subjects.setdefault(subject.id, subject)
         held = kept.get(identity)
-        if held is not None:
-            joined = [
-                *entry.support,
-                *(s for s in held.support if s not in entry.support),
-            ]
-            entry = Assertion(
-                **{
-                    **dict(entry),
-                    "support": joined,
-                    "exclusive": entry.exclusive or held.exclusive,
-                }
-            )
-        kept[identity] = entry
+        kept[identity] = entry if held is None else _joined(entry, held)
 
     entries, cut = _bounded(kept.values())
     issues.extend(cut)
@@ -3483,6 +3471,14 @@ def _merge(held: Assertion, found: Assertion) -> Assertion:
     Source and another source on one row.
     """
     first, second = sorted((held, found), key=_merge_rank)
+    return _joined(first, second)
+
+
+def _joined(first: Assertion, second: Assertion) -> Assertion:
+    """Two rows of one identity as one row: the fields of ``first``, its spans
+    then each span of ``second`` it lacks, and ``exclusive`` where either row
+    states it. :func:`_merge` and the join of a reading row both call it, and
+    each decides which row is ``first``. The row is validated again."""
     spans = list(first.support)
     for span in second.support:
         if span not in spans:
@@ -3491,7 +3487,7 @@ def _merge(held: Assertion, found: Assertion) -> Assertion:
         {
             **dict(first),
             "support": spans,
-            "exclusive": held.exclusive or found.exclusive,
+            "exclusive": first.exclusive or second.exclusive,
         }
     )
 
