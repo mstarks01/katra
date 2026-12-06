@@ -1,7 +1,6 @@
 // The drawing of a system model: a column for each trust boundary, the
 // elements in their trust boundary, and an arrow for each data flow, drawn as
-// SVG nodes. The report draws its system model with it, and the review page
-// of a Reading draws the reading with it.
+// SVG nodes. The report draws its system model with it.
 //
 // Every name in a model is untrusted. Each one goes in as textContent or as
 // an attribute value through setAttribute, never as markup.
@@ -32,16 +31,16 @@ const modelDiagram = (() => {
     return (out.length > 2 ? [out[0], out.slice(1).join(" ")] : out).map(line => clip(line, width));
   };
   // The list of each element kind in a model, and the kind the drawing gives
-  // it. A model of the report has no `unknowns`; a Reading's model lists each
-  // element whose type the model was not sure of there.
+  // it. A model may list `unknowns`: the elements whose type is not sure.
   const KINDS = [
     ["external_entities", "entity"],
     ["processes", "process"],
     ["data_stores", "store"],
     ["unknowns", "unknown"],
   ];
-  // The noun of the one kind that is not an element type of the service.
-  const UNKNOWN_NOUN = "type not sure";
+  // The noun of each kind: the service's noun of each element type, and
+  // "type not sure" for the one kind that is not an element type.
+  const nounsOf = typeNouns => ({ ...typeNouns, unknown: "type not sure" });
   const UNPLACED = "No trust boundary stated";
   // The arrowheads of each direction of a data flow: one at the destination,
   // one at each end for two ways, none for no direction. A data flow with no
@@ -109,7 +108,7 @@ const modelDiagram = (() => {
     emptyBoundaries = false, fillWidth = 0, columnOrder = null,
   }) {
     const nodes = KINDS.flatMap(([field, kind]) => (model[field] || []).map(e => ({ kind, e })));
-    const nouns = { ...typeNouns, unknown: UNKNOWN_NOUN };
+    const nouns = nounsOf(typeNouns);
     const index = new Map(nodes.map((node, i) => [node.e.id, i]));
     const flows = model.data_flows.filter(f => index.has(f.source) && index.has(f.destination));
 
@@ -439,7 +438,7 @@ const modelDiagram = (() => {
   // drawn with the drawing's own classes, so that it matches the drawing in
   // each theme. `typeNouns` is the same table that `draw` takes.
   function legend(typeNouns) {
-    const nouns = { ...typeNouns, unknown: UNKNOWN_NOUN };
+    const nouns = nounsOf(typeNouns);
     const capital = text => text.charAt(0).toUpperCase() + text.slice(1);
     const swatch = (...nodes) => {
       const icon = svg("svg", { viewBox: "0 0 40 24", "aria-hidden": "true" });
@@ -456,7 +455,7 @@ const modelDiagram = (() => {
       svg("path", { d: "M31,8 L37,12 L31,16 z", class: `arrowhead ${kind === "crosses" ? "crosses" : ""}`.trim() }),
     ), text];
     const items = [
-      ...["entity", "process", "store", "unknown"].map(element),
+      ...KINDS.map(([, kind]) => element(kind)),
       flow("", capital(typeNouns.flow)),
       flow("crosses", `Crosses a ${typeNouns.boundary}`),
       flow("undecided", `May cross a ${typeNouns.boundary}, because one is not stated`),

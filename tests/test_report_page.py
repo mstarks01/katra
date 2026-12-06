@@ -982,7 +982,6 @@ def test_about_draws_the_system_model():
     for element in valid_model().elements():
         assert element.name in drawn, element.id
     assert "Crosses a trust boundary" in drawn
-    assert "A dashed column is a trust zone." not in drawn
 
 
 def test_about_puts_the_model_first_with_a_table_per_kind():

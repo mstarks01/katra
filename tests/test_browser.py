@@ -2461,9 +2461,11 @@ def test_the_diagram_draws_each_element_in_its_zone_and_each_flow_once(browser):
     assert sorted(flows) == sorted([f.id, f.id in crossing] for f in model.data_flows)
 
 
-def test_the_diagram_places_no_element_in_a_zone_the_model_does_not_state(browser):
-    """Placement is stated, never inferred: an element with no stated zone is
-    drawn outside every zone, and an inferred zone says so (#1884)."""
+def _unplaced_report():
+    """The sample report with its data store in no stated trust boundary and
+    its process in an inferred one, so that it has a data flow that crosses a
+    trust boundary and one that may cross one. Also the store and the
+    process."""
     from katra.system_model import Assumption
     from tests.factories import sample_report
 
@@ -2487,6 +2489,13 @@ def test_the_diagram_places_no_element_in_a_zone_the_model_does_not_state(browse
     report = report.model_copy(
         update={"system_model": model, "boundary_crossings": model.boundary_crossings()}
     )
+    return report, store, process
+
+
+def test_the_diagram_places_no_element_in_a_zone_the_model_does_not_state(browser):
+    """Placement is stated, never inferred: an element with no stated zone is
+    drawn outside every zone, and an inferred zone says so (#1884)."""
+    report, store, process = _unplaced_report()
     page, errors = _drawn(browser, report)
     placed = {p["id"]: p for p in page.evaluate(_PLACED)}
     unplaced = page.evaluate(
@@ -2561,48 +2570,63 @@ def test_the_diagram_s_flows_and_labels_stay_clear_on_every_archived_model(brows
     assert found == {}
 
 
-#: The text of each legend item, the computed paint of its swatch, and the
-#: computed paint of the first drawn node of the same classes, or null.
+#: The text of each legend item, the computed paint of its swatch and of its
+#: arrowhead, and the computed paint of the first drawn node of the same
+#: classes and of the drawn arrowhead of the same classes, or null.
 _LEGEND = """() => {
   const paint = n => n && (({ fill, stroke, strokeDasharray }) => ({ fill, stroke, strokeDasharray }))(
     getComputedStyle(n));
+  const twin = n => n && [...document.querySelectorAll(`#model-diagram > svg .${n.classList[0]}`)]
+    .find(drawn => drawn.getAttribute('class') === n.getAttribute('class'));
   return [...document.querySelectorAll('#model-diagram .legend li')].map(li => {
     const swatch = li.querySelector('svg :is(.element-box, .element-fill, .flow, .zone-box)');
-    const drawn = [...document.querySelectorAll(`#model-diagram > svg .${swatch.classList[0]}`)]
-      .find(n => n.getAttribute('class') === swatch.getAttribute('class'));
-    return { text: li.textContent, swatch: paint(swatch), drawn: paint(drawn) };
+    const head = li.querySelector('svg .arrowhead');
+    return { text: li.textContent, swatch: [paint(swatch), paint(head)],
+      drawn: [paint(twin(swatch)), paint(twin(head))] };
   });
 }"""
+
+#: The text of each legend item, in its order.
+_LEGEND_TEXTS = [
+    "External entity",
+    "Process",
+    "Data store",
+    "Type not sure",
+    "Data flow",
+    "Crosses a trust boundary",
+    "May cross a trust boundary, because one is not stated",
+    "Trust boundary",
+]
 
 
 @pytest.mark.parametrize("scheme", ["light", "dark"])
 def test_the_legend_replaces_the_caption_and_paints_as_the_drawing(browser, scheme):
-    """The legend under the report's diagram names each element shape and each
-    data flow line, and each swatch takes the paint of the drawing's own node
-    of its class in each theme. An element swatch is grey, since an element's
-    colour names the element. The figure has no caption sentence."""
+    """The caption under the report's diagram is the legend and the Mermaid
+    link. The legend names each element shape and each data flow line. Each
+    line and trust boundary swatch, and each arrowhead, takes the paint of the
+    drawing's own node of its classes in each theme. An element swatch is
+    grey, since an element's colour names the element."""
     from tests.factories import sample_report
 
-    page, errors = _drawn(browser, sample_report(), color_scheme=scheme)
-    items = page.evaluate(_LEGEND)
-    caption = page.inner_text("#model-diagram figcaption")
-    page.close()
+    compared = set()
+    for report in (sample_report(), _unplaced_report()[0]):
+        page, errors = _drawn(browser, report, color_scheme=scheme)
+        items = page.evaluate(_LEGEND)
+        caption = page.evaluate(
+            "[...document.querySelector('#model-diagram figcaption').children]"
+            ".flatMap(n => n.matches('ul') ? [...n.children].map(li => li.textContent)"
+            " : [n.textContent])"
+        )
+        page.close()
 
-    assert errors == []
-    assert [item["text"] for item in items] == [
-        "External entity",
-        "Process",
-        "Data store",
-        "Type not sure",
-        "Data flow",
-        "Crosses a trust boundary",
-        "May cross a trust boundary, because one is not stated",
-        "Trust boundary",
-    ]
-    assert "dashed column" not in caption
-    lines = {item["text"]: item for item in items[4:] if item["drawn"]}
-    assert {"Data flow", "Trust boundary"} <= set(lines)
-    assert all(item["swatch"] == item["drawn"] for item in lines.values()), lines
+        assert errors == []
+        assert [item["text"] for item in items] == _LEGEND_TEXTS
+        assert caption == [*_LEGEND_TEXTS, "Download as Mermaid"]
+        drawn = [item for item in items[4:] if item["drawn"][0]]
+        assert all(item["swatch"] == item["drawn"] for item in drawn), drawn
+        compared |= {item["text"] for item in drawn}
+
+    assert compared == set(_LEGEND_TEXTS[4:])
 
 
 def _diagram_page(browser):
@@ -2631,13 +2655,13 @@ def _diagram_page(browser):
 
 
 def _element(id_: str, zone: str) -> dict:
+    """An element named by its ID, in the trust boundary ``zone``."""
     return {"id": id_, "name": id_, "trust_zone": zone}
 
 
 #: A model of three trust boundaries, one with two elements in a row and one
-#: with no element, an element with no
-#: stated trust boundary, an element of no sure type, and a data flow of each
-#: direction.
+#: with no element, an element with no stated trust boundary, an element of
+#: no sure type, and a data flow of each direction.
 _OPTIONS_MODEL = {
     "trust_boundaries": [
         {"id": "boundary:a", "name": "A"},
