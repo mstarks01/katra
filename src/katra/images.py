@@ -231,4 +231,3 @@ def _refusal(stderr: bytes) -> ImageRefusal:
                 raise ValueError(f"not a cause: {cause!r}")
     except (IndexError, ValueError, TypeError, KeyError):
         return _UNDECODABLE
-

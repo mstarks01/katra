@@ -82,8 +82,8 @@ def _pixel(png: bytes, x: int, y: int) -> tuple[int, int, int]:
     stride = width * step
     previous = bytearray(stride)
     for row in range(y + 1):
-        line = raw[row * (stride + 1) : (row + 1) * (stride + 1)]
-        kind, line = line[0], bytearray(line[1:])
+        stored = raw[row * (stride + 1) : (row + 1) * (stride + 1)]
+        kind, line = stored[0], bytearray(stored[1:])
         for i in range(stride):
             left = line[i - step] if i >= step else 0
             up = previous[i]
@@ -159,9 +159,7 @@ def test_a_file_in_another_format_is_refused():
     ("width", "height"),
     [(16_385, 1), (1, 16_385), (7_072, 7_071), (20_000, 20_000)],
 )
-def test_an_image_above_the_limits_is_refused_before_the_pixel_decode(
-    width, height
-):
+def test_an_image_above_the_limits_is_refused_before_the_pixel_decode(width, height):
     """A PNG above 16,384 px on a side or above 50 megapixels is refused
     from its header. Its pixel data holds one row, so a decode of the pixels
     would fail as ``undecodable`` and not as ``too_large``."""

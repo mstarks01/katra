@@ -1,9 +1,9 @@
 # The container image of the web app (ADR 0141).
 #
 # tests/test_container_image.py holds the stages and the layers of this file
-# to a fixed list. The final stage has six layers: the base image, the system
+# to a fixed list. The final stage has seven layers: the base image, the system
 # packages, the Node runtime, the Python dependencies, the diagram reader's
-# bundle and the application code. A change to the code rebuilds only the last layer.
+# bundle, the image decoder and the application code. A change to the code rebuilds only the last layer.
 # The build stages install the locked dependencies. The final stage installs
 # nothing and copies only the result of the build stages.
 
@@ -19,6 +19,16 @@ RUN npm ci --ignore-scripts && npm cache clean --force
 COPY diagram_reader/build.mjs diagram_reader/elk-stub.mjs diagram_reader/read.mjs ./
 RUN npm run build \
     && npm sbom --sbom-format cyclonedx --omit dev > dist/sbom.cdx.json
+
+# The image decoder (#2589): a static binary on the Rust `image` crate, with
+# the PNG, JPEG, WebP, GIF, BMP and TIFF decoders only. rust-toolchain.toml
+# pins the Rust release and adds the static musl target, and
+# .cargo/config.toml selects that target. Cargo checks each locked crate
+# against the hash in Cargo.lock.
+FROM rust:1.100.1-slim-bookworm@sha256:e7e97f5b70b6b2ddad4aa07a235d2cf56863618ea254483aebf9e93fbac6f3bc AS decoder
+WORKDIR /decoder
+COPY image_decoder/ ./
+RUN cargo build --release --locked --bin katra-image-decoder
 
 # The locked Python dependencies of the web app: the `web` group, and each
 # extra that KATRA_EXTRAS names, separated by spaces: `bedrock` for the
@@ -54,6 +64,7 @@ RUN groupadd --system --gid 10001 katra \
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 COPY --from=python-deps /app/.venv /app/.venv
 COPY --from=node /reader/dist /app/diagram_reader/dist
+COPY --from=decoder /decoder/target/x86_64-unknown-linux-musl/release/katra-image-decoder /app/image_decoder/target/x86_64-unknown-linux-musl/release/katra-image-decoder
 COPY . /app
 
 # The image listens on each address of the container and keeps the default

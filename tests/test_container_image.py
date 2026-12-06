@@ -6,9 +6,9 @@ the ``Dockerfile`` and the ``.dockerignore`` as text. A stage, a layer or an
 instruction that the lists below do not name fails here, so the image does
 not get more layers or more size by an edit that nobody reads against them.
 
-The final stage holds six layers, in this order: the base image, the system
-packages, the Node runtime, the Python dependencies, the diagram reader's
-bundle and the application code. The image holds no ``node_modules``. A change
+The final stage holds seven layers, in this order: the base image, the
+system packages, the Node runtime, the Python dependencies, the diagram
+reader's bundle, the image decoder and the application code. The image holds no ``node_modules``. A change
 to the code rebuilds only the last layer. The build stages install the locked
 dependencies. The final stage installs nothing and copies only the result of
 the build stages.
@@ -85,6 +85,15 @@ STAGES: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
         ("WORKDIR /reader",),
     ),
     (
+        "decoder",
+        (
+            r"FROM rust:[0-9.]+-slim-bookworm@sha256:[0-9a-f]{64} AS decoder",
+            r"COPY image_decoder/ \./",
+            r"RUN cargo build --release --locked --bin katra-image-decoder",
+        ),
+        ("WORKDIR /decoder",),
+    ),
+    (
         "python-deps",
         (
             r"FROM python:3\.13-slim-bookworm@sha256:[0-9a-f]{64} AS python-deps",
@@ -128,6 +137,12 @@ STAGES: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
             r"COPY --from=python-deps /app/\.venv /app/\.venv",
             # The diagram reader's bundle, its licence notices and its SBOM.
             r"COPY --from=node /reader/dist /app/diagram_reader/dist",
+            # The image decoder, at the path that katra.images reads.
+            (
+                r"COPY --from=decoder /decoder/target/x86_64-unknown-linux-musl"
+                r"/release/katra-image-decoder /app/image_decoder/target"
+                r"/x86_64-unknown-linux-musl/release/katra-image-decoder"
+            ),
             # The application code.
             r"COPY \. /app",
         ),
@@ -198,6 +213,7 @@ CONTEXT = frozenset(
         "domains",
         "examples/orders.md",
         "frameworks",
+        "image_decoder",
         "prompts",
         "src",
         "webapp",
@@ -210,6 +226,7 @@ CONTEXT = frozenset(
 EXCLUDED_AGAIN = (
     "diagram_reader/node_modules",
     "diagram_reader/dist",
+    "image_decoder/target",
     "**/__pycache__",
 )
 
