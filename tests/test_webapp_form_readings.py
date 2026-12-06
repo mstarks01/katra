@@ -23,7 +23,7 @@ from google.adk.models.llm_request import LlmRequest
 from google.adk.models.llm_response import LlmResponse
 from pydantic import Field
 
-from katra import image_reading
+from katra import image_reading, store_backends
 from katra.image_reading import ImageModel
 from katra.job_answers import OWNER_FILE_GONE
 from katra.owner_files import OwnerFile
@@ -444,23 +444,31 @@ class TestTheRemove:
             assert kept == [row]
 
 
-def test_a_foreign_an_expired_and_a_missing_reading_get_one_answer(tiers, decode):
+def test_a_foreign_an_expired_and_a_missing_reading_get_one_answer(
+    tiers, decode, monkeypatch
+):
     """A reading of another account, a direct upload's reading past its
     lifetime and an ID with no row get the answer to a missing diagram on
     each route of the form's readings, and a submission refuses each one as
-    a missing Owner File."""
+    a missing Owner File. The expired row stays in the store, so the answer
+    comes from its lifetime."""
+
+    async def no_sweep(store) -> None:
+        """The reading sweep of the app, stopped, so it keeps the expired row."""
+
+    monkeypatch.setattr(store_backends, "expire_readings", no_sweep)
     foreign = reading_row("another-account")
     expired = reading_row(WEB_OWNER, created_at=datetime.now(UTC) - timedelta(hours=25))
     missing = f"reading-{'0' * 32}"
-    with Form(tiers, rows=[foreign]) as app:
-        # After the startup, whose sweep would delete the expired row.
-        app.call(app.store.add_reading, expired)
-        assert app.call(
+
+    def expired_is_held(app: Form) -> bool:
+        held = app.call(
             app.store.confirmed_reading, expired.id, WEB_OWNER, expired.created_at
-        ) == (
-            expired,
-            expired.name,
-        ), "the row is in the store"
+        )
+        return held == (expired, expired.name)
+
+    with Form(tiers, rows=[foreign, expired]) as app:
+        assert expired_is_held(app), "the row is in the store"
         for reading_id in (foreign.id, expired.id, missing):
             base = f"/workspace/readings/{reading_id}"
             requests = [
@@ -483,6 +491,7 @@ def test_a_foreign_an_expired_and_a_missing_reading_get_one_answer(tiers, decode
                 ), (method, path)
             refused = app.analyze(reading_id)
             assert refused.json()["message"] == OWNER_FILE_GONE
+        assert expired_is_held(app), "the remove kept the expired row"
         held = app.call(
             app.store.confirmed_reading,
             foreign.id,
