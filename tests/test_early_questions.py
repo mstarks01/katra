@@ -1001,8 +1001,17 @@ class TestAConflictIsAskedFirst:
         key = UnknownRef(element_id=STORE, attribute=ZONE_ATTRIBUTE).key
         (question,) = [question for question in asked if question.key == key]
 
-        assert (question.reasons == (CONFLICT_REASON,)) is unread
-        assert question.reasons
+        rules = {rule.rule_id: rule for rule in PACKAGES["stride"].rules}
+        read_by = (
+            "tampering-unprotected-transit-crossing",
+            "elevation-of-privilege-inbound-from-exposed-process",
+        )
+        expected = (
+            (CONFLICT_REASON,)
+            if unread
+            else tuple(rules[rule_id].effect for rule_id in read_by)
+        )
+        assert question.reasons == expected
 
     def test_a_conflict_under_the_floor_rate_passes_the_floor(self):
         asked = self.asked({"Process": {"trust_zone": 0.01}})

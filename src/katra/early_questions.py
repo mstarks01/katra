@@ -94,7 +94,7 @@ from katra.assertions import (
     parse_predicate,
     projected_attribute,
 )
-from katra.candidates import Candidate, generate_candidates
+from katra.candidates import Candidate, Rule, generate_candidates
 from katra.capabilities import CAPABILITIES, lineage
 from katra.claims import (
     FrameworkName,
@@ -603,20 +603,11 @@ def _early_questions(
                 score[key] = score.get(key, 0.0) + rate * (1 + len(on_element))
                 relevance[key] = relevance.get(key, 0.0) + rate * (1 + len(reading))
                 helps.setdefault(key, []).append(name)
-                said = reasons.setdefault(key, [])
-                for candidate in reading:
-                    if rules[candidate.rule_id].effect not in said:
-                        said.append(rules[candidate.rule_id].effect)
+                _add_effects(reasons.setdefault(key, []), on_element, rules, field)
         for key in conflicted:
             ref = key_ref(key)
-            said = reasons.setdefault(key, [])
-            for candidate in named.get(ref.element_id, []):
-                rule = rules[candidate.rule_id]
-                if (
-                    reads(candidate, rule.informed_by, ref.attribute)
-                    and rule.effect not in said
-                ):
-                    said.append(rule.effect)
+            on_element = named.get(ref.element_id, [])
+            _add_effects(reasons.setdefault(key, []), on_element, rules, ref.attribute)
     for key in conflicted:
         rated = key in score
         score.setdefault(key, 0.0)
@@ -646,6 +637,20 @@ def _early_questions(
         )
     )
     return (*deciding, *capability_questions(model, runnable), *asked)
+
+
+def _add_effects(
+    said: list[str],
+    candidates: Collection[Candidate],
+    rules: Mapping[str, Rule],
+    field: str,
+) -> None:
+    """Add to ``said`` the effect of each candidate's rule that reads
+    ``field`` (:func:`reads`), once each: the reasons of a field question."""
+    for candidate in candidates:
+        rule = rules[candidate.rule_id]
+        if reads(candidate, rule.informed_by, field) and rule.effect not in said:
+            said.append(rule.effect)
 
 
 def _unread_reason(key: UnknownKey, names: Mapping[str, str]) -> str:
