@@ -121,10 +121,12 @@ permission model, and the service is not dumpable.**
 - **A launcher fault is an install fault.** Where the launcher cannot put on
   the filter, it exits with code 125 and runs no command, and the read raises
   `DiagramReaderMissing`. The read never runs Node with no filter.
-- **One filter table for each parser.** The launcher builds the filter from a
-  table of the system calls that it refuses. The rules for `clone`, for
-  each signal and for the owner of a file's signals are the same for each
-  table.
+- **One filter table for each parser.** The row of a parser in
+  `CONFINEMENTS` gives the mode of its filter and its table. A `deny` table
+  holds the system calls that the filter refuses, and the rules for `clone`,
+  for each signal and for the owner of a file's signals are the same for each
+  `deny` table. An `allow` table holds the only calls that the filter lets
+  through, and the filter refuses each other call with `EPERM`.
 - **One test for each limit.** A probe runs through `read_diagram` in the
   place of the bundle, and the check holds that the reader cannot open
   `secret.key`, open a socket, start a process or signal the service. The
@@ -155,7 +157,11 @@ that refuses the `seccomp` call.
   binary (#2589) with no permission model, so it needs its own file limit:
   it reads the image on stdin and writes the PNG on stdout, it is a static
   binary, and it needs its own filter table that also refuses `open` and
-  `openat`, with a test of that table.
+  `openat`, with a test of that table. Its row is an `allow` row, because a
+  deny table leaves open each call that it does not name, such as
+  `prlimit64` on the service. The decoder adds a second filter at its start
+  that refuses each `execveat`, because the launcher's rule for its own
+  `execveat` cannot read the path.
 - `PR_SET_DUMPABLE` 0 stops core dumps of the service, and a debugger of the
   same user cannot attach to it.
 

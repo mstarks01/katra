@@ -30,7 +30,13 @@ cache_inputs='[
   "diagram_reader/package-lock.json",
   "diagram_reader/build.mjs",
   "diagram_reader/elk-stub.mjs",
-  "diagram_reader/read.mjs"
+  "diagram_reader/read.mjs",
+  "image_decoder/Cargo.toml",
+  "image_decoder/Cargo.lock",
+  "image_decoder/rust-toolchain.toml",
+  "image_decoder/.cargo/config.toml",
+  "image_decoder/src/main.rs",
+  "image_decoder/src/lockdown.rs"
 ]'
 
 tested() {
