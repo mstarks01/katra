@@ -16,8 +16,8 @@ trust boundaries only:
   refuses the reading until the person points it at an element.
 
 A plain group with no ``trust_zone`` group above it has no boundary to move an
-end to. Such an end points at the one node in the group, or at an ``unknown``
-element that code adds, named after the group and unplaced. Where an element
+end to. Such an end points at the one node in the group, or at one ``unknown``
+element that code adds for the group, named after it and unplaced. Where an element
 already holds that name, the added one takes " (2)", " (3)" and so on.
 
 The module imports no module that imports :mod:`katra.sources`, because a
@@ -329,20 +329,28 @@ def flatten(read: ImageRead) -> TypedDfd:
                 held.append(node.name)
         return held
 
+    # The end of each plain group with no trust zone above it, so each edge
+    # at the group ends at one element, and each group is walked once.
+    stand_ins: dict[str, DfdEnd] = {}
+
     def end_of(end: ReadEnd) -> DfdEnd:
         if end.kind == "node":
             return DfdEnd(kind="element", name=end.name)
         zone = zone_of(end.name)
         taken = {element.name for element in elements}
         if zone is None:
+            if end.name in stand_ins:
+                return stand_ins[end.name]
             members = in_group(end.name)
             if len(members) == 1:
-                return DfdEnd(kind="element", name=members[0])
+                stand_ins[end.name] = DfdEnd(kind="element", name=members[0])
+                return stand_ins[end.name]
             name, count = end.name, 1
             while name in taken:
                 count += 1
                 name = f"{end.name} ({count})"
-            return added(name, None, stated=stated[end.name])
+            stand_ins[end.name] = added(name, None, stated=stated[end.name])
+            return stand_ins[end.name]
         members = [e.name for e in elements if e.trust_boundary == zone]
         if len(members) == 1:
             return DfdEnd(kind="element", name=members[0])

@@ -247,6 +247,21 @@ class TestTheEdgeEnds:
         assert ends(dfd) == [(element_end("User"), element_end("G"))]
 
 
+    def test_each_end_at_one_plain_group_points_at_one_added_element(self):
+        dfd = flatten(
+            read(
+                [node("User"), node("A", group="G"), node("B", group="G")],
+                [group("G", kind="group")],
+                [edge("node:User", "group:G"), edge("group:G", "node:User")],
+            )
+        )
+        assert [e.name for e in dfd.elements] == ["User", "A", "B", "G"]
+        assert ends(dfd) == [
+            (element_end("User"), element_end("G")),
+            (element_end("G"), element_end("User")),
+        ]
+
+
 class TestTheConfirm:
     def test_confirm_is_refused_while_an_end_is_a_trust_boundary(self):
         dfd = flatten(

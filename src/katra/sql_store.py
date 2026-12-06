@@ -200,7 +200,7 @@ from katra.readings import (
 )
 from katra.report import Report
 from katra.settings_rows import SettingsRows
-from katra.sources import Source
+from katra.sources import Source, plain_name
 from katra.store_settings import (
     DATABASE_CA_FILE_VAR,
     DATABASE_CREDENTIALS_VAR,
@@ -3086,9 +3086,13 @@ class SqlJobStore:
 
     async def add_reading(self, row: ReadingRow) -> None:
         """Insert the reading row ``row`` (ADR 0164). Raises
-        :class:`ValueError` where the owner holds no account, where ``row``
+        :class:`ValueError` where the image name breaks
+        :func:`~katra.sources.plain_name`, because it becomes a Source label,
+        where the owner holds no account, where ``row``
         names no Owner File of its owner, or where the file already holds a
         reading of the row's state."""
+        if row.name is not None:
+            plain_name(row.name)
         try:
             async with self._transaction(writes=True) as connection:
                 await _owner_held(connection, row.owner_id)

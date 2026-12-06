@@ -3812,6 +3812,12 @@ class TestReadings:
         with pytest.raises(ValueError, match="no Owner File"):
             held_reading(store, owner_file_id=file.id)
 
+    def test_an_image_name_follows_the_rule_of_a_name(self, store):
+        row = reading_row("alice").model_copy(update={"name": "white\u202eboard"})
+        asyncio.run(seed_account(store, "alice"))
+        with pytest.raises(ValueError, match="formatting"):
+            asyncio.run(store.add_reading(row))
+
     def test_the_sweep_deletes_each_direct_reading_past_its_day(self, store):
         file, _ = add(store)
         old = held_reading(store, created_at=self.NOW - DIRECT_READING_LIFETIME)
