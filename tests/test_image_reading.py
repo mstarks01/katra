@@ -44,7 +44,7 @@ from katra.model_tiers import (
     TierSelection,
     load_model_tiers,
 )
-from katra.provider import REASK_ERRORS_MAX_BYTES
+from katra.provider import REASK_ERRORS_MAX_BYTES, GenerationRequest
 from katra.readings import ImageRead, ReadingRow
 from katra.resilience import load_resilience
 from katra.retry import RefusedCompletionError, TruncatedCompletionError
@@ -309,6 +309,35 @@ class TestTheTokenTable:
         assert MAX_REASKS == 1
         assert reserved_tokens("anthropic", 16_384) == first + again
         assert again >= first + 16_384 + tokens_of(REASK_ERRORS_MAX_BYTES)
+
+    def test_a_real_re_ask_at_the_limits_fits_its_call_estimate(self):
+        """The re-ask that the adapter builds, with the longest answer and
+        the longest error text, counts no more tokens than call_tokens."""
+        bound = SAMPLING.max_output_tokens
+        assert bound is not None
+        first = GenerationRequest.project(
+            "anthropic/claude-sonnet-5", image_request(PNG, SAMPLING)
+        )
+        answer = types.Content(role="model", parts=[types.Part(text="x" * (2 * bound))])
+        request = first.reasked(answer, "e" * REASK_ERRORS_MAX_BYTES)
+
+        texts = [
+            part.text
+            for content in request.contents
+            for part in content.parts or ()
+            if part.text
+        ]
+        text_bytes = sum(
+            len(text.encode())
+            for text in (
+                request.system_instruction or "",
+                json.dumps(request.output_schema),
+                *texts,
+            )
+        )
+        sent = IMAGE_TOKENS["anthropic"](2576, 2576) + tokens_of(text_bytes) + bound
+
+        assert sent <= call_tokens("anthropic", bound, 1)
 
     def test_a_row_that_serves_several_families_takes_the_largest_rule(self):
         for vendor in ("bedrock", "openrouter", "vertex"):

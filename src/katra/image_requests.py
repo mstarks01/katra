@@ -32,12 +32,7 @@ from katra.budgets import tokens_of
 from katra.images import MAX_SENT_EDGE
 from katra.ladder import MAX_REASKS
 from katra.model_tiers import READ_IMAGE_NODE
-from katra.provider import (
-    NODE_LABEL,
-    REASK_CLOSING,
-    REASK_ERRORS_MAX_BYTES,
-    REASK_INSTRUCTION,
-)
+from katra.provider import NODE_LABEL, REASK_ERRORS_MAX_BYTES, reask_text
 from katra.readings import ImageRead
 from katra.sampling import TierSampling
 from katra.vendors import VendorName
@@ -181,9 +176,7 @@ def call_tokens(vendor: VendorName, output_bound: int, reasks: int) -> int:
     its errors, which :data:`~katra.provider.REASK_ERRORS_MAX_BYTES` bounds.
     """
     text = _INSTRUCTION + _USER_TEXT + json.dumps(ImageRead.model_json_schema())
-    turn = tokens_of(
-        len((REASK_INSTRUCTION + REASK_CLOSING).encode()) + REASK_ERRORS_MAX_BYTES
-    )
+    turn = tokens_of(len(reask_text("x" * REASK_ERRORS_MAX_BYTES).encode()))
     return (
         IMAGE_TOKENS[vendor](MAX_SENT_EDGE, MAX_SENT_EDGE)
         + tokens_of(len(text.encode()))

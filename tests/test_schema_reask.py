@@ -8,6 +8,7 @@ path every node's model call takes, and one real graph run through it.
 from __future__ import annotations
 
 import asyncio
+import re
 
 from google.adk.agents import LlmAgent
 from google.adk.models.llm_request import LlmRequest
@@ -218,7 +219,7 @@ def test_a_short_error_list_reaches_the_re_ask_whole():
 
     assert errors is not None
     assert errors.count("\n") == 1
-    assert "more errors" not in errors
+    assert "not shown" not in errors
 
 
 def test_the_errors_of_a_re_ask_stay_inside_their_bound():
@@ -231,4 +232,4 @@ def test_the_errors_of_a_re_ask_stay_inside_their_bound():
 
     assert errors is not None
     assert len(errors.encode()) <= REASK_ERRORS_MAX_BYTES
-    assert errors.splitlines()[-1].endswith("more errors")
+    assert re.fullmatch(r"\(\d+ more errors not shown\)", errors.splitlines()[-1])

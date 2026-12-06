@@ -199,8 +199,7 @@ class GenerationRequest:
     def reasked(self, answer: types.Content | None, errors: str) -> Self:
         """This request again, with the answer that failed and why it failed."""
         follow_up = types.Content(
-            role="user",
-            parts=[types.Part(text=f"{REASK_INSTRUCTION}\n{errors}\n{REASK_CLOSING}")],
+            role="user", parts=[types.Part(text=reask_text(errors))]
         )
         earlier = (answer,) if answer is not None else ()
         return replace(self, contents=(*self.contents, *earlier, follow_up))
@@ -766,16 +765,28 @@ def schema_errors(schema: Any, results: Sequence[GenerationResult]) -> str | Non
     return None
 
 
+def reask_text(errors: str) -> str:
+    """The user turn of a re-ask: the instruction, the ``errors``, and the
+    closing line. A reading reserves its tokens from this text."""
+    return f"{REASK_INSTRUCTION}\n{errors}\n{REASK_CLOSING}"
+
+
+def _more_errors(count: int) -> str:
+    """The last line of a cut error list: a sentence, not an error line, so
+    the model reads no field path in it."""
+    return f"({count} more errors not shown)"
+
+
 def _bounded_errors(lines: Sequence[str]) -> str:
     """``lines`` joined, in :data:`REASK_ERRORS_MAX_BYTES` at most: each line
     that fits, then one line that counts the lines left out."""
-    room = REASK_ERRORS_MAX_BYTES - len(f"- and {len(lines)} more errors".encode())
+    room = REASK_ERRORS_MAX_BYTES - len(_more_errors(len(lines)).encode())
     kept: list[str] = []
     size = 0
     for line in lines:
         size += len(line.encode()) + 1
         if size > room:
-            kept.append(f"- and {len(lines) - len(kept)} more errors")
+            kept.append(_more_errors(len(lines) - len(kept)))
             break
         kept.append(line)
     return "\n".join(kept)
