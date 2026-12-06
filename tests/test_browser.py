@@ -9257,6 +9257,19 @@ def _stored_names(page, index: int) -> list[str]:
     )
 
 
+def _refuse_requests(page, method: str, pattern: str) -> None:
+    """Answer each ``method`` request to ``pattern`` with a refusal that is
+    not the service's JSON."""
+    page.route(
+        pattern,
+        lambda route: (
+            route.fulfill(status=500, body="down")
+            if route.request.method == method
+            else route.continue_()
+        ),
+    )
+
+
 def _two_rows_in_review(page) -> None:
     _add_images(page, "a.png", "b.png")
     page.wait_for_selector("#diagram-rows li:has-text('a.png · Needs review')")
@@ -9284,14 +9297,7 @@ def test_a_failed_save_at_the_close_of_the_review_says_so(image_form):
     the next review says which row's edit the service did not keep."""
     page, errors = image_form
     _two_rows_in_review(page)
-    page.route(
-        "**/workspace/readings/*",
-        lambda route: (
-            route.fulfill(status=500, body="down")
-            if route.request.method == "PUT"
-            else route.continue_()
-        ),
-    )
+    _refuse_requests(page, "PUT", "**/workspace/readings/*")
     _rename(page, "Browser", "Shopper")
     _open_review(page, "b.png")
     page.wait_for_selector("#diagram-review-problem:not([hidden])", timeout=5_000)
@@ -9389,26 +9395,13 @@ def test_a_remove_during_the_open_of_a_review_mounts_no_review(image_form):
     assert (reads, editors, rows) == (0, 0, 1)
 
 
-def _refuse(page, method: str, pattern: str) -> None:
-    """Answer each ``method`` request to ``pattern`` with a refusal that is
-    not the service's JSON."""
-    page.route(
-        pattern,
-        lambda route: (
-            route.fulfill(status=500, body="down")
-            if route.request.method == method
-            else route.continue_()
-        ),
-    )
-
-
 def test_a_remove_during_the_open_still_shows_the_failed_save(image_form):
     """Where the save at the close of a review fails while the person
     removes the row whose review opens, the line about the save shows."""
     page, errors = image_form
     _two_rows_in_review(page)
     page.evaluate(HELD_FIRST_REQUEST, "PUT")
-    _refuse(page, "PUT", "**/workspace/readings/*")
+    _refuse_requests(page, "PUT", "**/workspace/readings/*")
     _rename(page, "Browser", "Shopper")
     page.click("#diagram-rows li:has-text('b.png') >> text=Review")
     page.click("#diagram-rows li:has-text('b.png') >> text=Remove")
@@ -9443,8 +9436,8 @@ def test_a_failed_read_of_a_files_reading_keeps_the_failed_save_line(image_form)
     page.wait_for_selector("#diagram-rows li:has-text('a.png · Needs review')")
     page.evaluate(HELD_SAVE_TIMERS)
     _open_review(page, "a.png")
-    _refuse(page, "PUT", "**/workspace/readings/*")
-    _refuse(page, "GET", "**/workspace/files/*/readings")
+    _refuse_requests(page, "PUT", "**/workspace/readings/*")
+    _refuse_requests(page, "GET", "**/workspace/files/*/readings")
     _rename(page, "Browser", "Shopper")
     page.click("#diagram-rows li:has-text('Network') >> text=Review")
     page.wait_for_function(
