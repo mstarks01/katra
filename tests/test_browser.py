@@ -2826,9 +2826,13 @@ def test_a_redraw_of_24_elements_is_fast_and_keeps_memory_flat(browser):
     page.close()
 
     assert errors == []
-    assert median < 16
-    assert nodes_after <= nodes_before
-    assert heap_after < heap_before * 1.1
+    assert median < 16, f"median redraw {median:.2f} ms"
+    memory = (
+        f"DOM nodes {nodes_before:.0f} -> {nodes_after:.0f}, "
+        f"JS heap {heap_before / 1e6:.2f} -> {heap_after / 1e6:.2f} MB"
+    )
+    assert nodes_after <= nodes_before, memory
+    assert heap_after < heap_before * 1.1, memory
 
 
 def upload_to_files(page, name: str, text: str) -> None:

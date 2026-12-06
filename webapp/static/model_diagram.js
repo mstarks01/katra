@@ -41,7 +41,6 @@ const modelDiagram = (() => {
   // The noun of each kind: the service's noun of each element type, and
   // "type not sure" for the one kind that is not an element type.
   const nounsOf = typeNouns => ({ ...typeNouns, unknown: "type not sure" });
-  const UNPLACED = "No trust boundary stated";
   // The arrowheads of each direction of a data flow: one at the destination,
   // one at each end for two ways, none for no direction. A data flow with no
   // direction field goes one way.
@@ -154,7 +153,7 @@ const modelDiagram = (() => {
     // column of their own.
     const zones = model.trust_boundaries.map(b => ({ id: b.id, name: b.name, members: [] }));
     const zoneOf = new Map(zones.map(zone => [zone.id, zone]));
-    const unplaced = { id: null, name: UNPLACED, members: [] };
+    const unplaced = { id: null, name: `No ${typeNouns.boundary} stated`, members: [] };
     nodes.forEach((node, i) => (zoneOf.get(node.e.trust_zone) || unplaced).members.push(i));
     const lead = zone => (zone.members.length ? Math.min(...zone.members.map(i => rank[i])) : Infinity);
     const mean = zone => (zone.members.length
