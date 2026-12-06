@@ -9213,8 +9213,8 @@ HELD_SAVE_TIMERS = """() => {
 #: A page script that holds the first request of the method that it takes
 #: until the test calls ``releaseFirst()``, and counts the requests of that
 #: method that the page sends (``sent``) and the answers whose body the page
-#: read (``answered``). The page reads each body with ``json()``. It also counts the reads of a reading that the page sends
-#: (``reads``).
+#: read (``answered``). The page reads each body with ``json()``. It also
+#: counts the reads of a reading that the page sends (``reads``).
 HELD_FIRST_REQUEST = """(method) => {
   const send = window.fetch;
   window.sent = 0;
