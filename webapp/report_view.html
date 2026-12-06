@@ -86,6 +86,12 @@
   .model-diagram { margin: 0 0 18px; overflow-x: auto; }
   .model-diagram svg { display: block; width: 100%; height: auto; margin: 0 auto; }
   .model-diagram figcaption { margin-top: 6px; }
+  /* The legend of model_diagram.js: each swatch takes the drawing's classes,
+     in grey, since an element's colour names the element and not its kind. */
+  .model-diagram .legend { list-style: none; margin: 0 0 6px; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 18px; }
+  .model-diagram .legend li { display: flex; align-items: center; gap: 6px; }
+  .model-diagram .legend svg { width: 40px; height: 24px; flex: none; margin: 0; }
+  .model-diagram .legend .element { --tag-fill-s: 0%; --tag-line-s: 0%; filter: none; }
   .model-diagram .zone-box { fill: var(--surface-2); stroke: var(--muted); stroke-width: 1; stroke-dasharray: 6 4; }
   .model-diagram .unplaced .zone-box { fill: none; stroke-dasharray: 2 4; }
   .model-diagram .zone-label { fill: var(--ink-2); font-size: 12px; font-weight: 600; letter-spacing: .02em; }
@@ -422,9 +428,9 @@
          pipeline. -->
     <div id="about-view" hidden>
       <h2>System model (extracted DFD)</h2>
-      <!-- The model drawn: a column per trust zone, its elements, and the
-           flows between them. Built in JS; the tables below hold the same
-           facts. -->
+      <!-- The model drawn: a column per trust boundary, its elements, the
+           data flows between them, and the legend. Built in JS by
+           model_diagram.js; the tables below hold the same facts. -->
       <figure class="model-diagram" id="model-diagram"></figure>
       <h3 id="crossings-title"></h3>
       <ul id="crossings" class="about-list"></ul>
