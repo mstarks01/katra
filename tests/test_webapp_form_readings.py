@@ -13,6 +13,7 @@ import asyncio
 import threading
 import time
 from collections.abc import AsyncGenerator
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from typing import Self
 
@@ -25,6 +26,7 @@ from pydantic import Field
 from katra.image_reading import ImageModel
 from katra.job_answers import OWNER_FILE_GONE
 from katra.owner_files import OwnerFile
+from katra.readings import DIRECT_READING_LIFETIME
 from tests import test_webapp, test_webapp_images
 from tests.factories import WEB_OWNER, memory_store, reading_row, seed_account
 from tests.test_image_reading import (
@@ -43,6 +45,7 @@ from tests.test_webapp import (
     stub_settings,
 )
 from tests.test_webapp_images import image_body
+from webapp import image_files
 from webapp.cell import Startup
 from webapp.image_files import FORM_READINGS_FULL, MISSING_DIAGRAM, NO_IMAGES
 from webapp.main import create_app
@@ -197,6 +200,68 @@ class TestTheDirectUpload:
             for reading_id in started:
                 app.settled(reading_id)
             assert app.start() not in started
+
+    def test_parallel_uploads_pass_the_bound_no_more_than_once_each(
+        self, tiers, decode
+    ):
+        """The count and the hold of a reading are one step, so uploads that
+        arrive at once still hold at most the source limit."""
+        model = HeldModel(model="held", answer=scripted().answer)
+        limit = WEBAPP_LIMITS.max_sources
+        with Form(tiers, model) as app:
+
+            def post(_: int) -> int:
+                return app.client.post(
+                    "/workspace/readings", json=image_body(), headers=SAME_ORIGIN
+                ).status_code
+
+            with ThreadPoolExecutor(max_workers=limit + 5) as pool:
+                statuses = sorted(pool.map(post, range(limit + 5)))
+            model.release.set()
+            assert statuses == [202] * limit + [429] * 5
+
+    def test_a_failure_past_the_lifetime_frees_its_place(
+        self, tiers, decode, monkeypatch
+    ):
+        """A failure holds its place until Remove or the lifetime of a
+        reading, so an owner whose failures are old can upload again."""
+        model = scripted({"outcome": "no_dfd", "reason": "unreadable"})
+        with Form(tiers, model) as app:
+            for n in range(WEBAPP_LIMITS.max_sources):
+                assert app.settled(app.start(f"{n}.png"))["state"] == "failed"
+            refused = app.client.post(
+                "/workspace/readings", json=image_body(), headers=SAME_ORIGIN
+            )
+            assert refused.status_code == 429
+
+            class Later(datetime):
+                @classmethod
+                def now(cls, tz=None):
+                    return datetime.now(tz) + DIRECT_READING_LIFETIME
+
+            monkeypatch.setattr(image_files, "datetime", Later)
+            assert app.start()
+
+    def test_a_fault_of_the_delete_still_frees_the_place(self, tiers, decode):
+        """A reading that the form removed during its call frees its place at
+        the end, even where the delete of its row fails."""
+        model = HeldModel(model="held", answer=scripted().answer)
+        with Form(tiers, model) as app:
+
+            async def broken(reading_id: str, owner_id: str) -> bool:
+                raise RuntimeError("the store is down")
+
+            app.store.remove_direct_reading = broken
+            removed = app.start()
+            assert model.started.wait(WAIT_SECONDS), "the call did not start"
+            app.remove(removed)
+            started = [
+                app.start(f"{n}.png") for n in range(WEBAPP_LIMITS.max_sources - 1)
+            ]
+            model.release.set()
+            for reading_id in started:
+                app.settled(reading_id)
+            assert app.start()
 
     def test_the_upload_is_refused_where_the_row_does_not_read_images(
         self, tiers, decode

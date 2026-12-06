@@ -179,9 +179,9 @@ MAX_SYSTEM_NAME_CHARS = 200
 # reach, because nothing here is executing.
 #
 # Rejected rather than stripped, for the reason ``MAX_LABEL_CHARS`` gives: a
-# caller's label is bounded but never rewritten. Normalising one would also silently
-# break the uniqueness check and the gate that resolves a ``source_excerpt``'s
-# ``source_label`` against the job's labels.
+# caller's label is bounded but never rewritten. Normalising one would also
+# silently break the uniqueness check and the gate that resolves a
+# ``source_excerpt``'s ``source_label`` against the job's labels.
 #
 # Categories rather than an enumerated list of code points: a list is a thing
 # that rots as Unicode grows, and the property is what actually matters. The

@@ -26,7 +26,7 @@ import base64
 import binascii
 import logging
 import math
-from collections.abc import AsyncIterator, Coroutine
+from collections.abc import AsyncIterator, Callable, Coroutine
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -117,8 +117,8 @@ MISSING_DIAGRAM = "This diagram is missing. Remove it, then add the image again.
 #: The answer to an upload of the form past the readings that an owner can
 #: hold: each one that runs, waits for its turn or failed.
 FORM_READINGS_FULL = (
-    "You have as many images in reading as an analysis takes. Wait for one to"
-    " end, or remove one, then add the next."
+    "You have the most images that an analysis takes in reading or failed."
+    " Remove one, or wait for one to end."
 )
 
 #: The answer of a reading of the form that failed with no refusal. The log
@@ -520,15 +520,17 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
         finally:
             # A cancel, or a fault of the delete, still ends the entry, so it
             # does not hold a place of the owner for ever.
-            with anyio.CancelScope(shield=True):
-                if entry.removed and isinstance(outcome, ReadingRow):
-                    await store.remove_direct_reading(reading_id, owner)
-            # No await between the check of the removal and the end of the
-            # entry, so a remove sees the entry or finds the row.
-            if entry.removed or not isinstance(outcome, str):
-                del form_readings.held[reading_id]
-            else:
-                entry.failure_message = outcome
+            try:
+                with anyio.CancelScope(shield=True):
+                    if entry.removed and isinstance(outcome, ReadingRow):
+                        await store.remove_direct_reading(reading_id, owner)
+            finally:
+                # No await between the check of the removal and the end of
+                # the entry, so a remove sees the entry or finds the row.
+                if entry.removed or not isinstance(outcome, str):
+                    del form_readings.held[reading_id]
+                else:
+                    entry.failure_message = outcome
 
     async def read_form_image(
         entry: _FormReading, reading_id: str, data: bytes, name: str, owner: str
@@ -582,17 +584,20 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
         if current.image_model is None:
             return json_message(409, NO_IMAGES)
         owner = granted_owner(request)
-        # Each held reading keeps its image until its turn ends, so an owner
-        # holds no more than an analysis takes.
-        if form_readings.count(owner) >= current.answers.limits.max_sources:
-            return json_message(429, FORM_READINGS_FULL)
         data = await _image_bytes(upload)
         if isinstance(data, Response):
             return data
         reading_id = new_reading_id()
-        form_readings.start(
-            reading_id, owner, run_form_reading(reading_id, data, upload.name, owner)
-        )
+        # Each held reading keeps its image until its turn ends, so an owner
+        # holds no more than an analysis takes. The admission counts and holds
+        # in one step, so two requests cannot both pass on one count.
+        if not form_readings.admit(
+            reading_id,
+            owner,
+            current.answers.limits.max_sources,
+            lambda: run_form_reading(reading_id, data, upload.name, owner),
+        ):
+            return json_message(429, FORM_READINGS_FULL)
         return JSONResponse({"id": reading_id}, status_code=202)
 
     async def held_direct(reading_id: str, request: Request) -> ReadingRow | None:
@@ -677,11 +682,18 @@ class _FormReadings:
     _turns: dict[str, tuple[asyncio.Lock, int]] = field(default_factory=dict)
     _tasks: set[asyncio.Task[None]] = field(default_factory=set)
 
-    def start(
-        self, reading_id: str, owner_id: str, run: Coroutine[object, object, None]
-    ) -> None:
-        """Hold the reading ``reading_id`` of ``owner_id`` and run ``run``.
-        A failure older than the lifetime of a reading goes first."""
+    def admit(
+        self,
+        reading_id: str,
+        owner_id: str,
+        limit: int,
+        run: Callable[[], Coroutine[object, object, None]],
+    ) -> bool:
+        """Hold the reading ``reading_id`` of ``owner_id`` and run ``run()``,
+        where the owner holds fewer than ``limit`` readings: each one that
+        runs, waits for its turn or failed. A failure older than the lifetime
+        of a reading goes first. The step holds no ``await``, so no other
+        request runs between the count and the hold."""
         now = datetime.now(UTC)
         for old in [
             key
@@ -690,15 +702,13 @@ class _FormReadings:
             and now >= entry.started_at + DIRECT_READING_LIFETIME
         ]:
             del self.held[old]
+        if sum(entry.owner_id == owner_id for entry in self.held.values()) >= limit:
+            return False
         self.held[reading_id] = _FormReading(owner_id=owner_id, started_at=now)
-        task = asyncio.get_running_loop().create_task(run)
+        task = asyncio.get_running_loop().create_task(run())
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
-
-    def count(self, owner_id: str) -> int:
-        """How many readings ``owner_id`` holds: each one that runs, waits
-        for its turn or failed."""
-        return sum(entry.owner_id == owner_id for entry in self.held.values())
+        return True
 
     def of(self, reading_id: str, owner_id: str) -> _FormReading | None:
         """The held reading ``reading_id`` of ``owner_id``, or ``None``:
@@ -748,8 +758,8 @@ class ImageUpload(TypedDict):
 
 def image_upload_fields(current: Current) -> ImageUpload:
     """What the Files page and the analysis form read of the image upload:
-    whether the service reads images, the extensions that select the image upload, and the most
-    bytes of an image."""
+    whether the service reads images, the extensions that select the image
+    upload, and the most bytes of an image."""
     return {
         "reads_images": current.image_model is not None,
         "extensions": list(IMAGE_EXTENSIONS),

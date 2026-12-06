@@ -8899,3 +8899,34 @@ def test_a_files_image_is_reviewed_on_the_form_and_its_confirm_writes_to_files(
         "confirmed": added["reading"]["id"],
         "draft": None,
     }
+
+
+def test_the_files_dialog_adds_images_only_while_the_analysis_has_room(image_form):
+    """The Files dialog adds a ticked image only while the analysis takes
+    another source, and says why it left the rest out."""
+    page, errors = image_form
+    for name in ("First", "Second"):
+        page.evaluate(
+            """([name, data]) => fetch('/workspace/files/images', {method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({name, data})})""",
+            [name, TINY_PNG],
+        )
+    page.fill("#description", "A web app talks to a database.")
+    room = page.evaluate("formDiagrams.maxSources") - 2
+    _add_images(page, *[f"{n}.png" for n in range(room)])
+    page.wait_for_function(
+        f"document.querySelectorAll('#diagram-rows li.diagram-row').length === {room}"
+    )
+    page.click("#upload")
+    page.click("#upload-files")
+    page.wait_for_selector("#files-dialog[open] #files-rows label")
+    for tick in page.locator("#files-rows input[type=checkbox]").all():
+        tick.check()
+    page.click("#files-select")
+    rows = page.locator("#diagram-rows li.diagram-row").count()
+    problem = page.inner_text("#problem")
+
+    assert errors == []
+    assert rows == room + 1
+    assert problem.startswith("An analysis takes at most")
