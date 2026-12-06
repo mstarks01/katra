@@ -9215,8 +9215,6 @@ HELD_SAVE_TIMERS = """() => {
 def test_the_held_save_delay_is_the_delay_of_the_review():
     """The page script of the tests holds the timers of the delay that
     ``reading_review.js`` states."""
-    import re
-
     script = (
         Path(__file__).parents[1] / "webapp" / "static" / "reading_review.js"
     ).read_text(encoding="utf-8")
@@ -9510,7 +9508,7 @@ def test_an_open_waits_for_the_save_of_an_earlier_close(image_form):
     page.click("#diagram-rows li:has-text('a.png') >> text=Review")
     reads_while_held = page.evaluate("window.reads")
     page.evaluate("window.releaseFirst()")
-    _open_review(page, "a.png")
+    page.wait_for_selector("#diagram-review canvas.reading-thumb-small")
     shown = page.locator(_element_at("Shopper")).count()
 
     assert errors == []
