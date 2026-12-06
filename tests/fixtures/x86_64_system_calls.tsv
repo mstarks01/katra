@@ -1,0 +1,392 @@
+# The x86_64 system call table of Linux 7.0: asm/unistd_64.h of linux-libc-dev 7.0.0-28.28.
+# Each row: the number, the name, what the call can do to a process other than the caller, and why.
+# acts: it can change, signal or read the memory of another process, a process group or each process of a user.
+# reads: it reads a fact of another process and changes nothing.
+# own: the kernel lets it reach only the caller or a child of the caller.
+# none: it names no process.
+number	name	target	why
+0	read	none	
+1	write	none	
+2	open	none	
+3	close	none	
+4	stat	none	
+5	fstat	none	
+6	lstat	none	
+7	poll	none	
+8	lseek	none	
+9	mmap	none	
+10	mprotect	none	
+11	munmap	none	
+12	brk	none	
+13	rt_sigaction	none	
+14	rt_sigprocmask	none	
+15	rt_sigreturn	none	
+16	ioctl	acts	FIOSETOWN and SIOCSPGRP send the signals of a file to a process or a process group
+17	pread64	none	
+18	pwrite64	none	
+19	readv	none	
+20	writev	none	
+21	access	none	
+22	pipe	none	
+23	select	none	
+24	sched_yield	none	
+25	mremap	none	
+26	msync	none	
+27	mincore	none	
+28	madvise	none	
+29	shmget	none	
+30	shmat	none	
+31	shmctl	none	
+32	dup	none	
+33	dup2	none	
+34	pause	none	
+35	nanosleep	none	
+36	getitimer	none	
+37	alarm	none	
+38	setitimer	none	
+39	getpid	none	
+40	sendfile	none	
+41	socket	none	
+42	connect	none	
+43	accept	none	
+44	sendto	none	
+45	recvfrom	none	
+46	sendmsg	none	
+47	recvmsg	none	
+48	shutdown	none	
+49	bind	none	
+50	listen	none	
+51	getsockname	none	
+52	getpeername	none	
+53	socketpair	none	
+54	setsockopt	none	
+55	getsockopt	none	
+56	clone	none	
+57	fork	none	
+58	vfork	none	
+59	execve	none	
+60	exit	none	
+61	wait4	own	waits for a child of the caller
+62	kill	acts	signals a process, or a process group with an ID below 1
+63	uname	none	
+64	semget	none	
+65	semop	none	
+66	semctl	none	
+67	shmdt	none	
+68	msgget	none	
+69	msgsnd	none	
+70	msgrcv	none	
+71	msgctl	none	
+72	fcntl	acts	F_SETOWN, F_SETOWN_EX and F_SETSIG send the signals of a file to a process or a process group
+73	flock	none	
+74	fsync	none	
+75	fdatasync	none	
+76	truncate	none	
+77	ftruncate	none	
+78	getdents	none	
+79	getcwd	none	
+80	chdir	none	
+81	fchdir	none	
+82	rename	none	
+83	mkdir	none	
+84	rmdir	none	
+85	creat	none	
+86	link	none	
+87	unlink	none	
+88	symlink	none	
+89	readlink	none	
+90	chmod	none	
+91	fchmod	none	
+92	chown	none	
+93	fchown	none	
+94	lchown	none	
+95	umask	none	
+96	gettimeofday	none	
+97	getrlimit	none	
+98	getrusage	none	
+99	sysinfo	none	
+100	times	none	
+101	ptrace	acts	traces a process
+102	getuid	none	
+103	syslog	none	
+104	getgid	none	
+105	setuid	none	
+106	setgid	none	
+107	geteuid	none	
+108	getegid	none	
+109	setpgid	own	moves the caller or a child of the caller to a process group
+110	getppid	none	
+111	getpgrp	none	
+112	setsid	none	
+113	setreuid	none	
+114	setregid	none	
+115	getgroups	none	
+116	setgroups	none	
+117	setresuid	none	
+118	getresuid	none	
+119	setresgid	none	
+120	getresgid	none	
+121	getpgid	reads	reads the process group of a process, which /proc/<pid>/stat shows
+122	setfsuid	none	
+123	setfsgid	none	
+124	getsid	reads	reads the session of a process, which /proc/<pid>/stat shows
+125	capget	reads	reads the capabilities of a process, which /proc/<pid>/status shows
+126	capset	own	sets the capabilities of the caller; the kernel refuses each other process
+127	rt_sigpending	none	
+128	rt_sigtimedwait	none	
+129	rt_sigqueueinfo	acts	signals a process
+130	rt_sigsuspend	none	
+131	sigaltstack	none	
+132	utime	none	
+133	mknod	none	
+134	uselib	none	
+135	personality	none	
+136	ustat	none	
+137	statfs	none	
+138	fstatfs	none	
+139	sysfs	none	
+140	getpriority	reads	reads the nice value of a process, a process group or a user, which /proc/<pid>/stat shows
+141	setpriority	acts	sets the nice value of a process, a process group or each process of a user
+142	sched_setparam	acts	sets the scheduling priority of a process
+143	sched_getparam	reads	reads the scheduling priority of a process, which /proc/<pid>/stat shows
+144	sched_setscheduler	acts	sets the scheduling policy of a process
+145	sched_getscheduler	reads	reads the scheduling policy of a process, which /proc/<pid>/stat shows
+146	sched_get_priority_max	none	
+147	sched_get_priority_min	none	
+148	sched_rr_get_interval	reads	reads the time slice of a process
+149	mlock	none	
+150	munlock	none	
+151	mlockall	none	
+152	munlockall	none	
+153	vhangup	none	
+154	modify_ldt	none	
+155	pivot_root	none	
+156	_sysctl	none	
+157	prctl	none	
+158	arch_prctl	none	
+159	adjtimex	none	
+160	setrlimit	none	
+161	chroot	none	
+162	sync	none	
+163	acct	none	
+164	settimeofday	none	
+165	mount	none	
+166	umount2	none	
+167	swapon	none	
+168	swapoff	none	
+169	reboot	none	
+170	sethostname	none	
+171	setdomainname	none	
+172	iopl	none	
+173	ioperm	none	
+174	create_module	none	
+175	init_module	none	
+176	delete_module	none	
+177	get_kernel_syms	none	
+178	query_module	none	
+179	quotactl	acts	sets the disk quota of a user or a group
+180	nfsservctl	none	
+181	getpmsg	none	
+182	putpmsg	none	
+183	afs_syscall	none	
+184	tuxcall	none	
+185	security	none	
+186	gettid	none	
+187	readahead	none	
+188	setxattr	none	
+189	lsetxattr	none	
+190	fsetxattr	none	
+191	getxattr	none	
+192	lgetxattr	none	
+193	fgetxattr	none	
+194	listxattr	none	
+195	llistxattr	none	
+196	flistxattr	none	
+197	removexattr	none	
+198	lremovexattr	none	
+199	fremovexattr	none	
+200	tkill	acts	signals a thread
+201	time	none	
+202	futex	none	
+203	sched_setaffinity	acts	sets the CPUs of a process
+204	sched_getaffinity	reads	reads the CPUs of a process, which /proc/<pid>/status shows
+205	set_thread_area	none	
+206	io_setup	none	
+207	io_destroy	none	
+208	io_getevents	none	
+209	io_submit	none	
+210	io_cancel	none	
+211	get_thread_area	none	
+212	lookup_dcookie	none	
+213	epoll_create	none	
+214	epoll_ctl_old	none	
+215	epoll_wait_old	none	
+216	remap_file_pages	none	
+217	getdents64	none	
+218	set_tid_address	none	
+219	restart_syscall	none	
+220	semtimedop	none	
+221	fadvise64	none	
+222	timer_create	own	SIGEV_THREAD_ID names a thread of the caller's thread group
+223	timer_settime	none	
+224	timer_gettime	none	
+225	timer_getoverrun	none	
+226	timer_delete	none	
+227	clock_settime	none	
+228	clock_gettime	none	
+229	clock_getres	none	
+230	clock_nanosleep	none	
+231	exit_group	none	
+232	epoll_wait	none	
+233	epoll_ctl	none	
+234	tgkill	acts	signals a thread of a thread group
+235	utimes	none	
+236	vserver	none	
+237	mbind	none	
+238	set_mempolicy	none	
+239	get_mempolicy	none	
+240	mq_open	none	
+241	mq_unlink	none	
+242	mq_timedsend	none	
+243	mq_timedreceive	none	
+244	mq_notify	none	
+245	mq_getsetattr	none	
+246	kexec_load	none	
+247	waitid	own	waits for a child of the caller
+248	add_key	none	
+249	request_key	none	
+250	keyctl	acts	KEYCTL_SESSION_TO_PARENT replaces the session keyring of the parent process
+251	ioprio_set	acts	sets the I/O priority of a process, a process group or each process of a user
+252	ioprio_get	reads	reads the I/O priority of a process, a process group or a user
+253	inotify_init	none	
+254	inotify_add_watch	none	
+255	inotify_rm_watch	none	
+256	migrate_pages	acts	moves the memory pages of a process
+257	openat	none	
+258	mkdirat	none	
+259	mknodat	none	
+260	fchownat	none	
+261	futimesat	none	
+262	newfstatat	none	
+263	unlinkat	none	
+264	renameat	none	
+265	linkat	none	
+266	symlinkat	none	
+267	readlinkat	none	
+268	fchmodat	none	
+269	faccessat	none	
+270	pselect6	none	
+271	ppoll	none	
+272	unshare	none	
+273	set_robust_list	none	
+274	get_robust_list	reads	reads the robust futex list of a thread, under the check of a ptrace read
+275	splice	none	
+276	tee	none	
+277	sync_file_range	none	
+278	vmsplice	none	
+279	move_pages	acts	moves the memory pages of a process
+280	utimensat	none	
+281	epoll_pwait	none	
+282	signalfd	none	
+283	timerfd_create	none	
+284	eventfd	none	
+285	fallocate	none	
+286	timerfd_settime	none	
+287	timerfd_gettime	none	
+288	accept4	none	
+289	signalfd4	none	
+290	eventfd2	none	
+291	epoll_create1	none	
+292	dup3	none	
+293	pipe2	none	
+294	inotify_init1	none	
+295	preadv	none	
+296	pwritev	none	
+297	rt_tgsigqueueinfo	acts	signals a thread of a thread group
+298	perf_event_open	acts	attaches a performance counter to a process
+299	recvmmsg	none	
+300	fanotify_init	none	
+301	fanotify_mark	none	
+302	prlimit64	acts	sets the resource limits of a process
+303	name_to_handle_at	none	
+304	open_by_handle_at	none	
+305	clock_adjtime	none	
+306	syncfs	none	
+307	sendmmsg	none	
+308	setns	acts	enters the namespaces of the process of a pidfd
+309	getcpu	none	
+310	process_vm_readv	acts	reads the memory of a process
+311	process_vm_writev	acts	writes the memory of a process
+312	kcmp	reads	compares the resources of two processes, under the check of a ptrace read
+313	finit_module	none	
+314	sched_setattr	acts	sets the scheduling attributes of a process
+315	sched_getattr	reads	reads the scheduling attributes of a process, which /proc/<pid>/sched shows
+316	renameat2	none	
+317	seccomp	none	
+318	getrandom	none	
+319	memfd_create	none	
+320	kexec_file_load	none	
+321	bpf	acts	BPF_TASK_FD_QUERY names a process, and an attached program acts on other processes
+322	execveat	none	
+323	userfaultfd	none	
+324	membarrier	none	
+325	mlock2	none	
+326	copy_file_range	none	
+327	preadv2	none	
+328	pwritev2	none	
+329	pkey_mprotect	none	
+330	pkey_alloc	none	
+331	pkey_free	none	
+332	statx	none	
+333	io_pgetevents	none	
+334	rseq	none	
+335	uretprobe	none	
+336	uprobe	none	
+424	pidfd_send_signal	acts	signals the process of a pidfd
+425	io_uring_setup	none	
+426	io_uring_enter	none	
+427	io_uring_register	none	
+428	open_tree	none	
+429	move_mount	none	
+430	fsopen	none	
+431	fsconfig	none	
+432	fsmount	none	
+433	fspick	none	
+434	pidfd_open	acts	opens a pidfd of a process
+435	clone3	none	
+436	close_range	none	
+437	openat2	none	
+438	pidfd_getfd	acts	copies a file descriptor of the process of a pidfd
+439	faccessat2	none	
+440	process_madvise	acts	advises the kernel on the memory of the process of a pidfd
+441	epoll_pwait2	none	
+442	mount_setattr	none	
+443	quotactl_fd	acts	sets the disk quota of a user or a group
+444	landlock_create_ruleset	none	
+445	landlock_add_rule	none	
+446	landlock_restrict_self	none	
+447	memfd_secret	none	
+448	process_mrelease	acts	frees the memory of the process of a pidfd
+449	futex_waitv	none	
+450	set_mempolicy_home_node	none	
+451	cachestat	none	
+452	fchmodat2	none	
+453	map_shadow_stack	none	
+454	futex_wake	none	
+455	futex_wait	none	
+456	futex_requeue	none	
+457	statmount	none	
+458	listmount	none	
+459	lsm_get_self_attr	none	
+460	lsm_set_self_attr	none	
+461	lsm_list_modules	none	
+462	mseal	none	
+463	setxattrat	none	
+464	getxattrat	none	
+465	listxattrat	none	
+466	removexattrat	none	
+467	open_tree_attr	none	
+468	file_getattr	none	
+469	file_setattr	none	
+470	listns	none	
+471	rseq_slice_yield	none	

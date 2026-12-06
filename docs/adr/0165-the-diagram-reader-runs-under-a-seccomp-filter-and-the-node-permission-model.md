@@ -3,7 +3,9 @@
 - **Status**: accepted
 - **Date**: 2026-12-06
 - **Effort**: [#2584](https://github.com/mstarks01/katra/issues/2584), item 1 of
-  [#2549](https://github.com/mstarks01/katra/issues/2549)
+  [#2549](https://github.com/mstarks01/katra/issues/2549);
+  [#2614](https://github.com/mstarks01/katra/issues/2614) for the output limit
+  and the calls that act on another process
 - **Relates to**: [ADR 0121](0121-mermaid-s-own-parsers-read-a-diagram-s-structure.md),
   whose reader this limits;
   [ADR 0160](0160-the-diagram-reader-ships-as-one-bundle.md), whose bundle is
@@ -95,10 +97,45 @@ permission model, and the service is not dumpable.**
   `python -I -S <launcher> node ...`. It sets `no_new_privs`, puts on the
   filter of the table, and then runs Node with `execve`. The filter refuses
   each network socket, each new process, `io_uring`, `ptrace`, the memory of
-  another process, each namespace and mount call, and each signal to another
-  process. The signals include those that the kernel sends for a file, so the
-  filter refuses each `fcntl` and `ioctl` command that sets the owner of a
-  file's signals or the signal of an `O_ASYNC` file. Python builds the
+  another process, each namespace and mount call, and each call that acts on
+  another process, a process group or a user. The signals include those that
+  the kernel sends for a file, so the filter refuses each `fcntl` and `ioctl`
+  command that sets the owner of a file's signals or the signal of an
+  `O_ASYNC` file.
+- **The calls that act on another process** (ruling 34). The closed list
+  `PROCESS_TARGETS` holds each call that names its target by a process ID in
+  an argument that the filter reads: the signals, `prlimit64`,
+  `setpriority`, `ioprio_set`, the `sched_set*` calls, `migrate_pages` and
+  `move_pages`. The filter lets each one through only where it names the
+  reader: by its process ID, or by 0 where 0 names the caller. A signal takes
+  no 0, because `kill` with 0 names the process group of the caller, and that
+  group holds the service. `setpriority` and `ioprio_set` go through only
+  with `PRIO_PROCESS` and `IOPRIO_WHO_PROCESS`, so the filter refuses each
+  process group and each user. `READER_DENIED` refuses each other call that
+  can act on another process: the pidfd calls, `kcmp`, `get_robust_list`,
+  `perf_event_open`, `bpf`, `keyctl` and the quota calls. The reader makes
+  none of them. The filter reads no thread ID, so a thread of the reader that
+  names itself by its thread ID gets `EPERM` from a call of the list. A trace
+  of the reader on the diagrams of `evals/diagrams/` found no such call.
+- **A call that only reads a fact of another process goes through.** Such a
+  call, for example `sched_getaffinity` or `getpriority`, changes nothing,
+  and `/proc` shows the same facts to each process of the user. Each thread
+  of Node reads its own CPUs with `sched_getaffinity` by its thread ID.
+- **The closed list has a test against the system call table.**
+  `tests/fixtures/x86_64_system_calls.tsv` holds the x86_64 table of Linux
+  7.0, from `asm/unistd_64.h` of `linux-libc-dev` 7.0.0, with what each call
+  can do to another process: `acts`, `reads`, `own` or `none`. The test fails
+  where a call that `acts` has no rule of the reader. A new kernel table goes
+  into the file with a row for each new call.
+- **One runner for each parser.** `katra.sandbox_runner.run` runs a parser
+  through the launcher, writes its input, and keeps its stdout and its stderr
+  up to the limits of the caller. Past a limit or past the time limit, it
+  kills the parser. The reader's stdout limit is 32 bytes for each byte of
+  the diagram, with 4,096 bytes more. The largest reading measured is 18.3
+  bytes for each byte: a flowchart of 102,396 bytes with one short node ID
+  on each line. A reader past the limit, or a last line too deep for the JSON
+  parser, gives a refusal of cause `reader`, as each other output with no
+  reading does. Python builds the
   filter with `ctypes`, so the image needs no compiler and no new stage.
   The filter holds the system call numbers of x86_64. On another
   architecture the launcher refuses to run, and the read raises
@@ -124,15 +161,17 @@ permission model, and the service is not dumpable.**
 - **One filter table for each parser.** The row of a parser in
   `CONFINEMENTS` gives the mode of its filter and its table. A `deny` table
   holds the system calls that the filter refuses, and the rules for `clone`,
-  for each signal and for the owner of a file's signals are the same for each
-  `deny` table. An `allow` table holds the only calls that the filter lets
+  for the calls of `PROCESS_TARGETS` and for the owner of a file's signals
+  are the same for each `deny` table. An `allow` table holds the only calls that the filter lets
   through, and the filter refuses each other call with `EPERM`.
 - **One test for each limit.** A probe runs through `read_diagram` in the
   place of the bundle, and the check holds that the reader cannot open
   `secret.key`, open a socket, start a process or signal the service. The
   image job runs the same check in the built image with the #2581 settings.
   A second test runs a Python program under the filter alone, so that the
-  filter has a test of its own with no permission model of Node.
+  filter has a test of its own with no permission model of Node. That
+  program also sets the CPU limit, the nice value, the CPUs, the I/O priority
+  and the scheduling policy of its parent, and of itself.
 
 The Kubernetes pod of the deployment guide sets `seccompProfile` to
 `RuntimeDefault`, so that the runtime's default profile sits under the
@@ -147,7 +186,7 @@ that refuses the `seccomp` call.
 - A fault that runs native code, for example through a V8 fault, goes around
   the permission model. It can read each file of the service user, and its
   output can carry the file to the report. The seccomp filter still stops
-  the network, each new process and each signal.
+  the network, each new process and each call that acts on the service.
 - Each read takes about 15 ms more, for the start of the Python launcher:
   the median of 72 reads with Node 22.23.5 is 431 ms against 416 ms.
 - The filter is tied to x86_64. An arm64 image needs its own table of
@@ -158,12 +197,16 @@ that refuses the `seccomp` call.
   it reads the image on stdin and writes the PNG on stdout, it is a static
   binary, and it needs its own filter table that also refuses `open` and
   `openat`, with a test of that table. Its row is an `allow` row, because a
-  deny table leaves open each call that it does not name, such as
-  `prlimit64` on the service. The decoder adds a second filter at its start
+  deny table leaves open each call that it does not name. The decoder adds a second filter at its start
   that refuses each `execveat`, because the launcher's rule for its own
   `execveat` cannot read the path.
 - `PR_SET_DUMPABLE` 0 stops core dumps of the service, and a debugger of the
   same user cannot attach to it.
+- The reader stays a `deny` filter. An allow list was rejected: Node and V8
+  make many more calls than the decoder, so a Node or glibc update would stop
+  each read until the list changes.
+- A native fault in the reader can read facts of the service that `/proc`
+  shows, such as its CPUs and its nice value, but it cannot change them.
 
 ## Counterargument
 

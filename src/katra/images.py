@@ -30,15 +30,12 @@ sandbox that cannot start, raises :class:`ImageDecoderMissing`.
 from __future__ import annotations
 
 import json
-import os
-import selectors
 import struct
 import subprocess
-import time
 from dataclasses import dataclass
-from typing import IO, Literal, assert_never, get_args
+from typing import Literal, assert_never, get_args
 
-from katra import sandbox
+from katra import sandbox, sandbox_runner
 from katra.deployment import DEFAULT_IMAGE_DECODER_DIR
 
 __all__ = [
@@ -142,8 +139,8 @@ _STDOUT_LIMIT = _HEADER_LIMIT + 1 + _MAX_PNG_BYTES
 #: decoder writes one JSON line there.
 _STDERR_LIMIT = 4_096
 
-#: The bytes of one write to the decoder, or of one read from it.
-_CHUNK = 65_536
+#: The limits of one decode.
+_LIMITS = sandbox_runner.RunLimits(DECODE_TIMEOUT_SECONDS, _STDOUT_LIMIT, _STDERR_LIMIT)
 
 #: The exit code of a refusal of the decoder: ``REFUSED`` in
 #: ``image_decoder/src/main.rs``, which a test holds equal.
@@ -213,7 +210,9 @@ def decode_image(data: bytes) -> DecodeOutcome:
             " run: cd image_decoder && cargo build --release --locked"
         )
     try:
-        done = _run(sandbox.command("image-decoder", str(DECODER), _budget()), data)
+        done = sandbox_runner.run(
+            "image-decoder", [str(DECODER), _budget()], data, _LIMITS, env={}
+        )
     except OSError as exc:
         raise ImageDecoderMissing(
             f"the image decoder cannot start ({exc.strerror}); check the install"
@@ -224,7 +223,7 @@ def decode_image(data: bytes) -> DecodeOutcome:
             f"The image took longer than {DECODE_TIMEOUT_SECONDS} s to decode.",
             "timeout",
         )
-    except _OutputTooLarge:
+    except sandbox_runner.OutputTooLarge:
         return _UNDECODABLE
     if done.returncode == sandbox.FAULT_EXIT:
         raise ImageDecoderMissing(done.stderr.decode(errors="replace").strip())
@@ -243,78 +242,6 @@ def _budget() -> str:
     if budget is None:
         raise ImageDecoderMissing("the row of the image decoder holds no memory limit")
     return str(budget)
-
-
-class _OutputTooLarge(Exception):
-    """The decoder wrote more than :data:`_STDOUT_LIMIT` or
-    :data:`_STDERR_LIMIT` lets through."""
-
-
-def _run(argv: list[str], data: bytes) -> subprocess.CompletedProcess[bytes]:
-    """Run ``argv`` with ``data`` on stdin and no variable, and keep its
-    output.
-
-    Raises :class:`subprocess.TimeoutExpired` past
-    :data:`DECODE_TIMEOUT_SECONDS`, and :class:`_OutputTooLarge` where stdout
-    or stderr goes past its limit. Either way the process is killed, so a
-    decoder that writes without end cannot fill the memory of the service.
-    """
-    deadline = time.monotonic() + DECODE_TIMEOUT_SECONDS
-    with subprocess.Popen(
-        argv,
-        stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        env={},
-    ) as child:
-        assert child.stdin and child.stdout and child.stderr
-        try:
-            kept = _exchange(child.stdin, child.stdout, child.stderr, data, deadline)
-            returncode = child.wait(max(deadline - time.monotonic(), 0))
-        finally:
-            if child.poll() is None:
-                child.kill()
-    return subprocess.CompletedProcess(argv, returncode, *kept)
-
-
-def _exchange(
-    stdin: IO[bytes], stdout: IO[bytes], stderr: IO[bytes], data: bytes, deadline: float
-) -> tuple[bytes, bytes]:
-    """Write ``data`` to ``stdin`` and read ``stdout`` and ``stderr`` to
-    their ends, up to :data:`_STDOUT_LIMIT` and :data:`_STDERR_LIMIT`."""
-    out, err = stdout.fileno(), stderr.fileno()
-    read = {out: bytearray(), err: bytearray()}
-    limits = {out: _STDOUT_LIMIT, err: _STDERR_LIMIT}
-    sent = 0
-    os.set_blocking(stdin.fileno(), False)
-    with selectors.DefaultSelector() as selector:
-        selector.register(stdin, selectors.EVENT_WRITE)
-        selector.register(stdout, selectors.EVENT_READ)
-        selector.register(stderr, selectors.EVENT_READ)
-        while selector.get_map():
-            left = deadline - time.monotonic()
-            if left <= 0:
-                raise subprocess.TimeoutExpired("image-decoder", DECODE_TIMEOUT_SECONDS)
-            for key, _ in selector.select(left):
-                if key.fd not in read:
-                    try:
-                        sent += os.write(key.fd, data[sent : sent + _CHUNK])
-                    except BlockingIOError:
-                        continue
-                    except BrokenPipeError:
-                        sent = len(data)
-                    if sent >= len(data):
-                        selector.unregister(stdin)
-                        stdin.close()
-                    continue
-                chunk = os.read(key.fd, _CHUNK)
-                if not chunk:
-                    selector.unregister(key.fileobj)
-                    continue
-                read[key.fd] += chunk
-                if len(read[key.fd]) > limits[key.fd]:
-                    raise _OutputTooLarge
-    return bytes(read[out]), bytes(read[err])
 
 
 def _decoded(stdout: bytes) -> DecodeOutcome:

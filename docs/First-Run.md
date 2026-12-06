@@ -440,7 +440,8 @@ volume at that path.
 
 The diagram reader runs in a sandbox (ADR 0165). Node's permission model lets
 it read only `/app/diagram_reader/dist`, and a seccomp filter refuses each
-socket, each new process and each signal to the app. The app is not dumpable,
+socket, each new process, and each signal, priority change or limit change
+to the app. The app is not dumpable,
 so no process of its user reads its environment. The sandbox needs the
 `seccomp` system call, which the default seccomp profile of Docker and
 `RuntimeDefault` of Kubernetes allow. The Kubernetes pod below sets

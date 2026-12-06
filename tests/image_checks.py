@@ -181,6 +181,7 @@ def decode_an_image() -> None:
 _PROBE = """\
 import fs from "node:fs";
 import net from "node:net";
+import os from "node:os";
 import dgram from "node:dgram";
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
@@ -191,7 +192,7 @@ const attempt = async (name, reach) => {
     await reach();
     reaches[name] = "reached";
   } catch (error) {
-    reaches[name] = String(error.code ?? error.message);
+    reaches[name] = String(error.info?.code ?? error.code ?? error.message);
   }
 };
 await attempt("read its own bundle", () => fs.readFileSync(import.meta.filename));
@@ -224,6 +225,8 @@ await attempt("open a UDP socket", () => new Promise((resolve, reject) => {
 }));
 await attempt("signal itself", () => process.kill(process.pid, 0));
 await attempt("signal the service", () => process.kill(service, 0));
+await attempt("set the priority of the service",
+  () => os.setPriority(service, os.getPriority(service)));
 console.log(JSON.stringify({ refused: JSON.stringify(reaches) }));
 process.exit(0);
 """
@@ -231,8 +234,8 @@ process.exit(0);
 #: What the probe reaches in the sandbox, by the error code of each refusal.
 #: Node's permission model refuses each file outside the bundle's directory,
 #: each process and each worker with ``ERR_ACCESS_DENIED``. The seccomp filter
-#: refuses each socket with ``EACCES`` and a signal to the service with
-#: ``EPERM``.
+#: refuses each socket with ``EACCES``, and a signal to the service and a
+#: change of its priority with ``EPERM``.
 _SANDBOX_REACHES = {
     "read its own bundle": "reached",
     "read secret.key": "ERR_ACCESS_DENIED",
@@ -244,6 +247,7 @@ _SANDBOX_REACHES = {
     "open a UDP socket": "EACCES",
     "signal itself": "reached",
     "signal the service": "EPERM",
+    "set the priority of the service": "EPERM",
 }
 
 
