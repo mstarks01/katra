@@ -427,7 +427,11 @@ transcripts and Mermaid diagrams that you add to any of your analyses
   goes with its confirm. The server checks each reading again, and the page
   shows its refusal, such as an emoji in a name or a data flow that ends at a
   trust boundary. "Read again" writes a new draft beside the confirmed
-  reading, and a second "Read again" replaces that draft. The confirm of a
+  reading, and a second "Read again" replaces that draft. "Read again" decodes
+  the stored PNG, so the reading takes the size of the upload from the file,
+  and the page still shows "shrunk from W × H to W × H". An administrator's
+  "Read again" on another account's file reserves that account's tokens and
+  decode place. The confirm of a
   draft deletes the confirmed reading that it replaces, and a discard deletes the draft.
   A draft stays until you confirm it, discard it or delete the image. The
   delete of an image deletes its readings (ADR 0164).
