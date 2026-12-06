@@ -218,8 +218,9 @@ _Ends = tuple[str, str]
 
 @dataclass(frozen=True)
 class _ReadFlow:
-    """A data flow of a reading: the end pairs of each model flow that it
-    can be, the end pairs that its own Element IDs give, and its origin."""
+    """A data flow of a reading: the end pairs that the gate's pairing by
+    name lets it be, the end pairs that its own Element IDs give, and its
+    origin."""
 
     can_be: frozenset[_Ends]
     is_by_id: frozenset[_Ends]
@@ -273,17 +274,18 @@ def analyst_added(model: SystemModel, readings: Iterable[TypedDfd]) -> list[str]
     flows: defaultdict[_Ends, list[_ReadFlow]] = defaultdict(list)
     for dfd in readings:
         held: dict[str, list[str]] = {}
+        ids: dict[str, str | None] = {}
         for element, same_name, _ in drawn_elements(model, dfd):
             held[element.name] = [each.id for each in same_name]
             named.update(held[element.name])
             element_id = _reading_id(READING_TYPE_CLASSES[element.type], element.name)
+            ids[element.name] = element_id
             if element_id is not None:
                 origins[element_id].append(element.origin)
         for boundary in dfd.trust_boundaries:
             boundary_id = _reading_id(TrustBoundary, boundary.name)
             if boundary_id is not None:
                 origins[boundary_id].append(boundary.origin)
-        types = {element.name: element.type for element in dfd.elements}
         for flow in dfd.data_flows:
             arrow = READING_ARROWS[flow.direction]
             source, destination = flow.source.name, flow.destination.name
@@ -293,10 +295,7 @@ def analyst_added(model: SystemModel, readings: Iterable[TypedDfd]) -> list[str]
                 for b in held[destination]
                 for pair in arrow_pairs(arrow, a, b)
             }
-            source_id = _reading_id(READING_TYPE_CLASSES[types[source]], source)
-            destination_id = _reading_id(
-                READING_TYPE_CLASSES[types[destination]], destination
-            )
+            source_id, destination_id = ids[source], ids[destination]
             is_by_id = (
                 set()
                 if source_id is None or destination_id is None
@@ -314,7 +313,7 @@ def analyst_added(model: SystemModel, readings: Iterable[TypedDfd]) -> list[str]
             return False
         read = found[0]
         return (
-            ends in read.is_by_id and sum(map(model_ends.__getitem__, read.can_be)) == 1
+            ends in read.is_by_id and sum(model_ends[pair] for pair in read.can_be) == 1
         )
 
     def element_added(element: Element) -> bool:

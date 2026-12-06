@@ -18,7 +18,7 @@ from katra.grounding import meaning_moved
 from katra.jobs import Checkpoint, JobRecord, PipelineCompleted, Resumption
 from katra.model_size import MAX_ELEMENTS
 from katra.pipeline import _seeded_state
-from katra.readings import TypedDfd
+from katra.readings import ElementType, TypedDfd
 from katra.report_marks import (
     ADDED_BY_ANALYST,
     UNBASED_ATTRIBUTE,
@@ -228,7 +228,7 @@ def added(
     )
 
 
-def typed(dfd: TypedDfd, name: str, kind: str) -> TypedDfd:
+def typed(dfd: TypedDfd, name: str, kind: ElementType) -> TypedDfd:
     """``dfd`` with the element ``name`` of the type ``kind``."""
     return dfd.model_copy(
         update={
@@ -311,6 +311,12 @@ class TestTheItemsTheAnalystAdded:
         read_app = typed(valid_reading(), "Web App", "unknown")
         added_login = added(valid_reading(), flows=(0,))
         assert analyst_added(valid_model(), [read_app, added_login]) == []
+
+    def test_an_added_flow_of_another_end_type_marks_nothing(self):
+        """The reading's own Element IDs of the ends must be the data flow's
+        ends, though the gate pairs an end of another type by its name."""
+        reading = typed(added(valid_reading(), flows=(0,)), "Web App", "data_store")
+        assert analyst_added(valid_model(), [reading]) == []
 
     def test_an_added_flow_marks_the_flow_between_its_ends(self):
         reading = added(valid_reading(), flows=(0,))

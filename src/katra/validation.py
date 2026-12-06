@@ -349,19 +349,33 @@ READING_ARROWS: dict[Direction, Arrow] = {
 }
 
 
+#: The directions of each arrow: whether an edge of it stands for a data flow
+#: from its source to its target, and whether for one from its target to its
+#: source.
+ARROW_DIRECTIONS: dict[Arrow, tuple[bool, bool]] = {
+    "forward": (True, False),
+    "backward": (False, True),
+    "both": (True, True),
+    "none": (True, True),
+}
+
+
 def runs_either_way(arrow: Arrow) -> bool:
     """Whether an edge of ``arrow`` stands for a data flow in either
     direction: an edge with two arrowheads or none."""
-    return arrow not in ("forward", "backward")
+    return all(ARROW_DIRECTIONS[arrow])
 
 
 def arrow_pairs(arrow: Arrow, source: str, target: str) -> set[tuple[str, str]]:
     """The (source, destination) pairs of a data flow that an edge of
     ``arrow`` from ``source`` to ``target`` stands for. The gate and
     :func:`~katra.report_marks.analyst_added` read an edge through it."""
-    if runs_either_way(arrow):
-        return {(source, target), (target, source)}
-    return {(source, target) if arrow == "forward" else (target, source)}
+    ahead, behind = ARROW_DIRECTIONS[arrow]
+    return {
+        pair
+        for pair, held in [((source, target), ahead), ((target, source), behind)]
+        if held
+    }
 
 
 #: The element class of each type that a reading states, and ``None`` for

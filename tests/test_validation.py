@@ -941,3 +941,22 @@ class TestTheRungRepairsAnExcerpt:
 
         assert "tidied words" not in render_model(model)
         assert "excerpt_repairs" not in render_model(model)
+
+
+def test_each_table_of_a_reading_holds_each_value_of_its_set():
+    """The gate and the mark of an added item read an arrow, a direction and
+    a reading's element type through these tables, so each holds a row for
+    each value of its closed set."""
+    from typing import get_args
+
+    from katra.diagrams import Arrow
+    from katra.readings import Direction, ElementType
+    from katra.validation import (
+        ARROW_DIRECTIONS,
+        READING_ARROWS,
+        READING_TYPE_CLASSES,
+    )
+
+    assert set(ARROW_DIRECTIONS) == set(get_args(Arrow))
+    assert set(READING_ARROWS) == set(get_args(Direction))
+    assert set(READING_TYPE_CLASSES) == set(get_args(ElementType))
