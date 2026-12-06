@@ -122,7 +122,7 @@ CARRIED: tuple[FrameworkName, ...] = ("stride", "asvs")
 COMPLETE_OPTIONS: dict[FrameworkName, dict] = {"stride": {}, "asvs": {"level": 2}}
 
 
-def stub_settings(runner=None, catalog: bool = False) -> Settings:
+def stub_settings(runner=None, catalog: bool = False, image_model=None) -> Settings:
     """The deployment's settings over a stub runner, as ``build_startup`` reads
     them off a real one.
 
@@ -143,6 +143,7 @@ def stub_settings(runner=None, catalog: bool = False) -> Settings:
         carries_catalog=catalog,
         max_owner_files=WEBAPP_MAX_OWNER_FILES,
         control_limits=WEBAPP_CONTROL_LIMITS,
+        image_model=image_model,
     )
 
 

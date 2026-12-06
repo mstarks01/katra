@@ -420,6 +420,50 @@ class TestTheReading:
         assert model.requests == []
         assert (usage.measured_tokens, usage.status) == (0, "completed")
 
+    def _upload(self, model, store, keep_file):
+        return asyncio.run(
+            read_image(
+                b"the uploaded bytes",
+                owner_id="owner-1",
+                owner_file_id=None,
+                name=None,
+                reader=ImageModel(model=model, selection=SELECTION, sampling=SAMPLING),
+                store=store,
+                budget=BUDGET,
+                keep_file=keep_file,
+            )
+        )
+
+    def test_a_files_upload_keeps_the_png_before_the_call(self, decode, store):
+        model = scripted()
+        kept: list[DecodedImage] = []
+
+        async def keep(image: DecodedImage) -> str:
+            assert model.requests == []
+            kept.append(image)
+            return "file-" + "a" * 32
+
+        row = self._upload(model, store, keep)
+
+        assert isinstance(row, ReadingRow)
+        assert (kept, row.owner_file_id, row.name) == (
+            [DECODED],
+            "file-" + "a" * 32,
+            None,
+        )
+
+    def test_a_refused_file_makes_no_call_and_spends_nothing(self, decode, store):
+        model = scripted()
+        refusal = ReadingRefusal("You already have a file named “A”.", "file")
+
+        async def refuse(_: DecodedImage) -> ReadingRefusal:
+            return refusal
+
+        assert self._upload(model, store, refuse) == refusal
+        (usage,) = usage_of(store)
+        assert model.requests == []
+        assert (usage.measured_tokens, usage.status) == (0, "completed")
+
     def test_an_owner_decodes_one_image_at_a_time(self, decode, store, monkeypatch):
         monkeypatch.setattr(image_reading, "_decoding", {"owner-1"})
         model = scripted()

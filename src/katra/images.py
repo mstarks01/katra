@@ -17,7 +17,8 @@ image whose PNG is still too large at the smallest long edge that it sends.
 ``image_decoder/src/main.rs`` holds these limits, and its refusal states the
 values that the message here shows.
 
-The service refuses a HEIC file by its first bytes, before the decoder runs.
+The service refuses a HEIC file by its first bytes, and a file above
+:data:`MAX_IMAGE_BYTES`, before the decoder runs.
 
 **Two outcomes, and an install fault that is neither.** An image that the
 decoder writes as a PNG is a :class:`DecodedImage`. An image that it refuses,
@@ -43,6 +44,8 @@ from katra.deployment import DEFAULT_IMAGE_DECODER_DIR
 __all__ = [
     "DECODER",
     "DECODE_TIMEOUT_SECONDS",
+    "IMAGE_EXTENSIONS",
+    "MAX_IMAGE_BYTES",
     "MAX_SENT_EDGE",
     "DecodeOutcome",
     "DecodedImage",
@@ -58,6 +61,31 @@ __all__ = [
 #: target.
 DECODER = DEFAULT_IMAGE_DECODER_DIR.joinpath(
     "target", "x86_64-unknown-linux-musl", "release", "katra-image-decoder"
+)
+
+#: The most bytes of an uploaded image that the decoder gets: 20 MB. A
+#: 48-megapixel phone JPEG is 10 to 20 MB, and a PNG export of a diagram at
+#: the 16,384 px side limit is a few MB, because a diagram has large areas of
+#: one colour. An uncompressed TIFF or BMP near the 50-megapixel limit is
+#: 150 MB or more and never reaches the decoder: the person exports it as PNG
+#: or JPEG. The bound also holds the request body of an upload, and so the
+#: memory of the service, to a few tens of MB.
+MAX_IMAGE_BYTES = 20_000_000
+
+#: The file extensions of an image that a page sends to the decoder: the six
+#: formats of the decoder, and HEIC, which the service refuses with the words
+#: of :func:`decode_image`.
+IMAGE_EXTENSIONS = (
+    ".png",
+    ".jpg",
+    ".jpeg",
+    ".webp",
+    ".gif",
+    ".bmp",
+    ".tif",
+    ".tiff",
+    ".heic",
+    ".heif",
 )
 
 #: The longest that a decode may take, in seconds, about eight times the
@@ -165,6 +193,13 @@ def decode_image(data: bytes) -> DecodeOutcome:
             "HEIC images are not supported. Export the image as JPEG or PNG,"
             " then upload it again.",
             "heic",
+        )
+    if len(data) > MAX_IMAGE_BYTES:
+        return ImageRefusal(
+            f"The file is larger than {MAX_IMAGE_BYTES / 1_000_000:g} MB, the most"
+            " that the service decodes. Export the image as PNG or JPEG, then"
+            " upload it again.",
+            "too_large",
         )
     if not DECODER.is_file():
         raise ImageDecoderMissing(

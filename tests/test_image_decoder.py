@@ -17,6 +17,7 @@ import struct
 import subprocess
 import time
 import zlib
+from pathlib import Path
 
 import pytest
 
@@ -143,6 +144,33 @@ def test_a_heic_file_is_refused_by_its_first_bytes(monkeypatch):
 
     assert refusal.cause == "heic"
     assert "Export the image as JPEG or PNG" in refusal.message
+
+
+@pytest.mark.parametrize(
+    ("size", "cause"),
+    [(images.MAX_IMAGE_BYTES + 1, "too_large"), (images.MAX_IMAGE_BYTES, "ran")],
+)
+def test_a_file_above_the_upload_limit_never_reaches_the_decoder(
+    monkeypatch, size, cause
+):
+    """A file above MAX_IMAGE_BYTES, such as an uncompressed TIFF, is refused
+    before the decoder runs; a file at the limit reaches it."""
+
+    class Ran(Exception):
+        pass
+
+    def ran(argv, data):
+        raise Ran
+
+    monkeypatch.setattr(images, "_run", ran)
+    monkeypatch.setattr(images, "DECODER", Path(__file__))
+    try:
+        refusal = images.decode_image(b"II*\x00" + bytes(size - 4))
+    except Ran:
+        assert cause == "ran"
+        return
+    assert refusal.cause == cause
+    assert "20 MB" in refusal.message
 
 
 def test_a_file_in_another_format_is_refused():
