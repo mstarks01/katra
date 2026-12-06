@@ -136,7 +136,7 @@ const formDiagrams = (() => {
     if (review && keep) {
       saved = review.close();
       // A fault of a closed review stops no later open.
-      pending = Promise.all([pending, saved.catch(() => "")]);
+      pending = Promise.all([pending, saved.catch(() => "")]).then(() => {});
     } else if (review) review.destroy();
     review = null;
     open = null;
