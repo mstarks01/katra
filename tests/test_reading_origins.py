@@ -10,7 +10,7 @@ import pytest
 
 from katra import reading_origins, system_model
 from katra.reading_origins import decided_origins
-from katra.readings import DfdEnd, OpenGroup, TypedDfd
+from katra.readings import MAX_READ_ITEMS, DfdEnd, OpenGroup, TypedDfd
 from tests.factories import dfd_element, dfd_flow, valid_reading
 
 
@@ -186,3 +186,58 @@ def test_the_match_calls_the_one_function_that_builds_element_ids(monkeypatch):
     monkeypatch.setattr(reading_origins, "derive_element_id", spy)
     decided_origins(READ, edited(READ))
     assert {"Web App", "Internet"} <= set(seen)
+
+
+def test_an_open_end_that_the_edit_keeps_open_stays_read():
+    data = READ.model_dump(mode="json")
+    data["data_flows"][0]["destination"] = {
+        "kind": "trust_boundary",
+        "name": "Internal Network",
+    }
+    read = TypedDfd.model_validate(data)
+    assert origins(decided_origins(read, edited(read)))[2] == ["read", "read"]
+
+
+def test_the_decision_reads_each_flow_at_the_item_limits():
+    """150 flows between two open trust boundaries of 150 elements each: the
+    draft holds 22,500 element pairs for each flow, and the decision checks
+    each pair of an edited flow by set lookups, so it builds none of them."""
+    zones = ("Zone A", "Zone B")
+    read = TypedDfd.model_validate(
+        {
+            "trust_boundaries": [
+                {"name": zone, "name_stated": True, "origin": "read"} for zone in zones
+            ],
+            "elements": [
+                dfd_element(f"{zone} {at}", "process", zone)
+                for zone in zones
+                for at in range(MAX_READ_ITEMS)
+            ],
+            "data_flows": [
+                dfd_flow("Zone A 0", "Zone B 0", f"Data {at}", direction="two_ways")
+                | {
+                    "source": {"kind": "trust_boundary", "name": "Zone A"},
+                    "destination": {"kind": "trust_boundary", "name": "Zone B"},
+                }
+                for at in range(MAX_READ_ITEMS)
+            ],
+            "end_marks": [],
+            "added_elements": [],
+            "open_groups": [],
+        }
+    )
+    pointed = read.model_copy(
+        update={
+            "data_flows": tuple(
+                flow.model_copy(
+                    update={
+                        "source": DfdEnd(kind="element", name=f"Zone B {at}"),
+                        "destination": DfdEnd(kind="element", name=f"Zone A {at}"),
+                    }
+                )
+                for at, flow in enumerate(read.data_flows)
+            )
+        }
+    )
+    decided = decided_origins(read, edited(pointed))
+    assert {flow.origin for flow in decided.data_flows} == {"read"}
