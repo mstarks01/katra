@@ -3253,7 +3253,7 @@ class SqlJobStore:
                     readings.c.owner_file_id == file_id,
                     readings.c.owner_id == owner_id,
                 )
-                .order_by(case((readings.c.state == "confirmed", 0), else_=1))
+                .order_by(case((_confirmed, 0), else_=1))
             )
             return [_reading_row(dict(row._mapping)) for row in rows]
 
