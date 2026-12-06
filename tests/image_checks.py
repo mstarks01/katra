@@ -150,7 +150,8 @@ def read_a_diagram() -> None:
         raise ImageCheckFailed(f"the diagram reader answered {reading!r}")
 
 
-def _chunk(kind: bytes, body: bytes) -> bytes:
+def png_chunk(kind: bytes, body: bytes) -> bytes:
+    """One PNG chunk: its length, its type, ``body`` and its CRC."""
     return (
         struct.pack(">I", len(body))
         + kind
@@ -164,9 +165,9 @@ def decode_an_image() -> None:
     in its sandbox (#2589)."""
     png = (
         b"\x89PNG\r\n\x1a\n"
-        + _chunk(b"IHDR", struct.pack(">IIBBBBB", 2, 1, 8, 2, 0, 0, 0))
-        + _chunk(b"IDAT", zlib.compress(b"\x00" + b"\xff" * 6))
-        + _chunk(b"IEND", b"")
+        + png_chunk(b"IHDR", struct.pack(">IIBBBBB", 2, 1, 8, 2, 0, 0, 0))
+        + png_chunk(b"IDAT", zlib.compress(b"\x00" + b"\xff" * 6))
+        + png_chunk(b"IEND", b"")
     )
     reading = decode_image(png)
     if not isinstance(reading, DecodedImage) or reading.sent_size != (2, 1):

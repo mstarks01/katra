@@ -88,7 +88,12 @@ STAGES: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
         "decoder",
         (
             r"FROM rust:[0-9.]+-slim-bookworm@sha256:[0-9a-f]{64} AS decoder",
-            r"COPY image_decoder/ \./",
+            (
+                r"COPY image_decoder/Cargo\.toml image_decoder/Cargo\.lock"
+                r" image_decoder/rust-toolchain\.toml \./"
+            ),
+            r"COPY image_decoder/\.cargo/config\.toml \.cargo/",
+            r"COPY image_decoder/src/main\.rs src/",
             (
                 r"RUN cargo build --release --locked --bin katra-image-decoder"
                 r" && mkdir -p out/licences"

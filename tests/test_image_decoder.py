@@ -19,6 +19,7 @@ import pytest
 
 from katra import images, sandbox
 from katra.images import DecodedImage, ImageDecoderMissing, ImageRefusal, decode_image
+from tests.image_checks import png_chunk
 
 #: The test binaries beside the decoder.
 _TEST_IMAGES = images.DECODER.with_name("test_images")
@@ -40,25 +41,16 @@ def _made(fmt: str, width: int, height: int, pattern: str = "halves") -> bytes:
     ).stdout
 
 
-def _chunk(kind: bytes, body: bytes) -> bytes:
-    return (
-        struct.pack(">I", len(body))
-        + kind
-        + body
-        + struct.pack(">I", zlib.crc32(kind + body))
-    )
-
-
 def _png(width: int, height: int, *extra: bytes, rows: int | None = None) -> bytes:
     """A white RGB PNG with the chunks ``extra`` before its pixel data.
     ``rows`` limits the pixel data to that many rows."""
     raw = (b"\x00" + b"\xff" * 3 * width) * (height if rows is None else rows)
     return (
         b"\x89PNG\r\n\x1a\n"
-        + _chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+        + png_chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
         + b"".join(extra)
-        + _chunk(b"IDAT", zlib.compress(raw))
-        + _chunk(b"IEND", b"")
+        + png_chunk(b"IDAT", zlib.compress(raw))
+        + png_chunk(b"IEND", b"")
     )
 
 
@@ -207,9 +199,9 @@ def test_the_png_holds_no_icc_exif_text_or_trailing_data():
     source = _png(
         8,
         8,
-        _chunk(b"iCCP", b"profile\x00\x00" + zlib.compress(b"an ICC profile")),
-        _chunk(b"eXIf", b"MM\x00\x2a\x00\x00\x00\x08\x00\x00"),
-        _chunk(b"tEXt", b"Comment\x00a secret note"),
+        png_chunk(b"iCCP", b"profile\x00\x00" + zlib.compress(b"an ICC profile")),
+        png_chunk(b"eXIf", b"MM\x00\x2a\x00\x00\x00\x08\x00\x00"),
+        png_chunk(b"tEXt", b"Comment\x00a secret note"),
     ) + (b"TRAILING-SECRET" * 100)
 
     reading = _decoded(source)

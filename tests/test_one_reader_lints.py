@@ -489,6 +489,10 @@ NEWLINE_SPLITS: dict[Site, str] = {
         "the inverse of the \\n join of render_catalog's rows"
     ),
     ("src/katra/graph.py", "unfence"): ("the inverse of the \\n join of render_fenced"),
+    ("src/katra/images.py", "_decoded"): (
+        "the image decoder writes one JSON line that ends in \\n and then the"
+        " PNG bytes, so a split at another line end would cut the PNG"
+    ),
     ("src/katra/sources.py", "diagram_header"): (
         "diagram_reader/read.mjs splits a Mermaid text on the same string, and"
         " tests/test_sources.py runs both on one set of headers"

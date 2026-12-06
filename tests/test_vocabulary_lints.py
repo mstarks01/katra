@@ -128,6 +128,10 @@ PARTIAL: dict[tuple[str, str], str] = {
         "the system calls that the reader's filter refuses outright; the filter"
         " reads clone, each signal call, fcntl and ioctl by an argument"
     ),
+    ("katra.sandbox", "DECODER_DENIED"): (
+        "the system calls that the decoder's filter refuses outright; the filter"
+        " reads clone, each signal call, fcntl and ioctl by an argument"
+    ),
     ("katra.sandbox", "_SIGNAL_OWNER_COMMANDS"): (
         "the system calls that set the owner of a file's signals; each other"
         " call that the filter reads takes no such command"

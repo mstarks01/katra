@@ -29,7 +29,9 @@ RUN npm run build \
 # beside the binary.
 FROM rust:1.100.1-slim-bookworm@sha256:e7e97f5b70b6b2ddad4aa07a235d2cf56863618ea254483aebf9e93fbac6f3bc AS decoder
 WORKDIR /decoder
-COPY image_decoder/ ./
+COPY image_decoder/Cargo.toml image_decoder/Cargo.lock image_decoder/rust-toolchain.toml ./
+COPY image_decoder/.cargo/config.toml .cargo/
+COPY image_decoder/src/main.rs src/
 RUN cargo build --release --locked --bin katra-image-decoder \
     && mkdir -p out/licences \
     && cp target/x86_64-unknown-linux-musl/release/katra-image-decoder out/ \
