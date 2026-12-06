@@ -153,9 +153,9 @@ def main() -> int:
     except ENTRY_ERRORS as exc:
         return refuse_entry(exc)
     READINGS.mkdir(exist_ok=True)
-    held = {case.id for case in cases}
+    development = {case.id for case in cases}
     for folder in READINGS.glob(f"*{EXPORT}"):
-        if _stale(folder, held):
+        if _stale(folder, development):
             shutil.rmtree(folder)
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch()

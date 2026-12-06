@@ -106,7 +106,7 @@ class ReadingSetError(ValueError):
 
 
 class ReadingEntry(BaseModel):
-    """``entry.json``: the kind of the image, and the corpus case that is its
+    """``entry.json``: the kind of the image, and the development case that is its
     answer, or none where a ``model.json`` beside the image is the answer."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)

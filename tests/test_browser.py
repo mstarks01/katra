@@ -2705,9 +2705,9 @@ def test_the_export_image_of_a_case_repeats_its_bytes(browser):
     """``evals/build_reading_exports.py`` draws a corpus case with no script
     error, as a PNG, and the same case gives the same bytes again."""
     from evals import build_reading_exports
-    from evals.harness.reference import load_corpus
+    from evals.harness.reference import development_cases, load_corpus
 
-    case = load_corpus(build_reading_exports.CORPUS)[0]
+    case = development_cases(load_corpus(build_reading_exports.CORPUS))[0]
     first = build_reading_exports.render(browser, case)
     assert first.startswith(b"\x89PNG\r\n\x1a\n")
     assert build_reading_exports.render(browser, case) == first
