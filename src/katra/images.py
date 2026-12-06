@@ -8,7 +8,7 @@ the PNG on stdout, and can open no file, open no socket and start no process.
 The launcher also limits its address space to 512 MiB.
 
 The decoder refuses an image above 16,384 px on a side or above 50 megapixels
-before it decodes the pixels. It keeps the first frame of an animated GIF,
+or above 200 MB of pixel data before it decodes the pixels. It keeps the first frame of an animated GIF,
 applies the EXIF rotation, and writes a PNG with no metadata. It shrinks the
 PNG to a long edge of 2,576 px and to 3.75 MB, and it refuses an image that
 needs a long edge below 1,024 px for that size. The decoder holds these
@@ -26,21 +26,23 @@ sandbox that cannot start, raises :class:`ImageDecoderMissing`.
 from __future__ import annotations
 
 import json
+import os
+import selectors
 import struct
 import subprocess
-import sys
+import time
 from dataclasses import dataclass
-from pathlib import Path
-from typing import Literal
+from typing import IO, Literal
 
 from katra import sandbox
+from katra.deployment import DEFAULT_IMAGE_DECODER_DIR
 
 __all__ = [
     "DECODER",
     "DECODE_TIMEOUT_SECONDS",
+    "DecodeOutcome",
     "DecodedImage",
     "ImageDecoderMissing",
-    "ImageReading",
     "ImageRefusal",
     "RefusalCause",
     "decode_image",
@@ -49,13 +51,8 @@ __all__ = [
 #: The decoder binary that ``cargo build --release`` writes in
 #: ``image_decoder/``. ``image_decoder/.cargo/config.toml`` sets the static
 #: target.
-DECODER = (
-    Path(__file__).resolve().parents[2]
-    / "image_decoder"
-    / "target"
-    / "x86_64-unknown-linux-musl"
-    / "release"
-    / "katra-image-decoder"
+DECODER = DEFAULT_IMAGE_DECODER_DIR.joinpath(
+    "target", "x86_64-unknown-linux-musl", "release", "katra-image-decoder"
 )
 
 #: The longest that a decode may take. A 50-megapixel PNG of random pixels,
@@ -75,6 +72,14 @@ _HEIC_BRANDS = frozenset(
     {b"heic", b"heix", b"hevc", b"hevx", b"heim", b"heis", b"hevm", b"hevs"}
     | {b"mif1", b"msf1"}
 )
+
+#: The most bytes that the service reads from the decoder's stdout and its
+#: stderr. A correct decoder writes one JSON line and a PNG of 3.75 MB or
+#: less on stdout, and one JSON line on stderr.
+_OUTPUT_LIMITS = (4_000_000, 4_096)
+
+#: The bytes of one write to the decoder, or of one read from it.
+_CHUNK = 65_536
 
 #: The exit code of a refusal of the decoder.
 _REFUSED = 3
@@ -105,7 +110,7 @@ class ImageRefusal:
     cause: RefusalCause
 
 
-ImageReading = DecodedImage | ImageRefusal
+DecodeOutcome = DecodedImage | ImageRefusal
 
 
 class ImageDecoderMissing(RuntimeError):
@@ -123,7 +128,7 @@ def _is_heic(data: bytes) -> bool:
     return data[4:8] == b"ftyp" and data[8:12] in _HEIC_BRANDS
 
 
-def decode_image(data: bytes) -> ImageReading:
+def decode_image(data: bytes) -> DecodeOutcome:
     """The PNG of the image ``data``, or why the service refuses it.
 
     Raises :class:`ImageDecoderMissing` where the decoder is not built or
@@ -141,27 +146,19 @@ def decode_image(data: bytes) -> ImageReading:
             " run: cd image_decoder && cargo build --release --locked"
         )
     try:
-        done = subprocess.run(
-            [
-                sys.executable,
-                "-I",
-                "-S",
-                sandbox.__file__,
-                "image-decoder",
-                str(DECODER),
-            ],
-            input=data,
-            capture_output=True,
-            timeout=DECODE_TIMEOUT_SECONDS,
-            # The decoder gets no variable: it sees no secret of the service.
-            env={},
-            check=False,
-        )
+        done = _run(sandbox.command("image-decoder", str(DECODER)), data)
+    except OSError as exc:
+        raise ImageDecoderMissing(
+            f"the image decoder cannot start ({exc.strerror}); check the install"
+            " of Python and of the decoder"
+        ) from exc
     except subprocess.TimeoutExpired:
         return ImageRefusal(
             f"The image took longer than {DECODE_TIMEOUT_SECONDS} s to decode.",
             "timeout",
         )
+    except _OutputTooLarge:
+        return _UNDECODABLE
     if done.returncode == sandbox.FAULT_EXIT:
         raise ImageDecoderMissing(done.stderr.decode(errors="replace").strip())
     if done.returncode == _REFUSED:
@@ -172,7 +169,78 @@ def decode_image(data: bytes) -> ImageReading:
     return _UNDECODABLE
 
 
-def _decoded(stdout: bytes) -> ImageReading:
+class _OutputTooLarge(Exception):
+    """The decoder wrote more than :data:`_OUTPUT_LIMITS` lets through."""
+
+
+def _run(argv: list[str], data: bytes) -> subprocess.CompletedProcess[bytes]:
+    """Run ``argv`` with ``data`` on stdin and no variable, and keep its
+    output.
+
+    Raises :class:`subprocess.TimeoutExpired` past
+    :data:`DECODE_TIMEOUT_SECONDS`, and :class:`_OutputTooLarge` where stdout
+    or stderr goes past its limit. Either way the process is killed, so a
+    decoder that writes without end cannot fill the memory of the service.
+    """
+    deadline = time.monotonic() + DECODE_TIMEOUT_SECONDS
+    with subprocess.Popen(
+        argv,
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        env={},
+    ) as child:
+        assert child.stdin and child.stdout and child.stderr
+        try:
+            kept = _exchange(child.stdin, child.stdout, child.stderr, data, deadline)
+            returncode = child.wait(max(deadline - time.monotonic(), 0))
+        finally:
+            if child.poll() is None:
+                child.kill()
+    return subprocess.CompletedProcess(argv, returncode, *kept)
+
+
+def _exchange(
+    stdin: IO[bytes], stdout: IO[bytes], stderr: IO[bytes], data: bytes, deadline: float
+) -> tuple[bytes, bytes]:
+    """Write ``data`` to ``stdin`` and read ``stdout`` and ``stderr`` to
+    their ends, each up to its limit in :data:`_OUTPUT_LIMITS`."""
+    out, err = stdout.fileno(), stderr.fileno()
+    read = {out: bytearray(), err: bytearray()}
+    limits = {out: _OUTPUT_LIMITS[0], err: _OUTPUT_LIMITS[1]}
+    sent = 0
+    os.set_blocking(stdin.fileno(), False)
+    with selectors.DefaultSelector() as selector:
+        selector.register(stdin, selectors.EVENT_WRITE)
+        selector.register(stdout, selectors.EVENT_READ)
+        selector.register(stderr, selectors.EVENT_READ)
+        while selector.get_map():
+            left = deadline - time.monotonic()
+            if left <= 0:
+                raise subprocess.TimeoutExpired("image-decoder", DECODE_TIMEOUT_SECONDS)
+            for key, _ in selector.select(left):
+                if key.fd not in read:
+                    try:
+                        sent += os.write(key.fd, data[sent : sent + _CHUNK])
+                    except BlockingIOError:
+                        continue
+                    except BrokenPipeError:
+                        sent = len(data)
+                    if sent >= len(data):
+                        selector.unregister(stdin)
+                        stdin.close()
+                    continue
+                chunk = os.read(key.fd, _CHUNK)
+                if not chunk:
+                    selector.unregister(key.fileobj)
+                    continue
+                read[key.fd] += chunk
+                if len(read[key.fd]) > limits[key.fd]:
+                    raise _OutputTooLarge
+    return bytes(read[out]), bytes(read[err])
+
+
+def _decoded(stdout: bytes) -> DecodeOutcome:
     """The PNG and the sizes of the decoder's output: one JSON line, then the
     PNG. An output of another shape is an image that did not decode."""
     header, _, png = stdout.partition(b"\n")
@@ -191,7 +259,12 @@ def _decoded(stdout: bytes) -> ImageReading:
 def _size(value: object) -> tuple[int, int]:
     """A width and a height, each a positive integer."""
     match value:
-        case [int(width), int(height)] if width > 0 and height > 0:
+        case [int(width), int(height)] if (
+            not isinstance(width, bool)
+            and not isinstance(height, bool)
+            and width > 0
+            and height > 0
+        ):
             return width, height
     raise ValueError(f"not a size: {value!r}")
 
@@ -211,9 +284,11 @@ def _refusal(stderr: bytes) -> ImageRefusal:
                 width, height = _size([found["width"], found["height"]])
                 return ImageRefusal(
                     f"The image is {width:,} × {height:,} px. The limit is"
-                    f" {int(found['max_side']):,} px on a side and"
-                    f" {int(found['max_pixels']) / 1_000_000:g} megapixels."
-                    " Send a smaller export.",
+                    f" {int(found['max_side']):,} px on a side,"
+                    f" {int(found['max_pixels']) / 1_000_000:g} megapixels, and"
+                    f" {int(found['max_bytes']) / 1_000_000:g} MB of pixel data."
+                    " Send a smaller export, or an export with 8 bits for each"
+                    " channel.",
                     "too_large",
                 )
             case "too_detailed":
@@ -228,5 +303,5 @@ def _refusal(stderr: bytes) -> ImageRefusal:
                 return _UNDECODABLE
             case _:
                 raise ValueError(f"not a cause: {cause!r}")
-    except (IndexError, ValueError, TypeError, KeyError):
+    except (IndexError, ValueError, TypeError, KeyError, OverflowError):
         return _UNDECODABLE

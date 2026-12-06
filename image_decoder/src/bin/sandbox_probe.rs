@@ -17,6 +17,8 @@ const SYS_OPEN: i64 = 2;
 const SYS_CREAT: i64 = 85;
 const SYS_OPENAT: i64 = 257;
 const SYS_OPENAT2: i64 = 437;
+const SYS_TRUNCATE: i64 = 76;
+const SYS_UNLINK: i64 = 87;
 const SYS_GETRLIMIT: i64 = 97;
 const RLIMIT_AS: i64 = 9;
 const AT_FDCWD: i64 = -100;
@@ -61,6 +63,9 @@ fn main() {
         ),
         ("creat", errno_of(unsafe { syscall(SYS_CREAT, created.as_ptr(), 0o600i64) })),
         ("read the file", errno_of_io(std::fs::read(&args[1]))),
+        ("truncate", errno_of(unsafe { syscall(SYS_TRUNCATE, secret.as_ptr(), 0i64) })),
+        ("unlink", errno_of(unsafe { syscall(SYS_UNLINK, secret.as_ptr()) })),
+        ("rename", errno_of_io(std::fs::rename(&args[1], format!("{}.moved", args[1])))),
         ("connect a Unix socket", errno_of_io(UnixStream::connect(&args[2]))),
         (
             "connect on loopback",

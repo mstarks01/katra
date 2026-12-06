@@ -3,9 +3,10 @@
 # tests/test_container_image.py holds the stages and the layers of this file
 # to a fixed list. The final stage has seven layers: the base image, the system
 # packages, the Node runtime, the Python dependencies, the diagram reader's
-# bundle, the image decoder and the application code. A change to the code rebuilds only the last layer.
-# The build stages install the locked dependencies. The final stage installs
-# nothing and copies only the result of the build stages.
+# bundle, the image decoder and the application code. A change to the code
+# rebuilds only the last layer. The build stages install the locked
+# dependencies. The final stage installs nothing and copies only the result of
+# the build stages.
 
 # The diagram reader as one bundle (ADR 0121, ADR 0160). npm checks each
 # locked package against the hash in the lock file, and no package runs an

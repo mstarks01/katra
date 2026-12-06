@@ -12,7 +12,7 @@ import json
 import socket
 import struct
 import subprocess
-import sys
+import time
 import zlib
 
 import pytest
@@ -104,37 +104,37 @@ def _near(colour: tuple[int, int, int], expected: tuple[int, int, int]) -> bool:
 
 
 def _decoded(data: bytes) -> DecodedImage:
-    reading = decode_image(data)
-    assert isinstance(reading, DecodedImage), reading
-    return reading
+    decoded = decode_image(data)
+    assert isinstance(decoded, DecodedImage), decoded
+    return decoded
 
 
 def _refused(data: bytes) -> ImageRefusal:
-    reading = decode_image(data)
-    assert isinstance(reading, ImageRefusal), reading
-    return reading
+    decoded = decode_image(data)
+    assert isinstance(decoded, ImageRefusal), decoded
+    return decoded
 
 
 @pytest.mark.parametrize("fmt", ["png", "jpeg", "webp", "gif", "bmp", "tiff"])
 def test_each_of_the_six_formats_becomes_a_png(fmt):
     """An image of each format reaches the PNG with its size and its
     colours."""
-    reading = _decoded(_made(fmt, 40, 20))
+    decoded = _decoded(_made(fmt, 40, 20))
 
-    assert reading.source_size == reading.sent_size == (40, 20)
-    assert reading.png.startswith(b"\x89PNG\r\n\x1a\n")
-    assert _near(_pixel(reading.png, 2, 10), _RED)
-    assert _near(_pixel(reading.png, 37, 10), _BLUE)
+    assert decoded.source_size == decoded.sent_size == (40, 20)
+    assert decoded.png.startswith(b"\x89PNG\r\n\x1a\n")
+    assert _near(_pixel(decoded.png, 2, 10), _RED)
+    assert _near(_pixel(decoded.png, 37, 10), _BLUE)
 
 
 def test_a_heic_file_is_refused_by_its_first_bytes(monkeypatch):
     """The service refuses HEIC before the decoder runs, and asks for a JPEG
     or a PNG."""
 
-    def no_run(*args, **kwargs):
+    def no_run(argv, data):
         raise AssertionError("the decoder ran")
 
-    monkeypatch.setattr(subprocess, "run", no_run)
+    monkeypatch.setattr(images, "_run", no_run)
     refusal = _refused(b"\x00\x00\x00\x18ftypheic\x00\x00\x00\x00mif1heic")
 
     assert refusal.cause == "heic"
@@ -159,16 +159,30 @@ def test_an_image_above_the_limits_is_refused_before_the_pixel_decode(width, hei
 
     assert refusal.cause == "too_large"
     assert f"{width:,} × {height:,} px" in refusal.refused
-    assert "16,384 px on a side and 50 megapixels" in refusal.refused
+    assert "16,384 px on a side, 50 megapixels, and 200 MB" in refusal.refused
+
+
+def test_an_image_above_200_mb_of_pixel_data_is_refused_before_the_pixel_decode():
+    """A 16-bit RGBA PNG of 5,200 × 5,200 px is 27 megapixels and 216 MB of
+    pixel data. Its pixel data holds no row."""
+    header = struct.pack(">IIBBBBB", 5_200, 5_200, 16, 6, 0, 0, 0)
+    source = (
+        b"\x89PNG\r\n\x1a\n"
+        + png_chunk(b"IHDR", header)
+        + png_chunk(b"IDAT", zlib.compress(b""))
+        + png_chunk(b"IEND", b"")
+    )
+
+    assert _refused(source).cause == "too_large"
 
 
 @pytest.mark.parametrize(("width", "height"), [(16_384, 1), (7_071, 7_071)])
 def test_an_image_at_the_limits_decodes(width, height):
     """16,384 px on a side and 49,999,041 pixels are inside the limits."""
-    reading = _decoded(_made("png", width, height))
+    decoded = _decoded(_made("png", width, height))
 
-    assert reading.source_size == (width, height)
-    assert max(reading.sent_size) == 2_576
+    assert decoded.source_size == (width, height)
+    assert max(decoded.sent_size) == 2_576
 
 
 def _with_exif_orientation(jpeg: bytes, orientation: int) -> bytes:
@@ -186,11 +200,11 @@ def _with_exif_orientation(jpeg: bytes, orientation: int) -> bytes:
 def test_a_rotated_jpeg_reaches_the_png_upright():
     """EXIF orientation 6 turns the image 90° clockwise: the left half of the
     stored pixels becomes the top half, and the width and the height swap."""
-    reading = _decoded(_with_exif_orientation(_made("jpeg", 64, 32), 6))
+    decoded = _decoded(_with_exif_orientation(_made("jpeg", 64, 32), 6))
 
-    assert reading.source_size == reading.sent_size == (32, 64)
-    assert _near(_pixel(reading.png, 16, 4), _RED)
-    assert _near(_pixel(reading.png, 16, 60), _BLUE)
+    assert decoded.source_size == decoded.sent_size == (32, 64)
+    assert _near(_pixel(decoded.png, 16, 4), _RED)
+    assert _near(_pixel(decoded.png, 16, 60), _BLUE)
 
 
 def test_the_png_holds_no_icc_exif_text_or_trailing_data():
@@ -204,41 +218,41 @@ def test_the_png_holds_no_icc_exif_text_or_trailing_data():
         png_chunk(b"tEXt", b"Comment\x00a secret note"),
     ) + (b"TRAILING-SECRET" * 100)
 
-    reading = _decoded(source)
+    decoded = _decoded(source)
 
-    assert [kind for kind, _ in _chunks(reading.png)] == [b"IHDR", b"IDAT", b"IEND"]
-    assert b"SECRET" not in reading.png
-    assert b"secret" not in reading.png
+    assert [kind for kind, _ in _chunks(decoded.png)] == [b"IHDR", b"IDAT", b"IEND"]
+    assert b"SECRET" not in decoded.png
+    assert b"secret" not in decoded.png
 
 
 def test_a_jpeg_with_exif_becomes_a_png_with_no_exif():
-    reading = _decoded(_with_exif_orientation(_made("jpeg", 16, 16), 1))
+    decoded = _decoded(_with_exif_orientation(_made("jpeg", 16, 16), 1))
 
-    assert [kind for kind, _ in _chunks(reading.png)] == [b"IHDR", b"IDAT", b"IEND"]
+    assert [kind for kind, _ in _chunks(decoded.png)] == [b"IHDR", b"IDAT", b"IEND"]
 
 
 def test_an_animated_gif_keeps_its_first_frame():
-    reading = _decoded(_made("gif", 20, 10, "frames"))
+    decoded = _decoded(_made("gif", 20, 10, "frames"))
 
-    assert _near(_pixel(reading.png, 10, 5), _RED)
+    assert _near(_pixel(decoded.png, 10, 5), _RED)
 
 
 def test_a_long_edge_above_2576_px_becomes_2576_px():
-    reading = _decoded(_made("png", 3_000, 1_000))
+    decoded = _decoded(_made("png", 3_000, 1_000))
 
-    assert reading.source_size == (3_000, 1_000)
-    assert reading.sent_size == (2_576, 859)
+    assert decoded.source_size == (3_000, 1_000)
+    assert decoded.sent_size == (2_576, 859)
 
 
 def test_a_png_above_3_75_mb_shrinks_in_80_percent_steps():
     """Random RGB pixels at 2,576 px give a PNG of about 20 MB. Each step
     takes the long edge to 80 %: 2,060, 1,648, 1,318, then 1,054 px."""
-    reading = _decoded(_made("jpeg", 2_576, 2_576, "noise"))
+    decoded = _decoded(_made("jpeg", 2_576, 2_576, "noise"))
 
-    assert reading.source_size == (2_576, 2_576)
-    assert reading.sent_size[0] in (2_060, 1_648, 1_318, 1_054)
-    assert reading.sent_size[0] == reading.sent_size[1]
-    assert len(reading.png) <= 3_750_000
+    assert decoded.source_size == (2_576, 2_576)
+    assert decoded.sent_size[0] in (2_060, 1_648, 1_318, 1_054)
+    assert decoded.sent_size[0] == decoded.sent_size[1]
+    assert len(decoded.png) <= 3_750_000
 
 
 def test_an_image_still_above_3_75_mb_below_1024_px_is_refused():
@@ -251,8 +265,8 @@ def test_an_image_still_above_3_75_mb_below_1024_px_is_refused():
 
 
 def test_the_decoder_reaches_no_file_socket_or_process(tmp_path):
-    """A static probe under the launcher's table for the decoder cannot open
-    ``secret.key`` by any open call, connect a Unix socket or a loopback
+    """A static probe under the launcher's table for the decoder cannot open,
+    truncate, delete or rename ``secret.key``, connect a Unix socket or a loopback
     port, or start a process, and its address space is 512 MiB."""
     secret = tmp_path / "secret.key"
     secret.write_text("a secret")
@@ -265,17 +279,13 @@ def test_the_decoder_reaches_no_file_socket_or_process(tmp_path):
         tcp.bind(("127.0.0.1", 0))
         tcp.listen()
         done = subprocess.run(
-            [
-                sys.executable,
-                "-I",
-                "-S",
-                sandbox.__file__,
+            sandbox.command(
                 "image-decoder",
                 str(_PROBE),
                 str(secret),
                 str(tmp_path / "service.sock"),
                 str(tcp.getsockname()[1]),
-            ],
+            ),
             capture_output=True,
             text=True,
             timeout=30,
@@ -289,12 +299,16 @@ def test_the_decoder_reaches_no_file_socket_or_process(tmp_path):
         "openat2": 13,
         "creat": 13,
         "read the file": 13,
+        "truncate": 13,
+        "unlink": 13,
+        "rename": 13,
         "connect a Unix socket": 13,
         "connect on loopback": 13,
         "start a process": 1,
         "memory limit": 512 * 1024**2,
     }
     assert not (tmp_path / "secret.key.new").exists()
+    assert secret.read_text() == "a secret"
 
 
 def test_a_decoder_that_is_not_built_is_an_install_fault(monkeypatch, tmp_path):
@@ -305,14 +319,61 @@ def test_a_decoder_that_is_not_built_is_an_install_fault(monkeypatch, tmp_path):
 
 
 def test_a_launcher_fault_is_an_install_fault(monkeypatch):
-    def fault(argv, **kwargs):
+    def fault(argv, data):
         return subprocess.CompletedProcess(
             argv, sandbox.FAULT_EXIT, b"", b"the sandbox of image-decoder: refused"
         )
 
-    monkeypatch.setattr(subprocess, "run", fault)
+    monkeypatch.setattr(images, "_run", fault)
     with pytest.raises(ImageDecoderMissing, match="refused"):
         decode_image(_png(1, 1))
+
+
+def test_a_python_that_cannot_start_the_launcher_is_an_install_fault(monkeypatch):
+    def denied(argv, data):
+        raise PermissionError(13, "Permission denied")
+
+    monkeypatch.setattr(images, "_run", denied)
+    with pytest.raises(ImageDecoderMissing, match="Permission denied"):
+        decode_image(_png(1, 1))
+
+
+def test_a_decode_past_the_time_limit_is_refused(monkeypatch):
+    def slow(argv, data):
+        raise subprocess.TimeoutExpired(argv, images.DECODE_TIMEOUT_SECONDS)
+
+    monkeypatch.setattr(images, "_run", slow)
+    refusal = _refused(_png(1, 1))
+
+    assert refusal.cause == "timeout"
+    assert "longer than 20 s" in refusal.refused
+
+
+def test_the_run_kills_a_process_past_the_time_limit(monkeypatch):
+    """The run of the decoder ends at the deadline, also for a process that
+    writes nothing."""
+    monkeypatch.setattr(images, "DECODE_TIMEOUT_SECONDS", 1)
+    started = time.monotonic()
+
+    with pytest.raises(subprocess.TimeoutExpired):
+        images._run(["/bin/sleep", "30"], b"")
+
+    assert time.monotonic() - started < 10
+
+
+def test_the_run_kills_a_process_that_writes_past_its_limit():
+    """A process that writes without end on stdout is killed when its output
+    goes past 4,000,000 bytes, so the service keeps no more than that."""
+    with pytest.raises(images._OutputTooLarge):
+        images._run(["/usr/bin/yes"], b"")
+
+
+def test_the_run_writes_the_whole_input_and_keeps_the_whole_output():
+    data = bytes(range(256)) * 4_000
+
+    done = images._run(["/bin/cat"], data)
+
+    assert (done.returncode, done.stdout, done.stderr) == (0, data, b"")
 
 
 @pytest.mark.parametrize(
@@ -329,7 +390,20 @@ def test_a_launcher_fault_is_an_install_fault(monkeypatch):
         pytest.param(
             0, b'{"source_size":[1,1],"sent_size":[1,1]}\nGIF89a', b"", id="no PNG"
         ),
+        pytest.param(
+            0,
+            b'{"source_size":[true,true],"sent_size":[true,true]}\n' + _png(1, 1),
+            b"",
+            id="a size of booleans",
+        ),
         pytest.param(3, b"", b'{"refused":"other"}\n', id="a cause not listed"),
+        pytest.param(
+            3,
+            b"",
+            b'{"refused":"too_large","width":1,"height":1,"max_side":Infinity,'
+            b'"max_pixels":1,"max_bytes":1}\n',
+            id="a limit that is not a number",
+        ),
         pytest.param(3, b"", b"", id="no refusal line"),
     ],
 )
@@ -339,9 +413,9 @@ def test_each_other_end_of_the_decoder_is_an_image_that_does_not_decode(
     """The service reads the decoder's output in its two shapes only, and
     refuses each other output as an image that does not decode."""
 
-    def ended(argv, **kwargs):
+    def ended(argv, data):
         return subprocess.CompletedProcess(argv, code, stdout, stderr)
 
-    monkeypatch.setattr(subprocess, "run", ended)
+    monkeypatch.setattr(images, "_run", ended)
 
     assert _refused(_png(1, 1)).cause == "undecodable"

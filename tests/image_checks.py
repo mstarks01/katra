@@ -169,9 +169,9 @@ def decode_an_image() -> None:
         + png_chunk(b"IDAT", zlib.compress(b"\x00" + b"\xff" * 6))
         + png_chunk(b"IEND", b"")
     )
-    reading = decode_image(png)
-    if not isinstance(reading, DecodedImage) or reading.sent_size != (2, 1):
-        raise ImageCheckFailed(f"the image decoder answered {reading!r}")
+    decoded = decode_image(png)
+    if not isinstance(decoded, DecodedImage) or decoded.sent_size != (2, 1):
+        raise ImageCheckFailed(f"the image decoder answered {decoded!r}")
 
 
 #: A probe in the place of the diagram reader. It reads a JSON object on

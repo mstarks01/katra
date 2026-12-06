@@ -37,7 +37,6 @@ import os
 import re
 import shutil
 import subprocess
-import sys
 from contextlib import suppress
 from pathlib import Path
 from typing import Annotated, Literal, Self
@@ -238,18 +237,14 @@ def read_diagram(text: str) -> DiagramReading:
         )
     try:
         done = subprocess.run(
-            [
-                sys.executable,
-                "-I",
-                "-S",
-                sandbox.__file__,
+            sandbox.command(
                 "diagram-reader",
                 node,
                 "--permission",
                 f"--allow-fs-read={script.parent}/",
                 f"--max-old-space-size={READ_MEMORY_MB}",
                 str(script),
-            ],
+            ),
             input=text,
             capture_output=True,
             text=True,

@@ -34,8 +34,9 @@ import sys
 from collections.abc import Mapping
 from typing import Literal, NamedTuple
 
-#: The exit code of the launcher where it cannot put on the filter. Node and
-#: the reader's bundle give no such code.
+#: The exit code of the launcher where it knows no such parser, or where it
+#: cannot set the memory limit or put on the filter. Node, the reader's
+#: bundle and the image decoder give no such code.
 FAULT_EXIT = 125
 
 #: Each system call that a filter reads, by its Linux name.
@@ -45,6 +46,35 @@ SystemCall = Literal[
     "openat2",
     "creat",
     "open_by_handle_at",
+    "truncate",
+    "rename",
+    "mkdir",
+    "rmdir",
+    "link",
+    "unlink",
+    "symlink",
+    "chmod",
+    "chown",
+    "lchown",
+    "utime",
+    "mknod",
+    "setxattr",
+    "lsetxattr",
+    "removexattr",
+    "lremovexattr",
+    "utimes",
+    "mkdirat",
+    "mknodat",
+    "fchownat",
+    "futimesat",
+    "unlinkat",
+    "renameat",
+    "linkat",
+    "symlinkat",
+    "fchmodat",
+    "utimensat",
+    "renameat2",
+    "fchmodat2",
     "socket",
     "socketpair",
     "clone",
@@ -88,6 +118,35 @@ _X86_64: dict[SystemCall, int] = {
     "openat2": 437,
     "creat": 85,
     "open_by_handle_at": 304,
+    "truncate": 76,
+    "rename": 82,
+    "mkdir": 83,
+    "rmdir": 84,
+    "link": 86,
+    "unlink": 87,
+    "symlink": 88,
+    "chmod": 90,
+    "chown": 92,
+    "lchown": 94,
+    "utime": 132,
+    "mknod": 133,
+    "setxattr": 188,
+    "lsetxattr": 189,
+    "removexattr": 197,
+    "lremovexattr": 198,
+    "utimes": 235,
+    "mkdirat": 258,
+    "mknodat": 259,
+    "fchownat": 260,
+    "futimesat": 261,
+    "unlinkat": 263,
+    "renameat": 264,
+    "linkat": 265,
+    "symlinkat": 266,
+    "fchmodat": 268,
+    "utimensat": 280,
+    "renameat2": 316,
+    "fchmodat2": 452,
     "socket": 41,
     "socketpair": 53,
     "clone": 56,
@@ -159,8 +218,9 @@ READER_DENIED: Mapping[SystemCall, int] = {
 }
 
 #: Each system call that the image decoder never makes: each call of
-#: :data:`READER_DENIED`, and each call that opens a file by a path or by a
-#: handle. The decoder reads the image on stdin and writes the PNG on stdout,
+#: :data:`READER_DENIED`, each call that opens a file by a path or by a
+#: handle, and each call that changes a file, a directory or a link by its
+#: path. The decoder reads the image on stdin and writes the PNG on stdout,
 #: and it is a static binary, so it opens no file, also at its start.
 DECODER_DENIED: Mapping[SystemCall, int] = {
     **READER_DENIED,
@@ -169,6 +229,35 @@ DECODER_DENIED: Mapping[SystemCall, int] = {
     "openat2": errno.EACCES,
     "creat": errno.EACCES,
     "open_by_handle_at": errno.EACCES,
+    "truncate": errno.EACCES,
+    "rename": errno.EACCES,
+    "mkdir": errno.EACCES,
+    "rmdir": errno.EACCES,
+    "link": errno.EACCES,
+    "unlink": errno.EACCES,
+    "symlink": errno.EACCES,
+    "chmod": errno.EACCES,
+    "chown": errno.EACCES,
+    "lchown": errno.EACCES,
+    "utime": errno.EACCES,
+    "mknod": errno.EACCES,
+    "setxattr": errno.EACCES,
+    "lsetxattr": errno.EACCES,
+    "removexattr": errno.EACCES,
+    "lremovexattr": errno.EACCES,
+    "utimes": errno.EACCES,
+    "mkdirat": errno.EACCES,
+    "mknodat": errno.EACCES,
+    "fchownat": errno.EACCES,
+    "futimesat": errno.EACCES,
+    "unlinkat": errno.EACCES,
+    "renameat": errno.EACCES,
+    "linkat": errno.EACCES,
+    "symlinkat": errno.EACCES,
+    "fchmodat": errno.EACCES,
+    "utimensat": errno.EACCES,
+    "renameat2": errno.EACCES,
+    "fchmodat2": errno.EACCES,
 }
 
 #: Each parser that the launcher runs.
@@ -234,6 +323,11 @@ _PR_SET_DUMPABLE = 4
 _PR_SET_SECCOMP = 22
 _PR_SET_NO_NEW_PRIVS = 38
 _SECCOMP_MODE_FILTER = 2
+
+
+def command(parser: Parser, *argv: str) -> list[str]:
+    """The command that runs ``argv`` under the limits of ``parser``."""
+    return [sys.executable, "-I", "-S", __file__, parser, *argv]
 
 
 class SandboxFault(OSError):

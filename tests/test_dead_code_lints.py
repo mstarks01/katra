@@ -108,19 +108,18 @@ _PINNED = (
     " regenerated on every pull request rather than asserted in prose"
 )
 
-#: Names only a test reaches, kept on purpose, one reason each. State the reason
-#: as a property of the name, never as a ticket number. Delete the name and its
-#: tests instead when the reason is only that the tests exist.
 _IMAGE_DECODE = (
     "the decode of an uploaded image in its sandbox, which the check of the"
     " built image runs; the upload of an image is its reader in the app"
 )
 
+#: Names only a test reaches, kept on purpose, one reason each. State the reason
+#: as a property of the name, never as a ticket number. Delete the name and its
+#: tests instead when the reason is only that the tests exist.
 TEST_ONLY: dict[str, str] = {
     "DECODER": _IMAGE_DECODE,
-    "DECODE_TIMEOUT_SECONDS": _IMAGE_DECODE,
     "ImageDecoderMissing": _IMAGE_DECODE,
-    "ImageReading": _IMAGE_DECODE,
+    "DecodeOutcome": _IMAGE_DECODE,
     "_HEIC_BRANDS": _IMAGE_DECODE,
     "_PNG_SIGNATURE": _IMAGE_DECODE,
     "_decoded": _IMAGE_DECODE,

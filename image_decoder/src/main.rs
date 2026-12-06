@@ -6,8 +6,8 @@
 //!
 //! The decoder reads PNG, JPEG, WebP, GIF, BMP and TIFF, and refuses each
 //! other format. It reads the width and the height from the header, and it
-//! refuses an image above `MAX_SIDE` on a side or above `MAX_PIXELS` before it
-//! decodes the pixels. It keeps the first frame of an animated GIF, applies
+//! refuses an image above `MAX_SIDE` on a side, above `MAX_PIXELS` or above
+//! `MAX_BYTES` of pixel data before it decodes the pixels. It keeps the first frame of an animated GIF, applies
 //! the EXIF rotation, and writes a PNG with no ICC profile, no EXIF data and
 //! no data from after the image data of the source.
 //!
@@ -44,6 +44,11 @@ const MAX_SIDE: u32 = 16_384;
 /// The most pixels of a source image.
 const MAX_PIXELS: u64 = 50_000_000;
 
+/// The most bytes of decoded pixel data: 50 megapixels at 8 bits for each of
+/// four channels. An image with more bits for each channel has a lower pixel
+/// limit, so that the decode stays inside the 512 MiB limit of the sandbox.
+const MAX_BYTES: u64 = 200_000_000;
+
 /// The longest edge of the PNG, in pixels.
 const LONG_EDGE: u32 = 2_576;
 
@@ -60,7 +65,8 @@ const REFUSED: u8 = 3;
 enum Refusal {
     /// The image is not in one of `FORMATS`.
     Format,
-    /// The image is above `MAX_SIDE` on a side or above `MAX_PIXELS`.
+    /// The image is above `MAX_SIDE` on a side, above `MAX_PIXELS`, or above
+    /// `MAX_BYTES` of pixel data.
     TooLarge { width: u32, height: u32 },
     /// The PNG stays above `MAX_PNG_BYTES` down to `MIN_LONG_EDGE`.
     TooDetailed,
@@ -73,7 +79,7 @@ impl Refusal {
         match self {
             Refusal::Format => r#"{"refused":"format"}"#.to_owned(),
             Refusal::TooLarge { width, height } => format!(
-                r#"{{"refused":"too_large","width":{width},"height":{height},"max_side":{MAX_SIDE},"max_pixels":{MAX_PIXELS}}}"#
+                r#"{{"refused":"too_large","width":{width},"height":{height},"max_side":{MAX_SIDE},"max_pixels":{MAX_PIXELS},"max_bytes":{MAX_BYTES}}}"#
             ),
             Refusal::TooDetailed => format!(
                 r#"{{"refused":"too_detailed","max_png_bytes":{MAX_PNG_BYTES},"min_long_edge":{MIN_LONG_EDGE}}}"#
@@ -142,7 +148,10 @@ fn decode(data: Vec<u8>) -> Result<(DynamicImage, Orientation), Refusal> {
     }
     let mut decoder = reader.into_decoder()?;
     let (width, height) = decoder.dimensions();
-    if width > MAX_SIDE || height > MAX_SIDE || u64::from(width) * u64::from(height) > MAX_PIXELS
+    if width > MAX_SIDE
+        || height > MAX_SIDE
+        || u64::from(width) * u64::from(height) > MAX_PIXELS
+        || decoder.total_bytes() > MAX_BYTES
     {
         return Err(Refusal::TooLarge { width, height });
     }

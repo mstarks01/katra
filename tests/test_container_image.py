@@ -8,10 +8,10 @@ not get more layers or more size by an edit that nobody reads against them.
 
 The final stage holds seven layers, in this order: the base image, the
 system packages, the Node runtime, the Python dependencies, the diagram
-reader's bundle, the image decoder and the application code. The image holds no ``node_modules``. A change
-to the code rebuilds only the last layer. The build stages install the locked
-dependencies. The final stage installs nothing and copies only the result of
-the build stages.
+reader's bundle, the image decoder and the application code. The image
+holds no ``node_modules``. A change to the code rebuilds only the last layer.
+The build stages install the locked dependencies. The final stage installs
+nothing and copies only the result of the build stages.
 """
 
 import ast
