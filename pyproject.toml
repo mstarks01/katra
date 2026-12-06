@@ -156,11 +156,12 @@ default-groups = ["dev", "web"]
 # 1.42.1 carries CVE-2026-114603. The override lifts the cap to 1.45.2, which
 # fixes CVE-2026-114603 and CVE-2026-126360. Drop it when google-adk allows
 # 1.45.2.
-# litellm caps filelock below 4.0, and 3.32.0 carries CVE-2026-112907,
-# CVE-2026-112913 and CVE-2026-112940. 4.2.1 fixes them. Drop the filelock
-# override when litellm allows 4.2.1.
+# litellm caps filelock below 4.0. 3.32.0 carries CVE-2026-112907,
+# CVE-2026-112913 and CVE-2026-112940, and 4.2.1 carries 30 CVEs that 4.3.0
+# fixes. The override pins 4.3.3. Drop the filelock override when litellm
+# allows 4.3.3.
 override-dependencies = [
-    "filelock==4.2.1",
+    "filelock==4.3.3",
     "opentelemetry-api==1.45.2",
     "opentelemetry-sdk==1.45.2",
 ]
