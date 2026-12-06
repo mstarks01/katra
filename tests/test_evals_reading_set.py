@@ -279,6 +279,28 @@ class TestTheConversion:
         db = converted.model.get("store:db")
         assert db is not None and db.trust_zone == UNKNOWN
 
+    def test_a_read_that_the_flatten_refuses_converts_to_an_empty_model(self):
+        """A name of emoji alone has no text after the flatten removes the
+        emoji, so the flatten refuses the read; the conversion lists the
+        refusal and holds no element."""
+        read = ImageRead.model_validate(
+            {
+                "outcome": "dfd",
+                "nodes": [
+                    {
+                        "name": "\U0001f600",
+                        "technology": "",
+                        "type": "process",
+                        "group": None,
+                        "name_stated": True,
+                    }
+                ],
+            }
+        )
+        converted = reading_model(read)
+        assert converted.model == SystemModel()
+        assert converted.dropped[0].startswith("the flatten refuses the read")
+
     def test_an_image_with_no_dfd_converts_to_an_empty_model(self):
         read = ImageRead(outcome="no_dfd", reason="not_a_diagram")
         assert reading_model(read).model == SystemModel()
@@ -431,3 +453,19 @@ def test_the_command_scores_one_saved_read_for_each_entry(tmp_path, capsys):
     (tmp_path / f"{entries[-1].name}.json").unlink()
     assert main(["readings", "--reads", str(tmp_path)]) == 1
     assert entries[-1].name in capsys.readouterr().err
+
+
+def test_a_rebuild_removes_only_the_export_of_a_case_the_corpus_lost(tmp_path):
+    """The export builder removes the export folder of a case that the
+    corpus no longer holds, and keeps every other entry, such as an owner's
+    export of an outside diagram."""
+    from evals.build_reading_exports import _stale
+
+    lost = _entry(
+        tmp_path, "98-gone-case-export", {"kind": "export", "case": "98-gone-case"}
+    )
+    kept = _entry(tmp_path, CASE + "-export", {"kind": "export", "case": CASE})
+    owner = _entry(tmp_path, "22-drawio-export", {"kind": "export"})
+    assert _stale(lost, {CASE})
+    assert not _stale(kept, {CASE})
+    assert not _stale(owner, {CASE})

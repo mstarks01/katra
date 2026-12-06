@@ -46,12 +46,11 @@ from evals.harness.alignment import (
     Alignment,
     align_models,
     element_type,
-    slug_key,
+    retyped,
 )
 from evals.harness.modes import ExtractionResult, ExtractionScore, score_extraction
 from evals.harness.rates import ratio, shown_figure
 from evals.harness.reference import (
-    CorpusError,
     ElementAlias,
     GoldenCase,
     case_ids,
@@ -60,7 +59,7 @@ from evals.harness.reference import (
     read_digest,
 )
 from katra.analysis import crossings_by_flow
-from katra.readings import ElementType, ImageRead, TypedDfd, flatten
+from katra.readings import NAME_MAX_CHARS, ElementType, ImageRead, TypedDfd, flatten
 from katra.system_model import (
     UNKNOWN,
     DataFlow,
@@ -90,11 +89,9 @@ GATED_KINDS: frozenset[GatedKind] = frozenset(get_args(GatedKind))
 #: The file of an entry's answer, where the answer is no corpus case.
 ANSWER_FILE = "model.json"
 ENTRY_FILE = "entry.json"
-#: The name of an entry's image, before its suffix, and each suffix of an
-#: image that the upload takes.
+#: The name of an entry's image, before its suffix. The decoder reads the
+#: format from the bytes, so the suffix decides nothing.
 IMAGE_STEM = "image"
-ImageSuffix = Literal[".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".tiff"]
-IMAGE_SUFFIXES: frozenset[ImageSuffix] = frozenset(get_args(ImageSuffix))
 #: The name of an entry folder: ``<NN>-<slug>``.
 ENTRY_DIR = r"^[0-9]{2}-[a-z0-9]+(-[a-z0-9]+)*$"
 
@@ -102,7 +99,7 @@ ENTRY_DIR = r"^[0-9]{2}-[a-z0-9]+(-[a-z0-9]+)*$"
 Agreement = Literal["right", "wrong", "unknown"]
 
 
-class ReadingSetError(CorpusError):
+class ReadingSetError(ValueError):
     """An entry of the reading eval set that does not load."""
 
 
@@ -144,16 +141,11 @@ class ReadingCase:
 
 def _image(entry_dir: Path) -> Path:
     """The one image of an entry folder."""
-    images = [
-        path
-        for path in entry_dir.iterdir()
-        if path.stem == IMAGE_STEM and path.suffix in IMAGE_SUFFIXES
-    ]
+    images = [path for path in entry_dir.iterdir() if path.stem == IMAGE_STEM]
     if len(images) != 1 or not images[0].is_file():
         raise ReadingSetError(
             f"{entry_dir.name}: holds {len(images)} images; an entry holds one"
-            f" file {IMAGE_STEM}.<suffix>, with a suffix of"
-            f" {', '.join(sorted(IMAGE_SUFFIXES))}"
+            f" file {IMAGE_STEM}.<suffix>"
         )
     return images[0]
 
@@ -255,7 +247,10 @@ _CLASSES: Mapping[ElementType, type[ZonedElement]] = {
 }
 
 #: The fields that each class takes beyond those of every element, as a
-#: reading fills them: a fact that a reading does not state is ``unknown``.
+#: reading fills them. A fact that a reading does not state is ``unknown``,
+#: except an external entity's ``kind``, whose closed set holds no
+#: ``unknown``: it is ``external-system`` for each one. A trust boundary's
+#: ``kind`` is ``other`` for the same reason. No reading figure reads either.
 _UNSTATED: Mapping[type[ZonedElement], Mapping[str, object]] = {
     ExternalEntity: {"kind": "external-system"},
     Process: {"exposure": UNKNOWN, "interface_kind": UNKNOWN},
@@ -281,7 +276,13 @@ def reading_model(read: TypedDfd | ImageRead) -> ConvertedReading:
     if isinstance(read, ImageRead):
         if read.outcome == "no_dfd":
             return ConvertedReading(SystemModel(), frozenset(), frozenset(), ())
-        read = flatten(read)
+        try:
+            read = flatten(read)
+        except ValueError as error:
+            # A read that the flatten refuses never reaches a person, so it
+            # scores as a reading of nothing.
+            refused = f"the flatten refuses the read: {error}"
+            return ConvertedReading(SystemModel(), frozenset(), frozenset(), (refused,))
     dropped: list[str] = []
     taken: set[str] = set()
 
@@ -335,7 +336,8 @@ def reading_model(read: TypedDfd | ImageRead) -> ConvertedReading:
             if flow.destination.kind == "element"
             else None
         )
-        name = flow.data[:200] if _slugs(flow.data[:200]) else "data flow"
+        cut = flow.data[:NAME_MAX_CHARS]
+        name = cut if _slugs(cut) else "data flow"
         said = f"{flow.source.name} -> {flow.destination.name}: {name}"
         if source is None or destination is None:
             dropped.append(said)
@@ -377,6 +379,7 @@ class ReadingScore:
     name: str
     kind: ReadingKind
     gated: bool
+    image_sha256: str
     answer_sha256: str
     #: The answer's elements: its external entities, processes and stores.
     elements: int
@@ -394,7 +397,6 @@ class ReadingScore:
     types: Mapping[Agreement, int]
     zones: Mapping[Agreement, int]
     dropped: tuple[str, ...]
-    alignment: Alignment
     #: The extraction mode's strict figures, for a corpus case answer.
     extraction: ExtractionScore | None
 
@@ -422,18 +424,12 @@ def _found(
         if pair.reference in zoned
     }
 
-    def by_slug(element_ids: set[str]) -> dict[str, list[str]]:
-        slugs: dict[str, list[str]] = {}
-        for element_id in sorted(element_ids):
-            slugs.setdefault(slug_key(element_id).partition(":")[2], []).append(
-                element_id
-            )
-        return slugs
-
-    theirs = by_slug(held - set(found.values()))
-    for slug, ours in by_slug(zoned - set(found)).items():
-        if len(ours) == 1 and len(theirs.get(slug, ())) == 1:
-            found[ours[0]] = theirs[slug][0]
+    ours = sorted(zoned - set(found))
+    theirs = sorted(held - set(found.values()))
+    for reference in ours:
+        candidates = retyped(reference, theirs)
+        if len(candidates) == 1 and retyped(candidates[0], ours) == (reference,):
+            found[reference] = candidates[0]
     return found
 
 
@@ -447,7 +443,9 @@ def _zone_agreement(
     """How a reading states the zone of one found element.
 
     ``unknown`` where the reading places the element in no zone and the
-    answer places it. A zone is right where
+    answer places it. Wrong where the reading places an element that the
+    answer places in no zone: the export image draws that element under "No
+    trust boundary stated". A zone is right where
     :func:`~evals.harness.alignment.align_models` pairs the answer's zone with
     the reading's, by name or by members.
     """
@@ -517,6 +515,7 @@ def score_reading(entry: ReadingCase, read: TypedDfd | ImageRead) -> ReadingScor
         name=entry.name,
         kind=entry.kind,
         gated=entry.gated,
+        image_sha256=entry.image_sha256,
         answer_sha256=entry.answer_sha256,
         elements=len(answer.zoned_elements()),
         found=found,
@@ -527,7 +526,6 @@ def score_reading(entry: ReadingCase, read: TypedDfd | ImageRead) -> ReadingScor
         types=types,
         zones=zones,
         dropped=converted.dropped,
-        alignment=alignment,
         extraction=extraction,
     )
 
@@ -538,7 +536,7 @@ class ReadingGate:
     run (#2588, ticket 8). The figures pool the counts of every gated entry.
     """
 
-    #: The day the bounds were declared.
+    #: The date of the bounds.
     declared: str
     #: The share of the answers' elements that the readings find, at least.
     element_recall: float
@@ -592,6 +590,15 @@ def read_gate(scores: Sequence[ReadingScore], gate: ReadingGate) -> GateReading:
     return GateReading(len(gated), element_recall, flow_recall, wrong_share, passed)
 
 
+def _strict(extraction: ExtractionScore | None) -> str:
+    """The extraction mode's strict figure of a corpus case answer: the
+    blessed IDs that the reading holds as written."""
+    if extraction is None:
+        return ""
+    held = len(extraction.matched)
+    return f" strict IDs {held}/{held + len(extraction.missing)}"
+
+
 def render(scores: Sequence[ReadingScore], gate: ReadingGate = READING_GATE) -> str:
     """One line for each entry, gated or not, then the gate."""
     lines = []
@@ -607,7 +614,8 @@ def render(scores: Sequence[ReadingScore], gate: ReadingGate = READING_GATE) -> 
             f" zones {score.zones['right']} right, {score.zones['wrong']} wrong,"
             f" {score.zones['unknown']} unknown"
             f" dropped {len(score.dropped)}"
-            f" answer {score.answer_sha256[:12]}"
+            f"{_strict(score.extraction)}"
+            f" image {score.image_sha256[:12]} answer {score.answer_sha256[:12]}"
         )
     reading = read_gate(scores, gate)
     verdict = {True: "passes", False: "fails", None: "unread"}[reading.passed]
@@ -636,14 +644,18 @@ def command_readings(args: argparse.Namespace) -> int:
     """List each entry of the set, or score the reads of ``--reads``. It runs
     no model. A missing or invalid read refuses the command by its entry, so
     the gate never reads a part of the set as the whole."""
-    entries = load_readings()
+    try:
+        entries = load_readings()
+    except ReadingSetError as error:
+        print(f"cannot read the reading eval set: {error}", file=sys.stderr)
+        return 1
     if args.reads is None:
         for entry in entries:
             answer = entry.case.id if entry.case is not None else ANSWER_FILE
             print(
                 f"{entry.name:<40} {entry.kind:<10}"
                 f" {'gated' if entry.gated else 'reported':<8} {answer}"
-                f" {entry.answer_sha256[:12]}"
+                f" image {entry.image_sha256[:12]} answer {entry.answer_sha256[:12]}"
             )
         return 0
     scores = []

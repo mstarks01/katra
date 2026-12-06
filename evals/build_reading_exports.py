@@ -11,7 +11,7 @@ drawing.
 
 Each case gets ``readings/<case ID>-export/`` with ``image.png`` and an
 ``entry.json`` that names the case. A case that the corpus no longer holds
-loses its folder.
+loses its folder; no other entry changes.
 
 **The bytes repeat on one machine.** The page loads no font, no network and
 no clock, and Chromium writes the same PNG for the same pixels. Another
@@ -114,8 +114,26 @@ def render(browser, case: GoldenCase) -> bytes:
     return png
 
 
+def _stale(folder: Path, cases: set[str]) -> bool:
+    """Whether ``folder`` is the export folder of a case that the corpus no
+    longer holds. Any other entry, such as an owner's export, stays."""
+    try:
+        entry = ReadingEntry.model_validate_json(
+            (folder / ENTRY_FILE).read_text(encoding="utf-8")
+        )
+    except (OSError, ValueError):
+        return False
+    return (
+        entry.kind == "export"
+        and entry.case is not None
+        and folder.name == f"{entry.case}{EXPORT}"
+        and entry.case not in cases
+    )
+
+
 def main() -> int:
-    """Write the export folder of each case, and remove a stale one."""
+    """Write the export folder of each case, and remove the export folder of
+    a case that the corpus no longer holds."""
     from playwright.sync_api import sync_playwright
 
     try:
@@ -123,10 +141,10 @@ def main() -> int:
     except ENTRY_ERRORS as exc:
         return refuse_entry(exc)
     READINGS.mkdir(exist_ok=True)
-    held = {f"{case.id}{EXPORT}" for case in cases}
-    for stale in READINGS.glob(f"*{EXPORT}"):
-        if stale.name not in held:
-            shutil.rmtree(stale)
+    held = {case.id for case in cases}
+    for folder in READINGS.glob(f"*{EXPORT}"):
+        if _stale(folder, held):
+            shutil.rmtree(folder)
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch()
         try:

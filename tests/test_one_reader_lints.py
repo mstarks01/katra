@@ -3521,9 +3521,9 @@ ONE_READERS: dict[str, _OneReader] = {
         _compares_a_slug,
         ("src/katra/system_model.py", "follow_by_slug"),
         {
-            ("evals/harness/replay.py", "_node_fate"): (
-                "it labels a missed reference node in an eval replay, and"
-                " resolves no endpoint"
+            ("evals/harness/alignment.py", "retyped"): (
+                "it finds a missed reference node under another type, for the"
+                " eval replay and the reading score, and resolves no endpoint"
             ),
         },
         "",

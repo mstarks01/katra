@@ -48,6 +48,10 @@ HOLDOUT_READERS = {
         "calibration pairs measure the identity rule, not a case's losses"
     ),
     "evals/harness/promotion.py": "a promotion gate is what the holdout serves",
+    "evals/build_reading_exports.py:main": (
+        "the reading eval set holds an export of each case (#2597); the image"
+        " is the input of a reading, which no extraction diagnosis reads"
+    ),
     "evals/harness/sitting.py": "a person holds a sitting on a holdout case too",
     "evals/harness/envelope.py": "the offline sitting reads every case",
     "evals/review_submission.py": "a sitting on a holdout case is checked too",

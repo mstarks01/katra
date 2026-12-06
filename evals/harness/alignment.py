@@ -174,6 +174,22 @@ def slug_key(element_id: str) -> str:
     return f"{prefix}:{'-'.join(singular(part) for part in slug.split('-'))}"
 
 
+def retyped(element_id: str, candidates: Iterable[str]) -> tuple[str, ...]:
+    """The ``candidates`` under the singularised slug of ``element_id`` and
+    another type: the one element under a type that differs.
+
+    The loss replay reads them as the ``mistyped`` fate of a blessed element,
+    and the reading score pairs an element with the one candidate here.
+    """
+    slug = slug_key(element_id).partition(":")[2]
+    kind = element_type(element_id)
+    return tuple(
+        one
+        for one in candidates
+        if slug_key(one).partition(":")[2] == slug and element_type(one) != kind
+    )
+
+
 def element_type(element_id: str) -> str:
     """An element ID's type prefix — ``store`` of ``store:feature-store``.
 
