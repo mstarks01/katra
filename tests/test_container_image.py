@@ -996,13 +996,17 @@ COMPOSE = (
 )
 
 #: The lines of the Kubernetes pod of the guide that equal the run-time
-#: settings, with the user of the image, the group of the volumes, and the
-#: mount of each persistent volume on the directory above its state directory.
+#: settings, with the user of the image, the group of the volumes, the
+#: default seccomp profile of the runtime, which Docker gives each container
+#: (ADR 0165), and the mount of each persistent volume on the directory above
+#: its state directory.
 KUBERNETES_SETTINGS = (
     "runAsNonRoot: true",
     "runAsUser: 10001",
     "fsGroup: 10001",
     "fsGroupChangePolicy: OnRootMismatch",
+    "seccompProfile:",
+    "type: RuntimeDefault",
     "readOnlyRootFilesystem: true",
     "allowPrivilegeEscalation: false",
     'drop: ["ALL"]',

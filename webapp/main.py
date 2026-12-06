@@ -809,6 +809,11 @@ def server_config(app: FastAPI, network: NetworkSettings) -> Config:
 if __name__ == "__main__":
     from uvicorn import Server
 
+    from katra.sandbox import set_not_dumpable
+
+    # No other process of the user reads the environment or the memory of
+    # the service, the diagram reader among them (ADR 0165).
+    set_not_dumpable()
     logging.config.dictConfig(LOG_CONFIG)
     logging.captureWarnings(True)
     try:
