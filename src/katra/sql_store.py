@@ -54,7 +54,7 @@ from collections.abc import (
     Sequence,
 )
 from contextlib import asynccontextmanager, contextmanager, suppress
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal, get_args
@@ -167,12 +167,14 @@ from katra.jobs import (
     check_bounds,
     check_save,
     check_status_save,
+    check_tokens,
     ended,
     envelope_parts,
     holds_a_slot,
     is_follow_up,
     locks_its_parent,
     object_digest,
+    reading_usage,
     parent_of,
     stored_report,
 )
@@ -3165,6 +3167,51 @@ class SqlJobStore:
                 )
             )
         return removed.rowcount
+
+    async def reserve_reading(
+        self, reading_id: str, owner_id: str, tokens: int, *, budget: BudgetPolicy
+    ) -> Admission:
+        """Check the token bounds and insert the reading's usage row in one
+        write transaction, under the lock of admission (ADR 0164)."""
+        async with self._transaction(writes=True) as connection:
+            await self._admission_lock(connection)
+            if await connection.scalar(_held(reading_id)) is not None:
+                return Admission(outcome="duplicate", active=0)
+            override = await _limits_of(connection, owner_id, lock=True)
+            if override is None:
+                return Admission(outcome="account_disabled", active=0)
+            budget = override.budget(budget)
+            since = budget.window_start()
+            counted = await connection.execute(_countable_jobs_view(since, owner_id))
+            held = [
+                await self._admission_record(connection, row) for row in counted.all()
+            ]
+            # PostgreSQL sums a BIGINT column as NUMERIC, as in _bounds.
+            other_tokens = await connection.scalar(_other_tokens(since, owner_id))
+            admission = check_tokens(
+                tokens, held, other_tokens=int(other_tokens or 0), budget=budget
+            )
+            if admission.outcome == "admitted":
+                row = reading_usage(reading_id, owner_id, tokens)
+                await connection.execute(insert(usage_rows).values(asdict(row)))
+        return admission
+
+    async def settle_reading(
+        self, reading_id: str, *, measured: int | None, status: JobStatus
+    ) -> None:
+        """End the reading's usage row with ``status``, and ``measured`` where
+        the call measured its tokens."""
+        values: dict[str, Any] = {"status": status}
+        if measured is not None:
+            values["measured_tokens"] = measured
+        async with self._transaction(writes=True) as connection:
+            moved = await connection.execute(
+                update(usage_rows)
+                .where(usage_rows.c.job_id == reading_id)
+                .values(values)
+            )
+        if moved.rowcount != 1:
+            raise ValueError(f"no usage row holds the reading {reading_id}")
 
     async def add_control(
         self,
