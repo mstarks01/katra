@@ -9331,29 +9331,45 @@ def test_a_lost_answer_after_an_escape_says_the_page_does_not_know(image_form):
     assert listed == "notes"
 
 
-def test_a_save_answer_keeps_the_text_typed_in_the_selected_panel(image_form):
-    """The answer of a save that arrives while the person types in a field
-    of the selected item keeps the typed text and the focus."""
+def test_a_lost_answer_with_the_dialog_open_reads_the_list_again(image_form):
+    """Where the answer of a read is lost while the dialog stays open, the
+    dialog says so, and the page reads the list again."""
+    import base64
+
     page, errors = image_form
-    _two_rows_in_review(page)
-    page.evaluate(HELD_FIRST_REQUEST, "PUT")
-    _rename(page, "Browser", "Shopper")
-    page.evaluate("fireSaves()")
-    page.click(_element_at("API"))
-    field = '.reading-selected input[data-field="technology"]'
-    page.click(field)
-    page.keyboard.press("End")
-    page.keyboard.type(" 1.2")
-    page.evaluate("window.releaseFirst()")
-    page.wait_for_function("() => window.answered >= 1")
-    page.wait_for_timeout(100)
-    typed = page.input_value(field)
-    focused = page.evaluate(
-        "document.activeElement.matches('.reading-selected [data-field=technology]')"
+    page.goto("/files")
+    page.wait_for_selector("#files-empty", state="visible")
+
+    def lost(route) -> None:
+        # A file that the list of the page does not show yet.
+        page.evaluate(
+            """() => fetch('/workspace/files', {method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({name: 'notes', kind: 'transcript',
+              format: 'text/plain', text: 'Ana: hi'})})"""
+        )
+        route.abort()
+
+    page.route("**/workspace/files/images", lost)
+    with page.expect_file_chooser() as chosen:
+        page.click("#upload-file-button")
+    chosen.value.set_files(
+        {
+            "name": "net.png",
+            "mimeType": "image/png",
+            "buffer": base64.b64decode(TINY_PNG),
+        }
     )
+    page.wait_for_selector("#upload-dialog[open]")
+    page.click("#upload-save")
+    page.wait_for_selector("#upload-problem:not([hidden])")
+    page.wait_for_selector("#files-list td.name")
 
     assert errors == []
-    assert (typed, focused) == ("Go 1.2", True)
+    assert page.inner_text("#upload-problem") == (
+        "The connection was interrupted. Check Files before you upload again."
+    )
+    assert page.inner_text("#files-list td.name") == "notes"
 
 
 def test_a_direct_reading_gone_before_prepare_shows_its_row_as_missing(

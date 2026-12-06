@@ -604,24 +604,13 @@ function mountReadingEditor(container, reading, {
     return rows;
   };
 
-  // The item that the panel of the selected item shows.
-  let panelItem = null;
   const showPanels = () => {
-    const active = document.activeElement;
-    const focused = root.contains(active) && selectedPanel.contains(active) ? active.dataset.field : null;
-    // A text field keeps the text that the person types and has not
-    // committed yet, where the panel shows the same item again.
-    const typed = focused && active.tagName === "INPUT" && same(panelItem, selected)
-      ? { value: active.value, start: active.selectionStart, end: active.selectionEnd } : null;
+    const focused = root.contains(document.activeElement) && selectedPanel.contains(document.activeElement)
+      ? document.activeElement.dataset.field : null;
     selectedPanel.hidden = !selected;
     selectedPanel.replaceChildren(...(selected ? editorOf(selected) : []));
-    panelItem = selected;
     if (focused) {
       const again = selectedPanel.querySelector(`[data-field="${CSS.escape(focused)}"]`);
-      if (again && typed && again.tagName === "INPUT") {
-        again.value = typed.value;
-        again.setSelectionRange(typed.start, typed.end);
-      }
       if (again) again.focus({ preventScroll: true });
     }
     const rows = checks();

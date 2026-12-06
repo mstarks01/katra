@@ -264,17 +264,15 @@
     // or an answer that is not the service's JSON, does not say, so the
     // page reads the list again.
     const fault = (message, known) => {
+      if (!known) load();
       if (pending === sending) {
         show("upload-problem", message);
         return;
       }
       show("files-notice", "");
-      if (known) {
-        show("files-problem", `“${name}” is not in Files. ${message}`);
-        return;
-      }
-      show("files-problem", `The page does not know whether “${name}” is in Files. ${message}`);
-      load();
+      show("files-problem", known
+        ? `“${name}” is not in Files. ${message}`
+        : `The page does not know whether “${name}” is in Files. ${message}`);
     };
     try {
       const saved = await fetch("/workspace/files/images", {
@@ -284,7 +282,8 @@
       });
       if (!saved.ok) {
         const message = (await jsonOf(saved))?.message;
-        fault(message ?? "The service could not read the image. Check Files before you upload again.", Boolean(message));
+        const known = typeof message === "string" && message !== "";
+        fault(known ? message : "The service could not read the image. Check Files before you upload again.", known);
         if (pending === sending) el("upload-fixed-kind").textContent = "Kind: Diagram.";
         return;
       }
