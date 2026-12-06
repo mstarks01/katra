@@ -110,8 +110,8 @@ _PINNED = (
 
 _IMAGE_READ = (
     "the read_image node, which reads an uploaded image into a draft reading;"
-    " the upload of an image in Files and on the analysis form is its reader"
-    " in the app"
+    " no route in src calls it yet, and the tests drive it with a scripted"
+    " model and a scripted decode"
 )
 
 #: Names only a test reaches, kept on purpose, one reason each. State the reason

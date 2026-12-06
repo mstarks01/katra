@@ -27,9 +27,15 @@ from katra.binding import build_tier_adapters
 from katra.budgets import BudgetPolicy
 from katra.conformance import REFERENCE_MODELS
 from katra.image_reading import ImageModel, ReadingRefusal, read_image
-from katra.image_requests import IMAGE_TOKENS, image_request, reserved_tokens
+from katra.image_requests import (
+    IMAGE_TOKENS,
+    call_tokens,
+    image_request,
+    reserved_tokens,
+)
 from katra.images import DecodedImage, ImageDecoderMissing, ImageRefusal
 from katra.jobs import JobRecord, UsageRow, check_bounds
+from katra.ladder import MAX_REASKS
 from katra.model_gate import ModelGateError
 from katra.model_tiers import (
     SUPPORTED_VERSION,
@@ -291,6 +297,17 @@ class TestTheTokenTable:
         tokens = reserved_tokens("anthropic", 16_384)
 
         assert tokens > IMAGE_TOKENS["anthropic"](2576, 2576) + 16_384
+
+    def test_the_reservation_covers_the_call_and_each_re_ask(self):
+        """A re-ask sends the image and the first answer again, so the
+        reservation is the first call and each re-ask that the adapter can
+        make."""
+        first = call_tokens("anthropic", 16_384, 0)
+        again = call_tokens("anthropic", 16_384, 1)
+
+        assert MAX_REASKS == 1
+        assert reserved_tokens("anthropic", 16_384) == first + again
+        assert again >= first + 2 * 16_384
 
     def test_a_row_that_serves_several_families_takes_the_largest_rule(self):
         for vendor in ("bedrock", "openrouter", "vertex"):
@@ -599,6 +616,60 @@ class TestTheModelRow:
         assert (
             ModelTierConfig.model_validate(raw).resolve_model("read_image").reads_images
         )
+
+    @pytest.mark.parametrize(
+        ("tiers", "nodes"),
+        [
+            ({"strong": True}, {}),
+            ({"base": True}, {"read_image": True}),
+        ],
+    )
+    def test_a_row_that_read_image_does_not_run_on_cannot_state_it(self, tiers, nodes):
+        raw = {
+            "version": SUPPORTED_VERSION,
+            "review_independence": "shared",
+            "tiers": {
+                tier: {
+                    "vendor": "openai",
+                    "model": "gpt-4o",
+                    "reads_images": tiers.get(tier, False),
+                }
+                for tier in ("base", "strong")
+            },
+            "nodes": {
+                node: {"vendor": "openai", "model": "gpt-4o", "reads_images": flag}
+                for node, flag in nodes.items()
+            },
+        }
+
+        with pytest.raises(ValueError, match="read_image runs on"):
+            ModelTierConfig.model_validate(raw)
+
+    def test_an_environment_model_of_another_row_is_accepted(self, tmp_path):
+        path = tmp_path / "model_tiers.toml"
+        path.write_text(
+            f'version = {SUPPORTED_VERSION}\nreview_independence = "shared"\n'
+            '[tiers.base]\nvendor = "openai"\nmodel = "gpt-4o"\nreads_images = true\n'
+            '[tiers.strong]\nvendor = "openai"\nmodel = "gpt-4o"\n'
+        )
+
+        tiers = load_model_tiers(path, env={"KATRA_MODEL_STRONG_MODEL": "gpt-4.1"})
+
+        assert tiers.resolve_model("read_image").reads_images
+
+    def test_a_tier_with_no_pair_names_the_nodes_that_need_it(self):
+        raw = {
+            "version": SUPPORTED_VERSION,
+            "review_independence": "shared",
+            "tiers": {"strong": {"vendor": "openai", "model": "gpt-4o"}},
+            "nodes": {
+                node: {"vendor": "openai", "model": "gpt-4o"}
+                for node in ("extract", "repair", "assert", "capabilities")
+            },
+        }
+
+        with pytest.raises(ValueError, match=r"base \(run by read_image\)"):
+            ModelTierConfig.model_validate(raw)
 
     def test_an_environment_model_cannot_take_the_file_s_reads_images(self, tmp_path):
         """reads_images states a fact of the model in the file, so a variable

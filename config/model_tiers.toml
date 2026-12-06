@@ -111,9 +111,10 @@ review_independence = "shared"
 # vendor = "<vertex|anthropic|openai|bedrock|gemini|openrouter>"
 # model = "<model>"
 #
-# A MODEL THAT READS IMAGES says so with `reads_images = true` in its row: a
-# tier row, or the override of read_image. read_image runs only on a row that
-# says so, and the Files page offers an image upload only then. The build
+# A MODEL THAT READS IMAGES says so with `reads_images = true` in the row that
+# read_image runs on: the base tier row, or the override of read_image. The
+# loader refuses the key on every other row. read_image reads no image on a
+# row that does not say so. No page uploads an image yet. The build
 # checks offline that the request for each such row holds the image in a user
 # message. It does not ask the model map whether the model reads images:
 # choose a model that does.

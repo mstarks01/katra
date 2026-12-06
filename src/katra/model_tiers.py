@@ -502,7 +502,11 @@ class ModelTierConfig(BaseModel):
             if tier in self.bound_tiers and tier not in self.tiers
         ]
         if missing_tiers:
-            raise ValueError(f"tiers missing entries for: {missing_tiers}")
+            raise ValueError(
+                f"tiers missing entries for: {missing_tiers}:"
+                f" {_named_tiers(missing_tiers, self.nodes)}. Select a pair for"
+                " each, or give each of its nodes an override"
+            )
         for tier, selection in self.tiers.items():
             validate_model_string(
                 selection.model, selection.vendor, source=f"tiers.{tier}.model"
@@ -518,11 +522,23 @@ class ModelTierConfig(BaseModel):
             validate_model_string(
                 selection.model, selection.vendor, source=f'nodes."{node}".model'
             )
+        reader = self.binding_of(READ_IMAGE_NODE)
         problems = [
-            f'nodes."{node}": reads_images is a fact only read_image reads;'
-            f' set it on [nodes."{READ_IMAGE_NODE}"] or on a tier row'
-            for node, selection in sorted(self.nodes.items())
-            if selection.reads_images and node != READ_IMAGE_NODE
+            f"{source}: reads_images is a fact only read_image reads, and"
+            f" read_image runs on {reader}; set it on that row"
+            for source, selection in (
+                *(
+                    (f"tiers.{tier}", selection)
+                    for tier, selection in sorted(self.tiers.items())
+                    if tier != reader
+                ),
+                *(
+                    (f'nodes."{node}"', selection)
+                    for node, selection in sorted(self.nodes.items())
+                    if node != reader
+                ),
+            )
+            if selection.reads_images
         ]
         if problems:
             raise ValueError("; ".join(problems))
@@ -947,7 +963,10 @@ def _apply_env_overrides(raw: dict[str, object], env: Mapping[str, str]) -> None
         table = tiers_raw.setdefault(tier, {})
         if not isinstance(table, dict):
             raise ModelConfigError(f"tiers.{tier}: not a table")
-        if model is not None and table.get("reads_images"):
+        nodes_raw = raw.get("nodes")
+        own_row = isinstance(nodes_raw, dict) and READ_IMAGE_NODE in nodes_raw
+        reads_here = tier == tier_of_node(READ_IMAGE_NODE) and not own_row
+        if model is not None and reads_here and table.get("reads_images"):
             raise ModelConfigError(
                 f"{model_var} replaces the model of tiers.{tier}, whose row states"
                 " reads_images for the model of the file. Set the model in the"
@@ -1047,9 +1066,25 @@ def tiers_in_use(nodes_raw: object) -> frozenset[TierName]:
     :attr:`ModelTierConfig.bound_tiers` answers the same question from the
     bindings, and a test holds the two equal.
     """
+    return frozenset(nodes_on_tiers(nodes_raw))
+
+
+def nodes_on_tiers(nodes_raw: object) -> dict[TierName, tuple[str, ...]]:
+    """Each tier in use, against the nodes that run on it, given the override
+    table: the nodes that a message names for a tier that selects nothing."""
     overridden = set(nodes_raw) if isinstance(nodes_raw, dict) else set()
-    return frozenset(
-        tier_of_node(node) for node in LLM_NODES if setting_node(node) not in overridden
+    users: dict[TierName, list[str]] = {}
+    for node in LLM_NODES:
+        if setting_node(node) not in overridden:
+            users.setdefault(tier_of_node(node), []).append(node)
+    return {tier: tuple(nodes) for tier, nodes in users.items()}
+
+
+def _named_tiers(tiers: Iterable[TierName], nodes_raw: object) -> str:
+    """Each tier of ``tiers`` with the nodes that run on it."""
+    users = nodes_on_tiers(nodes_raw)
+    return "; ".join(
+        f"{tier} (run by {', '.join(users.get(tier, ()))})" for tier in tiers
     )
 
 
@@ -1131,7 +1166,8 @@ def _require_selected_tiers(
         return
     overrides = " and ".join(" + ".join(env_vars_for(tier)) for tier in missing)
     raise ModelConfigError(
-        f"{path}: no vendor selected for tier(s) {missing}."
+        f"{path}: no vendor selected for tier(s) {missing}:"
+        f" {_named_tiers(missing, nodes_raw)}."
         " This service ships no default vendor, so each tier must name one"
         f" before it can run. Supported vendors: {', '.join(VENDOR_NAMES)}."
         f" Set a (vendor, model) pair per tier in the file, or set {overrides}."

@@ -429,15 +429,21 @@ These keys can carry an override:
 | `analyze/<framework>/<lane>` | one lane that the package declares |
 
 **`reads_images` states that a model reads images.** Set
-`reads_images = true` on the row that `read_image` runs on: a tier row, or
-`[nodes."read_image"]`. `read_image` reads no image on a row that does not
-state it, and the loader refuses the key on any other override. The build
+`reads_images = true` on the row that `read_image` runs on: the `base` tier
+row, or `[nodes."read_image"]` where it has one. `read_image` reads no image on
+a row that does not state it, and the loader refuses the key on every other
+row. The build
 checks each such row offline: the request that LiteLLM gets for an image must
 hold one `image_url` part with the PNG in a user message, and the row's
 sampling block must set `max_output_tokens`. The service does not ask the
 model map whether the model reads images, so choose a model that does. A
 `KATRA_MODEL_<TIER>_MODEL` variable cannot replace the model of a tier row that
 states `reads_images`: put `read_image` on an override of its own instead.
+
+**`read_image` runs on the `base` tier.** A deployment that gives an override
+to `extract`, `repair`, `assert` and `capabilities` still needs a `base` pair,
+or an override of `read_image`. The loader names the nodes that need each tier
+with no pair.
 
 **`recritic/<framework>` takes no override.** The re-ask runs the critic's
 judgement, so it always runs on its critic's model. An override on the critic

@@ -30,8 +30,9 @@ from google.genai import types
 
 from katra.budgets import tokens_of
 from katra.images import MAX_SENT_EDGE
+from katra.ladder import MAX_REASKS
 from katra.model_tiers import READ_IMAGE_NODE
-from katra.provider import NODE_LABEL
+from katra.provider import NODE_LABEL, REASK_CLOSING, REASK_INSTRUCTION
 from katra.readings import ImageRead
 from katra.sampling import TierSampling
 from katra.vendors import VendorName
@@ -39,6 +40,7 @@ from katra.vendors import VendorName
 __all__ = [
     "IMAGE_TOKENS",
     "PNG_MIME_TYPE",
+    "call_tokens",
     "image_request",
     "reserved_tokens",
 ]
@@ -162,14 +164,32 @@ IMAGE_TOKENS: Mapping[VendorName, Callable[[int, int], int]] = {
 }
 
 
-def reserved_tokens(vendor: VendorName, output_bound: int) -> int:
-    """The tokens that one reading reserves before its decode: the largest
-    image that the decoder sends (:data:`~katra.images.MAX_SENT_EDGE` on each
-    side) on ``vendor``, the text that the request holds (the instruction, the
-    user text and the schema) and ``output_bound``."""
+def call_tokens(vendor: VendorName, output_bound: int, reasks: int) -> int:
+    """The most tokens of one call of ``read_image`` after ``reasks`` schema
+    re-asks: the largest image that the decoder sends
+    (:data:`~katra.images.MAX_SENT_EDGE` on each side) on ``vendor``, the text
+    of the first request (the instruction, the user text and the schema), and
+    ``output_bound``.
+
+    A re-ask sends each earlier message again, the image too. Each earlier
+    answer adds ``output_bound``, and each re-ask turn adds its fixed text and
+    its errors. Each error names one item of the answer, so the errors of one
+    turn take ``output_bound`` at most.
+    """
     text = _INSTRUCTION + _USER_TEXT + json.dumps(ImageRead.model_json_schema())
+    turn = tokens_of(len((REASK_INSTRUCTION + REASK_CLOSING).encode()))
     return (
         IMAGE_TOKENS[vendor](MAX_SENT_EDGE, MAX_SENT_EDGE)
         + tokens_of(len(text.encode()))
+        + reasks * (2 * output_bound + turn)
         + output_bound
+    )
+
+
+def reserved_tokens(vendor: VendorName, output_bound: int) -> int:
+    """The tokens that one reading reserves before its decode: the first call
+    and each of the :data:`~katra.ladder.MAX_REASKS` schema re-asks that the
+    adapter can make, by :func:`call_tokens`."""
+    return sum(
+        call_tokens(vendor, output_bound, reasks) for reasks in range(MAX_REASKS + 1)
     )

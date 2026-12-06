@@ -68,6 +68,7 @@ from pydantic import BaseModel, ValidationError
 
 from katra.charges import CHARGE_METADATA_KEY, UPSTREAM_METADATA_KEY
 from katra.ladder import (
+    MAX_REASKS,
     OUTPUT_TOOL_NAME,
     PATH_OF_RUNG,
     Ladder,
@@ -538,14 +539,16 @@ class ExecutedLlm(BaseLlm):
         results, attempt = await self._answered(request, node)
         reasks = 0
         errors = schema_errors(llm_request.config.response_schema, results)
-        if errors is not None:
+        while errors is not None and reasks < MAX_REASKS:
             answer = results[-1].content if results else None
             later, later_attempt = await self._answered(
                 request.reasked(answer, errors), node
             )
             results = [results[-1].followed_by(later[-1]), *later[:-1]]
             attempt += later_attempt
-            reasks = 1
+            reasks += 1
+            request = request.reasked(answer, errors)
+            errors = schema_errors(llm_request.config.response_schema, results)
         responses = [result.into_response() for result in results]
         for response in stamp_reasks(stamp_attempt(responses, attempt), reasks):
             yield response
