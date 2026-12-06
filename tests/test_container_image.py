@@ -93,7 +93,7 @@ STAGES: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
                 r" image_decoder/rust-toolchain\.toml \./"
             ),
             r"COPY image_decoder/\.cargo/config\.toml \.cargo/",
-            r"COPY image_decoder/src/main\.rs src/",
+            r"COPY image_decoder/src/main\.rs image_decoder/src/lockdown\.rs src/",
             (
                 r"RUN cargo build --release --locked --bin katra-image-decoder"
                 r" && mkdir -p out/licences"

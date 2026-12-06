@@ -35,7 +35,8 @@ cache_inputs='[
   "image_decoder/Cargo.lock",
   "image_decoder/rust-toolchain.toml",
   "image_decoder/.cargo/config.toml",
-  "image_decoder/src/main.rs"
+  "image_decoder/src/main.rs",
+  "image_decoder/src/lockdown.rs"
 ]'
 
 tested() {
