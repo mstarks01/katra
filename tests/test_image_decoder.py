@@ -366,11 +366,30 @@ def test_each_confinement_row_holds_the_table_of_its_mode():
         assert isinstance(confinement.calls, shape), confinement
 
 
-def _rust_constant(name: str) -> int:
-    """The value of the integer constant ``name`` of the decoder's source."""
-    source = (REPO_ROOT / "image_decoder" / "src" / "main.rs").read_text("utf-8")
-    (value,) = re.findall(rf"^const {name}: \w+ = ([0-9_]+);$", source, re.MULTILINE)
+def _rust_constant(name: str, module: str = "main.rs") -> int:
+    """The value of the integer constant ``name`` of a module of the decoder."""
+    source = (REPO_ROOT / "image_decoder" / "src" / module).read_text("utf-8")
+    (value,) = re.findall(
+        rf"^(?:pub )?const {name}: \w+ = ([0-9_]+);$", source, re.MULTILINE
+    )
     return int(value)
+
+
+def test_the_second_filter_reads_the_launcher_s_call_numbers():
+    """The call numbers of the decoder's second filter are the launcher's."""
+    assert sandbox._X86_64["seccomp"] == _rust_constant("SYS_SECCOMP", "lockdown.rs")
+    assert sandbox._X86_64["execveat"] == _rust_constant("SYS_EXECVEAT", "lockdown.rs")
+
+
+@pytest.mark.parametrize(("fmt", "padding"), [("jpeg", 32), ("gif", 80)])
+def test_a_format_that_holds_more_copies_is_refused_before_the_decode(fmt, padding):
+    """A progressive JPEG can hold three copies of its pixel data, and a GIF
+    frame inside a larger canvas two. So a 50-megapixel JPEG with 32 MiB of
+    source, or a GIF with 80 MiB, does not fit in 512 MiB. With one copy each
+    would fit."""
+    refusal = _refused(_made(fmt, 7_071, 7_071) + bytes(padding * 1024**2))
+
+    assert refusal.cause == "too_large"
 
 
 def test_the_decoder_puts_on_its_second_filter_as_its_first_step():
