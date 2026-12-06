@@ -64,7 +64,10 @@ attempt(
         lambda fd: fcntl.fcntl(fd, 15, struct.pack("ii", 1, os.getppid()))
     ),
 )
-attempt("choose the signal of a pipe", lambda: on_a_pipe(lambda fd: fcntl.fcntl(fd, 10, 9)))
+attempt(
+    "choose the signal of a pipe",
+    lambda: on_a_pipe(lambda fd: fcntl.fcntl(fd, 10, 9)),
+)
 attempt(
     "give the signals of a pipe to the parent with FIOSETOWN",
     lambda: on_a_pipe(

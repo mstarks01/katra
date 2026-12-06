@@ -40,7 +40,8 @@ report that the attacker sees. So a sandbox must stop the file read itself. A
 sandbox that stops only the network does not stop the leak.
 
 The container runs with `read_only`, `cap_drop: [ALL]` and
-`no-new-privileges`, under the default seccomp profile of Docker (PR #2582). The Kubernetes `securityContext` of `docs/First-Run.md` sets
+`no-new-privileges`, under the default seccomp profile of Docker (PR #2582).
+The Kubernetes `securityContext` of `docs/First-Run.md` sets
 `allowPrivilegeEscalation: false` and drops each capability. With this
 decision, it also sets `seccompProfile` to `RuntimeDefault`.
 
@@ -98,9 +99,10 @@ permission model, and the service is not dumpable.**
   process. The signals include those that the kernel sends for a file, so the
   filter refuses each `fcntl` and `ioctl` command that sets the owner of a
   file's signals or the signal of an `O_ASYNC` file. Python builds the
-  filter with `ctypes`, so the image needs no compiler and no new stage. The filter holds the system call numbers of
-  x86_64. On another architecture the launcher refuses to run, and the
-  read raises `DiagramReaderMissing`.
+  filter with `ctypes`, so the image needs no compiler and no new stage.
+  The filter holds the system call numbers of x86_64. On another
+  architecture the launcher refuses to run, and the read raises
+  `DiagramReaderMissing`.
 - **Node** runs with `--permission` and `--allow-fs-read=<dist>/`, where
   `<dist>` is the real path of the bundle's directory, because Node checks
   each read at the real path of the file. It gets no `--allow-child-process`,
