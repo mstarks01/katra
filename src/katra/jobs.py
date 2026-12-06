@@ -92,8 +92,8 @@ from katra.job_controls import (
 )
 from katra.links import MAX_HELD_LINKS
 from katra.owner_files import FileAdmission, OwnerFile
-from katra.readings import ReadingRow
 from katra.prompt_bounds import PromptBounds
+from katra.readings import ReadingRow
 from katra.report import (
     SCHEMA_VERSION,
     FrameworkSelection,

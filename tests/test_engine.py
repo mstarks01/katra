@@ -34,13 +34,13 @@ from katra.report import FrameworkSelection
 from katra.resilience import load_resilience
 from katra.sources import MAX_SYSTEM_NAME_CHARS, Source, SourceLimits
 from tests.factories import (
-    reading_source,
     DEFAULT_FRAMEWORKS,
     DESCRIPTION_TEXT,
     NO_MODEL_NODES,
     SCRIPTED_FRAMEWORKS,
     StubPipelineRunner,
     adk_runner,
+    reading_source,
     sample_selection,
     stand_in_engine,
 )

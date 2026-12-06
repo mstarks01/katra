@@ -162,7 +162,11 @@ def model_mermaid(model: SystemModel) -> str:
             )
             for at, zone in enumerate(model.trust_boundaries)
         ],
-        [_node(ids[each.id], each) for each in elements if each.trust_zone not in zones],
+        [
+            _node(ids[each.id], each)
+            for each in elements
+            if each.trust_zone not in zones
+        ],
     )
     crossings = crossings_by_flow(model)
     for at, flow in enumerate(model.data_flows):

@@ -3128,7 +3128,7 @@ class SqlJobStore:
             ).one_or_none()
         if found is None:
             return None
-        row = _reading_row(found._mapping)
+        row = _reading_row(dict(found._mapping))
         if row.expired(now):
             return None
         label = found.file_name if row.owner_file_id is not None else row.name

@@ -117,8 +117,8 @@ from katra.jobs import (
     PipelineRunner,
 )
 from katra.links import LinkAnswer
-from katra.mermaid import reading_mermaid
 from katra.markdown_loader import MarkdownLoader
+from katra.mermaid import reading_mermaid
 from katra.model_tiers import (
     ModelTierConfig,
     charges_env_var_for,
@@ -129,6 +129,7 @@ from katra.pipeline import AdkPipelineRunner
 from katra.principals import Identity
 from katra.prompt_bounds import PromptBounds
 from katra.provider import InProcessExecutor
+from katra.readings import ImageFacts, ReadingRow, ReadingState, Size, TypedDfd
 from katra.report import (
     FrameworkSelection,
     InputRef,
@@ -137,7 +138,6 @@ from katra.report import (
     Report,
 )
 from katra.retry import ATTEMPTS_METADATA_KEY
-from katra.readings import ImageFacts, ReadingRow, TypedDfd
 from katra.sampling import SamplingConfig, load_sampling
 from katra.sources import DEFAULT_DESCRIPTION_LABEL, Source, SourceLimits
 from katra.system_model import (
@@ -1968,7 +1968,7 @@ def valid_reading() -> TypedDfd:
 def reading_row(
     owner_id: str,
     *,
-    state: str = "confirmed",
+    state: ReadingState = "confirmed",
     owner_file_id: str | None = None,
     created_at: datetime | None = None,
     sent_size: tuple[int, int] = (2576, 1932),
@@ -1987,8 +1987,8 @@ def reading_row(
         image=ImageFacts(
             sha256=READING_IMAGE_SHA256,
             model="vision-model",
-            source_size={"width": 4032, "height": 3024},
-            sent_size={"width": sent_size[0], "height": sent_size[1]},
+            source_size=Size(width=4032, height=3024),
+            sent_size=Size(width=sent_size[0], height=sent_size[1]),
         ),
         reserved_tokens=1600,
         created_at=created,

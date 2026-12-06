@@ -124,6 +124,10 @@ UNIONS = (UnionType, Union)
 #: suppression: the constant still has to stay a subset, which
 #: :func:`test_no_declaration_outlives_its_subset` checks.
 PARTIAL: dict[tuple[str, str], str] = {
+    ("katra.validation", "_TYPE_CLASSES"): (
+        "the element types that name a class of the System Model; an unknown"
+        " type names none, and the gate checks no unknown type (ADR 0162)"
+    ),
     ("katra.graph", "_SHARED_TIER_NODES"): (
         "the shared nodes that call a model; every other shared node runs code"
         " only and has no tier"

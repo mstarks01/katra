@@ -16,10 +16,10 @@ import pytest
 
 from katra.claims import UnknownRef
 from katra.fact_answers import FactAnswer
-from katra.system_model import ElementControl
 from katra.mermaid import reading_mermaid
 from katra.report import InputRef
 from katra.sources import Source
+from katra.system_model import ElementControl
 from tests.factories import (
     DESCRIPTION_TEXT,
     READING_IMAGE_SHA256,

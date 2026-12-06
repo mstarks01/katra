@@ -98,13 +98,13 @@ from katra.jobs import (
     Yielded,
     readable,
 )
-from katra.mermaid import reading_mermaid
 from katra.links import (
     NoCatalogError,
     refuse_answers_source,
     refuse_owner_file_sources,
     refuse_reading_sources,
 )
+from katra.mermaid import reading_mermaid
 from katra.objects import CorruptObject
 from katra.pipeline import entry_of
 from katra.prompt_bounds import InputTooLarge

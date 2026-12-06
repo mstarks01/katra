@@ -60,8 +60,6 @@ from katra.question_kinds import QUESTION_KINDS
 from katra.sources import ANSWERS_LABEL, FORMATS
 from katra.vendors import ProviderAuthError
 from tests.factories import (
-    reading_row,
-    reading_source,
     A_FACT_ANSWER,
     TEST_TIER_ENV,
     WEB_OWNER,
@@ -72,6 +70,8 @@ from tests.factories import (
     assert_each_route_checks_the_job_id,
     assert_job_ids_read_as_missing,
     memory_store,
+    reading_row,
+    reading_source,
     report_state,
     sample_selection,
     secret_env,

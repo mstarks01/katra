@@ -62,6 +62,7 @@ from katra.system_model import (
     ExternalEntity,
     Process,
     SystemModel,
+    ZonedElement,
     assumable_attributes,
     derive_element_id,
     duplicate_ids,
@@ -391,17 +392,17 @@ def _reading_issues(
         for flow in dfd.data_flows
     ]
     issues = _graph_issues(model, source_label, nodes, edges, lambda name: (name,))
-    by_slug: dict[str | None, list[Element]] = {}
+    by_slug: dict[str | None, list[ZonedElement]] = {}
     for element in model.zoned_elements():
         by_slug.setdefault(_slug_or_none(element.name), []).append(element)
     by_slug.pop(None, None)
     zone_names = {zone.id: _slug_or_none(zone.name) for zone in model.trust_boundaries}
     assumed = {assumption.element_id for assumption in model.assumptions}
-    for element in dfd.elements:
-        held = by_slug.get(_slug_or_none(element.name), [])
+    for drawn in dfd.elements:
+        held = by_slug.get(_slug_or_none(drawn.name), [])
         if not held:
             continue
-        kind = _TYPE_CLASSES.get(element.type)
+        kind = _TYPE_CLASSES.get(drawn.type)
         if kind is not None and not any(
             isinstance(each, kind) or each.id in assumed for each in held
         ):
@@ -409,14 +410,14 @@ def _reading_issues(
                 ValidationIssue(
                     code="reading-type-differs",
                     message=f"the confirmed reading {source_label!r} draws"
-                    f" {element.name!r} as {element.type.replace('_', ' ')};"
+                    f" {drawn.name!r} as {drawn.type.replace('_', ' ')};"
                     f" model it as that type, or write an Assumption on it that"
                     " names the source that disagrees",
                     element_id=held[0].id,
                     field="id",
                 )
             )
-        zone = element.trust_boundary
+        zone = drawn.trust_boundary
         if zone is not None and not any(
             each.trust_zone == UNKNOWN
             or zone_names.get(each.trust_zone) == _slug_or_none(zone)
@@ -426,7 +427,7 @@ def _reading_issues(
                 ValidationIssue(
                     code="reading-zone-differs",
                     message=f"the confirmed reading {source_label!r} places"
-                    f" {element.name!r} in the trust zone {zone!r}; put it there,"
+                    f" {drawn.name!r} in the trust zone {zone!r}; put it there,"
                     " or set its trust_zone to unknown where another source"
                     " places it elsewhere",
                     element_id=held[0].id,

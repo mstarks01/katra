@@ -112,6 +112,31 @@ _PINNED = (
 #: as a property of the name, never as a ticket number. Delete the name and its
 #: tests instead when the reason is only that the tests exist.
 TEST_ONLY: dict[str, str] = {
+    "ImageRead": (
+        "the model's output schema for one image (ADR 0162). The read_image"
+        " node of #2593 fills it; until then the tests build each read in code"
+    ),
+    "ReadNode": (
+        "a node of ImageRead, the schema that the read_image node of #2593 fills"
+    ),
+    "ReadGroup": (
+        "a group of ImageRead, the schema that the read_image node of #2593 fills"
+    ),
+    "ReadEdge": (
+        "an edge of ImageRead, the schema that the read_image node of #2593 fills"
+    ),
+    "ReadEnd": (
+        "an edge end of ImageRead, the schema that the read_image node of #2593 fills"
+    ),
+    "GroupKind": ("the kinds of a group of ImageRead, which flatten reads"),
+    "NoDfdReason": (
+        "the reasons of an ImageRead with no DFD, which the read_image node of"
+        " #2593 fills"
+    ),
+    "flatten": (
+        "the rules of ADR 0162 over an ImageRead. The read_image node of #2593"
+        " calls it before it writes a reading row; until then the tests call it"
+    ),
     "AWAITING_ROUTES": (
         "the recent-login permissions that no route checks; the"
         " route table test reads it, and a route that checks one removes it"

@@ -45,7 +45,6 @@ from katra.store_settings import StoreConfigError
 from katra.validation import ValidationIssue
 from katra.vendors import ProviderAuthError
 from tests.factories import (
-    reading_source,
     DEFAULT_FRAMEWORKS,
     MISSING_JOB,
     NO_MODEL_NODES,
@@ -57,6 +56,7 @@ from tests.factories import (
     assert_each_route_checks_the_job_id,
     identity_of,
     memory_store,
+    reading_source,
     sample_selection,
     seed_machine,
     wait_until_ended,

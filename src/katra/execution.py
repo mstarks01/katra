@@ -266,9 +266,7 @@ def read_diagrams(sources: Sequence[Source]) -> dict[str, DiagramReading]:
     (ADR 0162)."""
     return {
         source.label: (
-            read_diagram(source.text)
-            if source.reading is None
-            else source.reading.dfd
+            read_diagram(source.text) if source.reading is None else source.reading.dfd
         )
         for source in sources
         if source.kind == "diagram"

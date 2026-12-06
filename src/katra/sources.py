@@ -772,7 +772,9 @@ def render_sources(
     blocks = []
     for index, source in enumerate(sources, start=1):
         body = f"label: {source.label}\n{_HEADER_RULE}\n{source.text}"
-        register = _REGISTERS[source.kind] if source.reading is None else _READING_REGISTER
+        register = (
+            _REGISTERS[source.kind] if source.reading is None else _READING_REGISTER
+        )
         block = f"### Source {index} of {total} — {register}\n\n{fenced(body)}"
         if source.kind == "diagram":
             if source.label not in diagrams:

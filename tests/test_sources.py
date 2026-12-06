@@ -21,6 +21,7 @@ from katra.diagrams import DiagramRefusal
 from katra.markdown_loader import MarkdownLoader
 from katra.mermaid import model_mermaid
 from katra.prompts import compose_extract_prompt, compose_repair_prompt
+from katra.readings import dfd_text
 from katra.sources import (
     _REGISTERS,
     DEFAULT_DESCRIPTION_LABEL,
@@ -36,7 +37,6 @@ from katra.sources import (
     render_sources,
     total_bytes,
 )
-from katra.readings import dfd_text
 from tests.factories import reading_source, valid_model
 
 

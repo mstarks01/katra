@@ -20,7 +20,7 @@ end to. Such an end points at the one node in the group, or at an ``unknown``
 element that code adds, named after the group and unplaced. Where an element
 already holds that name, the added one takes " (2)", " (3)" and so on.
 
-The module imports nothing from this package, because a
+The module imports no module that imports :mod:`katra.sources`, because a
 :class:`~katra.sources.Source` carries a :class:`SourceReading`.
 """
 
@@ -32,6 +32,8 @@ from datetime import datetime, timedelta
 from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from katra.parsing import Sha256Hex
 
 __all__ = [
     "DIRECT_READING_LIFETIME",
@@ -176,9 +178,9 @@ class ImageRead(_Shape):
             for end in (edge.source, edge.target)
         ):
             raise ValueError("an edge end names no node")
-        for start in parents:
+        for start, parent in parents.items():
             seen = {start}
-            at = parents[start]
+            at = parent
             while at is not None:
                 if at in seen:
                     raise ValueError("the parents of a group make a cycle")
@@ -249,7 +251,9 @@ class TypedDfd(_Shape):
             for end in (flow.source, flow.destination):
                 held = elements if end.kind == "element" else boundaries
                 if end.name not in held:
-                    raise ValueError(f"a flow end names no {end.kind.replace('_', ' ')}")
+                    raise ValueError(
+                        f"a flow end names no {end.kind.replace('_', ' ')}"
+                    )
         return self
 
     def open_ends(self) -> int:
@@ -403,7 +407,7 @@ class ImageFacts(_Shape):
     the decoded PNG, the model that read it, and the size of the upload and
     of the PNG the model got. It names no Account (ADR 0164)."""
 
-    sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    sha256: Sha256Hex
     model: _Name
     source_size: Size
     sent_size: Size

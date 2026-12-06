@@ -3011,6 +3011,18 @@ ONE_READERS: dict[str, _OneReader] = {
                 "it copies the column into the SourceRow whose property is the"
                 " one reader"
             ),
+            ("src/katra/readings.py", "_the_row_is_whole"): (
+                "it reads the time a person confirmed a reading (ADR 0164),"
+                " another field of the same name; it decides no wait"
+            ),
+            ("src/katra/readings.py", "source_reading"): (
+                "it copies the time a person confirmed a reading into the"
+                " Source's field (ADR 0164); it decides no wait"
+            ),
+            ("src/katra/sql_store.py", "_reading_values"): (
+                "it writes the time a person confirmed a reading into its"
+                " column (ADR 0164); it decides no wait"
+            ),
         },
         "",
     ),

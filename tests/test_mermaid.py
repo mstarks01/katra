@@ -98,6 +98,7 @@ def test_the_diagram_links_to_its_mermaid_text():
 def a_reading():
     """A confirmed reading with each shape, each direction and an unplaced
     element."""
+
     def element(name, type, zone, technology=""):
         return {
             "name": name,

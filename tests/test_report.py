@@ -49,9 +49,9 @@ from katra.frameworks.stride.record import (
 )
 from katra.report import InputRef, Report
 from katra.sampling import TierSampling
+from katra.sources import Source
 from katra.system_model import all_attribute_names, attribute_names
 from tests.eval_factories import unreconciled
-from katra.sources import Source
 from tests.factories import (
     reading_source,
     sample_draft,
