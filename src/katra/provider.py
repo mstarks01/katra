@@ -127,7 +127,9 @@ REASK_CLOSING = "Answer again with the complete corrected JSON, and nothing else
 
 #: The most bytes of the errors in one re-ask. An answer can hold an error in
 #: each of many short items, so its errors can be longer than the answer; past
-#: this bound, one last line counts the errors left out.
+#: this bound, one last line counts the errors left out. 8,000 bytes hold about
+#: 100 error lines of 80 bytes. The value is a prediction, not a measurement:
+#: the archive holds no re-ask text to measure.
 REASK_ERRORS_MAX_BYTES = 8_000
 
 #: What the model reads about :data:`~katra.ladder.OUTPUT_TOOL_NAME`.

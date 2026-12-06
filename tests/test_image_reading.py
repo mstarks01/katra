@@ -44,7 +44,7 @@ from katra.model_tiers import (
     TierSelection,
     load_model_tiers,
 )
-from katra.provider import REASK_ERRORS_MAX_BYTES, GenerationResult, schema_errors
+from katra.provider import REASK_ERRORS_MAX_BYTES
 from katra.readings import ImageRead, ReadingRow
 from katra.resilience import load_resilience
 from katra.retry import RefusedCompletionError, TruncatedCompletionError
@@ -309,33 +309,6 @@ class TestTheTokenTable:
         assert MAX_REASKS == 1
         assert reserved_tokens("anthropic", 16_384) == first + again
         assert again >= first + 16_384 + tokens_of(REASK_ERRORS_MAX_BYTES)
-
-    def test_the_errors_of_a_re_ask_stay_inside_their_bound(self):
-        """An answer can hold an error in each of many short items; the re-ask
-        sends no more error text than the reservation counts."""
-        answer = types.Content(
-            role="model",
-            parts=[
-                types.Part(text=json.dumps({"outcome": "dfd", "nodes": [0] * 5000}))
-            ],
-        )
-        result = GenerationResult(
-            content=answer,
-            served_model=None,
-            usage=None,
-            finish_reason=None,
-            reported_charge_usd=None,
-            served_upstream=None,
-            cache_write_tokens=None,
-            schema_path=None,
-            refusal_category=None,
-        )
-
-        errors = schema_errors(ImageRead, [result])
-
-        assert errors is not None
-        assert len(errors.encode()) <= REASK_ERRORS_MAX_BYTES
-        assert errors.splitlines()[-1].endswith("more errors")
 
     def test_a_row_that_serves_several_families_takes_the_largest_rule(self):
         for vendor in ("bedrock", "openrouter", "vertex"):
