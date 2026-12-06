@@ -411,7 +411,7 @@ transcripts and Mermaid diagrams that you add to any of your analyses
   and keeps nothing.
 - **Upload a diagram image.** Where the model row of `read_image` states
   `reads_images`, the page also takes a PNG, JPEG, WebP, GIF, BMP or TIFF
-  image of 20 MB or less (`MAX_IMAGE_BYTES` in `katra.images`). Otherwise the
+  image of 10 MB or less (`MAX_IMAGE_BYTES` in `katra.images`). Otherwise the
   page offers no image, and `POST /workspace/files/images` refuses one. The
   page sends the name and the image's bytes as base64 in JSON. The server
   refuses a HEIC file by its first bytes and asks for a JPEG or a PNG export.

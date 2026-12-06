@@ -64,14 +64,14 @@ DECODER = DEFAULT_IMAGE_DECODER_DIR.joinpath(
     "target", "x86_64-unknown-linux-musl", "release", "katra-image-decoder"
 )
 
-#: The most bytes of an uploaded image that the decoder gets: 20 MB. A
-#: 48-megapixel phone JPEG is 10 to 20 MB, and a PNG export of a diagram at
-#: the 16,384 px side limit is a few MB, because a diagram has large areas of
-#: one colour. An uncompressed TIFF or BMP near the 50-megapixel limit is
-#: 150 MB or more and never reaches the decoder: the person exports it as PNG
-#: or JPEG. The bound also holds the request body of an upload, and so the
-#: memory of the service, to a few tens of MB.
-MAX_IMAGE_BYTES = 20_000_000
+#: The most bytes of an uploaded image that the decoder gets: 10 MB. The model
+#: gets a PNG of at most 2,576 px on its long edge and 3.75 MB, so a larger
+#: upload gives the model no more detail. A diagram export is a few MB, and a
+#: usual 12-megapixel phone photo is 2 to 6 MB. A full 48-megapixel photo, or
+#: an uncompressed TIFF or BMP, gets the refusal that asks for a smaller
+#: export. The bound also holds the request body of an upload, and so the
+#: memory of the service, to some tens of MB.
+MAX_IMAGE_BYTES = 10_000_000
 
 #: The refusal of a file above :data:`MAX_IMAGE_BYTES`. The Files page shows
 #: it too, for a file that it does not send.

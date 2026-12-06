@@ -208,7 +208,7 @@ class TestTheUpload:
             "/workspace/files/images", json=over, headers=SAME_ORIGIN
         )
         assert refused.status_code == 422
-        assert "larger than 20 MB" in refused.json()["message"]
+        assert "larger than 10 MB" in refused.json()["message"]
         assert app.model.requests == []
 
     def test_a_body_over_its_limit_is_refused_before_it_is_read(self, images):
