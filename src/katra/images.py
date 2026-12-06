@@ -12,8 +12,8 @@ or above 200 MB of pixel data before it decodes the pixels. It keeps the
 first frame of an animated GIF, applies the EXIF rotation, and writes a PNG
 with no metadata. It shrinks the PNG to a long edge of 2,576 px and to
 3.75 MB, and it refuses an image that needs a long edge below 1,024 px for
-that size. The decoder holds these
-limits, and its refusal states the values that the message here shows.
+that size. The decoder holds these limits, and its refusal states the
+values that the message here shows.
 
 The service refuses a HEIC file by its first bytes, before the decoder runs.
 

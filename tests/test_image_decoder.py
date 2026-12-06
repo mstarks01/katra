@@ -266,9 +266,9 @@ def test_an_image_still_above_3_75_mb_below_1024_px_is_refused():
 
 def test_the_decoder_reaches_no_file_socket_or_process(tmp_path):
     """A static probe under the launcher's table for the decoder cannot open,
-    truncate, delete or rename ``secret.key``, connect a Unix socket or a loopback
-    port, start a process, or make a call that the kernel added after
-    ``fchmodat2``, and its address space is 512 MiB."""
+    truncate, delete or rename ``secret.key``, connect a Unix socket or a
+    loopback port, start a process, or make a call newer than ``fchmodat2``,
+    and its address space is 512 MiB."""
     secret = tmp_path / "secret.key"
     secret.write_text("a secret")
     with (
@@ -306,7 +306,7 @@ def test_the_decoder_reaches_no_file_socket_or_process(tmp_path):
         "connect a Unix socket": 13,
         "connect on loopback": 13,
         "start a process": 1,
-        "a call newer than the table": 38,
+        "a call newer than fchmodat2": 38,
         "memory limit": 512 * 1024**2,
     }
     assert not (tmp_path / "secret.key.new").exists()
@@ -318,6 +318,23 @@ def test_a_decoder_that_is_not_built_is_an_install_fault(monkeypatch, tmp_path):
 
     with pytest.raises(ImageDecoderMissing, match="cargo build"):
         decode_image(_png(1, 1))
+
+
+def test_a_refusal_line_too_deep_to_parse_does_not_decode(monkeypatch):
+    """A refusal line too deep for the JSON parser is an image that does not
+    decode. Python 3.11 raises ``RecursionError`` at 1,000 levels, inside
+    the stderr limit; the test raises it at each version."""
+
+    def refused(argv, data):
+        return subprocess.CompletedProcess(argv, 3, b"", b"[[[]]]\n")
+
+    def too_deep(text):
+        raise RecursionError("maximum recursion depth exceeded")
+
+    monkeypatch.setattr(images, "_run", refused)
+    monkeypatch.setattr(images.json, "loads", too_deep)
+
+    assert _refused(_png(1, 1)).cause == "undecodable"
 
 
 def test_a_launcher_fault_is_an_install_fault(monkeypatch):
@@ -407,9 +424,6 @@ def test_the_run_writes_the_whole_input_and_keeps_the_whole_output():
         ),
         pytest.param(0, b"[" * 100_000 + b"\n", b"", id="a deep header"),
         pytest.param(3, b"", b'{"refused":"other"}\n', id="a cause not listed"),
-        pytest.param(
-            3, b"", b"[" * 2_047 + b"]" * 2_047 + b"\n", id="a deep refusal line"
-        ),
         pytest.param(
             3,
             b"",

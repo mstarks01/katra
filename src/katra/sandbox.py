@@ -273,7 +273,8 @@ class Confinement(NamedTuple):
     its memory limit from a Node option instead. The C library and libuv of
     Node can try a call that a newer kernel adds, so the reader's filter
     reads no highest number. The static decoder makes no call above
-    ``fchmodat2``, so its filter refuses each newer call with ``ENOSYS``."""
+    ``fchmodat2``, so its filter refuses each call newer than ``fchmodat2``
+    with ``ENOSYS``."""
 
     denied: Mapping[SystemCall, int]
     address_space: int | None

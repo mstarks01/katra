@@ -74,7 +74,7 @@ fn main() {
         ),
         ("start a process", errno_of_io(Command::new("/bin/true").status())),
         (
-            "a call newer than the table",
+            "a call newer than fchmodat2",
             errno_of(unsafe { syscall(SYS_MAP_SHADOW_STACK, 0i64, 0i64, 0i64) }),
         ),
     ];
