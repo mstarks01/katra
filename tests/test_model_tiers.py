@@ -97,7 +97,7 @@ def config_path(tmp_path):
 
 class TestNodeInventory:
     def test_llm_nodes_are_the_service_nodes_plus_three_keys_per_framework(self):
-        """The four shared nodes, then each package's own three.
+        """The five shared nodes, then each package's own three.
 
         Six ``analyze/<category>`` keys collapsed to one ``analyze/<framework>``
         in v5: a lane is a framework's internal fact, and every lane runs the
@@ -105,7 +105,13 @@ class TestNodeInventory:
         because an operator may point one package's critic at a different vendor
         from another's.
         """
-        assert LLM_NODES[:4] == ("extract", "repair", "assert", "capabilities")
+        assert LLM_NODES[:5] == (
+            "extract",
+            "repair",
+            "assert",
+            "capabilities",
+            "read_image",
+        )
         assert FRAMEWORK_NODES == (
             "analyze/asvs",
             "critic/asvs",
@@ -114,7 +120,7 @@ class TestNodeInventory:
             "critic/stride",
             "recritic/stride",
         )
-        assert LLM_NODES[4:] == FRAMEWORK_NODES
+        assert LLM_NODES[5:] == FRAMEWORK_NODES
 
     def test_every_framework_the_build_can_spell_has_its_three_nodes(self):
         """``LLM_NODES`` derives from ``FrameworkName``, which names what this

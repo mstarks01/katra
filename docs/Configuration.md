@@ -49,7 +49,7 @@ to:
 
 | Tier | What runs on it |
 | --- | --- |
-| `base` | extraction, repair, the assertion pass and the capability reader |
+| `base` | extraction, repair, the assertion pass, the capability reader and the image reader |
 | `strong` | every framework's lane agents, its critic and its re-ask |
 
 `base` and `strong` are named on a capability axis. A node can also run on a
@@ -423,6 +423,7 @@ These keys can carry an override:
 | Key | Node |
 | --- | --- |
 | `extract`, `repair`, `assert`, `capabilities` | the four shared nodes |
+| `read_image` | the reading of an uploaded diagram image |
 | `analyze/<framework>` | every lane of the framework |
 | `critic/<framework>` | the framework's critic, and its re-ask |
 | `analyze/<framework>/<lane>` | one lane that the package declares |

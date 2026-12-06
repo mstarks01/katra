@@ -1,7 +1,7 @@
 """Model-tier configuration for the graph's LLM nodes.
 
 There are two vendor-neutral tiers. ``base`` runs extraction, repair, the
-assertion pass and the capability reader. ``strong`` runs each framework's lane
+assertion pass, the capability reader and the image reader. ``strong`` runs each framework's lane
 agents, its critic and its re-ask. Each tier selects its own ``(vendor, model)``
 pair, so the two may run different vendors at once, and no vendor is
 privileged. Which tier a node belongs to is fixed in code, in
@@ -240,7 +240,9 @@ FRAMEWORK_NODES: tuple[str, ...] = _framework_nodes()
 _BASE: TierName = "base"
 _STRONG: TierName = "strong"
 NODE_TIERS: Mapping[str, TierName] = {
-    **dict.fromkeys(("extract", "repair", "assert", "capabilities"), _BASE),
+    **dict.fromkeys(
+        ("extract", "repair", "assert", "capabilities", "read_image"), _BASE
+    ),
     **dict.fromkeys(FRAMEWORK_NODES, _STRONG),
 }
 #: Every LLM node, in the order of :data:`NODE_TIERS`.
@@ -379,6 +381,12 @@ class TierSelection(BaseModel):
 
     vendor: VendorName
     model: str
+    #: Whether the operator states that this model reads an image. Only a row
+    #: that states it can run ``read_image``, and the build checks offline that
+    #: the image request of its vendor holds the image (#2593). The service
+    #: never reads LiteLLM's ``supports_vision``: a flag in a data file is not
+    #: the operator's choice of model.
+    reads_images: bool = False
 
     @property
     def vendor_entry(self) -> Vendor:
@@ -1039,7 +1047,8 @@ def _override_key_problem(node: str) -> str:
     return (
         f'nodes."{node}": no LLM node has this key. An override is a'
         ' [nodes."<node>"] table with vendor and model, and <node> is extract,'
-        " repair, assert, capabilities, analyze/<framework>, critic/<framework>"
+        " repair, assert, capabilities, read_image, analyze/<framework>,"
+        " critic/<framework>"
         " or analyze/<framework>/<lane>"
     )
 
