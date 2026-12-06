@@ -2034,12 +2034,15 @@ def reading_row(
     )
 
 
-def reading_source(label: str = "Whiteboard") -> Source:
-    """A ``diagram`` Source that a confirmed :func:`reading_row` builds."""
-    row = reading_row("owner")
+def reading_source(label: str = "Whiteboard", dfd: TypedDfd | None = None) -> Source:
+    """A ``diagram`` Source that a confirmed :func:`reading_row` builds, with
+    ``dfd`` in the place of :func:`valid_reading` where it is given."""
+    reading = reading_row("owner").source_reading()
+    if dfd is not None:
+        reading = reading.model_copy(update={"dfd": dfd})
     return Source(
         kind="diagram",
         label=label,
-        text=reading_mermaid(row.dfd),
-        reading=row.source_reading(),
+        text=reading_mermaid(reading.dfd),
+        reading=reading,
     )

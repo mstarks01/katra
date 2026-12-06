@@ -318,14 +318,25 @@ def test_conditional_and_dismissed_findings_each_keep_their_own_row():
 
 def test_the_report_is_the_section_a_reader_lands_on():
     parts = run_report_page(two_findings())
-    assert parts["hidden"].split() == ["questions-view", "about-view"]
+    # The report holds no item that the analyst added, so its list hides too.
+    assert parts["hidden"].split() == [
+        "added-title",
+        "added",
+        "questions-view",
+        "about-view",
+    ]
 
 
 def test_about_holds_the_identifiers_the_model_and_the_pipeline():
     """The identifiers, the element count, the System Model and the pipeline
     sit under About the analysis, which hides the report."""
     parts = run_report_page(two_findings(), search="?view=about")
-    assert parts["hidden"].split() == ["report-view", "questions-view"]
+    assert parts["hidden"].split() == [
+        "added-title",
+        "added",
+        "report-view",
+        "questions-view",
+    ]
     assert parts["sysname"].endswith(" threat assessment")
     assert "Elements in the model" in parts["report-facts"]
     assert "Report IDjob-" in parts["report-facts"]

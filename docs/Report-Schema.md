@@ -45,6 +45,7 @@ class Report:
     shared_element_names: list[
         SharedElementName
     ]  # different-typed elements sharing one name slug
+    analyst_added: list[str]  # IDs of the items the analyst added to a confirmed reading
     unbased_controls: (
         list[UnbasedControl] | None
     )  # stated controls no word of their Source states; null before 4.2
@@ -711,6 +712,36 @@ is why it carries element IDs and no `claim_id` — and why it sits on the
 envelope beside the model it describes rather than on any block. It is
 recomputable from the
 report's own embedded `system_model`, by design.
+
+## `analyst_added` — the items that the analyst added to a reading
+
+A list of Element IDs. Each names an element of `system_model` (an external
+entity, a process, a data store, a trust boundary or a data flow) that the
+analyst added to a confirmed **Reading** of the job, so the model did not read
+it from the image. Code decides the list (`katra.report_marks.analyst_added`),
+and no model does.
+
+- An element or a trust boundary gets the mark where exactly one item of the
+  job's confirmed readings carries its Element ID, from `derive_element_id`,
+  and that item has the `origin` `added`.
+- A data flow gets the mark where exactly one data flow of the readings runs
+  between the Element IDs of its two ends, and that flow has the `origin`
+  `added`. A `one_way` flow runs in its direction, and a `two_ways` or `none`
+  flow runs either way (`katra.validation.arrow_pairs`, which the gate also
+  reads). A reading's flow has no label, so its two ends are the part of its
+  flow identity that a reading holds.
+- The gate pairs a reading's element with each model element of its name, of
+  any type. So a second item of the same name blocks the mark, whatever its
+  type, `unknown` too. A second flow of the readings that can be the data flow
+  blocks it, and so does a reading flow that can be two data flows of the
+  model. A missing mark is the safe error; a wrong mark is not.
+
+The report page lists each item under "Added by the analyst", and the
+Markdown export lists it under "Marks on the system model". The readings stay
+out of the report, so a load checks only that each ID names an element of
+`system_model`. The field defaults to an empty list, so the schema version
+stays 4.3, as for `SourceRef.image` in
+[ADR 0164](adr/0164-a-reading-is-a-row-in-both-uploads.md).
 
 ## `unbased_controls` — stated controls that no source states
 

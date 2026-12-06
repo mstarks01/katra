@@ -340,16 +340,34 @@ def _diagram_issues(
     return _graph_issues(model, source_label, nodes, edges, node_names)
 
 
-#: The arrow of each direction of a reading's data flow.
-_ARROWS: dict[Direction, Arrow] = {
+#: The arrow of each direction of a reading's data flow. The gate and
+#: :func:`~katra.report_marks.analyst_added` read it.
+READING_ARROWS: dict[Direction, Arrow] = {
     "one_way": "forward",
     "two_ways": "both",
     "none": "none",
 }
 
+
+def runs_either_way(arrow: Arrow) -> bool:
+    """Whether an edge of ``arrow`` stands for a data flow in either
+    direction: an edge with two arrowheads or none."""
+    return arrow not in ("forward", "backward")
+
+
+def arrow_pairs(arrow: Arrow, source: str, target: str) -> set[tuple[str, str]]:
+    """The (source, destination) pairs of a data flow that an edge of
+    ``arrow`` from ``source`` to ``target`` stands for. The gate and
+    :func:`~katra.report_marks.analyst_added` read an edge through it."""
+    if runs_either_way(arrow):
+        return {(source, target), (target, source)}
+    return {(source, target) if arrow == "forward" else (target, source)}
+
+
 #: The element class of each type that a reading states, and ``None`` for
 #: ``unknown``, which names no class, so the gate checks no unknown type.
-_TYPE_CLASSES: dict[ElementType, type[Element] | None] = {
+#: The gate and :func:`~katra.report_marks.analyst_added` read it.
+READING_TYPE_CLASSES: dict[ElementType, type[Element] | None] = {
     "external_entity": ExternalEntity,
     "process": Process,
     "data_store": DataStore,
@@ -378,7 +396,7 @@ def _reading_issues(
         (
             index[flow.source.name],
             index[flow.destination.name],
-            _ARROWS[flow.direction],
+            READING_ARROWS[flow.direction],
             None,
         )
         for flow in dfd.data_flows
@@ -395,7 +413,7 @@ def _reading_issues(
     for drawn, held, boundary in drawn_elements(model, dfd):
         if not held:
             continue
-        kind = _TYPE_CLASSES[drawn.type]
+        kind = READING_TYPE_CLASSES[drawn.type]
         if kind is not None and not any(
             isinstance(each, kind) or each.id in assumed for each in held
         ):
@@ -540,15 +558,17 @@ def _graph_issues(
         sources, targets = ends.get(source), ends.get(target)
         if not sources or not targets:
             continue
-        ahead = any((a, b) in pairs for a in sources for b in targets)
-        behind = any((b, a) in pairs for a in sources for b in targets)
-        held = {"forward": ahead, "backward": behind}.get(arrow, ahead or behind)
-        if held:
+        if any(
+            pair in pairs
+            for a in sources
+            for b in targets
+            for pair in arrow_pairs(arrow, a, b)
+        ):
             continue
         start, end = nodes[source][0], nodes[target][0]
         if arrow == "backward":
             start, end = end, start
-        either = " in either direction" if arrow in ("both", "none") else ""
+        either = " in either direction" if runs_either_way(arrow) else ""
         issues.append(
             ValidationIssue(
                 code="diagram-edge-missing",

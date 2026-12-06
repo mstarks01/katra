@@ -1794,6 +1794,9 @@
   listed("assumptions", "Assumptions", R.system_model.assumptions, a => [
     ref(a.element_id), ` | ${a.assumption} — ${a.basis}`,
   ]);
+  // Each element and data flow that the analyst added to a confirmed reading,
+  // as the service decided it (Report.analyst_added).
+  listed("added", MARK_WORDS.analyst_added, R.analyst_added, id => [ref(id)]);
 
   // What the model leaves open, on the most elements first. An element
   // whose fact this report asks links to its question.

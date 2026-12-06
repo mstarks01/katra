@@ -71,6 +71,7 @@ from katra.questions import question_fallback
 from katra.report_changes import report_changes
 from katra.report_conditions import conditions, corrected_findings
 from katra.report_marks import (
+    ADDED_BY_ANALYST,
     NO_EVIDENCE_LINE,
     refused_count_line,
     rest_only_lines,
@@ -322,8 +323,9 @@ def _marks_payload(report: Report) -> dict[str, object]:
     By framework, the payload holds the "Based on" line of each claim, the
     marks of the quotes that left each claim's grounds, the count of those
     quotes, and the Sources that some findings rest on alone. It also holds
-    the mark of each stated control that no Source states, and the mark of a
-    ruling that quotes no evidence line.
+    the mark of each stated control that no Source states, the mark of a
+    ruling that quotes no evidence line, and the words of the mark on each
+    element that the analyst added.
     """
     sources = {
         block.framework: sources_by_claim(
@@ -333,6 +335,7 @@ def _marks_payload(report: Report) -> dict[str, object]:
     }
     return {
         "no_evidence_line": NO_EVIDENCE_LINE,
+        "analyst_added": ADDED_BY_ANALYST,
         "sources": {
             framework: {claim: sources_line(entry) for claim, entry in found.items()}
             for framework, found in sources.items()

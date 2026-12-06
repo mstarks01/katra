@@ -76,6 +76,7 @@ from katra.system_model import (
     normalize_name,
     read_control,
 )
+from katra.validation import READING_ARROWS, runs_either_way
 
 EVALS = Path(__file__).resolve().parents[1]
 CORPUS = EVALS / "corpus"
@@ -373,7 +374,7 @@ def reading_model(read: TypedDfd | ImageRead) -> ConvertedReading:
         if found is None:
             continue
         flows.append(found)
-        if flow.direction != "one_way":
+        if runs_either_way(READING_ARROWS[flow.direction]):
             undirected.add(found.id)
     model = SystemModel(
         external_entities=[e for e in elements if isinstance(e, ExternalEntity)],

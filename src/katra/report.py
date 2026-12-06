@@ -879,6 +879,13 @@ class Report(BaseModel):
     # the shared model rather than any framework's claims. Recomputable from
     # ``system_model`` by design.
     shared_element_names: list[SharedElementName] = Field(default_factory=list)
+    # The ID of each element and data flow that the analyst added to a
+    # confirmed reading of the job, which the model did not read
+    # (:func:`~katra.report_marks.analyst_added`). About the shared model,
+    # like ``shared_element_names``. The readings stay out of the report, so
+    # a load checks only that each ID names an element of the model. The
+    # default keeps the schema version, as ``SourceRef.image`` does (ADR 0164).
+    analyst_added: list[str] = Field(default_factory=list)
     # Each stated control of the model that no word of its cited source
     # echoes (:func:`~katra.basis.unbased_controls`): a mark beside the
     # attribute, never a refusal (ADR 0157). About the shared model, like
@@ -1092,6 +1099,13 @@ class Report(BaseModel):
             " value the embedded system model does not state, or one it assumes"
             for flag in self.unbased_attributes or ()
             if not flag.stated_in(self.system_model)
+        ]
+        known = {element.id for element in self.system_model.elements()}
+        issues += [
+            f"analyst_added names {element_id!r}, which is not an element of"
+            " the embedded system model"
+            for element_id in self.analyst_added
+            if element_id not in known
         ]
         element_count = len(self.system_model.elements())
         if self.elements_analyzed != element_count:

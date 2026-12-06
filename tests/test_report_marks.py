@@ -10,27 +10,37 @@ from collections import Counter
 
 import pytest
 
-from katra import Report, graph
+from katra import Report, graph, report_marks
+from katra.api import MAX_SOURCES_PER_BODY
 from katra.basis import unbased_attributes, unbased_controls
 from katra.claims import ClaimSources
 from katra.grounding import meaning_moved
-from katra.jobs import Checkpoint, PipelineCompleted, Resumption
+from katra.jobs import Checkpoint, JobRecord, PipelineCompleted, Resumption
+from katra.model_size import MAX_ELEMENTS
 from katra.pipeline import _seeded_state
+from katra.readings import TypedDfd
 from katra.report_marks import (
+    ADDED_BY_ANALYST,
     UNBASED_ATTRIBUTE,
     UNBASED_CONTROL,
+    analyst_added,
     claim_sources,
     rest_only_lines,
     sources_line,
     unbased_attribute_line,
     unverified_line,
 )
-from katra.sources import DEFAULT_DESCRIPTION_LABEL, text_digest
+from katra.sources import DEFAULT_DESCRIPTION_LABEL, Source, text_digest
 from tests.factories import (
     DESCRIPTION_TEXT,
     claims_json,
+    dfd_element,
+    dfd_flow,
+    reading_source,
     sample_proposal,
+    sample_selection,
     valid_model,
+    valid_reading,
 )
 from tests.factories import scripted_pipeline as build
 from tests.source_tree import REPO_ROOT
@@ -189,6 +199,243 @@ class TestAValueNoSourceStates:
             if "stated-attribute source check" in record.getMessage()
         ]
         assert line == "stated-attribute source check read 4 values and marked 1"
+
+
+def added(
+    dfd: TypedDfd,
+    elements: tuple[str, ...] = (),
+    flows: tuple[int, ...] = (),
+    boundaries: tuple[str, ...] = (),
+) -> TypedDfd:
+    """``dfd`` with the origin ``added`` on the named elements and trust
+    boundaries and on the flows at the given positions."""
+
+    def origin(item, chosen: bool):
+        return item.model_copy(update={"origin": "added"}) if chosen else item
+
+    return dfd.model_copy(
+        update={
+            "elements": tuple(
+                origin(each, each.name in elements) for each in dfd.elements
+            ),
+            "trust_boundaries": tuple(
+                origin(each, each.name in boundaries) for each in dfd.trust_boundaries
+            ),
+            "data_flows": tuple(
+                origin(each, at in flows) for at, each in enumerate(dfd.data_flows)
+            ),
+        }
+    )
+
+
+def typed(dfd: TypedDfd, name: str, kind: str) -> TypedDfd:
+    """``dfd`` with the element ``name`` of the type ``kind``."""
+    return dfd.model_copy(
+        update={
+            "elements": tuple(
+                each.model_copy(update={"type": kind}) if each.name == name else each
+                for each in dfd.elements
+            )
+        }
+    )
+
+
+LOGIN = "flow:entity:customer>process:web-app>login"
+STORE_ORDER = "flow:process:web-app>store:orders-db>store-order"
+
+
+class TestTheItemsTheAnalystAdded:
+    """A report element or data flow is marked when exactly one item of the
+    job's confirmed readings matches it and that item has the origin
+    ``added`` (story 16). A missing mark is the safe error."""
+
+    def test_an_added_element_marks_the_element_of_its_id(self):
+        reading = added(valid_reading(), elements=("Web App",))
+        assert analyst_added(valid_model(), [reading]) == ["process:web-app"]
+
+    def test_an_item_the_reading_read_marks_nothing(self):
+        assert analyst_added(valid_model(), [valid_reading()]) == []
+
+    def test_an_added_trust_boundary_marks_the_boundary_of_its_id(self):
+        reading = added(valid_reading(), boundaries=("Internet",))
+        assert analyst_added(valid_model(), [reading]) == ["boundary:internet"]
+
+    def test_the_match_calls_the_one_element_id_function(self, monkeypatch):
+        called = []
+        derive = report_marks.derive_element_id
+
+        def spy(element):
+            called.append(element.name)
+            return derive(element)
+
+        monkeypatch.setattr(report_marks, "derive_element_id", spy)
+        reading = added(valid_reading(), elements=("Web App",))
+        assert analyst_added(valid_model(), [reading]) == ["process:web-app"]
+        assert "Web App" in called
+
+    def test_an_added_element_of_an_unknown_type_marks_nothing(self):
+        reading = added(valid_reading(), elements=("Web App",))
+        elements = tuple(
+            each.model_copy(update={"type": "unknown"})
+            if each.name == "Web App"
+            else each
+            for each in reading.elements
+        )
+        reading = reading.model_copy(update={"elements": elements})
+        assert analyst_added(valid_model(), [reading]) == []
+
+    def test_an_id_that_two_items_carry_marks_nothing(self):
+        first = added(valid_reading(), elements=("Web App",))
+        assert analyst_added(valid_model(), [first, valid_reading()]) == []
+        assert analyst_added(valid_model(), [first, first]) == []
+
+    def test_a_read_item_of_another_type_and_one_name_blocks_the_mark(self):
+        """The gate pairs a reading's element with a model element by its
+        name, of any type, so a read item of that name may be the one the
+        model holds."""
+        added_app = added(valid_reading(), elements=("Web App",))
+        for kind in ("unknown", "data_store"):
+            read_app = typed(valid_reading(), "Web App", kind)
+            assert analyst_added(valid_model(), [read_app, added_app]) == []
+
+    def test_a_read_name_of_one_slug_in_the_same_reading_blocks_the_mark(self):
+        reading = added(valid_reading(), elements=("Web App",))
+        twin = dfd_element("web-app", "unknown", None)
+        reading = TypedDfd.model_validate(
+            reading.model_dump()
+            | {"elements": [*reading.model_dump()["elements"], twin]}
+        )
+        assert analyst_added(valid_model(), [reading]) == []
+
+    def test_a_read_flow_with_an_unknown_end_blocks_the_mark(self):
+        read_app = typed(valid_reading(), "Web App", "unknown")
+        added_login = added(valid_reading(), flows=(0,))
+        assert analyst_added(valid_model(), [read_app, added_login]) == []
+
+    def test_an_added_flow_marks_the_flow_between_its_ends(self):
+        reading = added(valid_reading(), flows=(0,))
+        assert analyst_added(valid_model(), [reading]) == [LOGIN]
+
+    def test_a_one_way_flow_marks_no_flow_the_other_way(self):
+        reading = added(valid_reading(), flows=(0,))
+        [login, order] = reading.data_flows
+        turned = login.model_copy(
+            update={"source": login.destination, "destination": login.source}
+        )
+        reading = reading.model_copy(update={"data_flows": (turned, order)})
+        assert analyst_added(valid_model(), [reading]) == []
+        both = turned.model_copy(update={"direction": "two_ways"})
+        reading = reading.model_copy(update={"data_flows": (both, order)})
+        assert analyst_added(valid_model(), [reading]) == [LOGIN]
+
+    def test_a_flow_that_two_reading_flows_match_marks_nothing(self):
+        reading = added(valid_reading(), flows=(0,))
+        [login, order] = reading.data_flows
+        twice = reading.model_copy(update={"data_flows": (login, login, order)})
+        assert analyst_added(valid_model(), [twice]) == []
+
+    def test_an_added_flow_that_two_report_flows_match_marks_neither(self):
+        model = valid_model()
+        [login, order] = model.data_flows
+        second = login.model_copy(
+            update={"id": f"{LOGIN}-again", "name": "Login again"}
+        )
+        model = model.model_copy(update={"data_flows": [login, second, order]})
+        reading = added(valid_reading(), flows=(0,))
+        assert analyst_added(model, [reading]) == []
+
+
+def report_with_reading(dfd: TypedDfd) -> Report:
+    """The report of a scripted job whose Sources are the description and a
+    confirmed reading that holds ``dfd``."""
+    record = JobRecord.create(
+        caller_role="member",
+        assertion_pass=True,
+        owner_id="idp|user-1",
+        sources=[Source.description(DESCRIPTION_TEXT), reading_source(dfd=dfd)],
+        system_name="Order Service",
+        frameworks=sample_selection(),
+    )
+    record.transition("running")
+    pipeline, _ = build(happy_replies())
+    outcome, _ = run(pipeline, record)
+    assert isinstance(outcome, PipelineCompleted)
+    return outcome.report
+
+
+def test_the_mark_reads_each_reading_at_the_item_limits():
+    """A job holds at most ``MAX_SOURCES_PER_BODY`` Sources, and a confirmed
+    reading at most ``MAX_ELEMENTS`` items. The mark reads that many readings,
+    and the added item of the last reading still marks."""
+    elements = [dfd_element(f"Store {at}", "data_store", None) for at in range(75)]
+    flows = [dfd_flow(f"Store {at}", f"Store {at + 1}", "copy") for at in range(74)]
+    full = TypedDfd.model_validate(
+        {
+            "trust_boundaries": [],
+            "elements": elements,
+            "data_flows": flows,
+            "end_marks": [],
+            "added_elements": [],
+            "open_groups": [],
+        }
+    )
+    assert full.items() == MAX_ELEMENTS - 1
+    readings = [full] * (MAX_SOURCES_PER_BODY - 1)
+    readings.append(added(valid_reading(), elements=("Web App",)))
+    assert analyst_added(valid_model(), readings) == ["process:web-app"]
+
+
+class TestTheReportMarksWhatTheAnalystAdded:
+    """The report carries each element and data flow that the analyst added
+    to a confirmed reading in ``analyst_added``, a field that code reads,
+    and each view of the report shows it as text."""
+
+    def test_the_report_carries_each_added_element_and_flow(self):
+        reading = added(valid_reading(), elements=("Web App",), flows=(1,))
+        report = report_with_reading(reading)
+        assert report.analyst_added == ["process:web-app", STORE_ORDER]
+
+    def test_a_resumed_run_marks_from_the_readings_of_its_sources(self):
+        """A resumed run seeds its readings from its Sources again, so its
+        report carries the mark of the first run."""
+        reading = added(valid_reading(), elements=("Web App",))
+        record = JobRecord.create(
+            caller_role="member",
+            assertion_pass=True,
+            owner_id="idp|user-1",
+            sources=[Source.description(DESCRIPTION_TEXT), reading_source(dfd=reading)],
+            system_name="Order Service",
+            frameworks=sample_selection(),
+            resumption=Resumption(
+                follow_up=False,
+                parent_id="job-parent",
+                checkpoint=Checkpoint(system_model=valid_model(), assertions=None),
+            ),
+        )
+        record.transition("running")
+        pipeline, _ = build({}, entry=graph.ENTRY_RESUME)
+        outcome, visited = run(pipeline, record)
+        assert isinstance(outcome, PipelineCompleted)
+        assert graph.EXTRACT_NODE not in visited
+        assert outcome.report.analyst_added == ["process:web-app"]
+
+    def test_a_job_with_no_reading_marks_nothing(self):
+        assert report_of(happy_replies()).analyst_added == []
+
+    def test_an_id_that_names_no_element_fails_the_load(self):
+        payload = report_of(happy_replies()).model_dump(mode="json")
+        payload["analyst_added"] = ["process:ghost"]
+        with pytest.raises(ValueError, match="not an element"):
+            Report.model_validate(payload)
+
+    def test_the_markdown_export_shows_each_mark(self):
+        report = report_with_reading(added(valid_reading(), elements=("Web App",)))
+        text = report_markdown("Order Service", report, [])
+        assert f"- Web App. {ADDED_BY_ANALYST}." in text
+
+    def test_the_page_gets_the_words_of_the_mark(self):
+        report = report_of(happy_replies())
+        assert _marks_payload(report)["analyst_added"] == ADDED_BY_ANALYST
 
 
 class TestTheSourcesOfEachClaim:

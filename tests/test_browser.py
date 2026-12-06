@@ -34,7 +34,7 @@ from katra.assertions import ABSENT, Assertion, AssertionCatalog, Subject
 from katra.basis import unbased_attributes
 from katra.jobs import Checkpoint, PipelineAwaiting, PipelineCompleted
 from katra.owner_files import NOT_UTF_8
-from katra.report_marks import UNBASED_ATTRIBUTE
+from katra.report_marks import ADDED_BY_ANALYST, UNBASED_ATTRIBUTE
 from katra.sources import DEFAULT_DESCRIPTION_LABEL
 from katra.system_model import (
     Assumption,
@@ -8766,6 +8766,43 @@ def test_an_assumed_protocol_shows_no_mark(browser, tiers):
     assumed = model.model_copy(update={"assumptions": [*model.assumptions, entry]})
     text, marks = _login_protocol_cell(browser, tiers, assumed)
     assert (text, marks) == ("HTTPS", [])
+
+
+class AddingRunner(web.PausingRunner):
+    """Completes a job whose report marks the web app and the login flow as
+    items that the analyst added."""
+
+    def __init__(self) -> None:
+        super().__init__(catalog=False)
+
+    async def run(self, job, on_node):
+        outcome = await super().run(job, on_node)
+        if not isinstance(outcome, PipelineCompleted):
+            return outcome
+        report = outcome.report.model_copy(
+            update={"analyst_added": ["process:web-app", LOGIN]}
+        )
+        return PipelineCompleted(report=report)
+
+
+def test_each_item_the_analyst_added_shows_as_text(browser, tiers):
+    """About the analysis lists each element and data flow that the analyst
+    added to a confirmed reading, under the words of the mark."""
+    for base in serve(web.app_for(tiers, AddingRunner(), catalog=False)):
+        context = _new_context(browser, base)
+        page = context.new_page()
+        page.goto("/")
+        pause(page)
+        page.click("#continue")
+        page.wait_for_url("**/report/**")
+        page.get_by_role("link", name="About the analysis").click()
+        page.wait_for_url("**?view=about")
+        title = page.text_content("#added-title")
+        items = page.locator("#added li").all_text_contents()
+        context.close()
+    assert title == f"{ADDED_BY_ANALYST} (2)"
+    assert items[0] == "Web App"
+    assert "Customer" in items[1] and "Web App" in items[1]
 
 
 #: A PNG of 4 × 2 white pixels, for a thumbnail that the browser decodes.
