@@ -465,7 +465,7 @@ def placed_zones(
         _slug_or_none(zone.name): zone for zone in model.trust_boundaries
     }
     boundaries.pop(None, None)
-    placed = []
+    placed: list[tuple[DfdElement, ZonedElement, TrustBoundary]] = []
     for drawn, held in drawn_elements(model, dfd):
         zone = drawn.trust_boundary
         boundary = None if zone is None else boundaries.get(_slug_or_none(zone))
