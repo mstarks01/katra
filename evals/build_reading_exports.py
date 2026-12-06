@@ -1,4 +1,4 @@
-"""Draw an ``export`` image of each corpus case for the reading eval set.
+"""Draw an ``export`` image of each development case for the reading eval set.
 
 Each image is the drawing of the case's blessed model as the report draws a
 model: ``webapp/static/model_diagram.js`` in headless Chromium, with the
@@ -11,8 +11,12 @@ drawing.
 
 Each case gets ``readings/<case ID>-export/`` with ``image.png`` and an
 ``entry.json`` that names the case and the digest of the model that the
-image shows. A case that the corpus no longer holds
-loses its folder; no other entry changes.
+image shows. Any other case loses its export folder; no other entry changes.
+
+**Only the cases a diagnosis may read.** A holdout case gets no image, as it
+gets no diagram in ``evals/build_diagrams.py``: the image is its reference
+model in another form, and a score of a reading reads its losses
+(:func:`~evals.harness.reference.development_cases`).
 
 **The bytes repeat on one machine.** The page loads no font, no network and
 no clock, and Chromium writes the same PNG for the same pixels. Another
@@ -37,7 +41,12 @@ from evals.harness.reading_set import (
     READINGS,
     ReadingEntry,
 )
-from evals.harness.reference import GoldenCase, load_corpus, read_digest
+from evals.harness.reference import (
+    GoldenCase,
+    development_cases,
+    load_corpus,
+    read_digest,
+)
 from katra.analysis import crossings_by_flow
 from katra.element_hues import element_hues
 from katra.system_model import ELEMENT_TYPE_NOUNS
@@ -117,8 +126,9 @@ def render(browser, case: GoldenCase) -> bytes:
 
 
 def _stale(folder: Path, cases: set[str]) -> bool:
-    """Whether ``folder`` is the export folder of a case that the corpus no
-    longer holds. Any other entry, such as an owner's export, stays."""
+    """Whether ``folder`` is the export folder of a case outside ``cases``,
+    the development cases. Any other entry, such as an owner's export,
+    stays."""
     try:
         entry = ReadingEntry.model_validate_json(
             (folder / ENTRY_FILE).read_text(encoding="utf-8")
@@ -134,12 +144,12 @@ def _stale(folder: Path, cases: set[str]) -> bool:
 
 
 def main() -> int:
-    """Write the export folder of each case, and remove the export folder of
-    a case that the corpus no longer holds."""
+    """Write the export folder of each development case, and remove the
+    export folder of any other case."""
     from playwright.sync_api import sync_playwright
 
     try:
-        cases = load_corpus(CORPUS)
+        cases = development_cases(load_corpus(CORPUS))
     except ENTRY_ERRORS as exc:
         return refuse_entry(exc)
     READINGS.mkdir(exist_ok=True)

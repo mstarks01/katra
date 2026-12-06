@@ -59,14 +59,6 @@ HOLDOUT_READERS = {
         "calibration pairs measure the identity rule, not a case's losses"
     ),
     "evals/harness/promotion.py": "a promotion gate is what the holdout serves",
-    "evals/build_reading_exports.py:main": (
-        "it draws an export image of each case for the reading eval set (#2597),"
-        " the held-out cases too"
-    ),
-    "evals/harness/reading_set.py:load_reading": (
-        "the reading eval set scores an image of each case (#2597); score_reading"
-        " and render report the figures of the held-out cases beside the others"
-    ),
     "evals/harness/reference.py:load_corpus": (
         "it is the corpus loader; each caller filters it or has its own row"
     ),
@@ -242,9 +234,11 @@ def test_the_lint_sees_an_unfiltered_call_and_passes_a_filtered_one():
     assert "evals/harness/run.py:command_near_misses" not in sites
     # A read of one case is reported, also from an experiment script that
     # imports a module beside it, and a guarded read is not.
-    assert "evals/harness/reading_set.py:load_reading" in sites
+    assert "evals/harness/preflight.py:keys_of" in sites
     assert "evals/experiments/QA-2026-11-25-01/census.py:signed_cases" in sites
     assert "evals/harness/judge_replay.py:case_input" not in sites
+    assert "evals/harness/reading_set.py:load_reading" not in sites
+    assert "evals/build_reading_exports.py:main" not in sites
 
 
 @pytest.fixture

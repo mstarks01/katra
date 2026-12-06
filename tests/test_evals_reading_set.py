@@ -23,7 +23,7 @@ from evals.harness.reading_set import (
     render,
     score_reading,
 )
-from evals.harness.reference import load_corpus
+from evals.harness.reference import CorpusError, development_cases, load_corpus
 from katra.readings import ImageRead, TypedDfd, flatten
 from katra.system_model import (
     UNKNOWN,
@@ -34,6 +34,7 @@ from katra.system_model import (
 
 CORPUS = reading_set.CORPUS
 CASE = "01-payments-checkout"
+HOLDOUT = "21-partner-export-api"
 PNG = b"\x89PNG\r\n\x1a\n"
 
 
@@ -171,6 +172,13 @@ class TestTheLoader:
         stale = {**same, "drawn_sha256": "0" * 64}
         with pytest.raises(ReadingSetError, match="build_reading_exports.py"):
             load_reading(_entry(tmp_path / "r", "01-b", stale), CORPUS)
+
+    def test_an_entry_of_a_holdout_case_is_refused(self, tmp_path):
+        """No diagnosis reads a holdout case, so an entry that names one is
+        refused by name, as a replay of the case is."""
+        entry = {"kind": "export", "case": HOLDOUT}
+        with pytest.raises(CorpusError, match=f"{HOLDOUT} is a holdout"):
+            load_reading(_entry(tmp_path / "r", "21-a", entry), CORPUS)
 
     def test_the_kinds_are_the_closed_set_and_two_gate(self):
         assert reading_set.ReadingKind.__args__ == (
@@ -435,13 +443,14 @@ class TestTheGate:
         assert reading.passed is False
 
 
-def test_the_committed_set_holds_an_export_of_each_corpus_case():
-    """Each corpus case has one ``export`` entry whose image is a PNG drawn
-    from the case's current blessed model, and every entry of the set
-    loads."""
+def test_the_committed_set_holds_an_export_of_each_development_case():
+    """Each development case has one ``export`` entry whose image is a PNG
+    drawn from the case's current blessed model, no holdout case has one, and
+    every entry of the set loads."""
     loaded = load_readings()
     exports = [entry for entry in loaded if entry.kind == "export"]
-    cases = {case.id for case in load_corpus(CORPUS)}
+    cases = {case.id for case in development_cases(load_corpus(CORPUS))}
+    assert HOLDOUT not in cases
     assert sorted(e.case.id for e in exports if e.case) == sorted(cases)
     for entry in exports:
         drawn = json.loads((entry.image.parent / "entry.json").read_text())
@@ -470,10 +479,13 @@ def test_the_command_scores_one_saved_read_for_each_entry(tmp_path, capsys):
     assert entries[-1].name in capsys.readouterr().err
 
 
-def test_a_rebuild_removes_only_the_export_of_a_case_the_corpus_lost(tmp_path):
-    """The export builder removes the export folder of a case that the
-    corpus no longer holds, and keeps every other entry, such as an owner's
-    export of an outside diagram."""
+def test_a_rebuild_removes_only_the_export_of_a_case_that_is_no_development_case(
+    tmp_path,
+):
+    """The export builder removes the export folder of a case that is no
+    development case, such as a holdout case or a case that the corpus lost,
+    and keeps every other entry, such as an owner's export of an outside
+    diagram."""
     from evals.build_reading_exports import _stale
 
     lost = _entry(
@@ -481,6 +493,10 @@ def test_a_rebuild_removes_only_the_export_of_a_case_the_corpus_lost(tmp_path):
     )
     kept = _entry(tmp_path, CASE + "-export", {"kind": "export", "case": CASE})
     owner = _entry(tmp_path, "22-drawio-export", {"kind": "export"})
+    held_out = _entry(
+        tmp_path, f"{HOLDOUT}-export", {"kind": "export", "case": HOLDOUT}
+    )
+    assert _stale(held_out, {CASE})
     assert _stale(lost, {CASE})
     assert not _stale(kept, {CASE})
     assert not _stale(owner, {CASE})

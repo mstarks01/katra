@@ -2,7 +2,7 @@
 
 ``evals/readings/<NN>-<slug>/`` holds one image and an ``entry.json``. The
 entry states the kind of the image, from :data:`ReadingKind`, and the answer:
-a corpus case ID, whose blessed ``model.json`` is the answer, or a
+a development case ID, whose blessed ``model.json`` is the answer, or a
 ``model.json`` beside the image. :func:`load_readings` reads each entry and
 records the digests of the image and of the answer model that it read.
 
@@ -57,6 +57,7 @@ from evals.harness.reference import (
     load_case,
     load_model_file,
     read_digest,
+    refuse_holdout,
 )
 from katra.analysis import crossings_by_flow
 from katra.parsing import Sha256Hex
@@ -185,6 +186,8 @@ def load_reading(entry_dir: Path, corpus_dir: Path) -> ReadingCase:
             )
         if entry.case not in case_ids(corpus_dir):
             raise ReadingSetError(f"{entry_dir.name}: no corpus case {entry.case}")
+        # No diagnosis reads a holdout case, and a score of a reading is one.
+        refuse_holdout(entry.case, corpus_dir)
         case = load_case(corpus_dir / entry.case)
         answer_file = corpus_dir / entry.case / ANSWER_FILE
         answer = case.model
