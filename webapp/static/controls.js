@@ -613,7 +613,7 @@
           refuse(body.message);
           stale = body.current;
           load();
-        } else refuse(body?.message ?? "The service could not save the Control. Check Controls before you save again.");
+        } else refuse(refusalMessage(body) ?? "The service could not save the Control. Check Controls before you save again.");
       }
     } catch {
       if (mine === session) refuse("The connection was interrupted. Check Controls before you save again.");

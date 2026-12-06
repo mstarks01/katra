@@ -522,7 +522,7 @@ async function save() {
       showSaved();
       return;
     }
-    showErrors(payload?.errors ?? [{ message: payload?.message ?? `The save failed with status ${response.status}.` }]);
+    showErrors(payload?.errors ?? [{ message: refusalMessage(payload) ?? `The save failed with status ${response.status}.` }]);
   } finally {
     saving = false;
     layout.inert = false;
@@ -577,7 +577,7 @@ function resetBox() {
       render();
       return;
     }
-    said.textContent = payload?.message ?? `The reset failed with status ${response.status}.`;
+    said.textContent = refusalMessage(payload) ?? `The reset failed with status ${response.status}.`;
     button.disabled = false;
   });
   return h(

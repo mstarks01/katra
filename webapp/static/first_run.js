@@ -435,7 +435,7 @@
           toLogin();
           return;
         }
-        fail(refusal?.message ?? "The service could not start the analysis. Try again.");
+        fail(refusalMessage(refusal) ?? "The service could not start the analysis. Try again.");
         return;
       }
       if (!started.ok) {
@@ -701,7 +701,7 @@
       // A refusal can carry a contradiction beside its message, so the page
       // reads the body once here.
       const data = await jsonOf(response);
-      const problem = data?.message ?? "The service did not save these answers. Retry.";
+      const problem = refusalMessage(data) ?? "The service did not save these answers. Retry.";
       if (response.ok && data) {
         acknowledge(sent);
         // A batch that left edits behind is followed by the next one.

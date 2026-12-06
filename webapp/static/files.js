@@ -259,20 +259,19 @@
     show("upload-problem", "");
     el("upload-fixed-kind").textContent = "The model reads the image. This can take a minute.";
     // A line of the read's outcome: in the dialog while it stays open, and
-    // above the list after a Cancel. An answer of the service that is not a
-    // reading (`known`) means that the service kept no file. A lost answer,
-    // or an answer that is not the service's JSON, does not say, so the
-    // page reads the list again.
+    // above the list after a Cancel. A refusal with the service's message
+    // (`known`) means that the service kept no file. Any other answer, or a
+    // lost one, does not say, so the page says that it does not know and
+    // reads the list again.
     const fault = (message, known) => {
+      const line = known ? message : `The page does not know whether “${name}” is in Files. ${message}`;
       if (!known) load();
       if (pending === sending) {
-        show("upload-problem", message);
+        show("upload-problem", line);
         return;
       }
       show("files-notice", "");
-      show("files-problem", known
-        ? `“${name}” is not in Files. ${message}`
-        : `The page does not know whether “${name}” is in Files. ${message}`);
+      show("files-problem", known ? `“${name}” is not in Files. ${message}` : line);
     };
     try {
       const saved = await fetch("/workspace/files/images", {
@@ -281,9 +280,8 @@
         body: JSON.stringify({ name, data: sending.image }),
       });
       if (!saved.ok) {
-        const message = (await jsonOf(saved))?.message;
-        const known = typeof message === "string" && message !== "";
-        fault(known ? message : "The service could not read the image. Check Files before you upload again.", known);
+        const message = await messageOf(saved, null);
+        fault(message ?? "The answer did not come from the service. Check Files before you upload again.", message !== null);
         if (pending === sending) el("upload-fixed-kind").textContent = "Kind: Diagram.";
         return;
       }

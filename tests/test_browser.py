@@ -9367,7 +9367,79 @@ def test_a_lost_answer_with_the_dialog_open_reads_the_list_again(image_form):
 
     assert errors == []
     assert page.inner_text("#upload-problem") == (
-        "The connection was interrupted. Check Files before you upload again."
+        "The page does not know whether “net.png” is in Files. The connection"
+        " was interrupted. Check Files before you upload again."
+    )
+    assert page.inner_text("#files-list td.name") == "notes"
+
+
+#: Answers of an image upload that are not the service's: a proxy's error
+#: page, and a JSON body whose message is empty or not a string.
+NOT_THE_SERVICE = {
+    "proxy": {"status": 502, "content_type": "text/html", "body": "<h1>Bad</h1>"},
+    "empty": {
+        "status": 502,
+        "content_type": "application/json",
+        "body": '{"message": ""}',
+    },
+    "number": {
+        "status": 502,
+        "content_type": "application/json",
+        "body": '{"message": 5}',
+    },
+}
+
+
+@pytest.mark.parametrize("shape", sorted(NOT_THE_SERVICE))
+@pytest.mark.parametrize("escaped", [True, False])
+def test_an_answer_not_from_the_service_says_the_page_does_not_know(
+    image_form, shape, escaped
+):
+    """An answer of an image upload that is not the service's refusal does
+    not say whether the service kept the file. The page says that it does
+    not know, in the dialog or, after an Escape, above the list, and reads
+    the list again."""
+    import base64
+
+    page, errors = image_form
+    page.goto("/files")
+    page.wait_for_selector("#files-empty", state="visible")
+    held: list = []
+    page.route("**/workspace/files/images", lambda route: held.append(route))
+    with page.expect_file_chooser() as chosen:
+        page.click("#upload-file-button")
+    chosen.value.set_files(
+        {
+            "name": "net.png",
+            "mimeType": "image/png",
+            "buffer": base64.b64decode(TINY_PNG),
+        }
+    )
+    page.wait_for_selector("#upload-dialog[open]")
+    page.click("#upload-save")
+    for _ in range(100):
+        if held:
+            break
+        page.wait_for_timeout(20)
+    if escaped:
+        page.keyboard.press("Escape")
+        page.wait_for_selector("#files-notice:not([hidden])")
+    # A file that the list of the page does not show yet.
+    page.evaluate(
+        """() => fetch('/workspace/files', {method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({name: 'notes', kind: 'transcript',
+          format: 'text/plain', text: 'Ana: hi'})})"""
+    )
+    held[0].fulfill(**NOT_THE_SERVICE[shape])
+    line = "#files-problem" if escaped else "#upload-problem"
+    page.wait_for_selector(f"{line}:not([hidden])")
+    page.wait_for_selector("#files-list td.name")
+
+    assert errors == []
+    assert page.inner_text(line) == (
+        "The page does not know whether “net.png” is in Files. The answer did"
+        " not come from the service. Check Files before you upload again."
     )
     assert page.inner_text("#files-list td.name") == "notes"
 
