@@ -935,9 +935,14 @@ function mountReadingEditor(container, reading, {
         [elements, saved.elements],
         [flows, saved.data_flows],
       ];
-      if (lists.some(([items, kept]) => items.length !== kept.length)) return;
+      // A row that is not the shape of the editor's lists, or that holds an
+      // origin the editor does not know, changes nothing: the server still
+      // holds its own origins, and the next save or load shows them.
+      const fits = lists.every(([items, kept]) => Array.isArray(kept) && kept.length === items.length
+        && kept.every(item => Object.hasOwn(ORIGINS, item.origin)));
+      if (!fits) return;
       for (const [items, kept] of lists) {
-        items.forEach((item, at) => { item.origin = known(ORIGINS, kept[at].origin, "origin"); });
+        items.forEach((item, at) => { item.origin = kept[at].origin; });
       }
       render();
     },

@@ -9150,6 +9150,8 @@ def test_the_review_shows_the_origin_that_the_server_decides(image_form):
         page.click(_element_at(name))
         if page.locator(".reading-selected").is_hidden():
             page.click(_element_at(name))
+        page.wait_for_selector(f'g.element.picked[aria-label^="{name},"]')
+        page.locator(".reading-selected").wait_for()
 
     def rename() -> None:
         page.dblclick(_element_at("Browser"))

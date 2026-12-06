@@ -3225,10 +3225,10 @@ class SqlJobStore:
         The image name of a direct upload becomes a Source label. So this
         raises :class:`ValueError` where :class:`~katra.sources.Source`
         refuses the name as a label. It also raises where ``row`` is not a
-        draft, where the owner holds no account, where ``row`` names no image
-        Owner File of its owner, and where another write adds a draft of the
-        file at the same time. A draft of a file takes the place of the
-        file's draft in the same transaction.
+        draft, where the owner holds no account, and where ``row`` names no
+        image Owner File of its owner. A draft of a file takes the place of
+        the file's draft in the same transaction, under the owner's lock and
+        the file row's lock, so two drafts of one file never meet.
         """
         if row.state != "draft":
             raise ValueError(
@@ -3237,46 +3237,29 @@ class SqlJobStore:
         if row.name is not None:
             # The row holds no name that a Source refuses.
             as_label(row.name)
-        try:
-            async with self._transaction(writes=True) as connection:
-                # The owner's lock first, as the delete of the account takes
-                # it, then the file row (see _file_locked).
-                await self._owner_lock(connection, row.owner_id)
-                await _owner_held(connection, row.owner_id)
-                if row.owner_file_id is not None:
-                    file = await _file_locked(
-                        connection, row.owner_file_id, row.owner_id
+        async with self._transaction(writes=True) as connection:
+            # The owner's lock first, as the delete of the account takes
+            # it, then the file row (see _file_locked).
+            await self._owner_lock(connection, row.owner_id)
+            await _owner_held(connection, row.owner_id)
+            if row.owner_file_id is not None:
+                file = await _file_locked(connection, row.owner_file_id, row.owner_id)
+                if file is None:
+                    raise ValueError(
+                        f"the reading {row.id} names no image Owner File of its owner"
                     )
-                    if file is None:
-                        raise ValueError(
-                            f"the reading {row.id} names no image Owner File of"
-                            " its owner"
-                        )
-                    await connection.execute(
-                        delete(readings).where(
-                            readings.c.owner_file_id == row.owner_file_id, _draft
-                        )
-                    )
-                # A draft holds the model's read as flatten wrote it, so its
-                # typed DFD is the draft that the row keeps.
                 await connection.execute(
-                    insert(readings).values(
-                        _reading_values(row) | {"read_dfd": row.dfd.model_dump_json()}
+                    delete(readings).where(
+                        readings.c.owner_file_id == row.owner_file_id, _draft
                     )
                 )
-        except IntegrityError as exc:
-            if row.owner_file_id is None:
-                raise
-            held = select(readings.c.id).where(
-                readings.c.owner_file_id == row.owner_file_id,
-                readings.c.state == row.state,
+            # A draft holds the model's read as flatten wrote it, so its
+            # typed DFD is the draft that the row keeps.
+            await connection.execute(
+                insert(readings).values(
+                    _reading_values(row) | {"read_dfd": row.dfd.model_dump_json()}
+                )
             )
-            async with self._transaction() as connection:
-                if await connection.scalar(held) is None:
-                    raise
-            raise ValueError(
-                f"the file {row.owner_file_id} already holds a {row.state} reading"
-            ) from exc
 
     async def confirmed_reading(
         self, reading_id: str, owner_id: str, now: datetime

@@ -577,17 +577,19 @@ class TestTheReading:
         assert image_reading._decoder_pool._max_workers == image_reading.MAX_DECODES
 
     def test_a_row_that_the_store_refuses_gives_a_fixed_reason(self, decode):
-        class FullStore(ReadingStore):
+        class RefusingStore(ReadingStore):
             async def add_reading(self, row: ReadingRow) -> None:
-                raise ValueError(f"the file {row.owner_file_id} already holds a draft")
+                raise ValueError(
+                    f"the reading {row.id} names no image Owner File of its owner"
+                )
 
-        store = FullStore()
+        store = RefusingStore()
 
         refusal = run(scripted(total_tokens=9_000), store)
 
         assert isinstance(refusal, ReadingRefusal)
         assert refusal.cause == "store"
-        assert "already holds" not in refusal.message
+        assert "Owner File" not in refusal.message
         assert usage_of(store)[0].measured_tokens == 9_000
 
     def test_a_missing_decoder_raises_with_no_word_of_the_decoder(

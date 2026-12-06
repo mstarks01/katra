@@ -379,8 +379,8 @@ async def _kept(
     tokens: int,
 ) -> ReadingRow | ReadingRefusal:
     """The draft row of ``response``, kept in ``store``, or why there is
-    none. The store refuses a row that names another owner's file, a file
-    that holds a draft, or an image name that a Source refuses; the analyst
+    none. The store refuses a row that names another owner's file, or an
+    image name that a Source refuses; the analyst
     gets a fixed message, and the log names the type of the error only."""
     row = await _draft(
         response,
