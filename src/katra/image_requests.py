@@ -10,7 +10,7 @@ builds the request that the node sends and that the build's offline check of
   ``image_url`` part with a ``data:image/png;base64,`` URL. ADK drops an
   ``inline_data`` part with no MIME type or with empty data, and LiteLLM drops
   an image in a system message for some Vendors, with no error
-  (``docs/research/vendor-image-limits.md`` on the branch
+  (the research record of #2567 on the branch
   ``research/vendor-image-limits``).
 
 :func:`reserved_tokens` estimates what one reading spends before the call:
@@ -156,7 +156,7 @@ def _any_tokens(width: int, height: int) -> int:
 
 #: The most tokens that one image of a width and a height counts as on each
 #: Vendor, from the token rules that each vendor page states
-#: (``docs/research/vendor-image-limits.md`` on the branch
+#: (the research record of #2567 on the branch
 #: ``research/vendor-image-limits``, read on 2026-12-05). A Vendor row that
 #: serves the models of more than one family takes the largest rule of those
 #: families. Bedrock takes the Claude rule: the research measured Claude only.

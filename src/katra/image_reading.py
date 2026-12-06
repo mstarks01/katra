@@ -10,7 +10,7 @@ but the reading itself:
    :data:`MAX_DECODES` bounds how many run at once.
 3. It reserves the estimate of :func:`~katra.image_requests.reserved_tokens`
    from the Account's token window, in the same atomic step as a job's
-   admission (:meth:`~katra.jobs.JobStore.reserve_reading`).
+   admission (:meth:`~katra.jobs.WorkStore.reserve_reading`).
 4. It sends the PNG in the user message of
    :func:`~katra.image_requests.image_request`. The model fills
    :class:`~katra.readings.ImageRead`, a schema of closed sets.
