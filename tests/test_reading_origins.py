@@ -1,0 +1,188 @@
+"""The server decides the ``origin`` of each item of an edited reading from
+the draft that ``flatten`` wrote from the model's read (story 16).
+
+Each test runs offline and calls no model.
+"""
+
+from __future__ import annotations
+
+import pytest
+
+from katra import reading_origins, system_model
+from katra.reading_origins import decided_origins
+from katra.readings import DfdEnd, OpenGroup, TypedDfd
+from tests.factories import dfd_element, dfd_flow, valid_reading
+
+
+def edited(read: TypedDfd, **changes) -> TypedDfd:
+    """``read`` as JSON with ``changes``, each item sent with the origin
+    ``added``, so only the server's decision can give ``read``."""
+    data = read.model_dump(mode="json") | changes
+    for key in ("trust_boundaries", "elements", "data_flows"):
+        data[key] = [item | {"origin": "added"} for item in data[key]]
+    return TypedDfd.model_validate(data)
+
+
+def origins(dfd: TypedDfd) -> tuple[list[str], list[str], list[str]]:
+    return (
+        [item.origin for item in dfd.trust_boundaries],
+        [item.origin for item in dfd.elements],
+        [item.origin for item in dfd.data_flows],
+    )
+
+
+READ = valid_reading()
+
+
+def test_each_item_of_the_draft_is_read_whatever_origin_the_request_sends():
+    assert origins(decided_origins(READ, edited(READ))) == (
+        ["read", "read"],
+        ["read", "read", "read"],
+        ["read", "read"],
+    )
+
+
+def test_an_item_that_the_draft_does_not_hold_is_added_whatever_the_request_sends():
+    """The request sends ``read`` for each new item."""
+    data = READ.model_dump(mode="json")
+    data["trust_boundaries"].append({"name": "DMZ", "name_stated": True})
+    data["elements"].append(dfd_element("Cache", "data_store", "DMZ"))
+    data["data_flows"].append(dfd_flow("Web App", "Cache", "Sessions"))
+    data["trust_boundaries"][-1]["origin"] = "read"
+    decided = decided_origins(READ, TypedDfd.model_validate(data))
+    assert origins(decided) == (
+        ["read", "read", "added"],
+        ["read", "read", "read", "added"],
+        ["read", "read", "added"],
+    )
+
+
+def test_only_the_origin_changes():
+    sent = edited(READ)
+    decided = decided_origins(READ, sent)
+    assert decided.model_dump(
+        exclude={"trust_boundaries", "elements", "data_flows"}
+    ) == (sent.model_dump(exclude={"trust_boundaries", "elements", "data_flows"}))
+    for key in ("trust_boundaries", "elements", "data_flows"):
+        assert [
+            item.model_dump(exclude={"origin"}) for item in getattr(decided, key)
+        ] == [item.model_dump(exclude={"origin"}) for item in getattr(sent, key)]
+
+
+def test_a_renamed_item_is_added_and_so_is_each_flow_at_a_renamed_element():
+    """The draft holds no item of the new name. A flow is its two ends, so a
+    flow at a renamed element is a flow the draft does not hold."""
+    data = READ.model_dump(mode="json")
+    data["trust_boundaries"][0]["name"] = "Public Internet"
+    data["elements"][0] |= {"name": "Shopper", "trust_boundary": "Public Internet"}
+    data["data_flows"][0]["source"]["name"] = "Shopper"
+    assert origins(decided_origins(READ, TypedDfd.model_validate(data))) == (
+        ["added", "read"],
+        ["added", "read", "read"],
+        ["added", "read"],
+    )
+
+
+def test_a_name_that_spells_the_same_slug_is_the_same_item():
+    data = READ.model_dump(mode="json")
+    data["elements"][1]["name"] = "web-app"
+    data["data_flows"][0]["destination"]["name"] = "web-app"
+    data["data_flows"][1]["source"]["name"] = "web-app"
+    assert origins(decided_origins(READ, TypedDfd.model_validate(data)))[1:] == (
+        ["read", "read", "read"],
+        ["read", "read"],
+    )
+
+
+def test_a_change_of_type_or_of_a_text_keeps_an_element_read():
+    """The model read the element; the analyst corrects its facts."""
+    data = READ.model_dump(mode="json")
+    data["elements"][1] |= {"type": "data_store", "technology": "Lambda"}
+    data["elements"][2]["type"] = "unknown"
+    data["data_flows"][0] |= {"data": "Credentials", "protocol": "gRPC"}
+    assert origins(decided_origins(READ, TypedDfd.model_validate(data)))[1:] == (
+        ["read", "read", "read"],
+        ["read", "read"],
+    )
+
+
+@pytest.mark.parametrize(
+    ("drawn", "sent", "origin"),
+    [
+        ("one_way", "one_way", "read"),
+        ("two_ways", "one_way", "read"),
+        ("none", "two_ways", "read"),
+        ("one_way", "two_ways", "added"),
+        ("one_way", "none", "added"),
+    ],
+)
+def test_a_flow_is_read_where_the_draft_runs_each_way_that_it_runs(drawn, sent, origin):
+    """The directions come from ``arrow_pairs``, the gate's reading of an
+    arrow."""
+    read = TypedDfd.model_validate(
+        READ.model_dump(mode="json")
+        | {"data_flows": [dfd_flow("Customer", "Web App", "Login", direction=drawn)]}
+    )
+    dfd = read.model_dump(mode="json")
+    dfd["data_flows"][0]["direction"] = sent
+    decided = decided_origins(read, TypedDfd.model_validate(dfd))
+    assert decided.data_flows[0].origin == origin
+
+
+def test_a_reversed_one_way_flow_is_added():
+    data = READ.model_dump(mode="json")
+    flow = data["data_flows"][0]
+    flow["source"], flow["destination"] = flow["destination"], flow["source"]
+    decided = decided_origins(READ, TypedDfd.model_validate(data))
+    assert decided.data_flows[0].origin == "added"
+
+
+def test_an_open_end_that_the_analyst_points_at_an_element_in_it_stays_read():
+    """The draft drew the end at a trust boundary or a plain group; each
+    element in it is an end that the draft holds."""
+    data = READ.model_dump(mode="json")
+    data["data_flows"][0]["destination"] = {
+        "kind": "trust_boundary",
+        "name": "Internal Network",
+    }
+    data["data_flows"][1]["destination"] = {"kind": "group", "name": "Backend"}
+    data["open_groups"] = [{"name": "Backend", "members": ["Orders DB"]}]
+    read = TypedDfd.model_validate(data)
+    pointed = read.model_copy(
+        update={
+            "data_flows": (
+                read.data_flows[0].model_copy(
+                    update={"destination": DfdEnd(kind="element", name="Orders DB")}
+                ),
+                read.data_flows[1].model_copy(
+                    update={"destination": DfdEnd(kind="element", name="Orders DB")}
+                ),
+            ),
+            "open_groups": (OpenGroup(name="Backend", members=("Orders DB",)),),
+        }
+    )
+    assert origins(decided_origins(read, pointed))[2] == ["read", "read"]
+    outside = pointed.model_copy(
+        update={
+            "data_flows": (
+                pointed.data_flows[0].model_copy(
+                    update={"destination": DfdEnd(kind="element", name="Customer")}
+                ),
+                *pointed.data_flows[1:],
+            )
+        }
+    )
+    assert origins(decided_origins(read, outside))[2] == ["added", "read"]
+
+
+def test_the_match_calls_the_one_function_that_builds_element_ids(monkeypatch):
+    seen: list[str] = []
+    derive = system_model.derive_element_id
+
+    def spy(element):
+        seen.append(element.name)
+        return derive(element)
+
+    monkeypatch.setattr(reading_origins, "derive_element_id", spy)
+    decided_origins(READ, edited(READ))
+    assert {"Web App", "Internet"} <= set(seen)

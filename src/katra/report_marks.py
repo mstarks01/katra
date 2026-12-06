@@ -16,7 +16,6 @@ from __future__ import annotations
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
-from functools import cache
 
 from katra.assertions import AssertionCatalog, assertion_id
 from katra.basis import UnbasedAttribute, UnbasedControl
@@ -28,6 +27,7 @@ from katra.claims import (
     UnverifiedGround,
 )
 from katra.evidence import ground_places
+from katra.reading_origins import reading_element_id
 from katra.readings import Origin, TypedDfd
 from katra.system_model import (
     DataFlow,
@@ -35,7 +35,6 @@ from katra.system_model import (
     ModelIndex,
     SystemModel,
     TrustBoundary,
-    derive_element_id,
 )
 from katra.validation import (
     READING_ARROWS,
@@ -227,33 +226,13 @@ class _ReadFlow:
     origin: Origin
 
 
-def _reading_id(kind: type[Element] | None, name: str) -> str | None:
-    """The Element ID of a reading's item of class ``kind`` and ``name``, from
-    the one function that builds Element IDs. An item of the type
-    ``unknown`` names no class, and a name with no slug has no ID: both give
-    ``None``."""
-    if kind is None:
-        return None
-    try:
-        return derive_element_id(_blank(kind).model_copy(update={"name": name}))
-    except ValueError:
-        return None
-
-
-@cache
-def _blank(kind: type[Element]) -> Element:
-    """An element of class ``kind`` with no field set: a copy of it is much
-    cheaper than a new :meth:`~pydantic.BaseModel.model_construct`, which
-    fills each default again."""
-    return kind.model_construct()
-
-
 def analyst_added(model: SystemModel, readings: Iterable[TypedDfd]) -> list[str]:
     """The ID of each element and data flow of ``model`` that the analyst
     added to one of ``readings``, the job's confirmed readings (story 16).
 
     The mark goes on an element where exactly one item of the readings
-    carries its Element ID, from :func:`derive_element_id`, and that item
+    carries its Element ID, from
+    :func:`~katra.system_model.derive_element_id`, and that item
     has the origin ``added``. It goes on a data flow where exactly one data
     flow of the readings runs between the Element IDs of its two ends, in
     the pairs that :func:`~katra.validation.arrow_pairs` gives, and that
@@ -278,12 +257,14 @@ def analyst_added(model: SystemModel, readings: Iterable[TypedDfd]) -> list[str]
         for element, same_name, _ in drawn_elements(model, dfd):
             held[element.name] = [each.id for each in same_name]
             named.update(held[element.name])
-            element_id = _reading_id(READING_TYPE_CLASSES[element.type], element.name)
+            element_id = reading_element_id(
+                READING_TYPE_CLASSES[element.type], element.name
+            )
             ids[element.name] = element_id
             if element_id is not None:
                 origins[element_id].append(element.origin)
         for boundary in dfd.trust_boundaries:
-            boundary_id = _reading_id(TrustBoundary, boundary.name)
+            boundary_id = reading_element_id(TrustBoundary, boundary.name)
             if boundary_id is not None:
                 origins[boundary_id].append(boundary.origin)
         for flow in dfd.data_flows:
