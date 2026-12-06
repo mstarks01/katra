@@ -3699,6 +3699,50 @@ def test_the_reading_editor_shows_the_image_as_a_thumbnail(browser):
     assert (hovered, left, pinned, closed) == (True, False, True, False)
 
 
+def test_escape_and_a_click_outside_close_the_pinned_image(browser):
+    """A click pins the large image open. Escape closes it, and so does a
+    click outside the thumbnail."""
+    page, errors = _editor_page(browser, _reading())
+    large = page.locator(".reading-thumb-large")
+    page.click(".reading-thumb")
+    page.mouse.move(5, 890)
+    pinned = large.is_visible()
+    page.keyboard.press("Escape")
+    after_escape = large.is_visible()
+    page.click(".reading-thumb")
+    page.mouse.move(5, 890)
+    pinned_again = large.is_visible()
+    page.mouse.click(5, 890)
+    after_click = (large.is_visible(), page.get_attribute(".reading-thumb", "aria-expanded"))
+    page.close()
+
+    assert errors == []
+    assert (pinned, after_escape, pinned_again) == (True, False, True)
+    assert after_click == (False, "false")
+
+
+def test_a_focused_data_flow_shows_its_focus_along_its_line(browser):
+    """After Enter in a data flow's label editor, the focus returns to the
+    data flow. Its focus mark follows the line: the browser's box outline
+    does not show."""
+    page, errors = _editor_page(browser, _reading())
+    page.dblclick("text.flow-label >> nth=0")
+    page.fill(".reading-label-edit input[aria-label=Data]", "carts")
+    page.keyboard.press("Enter")
+    focus = page.evaluate(
+        """() => {
+          const node = document.activeElement;
+          const style = getComputedStyle(node);
+          return [node.getAttribute('class'), style.outlineStyle, style.stroke];
+        }"""
+    )
+    page.close()
+
+    assert errors == []
+    assert focus[:2] == ["flow-hit", "none"]
+    assert focus[2] != "rgba(0, 0, 0, 0)"
+
+
 def test_the_reading_editor_draws_an_image_file_on_a_canvas(browser):
     """A page that holds the image file gives it to the editor, which draws
     it on a canvas, so the page policy needs no blob: or data: image."""
@@ -8986,6 +9030,176 @@ def test_a_files_image_is_reviewed_on_the_form_and_its_confirm_writes_to_files(
         "confirmed": added["reading"]["id"],
         "draft": None,
     }
+
+
+def _files_image(page, name: str) -> dict:
+    """Upload ``TINY_PNG`` to Files as the image ``name``, and give the
+    service's answer."""
+    return page.evaluate(
+        """([name, data]) => fetch('/workspace/files/images', {method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({name, data})}).then((r) => r.json())""",
+        [name, TINY_PNG],
+    )
+
+
+def test_a_confirm_on_the_files_review_page_shows_the_confirmed_reading(
+    image_form,
+):
+    """Confirm on the review page of a Files image says so, states that
+    analyses use the reading, and hides "Discard the draft"."""
+    page, errors = image_form
+    added = _files_image(page, "Network")
+    page.goto(f"/files/{added['id']}/reading")
+    page.wait_for_selector("#reading-host g.element")
+    draft = (
+        page.inner_text("#reading-state"),
+        page.is_visible("#discard-draft"),
+    )
+    page.click("#reading-host .reading-confirm button")
+    page.wait_for_selector("#reading-notice:not([hidden])")
+    page.wait_for_selector("#discard-draft", state="hidden")
+    notice = page.inner_text("#reading-notice")
+    state = page.inner_text("#reading-state")
+    problem = page.is_visible("#reading-problem")
+
+    assert errors == []
+    assert draft == (
+        "This reading is a draft. Confirm it before an analysis can use it.",
+        True,
+    )
+    assert notice == (
+        "The reading is confirmed. Each later analysis that uses this file uses it."
+    )
+    assert state.startswith("This reading is confirmed, and analyses use it.")
+    assert problem is False
+
+
+def test_a_save_answer_keeps_the_label_editor_that_the_person_opened(
+    image_form,
+):
+    """The answer of a save that arrives while a label editor is open leaves
+    that editor open, with its text and the focus."""
+    page, errors = image_form
+    _two_rows_in_review(page)
+    page.evaluate(HELD_FIRST_REQUEST, "PUT")
+    _rename(page, "Browser", "Shopper")
+    page.evaluate("fireSaves()")
+    page.dblclick(_element_at("API"))
+    page.wait_for_selector(".reading-label-edit input")
+    page.evaluate("window.releaseFirst()")
+    page.wait_for_function("() => window.answered >= 1")
+    page.wait_for_timeout(100)
+    editors = page.locator(".reading-label-edit").count()
+    text = page.input_value(".reading-label-edit input")
+    focused = page.evaluate(
+        "Boolean(document.activeElement.closest('.reading-label-edit'))"
+    )
+
+    assert errors == []
+    assert (editors, text, focused) == (1, "API", True)
+
+
+def test_cancel_during_the_read_of_a_files_image_keeps_the_page(image_form):
+    """Cancel during the read of an image closes the dialog, and the page
+    stays on Files. The service still keeps the file, and the page says so
+    when the read ends."""
+    import base64
+
+    page, errors = image_form
+    page.goto("/files")
+    held: list = []
+    page.route("**/workspace/files/images", lambda route: held.append(route))
+    with page.expect_file_chooser() as chosen:
+        page.click("#upload-file-button")
+    chosen.value.set_files(
+        {"name": "net.png", "mimeType": "image/png", "buffer": base64.b64decode(TINY_PNG)}
+    )
+    page.wait_for_selector("#upload-dialog[open]")
+    page.click("#upload-save")
+    for _ in range(100):
+        if held:
+            break
+        page.wait_for_timeout(20)
+    page.click("#upload-cancel")
+    waiting = page.inner_text("#files-notice")
+    with page.expect_response("**/workspace/files/images"):
+        held[0].continue_()
+    page.wait_for_selector("#files-list td.name")
+    page.wait_for_timeout(200)
+
+    assert errors == []
+    assert page.is_hidden("#upload-dialog")
+    assert waiting == (
+        "The service still reads net.png. The page stays here,"
+        " and the file shows in Files when the read ends."
+    )
+    assert page.url.endswith("/files")
+    assert page.inner_text("#files-list td.name") == "net.png"
+    assert page.inner_text("#files-notice") == (
+        "“net.png” is in Files. Select Review to check its reading."
+    )
+
+
+def test_a_refused_image_shows_on_its_row_and_the_wait_line_counts_each_state(
+    image_form,
+):
+    """An image over the size limit shows as a Failed row with the reason,
+    not at the foot of the form. The line under "Prepare analysis" counts the
+    rows of each state that holds it back."""
+    import base64
+
+    from katra.images import MAX_IMAGE_BYTES, TOO_LARGE_FILE
+
+    page, errors = image_form
+    page.click("#upload")
+    with page.expect_file_chooser() as chosen:
+        page.click("#upload-computer")
+    chosen.value.set_files(
+        [
+            {"name": "big.png", "mimeType": "image/png", "buffer": b"\0" * (MAX_IMAGE_BYTES + 1)},
+            {"name": "ok.png", "mimeType": "image/png", "buffer": base64.b64decode(TINY_PNG)},
+        ]
+    )
+    page.wait_for_selector("#diagram-rows li:has-text('ok.png · Needs review')")
+    big = page.inner_text("#diagram-rows li:has-text('big.png')")
+    wait = page.inner_text("#diagram-wait")
+    foot = page.is_visible("#problem")
+
+    assert errors == []
+    assert big.startswith(f"Diagram: big.png · Failed: {TOO_LARGE_FILE}")
+    assert wait == "2 diagrams are not ready: 1 to review, 1 failed."
+    assert foot is False
+
+
+def test_a_files_image_deleted_before_prepare_shows_its_row_as_missing(
+    image_form,
+):
+    """Where the service refuses the analysis because a Files image is gone,
+    the form reads Files again, and the row of that image shows as Missing."""
+    page, errors = image_form
+    added = _files_image(page, "Network")
+    page.fill("#analysis-name", "Image analysis")
+    open_frameworks(page)
+    page.locator('input[name="framework"]').first.check()
+    close_frameworks(page)
+    page.click("#upload")
+    page.click("#upload-files")
+    page.wait_for_selector("#files-dialog[open] #files-rows label")
+    page.check("#files-rows input[type=checkbox]")
+    page.click("#files-select")
+    page.click("#diagram-rows >> text=Review")
+    page.click("#diagram-review .reading-confirm button")
+    page.wait_for_selector("#diagram-rows li:has-text('Network · Confirmed')")
+    page.evaluate(
+        "(id) => fetch('/workspace/files/' + id, {method: 'DELETE'})", added["id"]
+    )
+    with page.expect_response("**/analyze"):
+        page.click("#go")
+    page.wait_for_selector("#diagram-rows li:has-text('Network · Missing')")
+
+    assert errors == []
+    assert page.is_disabled("#go")
 
 
 def test_the_files_dialog_adds_images_only_while_the_analysis_has_room(image_form):
