@@ -59,6 +59,12 @@ const modelDiagram = (() => {
   };
   const meets = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
   const within = (pt, b) => pt.x > b.x && pt.x < b.x + b.w && pt.y > b.y && pt.y < b.y + b.h;
+  // How many of `points` lie inside the box `b`.
+  const countWithin = (points, b) => {
+    let count = 0;
+    for (const pt of points) if (within(pt, b)) count += 1;
+    return count;
+  };
   // Every order of `items`, the given order first.
   const orders = items => (items.length <= 1 ? [items] : items.flatMap((item, at) =>
     orders([...items.slice(0, at), ...items.slice(at + 1)]).map(rest => [item, ...rest])));
@@ -158,11 +164,14 @@ const modelDiagram = (() => {
     if (!nodes.length && !used.length) return null;
     const zoneAt = new Map();
     used.forEach(zone => zone.members.forEach(i => zoneAt.set(i, zone)));
-    const spread = order => flows.reduce((sum, f) => {
-      const a = order.indexOf(zoneAt.get(index.get(f.source)));
-      const b = order.indexOf(zoneAt.get(index.get(f.destination)));
-      return a < 0 || b < 0 ? sum : sum + Math.abs(a - b);
-    }, 0);
+    // The two trust boundaries of each flow between two drawn trust
+    // boundaries, and the distance of the flows between columns in an order.
+    const zonePairs = flows.map(f => [zoneAt.get(index.get(f.source)), zoneAt.get(index.get(f.destination))])
+      .filter(([a, b]) => a && b && a !== b);
+    const spread = order => {
+      const at = new Map(order.map((zone, l) => [zone, l]));
+      return zonePairs.reduce((sum, [a, b]) => sum + Math.abs(at.get(a) - at.get(b)), 0);
+    };
     const placeIn = zone => (columnOrder.includes(zone.id) ? columnOrder.indexOf(zone.id) : columnOrder.length);
     const best = columnOrder ? [...used].sort((a, b) => placeIn(a) - placeIn(b))
       : used.length > 6 ? used
@@ -399,10 +408,11 @@ const modelDiagram = (() => {
         const touches = traces[n].some(pt => within(pt, { x: label.x - 10, y: label.y - 10, w: label.w + 20, h: label.h + 20 }));
         return 1000 * (boxes.some(b => meets(label, b)) + taken.some(t => meets(label, t)) + !inside + !touches)
           + 300 * headers.some(h => meets(label, h))
-          + 20 * traces.reduce((sum, trace, other) => sum
-            + (other === n ? 0 : trace.filter(pt => within(pt, label)).length), 0);
+          + 20 * traces.reduce((sum, trace, other) => sum + (other === n ? 0 : countWithin(trace, label)), 0);
       };
-      const spot = spots.reduce((kept, each) => (cost(each) < cost(kept) ? each : kept));
+      // The first spot of the lowest cost.
+      const costs = spots.map(cost);
+      const spot = spots[costs.indexOf(Math.min(...costs))];
       const label = { x: spot.x - w / 2, y: spot.y - 8, w, h: 16 };
       taken.push(label);
       labels.append(

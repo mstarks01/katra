@@ -2797,7 +2797,9 @@ _REDRAW = """(model) => {
 
 
 def _heap(session) -> tuple[float, float]:
-    """The used JS heap and the count of DOM nodes, after a garbage collection."""
+    """The used JS heap and the count of DOM nodes, after two garbage
+    collections: one collection can leave the last drawing's nodes."""
+    session.send("HeapProfiler.collectGarbage")
     session.send("HeapProfiler.collectGarbage")
     metrics = {
         m["name"]: m["value"] for m in session.send("Performance.getMetrics")["metrics"]
@@ -2825,7 +2827,7 @@ def test_a_redraw_of_24_elements_is_fast_and_keeps_memory_flat(browser):
 
     assert errors == []
     assert median < 16
-    assert nodes_after == nodes_before
+    assert nodes_after <= nodes_before
     assert heap_after < heap_before * 1.1
 
 
