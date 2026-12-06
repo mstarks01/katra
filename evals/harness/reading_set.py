@@ -88,7 +88,8 @@ ENTRY_FILE = "entry.json"
 #: The name of an entry's image, before its suffix, and each suffix of an
 #: image that the upload takes.
 IMAGE_STEM = "image"
-IMAGE_SUFFIXES = frozenset({".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".tiff"})
+ImageSuffix = Literal[".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".tiff"]
+IMAGE_SUFFIXES: frozenset[str] = frozenset(get_args(ImageSuffix))
 #: The name of an entry folder: ``<NN>-<slug>``.
 ENTRY_DIR = r"^[0-9]{2}-[a-z0-9]+(-[a-z0-9]+)*$"
 
@@ -314,6 +315,7 @@ def reading_model(read: TypedDfd | ImageRead) -> ConvertedReading:
         if element.type == "unknown":
             unknown_types.add(element_id)
     flows: list[DataFlow] = []
+    flow_ids: set[str] = set()
     undirected: set[str] = set()
     for flow in read.data_flows:
         source = ids.get(flow.source.name) if flow.source.kind == "element" else None
@@ -328,9 +330,10 @@ def reading_model(read: TypedDfd | ImageRead) -> ConvertedReading:
             dropped.append(said)
             continue
         flow_id = make_flow_id(source, destination, name)
-        if flow_id in {each.id for each in flows}:
+        if flow_id in flow_ids:
             dropped.append(said)
             continue
+        flow_ids.add(flow_id)
         flows.append(
             DataFlow(
                 id=flow_id,
