@@ -3280,6 +3280,26 @@ def test_confirm_is_refused_where_the_server_refuses_the_reading(browser):
     require_confirmable(TypedDfd.model_validate(confirmed[-1]))
 
 
+def test_a_name_stays_made_up_until_the_person_changes_it(browser):
+    """A made-up name stays made up where the person saves the label editor
+    with the same name, as when only the type changes; a new name is
+    stated."""
+    page, errors = _editor_page(browser, _reading())
+    page.dblclick(_element_at("Box 1"))
+    page.select_option(".reading-label-edit select", "process")
+    page.click(".reading-label-edit button")
+    kept = _last_change(page).elements[2]
+    page.dblclick(_element_at("Box 1"))
+    page.fill(".reading-label-edit input", "Proxy")
+    page.keyboard.press("Enter")
+    renamed = _last_change(page).elements[2]
+    page.close()
+
+    assert errors == []
+    assert (kept.name, kept.type, kept.name_stated) == ("Box 1", "process", False)
+    assert (renamed.name, renamed.name_stated) == ("Proxy", True)
+
+
 def test_the_reading_editor_refuses_a_value_it_does_not_know(browser):
     """A type, a direction or a drawn kind with no row in the editor throws
     when the editor mounts, also where the value names a property that each

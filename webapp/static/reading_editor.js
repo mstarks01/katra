@@ -392,15 +392,23 @@ function mountReadingEditor(container, reading, { typeNouns, limits, imageUrl, o
     line.textContent = text;
     where.append(line);
   };
-  const rename = (item, list, name, control) => {
+  // Give `item` the name `name`, or give the reason it is refused. A new
+  // name is the person's, so the model no longer made it up.
+  const setName = (item, list, name) => {
     const refused = nameRefusal(name, list, item);
+    if (!refused && name !== item.name) {
+      item.name = name;
+      item.name_stated = true;
+    }
+    return refused;
+  };
+  const rename = (item, list, name, control) => {
+    const refused = setName(item, list, name);
     if (refused) {
       control.value = item.name;
       say(selectedPanel, refused);
       return;
     }
-    item.name = name;
-    item.name_stated = true;
     change();
   };
   const boundaryOptions = [{ value: "", text: UNPLACED }];
@@ -577,14 +585,12 @@ function mountReadingEditor(container, reading, { typeNouns, limits, imageUrl, o
           [thing.data, thing.protocol] = values;
         } else {
           const list = item.kind === "element" ? elements : boundaries;
-          const refused = nameRefusal(values[0], list, thing);
+          const refused = setName(thing, list, values[0]);
           if (refused) {
             say(editor, refused);
             inputs[0].focus();
             return;
           }
-          thing.name = values[0];
-          thing.name_stated = true;
           if (type) thing.type = type.value;
         }
       }
