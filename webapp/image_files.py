@@ -562,6 +562,7 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
         in the decode. The reading then waits and tries again, up to
         :data:`BUSY_TRIES` times. The refusal comes before the reservation,
         so a try that meets it spends nothing."""
+        busy = _READING_FAULT
         for _ in range(BUSY_TRIES):
             if entry.removed:
                 return None
@@ -592,8 +593,9 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
                 return outcome
             if outcome.cause != "busy":
                 return outcome.message
+            busy = outcome.message
             await asyncio.sleep(BUSY_WAIT_SECONDS)
-        return outcome.message
+        return busy
 
     @app.post("/workspace/readings")
     async def start_form_reading(request: Request) -> Response:
