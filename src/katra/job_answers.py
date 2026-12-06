@@ -515,8 +515,8 @@ class AnswersSaved:
 class Started:
     """A job admitted and started: a submission, a Resumed Job or an amended job.
 
-    ``removed_emoji`` counts the emoji that a submission's own sources lost
-    (:func:`~katra.emoji.without_emoji`).
+    ``removed_emoji`` counts the emoji that the sources of a submission or
+    the text of an amendment lost (:func:`~katra.emoji.without_emoji`).
     """
 
     job_id: str
@@ -851,9 +851,9 @@ class JobAnswers:
            gets the refusal of one that the deployment does not carry
            (ADR 0148);
         2. the sources: the body's, with a caller's ``owner_file_id`` refused
-           (:func:`~katra.links.refuse_owner_file_sources`) and each emoji
-           removed (:func:`sources_without_emoji`), then a
-           copy of each Owner File it names (:meth:`owner_file_sources`), and
+           (:func:`~katra.links.refuse_owner_file_sources`), then a
+           copy of each Owner File it names (:meth:`owner_file_sources`), each
+           with each emoji removed (:func:`sources_without_emoji`), and
            a caller's own ``answers`` Source refused as :class:`Refused` by
            :func:`~katra.links.refuse_answers_source`;
         3. the source limits, which raise
@@ -876,8 +876,10 @@ class JobAnswers:
         )
         sources = list(submission.sources)
         self._refusing(refuse_owner_file_sources, sources)
-        sources, removed = sources_without_emoji(sources)
         sources += await self.owner_file_sources(owner_id, submission.owner_files)
+        sources, removed = await anyio.to_thread.run_sync(
+            sources_without_emoji, sources
+        )
         controls = await self.control_copies(owner_id, submission.controls)
         names = [framework.name for framework in selection]
         for copy in controls:
@@ -1106,7 +1108,9 @@ class JobAnswers:
     ) -> Started:
         """Start the job that extracts a paused job's description again (ADR 0072).
 
-        The new job reads the paused job's sources with the amendment added,
+        The amendment loses each emoji (:func:`~katra.emoji.without_emoji`),
+        and ``removed_emoji`` of the answer counts them. The new job reads the
+        paused job's sources with the amendment added,
         pauses again, and carries the paused job's answers, which its own
         questions take where they still ask them. It copies the paused job's
         Controls with no store read, and matches them again against its own
@@ -1115,6 +1119,12 @@ class JobAnswers:
         answerable = await self.answerable(job_id, owner_id)
         parent = answerable.record
         await self.refuse_unrunnable(parent, caller_role=caller_role)
+        text, removed = await anyio.to_thread.run_sync(without_emoji, text)
+        if removed and not text.strip():
+            raise Refused(
+                "The amendment holds only emoji, and the service removes each"
+                " emoji. Write what is true in words."
+            )
         state = answerable.state()
         amended = await anyio.to_thread.run_sync(
             partial(
@@ -1135,7 +1145,8 @@ class JobAnswers:
             controls=parent.controls,
             assertion_pass=self.carries_catalog,
         )
-        return await self.admit(record, start=start)
+        started = await self.admit(record, start=start)
+        return replace(started, removed_emoji=removed)
 
     async def carried_from(
         self, job_id: str | None, owner_id: str, *, asks: bool

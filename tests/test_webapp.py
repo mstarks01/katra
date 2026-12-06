@@ -2650,6 +2650,28 @@ class TestEmojiAtUpload:
             self.PLAIN
         )
 
+    def test_a_copy_of_an_owner_file_loses_its_emoji(self, tiers):
+        """A file that the store holds with an emoji, from before the removal,
+        reaches the job with no emoji."""
+        client, store = self.client_and_store(tiers)
+        file = OwnerFile.create(
+            owner_id=WEB_OWNER,
+            name="Kickoff call",
+            kind="transcript",
+            text=self.PICTURED,
+        )
+        assert asyncio.run(store.add_file(file, self.PICTURED, limit=100)) == "added"
+        body = posted("A web app.") | {"owner_files": [file.id]}
+
+        started = client.post("/analyze", json=body, headers=SAME_ORIGIN)
+
+        assert started.status_code == 200, started.text
+        assert started.json()["removed_emoji"] == 2
+        record = asyncio.run(store.get(started.json()["run"]))
+        assert [source.text for source in record.sources if source.owner_file_id] == [
+            self.PLAIN
+        ]
+
     def test_an_analysis_with_no_emoji_counts_none(self, client):
         started = client.post(
             "/analyze", json=posted("A web app."), headers=SAME_ORIGIN

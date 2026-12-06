@@ -6,6 +6,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TypedDict
 
+import anyio.to_thread
 from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 from pydantic import BaseModel, ConfigDict
@@ -169,7 +170,7 @@ def add_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
                 refusal_text,
             ),
         )
-        text, removed = without_emoji(upload.text)
+        text, removed = await anyio.to_thread.run_sync(without_emoji, upload.text)
         refusal = upload_refusal(
             upload.name,
             upload.kind,

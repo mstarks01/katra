@@ -116,19 +116,19 @@
     return n;
   };
   const code = (text) => el("code", null, text);
+  const SVG_NS = "http://www.w3.org/2000/svg";
+  const svg = (tag, attributes = {}, text = null) => {
+    const node = document.createElementNS(SVG_NS, tag);
+    Object.entries(attributes).forEach(([name, value]) => node.setAttribute(name, String(value)));
+    if (text != null) node.textContent = text;
+    return node;
+  };
   // The warning sign of a caveat, drawn as an icon and not as a character,
   // so that no font draws it as an emoji. The words beside it say the warning.
   const warningIcon = () => {
-    const ns = "http://www.w3.org/2000/svg";
-    const icon = document.createElementNS(ns, "svg");
-    const attributes = { "aria-hidden": "true", class: "warning-icon", viewBox: "0 0 24 24", width: "14", height: "14",
-      fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round" };
-    Object.entries(attributes).forEach(([name, value]) => icon.setAttribute(name, value));
-    ["M12 3 2 21h20Z", "M12 10v5", "M12 18h.01"].forEach(d => {
-      const path = document.createElementNS(ns, "path");
-      path.setAttribute("d", d);
-      icon.append(path);
-    });
+    const icon = svg("svg", { "aria-hidden": "true", class: "warning-icon", viewBox: "0 0 24 24", width: 14, height: 14,
+      fill: "none", stroke: "currentColor", "stroke-width": 2, "stroke-linecap": "round", "stroke-linejoin": "round" });
+    ["M12 3 2 21h20Z", "M12 10v5", "M12 18h.01"].forEach(d => icon.append(svg("path", { d })));
     return icon;
   };
   // A caveat note: the warning icon, then the words.
@@ -1674,13 +1674,6 @@
   // the input made. Whether a flow crosses a boundary is the service's
   // reading too (boundary_crossings), never the page's.
   const ASSUMED_ZONES = new Set(JSON.parse($("assumed_zones").textContent));
-  const SVG_NS = "http://www.w3.org/2000/svg";
-  const svg = (tag, attributes = {}, text = null) => {
-    const node = document.createElementNS(SVG_NS, tag);
-    Object.entries(attributes).forEach(([name, value]) => node.setAttribute(name, String(value)));
-    if (text != null) node.textContent = text;
-    return node;
-  };
   // A label cut to `max` characters; the whole text is in the node's title.
   const clip = (text, max) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
   // A name in at most two lines of about `width` characters.

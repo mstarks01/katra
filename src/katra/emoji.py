@@ -79,10 +79,15 @@ _TRAIL = _char_class(
     {"\ufe0e", "\ufe0f", KEYCAP, *EMOJI_MODIFIERS, *map(chr, range(0xE0020, 0xE0080))}
 )
 
-#: A run of parts and their marks, joined by U+200D. The run starts with at
-#: most one selector, so one search costs one pass over the text.
+#: A flag: a pair of regional indicator symbols.
+_FLAG = _char_class(map(chr, range(0x1F1E6, 0x1F200))) * 2
+
+#: A run of parts and their marks, joined by U+200D. A flag is one part. The
+#: run starts with at most one selector, so one search costs one pass over
+#: the text.
 _EMOJI_SEQUENCE = re.compile(
-    rf"[\ufe0e\ufe0f]?{_PART}{_TRAIL}*(?:\u200d(?:{_PART}{_TRAIL}*)?)*"
+    rf"[\ufe0e\ufe0f]?(?:{_FLAG}|{_PART}){_TRAIL}*"
+    rf"(?:\u200d(?:(?:{_FLAG}|{_PART}){_TRAIL}*)?)*"
 )
 
 
@@ -92,6 +97,7 @@ def without_emoji(text: str) -> tuple[str, int]:
     **The one reader of the removal.** An emoji goes with the selectors, the
     modifiers, the joiners and the parts of its sequence. A run that holds no
     character of :data:`EMOJI` stays, so a text-style sign such as © stays.
+    The pass is linear in the text; a route runs it off the event loop.
     """
     removed = 0
 

@@ -94,13 +94,14 @@ def test_the_joiner_and_the_fillers_are_named_by_unicode():
 
 
 def test_the_set_holds_each_part_and_no_other_character():
-    assert SHOWN_AS_CODE_POINT == (
-        (_in_category("Cf") - PREPENDED_CONCATENATION_MARKS)
-        | VARIATION_SELECTORS
-        | {COMBINING_GRAPHEME_JOINER}
-        | HANGUL_FILLERS
-        | EMOJI
-    )
+    """Before Unicode 15.0.0 some format characters are unassigned, so there
+    the set only has to hold each part."""
+    parts = VARIATION_SELECTORS | {COMBINING_GRAPHEME_JOINER} | HANGUL_FILLERS | EMOJI
+    formats = _in_category("Cf") - PREPENDED_CONCATENATION_MARKS
+    if _UNICODE_VERSION >= (15, 0, 0):
+        assert SHOWN_AS_CODE_POINT == formats | parts
+    else:
+        assert formats | parts <= SHOWN_AS_CODE_POINT
 
 
 def test_each_character_of_the_set_shows_as_its_code_point():

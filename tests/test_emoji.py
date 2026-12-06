@@ -10,14 +10,13 @@ import unicodedata
 import pytest
 
 from katra.emoji import EMOJI, EMOJI_DATA, EMOJI_MODIFIERS, KEYCAP, without_emoji
+from katra.sources import MAX_SOURCE_BYTES_CEILING
+
+_UNICODE_VERSION = tuple(map(int, unicodedata.unidata_version.split(".")))
 
 #: The SHA-256 of ``emoji-data.txt`` of Unicode 15.1.0, as unicode.org serves
 #: it at https://www.unicode.org/Public/15.1.0/ucd/emoji/emoji-data.txt.
 PINNED_DIGEST = "d7aef489c8fe4c14f09ea5695200277c6b93ac82ac60845cdd2161b0d6835cc1"
-
-#: The largest body that an upload route reads in these tests: the source
-#: limit of the web app tests, 100 KiB, in characters of four bytes.
-LIMIT_CHARS = 100 * 1024
 
 
 def _listed(name: str) -> set[str]:
@@ -59,9 +58,13 @@ def test_the_set_holds_no_sign_that_fonts_draw_as_text():
 
 
 def test_each_emoji_is_a_symbol_or_the_keycap_mark():
-    """The Unicode data of this Python assigns each emoji: no code point of the
-    set is unassigned (``Cn``)."""
-    assert {unicodedata.category(char) for char in EMOJI} == {"So", "Sk", "Sm", "Me"}
+    """Unicode 15.1.0 assigns each emoji. An older version of the Unicode data
+    does not assign some of them yet (``Cn``)."""
+    categories = {unicodedata.category(char) for char in EMOJI}
+    if _UNICODE_VERSION >= (15, 1, 0):
+        assert categories == {"So", "Sk", "Sm", "Me"}
+    else:
+        assert categories <= {"So", "Sk", "Sm", "Me", "Cn"}
 
 
 @pytest.mark.parametrize(
@@ -71,6 +74,7 @@ def test_each_emoji_is_a_symbol_or_the_keycap_mark():
         ("Locked \U0001f512.", "Locked .", 1),
         ("Up \U0001f44d\U0001f3fd \U0001f44d\U0001f44d", "Up  ", 3),
         ("Family \U0001f468\u200d\U0001f469\u200d\U0001f467!", "Family !", 1),
+        ("Flags \U0001f1fa\U0001f1f8\U0001f1ec\U0001f1e7.", "Flags .", 2),
         ("Flag \U0001f3f3\ufe0f\u200d\U0001f308.", "Flag .", 1),
         ("Runner \U0001f3c3\u200d\u2640\ufe0f.", "Runner .", 1),
         ("Key 1\ufe0f\u20e3.", "Key 1.", 1),
@@ -97,10 +101,17 @@ def test_the_removal_takes_each_emoji_with_its_sequence(text, kept, count):
     ["\U0001f512", "\ufe0f", "\u00a9\u200d", "\U0001f3f3\ufe0f\u200d", "\u200d"],
     ids=["emoji", "selector", "joined-sign", "joined-flag", "joiner"],
 )
-def test_the_removal_of_a_text_at_the_limit_is_one_pass(unit):
-    """A run of one repeated unit up to the size limit takes one pass: a
-    search that went back over the run would take minutes."""
-    text = unit * (LIMIT_CHARS // len(unit))
-    started = time.monotonic()
-    without_emoji(text)
-    assert time.monotonic() - started < 2.0
+def test_the_removal_is_linear_up_to_the_ceiling_of_a_source(unit):
+    """A run of one repeated unit at the ceiling of one source takes about
+    ten times the time of a tenth of it: one pass, and no search that goes
+    back over the run. A ratio, so a loaded machine does not fail it."""
+
+    def seconds(size: int) -> float:
+        text = unit * (size // len(unit.encode()))
+        started = time.perf_counter()
+        without_emoji(text)
+        return time.perf_counter() - started
+
+    small = seconds(MAX_SOURCE_BYTES_CEILING // 10)
+    large = seconds(MAX_SOURCE_BYTES_CEILING)
+    assert large < 30 * small + 0.5

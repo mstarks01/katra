@@ -15,8 +15,9 @@ _HELD_OUT = "\u26a0\ufe0f"
 
 
 def test_the_app_s_own_pages_hold_no_emoji_and_no_warning_character():
-    """A page file, and each Python file that writes page text, holds no
-    emoji, no U+26A0 and no U+FE0F, raw or as a script escape."""
+    """A page file, and each Python file that writes page text, holds no raw
+    emoji, no raw U+26A0 and no raw U+FE0F, and no escape of U+26A0 in the
+    form that a script writes."""
     held: dict[str, list[str]] = {}
     for path in source_files(*PYTHON, suffixes=(".html", ".js", ".css", ".py")):
         text = path.read_text(encoding="utf-8")

@@ -622,7 +622,9 @@ def add_run_routes(app: FastAPI, cell: Cell, workspace: Workspace) -> None:
                 start=workspace.start(current.deadline_seconds, answers),
                 caller_role=caller_of(request).role,
             )
-        return JSONResponse({"run": started.job_id})
+        return JSONResponse(
+            {"run": started.job_id, "removed_emoji": started.removed_emoji}
+        )
 
     @app.get("/events/{run_id}")
     async def events(run_id: str, request: Request) -> Response:
