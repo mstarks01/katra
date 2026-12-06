@@ -441,11 +441,11 @@ from computer" reads a file from your computer. "Select from Files" opens a
 dialog with a checklist of your files and a "Manage files" link. The box shows
 each chosen file as a chip with a Remove button. The submission sends the
 chosen IDs in `owner_files`, and the server copies each file's text into the
-job as a Source with the file's name as its label (ADR 0119). A diagram
-image from Files goes to the list of diagrams (see below). A later delete or a
-new upload changes no job and no report. When a chosen file is gone, the submission is
-refused and the form shows the file as "Missing". An analysis that you open
-again lists "Files used" from its own copies.
+job as a Source with the file's name as its label (ADR 0119). A diagram image
+from Files goes to the list of diagrams (see below). A later delete or a new
+upload changes no job and no report. When a chosen file is gone, the
+submission is refused and the form shows the file as "Missing". An analysis
+that you open again lists "Files used" from its own copies.
 
 ### Diagrams on the form
 
@@ -487,16 +487,16 @@ other sources of the form.
   again. A reading that expired, that was deleted or that another account
   holds shows as *Missing*, with the same answer as an ID that never was.
 
-The submission also takes `readings`: the IDs of confirmed readings of
-diagram images, in the order of the list. The server writes each one into the job as a `diagram` Source,
-with the Mermaid text that it writes from the typed DFD, and refuses a
-submitted Source that carries a typed DFD of its own (ADRs 0162, 0164). A
-reading ID that is missing, not confirmed, another account's, or older than
-one day for a reading with no file gets the refusal of a missing file. Each
-Source takes the file name as its label, and a repeated name gets " (2)",
-" (3)" in the order of the list, across Files rows and direct rows
-(`katra.sources.numbered_label`). The report shows "Read from an image", the image's digest and the model beside
-the Source's label.
+The submission also takes `readings`: the IDs of confirmed readings of diagram
+images, in the order of the list. The server writes each one into the job as a
+`diagram` Source, with the Mermaid text that it writes from the typed DFD, and
+refuses a submitted Source that carries a typed DFD of its own (ADRs 0162,
+0164). A reading ID that is missing, not confirmed, another account's, or
+older than one day for a reading with no file gets the refusal of a missing
+file. Each Source takes the file name as its label. A repeated name gets a
+number in the order of the list, across Files rows and direct rows, such as
+"net.png (2)" (`katra.sources.numbered_label`). The report shows "Read from an image", the
+image's digest and the model beside the Source's label.
 
 ## The Controls page
 

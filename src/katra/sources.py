@@ -155,8 +155,10 @@ DEFAULT_TRANSCRIPT_LABEL = "Call transcript"
 #: the answers Source.
 ANSWERS_LABEL = "Answers to link questions"
 
-# A label is a citation key, so it is bounded but never rewritten: trimming or
-# escaping one would mean the report cites something the caller did not submit.
+# A label is a citation key, so a caller's label is bounded but never
+# rewritten: trimming or escaping one would mean the report cites something the
+# caller did not submit. The service builds the label of a reading from its
+# image name, and :func:`numbered_label` numbers a repeated one.
 MAX_LABEL_CHARS = 200
 
 # A system name is optional metadata rather than a citation key, so unlike a
@@ -177,7 +179,7 @@ MAX_SYSTEM_NAME_CHARS = 200
 # reach, because nothing here is executing.
 #
 # Rejected rather than stripped, for the reason ``MAX_LABEL_CHARS`` gives: a
-# label is bounded but never rewritten. Normalising one would also silently
+# caller's label is bounded but never rewritten. Normalising one would also silently
 # break the uniqueness check and the gate that resolves a ``source_excerpt``'s
 # ``source_label`` against the job's labels.
 #
@@ -545,9 +547,10 @@ class SourceLimits:
         with no way to say *which* ``'Notes'`` it quoted, and the traceability
         chain the gate exists to protect would be broken while passing it.
 
-        Rejected rather than de-duplicated for the reason labels are never
-        rewritten anywhere else here: renaming a caller's label would make the
-        report cite something they did not submit.
+        Rejected rather than de-duplicated, because a caller's label is never
+        rewritten: renaming it would make the report cite something the caller
+        did not submit. The label of a reading is the service's own, and
+        :func:`numbered_label` numbers a repeated one before this check.
         """
         first: dict[str, int] = {}
         for at, source in enumerate(sources):

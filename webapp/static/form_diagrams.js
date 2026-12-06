@@ -188,6 +188,16 @@ const formDiagrams = (() => {
 
   // ---- the changes of the list ----
 
+  // The first `room` of `items`, and a refusal of the rest: the analysis
+  // takes at most max_sources sources.
+  const within = (items, room, fail) => {
+    const taken = items.slice(0, Math.max(0, room));
+    if (taken.length < items.length) {
+      fail(`An analysis takes at most ${IMAGES.max_sources} sources. Remove one to add another.`);
+    }
+    return taken;
+  };
+
   const remove = (row) => {
     if (open === row) closeReview();
     rows.splice(rows.indexOf(row), 1);
@@ -251,23 +261,21 @@ const formDiagrams = (() => {
     // Add each image of a direct upload, one row each, while the analysis
     // has room for another source. `room` is how many more sources fit.
     async addImages(files, room, fail) {
-      const taken = files.slice(0, Math.max(0, room));
-      if (taken.length < files.length) {
-        fail(`An analysis takes at most ${IMAGES.max_sources} sources. Remove one to add another.`);
-      }
-      await Promise.all(taken.map((file) => addDirect(file, fail)));
+      await Promise.all(within(files, room, fail).map((file) => addDirect(file, fail)));
     },
     // The Files images that the Files dialog ticks, in its order, from the
-    // Files list `files`. A row that the dialog unticks goes.
-    chooseFiles(ids, files) {
+    // Files list `files`, while the analysis has room for more: `room()`
+    // gives it after the unticked rows go. A row that the dialog unticks goes.
+    chooseFiles(ids, files, room, fail) {
       for (const row of rows.filter((each) => each.source === "files" && !ids.includes(each.fileId))) remove(row);
-      for (const id of ids) {
-        if (rows.some((row) => row.source === "files" && row.fileId === id)) continue;
+      const added = ids.filter((id) => !rows.some((row) => row.source === "files" && row.fileId === id));
+      for (const id of within(added, room(), fail)) {
         const file = files.find((each) => each.id === id);
         rows.push({ key: nextKey++, source: "files", name: file.name, fileId: id, readingId: null, reading: null });
       }
       this.refreshFiles(files);
     },
+    maxSources: IMAGES.max_sources,
     fileIds: () => rows.filter((row) => row.source === "files").map((row) => row.fileId),
     // Read the state of each Files row again from the Files list `files`.
     refreshFiles(files) {

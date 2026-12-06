@@ -149,7 +149,6 @@ from katra.authorization import (
 from katra.config_files import stored_secret
 from katra.diagrams import install_reader, reader_fault
 from katra.frameworks import package_for
-from katra.images import IMAGE_EXTENSIONS
 from katra.log_lines import LOG_CONFIG, RequestIds
 from katra.model_tiers import ModelTierConfig
 from katra.network import HSTS, NetworkSettings, network_settings
@@ -189,7 +188,11 @@ from webapp.identity_sources import (
     OidcState,
     add_identity_source_routes,
 )
-from webapp.image_files import add_image_file_routes, form_image_fields
+from webapp.image_files import (
+    add_image_file_routes,
+    form_image_fields,
+    upload_accept,
+)
 from webapp.job_refusals import add_refusal_handlers
 from webapp.login import (
     Access,
@@ -231,7 +234,7 @@ from webapp.runs import add_run_routes
 from webapp.settings_view import (
     build_app_store,
 )
-from webapp.uploads import PAGE_SOURCE_LABELS, SOURCE_FORMATS, UPLOAD_ACCEPT
+from webapp.uploads import PAGE_SOURCE_LABELS, SOURCE_FORMATS
 from webapp.workspace import Workspace
 
 if TYPE_CHECKING:
@@ -517,12 +520,7 @@ def create_app(
                             current.max_owner_files,
                         )
                     ),
-                    upload_accept=(
-                        UPLOAD_ACCEPT + escape("," + ",".join(IMAGE_EXTENSIONS))
-                        if current.image_model is not None
-                        else UPLOAD_ACCEPT
-                    ),
-                    max_sources=str(current.answers.limits.max_sources),
+                    upload_accept=upload_accept(current),
                     diagram_images=script_json(form_image_fields(current)),
                     page_labels=script_json(PAGE_SOURCE_LABELS),
                     element_type_nouns=script_json(dict(ELEMENT_TYPE_NOUNS)),

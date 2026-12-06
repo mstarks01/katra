@@ -8822,7 +8822,7 @@ def test_the_form_reads_each_image_and_waits_for_its_review(image_form):
     page.wait_for_selector("#diagram-review canvas.reading-thumb-small")
     heading = page.inner_text("#diagram-review-name")
     notes = page.locator("#diagram-review .reading-confirm-note").count()
-    page.click("#diagram-review >> text=Confirm")
+    page.click("#diagram-review .reading-confirm button")
     page.wait_for_selector("#diagram-rows li:has-text('front.png · Confirmed')")
     one_left = page.inner_text("#diagram-wait")
     with page.expect_request("**/workspace/readings/*") as removed:
@@ -8850,7 +8850,7 @@ def test_a_kept_diagram_that_is_gone_shows_as_missing(image_form):
     _add_images(page, "kept.png")
     page.wait_for_selector("#diagram-rows li:has-text('Needs review')")
     page.click("#diagram-rows >> text=Review")
-    page.click("#diagram-review >> text=Confirm")
+    page.click("#diagram-review .reading-confirm button")
     page.wait_for_selector("#diagram-rows li:has-text('Confirmed')")
     kept = page.evaluate("formDiagrams.kept()")
     gone = {**kept[0], "name": "gone.png", "readingId": "reading-" + "0" * 32}
@@ -8866,3 +8866,36 @@ def test_a_kept_diagram_that_is_gone_shows_as_missing(image_form):
 
     assert errors == []
     assert held_back == (True, "1 diagram needs review.")
+
+
+def test_a_files_image_is_reviewed_on_the_form_and_its_confirm_writes_to_files(
+    image_form,
+):
+    """A Files image with a draft only enters the list as Review. Its review
+    shows the line about later analyses above Confirm, and the confirm makes
+    the Files reading confirmed."""
+    page, errors = image_form
+    added = page.evaluate(
+        """(data) => fetch('/workspace/files/images', {method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({name: 'Network', data})}).then((r) => r.json())""",
+        TINY_PNG,
+    )
+    page.click("#upload")
+    page.click("#upload-files")
+    page.wait_for_selector("#files-dialog[open] #files-rows label")
+    page.check("#files-rows input[type=checkbox]")
+    page.click("#files-select")
+    page.wait_for_selector("#diagram-rows li:has-text('Network · Needs review')")
+    page.click("#diagram-rows >> text=Review")
+    note = page.locator("#diagram-review .reading-confirm-note").inner_text()
+    page.click("#diagram-review .reading-confirm button")
+    page.wait_for_selector("#diagram-rows li:has-text('Network · Confirmed')")
+    listed = page.evaluate("fetch('/workspace/files').then((r) => r.json())")
+
+    assert errors == []
+    assert note.startswith("Confirm changes the reading in Files")
+    assert listed[0]["readings"] == {
+        "confirmed": added["reading"]["id"],
+        "draft": None,
+    }

@@ -91,7 +91,7 @@ from webapp.page import (
     response,
     script_json,
 )
-from webapp.uploads import PAGE_SOURCE_LABELS
+from webapp.uploads import PAGE_SOURCE_LABELS, UPLOAD_ACCEPT
 
 logger = logging.getLogger(__name__)
 
@@ -513,7 +513,7 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
         uploads. A reading that the form removed during its call deletes its
         row at the end."""
         entry = form_readings.held[reading_id]
-        outcome: ReadingRow | ReadingRefusal = ReadingRefusal(_READING_FAULT, "store")
+        outcome: ReadingRow | str | None = _READING_FAULT
         try:
             async with form_readings.turn(owner):
                 outcome = await read_form_image(entry, reading_id, data, name, owner)
@@ -525,24 +525,25 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
                     await store.remove_direct_reading(reading_id, owner)
             # No await between the check of the removal and the end of the
             # entry, so a remove sees the entry or finds the row.
-            if entry.removed or isinstance(outcome, ReadingRow):
+            if entry.removed or not isinstance(outcome, str):
                 del form_readings.held[reading_id]
             else:
-                entry.failed = outcome.message
+                entry.failure_message = outcome
 
     async def read_form_image(
         entry: _FormReading, reading_id: str, data: bytes, name: str, owner: str
-    ) -> ReadingRow | ReadingRefusal:
-        """The reading of a direct upload in its turn, or why there is none.
-        A reading that the form removed before its turn spends nothing."""
+    ) -> ReadingRow | str | None:
+        """The row of a direct upload's reading in its turn, or the message of
+        its failure. ``None`` for a reading that the form removed before its
+        turn, which spends nothing."""
         if entry.removed:
-            return ReadingRefusal(MISSING_DIAGRAM, "store")
+            return None
         current = cell.read()
         reader = current.image_model
         if reader is None:
-            return ReadingRefusal(NO_IMAGES, "model")
+            return NO_IMAGES
         try:
-            return await read_image(
+            outcome = await read_image(
                 data,
                 reading_id=reading_id,
                 owner_id=owner,
@@ -556,10 +557,11 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
             )
         except ImageReaderMissing:
             # image_reading logged the fault, quoted as one value.
-            return ReadingRefusal(_NO_DECODER, "image")
+            return _NO_DECODER
         except Exception as exc:  # noqa: BLE001 -- no request waits
             logger.error("a reading of the form failed (%s)", type(exc).__name__)
-            return ReadingRefusal(_READING_FAULT, "store")
+            return _READING_FAULT
+        return outcome.message if isinstance(outcome, ReadingRefusal) else outcome
 
     @app.post("/workspace/readings")
     async def start_form_reading(request: Request) -> Response:
@@ -607,10 +609,10 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
         runs, ``failed`` with its message, or the reading row."""
         entry = form_readings.of(reading_id, granted_owner(request))
         if entry is not None:
-            if entry.failed is None:
+            if entry.failure_message is None:
                 return JSONResponse({"id": reading_id, "state": "reading"})
             return JSONResponse(
-                {"id": reading_id, "state": "failed", "message": entry.failed}
+                {"id": reading_id, "state": "failed", "message": entry.failure_message}
             )
         row = await held_direct(reading_id, request)
         if row is None:
@@ -640,7 +642,7 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
         owner = granted_owner(request)
         entry = form_readings.of(reading_id, owner)
         if entry is not None:
-            if entry.failed is None:
+            if entry.failure_message is None:
                 entry.removed = True
             else:
                 del form_readings.held[reading_id]
@@ -661,7 +663,7 @@ class _FormReading:
     #: Whether the form removed the reading during its call.
     removed: bool = False
     #: The message of a reading that failed, for the form.
-    failed: str | None = None
+    failure_message: str | None = None
 
 
 @dataclass
@@ -684,7 +686,7 @@ class _FormReadings:
         for old in [
             key
             for key, entry in self.held.items()
-            if entry.failed is not None
+            if entry.failure_message is not None
             and now >= entry.started_at + DIRECT_READING_LIFETIME
         ]:
             del self.held[old]
@@ -724,8 +726,17 @@ class _FormReadings:
                 self._turns[owner_id] = (lock, users - 1)
 
 
+def upload_accept(current: Current) -> str:
+    """The ``accept`` list of the upload input of the Files page and of the
+    analysis form: the text formats, and each image extension where the
+    service reads images."""
+    if current.image_model is None:
+        return UPLOAD_ACCEPT
+    return UPLOAD_ACCEPT + escape("," + ",".join(IMAGE_EXTENSIONS))
+
+
 class ImageUpload(TypedDict):
-    """What the Files page reads of the image upload."""
+    """What the Files page and the analysis form read of the image upload."""
 
     reads_images: bool
     extensions: list[str]
@@ -736,8 +747,8 @@ class ImageUpload(TypedDict):
 
 
 def image_upload_fields(current: Current) -> ImageUpload:
-    """What the Files page reads of the image upload: whether the service
-    reads images, the extensions that select the image upload, and the most
+    """What the Files page and the analysis form read of the image upload:
+    whether the service reads images, the extensions that select the image upload, and the most
     bytes of an image."""
     return {
         "reads_images": current.image_model is not None,

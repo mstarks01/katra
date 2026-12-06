@@ -97,6 +97,7 @@
     const gone = await readingRequest("DELETE", `${base}/${encodeURIComponent(shown.id)}`, undefined, "The service did not discard the draft.");
     setBusy(false);
     if (gone.error) {
+      await load();
       show("reading-problem", gone.error);
       return;
     }

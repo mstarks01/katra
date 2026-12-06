@@ -137,8 +137,8 @@
   let ownerFiles = [];
   const chosen = new Set();
   const chosenFiles = () => ownerFiles.filter((file) => chosen.has(file.id));
-  const textIds = () => [...chosen];
-  // The server counts the text of a reading, not the bytes of its image.
+  // An image row counts here for no byte: the server counts the text of its
+  // reading, not the bytes of its image.
   const updateDescriptionRemaining = () => {
     const used = [box.value, ...held().map(([, upload]) => upload.text)]
       .reduce((sum, text) => sum + new TextEncoder().encode(text).length, 0)
@@ -153,7 +153,7 @@
   const needsDescription = () => !held().length && !chosen.size && !formDiagrams.count();
   // How many more sources the analysis takes: the description where it holds
   // text, each upload, each chosen file and each diagram count one each.
-  const sourceRoom = () => Number(uploadFile.dataset.maxSources)
+  const sourceRoom = () => formDiagrams.maxSources
     - (box.value.trim() ? 1 : 0) - held().length - chosen.size - formDiagrams.count();
   const removeButton = (id) => {
     const remove = document.createElement("button");
@@ -240,7 +240,7 @@
       else chosen.delete(tick.value);
     }
     filesDialog.close();
-    formDiagrams.chooseFiles(images, ownerFiles);
+    formDiagrams.chooseFiles(images, ownerFiles, sourceRoom, fail);
     drawChosen();
   });
 
@@ -411,7 +411,7 @@
           answers_from: document.getElementById("answers-from")?.value || undefined,
           // A chosen file that the list no longer holds goes as a file, and
           // the server refuses it as missing.
-          owner_files: textIds().length ? textIds() : undefined,
+          owner_files: chosen.size ? [...chosen] : undefined,
           readings: formDiagrams.count() ? formDiagrams.readingIds() : undefined,
           controls,
         }),

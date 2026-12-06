@@ -678,7 +678,6 @@ for (const id of ["analyze","description","problem","go","load","ask",
   ids[id] = new Node(id);
 ids.questions.append(ids.list);
 ids["upload-file"].dataset.maxBytes = "64";
-ids["upload-file"].dataset.maxSources = "10";
 ids.diagram_images.textContent = DIAGRAM_IMAGES;
 ids["upload-file"].files = [];
 ids.description.dataset.maxBytes = "1000000";
