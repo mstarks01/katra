@@ -1960,6 +1960,13 @@ EVAL_PAGES = frozenset(
 )
 
 
+#: A read of a refusal's message through a name that holds the parsed body,
+#: outside ``refusalMessage``. Both refusal lints read it.
+BODY_MESSAGE_READ = (
+    r"(?<![.\w])(?:body|data|payload|refused|refusal|reply)\??\.message\b"
+)
+
+
 def test_each_workspace_script_reads_a_refusal_through_refusal_message():
     """A plain error page is not JSON, and a JSON body can hold an empty or a
     non-string message, so a refusal's message has one reader:
@@ -1969,7 +1976,7 @@ def test_each_workspace_script_reads_a_refusal_through_refusal_message():
     unguarded = re.compile(
         r"\.json\(\)\)\??\.message"
         r"|\.json\(\)\.catch\(\(\) => \(\{\}\)\)\)\??\.message"
-        r"|(?<![.\w])(?:body|data|payload|refused|refusal|reply)\??\.message\b"
+        rf"|{BODY_MESSAGE_READ}"
     )
     served = {
         name
@@ -1991,7 +1998,7 @@ def test_the_login_pages_read_each_answer_through_service_answer():
 
     own = _PASSKEY_SCRIPT.split(client_script("passkey.js"), 1)[1]
     reads = re.findall(
-        r"\.json\(\)|(?<![.\w])(?:body|data|payload|refused|refusal|reply)\??\.message\b",
+        rf"\.json\(\)|{BODY_MESSAGE_READ}",
         own,
     )
     assert reads == []

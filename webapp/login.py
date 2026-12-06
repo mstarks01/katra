@@ -1694,9 +1694,12 @@ if (setup) {
   // page adds the provider. An administrator's passkeys still log in.
   document.getElementById("people-oidc").addEventListener("click", async () => {
     try {
-      const listed = await jsonOf(await fetch("/identity-sources/list"));
-      if (!listed) throw new Error("The change failed.");
-      const passkeySource = listed.sources.find((source) => source.kind === "passkey");
+      const listedAnswer = await fetch("/identity-sources/list");
+      if (!listedAnswer.ok) throw new Error(await messageOf(listedAnswer, "The change failed."));
+      const listed = await jsonOf(listedAnswer);
+      const passkeySource = Array.isArray(listed?.sources)
+        ? listed.sources.find((source) => source.kind === "passkey") : null;
+      if (!passkeySource) throw new Error("The change failed.");
       const answer = await fetch(`/identity-sources/${encodeURIComponent(passkeySource.id)}/status`,
         {method: "PUT", headers: {"Content-Type": "application/json"},
           body: JSON.stringify({enabled: false})});
@@ -1719,6 +1722,10 @@ if (invitation) {
     const data = (await jsonOf(answer)) || {};
     if (answer.status === 409 && data.passkey) { invitation.hidden = false; return; }
     if (!answer.ok) { shown(refusalMessage(data) ?? "The invitation is not valid."); return; }
+    if (typeof data.source !== "string" || typeof data.next !== "string") {
+      shown("The invitation is not valid.");
+      return;
+    }
     document.getElementById("invitation-provider-rule").textContent =
       `An administrator invited you. Log in through ${data.source} to make your account.`;
     const go = document.getElementById("invitation-provider-go");
@@ -1781,7 +1788,7 @@ if (providers) {
   (async () => {
     const answer = await fetch("/login/sources");
     const listed = answer.ok ? await jsonOf(answer) : null;
-    if (!listed) return;
+    if (!Array.isArray(listed?.sources)) return;
     listed.sources.forEach((source) => {
       const button = document.createElement("button");
       button.type = "button";
