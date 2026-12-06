@@ -157,9 +157,11 @@ that refuses the `seccomp` call.
   binary (#2589) with no permission model, so it needs its own file limit:
   it reads the image on stdin and writes the PNG on stdout, it is a static
   binary, and it needs its own filter table that also refuses `open` and
-  `openat`, with a test of that table. Its row is an `allow` row (#2607): a
-  deny table left open each call that it did not name, such as `prlimit64`
-  on the service.
+  `openat`, with a test of that table. Its row is an `allow` row, because a
+  deny table leaves open each call that it does not name, such as
+  `prlimit64` on the service. The decoder adds a second filter at its start
+  that refuses each `execveat`, because the launcher's rule for its own
+  `execveat` cannot read the path.
 - `PR_SET_DUMPABLE` 0 stops core dumps of the service, and a debugger of the
   same user cannot attach to it.
 

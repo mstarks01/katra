@@ -19,9 +19,12 @@ An ``allow`` filter lets through only the calls of its table, and refuses
 each other call with ``EPERM``. :data:`DECODER_ALLOWED` is the table of the
 image decoder. The table holds no ``execve``, so the launcher opens the
 command as a file descriptor before the filter, and the filter lets through
-one ``execveat`` of that descriptor. The descriptor closes at the
-``execveat``, and the table holds no call that makes a new descriptor, so the
-command cannot run another program.
+each ``execveat`` whose directory descriptor is that descriptor. A filter
+reads no path, and the kernel ignores the directory descriptor of an
+absolute path, so the filter also lets through the ``seccomp`` call that
+puts on one more filter, with no flag. The command puts on a second filter
+that refuses each ``execveat`` as its first step, before it reads its input,
+so it cannot run another program.
 
 The filter holds the system call numbers of x86_64. On another architecture,
 or where the kernel refuses the filter, the launcher writes the reason to
@@ -67,6 +70,7 @@ SystemCall = Literal[
     "set_tid_address",
     "exit_group",
     "getrandom",
+    "seccomp",
     "fchmodat2",
     "socket",
     "socketpair",
@@ -123,6 +127,7 @@ _X86_64: dict[SystemCall, int] = {
     "set_tid_address": 218,
     "exit_group": 231,
     "getrandom": 318,
+    "seccomp": 317,
     "fchmodat2": 452,
     "socket": 41,
     "socketpair": 53,
@@ -199,8 +204,9 @@ READER_DENIED: Mapping[SystemCall, int] = {
 #: and of the Rust runtime, the reads of stdin, the writes of stdout and
 #: stderr, the memory calls, and the exit. The decoder opens no file, starts
 #: no thread and no process, and sends no signal, so its filter allows no
-#: such call. The filter also allows one ``execveat``: the call that runs
-#: the decoder from the file descriptor of the launcher.
+#: such call. The filter also allows each ``execveat`` of the launcher's
+#: descriptor of the decoder, and a ``seccomp`` call that adds a filter with
+#: no flag, which the decoder makes to refuse each ``execveat`` itself.
 DECODER_ALLOWED: frozenset[SystemCall] = frozenset(
     {
         "read",
@@ -234,12 +240,12 @@ Parser = Literal["diagram-reader", "image-decoder"]
 class Confinement(NamedTuple):
     """The limits of one parser.
 
-    ``mode`` says how the filter reads ``calls``: an ``allow`` row holds the
-    set of calls that the filter lets through, and a ``deny`` row holds the
-    calls that the filter refuses, each with its errno. In ``allow`` mode the
-    filter refuses each other call with ``EPERM``, not with a kill: a refused
-    call gives the parser only an error, and a rare path of the C library
-    that meets an error fails the decode and does not stop the process with
+    ``mode`` says how the filter reads ``calls``. An ``allow`` row holds the
+    set of calls that the filter lets through. A ``deny`` row holds the calls
+    that the filter refuses, each with its errno. In ``allow`` mode the
+    filter refuses each other call with ``EPERM``, not with a kill. A refused
+    call gives the parser only an error. A rare path of the C library that
+    meets an error then fails the decode, and the process does not stop with
     no output.
 
     ``address_space`` is the limit of the address space in bytes, or
@@ -308,6 +314,7 @@ _PR_SET_DUMPABLE = 4
 _PR_SET_SECCOMP = 22
 _PR_SET_NO_NEW_PRIVS = 38
 _SECCOMP_MODE_FILTER = 2
+_SECCOMP_SET_MODE_FILTER = 1
 
 
 def command(parser: Parser, *argv: str) -> list[str]:
@@ -363,12 +370,21 @@ def filter_program(
 
 
 def _allowed(allowed: frozenset[SystemCall], exec_fd: int) -> list[bytes]:
-    """Let through ``allowed`` and the ``execveat`` of ``exec_fd``, and
-    refuse each other call with ``EPERM``."""
+    """Let through ``allowed``, the ``execveat`` of ``exec_fd`` and the
+    ``seccomp`` call that adds a filter with no flag, and refuse each other
+    call with ``EPERM``. A flag of ``seccomp`` can make a descriptor or
+    change the filters of each thread, so the filter refuses each flag."""
     ops = []
     for name in sorted(allowed):
         ops += [_op(_JUMP_EQUAL, _X86_64[name], 0, 1), _op(_RETURN, _ALLOW)]
     return ops + [
+        _op(_JUMP_EQUAL, _X86_64["seccomp"], 0, 6),
+        _op(_LOAD_WORD, _ARG0),
+        _op(_JUMP_EQUAL, _SECCOMP_SET_MODE_FILTER, 0, 3),
+        _op(_LOAD_WORD, _ARG1),
+        _op(_JUMP_EQUAL, 0, 0, 1),
+        _op(_RETURN, _ALLOW),
+        _op(_RETURN, _ERRNO | errno.EPERM),
         _op(_JUMP_EQUAL, _X86_64["execveat"], 0, 3),
         _op(_LOAD_WORD, _ARG0),
         _op(_JUMP_EQUAL, exec_fd, 0, 1),
@@ -480,6 +496,8 @@ def main(argv: list[str]) -> None:
             case "deny":
                 put_on_filter(confinement, None)
                 os.execve(command[0], command, env)
+            case _:
+                assert_never(confinement.mode)
     except (OSError, ValueError) as fault:
         print(f"the sandbox of the {parser} cannot start: {fault}", file=sys.stderr)
         raise SystemExit(FAULT_EXIT) from None

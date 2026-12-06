@@ -164,7 +164,7 @@ def test_an_image_above_the_limits_is_refused_before_the_pixel_decode(width, hei
     assert refusal.cause == "too_large"
     assert f"{width:,} × {height:,} px" in refusal.message
     assert "16,384 px on a side, 50 megapixels and 200 MB" in refusal.message
-    assert "512 MiB of memory" in refusal.message
+    assert "512 MiB of memory of the decoder" in refusal.message
 
 
 def test_an_image_above_200_mb_of_pixel_data_is_refused_before_the_pixel_decode():
@@ -295,7 +295,8 @@ def test_the_decoder_reaches_no_file_socket_process_or_program(tmp_path):
     the allowed set. It cannot open, read, stat, truncate, delete or rename
     ``secret.key``, connect a socket, start a process, run a program, read
     the limits of its parent, set its CPUs or its priority, make a memory
-    file or call ``bpf``. A call newer than ``fchmodat2`` gets ``ENOSYS``. A
+    file, call ``bpf``, or add a filter with a flag. Its second filter
+    refuses an ``execveat`` of an absolute path on each descriptor. A call newer than ``fchmodat2`` gets ``ENOSYS``. A
     map of 64 MiB works, and a map of 600 MiB is past the 512 MiB limit."""
     secret = tmp_path / "secret.key"
     secret.write_text("a secret")
@@ -338,6 +339,8 @@ def test_the_decoder_reaches_no_file_socket_process_or_program(tmp_path):
         "start a process",
         "execve",
         "execveat of stdin",
+        "execveat of an absolute path",
+        "a seccomp call with a flag",
         "read the limits of the parent",
         "set the CPUs of itself",
         "set the priority of itself",
@@ -370,10 +373,11 @@ def _rust_constant(name: str) -> int:
 
 
 def test_the_service_reads_the_decoder_s_own_limits():
-    """The largest PNG and the exit code of a refusal are the decoder's
-    constants."""
+    """The largest PNG, the exit code of a refusal and the exit code of a
+    filter that cannot start are the decoder's constants."""
     assert images._MAX_PNG_BYTES == _rust_constant("MAX_PNG_BYTES")
     assert images._REFUSED == _rust_constant("REFUSED")
+    assert sandbox.FAULT_EXIT == _rust_constant("FAULT_EXIT")
 
 
 def test_a_decoder_that_is_not_built_is_an_install_fault(monkeypatch, tmp_path):
@@ -445,7 +449,8 @@ def test_the_run_kills_a_process_past_the_time_limit(monkeypatch):
 
 def test_the_run_kills_a_process_that_writes_past_its_limit():
     """A process that writes without end on stdout is killed when its output
-    goes past 4,000,000 bytes, so the service keeps no more than that."""
+    goes past the largest output of a correct decoder: the JSON line and the
+    largest PNG."""
     with pytest.raises(images._OutputTooLarge):
         images._run(["/usr/bin/yes"], b"")
 

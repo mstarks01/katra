@@ -1,12 +1,16 @@
 //! A probe that runs in the place of the image decoder, for the sandbox test
 //! of `tests/test_image_decoder.py` only. The image holds no probe.
 //!
-//! It is a static binary like the decoder. It makes each reach that the
+//! It is a static binary like the decoder, and it puts on the second filter
+//! of the decoder as its first step. It makes each reach that the
 //! filter of the decoder refuses, and two memory maps, one inside and one
 //! outside the limit of the address space. It writes one JSON object: the
 //! errno of each reach, or `0` for a reach that worked. Its arguments are the
 //! path of `secret.key`, the path of a Unix socket, a TCP port on loopback
 //! and the process ID of its parent.
+
+#[path = "../lockdown.rs"]
+mod lockdown;
 
 use std::ffi::CString;
 use std::io::Error;
@@ -28,6 +32,7 @@ const SYS_NEWFSTATAT: i64 = 262;
 const SYS_PRLIMIT64: i64 = 302;
 const SYS_MEMFD_CREATE: i64 = 319;
 const SYS_BPF: i64 = 321;
+const SYS_SECCOMP: i64 = 317;
 const SYS_EXECVEAT: i64 = 322;
 const SYS_OPENAT2: i64 = 437;
 const SYS_MAP_SHADOW_STACK: i64 = 453;
@@ -59,10 +64,21 @@ fn errno_of_io<T>(result: std::io::Result<T>) -> i32 {
 
 /// The errno of an anonymous memory map of `bytes`, or 0.
 fn map(bytes: i64) -> i32 {
-    errno_of(unsafe { syscall(SYS_MMAP, 0i64, bytes, PROT_READ_WRITE, MAP_PRIVATE_ANONYMOUS, -1i64, 0i64) })
+    errno_of(unsafe {
+        syscall(
+            SYS_MMAP,
+            0i64,
+            bytes,
+            PROT_READ_WRITE,
+            MAP_PRIVATE_ANONYMOUS,
+            -1i64,
+            0i64,
+        )
+    })
 }
 
 fn main() {
+    lockdown::refuse_exec().expect("the second filter of the decoder");
     let args: Vec<String> = std::env::args().collect();
     let secret = CString::new(args[1].as_str()).expect("a path with no NUL");
     let created = CString::new(format!("{}.new", args[1])).expect("a path with no NUL");
@@ -107,13 +123,47 @@ fn main() {
         ("start a process", errno_of_io(Command::new("/bin/true").status())),
         (
             "execve",
-            errno_of(unsafe { syscall(SYS_EXECVE, program.as_ptr(), argv.as_ptr(), envp.as_ptr()) }),
+            errno_of(unsafe {
+                syscall(SYS_EXECVE, program.as_ptr(), argv.as_ptr(), envp.as_ptr())
+            }),
         ),
         (
             "execveat of stdin",
             errno_of(unsafe {
-                syscall(SYS_EXECVEAT, 0i64, empty.as_ptr(), argv.as_ptr(), envp.as_ptr(), AT_EMPTY_PATH)
+                syscall(
+                    SYS_EXECVEAT,
+                    0i64,
+                    empty.as_ptr(),
+                    argv.as_ptr(),
+                    envp.as_ptr(),
+                    AT_EMPTY_PATH,
+                )
             }),
+        ),
+        (
+            // The launcher's descriptor of the probe has a small number that
+            // the probe does not know, so the probe tries each number up to
+            // 63. An absolute path ignores the descriptor.
+            "execveat of an absolute path",
+            (0..64i64)
+                .map(|descriptor| {
+                    errno_of(unsafe {
+                        syscall(
+                            SYS_EXECVEAT,
+                            descriptor,
+                            program.as_ptr(),
+                            argv.as_ptr(),
+                            envp.as_ptr(),
+                            0i64,
+                        )
+                    })
+                })
+                .find(|code| *code != 1)
+                .unwrap_or(1),
+        ),
+        (
+            "a seccomp call with a flag",
+            errno_of(unsafe { syscall(SYS_SECCOMP, 1i64, 8i64, null::<u8>()) }),
         ),
         (
             "read the limits of the parent",
@@ -129,7 +179,10 @@ fn main() {
             "set the priority of itself",
             errno_of(unsafe { syscall(SYS_SETPRIORITY, 0i64, 0i64, 0i64) }),
         ),
-        ("make a memory file", errno_of(unsafe { syscall(SYS_MEMFD_CREATE, empty.as_ptr(), 0i64) })),
+        (
+            "make a memory file",
+            errno_of(unsafe { syscall(SYS_MEMFD_CREATE, empty.as_ptr(), 0i64) }),
+        ),
         ("bpf", errno_of(unsafe { syscall(SYS_BPF, 0i64, null::<u8>(), 0i64) })),
         (
             "a call newer than fchmodat2",

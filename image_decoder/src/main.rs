@@ -20,10 +20,15 @@
 //! step falls below `MIN_LONG_EDGE`, the decoder refuses the image, and names
 //! the long edge of the last PNG that it made.
 //!
+//! Its first step puts on a second filter that refuses each `execveat`, so
+//! after its start it can run no other program.
+//!
 //! On success the decoder exits with 0 and writes one JSON line, then the
 //! PNG: `{"source_size":[W,H],"sent_size":[W,H]}`. The source size is the
 //! size after the EXIF rotation. On a refusal it exits with `REFUSED` and
 //! writes one JSON line on stderr, with the cause in `refused`.
+
+mod lockdown;
 
 use std::io::{self, Cursor, Read, Write};
 use std::process::ExitCode;
@@ -33,14 +38,17 @@ use image::error::ImageError;
 use image::metadata::Orientation;
 use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits};
 
-/// The formats that the decoder reads.
-const FORMATS: [ImageFormat; 6] = [
-    ImageFormat::Png,
-    ImageFormat::Jpeg,
-    ImageFormat::WebP,
-    ImageFormat::Gif,
-    ImageFormat::Bmp,
-    ImageFormat::Tiff,
+/// The formats that the decoder reads, and the copies of the pixel data that
+/// the decoder of each format holds at its peak. The TIFF decoder holds a
+/// second copy: a 200 MB TIFF of 50 megapixels peaks at 587 MB. A PNG of the
+/// same size peaks at 392 MB, one copy.
+const PIXEL_COPIES: [(ImageFormat, u64); 6] = [
+    (ImageFormat::Png, 1),
+    (ImageFormat::Jpeg, 1),
+    (ImageFormat::WebP, 1),
+    (ImageFormat::Gif, 1),
+    (ImageFormat::Bmp, 1),
+    (ImageFormat::Tiff, 2),
 ];
 
 /// The longest side of a source image, in pixels.
@@ -51,7 +59,7 @@ const MAX_PIXELS: u64 = 50_000_000;
 
 /// The most bytes of decoded pixel data: 50 megapixels at 8 bits for each of
 /// four channels. An image with more bits for each channel has a lower pixel
-/// limit, so that the decode stays inside the 512 MiB limit of the sandbox.
+/// limit.
 const MAX_BYTES: u64 = 200_000_000;
 
 /// The memory that the decoder keeps free of the source and its pixels: the
@@ -67,12 +75,16 @@ const MAX_PNG_BYTES: usize = 3_750_000;
 /// The shortest long edge of a PNG that the shrink makes, in pixels.
 const MIN_LONG_EDGE: u32 = 1_024;
 
+/// The exit code of a decoder that cannot put on its second filter:
+/// `FAULT_EXIT` of `katra.sandbox`, the code of a sandbox that cannot start.
+const FAULT_EXIT: u8 = 125;
+
 /// The exit code of a refusal.
 const REFUSED: u8 = 3;
 
 /// Why the decoder refuses an image.
 enum Refusal {
-    /// The image is not in one of `FORMATS`.
+    /// The image is not in a format of `PIXEL_COPIES`.
     Format,
     /// The image is above `MAX_SIDE` on a side, above `MAX_PIXELS`, or above
     /// `MAX_BYTES` of pixel data, or its decode does not fit in the budget.
@@ -113,6 +125,10 @@ struct Converted {
 }
 
 fn main() -> ExitCode {
+    if let Err(error) = lockdown::refuse_exec() {
+        eprintln!("the decoder cannot put on its filter: {error}");
+        return ExitCode::from(FAULT_EXIT);
+    }
     let budget: u64 = std::env::args()
         .nth(1)
         .and_then(|value| value.parse().ok())
@@ -159,25 +175,28 @@ fn read_stdin() -> Result<Vec<u8>, Refusal> {
 /// The pixels of `data` and its EXIF orientation. The function takes `data`,
 /// so that the source bytes are free before the shrink.
 ///
-/// The decode holds the source, and a decoder such as the TIFF decoder holds
-/// the pixel data twice: a 200 MB TIFF of 50 megapixels peaks at 587 MB. So
-/// the decode fits in `budget` where the source, two copies of the pixel
-/// data and `RESERVE_BYTES` fit.
+/// The decode holds the source and the copies of the pixel data that
+/// `PIXEL_COPIES` gives for its format. The decode fits in `budget` where
+/// these and `RESERVE_BYTES` fit.
 fn decode(data: Vec<u8>, budget: u64) -> Result<(DynamicImage, Orientation), Refusal> {
     let source_bytes = data.len() as u64;
     let reader = ImageReader::new(Cursor::new(data))
         .with_guessed_format()
         .map_err(|_| Refusal::Undecodable)?;
-    if !reader.format().is_some_and(|format| FORMATS.contains(&format)) {
+    let Some(copies) = PIXEL_COPIES
+        .iter()
+        .find(|(format, _)| reader.format() == Some(*format))
+        .map(|(_, copies)| *copies)
+    else {
         return Err(Refusal::Format);
-    }
+    };
     let mut decoder = reader.into_decoder()?;
     let (width, height) = decoder.dimensions();
     if width > MAX_SIDE
         || height > MAX_SIDE
         || u64::from(width) * u64::from(height) > MAX_PIXELS
         || decoder.total_bytes() > MAX_BYTES
-        || source_bytes + 2 * decoder.total_bytes() + RESERVE_BYTES > budget
+        || source_bytes + copies * decoder.total_bytes() + RESERVE_BYTES > budget
     {
         return Err(Refusal::TooLarge {
             width,

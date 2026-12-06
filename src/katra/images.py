@@ -13,7 +13,7 @@ The decoder refuses an image above its limits of size, pixel count, pixel
 data or memory before it decodes the pixels. It keeps the first frame of an
 animated GIF, applies the EXIF rotation, and writes a PNG with no metadata.
 It shrinks the PNG to its limits of long edge and of bytes, and it refuses an
-image that needs a long edge below its shortest long edge for that size.
+image whose PNG is still too large at the smallest long edge that it sends.
 ``image_decoder/src/main.rs`` holds these limits, and its refusal states the
 values that the message here shows.
 
@@ -60,20 +60,20 @@ DECODER = DEFAULT_IMAGE_DECODER_DIR.joinpath(
 )
 
 #: The longest that a decode may take, in seconds, about eight times the
-#: slowest decode measured: a 50-megapixel PNG of random pixels.
+#: slowest decode measured in the sandbox: a 50-megapixel PNG of random
+#: pixels.
 DECODE_TIMEOUT_SECONDS = 20
 
 #: Why the service refuses an image: a HEIC file, a format that the decoder
 #: does not read, a size above the limits, a PNG that stays too large down to
 #: the shortest long edge, an image that does not decode, or a decode past
 #: :data:`DECODE_TIMEOUT_SECONDS`.
-RefusalCause = Literal[
-    "heic", "format", "too_large", "too_detailed", "undecodable", "timeout"
-]
-
-#: The causes of a refusal that the decoder writes: each cause of
-#: :data:`RefusalCause` but the two that the service finds itself.
+#: The causes of a refusal that the decoder writes.
 DecoderCause = Literal["format", "too_large", "too_detailed", "undecodable"]
+
+#: Each cause of a refusal: the causes of the decoder, and the two that the
+#: service finds itself.
+RefusalCause = Literal[DecoderCause, "heic", "timeout"]
 
 #: The major brands of a HEIC or HEIF file, after ``ftyp`` at byte 4.
 _HEIC_BRANDS = frozenset(
@@ -166,8 +166,7 @@ def decode_image(data: bytes) -> DecodeOutcome:
             " run: cd image_decoder && cargo build --release --locked"
         )
     try:
-        budget = sandbox.CONFINEMENTS["image-decoder"].address_space
-        done = _run(sandbox.command("image-decoder", str(DECODER), str(budget)), data)
+        done = _run(sandbox.command("image-decoder", str(DECODER), _budget()), data)
     except OSError as exc:
         raise ImageDecoderMissing(
             f"the image decoder cannot start ({exc.strerror}); check the install"
@@ -188,6 +187,15 @@ def decode_image(data: bytes) -> DecodeOutcome:
         return _decoded(done.stdout)
     # A crash, or the end of the memory limit.
     return _UNDECODABLE
+
+
+def _budget() -> str:
+    """The memory budget of the decoder: the limit of the address space in
+    the decoder's row of :data:`katra.sandbox.CONFINEMENTS`."""
+    budget = sandbox.CONFINEMENTS["image-decoder"].address_space
+    if budget is None:
+        raise ImageDecoderMissing("the row of the image decoder holds no memory limit")
+    return str(budget)
 
 
 class _OutputTooLarge(Exception):
@@ -315,11 +323,11 @@ def _refusal(stderr: bytes) -> ImageRefusal:
                     f"The image is {width:,} × {height:,} px. The limit is"
                     f" {_count(found['max_side']):,} px on a side,"
                     f" {_count(found['max_pixels']) / 1_000_000:g} megapixels and"
-                    f" {_count(found['max_bytes']) / 1_000_000:g} MB of pixel data,"
-                    " and the file and its pixel data must fit in"
-                    f" {_count(found['max_memory']) // 1024**2:,} MiB of memory."
-                    " Send a smaller export, or an export with 8 bits for each"
-                    " channel.",
+                    f" {_count(found['max_bytes']) / 1_000_000:g} MB of pixel data."
+                    " The decode must also fit in the"
+                    f" {_count(found['max_memory']) // 1024**2:,} MiB of memory of"
+                    " the decoder. Send a smaller export, or an export with 8"
+                    " bits for each channel.",
                     "too_large",
                 )
             case "too_detailed":
