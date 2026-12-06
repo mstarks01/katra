@@ -1914,6 +1914,7 @@ PAGE_SCRIPTS = {
         "service_answer.js",
         "answer_editor.js",
         "question_list.js",
+        "model_diagram.js",
         "report_view.js",
     ),
     "webapp/page.py": "theme.js",
