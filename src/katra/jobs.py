@@ -1309,7 +1309,8 @@ class WorkStore(JobStore, Protocol):
         ...
 
     async def delete_file(self, file_id: str, owner_id: str) -> bool:
-        """Delete the owned Owner File and its text, and keep nothing.
+        """Delete the owned Owner File, its text or its image, and its readings,
+        and keep nothing.
 
         False where the owner holds no such file. A job that used the file
         keeps its own copy, so a delete changes no job.

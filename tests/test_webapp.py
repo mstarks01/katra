@@ -21,6 +21,7 @@ import subprocess
 import tempfile
 from collections.abc import Sequence
 from dataclasses import asdict, replace
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, get_args
 
@@ -69,6 +70,7 @@ from tests.factories import (
     admit,
     assert_each_route_checks_the_job_id,
     assert_job_ids_read_as_missing,
+    held_image,
     memory_store,
     reading_row,
     reading_source,
@@ -86,6 +88,7 @@ from webapp.login import MAX_LOGIN_BODY_BYTES, ROUTES
 from webapp.main import create_app
 from webapp.oidc_login import MAX_START_BODY_BYTES
 from webapp.report_page import render_report
+from webapp.runs import READ_FROM_AN_IMAGE
 from webapp.settings_save import MAX_SAVE_BYTES
 from webapp.uploads import PAGE_SOURCE_LABELS, FileRefusal
 from webapp.workspace import Workspace
@@ -2640,9 +2643,7 @@ class TestOwnerFilesInAnAnalysis:
         run = started.json()["run"]
         client.get(f"/events/{run}")
         page = client.get(f"/workspace/runs/{run}").json()
-        assert page["owner_files"] == [
-            {"id": file.id, "label": "Kickoff call", "kind": "transcript"}
-        ]
+        assert page["files_used"] == [{"label": "Kickoff call", "note": "transcript"}]
         assert page["description"] == "A web app."
 
     def test_a_file_that_is_gone_is_refused_with_one_sentence(self, tiers):
@@ -2690,6 +2691,51 @@ class TestReadingsInAnAnalysis:
         client.get(f"/events/{run}")
         page = client.get(f"/workspace/runs/{run}").json()
         assert page["description"] == "A web app."
+
+    def test_a_reopened_analysis_lists_each_reading_from_its_own_copy(self, tiers):
+        """A reading of a Files image and a reading of a direct upload both
+        show under "Files used", and a later new reading or delete in Files
+        changes nothing there (ADR 0119)."""
+        client, store, direct_id = self.client_with_a_reading(tiers)
+        image = held_image(store, WEB_OWNER, name="Network diagram")
+        filed = reading_row(WEB_OWNER, owner_file_id=image.id)
+        asyncio.run(store.add_reading(filed))
+        body = posted("A web app.") | {"readings": [filed.id, direct_id]}
+        started = client.post("/analyze", json=body, headers=SAME_ORIGIN)
+        assert started.status_code == 200, started.text
+        run = started.json()["run"]
+        client.get(f"/events/{run}")
+        listed = [
+            {"label": "Network diagram", "note": "Read from an image"},
+            {"label": "Whiteboard", "note": "Read from an image"},
+        ]
+        assert client.get(f"/workspace/runs/{run}").json()["files_used"] == listed
+
+        draft = reading_row(WEB_OWNER, state="draft", owner_file_id=image.id)
+        asyncio.run(store.add_reading(draft))
+        again = asyncio.run(
+            store.confirm_reading(
+                draft.id,
+                image.id,
+                WEB_OWNER,
+                draft.dfd,
+                confirmed_by=WEB_OWNER,
+                now=datetime.now(UTC),
+            )
+        )
+        assert again is not None
+        assert client.get(f"/workspace/runs/{run}").json()["files_used"] == listed
+        assert asyncio.run(store.delete_file(image.id, WEB_OWNER))
+
+        page = client.get(f"/workspace/runs/{run}").json()
+        assert page["files_used"] == listed
+        assert page["description"] == "A web app."
+
+    def test_the_form_and_the_report_name_a_reading_in_one_wording(self):
+        """ "Files used" and the report's list of sources mark a reading with
+        the same words."""
+        report_view = PROJECT_ROOT / "webapp" / "static" / "report_view.js"
+        assert f"({READ_FROM_AN_IMAGE}, " in report_view.read_text(encoding="utf-8")
 
     def test_a_submitted_typed_dfd_is_refused(self, tiers):
         client, _, _ = self.client_with_a_reading(tiers)

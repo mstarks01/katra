@@ -31,7 +31,7 @@
         <h1>Files</h1>
         <span><button type="button" id="upload-file-button" class="primary">Upload a file</button><input type="file" id="file-input" accept="<!--upload_accept-->" hidden></span>
       </div>
-      <p class="muted">Keep transcripts and diagrams here, and add them to any of your analyses. An analysis keeps its own copy of each file it uses.</p>
+      <p class="muted">Keep transcripts and diagrams here, and add them to any of your analyses. An analysis keeps its own copy of each text file it uses, and of the confirmed reading of each image.</p>
       <p id="image-hint" class="hint" hidden>You can also upload a diagram image: PNG, JPEG, WebP, GIF, BMP or TIFF. A model reads it into elements, trust boundaries and data flows, and you review and confirm that reading. An analysis uses the confirmed reading.</p>
       <p id="files-count" class="hint"></p>
       <div id="files-notice" class="notice" role="status" hidden></div>
@@ -57,7 +57,7 @@
       </dialog>
       <dialog id="delete-dialog" aria-labelledby="delete-question">
         <p id="delete-question"></p>
-        <p>This removes it from Files. Each analysis that already used it keeps its own copy, and its reports do not change. You cannot undo a delete.</p>
+        <p>This removes it from Files. Each analysis that already used it keeps its own copy of the text or of the confirmed reading, and its reports do not change. You cannot undo a delete.</p>
         <div class="dialog-actions"><button type="button" id="delete-cancel">Cancel</button><button type="button" id="delete-go" class="danger">Delete</button></div>
       </dialog>
     </main>
