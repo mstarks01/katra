@@ -379,8 +379,8 @@ def _reading_issues(
     element names the disagreement: its text names one of ``others``, the
     labels of the job's other Sources. An element that the reading places must
     be in the trust boundary of that name, unless the model leaves its zone
-    ``unknown`` for a conflict, which needs another Source in the job. Names are compared as
-    :func:`~katra.system_model.normalize_name` spells them.
+    ``unknown`` for a conflict, which needs another Source in the job. Names
+    are compared as :func:`~katra.system_model.normalize_name` spells them.
     """
     index = {element.name: at for at, element in enumerate(dfd.elements)}
     nodes = {at: (element.name, None) for at, element in enumerate(dfd.elements)}
@@ -399,14 +399,11 @@ def _reading_issues(
         by_slug.setdefault(_slug_or_none(element.name), []).append(element)
     by_slug.pop(None, None)
     zone_names = {zone.id: _slug_or_none(zone.name) for zone in model.trust_boundaries}
-    # The reading's own label comes out of the text first, so a label that
-    # holds another label, as "x.png (2)" holds "x.png", names only itself.
     assumed = {
         assumption.element_id
         for assumption in model.assumptions
         if any(
-            other
-            in f"{assumption.assumption} {assumption.basis}".replace(source_label, "")
+            _names(f"{assumption.assumption} {assumption.basis}", other, source_label)
             for other in others
         )
     }
@@ -447,6 +444,15 @@ def _reading_issues(
                 )
             )
     return issues
+
+
+def _names(text: str, other: str, own: str) -> bool:
+    """Whether ``text`` names the label ``other`` and not only the label
+    ``own``. Where ``own`` holds ``other``, as "x.png (2)" holds "x.png",
+    ``own`` comes out of the text first."""
+    if other in own:
+        text = text.replace(own, "")
+    return other in text
 
 
 def _graph_issues(

@@ -311,3 +311,49 @@ def test_a_read_at_the_limits_flattens_into_a_bounded_reading():
     dfd = flatten(read(nodes, groups, edges))
     assert len(dfd.elements) == MAX_READ_ITEMS + 1
     assert {flow.destination.name for flow in dfd.data_flows} == {"G0"}
+
+
+class TestNoEmoji:
+    """Each name and text of a reading holds no emoji, as each other stored
+    Source does (#2600)."""
+
+    def test_the_flatten_removes_each_emoji_from_the_read(self):
+        dfd = flatten(
+            read(
+                [node("\U0001f512 Vault", group="Core \U0001f3e0")],
+                [group("Core \U0001f3e0")],
+                [
+                    edge(
+                        "node:\U0001f512 Vault",
+                        "node:\U0001f512 Vault",
+                        data="keys \U0001f511",
+                    )
+                ],
+            )
+        )
+        assert dfd.elements[0].name == "Vault"
+        assert dfd.elements[0].trust_boundary == "Core"
+        assert dfd.data_flows[0].data == "keys"
+
+    def test_a_name_of_only_emoji_fails_the_flatten(self):
+        with pytest.raises(ValidationError):
+            flatten(read([node("\U0001f512")]))
+
+    def test_a_reading_refuses_an_emoji(self):
+        with pytest.raises(ValidationError, match="emoji"):
+            TypedDfd.model_validate(
+                {
+                    "trust_boundaries": [],
+                    "elements": [
+                        {
+                            "name": "Vault \U0001f512",
+                            "technology": "",
+                            "type": "data_store",
+                            "trust_boundary": None,
+                            "name_stated": True,
+                            "origin": "added",
+                        }
+                    ],
+                    "data_flows": [],
+                }
+            )

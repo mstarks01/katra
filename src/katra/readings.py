@@ -1,5 +1,8 @@
 """A **Reading**: a model's typed DFD of one diagram image (ADRs 0162, 0164).
 
+A reading holds no emoji, as no other stored Source does: :func:`flatten`
+removes each one from the model's read, and a :class:`TypedDfd` refuses one.
+
 A model reads an image into an :class:`ImageRead`. That schema keeps the
 groups that the model sees, nested ones and plain ones too, and each edge end
 at a node or at a group. :func:`flatten` then applies the fixed rules that
@@ -33,8 +36,9 @@ from collections.abc import Sequence
 from datetime import datetime, timedelta
 from typing import Annotated, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
 
+from katra.emoji import without_emoji
 from katra.parsing import Sha256Hex
 
 __all__ = [
@@ -89,6 +93,20 @@ DIRECT_READING_LIFETIME = timedelta(hours=24)
 _Name = Annotated[str, Field(min_length=1, max_length=NAME_MAX_CHARS)]
 _Attribute = Annotated[str, Field(max_length=NAME_MAX_CHARS)]
 _Data = Annotated[str, Field(max_length=DATA_MAX_CHARS)]
+
+
+def _no_emoji(value: str) -> str:
+    """``value``, or :class:`ValueError` where it holds an emoji: a reading
+    holds none, as no other stored Source does."""
+    if without_emoji(value)[1]:
+        raise ValueError("holds an emoji")
+    return value
+
+
+#: The texts of a reading: as the model output's, with no emoji.
+_PlainName = Annotated[_Name, AfterValidator(_no_emoji)]
+_PlainAttribute = Annotated[_Attribute, AfterValidator(_no_emoji)]
+_PlainData = Annotated[_Data, AfterValidator(_no_emoji)]
 
 
 class _Shape(BaseModel):
@@ -196,10 +214,10 @@ class ImageRead(_Shape):
 class DfdElement(_Shape):
     """An element of a reading, in the trust boundary it names or in none."""
 
-    name: _Name
-    technology: _Attribute
+    name: _PlainName
+    technology: _PlainAttribute
     type: ElementType
-    trust_boundary: _Name | None
+    trust_boundary: _PlainName | None
     name_stated: bool
     origin: Origin
 
@@ -207,7 +225,7 @@ class DfdElement(_Shape):
 class DfdBoundary(_Shape):
     """A trust boundary of a reading."""
 
-    name: _Name
+    name: _PlainName
     name_stated: bool
     origin: Origin
 
@@ -217,7 +235,7 @@ class DfdEnd(_Shape):
     person points the end at an element."""
 
     kind: Literal["element", "trust_boundary"]
-    name: _Name
+    name: _PlainName
 
 
 class DfdFlow(_Shape):
@@ -226,8 +244,8 @@ class DfdFlow(_Shape):
     source: DfdEnd
     destination: DfdEnd
     direction: Direction
-    data: _Data
-    protocol: _Attribute
+    data: _PlainData
+    protocol: _PlainAttribute
     origin: Origin
 
 
@@ -279,10 +297,23 @@ def require_confirmable(dfd: TypedDfd) -> TypedDfd:
     return dfd
 
 
+def _without_emoji(value: object) -> object:
+    """``value`` with each emoji removed from each string in it, and each
+    string stripped."""
+    if isinstance(value, str):
+        return without_emoji(value)[0].strip()
+    if isinstance(value, dict):
+        return {key: _without_emoji(each) for key, each in value.items()}
+    if isinstance(value, list):
+        return [_without_emoji(each) for each in value]
+    return value
+
+
 def flatten(read: ImageRead) -> TypedDfd:
     """The flat typed DFD of a DFD ``read``, by the rules of this module."""
     if read.outcome != "dfd":
         raise ValueError("an image with no DFD has nothing to flatten")
+    read = ImageRead.model_validate(_without_emoji(read.model_dump(mode="json")))
     groups = {group.name: group for group in read.groups}
 
     def zone_of(name: str | None) -> str | None:

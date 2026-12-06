@@ -719,9 +719,18 @@ class TestTheGateOfAReading:
         )
         assert [issue.code for issue in issues if issue.is_diagram] == codes
 
-    def test_an_assumption_that_names_only_the_reading_records_no_conflict(self):
-        """A label that holds another label, as "x.png (2)" holds "x.png",
-        does not name the other Source."""
+    @pytest.mark.parametrize(
+        ("label", "other", "basis", "recorded"),
+        [
+            ("x.png (2)", "x.png", "x.png (2) draws a process", False),
+            ("x.png", "x.png (2)", "x.png (2) calls it a person", True),
+        ],
+    )
+    def test_a_label_inside_another_label_is_read_as_that_label(
+        self, label, other, basis, recorded
+    ):
+        """An Assumption names another Source only by that Source's label, also
+        where one label holds the other, as "x.png (2)" holds "x.png"."""
         elements = list(valid_reading().elements)
         elements[0] = elements[0].model_copy(update={"type": "process"})
         reading = valid_reading().model_copy(update={"elements": tuple(elements)})
@@ -731,15 +740,16 @@ class TestTheGateOfAReading:
                 assumption="The reading draws a process.",
                 element_id="entity:customer",
                 attribute="kind",
-                basis="x.png (2) draws a process",
+                basis=basis,
             )
         ]
         issues = validate(
             model,
-            sources={"x.png": "flowchart LR", "x.png (2)": "flowchart LR"},
-            diagrams={"x.png (2)": reading},
+            sources={label: "flowchart LR", other: "flowchart LR"},
+            diagrams={label: reading},
         )
-        assert "reading-type-differs" in [issue.code for issue in issues]
+        codes = [issue.code for issue in issues]
+        assert ("reading-type-differs" not in codes) is recorded
 
     def test_an_element_the_reading_does_not_place_has_no_zone_checked(self):
         elements = list(valid_reading().elements)

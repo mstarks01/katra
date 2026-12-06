@@ -888,7 +888,8 @@ class JobAnswers:
             sources_without_emoji, sources
         )
         # After the removal: a reading's text is the service's own Mermaid
-        # text of its typed DFD, and a removal would part the two.
+        # text of its typed DFD, and a removal would part the two. The typed
+        # DFD holds no emoji (katra.readings).
         sources += await self.reading_sources(owner_id, submission.readings)
         controls = await self.control_copies(owner_id, submission.controls)
         names = [framework.name for framework in selection]
