@@ -9321,8 +9321,10 @@ def test_a_lost_answer_after_an_escape_says_the_page_does_not_know(image_form):
     listed = page.inner_text("#files-list td.name")
 
     assert seen == (
-        "The page does not know whether “net.png” is in Files. The connection"
-        " was interrupted. Check Files before you upload again.",
+        (
+            "The page does not know whether “net.png” is in Files. The connection"
+            " was interrupted. Check Files before you upload again."
+        ),
         True,
         True,
     )
