@@ -45,6 +45,7 @@ from katra.system_model import (
 from tests import test_webapp_questions as web
 from tests.factories import DESCRIPTION_TEXT
 from tests.test_webapp import CARRIED
+from webapp.page import WORKSPACE_STYLE
 from webapp.progress import STEP_WORDS
 
 tiers = web.tiers
@@ -2629,13 +2630,6 @@ def test_the_legend_replaces_the_caption_and_paints_as_the_drawing(browser, sche
     assert compared == set(_LEGEND_TEXTS[4:])
 
 
-#: The stylesheet of each page of the workspace, which holds the drawing's
-#: style.
-_WORKSPACE_STYLE = (
-    Path(__file__).parents[1] / "webapp/static/workspace.css"
-).read_text()
-
-
 def _diagram_page(browser):
     """A blank page that loads ``model_diagram.js`` into a figure with the
     report's drawing style, and its script errors."""
@@ -2646,7 +2640,7 @@ def _diagram_page(browser):
         r"<style[^>]*>(.*?)</style>",
         (Path(__file__).parents[1] / "webapp/report_view.html").read_text(),
         re.DOTALL,
-    )[1].replace("<!--workspace_style-->", _WORKSPACE_STYLE)
+    )[1].replace("<!--workspace_style-->", WORKSPACE_STYLE)
     page = browser.new_page()
     errors: list[str] = []
     page.on("pageerror", lambda error: errors.append(str(error)))
@@ -2940,7 +2934,7 @@ def _editor_page(browser, reading: dict, *, color_scheme="light", width=1200):
         "imageUrl": _IMAGE,
     }
     page.set_content(
-        f"<!doctype html><style>{_WORKSPACE_STYLE}"
+        f"<!doctype html><style>{WORKSPACE_STYLE}"
         " main { padding: 16px; }</style><main id='host'></main>"
         f"<script>{client_script('model_diagram.js')}\n"
         f"{client_script('reading_editor.js')}\n"
@@ -3289,7 +3283,10 @@ def test_confirm_is_refused_where_the_server_refuses_the_reading(browser):
 def test_the_reading_editor_marks_a_crossing_as_the_model_does(browser):
     """A drawn data flow crosses a trust boundary where
     :class:`~katra.system_model.BoundaryCrossing` holds it decided between
-    two different zones, and may cross one where an end has no zone."""
+    two different zones, and may cross one where an end has no zone. A
+    decided pair of equal zones is no crossing: the test holds that step of
+    :meth:`~katra.system_model.SystemModel.boundary_crossings` as the method
+    writes it."""
     from katra.readings import TypedDfd
     from katra.system_model import UNKNOWN, BoundaryCrossing
 

@@ -42,32 +42,36 @@ function mountReadingEditor(container, reading, { typeNouns, limits, imageUrl, o
   // Each element type of a reading (katra.readings.ElementType): the System
   // Model field that the drawing reads, and the drawing's kind.
   const TYPES = {
-    external_entity: { field: "external_entities", kind: "entity" },
-    process: { field: "processes", kind: "process" },
-    data_store: { field: "data_stores", kind: "store" },
-    unknown: { field: "unknowns", kind: "unknown" },
+    "external_entity": { field: "external_entities", kind: "entity" },
+    "process": { field: "processes", kind: "process" },
+    "data_store": { field: "data_stores", kind: "store" },
+    "unknown": { field: "unknowns", kind: "unknown" },
   };
   // Each direction of a reading (katra.readings.Direction): the drawing's
   // direction, and its words.
   const DIRECTIONS = {
-    one_way: { drawn: "one", words: "One way" },
-    two_ways: { drawn: "two", words: "Both ways" },
-    none: { drawn: "none", words: "No direction" },
+    "one_way": { drawn: "one", words: "One way" },
+    "two_ways": { drawn: "two", words: "Both ways" },
+    "none": { drawn: "none", words: "No direction" },
   };
   const kindNouns = modelDiagram.kindNouns(typeNouns);
   const typeWords = type => capital(kindNouns[TYPES[type].kind]);
   const BOUNDARY = typeNouns.boundary;
   const FLOW = typeNouns.flow;
   const UNPLACED = `No ${BOUNDARY} stated`;
-  // What the image drew an open end at (katra.readings.DrawnKind).
-  const drawnWords = kind => ({ trust_boundary: BOUNDARY, group: "group" })[kind];
+  // The noun of what the image drew an open end at (katra.readings.DrawnKind).
+  const DRAWN = {
+    "trust_boundary": BOUNDARY,
+    "group": "group",
+  };
+  const drawnWords = kind => DRAWN[kind];
 
   // ---- the state: each item under a key that a rename does not change ----
 
   let made = 0;
   const newKey = prefix => `${prefix}${made++}`;
   const known = (table, value, what) => {
-    if (!(value in table)) throw new Error(`A reading holds the ${what} ${value}, which the editor does not know.`);
+    if (!Object.hasOwn(table, value)) throw new Error(`A reading holds the ${what} ${value}, which the editor does not know.`);
     return value;
   };
   let boundaries = reading.trust_boundaries.map(b => ({
@@ -90,7 +94,7 @@ function mountReadingEditor(container, reading, { typeNouns, limits, imageUrl, o
     key: newKey("f"), source: endOf(f.source), destination: endOf(f.destination),
     direction: known(DIRECTIONS, f.direction, "direction"), data: f.data, protocol: f.protocol, origin: f.origin }));
   let marks = reading.end_marks.map(m => ({
-    flow: flows[m.flow].key, end: m.end, drawn_kind: m.drawn_kind, drawn_at: m.drawn_at }));
+    flow: flows[m.flow].key, end: m.end, drawn_kind: known(DRAWN, m.drawn_kind, "drawn kind"), drawn_at: m.drawn_at }));
   const added = new Set(reading.added_elements.map(name => elementKey.get(name)));
   let openGroups = reading.open_groups.map(g => ({ name: g.name, members: g.members.map(name => elementKey.get(name)) }));
   // The trust boundary keys in the order of their columns: the first
@@ -101,7 +105,7 @@ function mountReadingEditor(container, reading, { typeNouns, limits, imageUrl, o
   const elementBy = key => elements.find(e => e.key === key);
   const boundaryBy = key => boundaries.find(b => b.key === key);
   const flowBy = key => flows.find(f => f.key === key);
-  const itemBy = ({ kind, key }) => ({ element: elementBy, boundary: boundaryBy, flow: flowBy })[kind](key);
+  const itemBy = ({ kind, key }) => ({ element: elementBy, trust_boundary: boundaryBy, flow: flowBy })[kind](key);
   const endName = end => (end.kind === "element" ? elementBy(end.key).name
     : end.kind === "trust_boundary" ? boundaryBy(end.key).name : end.name);
   const flowWords = f => `${endName(f.source)} to ${endName(f.destination)}`;
@@ -167,7 +171,7 @@ function mountReadingEditor(container, reading, { typeNouns, limits, imageUrl, o
       added.delete(key);
       openGroups = openGroups.map(g => ({ ...g, members: g.members.filter(k => k !== key) }));
       removeFlows(f => touchesEnd(f.source, "element", key) || touchesEnd(f.destination, "element", key));
-    } else if (kind === "boundary") {
+    } else if (kind === "trust_boundary") {
       boundaries = boundaries.filter(b => b.key !== key);
       elements.forEach(e => { if (e.boundary === key) e.boundary = null; });
       order = order && order.filter(k => k !== key);
@@ -176,6 +180,9 @@ function mountReadingEditor(container, reading, { typeNouns, limits, imageUrl, o
       removeFlows(f => f.key === key);
     }
   };
+  // Whether one end of `flow` may point at the element `key`: at any
+  // element but the element of its other end.
+  const mayEndAt = (flow, side, key) => !touchesEnd(flow[side === "source" ? "destination" : "source"], "element", key);
   // Point one end of a data flow at an element. The person's end needs no
   // mark of the edge-end rules.
   const pointEnd = (flow, side, key) => {
@@ -189,7 +196,7 @@ function mountReadingEditor(container, reading, { typeNouns, limits, imageUrl, o
     return { kind: "flow", key: flow.key };
   };
   const addElement = () => {
-    const at = selected && selected.kind === "boundary" ? selected.key
+    const at = selected && selected.kind === "trust_boundary" ? selected.key
       : selected && selected.kind === "element" ? elementBy(selected.key).boundary : null;
     const element = { key: newKey("e"), name: freeName("New element", elements), technology: "", type: "unknown",
       boundary: at, name_stated: true, origin: "added" };
@@ -200,7 +207,7 @@ function mountReadingEditor(container, reading, { typeNouns, limits, imageUrl, o
     const boundary = { key: newKey("b"), name: freeName(`New ${BOUNDARY}`, boundaries), name_stated: true, origin: "added" };
     boundaries.push(boundary);
     if (order) order.push(boundary.key);
-    return { kind: "boundary", key: boundary.key };
+    return { kind: "trust_boundary", key: boundary.key };
   };
 
   // ---- the page parts ----
@@ -305,12 +312,18 @@ function mountReadingEditor(container, reading, { typeNouns, limits, imageUrl, o
       svg("line", { class: "draft-line", visibility: "hidden" }), svg("line", { class: "insert-line", visibility: "hidden" }));
   };
 
-  // The node of the drawing that shows `item`.
-  const nodeOf = ({ kind, key }) => drawn && drawn.querySelector({
-    element: `g.element[data-element="${CSS.escape(key)}"]`,
-    boundary: `g.zone[data-zone="${CSS.escape(key)}"]`,
-    flow: `.flow-hit[data-flow="${CSS.escape(key)}"]`,
-  }[kind]);
+  // The nodes of the drawing that show `item`. The first one is the stop of
+  // the keyboard; a data flow also has its line and its label.
+  const nodesOf = ({ kind, key }) => {
+    if (!drawn) return [];
+    const at = CSS.escape(key);
+    return {
+      element: [`g.element[data-element="${at}"]`],
+      trust_boundary: [`g.zone[data-zone="${at}"]`],
+      flow: [`.flow-hit[data-flow="${at}"]`, `path.flow[data-flow="${at}"]`, `rect.flow-label-box[data-flow="${at}"]`],
+    }[kind].map(selector => drawn.querySelector(selector)).filter(Boolean);
+  };
+  const nodeOf = item => nodesOf(item)[0] || null;
   // The item that a node of the drawing shows, or null.
   const itemAt = node => {
     const element = node.closest && node.closest("g.element");
@@ -318,7 +331,7 @@ function mountReadingEditor(container, reading, { typeNouns, limits, imageUrl, o
     const flow = node.closest && node.closest("[data-flow]");
     if (flow) return { kind: "flow", key: flow.dataset.flow };
     const zone = node.closest && node.closest("g.zone");
-    if (zone && zone.dataset.zone) return { kind: "boundary", key: zone.dataset.zone };
+    if (zone && zone.dataset.zone) return { kind: "trust_boundary", key: zone.dataset.zone };
     return null;
   };
   const same = (a, b) => Boolean(a && b && a.kind === b.kind && a.key === b.key);
@@ -328,7 +341,7 @@ function mountReadingEditor(container, reading, { typeNouns, limits, imageUrl, o
   const showPorts = key => {
     if (!drawn) return;
     const ports = drawn.querySelector("g.ports");
-    const element = key && drawn.querySelector(`g.element[data-element="${CSS.escape(key)}"]`);
+    const element = key && nodeOf({ kind: "element", key });
     if (!element) {
       ports.replaceChildren();
       return;
@@ -346,14 +359,9 @@ function mountReadingEditor(container, reading, { typeNouns, limits, imageUrl, o
     const handles = drawn.querySelector("g.end-handles");
     handles.replaceChildren();
     if (selected) {
-      const key = CSS.escape(selected.key);
-      const selector = {
-        element: `g.element[data-element="${key}"]`,
-        boundary: `g.zone[data-zone="${key}"]`,
-        flow: `path.flow[data-flow="${key}"], rect.flow-label-box[data-flow="${key}"]`,
-      }[selected.kind];
-      drawn.querySelectorAll(selector).forEach(node => node.classList.add("picked"));
-      const path = selected.kind === "flow" && drawn.querySelector(`path.flow[data-flow="${key}"]`);
+      const shown = nodesOf(selected);
+      shown.forEach(node => node.classList.add("picked"));
+      const path = shown.find(node => node.matches("path.flow"));
       if (path) {
         // A handle at each end of the selected data flow.
         const length = path.getTotalLength();
@@ -397,7 +405,7 @@ function mountReadingEditor(container, reading, { typeNouns, limits, imageUrl, o
   const boundaryOptions = [{ value: "", text: UNPLACED }];
   const elementOptions = (side, flow) => {
     const end = flow[side];
-    const all = elements.map(e => ({ value: e.key, text: e.name }));
+    const all = elements.filter(e => mayEndAt(flow, side, e.key)).map(e => ({ value: e.key, text: e.name }));
     if (end.kind === "element") return all;
     const members = end.kind === "trust_boundary"
       ? elements.filter(e => e.boundary === end.key).map(e => e.key)
@@ -427,11 +435,11 @@ function mountReadingEditor(container, reading, { typeNouns, limits, imageUrl, o
           ...boundaries.map(b => ({ value: b.key, text: b.name }))], e.boundary || "",
         value => { e.boundary = value || null; change(); })),
         field(`Add a ${FLOW} to`, choice("connect", [{ value: "", text: "Choose an element" },
-          ...elements.filter(other => other.key !== e.key).map(other => ({ value: other.key, text: other.name }))], "",
+          ...elements.filter(other => mayEndAt({ source: { kind: "element", key: e.key } }, "destination", other.key)).map(other => ({ value: other.key, text: other.name }))], "",
         value => { if (value) { selected = addFlow(e.key, value); change(); openLabel(selected); } })),
         deleteButton(item, "Delete element")];
     }
-    if (item.kind === "boundary") {
+    if (item.kind === "trust_boundary") {
       const b = boundaryBy(item.key);
       const at = order ? order.indexOf(b.key) : -1;
       const move = step => () => {
@@ -466,7 +474,7 @@ function mountReadingEditor(container, reading, { typeNouns, limits, imageUrl, o
   const checks = () => {
     const rows = [];
     boundaries.filter(b => !b.name_stated).forEach(b =>
-      rows.push({ item: { kind: "boundary", key: b.key }, label: `${capital(BOUNDARY)} ${b.name}`,
+      rows.push({ item: { kind: "trust_boundary", key: b.key }, label: `${capital(BOUNDARY)} ${b.name}`,
         why: ["The model made up this name."] }));
     elements.forEach(e => {
       const why = [
@@ -538,11 +546,12 @@ function mountReadingEditor(container, reading, { typeNouns, limits, imageUrl, o
   // The editor of a label, over the label where the drawing shows it.
   const openLabel = item => {
     if (labelEditor) labelEditor.close(true);
-    const target = drawn && {
-      element: () => nodeOf(item) && nodeOf(item).querySelector(".element-box, .element-fill"),
-      boundary: () => nodeOf(item) && nodeOf(item).querySelector(".zone-label"),
-      flow: () => drawn.querySelector(`rect.flow-label-box[data-flow="${CSS.escape(item.key)}"]`),
-    }[item.kind]();
+    const label = {
+      element: ".element-box, .element-fill",
+      trust_boundary: ".zone-label",
+      flow: "rect.flow-label-box",
+    }[item.kind];
+    const target = nodesOf(item).map(node => (node.matches(label) ? node : node.querySelector(label))).find(Boolean);
     if (!target) return;
     const thing = itemBy(item);
     const fields = item.kind === "flow"
@@ -660,7 +669,7 @@ function mountReadingEditor(container, reading, { typeNouns, limits, imageUrl, o
       if (target) target.classList.add("connect-target");
       return;
     }
-    if (drag.kind === "boundary") {
+    if (drag.kind === "trust_boundary") {
       const moving = drawn.querySelector(`g.zone[data-zone="${CSS.escape(drag.key)}"]`);
       moving.classList.add("lifted");
       moving.setAttribute("transform", `translate(${(event.clientX - drag.x) / m.a} 0)`);
@@ -691,7 +700,7 @@ function mountReadingEditor(container, reading, { typeNouns, limits, imageUrl, o
     dragged = true;
     if (done.kind === "connect") {
       const target = under(event, "g.element");
-      if (target && target.dataset.element !== done.from) {
+      if (target && mayEndAt({ source: { kind: "element", key: done.from } }, "destination", target.dataset.element)) {
         selected = addFlow(done.from, target.dataset.element);
         change();
         openLabel(selected);
@@ -700,13 +709,12 @@ function mountReadingEditor(container, reading, { typeNouns, limits, imageUrl, o
     } else if (done.kind === "end") {
       const target = under(event, "g.element");
       const flow = flowBy(done.flow);
-      const other = flow[done.end === "source" ? "destination" : "source"];
-      if (target && !touchesEnd(other, "element", target.dataset.element)) {
+      if (target && mayEndAt(flow, done.end, target.dataset.element)) {
         pointEnd(flow, done.end, target.dataset.element);
         change();
         return;
       }
-    } else if (done.kind === "boundary") {
+    } else if (done.kind === "trust_boundary") {
       const { columns, at } = slotAt(event.clientX, done.key);
       order = columns.map(column => column.key);
       order.splice(at, 0, done.key);

@@ -1980,7 +1980,19 @@ STATIC_SCRIPTS = sorted(
 def test_a_component_script_is_mounted_by_its_test(script):
     """A component that no page loads is mounted by the test it names, so
     the script is live code."""
-    assert script in Path(COMPONENT_SCRIPTS[script]).read_text(encoding="utf-8")
+    test = (PROJECT_ROOT / COMPONENT_SCRIPTS[script]).read_text(encoding="utf-8")
+    assert f"client_script('{script}')" in test
+
+
+def test_the_reading_editor_knows_each_value_of_a_reading():
+    """``reading_editor.js`` has a row for each element type, each
+    direction and each kind of an open end of :mod:`katra.readings`, and a
+    value with no row throws when the editor mounts."""
+    from katra.readings import Direction, DrawnKind, ElementType
+
+    tables = {"TYPES": ElementType, "DIRECTIONS": Direction, "DRAWN": DrawnKind}
+    for table, values in tables.items():
+        assert _table_keys("reading_editor.js", table) == set(get_args(values))
 
 
 #: Each script that calls ``.json()``, with the count of its calls and the
