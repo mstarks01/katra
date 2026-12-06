@@ -988,7 +988,7 @@ class TestAConflictIsAskedFirst:
     ):
         """No prior rate names a data store's zone. Where a rule reads the
         zone, the question gives that rule's effect; where none does, it gives
-        :data:`CONFLICT_REASON`."""
+        :data:`~katra.early_questions.CONFLICT_REASON`."""
         from katra.early_questions import CONFLICT_REASON
         from tests.test_reading_rows import ORDERS_DB, membership, record
 
