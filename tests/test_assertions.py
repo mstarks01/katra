@@ -59,6 +59,7 @@ from katra.assertions import (
     conflicts,
     contradiction_issues,
     contradictions,
+    disagree,
     disputed,
     graph_value,
     identity_parts,
@@ -914,6 +915,67 @@ class TestConflictsAreDerived:
             scope=[Qualifier(kind="environment", value="staging")],
         )
         assert conflicts(catalog([self.row(), scoped])) == ()
+
+
+class TestAnAnswerAdjudicatesAConflict:
+    """An answer row that can set the value ends a disagreement between the
+    Sources (ADR 0163). The answer and each Source row that agrees with it
+    are settled; a Source row that disagrees stays in the catalog unsettled."""
+
+    def row(self, **overrides):
+        fields = {
+            "subject": FLOW,
+            "predicate": "transport-encryption",
+            "value": "TLS",
+            "basis": "stated",
+            "origin": "assertion-pass",
+            "support": span_for("over TLS"),
+        }
+        return Assertion(**{**fields, **overrides})
+
+    def answer(self, value="TLS", **overrides):
+        span = support_span(value, ANSWERS_LABEL, f"- transport: {value}")
+        return self.row(value=value, origin="answer", support=[span], **overrides)
+
+    def test_the_answer_and_the_rows_that_agree_are_settled(self):
+        agrees, disagrees, answer = (
+            self.row(),
+            self.row(value="no encryption at all"),
+            self.answer(),
+        )
+        held = catalog([agrees, disagrees, answer])
+
+        assert conflicts(held) == ()
+        assert settled(held) == (agrees, answer)
+        assert disputed(held) == ()
+        assert held.entries == [agrees, disagrees, answer]
+
+    def test_the_rows_still_disagree_with_each_other(self):
+        """A writer reads the rule of disagreement, which no answer changes."""
+        disagrees, answer = self.row(value="no encryption at all"), self.answer()
+        assert disagree(disagrees, answer)
+
+    @pytest.mark.parametrize(
+        "overrides",
+        [
+            {"scope": [Qualifier(kind="environment", value="staging")]},
+            {"assessment": "unsupported", "assessor": "reviewer/1"},
+        ],
+        ids=["scoped", "set-aside"],
+    )
+    def test_an_answer_that_cannot_set_the_value_adjudicates_nothing(
+        self, overrides
+    ):
+        scope = overrides.get("scope", [])
+        held = catalog(
+            [
+                self.row(scope=scope),
+                self.row(value="no encryption at all", scope=scope),
+                self.answer(**overrides),
+            ]
+        )
+        assert len(conflicts(held)) == 1
+        assert not any(entry.origin == "assertion-pass" for entry in settled(held))
 
 
 class TestTheAuditProbes:

@@ -2049,9 +2049,26 @@ def conflicts(catalog: AssertionCatalog) -> tuple[Conflict, ...]:
     (:func:`states_present`). Each side is reported under its own predicate,
     so both sides are open questions (:func:`disputed`).
 
+    **An answer adjudicates a conflict** (ADR 0163). A group that holds an
+    answer row that can set the value (:func:`_drives_value`) is no conflict:
+    :func:`settled` reads the answer and each row that agrees with it, and a
+    row that disagrees stays in the catalog unsettled. :func:`disagree` still
+    reads the rule without the answer, because a writer asks it row by row.
+
     Sorted by subject, then predicate, then scope, so two runs over one catalog
     report the same order.
     """
+    adjudicated = _adjudications(catalog)
+    return tuple(
+        conflict
+        for conflict in _disagreements(catalog)
+        if (conflict.subject, conflict.predicate, conflict.scope) not in adjudicated
+    )
+
+
+def _disagreements(catalog: AssertionCatalog) -> tuple[Conflict, ...]:
+    """Every group of rows that disagree, an answered group too: the rule of
+    :func:`conflicts` before an answer adjudicates."""
     groups = _value_groups(catalog)
     found = set(_cross_conflicts(groups))
     for (subject, predicate, scope), rows in groups.items():
@@ -2080,7 +2097,27 @@ def disagree(first: Assertion, second: Assertion) -> bool:
     A writer and the answer check ask it of one row against another, so the
     rows they remove or refuse are the rows :func:`disputed` makes open.
     """
-    return bool(conflicts(AssertionCatalog(entries=[first, second])))
+    return bool(_disagreements(AssertionCatalog(entries=[first, second])))
+
+
+def _adjudications(
+    catalog: AssertionCatalog,
+) -> dict[tuple[str, str, str], Assertion]:
+    """The answer row that adjudicates each group, by :func:`_group_key`.
+
+    A group is adjudicated where an answer row there can set the value
+    (:func:`_drives_value`). Two such answers that disagree with each other
+    adjudicate nothing, so the group stays a conflict.
+    """
+    answers: dict[tuple[str, str, str], list[Assertion]] = {}
+    for entry in catalog.entries:
+        if _drives_value(entry):
+            answers.setdefault(_group_key(entry), []).append(entry)
+    return {
+        key: rows[0]
+        for key, rows in answers.items()
+        if not any(disagree(rows[0], other) for other in rows[1:])
+    }
 
 
 def _value_groups(
@@ -2262,12 +2299,25 @@ def settled(catalog: AssertionCatalog) -> tuple[Assertion, ...]:
     ``inferred`` and ``derived`` rows are settled: they are this service's
     conclusions rather than the source's, and every reader labels them by
     ``basis`` rather than dropping them, so an inference is visible as one.
+
+    **An answer is the adjudication of a conflict** (ADR 0163). Where the
+    rows of a group disagree and an answer there can set the value, the
+    answer and each row that agrees with it are settled, and a row that
+    disagrees with the answer is not. This holds for every predicate.
     """
     keys = _conflict_keys(conflicts(catalog))
+    disputes = _conflict_keys(_disagreements(catalog))
+    adjudicated = _adjudications(catalog)
+
+    def agrees(entry: Assertion) -> bool:
+        key = _group_key(entry)
+        answer = adjudicated.get(key)
+        return key not in disputes or answer is None or not disagree(entry, answer)
+
     return tuple(
         entry
         for entry in catalog.entries
-        if states_value(entry) and _group_key(entry) not in keys
+        if states_value(entry) and _group_key(entry) not in keys and agrees(entry)
     )
 
 
