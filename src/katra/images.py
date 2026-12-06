@@ -10,9 +10,9 @@ The launcher also limits its address space to 512 MiB.
 The decoder refuses an image above 16,384 px on a side, above 50 megapixels
 or above 200 MB of pixel data before it decodes the pixels. It keeps the
 first frame of an animated GIF, applies the EXIF rotation, and writes a PNG
-with no metadata. It shrinks the
-PNG to a long edge of 2,576 px and to 3.75 MB, and it refuses an image that
-needs a long edge below 1,024 px for that size. The decoder holds these
+with no metadata. It shrinks the PNG to a long edge of 2,576 px and to
+3.75 MB, and it refuses an image that needs a long edge below 1,024 px for
+that size. The decoder holds these
 limits, and its refusal states the values that the message here shows.
 
 The service refuses a HEIC file by its first bytes, before the decoder runs.
@@ -317,5 +317,12 @@ def _refusal(stderr: bytes) -> ImageRefusal:
                 return _UNDECODABLE
             case _:
                 raise ValueError(f"not a cause: {cause!r}")
-    except (IndexError, ValueError, TypeError, KeyError, OverflowError):
+    except (
+        IndexError,
+        ValueError,
+        TypeError,
+        KeyError,
+        OverflowError,
+        RecursionError,
+    ):
         return _UNDECODABLE

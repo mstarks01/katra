@@ -408,6 +408,9 @@ def test_the_run_writes_the_whole_input_and_keeps_the_whole_output():
         pytest.param(0, b"[" * 100_000 + b"\n", b"", id="a deep header"),
         pytest.param(3, b"", b'{"refused":"other"}\n', id="a cause not listed"),
         pytest.param(
+            3, b"", b"[" * 2_047 + b"]" * 2_047 + b"\n", id="a deep refusal line"
+        ),
+        pytest.param(
             3,
             b"",
             b'{"refused":"too_large","width":1,"height":1,"max_side":Infinity,'
