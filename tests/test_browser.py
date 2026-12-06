@@ -3191,9 +3191,11 @@ def test_the_reading_editor_works_from_the_keyboard(browser):
 
 
 def test_the_reading_editor_lists_what_to_check(browser):
-    """The list "To check" holds each made-up name, each type the model could not
-    tell, the element and each data flow end of the edge-end rules, and the
-    data flow that the gate does not check, and a click selects the item."""
+    """The list "To check" holds each made-up name, each type the model could
+    not tell, the element and each data flow end of the edge-end rules, and
+    the data flow that the gate does not check, and a click selects the item.
+    An element that the edge-end rules added asks for a type: the model drew
+    no element there."""
     page, errors = _editor_page(browser, _reading())
     rows = page.locator(".reading-check li").all_inner_texts()
     labels = page.locator(".reading-check li button").all_inner_texts()
@@ -3308,9 +3310,10 @@ def test_a_name_stays_made_up_until_the_person_changes_it(browser):
 
 def test_a_refused_label_keeps_its_editor_open(browser):
     """The label editor keeps a refused name, an empty one or one that
-    another element holds, open with the reason. While it is open, a click
-    or a double-click on another item selects nothing and opens no second
-    editor, and a drag from a connection point adds no data flow."""
+    another element holds, open with the reason. While it is open, no other
+    edit starts: a click or a double-click on another item selects nothing
+    and opens no second editor, a drag adds no data flow and moves no
+    element, and the delete button and a row of "To check" do nothing."""
     page, errors = _editor_page(browser, _reading())
     seen = []
     for name, reason in (("", "Give a name."), ("Web app", "Another item")):
@@ -3324,6 +3327,13 @@ def test_a_refused_label_keeps_its_editor_open(browser):
             _centre(page, "circle.port >> nth=2"),
             _centre(page, _element_at("Admin")),
         )
+        _drag(
+            page,
+            _centre(page, _element_at("Web app")),
+            _centre(page, _zone_at("Internet")),
+        )
+        page.click(".reading-selected .danger")
+        page.click(".reading-check button >> nth=0")
         seen.append(
             (
                 page.locator(".reading-label-edit").count(),

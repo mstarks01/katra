@@ -230,7 +230,6 @@ function mountReadingEditor(container, reading, { typeNouns, limits, imageUrl, o
     },
   }, html("img", { src: imageUrl, alt: "", class: "reading-thumb-small" }), large);
   const addButton = (text, add) => html("button", { type: "button", on: { click: () => {
-    if (!mayEdit()) return;
     const item = add();
     selected = item;
     change();
@@ -256,9 +255,19 @@ function mountReadingEditor(container, reading, { typeNouns, limits, imageUrl, o
 
   let drawn = null;
   let labelEditor = null;
-  // Whether a new edit may start: an open label editor that refuses its text
-  // stays open with the reason, and no other edit starts.
+  // Whether a new edit may start: an open label editor closes first, and one
+  // that refuses its text stays open with the reason.
   const mayEdit = () => !labelEditor || labelEditor.close(true);
+  // While a label editor refuses its text, a press, a click or a double-click
+  // anywhere else in the editor does nothing. This is the one guard of each
+  // edit path: a drag, a button, a choice, a row of "To check" and Confirm.
+  // The focus stays in the label editor, so no key reaches another control.
+  ["pointerdown", "mousedown", "click", "dblclick"].forEach(type => root.addEventListener(type, event => {
+    if (labelEditor && !labelEditor.node.contains(event.target) && !mayEdit()) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  }, true));
   const model = () => {
     const model = { trust_boundaries: boundaries.map(b => ({ id: b.key, name: b.name })), data_flows: [] };
     Object.values(TYPES).forEach(({ field }) => { model[field] = []; });
@@ -452,7 +461,7 @@ function mountReadingEditor(container, reading, { typeNouns, limits, imageUrl, o
         value => { e.boundary = value || null; change(); })),
         field(`Add a ${FLOW} to`, choice("connect", [{ value: "", text: "Choose an element" },
           ...elements.filter(other => mayJoin({ kind: "element", key: e.key }, other.key)).map(other => ({ value: other.key, text: other.name }))], "",
-        value => { if (value && mayEdit()) { selected = addFlow(e.key, value); change(); openLabel(selected); } })),
+        value => { if (value) { selected = addFlow(e.key, value); change(); openLabel(selected); } })),
         deleteButton(item, "Delete element")];
     }
     if (item.kind === "trust_boundary") {
@@ -718,7 +727,7 @@ function mountReadingEditor(container, reading, { typeNouns, limits, imageUrl, o
     dragged = true;
     if (done.kind === "connect") {
       const target = under(event, "g.element");
-      if (target && mayJoin({ kind: "element", key: done.from }, target.dataset.element) && mayEdit()) {
+      if (target && mayJoin({ kind: "element", key: done.from }, target.dataset.element)) {
         selected = addFlow(done.from, target.dataset.element);
         change();
         openLabel(selected);
@@ -761,11 +770,11 @@ function mountReadingEditor(container, reading, { typeNouns, limits, imageUrl, o
       return;
     }
     const item = drawn && drawn.contains(event.target) ? itemAt(event.target) : null;
-    if (item && mayEdit()) select(same(item, selected) ? null : item);
+    if (item) select(same(item, selected) ? null : item);
   });
   figure.addEventListener("dblclick", event => {
     const item = drawn && drawn.contains(event.target) ? itemAt(event.target) : null;
-    if (!item || !mayEdit()) return;
+    if (!item) return;
     select(item);
     openLabel(item);
   });
@@ -786,7 +795,6 @@ function mountReadingEditor(container, reading, { typeNouns, limits, imageUrl, o
       select(same(item, selected) ? null : item);
     } else if (item && event.key === "Enter") {
       event.preventDefault();
-      if (!mayEdit()) return;
       select(item);
       openLabel(item);
     }
