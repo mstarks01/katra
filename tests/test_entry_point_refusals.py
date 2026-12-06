@@ -169,6 +169,12 @@ SERVICE_ENTRY_POINTS: dict[str, str] = {
         " folder is not installed or no listed path is installed, and with"
         " ValueError where a value of the table has another shape"
     ),
+    "katra.sandbox": (
+        "reads no setting: read_diagram runs it with python -I -S, and where it"
+        " cannot put on its seccomp filter it writes one line to stderr and"
+        " exits with FAULT_EXIT, which read_diagram raises as"
+        " DiagramReaderMissing"
+    ),
     "katra.frameworks.asvs.roster": (
         "reads no setting: it rewrites the ASVS lane skills from the catalog"
         " the package holds"

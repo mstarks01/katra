@@ -7,14 +7,16 @@ import logging
 import re
 import shutil
 import subprocess
+import sys
 import time
 from pathlib import Path
 
 import pytest
 
-from katra import deployment
+from katra import deployment, sandbox
 from katra.diagrams import (
     BUNDLE,
+    NODE_FLOOR,
     Arrow,
     DiagramEdges,
     DiagramPart,
@@ -45,14 +47,19 @@ ARCHITECTURE = """architecture-beta
 """
 
 
-def _ran(stdout: str = "", code: int = 0, raises: BaseException | None = None):
+def _ran(
+    stdout: str = "",
+    code: int = 0,
+    raises: BaseException | None = None,
+    stderr: str = "",
+):
     """A fake ``subprocess.run`` that raises ``raises``, or ends with ``code``
-    and prints ``stdout``."""
+    and prints ``stdout`` and ``stderr``."""
 
     def run(argv, **kwargs):
         if raises is not None:
             raise raises
-        return subprocess.CompletedProcess(argv, code, stdout=stdout, stderr="")
+        return subprocess.CompletedProcess(argv, code, stdout=stdout, stderr=stderr)
 
     return run
 
@@ -113,9 +120,16 @@ FAULTS = {
         _ran(stdout=json.dumps({"structure": {"kind": "flowchart"}})),
         "wrong shape",
     ),
-    "a missing node": (_ran(raises=FileNotFoundError("node")), "install Node"),
     "a missing file of the reader": (_ran(code=3), "npm run build"),
-    "a node that cannot run": (
+    "a node older than the floor": (
+        _ran(code=9, stderr="node: bad option: --permission"),
+        f"Node {NODE_FLOOR} or newer",
+    ),
+    "a sandbox that cannot start": (
+        _ran(code=sandbox.FAULT_EXIT, stderr="the sandbox of the reader cannot start"),
+        "the sandbox of the reader cannot start",
+    ),
+    "a reader that cannot start": (
         _ran(raises=PermissionError(13, "Permission denied")),
         "Permission denied",
     ),
@@ -240,7 +254,10 @@ class TestTheReader:
         assert names(reading) == ["A & B <b>", "C & D &#"]
         assert [edge[2] for edge in edges(reading)] == ['x "y"']
 
-    def test_the_docs_and_ci_state_the_node_floor_of_the_lock(self):
+    def test_the_docs_and_ci_state_the_node_floor(self):
+        """The floor is the higher of the floor of the lock and
+        :data:`NODE_FLOOR`, the first release with ``--permission``. CI and
+        the image run the release of ``.node-version``, at or above it."""
         lock = json.loads(Path("diagram_reader/package-lock.json").read_text())
         ranges = [
             engines["node"]
@@ -249,7 +266,10 @@ class TestTheReader:
         ]
         floors = [re.fullmatch(r">=\s*v?(\d+(?:\.\d+)*)", r) for r in ranges]
         assert all(floors), "a Node range in the lock is not a plain >= floor"
-        floor = max((*map(int, f.group(1).split(".")), 0, 0)[:3] for f in floors)
+        floor = max(
+            (*map(int, version.split(".")), 0, 0)[:3]
+            for version in (NODE_FLOOR, *(f.group(1) for f in floors))
+        )
         stated = {
             version
             for doc in ("README.md", "docs/First-Run.md", "docs/HTTP-API.md")
@@ -259,7 +279,8 @@ class TestTheReader:
         }
         assert stated == {".".join(map(str, floor[:2]))}
         ci = Path("diagram_reader/.node-version").read_text().strip()
-        assert ci == ".".join(map(str, floor))
+        assert re.fullmatch(r"\d+\.\d+\.\d+", ci)
+        assert tuple(map(int, ci.split("."))) >= floor
 
     def test_mermaid_and_the_reader_share_one_parser(self):
         lock = json.loads(Path("diagram_reader/package-lock.json").read_text())
@@ -359,8 +380,8 @@ class TestTheReader:
         reading = read_diagram("flowchart LR\n  a --> b\n")
         assert reading == DiagramRefusal(refused="PATH", cause="reader")
 
-    def test_a_missing_node_raises_with_the_install_step(self, monkeypatch):
-        monkeypatch.setattr(subprocess, "run", _ran(raises=FileNotFoundError("node")))
+    def test_a_missing_node_raises_with_the_install_step(self, tmp_path, monkeypatch):
+        monkeypatch.setenv("PATH", str(tmp_path))
         with pytest.raises(DiagramReaderMissing, match="install Node"):
             read_diagram("flowchart LR\n  a --> b\n")
 
@@ -373,7 +394,7 @@ class TestTheReader:
             read_diagram("flowchart LR\n  a --> b\n")
         assert "install Node" not in str(raised.value)
 
-    def test_a_node_that_cannot_run_is_an_install_fault(self, monkeypatch):
+    def test_a_reader_that_cannot_start_is_an_install_fault(self, monkeypatch):
         denied = PermissionError(13, "Permission denied")
         monkeypatch.setattr(subprocess, "run", _ran(raises=denied))
         with pytest.raises(DiagramReaderMissing, match="Permission denied"):
@@ -496,7 +517,7 @@ class TestTheReader:
         monkeypatch.setattr(subprocess, "run", node_or_npm)
         with caplog.at_level(logging.INFO, logger="webapp"):
             prepare_diagram_reader()
-        assert calls == ["node"]
+        assert calls == [sys.executable]
         assert not caplog.records
 
 

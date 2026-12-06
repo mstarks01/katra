@@ -12,7 +12,7 @@
 # install script. `npm run build` writes dist/: the bundle, its licence
 # notices and the file that jsdom resolves beside it. npm writes a CycloneDX
 # SBOM of the locked production packages into dist/ too.
-FROM node:22.12.0-bookworm-slim@sha256:35531c52ce27b6575d69755c73e65d4468dba93a25644eed56dc12879cae9213 AS node
+FROM node:22.23.5-bookworm-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb AS node
 WORKDIR /reader
 COPY diagram_reader/package.json diagram_reader/package-lock.json ./
 RUN npm ci --ignore-scripts && npm cache clean --force
