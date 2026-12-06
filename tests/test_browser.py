@@ -3821,10 +3821,19 @@ _EDITOR_REDRAW = """(n) => {
 }"""
 
 
+#: The largest share of the drawing time that the work of the editor can take
+#: in one redraw. A slow runner slows the editor and the drawing together, so
+#: the share stays near 0.46 at full speed and near 0.5 with the CPU 4 or 6
+#: times slower (CDP `Emulation.setCPUThrottlingRate`). 0.75 is 1.45 times the
+#: largest share measured, 0.515.
+_EDITOR_SHARE_OF_DRAWING = 0.75
+
+
 def test_a_redraw_of_the_editor_is_fast_and_keeps_memory_flat(browser):
     """A redraw of the editor on a reading of 24 elements keeps the drawing
-    under 16 ms, adds little work of its own, and keeps the JS heap and the
-    DOM flat over 1,500 redraws."""
+    under 16 ms, keeps the work of the editor below
+    `_EDITOR_SHARE_OF_DRAWING` of the drawing time, and keeps the JS heap and
+    the DOM flat over 1,500 redraws."""
     page, errors = _editor_page(browser, _large_reading())
     page.focus(_zone_at("Zone 2"))
     page.keyboard.press(" ")
@@ -3847,7 +3856,7 @@ def test_a_redraw_of_the_editor_is_fast_and_keeps_memory_flat(browser):
     )
     assert errors == []
     assert times["drawing"] < 16, timing
-    assert times["editor"] < 4, timing
+    assert times["editor"] < _EDITOR_SHARE_OF_DRAWING * times["drawing"], timing
     assert nodes_after <= nodes_before, memory
     assert heap_after < heap_before * 1.1, memory
 
