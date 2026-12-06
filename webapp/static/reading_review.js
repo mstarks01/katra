@@ -42,8 +42,8 @@ function mountReadingReview(host, row, {
   let saveTimer = null;
   let unsaved = null;
   let confirming = false;
-  // The count of saves sent and stopped: only the answer to the last one
-  // holds the editor's lists as they stand.
+  // The count of saves sent and stopped: only the answer to the last save or
+  // to the confirm may change the problem line or the editor's lists.
   let saves = 0;
 
   const stopSave = () => {
