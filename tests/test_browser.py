@@ -9013,7 +9013,7 @@ def test_one_choice_keeps_one_file_of_each_kind_and_names_it(page):
 
 def test_a_row_whose_reading_went_opens_no_review(image_form):
     """A row whose reading is gone shows as Missing, and its Review opens
-    no editor on the old reading."""
+    no editor on the reading that it held."""
     page, errors = image_form
     _add_images(page, "gone.png")
     page.wait_for_selector("#diagram-rows li:has-text('gone.png · Needs review')")
