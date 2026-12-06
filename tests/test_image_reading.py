@@ -422,7 +422,9 @@ class TestTheReading:
             await asyncio.gather(first, return_exceptions=True)
             during = await _read(scripted(), store)
             release.set()
-            while "owner-1" in image_reading._decoding:
+            for _ in range(500):
+                if "owner-1" not in image_reading._decoding:
+                    break
                 await asyncio.sleep(0.01)
             after = await _read(scripted(), store)
             return during, after
@@ -456,7 +458,7 @@ class TestTheReading:
         self, monkeypatch, store, caplog
     ):
         def missing(_: bytes):
-            raise ImageDecoderMissing("decoder says: secret-from-stderr")
+            raise ImageDecoderMissing("decoder says: secret-from-stderr\nforged line")
 
         monkeypatch.setattr(image_reading, "decode_image", missing)
 
@@ -465,6 +467,7 @@ class TestTheReading:
         assert "secret-from-stderr" not in str(raised.value)
         assert raised.value.__cause__ is None
         assert "secret-from-stderr" in caplog.text
+        assert "\nforged line" not in caplog.text
 
 
 class TestARefusalFailsTheReading:
