@@ -54,6 +54,7 @@ __all__ = [
     "DfdEnd",
     "DfdFlow",
     "Direction",
+    "DrawnKind",
     "ElementType",
     "EndKind",
     "EndMark",
@@ -239,10 +240,11 @@ class DfdBoundary(_Shape):
     origin: Origin
 
 
+#: What the image drew an open end at: a trust boundary or a plain group.
+DrawnKind = Literal["trust_boundary", "group"]
 #: What a data flow end names: an element, or, before the person points the
 #: end at an element, the trust boundary or the plain group that the image
 #: drew it at.
-DrawnKind = Literal["trust_boundary", "group"]
 EndKind = Literal["element", DrawnKind]
 #: Which end of a data flow.
 EndSide = Literal["source", "destination"]
