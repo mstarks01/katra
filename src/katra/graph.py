@@ -235,6 +235,7 @@ from katra.prompts import (
     render_capabilities,
 )
 from katra.protocol_defaults import with_protocol_defaults
+from katra.readings import TypedDfd
 from katra.report import (
     AnalysisContext,
     ExecutionEnvelope,
@@ -1975,7 +1976,16 @@ def _resolve_assertions(state: SessionState, model: SystemModel) -> AssertionRec
                 f" {_TRUNCATION_HINT}"
             )
         record = AssertionRecord.of(
-            CatalogProposal.model_validate(proposed), model, sources
+            CatalogProposal.model_validate(proposed),
+            model,
+            sources,
+            readings={
+                label: reading
+                for label, reading in diagram_readings(
+                    state.get(STATE_DIAGRAM_READINGS)
+                ).items()
+                if isinstance(reading, TypedDfd)
+            },
         )
     links = [
         LinkAnswer.model_validate(link) for link in state.get(STATE_LINK_ANSWERS) or []

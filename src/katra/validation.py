@@ -45,7 +45,7 @@ from katra.grounding import (
 )
 from katra.model_size import MAX_ELEMENTS
 from katra.parsing import leading_word
-from katra.readings import Direction, ElementType, TypedDfd
+from katra.readings import DfdElement, Direction, ElementType, TypedDfd
 from katra.references import canonical
 from katra.sources import ANSWERS_LABEL
 from katra.system_model import (
@@ -63,6 +63,7 @@ from katra.system_model import (
     ExternalEntity,
     Process,
     SystemModel,
+    TrustBoundary,
     ZonedElement,
     assumable_attributes,
     derive_element_id,
@@ -383,10 +384,6 @@ def _reading_issues(
         for flow in dfd.data_flows
     ]
     issues = _graph_issues(model, source_label, nodes, edges, lambda name: (name,))
-    by_slug: dict[str | None, list[ZonedElement]] = {}
-    for element in model.zoned_elements():
-        by_slug.setdefault(_slug_or_none(element.name), []).append(element)
-    by_slug.pop(None, None)
     zone_names = {zone.id: _slug_or_none(zone.name) for zone in model.trust_boundaries}
     assumed = {
         assumption.element_id
@@ -396,8 +393,7 @@ def _reading_issues(
             for other in others
         )
     }
-    for drawn in dfd.elements:
-        held = by_slug.get(_slug_or_none(drawn.name), [])
+    for drawn, held in drawn_elements(model, dfd):
         if not held:
             continue
         kind = _TYPE_CLASSES[drawn.type]
@@ -433,6 +429,47 @@ def _reading_issues(
                 )
             )
     return issues
+
+
+def drawn_elements(
+    model: SystemModel, dfd: TypedDfd
+) -> list[tuple[DfdElement, list[ZonedElement]]]:
+    """Each element of a confirmed reading, with the model's elements of its
+    name, compared as :func:`~katra.system_model.normalize_name` spells them.
+
+    **The one reader of which model element a reading's element is.** The
+    gate checks types and zones through it, and the reading's
+    ``network-membership`` rows name their subjects through it
+    (:func:`placed_zones`).
+    """
+    by_slug: dict[str | None, list[ZonedElement]] = {}
+    for element in model.zoned_elements():
+        by_slug.setdefault(_slug_or_none(element.name), []).append(element)
+    by_slug.pop(None, None)
+    return [(drawn, by_slug.get(_slug_or_none(drawn.name), [])) for drawn in dfd.elements]
+
+
+def placed_zones(
+    model: SystemModel, dfd: TypedDfd
+) -> list[tuple[DfdElement, ZonedElement, TrustBoundary]]:
+    """Each model element that a confirmed reading places, with the reading's
+    element and the model's trust boundary of the zone's name (ADR 0162).
+
+    An element the reading does not place, an element the model does not
+    hold, and a zone the model holds no trust boundary for are left out: the
+    gate reports the last two.
+    """
+    boundaries: dict[str | None, TrustBoundary] = {
+        _slug_or_none(zone.name): zone for zone in model.trust_boundaries
+    }
+    boundaries.pop(None, None)
+    placed = []
+    for drawn, held in drawn_elements(model, dfd):
+        zone = drawn.trust_boundary
+        boundary = None if zone is None else boundaries.get(_slug_or_none(zone))
+        if boundary is not None:
+            placed.extend((drawn, element, boundary) for element in held)
+    return placed
 
 
 def _names(text: str, other: str, own: str) -> bool:
