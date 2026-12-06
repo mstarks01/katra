@@ -14,6 +14,7 @@ import threading
 import time
 from collections.abc import AsyncGenerator
 from datetime import UTC, datetime, timedelta
+from typing import Self
 
 import pytest
 from fastapi.testclient import TestClient
@@ -81,7 +82,7 @@ class Form:
         app = create_app(startup, workspace=Workspace(store=self.store))
         self.client = TestClient(app, base_url=LOOPBACK)
 
-    def __enter__(self) -> Form:
+    def __enter__(self) -> Self:
         self.client.__enter__()
         return self
 
@@ -182,10 +183,8 @@ class TestTheDirectUpload:
                 NO_IMAGES,
             )
 
-    @pytest.mark.parametrize("name", ["Mermaid", "white‮board", ""])
-    def test_a_name_that_a_source_refuses_is_refused_before_the_call(
-        self, form, name
-    ):
+    @pytest.mark.parametrize("name", ["Uploaded diagram", "white\u202eboard", ""])
+    def test_a_name_that_a_source_refuses_is_refused_before_the_call(self, form, name):
         refused = form.client.post(
             "/workspace/readings", json=image_body(name), headers=SAME_ORIGIN
         )
@@ -284,9 +283,7 @@ def test_a_foreign_an_expired_and_a_missing_reading_get_one_answer(tiers, decode
     each route of the form's readings, and a submission refuses each one as
     a missing Owner File."""
     foreign = reading_row("another-account")
-    expired = reading_row(
-        WEB_OWNER, created_at=datetime.now(UTC) - timedelta(hours=25)
-    )
+    expired = reading_row(WEB_OWNER, created_at=datetime.now(UTC) - timedelta(hours=25))
     missing = f"reading-{'0' * 32}"
     with Form(tiers, rows=[foreign, expired]) as app:
         for reading_id in (foreign.id, expired.id, missing):
@@ -294,7 +291,11 @@ def test_a_foreign_an_expired_and_a_missing_reading_get_one_answer(tiers, decode
             requests = [
                 ("GET", base, None),
                 ("PUT", base, {"dfd": foreign.dfd.model_dump(mode="json")}),
-                ("POST", f"{base}/confirm", {"dfd": foreign.dfd.model_dump(mode="json")}),
+                (
+                    "POST",
+                    f"{base}/confirm",
+                    {"dfd": foreign.dfd.model_dump(mode="json")},
+                ),
                 ("DELETE", base, None),
             ]
             for method, path, body in requests:

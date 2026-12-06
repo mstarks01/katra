@@ -46,7 +46,7 @@ from katra.model_tiers import (
     load_model_tiers,
 )
 from katra.provider import REASK_ERRORS_MAX_BYTES, GenerationRequest
-from katra.readings import ImageRead, ReadingRow
+from katra.readings import ImageRead, ReadingRow, new_reading_id
 from katra.resilience import load_resilience
 from katra.retry import RefusedCompletionError, TruncatedCompletionError
 from katra.sampling import TierSampling, load_sampling
@@ -165,6 +165,7 @@ class ReadingStore(InMemoryJobStore):
 def _read(model: BaseLlm, store, *, selection=SELECTION, budget=BUDGET):
     return read_image(
         b"the uploaded bytes",
+        reading_id=new_reading_id(),
         owner_id="owner-1",
         owner_file_id=None,
         name="diagram.png",
@@ -426,6 +427,7 @@ class TestTheReading:
         return asyncio.run(
             read_image(
                 b"the uploaded bytes",
+                reading_id=new_reading_id(),
                 owner_id="owner-1",
                 owner_file_id=None,
                 name=None,
@@ -463,6 +465,7 @@ class TestTheReading:
             asyncio.run(
                 read_image(
                     b"the uploaded bytes",
+                    reading_id=new_reading_id(),
                     owner_id="owner-1",
                     owner_file_id=None,
                     name="diagram.png",

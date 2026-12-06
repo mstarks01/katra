@@ -39,7 +39,7 @@ import hashlib
 import json
 import re
 import unicodedata
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Any, Literal, Self
@@ -313,6 +313,22 @@ def check_answer_quotes(origin: str, labels: Sequence[str]) -> None:
             "every quote of an answer row is of the answers Source, and no quote"
             f" of another row is; this {origin} row quotes {sorted(set(labels))}"
         )
+
+
+def numbered_label(name: str, taken: Collection[str]) -> str:
+    """``name`` as a label that ``taken`` does not hold (ADR 0164).
+
+    **The one rule of a repeated diagram name.** The label is ``name``, else
+    ``name (2)``, then ``name (3)``, and so on. The name is cut so that the
+    label stays inside :data:`MAX_LABEL_CHARS`.
+    """
+    label = name
+    number = 1
+    while label in taken:
+        number += 1
+        suffix = f" ({number})"
+        label = name[: MAX_LABEL_CHARS - len(suffix)] + suffix
+    return label
 
 
 class Source(BaseModel):

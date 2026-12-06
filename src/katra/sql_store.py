@@ -879,13 +879,16 @@ def _reading_row(columns: Mapping[str, Any]) -> ReadingRow:
 
 
 def _file_reading(
-    reading_id: str, file_id: str, owner_id: str
+    reading_id: str, file_id: str | None, owner_id: str
 ) -> tuple[ColumnElement[bool], ...]:
     """The clauses of the reading ``reading_id`` of the file ``file_id`` of
-    ``owner_id``: another owner's ID reads as a missing one."""
+    ``owner_id``, or of a direct upload where ``file_id`` is ``None``:
+    another owner's ID reads as a missing one."""
     return (
         readings.c.id == reading_id,
-        readings.c.owner_file_id == file_id,
+        readings.c.owner_file_id.is_(None)
+        if file_id is None
+        else readings.c.owner_file_id == file_id,
         readings.c.owner_id == owner_id,
     )
 
@@ -3303,10 +3306,11 @@ class SqlJobStore:
             return [_reading_row(dict(row._mapping)) for row in rows]
 
     async def edit_reading(
-        self, reading_id: str, file_id: str, owner_id: str, dfd: TypedDfd
+        self, reading_id: str, file_id: str | None, owner_id: str, dfd: TypedDfd
     ) -> ReadingRow | None:
         """Write ``dfd`` to the owned draft ``reading_id`` of the file
-        ``file_id``, and give the row; ``None`` where no such draft is held."""
+        ``file_id``, or of a direct upload where ``file_id`` is ``None``, and
+        give the row; ``None`` where no such draft is held."""
         async with self._transaction(writes=True) as connection:
             moved = await connection.execute(
                 update(readings)
@@ -3320,16 +3324,16 @@ class SqlJobStore:
     async def confirm_reading(
         self,
         reading_id: str,
-        file_id: str,
+        file_id: str | None,
         owner_id: str,
         dfd: TypedDfd,
         *,
         confirmed_by: str,
         now: datetime,
     ) -> ReadingRow | None:
-        """Confirm the owned reading ``reading_id`` of the file ``file_id`` as
-        ``dfd`` (ADR 0164), and give the row; ``None`` where no such reading
-        is held.
+        """Confirm the owned reading ``reading_id`` of the file ``file_id``,
+        or of a direct upload where ``file_id`` is ``None``, as ``dfd`` (ADR
+        0164), and give the row; ``None`` where no such reading is held.
 
         The confirm of a draft deletes the file's confirmed row in the same
         transaction, so a later submission of that row's ID is refused. A
@@ -3348,7 +3352,7 @@ class SqlJobStore:
     async def _confirm(
         self,
         reading_id: str,
-        file_id: str,
+        file_id: str | None,
         owner_id: str,
         dfd: TypedDfd,
         confirmed_by: str,
@@ -3362,7 +3366,10 @@ class SqlJobStore:
             # confirm, a "read again", the delete of the file and the delete of
             # the account take their locks in one order and cannot deadlock.
             await self._owner_lock(connection, owner_id)
-            if await _file_locked(connection, file_id, owner_id) is None:
+            if (
+                file_id is not None
+                and await _file_locked(connection, file_id, owner_id) is None
+            ):
                 return None
             # The reading row next: a "read again" that replaces this draft
             # waits for the confirm, or the confirm finds no row after it.
@@ -3373,7 +3380,7 @@ class SqlJobStore:
             )
             if held is None:
                 return None
-            if held == "draft":
+            if held == "draft" and file_id is not None:
                 await connection.execute(
                     delete(readings).where(
                         readings.c.owner_file_id == file_id, _confirmed
@@ -3405,6 +3412,32 @@ class SqlJobStore:
                 delete(readings).where(
                     *_file_reading(reading_id, file_id, owner_id), _draft
                 )
+            )
+        return removed.rowcount == 1
+
+    async def direct_reading(
+        self, reading_id: str, owner_id: str, now: datetime
+    ) -> ReadingRow | None:
+        """The owner's direct upload's reading ``reading_id`` in any state,
+        or ``None``: also for a reading of an Owner File, another owner's
+        reading, and a row past its lifetime at ``now``."""
+        async with self._transaction() as connection:
+            found = (
+                await connection.execute(
+                    select(readings).where(*_file_reading(reading_id, None, owner_id))
+                )
+            ).one_or_none()
+        if found is None:
+            return None
+        row = _reading_row(dict(found._mapping))
+        return None if row.expired(now) else row
+
+    async def remove_direct_reading(self, reading_id: str, owner_id: str) -> bool:
+        """Delete the owner's direct upload's reading ``reading_id`` in any
+        state. False where no such row is held."""
+        async with self._transaction(writes=True) as connection:
+            removed = await connection.execute(
+                delete(readings).where(*_file_reading(reading_id, None, owner_id))
             )
         return removed.rowcount == 1
 

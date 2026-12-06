@@ -1335,26 +1335,28 @@ class WorkStore(JobStore, Protocol):
         ...
 
     async def edit_reading(
-        self, reading_id: str, file_id: str, owner_id: str, dfd: TypedDfd
+        self, reading_id: str, file_id: str | None, owner_id: str, dfd: TypedDfd
     ) -> ReadingRow | None:
         """Write the edited ``dfd`` to the owned draft ``reading_id`` of the
-        file ``file_id``, and give the row. ``None`` where no such draft is
-        held, so another owner's ID reads as a missing one."""
+        file ``file_id``, or of a direct upload where ``file_id`` is
+        ``None``, and give the row. ``None`` where no such draft is held, so
+        another owner's ID reads as a missing one."""
         ...
 
     async def confirm_reading(
         self,
         reading_id: str,
-        file_id: str,
+        file_id: str | None,
         owner_id: str,
         dfd: TypedDfd,
         *,
         confirmed_by: str,
         now: datetime,
     ) -> ReadingRow | None:
-        """Confirm the owned reading ``reading_id`` of the file ``file_id`` as
-        ``dfd`` by the account ``confirmed_by`` at ``now``, and give the row
-        (ADR 0164). ``None`` where no such reading is held.
+        """Confirm the owned reading ``reading_id`` of the file ``file_id``,
+        or of a direct upload where ``file_id`` is ``None``, as ``dfd`` by
+        the account ``confirmed_by`` at ``now``, and give the row (ADR 0164).
+        ``None`` where no such reading is held.
 
         The confirm of a draft deletes the file's confirmed row in the same
         transaction. Raises :class:`~katra.readings.NotConfirmable` where
@@ -1367,6 +1369,22 @@ class WorkStore(JobStore, Protocol):
     ) -> bool:
         """Delete the owned draft ``reading_id`` of the file ``file_id``.
         False where no such draft is held."""
+        ...
+
+    async def direct_reading(
+        self, reading_id: str, owner_id: str, now: datetime
+    ) -> ReadingRow | None:
+        """The owner's direct upload's reading ``reading_id``, a draft or a
+        confirmed one, or ``None``. ``None`` too for a reading of an Owner
+        File, another owner's reading, and a row at ``now`` past
+        :data:`~katra.readings.DIRECT_READING_LIFETIME`, so an ID tells
+        nothing about another owner."""
+        ...
+
+    async def remove_direct_reading(self, reading_id: str, owner_id: str) -> bool:
+        """Delete the owner's direct upload's reading ``reading_id`` in any
+        state (ADR 0164). False where no such row is held: a reading of an
+        Owner File goes only with a discard, a confirm or its file."""
         ...
 
     async def confirmed_reading(

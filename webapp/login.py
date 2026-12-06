@@ -194,6 +194,17 @@ _IMAGE_FILE_ROUTES: tuple[tuple[str, str, Verb], ...] = (
 )
 
 
+#: The method and the path of each route of a reading of the analysis form
+#: (ADR 0164).
+_FORM_READING_ROUTES: tuple[tuple[str, str], ...] = (
+    ("POST", "/workspace/readings"),
+    ("GET", "/workspace/readings/{reading_id}"),
+    ("PUT", "/workspace/readings/{reading_id}"),
+    ("POST", "/workspace/readings/{reading_id}/confirm"),
+    ("DELETE", "/workspace/readings/{reading_id}"),
+)
+
+
 #: The method, the path and the verb of each route of the Teams page.
 _TEAM_ROUTES: tuple[tuple[str, str, Verb], ...] = (
     ("GET", "/teams", "read"),
@@ -269,6 +280,13 @@ ROUTES: dict[tuple[str, str], RouteRow] = {
     ("GET", "/"): RouteRow(credential="session", family="work", verb="create"),
     ("GET", "/example"): RouteRow(credential="session", family="work", verb="create"),
     ("POST", "/analyze"): RouteRow(credential="session", family="work", verb="create"),
+    # The readings of the analysis form are part of the creation of a job.
+    # Each one is the caller's own: the store reads it under the caller's
+    # account (ADR 0164).
+    **{
+        (method, path): RouteRow(credential="session", family="work", verb="create")
+        for method, path in _FORM_READING_ROUTES
+    },
     ("GET", "/settings"): RouteRow(
         credential="session", family="settings", verb="read"
     ),

@@ -1,5 +1,5 @@
-"""The diagram images of the Files section and the review of their readings
-(ADR 0164).
+"""The diagram images of the Files section and of the analysis form, and the
+review of their readings (ADR 0164).
 
 An image upload keeps the decoded PNG as an Owner File and reads it at once
 into a draft **Reading**. The review page mounts the reading editor on the
@@ -10,14 +10,25 @@ Each route names the file in its path, so the guard checks the file's Account
 before the route runs (ADR 0149). A route that names a reading also names its
 file, and the store answers a reading of another file or another owner as a
 missing one.
+
+The direct upload of the analysis form keeps no file. Its route answers with
+the new reading's ID at once, and the reading runs on the loop of the app, so
+the form can show the state of each image and remove one whose call still
+runs. The routes of the form name a reading alone; the store reads it under
+the caller's account, and answers another account's reading, a reading of a
+file and an expired one as a missing one.
 """
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import binascii
 import logging
 import math
+from collections.abc import AsyncIterator, Coroutine
+from contextlib import asynccontextmanager
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TypedDict
@@ -55,11 +66,13 @@ from katra.owner_files import (
 )
 from katra.readings import (
     DATA_MAX_CHARS,
+    DIRECT_READING_LIFETIME,
     NAME_MAX_CHARS,
     NotConfirmable,
     ReadingRow,
     TypedDfd,
     is_reading_id,
+    new_reading_id,
 )
 from katra.system_model import ELEMENT_TYPE_NOUNS
 from webapp.cell import Cell, Current
@@ -97,6 +110,14 @@ _NO_SUCH_READING = (
     "This reading is no longer on the file. Reload the page to see its readings."
 )
 
+#: The answer to a route of the form whose reading the caller does not hold:
+#: a missing, an expired, a foreign one, or a reading of a file.
+MISSING_DIAGRAM = "This diagram is missing. Remove it, then add the image again."
+
+#: The answer of a reading of the form that failed with no refusal. The log
+#: holds the type of the fault.
+_READING_FAULT = "The service could not read the image. Remove it and try again."
+
 #: The answer where the read_image row does not state reads_images.
 NO_IMAGES = (
     "This service reads no image: the model of read_image does not state"
@@ -129,6 +150,20 @@ class _ImageUpload(BaseModel):
 
     name: str
     data: str
+
+
+async def _image_bytes(upload: _ImageUpload) -> bytes | Response:
+    """The bytes of ``upload``, or the refusal of its name or of its data.
+    The name becomes a Source label, so the rule of a label refuses it."""
+    refusal = image_name_refusal(upload.name, page_labels=_RESERVED_NAMES)
+    if refusal is not None:
+        return json_message(400, refusal)
+    try:
+        return await anyio.to_thread.run_sync(
+            lambda: base64.b64decode(upload.data, validate=True)
+        )
+    except binascii.Error:
+        return json_message(400, "The image did not arrive whole. Upload it again.")
 
 
 class _ReadingBody(BaseModel):
@@ -203,6 +238,7 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
         try:
             return await read_image(
                 data,
+                reading_id=new_reading_id(),
                 owner_id=granted_owner(request),
                 owner_file_id=owner_file_id,
                 name=None,
@@ -235,15 +271,9 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
         reader = current.image_model
         if reader is None:
             return json_message(409, NO_IMAGES)
-        refusal = image_name_refusal(upload.name, page_labels=_RESERVED_NAMES)
-        if refusal is not None:
-            return json_message(400, refusal)
-        try:
-            data = await anyio.to_thread.run_sync(
-                lambda: base64.b64decode(upload.data, validate=True)
-            )
-        except binascii.Error:
-            return json_message(400, "The image did not arrive whole. Upload it again.")
+        data = await _image_bytes(upload)
+        if isinstance(data, Response):
+            return data
         owner = granted_owner(request)
         kept: OwnerFile | None = None
 
@@ -382,30 +412,27 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
             ),
         )
 
-    @app.put("/workspace/files/{file_id}/readings/{reading_id}")
-    async def edit_reading(file_id: str, reading_id: str, request: Request) -> Response:
-        """Write the edited reading to the draft. A confirmed reading takes
-        an edit only with its confirm."""
-        if not is_reading_id(reading_id):
-            return json_message(404, _NO_SUCH_READING)
+    async def edit(
+        reading_id: str, file_id: str | None, request: Request, missing: str
+    ) -> Response:
+        """Write the edited reading to the draft ``reading_id`` of the file
+        ``file_id``, or of a direct upload where ``file_id`` is ``None``.
+        ``missing`` answers a reading that the caller does not hold."""
         body = await reading_body(request)
         row = await store.edit_reading(
             reading_id, file_id, granted_owner(request), body.dfd
         )
         if row is None:
-            return json_message(404, _NO_SUCH_READING)
+            return json_message(404, missing)
         return JSONResponse(reading_view(row))
 
-    @app.post("/workspace/files/{file_id}/readings/{reading_id}/confirm")
-    async def confirm_reading(
-        file_id: str, reading_id: str, request: Request
+    async def confirm(
+        reading_id: str, file_id: str | None, request: Request, missing: str
     ) -> Response:
-        """Confirm the edited reading. The confirm of a draft deletes the
-        confirmed reading (ADR 0164). The server checks the reading again
-        (:func:`~katra.readings.require_confirmable`) and refuses it with its
-        reason."""
-        if not is_reading_id(reading_id):
-            return json_message(404, _NO_SUCH_READING)
+        """Confirm the edited reading ``reading_id`` of the file ``file_id``,
+        or of a direct upload where ``file_id`` is ``None``. The server
+        checks the reading again (:func:`~katra.readings.require_confirmable`)
+        and refuses it with its reason."""
         body = await reading_body(request)
         try:
             row = await store.confirm_reading(
@@ -419,8 +446,26 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
         except NotConfirmable as exc:
             return json_message(422, str(exc))
         if row is None:
-            return json_message(404, _NO_SUCH_READING)
+            return json_message(404, missing)
         return JSONResponse(reading_view(row))
+
+    @app.put("/workspace/files/{file_id}/readings/{reading_id}")
+    async def edit_reading(file_id: str, reading_id: str, request: Request) -> Response:
+        """Write the edited reading to the draft. A confirmed reading takes
+        an edit only with its confirm."""
+        if not is_reading_id(reading_id):
+            return json_message(404, _NO_SUCH_READING)
+        return await edit(reading_id, file_id, request, _NO_SUCH_READING)
+
+    @app.post("/workspace/files/{file_id}/readings/{reading_id}/confirm")
+    async def confirm_reading(
+        file_id: str, reading_id: str, request: Request
+    ) -> Response:
+        """Confirm the edited reading. The confirm of a draft deletes the
+        confirmed reading (ADR 0164)."""
+        if not is_reading_id(reading_id):
+            return json_message(404, _NO_SUCH_READING)
+        return await confirm(reading_id, file_id, request, _NO_SUCH_READING)
 
     @app.delete("/workspace/files/{file_id}/readings/{reading_id}")
     async def discard_reading(
@@ -432,6 +477,211 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
         ):
             return json_message(404, _NO_SUCH_READING)
         return Response(status_code=204)
+
+    form_readings = _FormReadings()
+
+    async def run_form_reading(
+        reading_id: str,
+        data: bytes,
+        name: str,
+        owner: str,
+        reader: ImageModel,
+        current: Current,
+    ) -> None:
+        """Read the image of a direct upload into the row ``reading_id``.
+        One owner's readings run one at a time, in the order of their
+        uploads. A reading that the form removed during its call deletes its
+        row at the end."""
+        entry = form_readings.held[reading_id]
+        async with form_readings.turn(owner):
+            outcome: ReadingRow | ReadingRefusal
+            if entry.removed:
+                outcome = ReadingRefusal(MISSING_DIAGRAM, "store")
+            else:
+                try:
+                    outcome = await read_image(
+                        data,
+                        reading_id=reading_id,
+                        owner_id=owner,
+                        owner_file_id=None,
+                        name=name,
+                        reader=reader,
+                        store=store,
+                        budget=current.answers.budget,
+                        keep_file=None,
+                        source_size=None,
+                    )
+                except ImageReaderMissing:
+                    # image_reading logged the fault, quoted as one value.
+                    outcome = ReadingRefusal(_NO_DECODER, "image")
+                except Exception as exc:  # noqa: BLE001 -- no request waits
+                    logger.error(
+                        "a reading of the form failed (%s)", type(exc).__name__
+                    )
+                    outcome = ReadingRefusal(_READING_FAULT, "store")
+            if entry.removed and isinstance(outcome, ReadingRow):
+                with anyio.CancelScope(shield=True):
+                    await store.remove_direct_reading(reading_id, owner)
+            # No await between the check of the removal and the end of the
+            # entry, so a remove sees the entry or finds the row.
+            if entry.removed or isinstance(outcome, ReadingRow):
+                del form_readings.held[reading_id]
+            else:
+                entry.failed = outcome.message
+
+    @app.post("/workspace/readings")
+    async def start_form_reading(request: Request) -> Response:
+        """Start the reading of an image that the analysis form uploads, and
+        answer with its reading ID at once (ADR 0164). The form asks for the
+        state of the reading at ``GET /workspace/readings/{reading_id}``."""
+        current = cell.read()
+        upload = await model_body(
+            request,
+            _ImageUpload,
+            IMAGE_BODY_LIMIT,
+            fields_refusal(
+                _ImageUpload,
+                "Expected a JSON object with a name and the data of an image.",
+                refusal_text,
+            ),
+        )
+        reader = current.image_model
+        if reader is None:
+            return json_message(409, NO_IMAGES)
+        data = await _image_bytes(upload)
+        if isinstance(data, Response):
+            return data
+        reading_id = new_reading_id()
+        form_readings.start(
+            reading_id,
+            granted_owner(request),
+            run_form_reading(
+                reading_id, data, upload.name, granted_owner(request), reader, current
+            ),
+        )
+        return JSONResponse({"id": reading_id}, status_code=202)
+
+    async def held_direct(reading_id: str, request: Request) -> ReadingRow | None:
+        """The caller's direct upload's reading ``reading_id``, or ``None``."""
+        if not is_reading_id(reading_id):
+            return None
+        return await store.direct_reading(
+            reading_id, granted_owner(request), datetime.now(UTC)
+        )
+
+    @app.get("/workspace/readings/{reading_id}")
+    async def form_reading(reading_id: str, request: Request) -> Response:
+        """The state of a reading of the form: ``reading`` while its call
+        runs, ``failed`` with its message, or the reading row."""
+        entry = form_readings.of(reading_id, granted_owner(request))
+        if entry is not None:
+            if entry.failed is None:
+                return JSONResponse({"id": reading_id, "state": "reading"})
+            return JSONResponse(
+                {"id": reading_id, "state": "failed", "message": entry.failed}
+            )
+        row = await held_direct(reading_id, request)
+        if row is None:
+            return json_message(404, MISSING_DIAGRAM)
+        return JSONResponse(reading_view(row))
+
+    @app.put("/workspace/readings/{reading_id}")
+    async def edit_form_reading(reading_id: str, request: Request) -> Response:
+        """Write the edited reading to the draft of a direct upload."""
+        if await held_direct(reading_id, request) is None:
+            return json_message(404, MISSING_DIAGRAM)
+        return await edit(reading_id, None, request, MISSING_DIAGRAM)
+
+    @app.post("/workspace/readings/{reading_id}/confirm")
+    async def confirm_form_reading(reading_id: str, request: Request) -> Response:
+        """Confirm the edited reading of a direct upload. A confirmed reading
+        takes a second confirm."""
+        if await held_direct(reading_id, request) is None:
+            return json_message(404, MISSING_DIAGRAM)
+        return await confirm(reading_id, None, request, MISSING_DIAGRAM)
+
+    @app.delete("/workspace/readings/{reading_id}")
+    async def remove_form_reading(reading_id: str, request: Request) -> Response:
+        """Remove a reading of the form at once (ADR 0164): its row, or its
+        failure. A reading whose call runs deletes its row at the end. A
+        reading of an Owner File stays."""
+        owner = granted_owner(request)
+        entry = form_readings.of(reading_id, owner)
+        if entry is not None:
+            if entry.failed is None:
+                entry.removed = True
+            else:
+                del form_readings.held[reading_id]
+            return Response(status_code=204)
+        if not is_reading_id(reading_id) or not await store.remove_direct_reading(
+            reading_id, owner
+        ):
+            return json_message(404, MISSING_DIAGRAM)
+        return Response(status_code=204)
+
+
+@dataclass
+class _FormReading:
+    """A reading of the form whose call runs, or that failed with no row."""
+
+    owner_id: str
+    started_at: datetime
+    #: Whether the form removed the reading during its call.
+    removed: bool = False
+    #: The message of a reading that failed, for the form.
+    failed: str | None = None
+
+
+@dataclass
+class _FormReadings:
+    """The readings of the form that have no row: each one whose call runs,
+    and each one that failed, until the form removes it or
+    :data:`~katra.readings.DIRECT_READING_LIFETIME` passes. A process holds
+    its own, as it holds the jobs that it runs."""
+
+    held: dict[str, _FormReading] = field(default_factory=dict)
+    _turns: dict[str, tuple[asyncio.Lock, int]] = field(default_factory=dict)
+    _tasks: set[asyncio.Task[None]] = field(default_factory=set)
+
+    def start(
+        self, reading_id: str, owner_id: str, run: Coroutine[object, object, None]
+    ) -> None:
+        """Hold the reading ``reading_id`` of ``owner_id`` and run ``run``.
+        A failure older than the lifetime of a reading goes first."""
+        now = datetime.now(UTC)
+        for old in [
+            key
+            for key, entry in self.held.items()
+            if entry.failed is not None
+            and now >= entry.started_at + DIRECT_READING_LIFETIME
+        ]:
+            del self.held[old]
+        self.held[reading_id] = _FormReading(owner_id=owner_id, started_at=now)
+        task = asyncio.get_running_loop().create_task(run)
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
+
+    def of(self, reading_id: str, owner_id: str) -> _FormReading | None:
+        """The held reading ``reading_id`` of ``owner_id``, or ``None``:
+        another owner's reading reads as a missing one."""
+        entry = self.held.get(reading_id)
+        return entry if entry is not None and entry.owner_id == owner_id else None
+
+    @asynccontextmanager
+    async def turn(self, owner_id: str) -> AsyncIterator[None]:
+        """Wait for the turn of ``owner_id``: one reading of an owner at a
+        time, as the decode of an image takes one image of an owner."""
+        lock, users = self._turns.get(owner_id, (asyncio.Lock(), 0))
+        self._turns[owner_id] = (lock, users + 1)
+        try:
+            async with lock:
+                yield
+        finally:
+            lock, users = self._turns[owner_id]
+            if users == 1:
+                del self._turns[owner_id]
+            else:
+                self._turns[owner_id] = (lock, users - 1)
 
 
 class ImageUpload(TypedDict):
