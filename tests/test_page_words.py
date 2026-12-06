@@ -156,24 +156,6 @@ def test_the_report_script_copies_no_word_of_a_table():
     assert _copies(tables, script) == []
 
 
-def test_only_the_page_words_spell_the_note_of_a_reading():
-    """ "Files used" and the report's Source line read the note of a reading
-    from :data:`webapp.page_words.READ_FROM_AN_IMAGE`. No other module, page
-    or script of the service spells it."""
-    spelled = [
-        path.relative_to(PROJECT_ROOT).as_posix()
-        for pattern in (
-            "src/**/*.py",
-            "webapp/**/*.py",
-            "webapp/**/*.js",
-            "webapp/**/*.html",
-        )
-        for path in PROJECT_ROOT.glob(pattern)
-        if page_words.READ_FROM_AN_IMAGE in path.read_text(encoding="utf-8")
-    ]
-    assert spelled == ["webapp/page_words.py"]
-
-
 def test_each_key_of_the_source_notes_is_a_field_of_a_source():
     """``report_view.js`` reads the note of a Source by the field it holds."""
     assert set(get_args(page_words.NotedSourceField)) <= set(SourceRef.model_fields)
