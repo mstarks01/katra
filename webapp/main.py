@@ -188,7 +188,11 @@ from webapp.identity_sources import (
     OidcState,
     add_identity_source_routes,
 )
-from webapp.image_files import add_image_file_routes
+from webapp.image_files import (
+    add_image_file_routes,
+    form_image_fields,
+    upload_accept,
+)
 from webapp.job_refusals import add_refusal_handlers
 from webapp.login import (
     Access,
@@ -230,7 +234,7 @@ from webapp.runs import add_run_routes
 from webapp.settings_view import (
     build_app_store,
 )
-from webapp.uploads import PAGE_SOURCE_LABELS, SOURCE_FORMATS, UPLOAD_ACCEPT
+from webapp.uploads import PAGE_SOURCE_LABELS, SOURCE_FORMATS
 from webapp.workspace import Workspace
 
 if TYPE_CHECKING:
@@ -243,11 +247,13 @@ SAMPLE = REPO_ROOT / "examples" / "orders.md"
 
 
 #: The form page calls ``/example``, ``/analyze``, ``/answer/{run}``,
-#: ``/amend/{run}``, ``/events/{run}`` and ``/workspace/runs``, so it needs its
-#: own origin. ``form-action`` stays closed even though the page carries a
+#: ``/amend/{run}``, ``/events/{run}``, ``/workspace/runs`` and the routes of
+#: its diagram readings, so it needs its own origin. It shows the PNG of an
+#: image from Files in the review of its reading, so it shows images of its own
+#: origin. ``form-action`` stays closed even though the page carries a
 #: ``<form>`` — the submit handler is ``preventDefault()``-ed and posts through
 #: fetch, so a navigation away from this form is something going wrong.
-_FORM_GRANTS = Grants(script=True, style=True, connect=True)
+_FORM_GRANTS = Grants(script=True, style=True, connect=True, image=True)
 
 #: The diagnostic page runs no script and makes no request: it is one style
 #: block and static prose. A page that has nothing to authorise should not
@@ -488,6 +494,10 @@ def create_app(
                         "question_list.js",
                         "text_file.js",
                         "form_controls.js",
+                        "model_diagram.js",
+                        "reading_editor.js",
+                        "reading_review.js",
+                        "form_diagrams.js",
                         "first_run.js",
                     ),
                     account=script_json(caller_of(request).account.owner_id),
@@ -510,7 +520,8 @@ def create_app(
                             current.max_owner_files,
                         )
                     ),
-                    upload_accept=UPLOAD_ACCEPT,
+                    upload_accept=upload_accept(current),
+                    diagram_images=script_json(form_image_fields(current)),
                     page_labels=script_json(PAGE_SOURCE_LABELS),
                     element_type_nouns=script_json(dict(ELEMENT_TYPE_NOUNS)),
                     store_note=""

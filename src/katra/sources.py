@@ -39,7 +39,7 @@ import hashlib
 import json
 import re
 import unicodedata
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Any, Literal, Self
@@ -155,8 +155,10 @@ DEFAULT_TRANSCRIPT_LABEL = "Call transcript"
 #: the answers Source.
 ANSWERS_LABEL = "Answers to link questions"
 
-# A label is a citation key, so it is bounded but never rewritten: trimming or
-# escaping one would mean the report cites something the caller did not submit.
+# A label is a citation key, so a caller's label is bounded but never
+# rewritten: trimming or escaping one would mean the report cites something the
+# caller did not submit. The service builds the label of a reading from its
+# image name, and :func:`numbered_label` numbers a repeated one.
 MAX_LABEL_CHARS = 200
 
 # A system name is optional metadata rather than a citation key, so unlike a
@@ -177,9 +179,9 @@ MAX_SYSTEM_NAME_CHARS = 200
 # reach, because nothing here is executing.
 #
 # Rejected rather than stripped, for the reason ``MAX_LABEL_CHARS`` gives: a
-# label is bounded but never rewritten. Normalising one would also silently
-# break the uniqueness check and the gate that resolves a ``source_excerpt``'s
-# ``source_label`` against the job's labels.
+# caller's label is bounded but never rewritten. Normalising one would also
+# silently break the uniqueness check and the gate that resolves a
+# ``source_excerpt``'s ``source_label`` against the job's labels.
 #
 # Categories rather than an enumerated list of code points: a list is a thing
 # that rots as Unicode grows, and the property is what actually matters. The
@@ -313,6 +315,22 @@ def check_answer_quotes(origin: str, labels: Sequence[str]) -> None:
             "every quote of an answer row is of the answers Source, and no quote"
             f" of another row is; this {origin} row quotes {sorted(set(labels))}"
         )
+
+
+def numbered_label(name: str, taken: Collection[str]) -> str:
+    """``name`` as a label that ``taken`` does not hold (ADR 0164).
+
+    **The one rule of a repeated diagram name.** The label is ``name``, else
+    ``name (2)``, then ``name (3)``, and so on. The name is cut so that the
+    label stays inside :data:`MAX_LABEL_CHARS`.
+    """
+    label = name
+    number = 1
+    while label in taken:
+        number += 1
+        suffix = f" ({number})"
+        label = name[: MAX_LABEL_CHARS - len(suffix)] + suffix
+    return label
 
 
 class Source(BaseModel):
@@ -529,9 +547,10 @@ class SourceLimits:
         with no way to say *which* ``'Notes'`` it quoted, and the traceability
         chain the gate exists to protect would be broken while passing it.
 
-        Rejected rather than de-duplicated for the reason labels are never
-        rewritten anywhere else here: renaming a caller's label would make the
-        report cite something they did not submit.
+        Rejected rather than de-duplicated, because a caller's label is never
+        rewritten: renaming it would make the report cite something the caller
+        did not submit. The label of a reading is the service's own, and
+        :func:`numbered_label` numbers a repeated one before this check.
         """
         first: dict[str, int] = {}
         for at, source in enumerate(sources):

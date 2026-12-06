@@ -29,7 +29,7 @@ import asyncio
 import logging
 import time
 from collections import defaultdict
-from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Collection, Sequence
 from contextlib import asynccontextmanager, suppress
 from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime
@@ -112,7 +112,7 @@ from katra.questions import question_fallback
 from katra.report import Report
 from katra.report_conditions import corrected_findings
 from katra.selection import NotCarried, Requested, resolve_names, resolve_selection
-from katra.sources import LimitBreach, Source, SourceLimits
+from katra.sources import LimitBreach, Source, SourceLimits, numbered_label
 
 logger = logging.getLogger(__name__)
 
@@ -890,7 +890,9 @@ class JobAnswers:
         # After the removal: a reading's text is the service's own Mermaid
         # text of its typed DFD, and a removal would part the two. The typed
         # DFD holds no emoji (katra.readings).
-        sources += await self.reading_sources(owner_id, submission.readings)
+        sources += await self.reading_sources(
+            owner_id, submission.readings, taken={s.label for s in sources}
+        )
         controls = await self.control_copies(owner_id, submission.controls)
         names = [framework.name for framework in selection]
         for copy in controls:
@@ -961,7 +963,7 @@ class JobAnswers:
             raise Refused(f"The analysis names {one} twice.")
 
     async def reading_sources(
-        self, owner_id: str, reading_ids: Sequence[str]
+        self, owner_id: str, reading_ids: Sequence[str], *, taken: Collection[str]
     ) -> list[Source]:
         """The ``diagram`` Source of each confirmed reading that
         ``reading_ids`` names (ADRs 0162, 0164).
@@ -969,8 +971,11 @@ class JobAnswers:
         The server writes each Source from the row: the label the store
         gives, the Mermaid text that :func:`~katra.mermaid.reading_mermaid`
         writes from the typed DFD, and the typed DFD as the Source's field.
-        A missing ID, another owner's ID, a draft and an expired direct
-        upload get the refusal of a missing Owner File, which names no ID.
+        A name that ``taken`` or an earlier reading holds gets a number
+        (:func:`~katra.sources.numbered_label`), in the order of
+        ``reading_ids``. A missing ID, another owner's ID, a draft and an
+        expired direct upload get the refusal of a missing Owner File, which
+        names no ID.
         A repeated ID is refused, and more IDs than the source limit are
         refused before the store is read.
         """
@@ -978,12 +983,15 @@ class JobAnswers:
             return []
         self._check_named(reading_ids, "readings", "one diagram reading")
         now = datetime.now(UTC)
+        labels = set(taken)
         sources = []
         for reading_id in reading_ids:
             found = await self.store.confirmed_reading(reading_id, owner_id, now)
             if found is None:
                 raise Refused(OWNER_FILE_GONE)
-            row, label = found
+            row, name = found
+            label = numbered_label(name, labels)
+            labels.add(label)
             sources.append(
                 Source(
                     kind="diagram",

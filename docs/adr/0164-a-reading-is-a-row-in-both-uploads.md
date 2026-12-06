@@ -58,9 +58,11 @@ out of `SourceRef`. The field defaults to `None`, so `SCHEMA_VERSION` stays
 **A direct upload's row expires at a fixed age.** The server deletes the row
 24 hours after it creates it, whether a job used it or not. A submission that
 names an expired row gets the refusal for a missing Owner File. When the
-person removes the row from the form, the server deletes the row at once. If
-the model call still runs, the server deletes its result at the end and does
-not write it.
+person removes the row from the form, the server deletes the row at once.
+From the remove on, no route of the form answers the reading. If the model call
+still runs, the call can still write its row, and the server deletes that row
+at the end of the call. Where that delete fails, the row stays until the sweep
+of its lifetime.
 
 **A reading spends from the Account's token window.** Before the model call,
 a reading reserves an estimate in the same atomic step as a job's admission:

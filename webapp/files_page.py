@@ -32,7 +32,7 @@ from katra.sources import (
     SourceKind,
 )
 from webapp.cell import Cell
-from webapp.image_files import image_upload_fields
+from webapp.image_files import image_upload_fields, upload_accept
 from webapp.login import NOT_FOUND, shown
 from webapp.page import (
     SIDEBAR,
@@ -40,7 +40,6 @@ from webapp.page import (
     WORKSPACE_STYLE,
     Grants,
     client_scripts,
-    escape,
     fields_refusal,
     json_message,
     model_body,
@@ -51,7 +50,6 @@ from webapp.page import (
 from webapp.uploads import (
     PAGE_SOURCE_LABELS,
     SOURCE_FORMATS,
-    UPLOAD_ACCEPT,
     FileRefusal,
 )
 
@@ -160,11 +158,7 @@ def add_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
                     file_refusals=script_json(
                         file_refusals(limits["max_bytes"], limits["max_owner_files"])
                     ),
-                    upload_accept=(
-                        UPLOAD_ACCEPT + escape("," + ",".join(images["extensions"]))
-                        if images["reads_images"]
-                        else UPLOAD_ACCEPT
-                    ),
+                    upload_accept=upload_accept(current),
                     files_limits=script_json(limits),
                     image_upload=script_json(images),
                 ),

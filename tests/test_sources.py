@@ -35,6 +35,7 @@ from katra.sources import (
     SourceKind,
     diagram_header,
     is_read_diagram_type,
+    numbered_label,
     render_sources,
     total_bytes,
 )
@@ -478,3 +479,18 @@ def test_the_prompt_names_the_columns_of_each_row_of_a_reading():
     ]
     assert rows["data_flows"][0] == ["Customer", "Web App", "one_way", "Login", "HTTPS"]
     assert "trust zone]" not in document
+
+
+class TestANumberedLabel:
+    def test_a_free_name_is_its_own_label(self):
+        assert numbered_label("net.png", {"notes.txt"}) == "net.png"
+
+    def test_a_taken_name_gets_the_first_free_number(self):
+        assert numbered_label("net.png", {"net.png", "net.png (2)"}) == "net.png (3)"
+
+    def test_a_name_at_the_label_limit_is_cut_to_keep_its_number(self):
+        name = "n" * MAX_LABEL_CHARS
+        label = numbered_label(name, {name})
+        assert len(label) == MAX_LABEL_CHARS
+        assert label.endswith(" (2)")
+        Source(kind="diagram", label=label, text="flowchart LR")

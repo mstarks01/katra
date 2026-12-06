@@ -3699,6 +3699,46 @@ def test_the_reading_editor_shows_the_image_as_a_thumbnail(browser):
     assert (hovered, left, pinned, closed) == (True, False, True, False)
 
 
+def test_the_reading_editor_draws_an_image_file_on_a_canvas(browser):
+    """A page that holds the image file gives it to the editor, which draws
+    it on a canvas, so the page policy needs no blob: or data: image."""
+    from katra.system_model import ELEMENT_TYPE_NOUNS
+    from webapp.page import client_script
+
+    page = browser.new_page()
+    errors: list[str] = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    options = {
+        "typeNouns": dict(ELEMENT_TYPE_NOUNS),
+        "limits": {"items": 24, "name": 200, "data": 1000},
+    }
+    page.set_content(
+        f"<!doctype html><style>{WORKSPACE_STYLE}</style><main id='host'></main>"
+        f"<script>{client_script('model_diagram.js')}\n"
+        f"{client_script('reading_editor.js')}\n"
+        "window.mount = async (reading, png) => {"
+        " const bytes = Uint8Array.from(atob(png), c => c.charCodeAt(0));"
+        " mountReadingEditor(document.getElementById('host'), reading,"
+        f" {{ ...{json.dumps(options)}, imageFile: new Blob([bytes]),"
+        " confirmNote: 'A note above Confirm.',"
+        " onChange: () => {}, onConfirm: () => {} }); };"
+        "</script>"
+    )
+    page.evaluate("([r, png]) => mount(r, png)", [_reading(), TINY_PNG])
+    page.wait_for_function(
+        "document.querySelector('canvas.reading-thumb-small').width === 4"
+    )
+    small = page.locator("canvas.reading-thumb-small").bounding_box()
+    note = page.inner_text(".reading-confirm-note")
+    images = page.locator(".reading-editor img").count()
+    page.close()
+
+    assert errors == []
+    assert (small["width"], small["height"]) == (64, 42)
+    assert note == "A note above Confirm."
+    assert images == 0
+
+
 def test_the_reading_editor_uses_the_stride_terms(browser):
     """The editor names an element, a data flow and a trust boundary in the
     STRIDE terms, an element with no trust boundary is under "No trust
@@ -7196,6 +7236,7 @@ KEPT_ENTRY = {
     "ask": True,
     "answersFrom": "",
     "ownerFiles": [],
+    "diagrams": [],
     "controls": None,
     "uploads": {},
     "dropped": [],
@@ -8725,3 +8766,296 @@ def test_an_assumed_protocol_shows_no_mark(browser, tiers):
     assumed = model.model_copy(update={"assumptions": [*model.assumptions, entry]})
     text, marks = _login_protocol_cell(browser, tiers, assumed)
     assert (text, marks) == ("HTTPS", [])
+
+
+#: A PNG of 4 × 2 white pixels, for a thumbnail that the browser decodes.
+TINY_PNG = (
+    "iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAIAAADwyuo0AAAADklEQVR4nGP4jwQYkDkANvEX6SAX"
+    "xcIAAAAASUVORK5CYII="
+)
+
+
+@pytest.fixture
+def image_form(browser, tiers, monkeypatch):
+    """A page on the form of the app over the scripted model of
+    ``read_image`` and a fixed decode, and the script errors of the page."""
+    from katra import image_reading
+    from katra.image_reading import ImageModel
+    from tests.test_image_reading import DECODED, SAMPLING, SELECTION, scripted
+    from tests.test_webapp import stub_settings
+    from webapp.cell import Startup
+    from webapp.main import create_app
+
+    monkeypatch.setattr(image_reading, "decode_image", lambda _: DECODED)
+    reader = ImageModel(model=scripted(), selection=SELECTION, sampling=SAMPLING)
+    app = create_app(
+        Startup(
+            settings=stub_settings(image_model=reader),
+            carried_frameworks=CARRIED,
+            tiers=tiers,
+            error=None,
+        )
+    )
+    served = serve(app)
+    context = _new_context(browser, next(served))
+    page = context.new_page()
+    errors: list[str] = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.goto("/")
+    yield page, errors
+    context.close()
+    next(served, None)
+
+
+def _add_images(page, *names: str) -> None:
+    """Choose the images ``names`` at once through "Upload from computer"."""
+    import base64
+
+    page.click("#upload")
+    with page.expect_file_chooser() as chosen:
+        page.click("#upload-computer")
+    chosen.value.set_files(
+        [
+            {
+                "name": name,
+                "mimeType": "image/png",
+                "buffer": base64.b64decode(TINY_PNG),
+            }
+            for name in names
+        ]
+    )
+
+
+def test_the_form_reads_each_image_and_waits_for_its_review(image_form):
+    """Each image gets its own row and state. "Prepare analysis" waits, with a
+    hint, until each row is confirmed or removed, and the submission names
+    the confirmed reading."""
+    page, errors = image_form
+    page.fill("#analysis-name", "Image analysis")
+    open_frameworks(page)
+    page.locator('input[name="framework"]').first.check()
+    close_frameworks(page)
+    _add_images(page, "front.png", "back.png")
+    page.wait_for_selector("#diagram-rows li:has-text('back.png · Needs review')")
+    page.wait_for_selector("#diagram-rows li:has-text('front.png · Needs review')")
+    waiting = (page.is_disabled("#go"), page.inner_text("#diagram-wait"))
+    page.click("#diagram-rows li:has-text('front.png') >> text=Review")
+    page.wait_for_selector("#diagram-review canvas.reading-thumb-small")
+    heading = page.inner_text("#diagram-review-name")
+    notes = page.locator("#diagram-review .reading-confirm-note").count()
+    page.click("#diagram-review .reading-confirm button")
+    page.wait_for_selector("#diagram-rows li:has-text('front.png · Confirmed')")
+    one_left = page.inner_text("#diagram-wait")
+    with page.expect_request("**/workspace/readings/*") as removed:
+        page.click("#diagram-rows li:has-text('back.png') >> text=Remove")
+    page.wait_for_selector("#go:enabled")
+    with page.expect_request("**/analyze") as posted:
+        page.click("#go")
+    sent = posted.value.post_data_json
+    page.wait_for_selector("#asked", state="attached")
+
+    assert errors == []
+    assert waiting == (True, "2 diagrams need review.")
+    assert (heading, notes) == ("front.png", 0)
+    assert one_left == "1 diagram needs review."
+    assert removed.value.method == "DELETE"
+    assert len(sent["readings"]) == 1
+    assert "sources" not in sent or all(s["kind"] != "diagram" for s in sent["sources"])
+
+
+def test_a_kept_diagram_that_is_gone_shows_as_missing(image_form):
+    """After a login, the form reads each kept reading ID again: a confirmed
+    one comes back as Confirmed, and an ID that the service no longer holds
+    shows as Missing, and holds back "Prepare analysis"."""
+    page, errors = image_form
+    _add_images(page, "kept.png")
+    page.wait_for_selector("#diagram-rows li:has-text('Needs review')")
+    page.click("#diagram-rows >> text=Review")
+    page.click("#diagram-review .reading-confirm button")
+    page.wait_for_selector("#diagram-rows li:has-text('Confirmed')")
+    kept = page.evaluate("formDiagrams.kept()")
+    gone = {**kept[0], "name": "gone.png", "readingId": "reading-" + "0" * 32}
+    entry = {**KEPT_ENTRY, "diagrams": [kept[0], gone]}
+    page.evaluate(
+        "(entry) => sessionStorage.setItem('katra-kept-form', JSON.stringify(entry))",
+        entry,
+    )
+    page.reload()
+    page.wait_for_selector("#diagram-rows li:has-text('gone.png · Missing')")
+    page.wait_for_selector("#diagram-rows li:has-text('kept.png · Confirmed')")
+    held_back = (page.is_disabled("#go"), page.inner_text("#diagram-wait"))
+
+    assert errors == []
+    assert held_back == (True, "1 diagram needs review.")
+
+
+def test_a_files_image_is_reviewed_on_the_form_and_its_confirm_writes_to_files(
+    image_form,
+):
+    """A Files image with a draft only enters the list as Review. Its review
+    shows the line about later analyses above Confirm, and the confirm makes
+    the Files reading confirmed."""
+    page, errors = image_form
+    added = page.evaluate(
+        """(data) => fetch('/workspace/files/images', {method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({name: 'Network', data})}).then((r) => r.json())""",
+        TINY_PNG,
+    )
+    page.click("#upload")
+    page.click("#upload-files")
+    page.wait_for_selector("#files-dialog[open] #files-rows label")
+    page.check("#files-rows input[type=checkbox]")
+    page.click("#files-select")
+    page.wait_for_selector("#diagram-rows li:has-text('Network · Needs review')")
+    page.click("#diagram-rows >> text=Review")
+    note = page.locator("#diagram-review .reading-confirm-note").inner_text()
+    page.click("#diagram-review .reading-confirm button")
+    page.wait_for_selector("#diagram-rows li:has-text('Network · Confirmed')")
+    listed = page.evaluate("fetch('/workspace/files').then((r) => r.json())")
+
+    assert errors == []
+    assert note.startswith("Confirm changes the reading in Files")
+    assert listed[0]["readings"] == {
+        "confirmed": added["reading"]["id"],
+        "draft": None,
+    }
+
+
+def test_the_files_dialog_adds_images_only_while_the_analysis_has_room(image_form):
+    """The Files dialog adds a ticked image only while the analysis takes
+    another source, and says why it left the rest out."""
+    page, errors = image_form
+    for name in ("First", "Second"):
+        page.evaluate(
+            """([name, data]) => fetch('/workspace/files/images', {method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({name, data})})""",
+            [name, TINY_PNG],
+        )
+    page.fill("#description", "A web app talks to a database.")
+    # The description takes one source, and one place stays free.
+    room = page.evaluate("formDiagrams.maxSources") - 2
+    _add_images(page, *[f"{n}.png" for n in range(room)])
+    page.wait_for_function(
+        f"document.querySelectorAll('#diagram-rows li.diagram-row').length === {room}"
+    )
+    page.click("#upload")
+    page.click("#upload-files")
+    page.wait_for_selector("#files-dialog[open] #files-rows label")
+    for tick in page.locator("#files-rows input[type=checkbox]").all():
+        tick.check()
+    page.click("#files-select")
+    rows = page.locator("#diagram-rows li.diagram-row").count()
+    problem = page.inner_text("#problem")
+
+    assert errors == []
+    assert rows == room + 1
+    assert problem.startswith("An analysis takes at most")
+
+
+def test_the_files_dialog_adds_text_files_only_while_the_analysis_has_room(
+    image_form,
+):
+    """The text files of the Files dialog take the one room rule of the
+    form: a ticked file goes in only while the analysis takes another
+    source."""
+    page, errors = image_form
+    for name in ("first.vtt", "second.vtt"):
+        page.evaluate(
+            """(name) => fetch('/workspace/files', {method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({name, kind: 'transcript', format: 'text/plain',
+            text: 'Ana: hi'})})""",
+            name,
+        )
+    page.fill("#description", "A web app talks to a database.")
+    # The description takes one source, and one place stays free.
+    room = page.evaluate("formDiagrams.maxSources") - 2
+    _add_images(page, *[f"{n}.png" for n in range(room)])
+    page.wait_for_function(
+        f"document.querySelectorAll('#diagram-rows li.diagram-row').length === {room}"
+    )
+    page.click("#upload")
+    page.click("#upload-files")
+    page.wait_for_selector("#files-dialog[open] #files-rows label")
+    for tick in page.locator("#files-rows input[type=checkbox]").all():
+        tick.check()
+    page.click("#files-select")
+    chosen = page.locator("#chosen-files li").count()
+    problem = page.inner_text("#problem")
+
+    assert errors == []
+    assert chosen == 1
+    assert problem.startswith("An analysis takes at most")
+
+
+def test_one_choice_keeps_one_file_of_each_kind_and_names_it(page):
+    """Of two transcripts in one choice, the form keeps the first one, and
+    says which one it keeps."""
+    page.click("#upload")
+    with page.expect_file_chooser() as chosen:
+        page.click("#upload-computer")
+    chosen.value.set_files(
+        [
+            {"name": "first.txt", "mimeType": "text/plain", "buffer": b"Ana: hi"},
+            {"name": "second.txt", "mimeType": "text/plain", "buffer": b"Bo: hi"},
+        ]
+    )
+    page.wait_for_selector("#transcript-note:not([hidden])")
+    page.wait_for_selector("#problem:not([hidden])")
+    kept = page.inner_text("#transcript-name")
+    problem = page.inner_text("#problem")
+
+    assert kept == "first.txt"
+    assert problem == "The form takes one uploaded transcript. It keeps first.txt."
+
+
+def test_a_row_whose_reading_went_opens_no_review(image_form):
+    """A row whose reading is gone shows as Missing, and its Review opens
+    no editor on the reading that it held."""
+    page, errors = image_form
+    _add_images(page, "gone.png")
+    page.wait_for_selector("#diagram-rows li:has-text('gone.png · Needs review')")
+    page.evaluate(
+        """() => fetch('/workspace/readings/' + formDiagrams.readingIds()[0],
+        {method: 'DELETE'})"""
+    )
+    page.click("#diagram-rows >> text=Review")
+    page.wait_for_selector("#diagram-rows li:has-text('gone.png · Missing')")
+    shown = page.is_visible("#diagram-review")
+    editors = page.locator("#diagram-review .reading-editor").count()
+
+    assert errors == []
+    assert (shown, editors) == (False, 0)
+
+
+def test_a_remove_during_the_read_of_the_file_sends_no_image(image_form):
+    """A Remove while the page still reads the image file sends the image
+    to no route."""
+    page, errors = image_form
+    posts: list[str] = []
+    page.on(
+        "request",
+        lambda request: (
+            posts.append(request.url)
+            if request.method == "POST" and request.url.endswith("/workspace/readings")
+            else None
+        ),
+    )
+    page.evaluate(
+        """() => { const read = FileReader.prototype.readAsDataURL;
+        window.heldReads = [];
+        FileReader.prototype.readAsDataURL = function (file) {
+          window.heldReads.push(() => read.call(this, file)); }; }"""
+    )
+    _add_images(page, "held.png")
+    page.wait_for_selector("#diagram-rows li:has-text('held.png · Reading')")
+    page.wait_for_function("window.heldReads.length === 1")
+    page.click("#diagram-rows li:has-text('held.png') >> text=Remove")
+    page.evaluate("() => window.heldReads.forEach((go) => go())")
+    page.wait_for_timeout(500)
+    rows = page.locator("#diagram-rows li.diagram-row").count()
+
+    assert errors == []
+    assert (rows, posts) == (0, [])

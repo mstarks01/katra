@@ -68,7 +68,6 @@ from katra.readings import (
     Size,
     TypedDfd,
     flatten,
-    new_reading_id,
 )
 from katra.report import NodeRun
 from katra.retry import RefusedCompletionError, TruncatedCompletionError, classify
@@ -141,6 +140,7 @@ class ImageModel:
 async def read_image(
     data: bytes,
     *,
+    reading_id: str,
     owner_id: str,
     owner_file_id: str | None,
     name: str | None,
@@ -150,7 +150,10 @@ async def read_image(
     keep_file: KeepFile | None,
     source_size: tuple[int, int] | None,
 ) -> ReadingRow | ReadingRefusal:
-    """Read the image ``data`` into a draft reading row for ``owner_id``.
+    """Read the image ``data`` into the draft reading row ``reading_id``
+    for ``owner_id``. The caller makes the ID
+    (:func:`~katra.readings.new_reading_id`), so a form can name a reading
+    whose call still runs.
 
     A Files reading names its Owner File in ``owner_file_id``. A direct
     upload names its image in ``name``. A Files upload names neither, and
@@ -188,7 +191,6 @@ async def read_image(
     decode: asyncio.Future[DecodeOutcome] | None = None
     try:
         tokens = reserved_tokens(reader.selection.vendor, output_bound)
-        reading_id = new_reading_id()
         admission = await store.reserve_reading(
             reading_id, owner_id, tokens, budget=budget
         )

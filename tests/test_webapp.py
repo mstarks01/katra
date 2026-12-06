@@ -404,7 +404,7 @@ def test_every_write_route_refuses_a_request_that_is_not_same_origin(client):
         for method in sorted(getattr(route, "methods", None) or ())
         if ROUTES[(method, route.path)].needs_same_origin(method)
     ]
-    assert len(writes) == 64, writes
+    assert len(writes) == 68, writes
     for method, path in writes:
         response = client.request(
             method, path, json={}, headers={"Sec-Fetch-Site": "cross-site"}
@@ -444,6 +444,7 @@ NO_BODY = {
     ("DELETE", "/workspace/files/{file_id}"),
     ("POST", "/workspace/files/{file_id}/readings"),
     ("DELETE", "/workspace/files/{file_id}/readings/{reading_id}"),
+    ("DELETE", "/workspace/readings/{reading_id}"),
     ("DELETE", "/workspace/runs/{run_id}"),
 }
 
@@ -485,6 +486,7 @@ def _body_routes(client) -> list[tuple[str, str, int]]:
         "/accounts/{owner_id}/limits": MAX_ACCOUNTS_BODY_BYTES,
         "/accounts/{owner_id}": MAX_ACCOUNTS_BODY_BYTES,
         "/workspace/files/images": IMAGE_BODY_LIMIT,
+        "/workspace/readings": IMAGE_BODY_LIMIT,
     }
     routes = [
         (method, route.path)
@@ -507,7 +509,7 @@ def _body_routes(client) -> list[tuple[str, str, int]]:
 
 
 def test_each_body_route_is_counted(client):
-    assert len(_body_routes(client)) == 33
+    assert len(_body_routes(client)) == 34
 
 
 def test_each_write_route_refuses_a_body_that_is_not_json(client):
@@ -1882,6 +1884,10 @@ PAGE_SCRIPTS = {
         "question_list.js",
         "text_file.js",
         "form_controls.js",
+        "model_diagram.js",
+        "reading_editor.js",
+        "reading_review.js",
+        "form_diagrams.js",
         "first_run.js",
     ),
     "webapp/deployment_settings.py": ("sidebar.js", "service_answer.js", "settings.js"),
@@ -1916,6 +1922,7 @@ PAGE_SCRIPTS = {
         "service_answer.js",
         "model_diagram.js",
         "reading_editor.js",
+        "reading_review.js",
         "file_reading.js",
     ),
     "webapp/controls_page.py": (

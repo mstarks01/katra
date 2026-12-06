@@ -3,7 +3,7 @@
 // gives back the edited reading. It knows nothing of the page that mounts it.
 //
 //   const editor = mountReadingEditor(container, reading, {
-//     typeNouns, limits, imageUrl, onChange, onConfirm });
+//     typeNouns, limits, imageUrl, imageFile, confirmNote, onChange, onConfirm });
 //   editor.destroy();
 //
 // - reading: a TypedDfd of katra.readings, as JSON;
@@ -11,16 +11,22 @@
 // - limits: { items, name, data }: the most elements, trust boundaries and
 //   data flows of one model (MAX_ELEMENTS), and the longest name and data
 //   (NAME_MAX_CHARS, DATA_MAX_CHARS);
-// - imageUrl: the address of the uploaded image, for the thumbnail;
+// - imageUrl: the address of the uploaded image, for the thumbnail; or
+//   imageFile: the image file that the page holds, which the thumbnail draws
+//   on a canvas, because the page policy allows no blob: or data: image.
+//   With neither, the thumbnail says that the page holds no image;
+// - confirmNote: a line above the Confirm button, or null;
 // - onChange(reading): called with the edited TypedDfd after each edit;
 // - onConfirm(reading): called with the TypedDfd when the person confirms it.
 //   The server checks the reading again and stays the authority.
 //
 // Every name in a reading is untrusted. Each one goes in as textContent or as
 // an attribute value through setAttribute, never as markup.
-function mountReadingEditor(container, reading, { typeNouns, limits, imageUrl, onChange, onConfirm }) {
-  if (!typeNouns || !limits || !imageUrl || !onChange || !onConfirm) {
-    throw new Error("mountReadingEditor needs typeNouns, limits, imageUrl, onChange and onConfirm.");
+function mountReadingEditor(container, reading, {
+  typeNouns, limits, imageUrl = null, imageFile = null, confirmNote = null, onChange, onConfirm,
+}) {
+  if (!typeNouns || !limits || !onChange || !onConfirm) {
+    throw new Error("mountReadingEditor needs typeNouns, limits, onChange and onConfirm.");
   }
   const SVG_NS = "http://www.w3.org/2000/svg";
   const html = (tag, attributes = {}, ...children) => {
@@ -224,8 +230,27 @@ function mountReadingEditor(container, reading, { typeNouns, limits, imageUrl, o
 
   // ---- the page parts ----
 
+  // The two pictures of the thumbnail: the image at its address, or the
+  // page's file drawn on a canvas, or a note where the page holds neither.
+  // The canvas keeps a long edge of 2,576 px at most, as the model's image.
+  const LONGEST_EDGE = 2576;
+  const picture = (attributes) => {
+    if (imageUrl) return html("img", { ...attributes, src: imageUrl });
+    if (!imageFile) return html("span", { class: `${attributes.class || ""} reading-thumb-none` }, "No image");
+    const canvas = html("canvas", { class: attributes.class || null, role: "img",
+      "aria-label": attributes.alt || null });
+    createImageBitmap(imageFile).then((bitmap) => {
+      const scale = Math.min(1, LONGEST_EDGE / Math.max(bitmap.width, bitmap.height));
+      canvas.width = Math.round(bitmap.width * scale);
+      canvas.height = Math.round(bitmap.height * scale);
+      canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      bitmap.close();
+    }).catch(() => canvas.replaceWith(html("span", { class: `${attributes.class || ""} reading-thumb-none` },
+      "This browser does not show the image")));
+    return canvas;
+  };
   let pinned = false;
-  const large = html("span", { class: "reading-thumb-large" }, html("img", { src: imageUrl, alt: "The uploaded diagram image" }));
+  const large = html("span", { class: "reading-thumb-large" }, picture({ alt: "The uploaded diagram image" }));
   const thumb = html("button", {
     type: "button", class: "reading-thumb", "aria-expanded": "false",
     "aria-label": "The uploaded image. Hover, focus or click to enlarge it.",
@@ -239,7 +264,7 @@ function mountReadingEditor(container, reading, { typeNouns, limits, imageUrl, o
       pointerleave: () => thumb.classList.remove("shut"),
       blur: () => thumb.classList.remove("shut"),
     },
-  }, html("img", { src: imageUrl, alt: "", class: "reading-thumb-small" }), large);
+  }, picture({ alt: "", class: "reading-thumb-small" }), large);
   const addButton = (text, add) => html("button", { type: "button", on: { click: () => {
     const item = add();
     selected = item;
@@ -259,6 +284,7 @@ function mountReadingEditor(container, reading, { typeNouns, limits, imageUrl, o
   const confirmButton = html("button", { type: "button", class: "primary", "aria-describedby": confirmReason.id,
     on: { click: () => { if (!refusal()) onConfirm(edited()); } } }, "Confirm");
   const root = html("div", { class: "reading-editor" }, tools, figure, legend, selectedPanel, checkPanel,
+    confirmNote ? html("p", { class: "hint reading-confirm-note" }, confirmNote) : null,
     html("div", { class: "reading-confirm" }, confirmButton, confirmReason));
   container.replaceChildren(root);
 
