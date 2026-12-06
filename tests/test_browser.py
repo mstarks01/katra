@@ -9212,8 +9212,8 @@ HELD_SAVE_TIMERS = """() => {
 
 #: A page script that holds the first request of the method that it takes
 #: until the test calls ``releaseFirst()``, and counts the requests of that
-#: method that the page sends (``sent``) and that the service answers
-#: (``answered``). It also counts the reads of a reading that the page sends
+#: method that the page sends (``sent``) and the answers whose body the page
+#: read (``answered``). The page reads each body with ``json()``. It also counts the reads of a reading that the page sends
 #: (``reads``).
 HELD_FIRST_REQUEST = """(method) => {
   const send = window.fetch;
@@ -9224,7 +9224,11 @@ HELD_FIRST_REQUEST = """(method) => {
     if ((init.method || 'GET') === 'GET' && url.includes('/readings')) window.reads += 1;
     if (init.method !== method) return send(url, init);
     window.sent += 1;
-    const go = () => send(url, init).finally(() => { window.answered += 1; });
+    const go = () => send(url, init).then((answer) => {
+      const json = answer.json.bind(answer);
+      answer.json = () => json().finally(() => { window.answered += 1; });
+      return answer;
+    });
     if (window.sent > 1) return go();
     return new Promise((resolve) => { window.releaseFirst = () => resolve(go()); });
   };
@@ -9384,8 +9388,9 @@ def test_a_remove_during_the_open_of_a_review_mounts_no_review(image_form):
     page.click("#diagram-rows li:has-text('b.png') >> text=Review")
     page.click("#diagram-rows li:has-text('b.png') >> text=Remove")
     page.evaluate("window.releaseFirst()")
-    # The open asks for the row's reading in the same turn as the answer of
-    # the save, so the count of reads is final once the answer is counted.
+    # From the read of the save's body to the open's ask for the reading,
+    # each step is a microtask, so the count of reads is final once the
+    # answer is counted.
     page.wait_for_function("() => window.answered === 1")
     reads = page.evaluate("window.reads")
     editors = page.locator("#diagram-review-host .reading-editor").count()
