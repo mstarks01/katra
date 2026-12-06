@@ -175,8 +175,8 @@ def slug_key(element_id: str) -> str:
 
 
 def retyped(element_id: str, candidates: Iterable[str]) -> tuple[str, ...]:
-    """The ``candidates`` under the singularised slug of ``element_id`` and
-    another type: the one element under a type that differs.
+    """Each of ``candidates`` under the singularised slug of ``element_id``
+    and a type that differs.
 
     The loss replay reads them as the ``mistyped`` fate of a blessed element,
     and the reading score pairs an element with the one candidate here.

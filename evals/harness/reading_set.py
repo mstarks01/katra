@@ -4,7 +4,7 @@
 entry states the kind of the image, from :data:`ReadingKind`, and the answer:
 a corpus case ID, whose blessed ``model.json`` is the answer, or a
 ``model.json`` beside the image. :func:`load_readings` reads each entry and
-records the digest of the answer model that it read.
+records the digests of the image and of the answer model that it read.
 
 **A score reads a reading as a System Model.** :func:`reading_model` converts
 a typed DFD to the System Model shape, and builds each Element ID through
@@ -412,9 +412,12 @@ def _found(
     """Each answer element against the reading's element that stands for it.
 
     The pairs of :func:`~evals.harness.alignment.align_models` first. Then a
-    type that differs: the one unpaired element on each side under one
-    singularised slug, whatever its type, so that a wrong type counts as a
-    wrong type and not as an element that the reading missed.
+    type that differs: an unpaired answer element and the one unpaired
+    reading element under its singularised slug and another type, where that
+    element has no other such candidate. So a wrong type counts as a wrong
+    type and not as an element that the reading missed. An element of the
+    same type under the slug does not stop the pair, as it does not stop the
+    ``mistyped`` fate of the loss replay.
     """
     zoned = {element.id for element in answer.zoned_elements()}
     held = {element.id for element in produced.zoned_elements()}
