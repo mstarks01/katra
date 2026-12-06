@@ -2,17 +2,19 @@
 
 The app does not accept or show an emoji. :data:`EMOJI` holds each character
 with the Unicode property ``Emoji_Presentation``, each emoji modifier and
-U+20E3, the keycap mark. The properties come from ``emoji-data.txt`` beside
-this module: the file of Unicode 15.1.0, unchanged, under the Unicode License
-v3 (``NOTICE``). ``tests/test_emoji.py`` holds the file to its digest.
+U+20E3, the keycap mark. An emoji presentation sequence is an emoji too: a
+character with the property ``Emoji`` and U+FE0F, which asks for its emoji
+form, such as U+2764 U+FE0F. The same character with no U+FE0F is text. The
+properties come from ``emoji-data.txt`` beside this module: the file of
+Unicode 15.1.0, unchanged, under the Unicode License v3 (``NOTICE``). ``tests/test_emoji.py`` holds the file to its digest.
 
 Three rules read the set:
 
-* each output that a person reads shows each emoji as its code point
-  (:func:`~katra.visible_text.visible`);
+* each output that a person reads shows each emoji and each U+FE0F as its
+  code point (:func:`~katra.visible_text.visible`);
 * the entry rules of a name (:func:`~katra.sources.plain_name`) and of
   model-written text (:func:`~katra.free_text.free_text_fault`) refuse each
-  emoji;
+  emoji and each U+FE0F, so they refuse each presentation sequence;
 * an upload removes each emoji before the store keeps the source
   (:func:`without_emoji`).
 """
@@ -50,6 +52,9 @@ EMOJI_MODIFIERS = _PROPERTIES["Emoji_Modifier"]
 #: The keycap mark, which makes a digit, ``#`` or ``*`` a keycap emoji.
 KEYCAP = "\u20e3"
 
+#: The emoji presentation selector, VARIATION SELECTOR-16.
+_EMOJI_SELECTOR = "\ufe0f"
+
 #: Each character that the app does not accept or show.
 EMOJI = _PROPERTIES["Emoji_Presentation"] | EMOJI_MODIFIERS | {KEYCAP}
 
@@ -82,29 +87,42 @@ _TRAIL = _char_class(
 #: A flag: a pair of regional indicator symbols.
 _FLAG = _char_class(map(chr, range(0x1F1E6, 0x1F200))) * 2
 
-#: A run of parts and their marks, joined by U+200D. A flag is one part. The
-#: run starts with at most one selector, so one search costs one pass over
-#: the text.
-_EMOJI_SEQUENCE = re.compile(
-    rf"[\ufe0e\ufe0f]?(?:{_FLAG}|{_PART}){_TRAIL}*"
-    rf"(?:\u200d(?:(?:{_FLAG}|{_PART}){_TRAIL}*)?)*"
+#: An ASCII character with the property ``Emoji`` (a digit, ``#`` or ``*``).
+#: It is a part only before U+FE0F or the keycap mark, so plain text with
+#: digits makes no run.
+_ASCII_PART = (
+    _char_class(char for char in _PROPERTIES["Emoji"] if char.isascii())
+    + rf"(?=[{_EMOJI_SELECTOR}{KEYCAP}])"
 )
+
+#: One part of a run with its marks. A flag is one part.
+_UNIT = rf"(?:{_FLAG}|{_PART}|{_ASCII_PART}){_TRAIL}*"
+
+#: A run of parts and their marks, joined by U+200D. The run starts with at
+#: most one selector, so one search costs one pass over the text.
+_EMOJI_SEQUENCE = re.compile(rf"[\ufe0e\ufe0f]?{_UNIT}(?:\u200d(?:{_UNIT})?)*")
+
+#: An emoji presentation sequence: a character with the property ``Emoji``
+#: and U+FE0F.
+_PRESENTATION = re.compile(_char_class(_PROPERTIES["Emoji"]) + _EMOJI_SELECTOR)
 
 
 def without_emoji(text: str) -> tuple[str, int]:
     """``text`` with each emoji removed, and the count of emoji removed.
 
     **The one reader of the removal.** An emoji goes with the selectors, the
-    modifiers, the joiners and the parts of its sequence. A run that holds no
-    character of :data:`EMOJI` stays, so a text-style sign such as © stays.
-    The pass is linear in the text; a route runs it off the event loop.
+    modifiers, the joiners and the parts of its sequence, and one run counts
+    as one emoji. A run that holds no character of :data:`EMOJI` and no
+    presentation sequence stays, so a text-style sign such as © or U+2764
+    with no U+FE0F stays. The pass is linear in the text; a route runs it off
+    the event loop.
     """
     removed = 0
 
     def drop(match: re.Match[str]) -> str:
         nonlocal removed
         sequence = match.group()
-        if EMOJI.isdisjoint(sequence):
+        if EMOJI.isdisjoint(sequence) and not _PRESENTATION.search(sequence):
             return sequence
         removed += 1
         return ""
