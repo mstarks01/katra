@@ -45,6 +45,7 @@ class Report:
     shared_element_names: list[
         SharedElementName
     ]  # different-typed elements sharing one name slug
+    analyst_added: list[str]  # IDs of the items the analyst added to a confirmed reading
     unbased_controls: (
         list[UnbasedControl] | None
     )  # stated controls no word of their Source states; null before 4.2
@@ -300,13 +301,16 @@ never said. The two stay apart as states, not only as reasons, because the
 remedy differs. A refusal is not a job failure — a job naming two frameworks, one
 of them refused, still carries the other's analysis.
 
-**How `schema_version` moves.** Adding a field is a **minor** bump: a consumer
-reading the fields it already knows is unaffected. Changing the *meaning* or the
-*spelling* of something that already exists — renaming a field, renaming a value
-inside an existing enum, or narrowing what a field may contain — is a **major**
-bump, because that is the change a consumer cannot detect by reading its own
-fields and will otherwise misread silently. One bump covers a whole cutover,
-however many changes it carries.
+**How `schema_version` moves.** A new field with a default keeps the version:
+a consumer that reads the fields it already knows is unaffected, and a stored
+report without the field loads with the default. A new field without a default,
+a removed field or a renamed field needs a bump, because a stored report that
+lacks the field, or holds a field the model refuses, no longer loads. Changing the *meaning* or the *spelling* of something
+that already exists — renaming a field, renaming a value inside an existing
+enum, or narrowing what a field may contain — is a **major** bump, because that
+is the change a consumer cannot detect by reading its own fields and will
+otherwise misread silently. One bump covers a whole cutover, however many
+changes it carries.
 
 **There is no compatibility adapter, and that is the policy rather than an
 omission.** A major bump is a hard cutover: `Report` keeps `extra="forbid"`, so
@@ -711,6 +715,37 @@ is why it carries element IDs and no `claim_id` — and why it sits on the
 envelope beside the model it describes rather than on any block. It is
 recomputable from the
 report's own embedded `system_model`, by design.
+
+## `analyst_added` — the items that the analyst added to a reading
+
+A list of Element IDs. Each names an element of `system_model` (an external
+entity, a process, a data store, a trust boundary or a data flow) that the
+analyst added to a confirmed **Reading** of the job, where no other item of the
+job's readings has that name. Another Source, such as a description or a Mermaid
+diagram, can still describe the element. Code decides the list (`katra.report_marks.analyst_added`),
+and no model does.
+
+- An element or a trust boundary gets the mark where exactly one item of the
+  job's confirmed readings carries its Element ID, from `derive_element_id`,
+  and that item has the `origin` `added`.
+- A data flow gets the mark where exactly one data flow of the readings runs
+  between the Element IDs of its two ends, and that flow has the `origin`
+  `added`. A `one_way` flow runs in its direction, and a `two_ways` or `none`
+  flow runs either way (`katra.validation.arrow_pairs`, which the gate also
+  reads). A reading's flow has no label, so its two ends are the part of its
+  flow identity that a reading holds.
+- The gate pairs a reading's element with each model element of its name, of
+  any type. So a second item of the same name blocks the mark, whatever its
+  type, `unknown` too. A second flow of the readings that can be the data flow
+  blocks it, and so does a reading flow that can be two data flows of the
+  model. A missing mark is the safe error; a wrong mark is not.
+
+The report page lists each item under "Added by the analyst", and the
+Markdown export lists it under "Marks on the system model". The readings stay
+out of the report, so a load checks only that each ID names an element of
+`system_model`. The field defaults to an empty list, so the schema version
+stays 4.3, as for `SourceRef.image` in
+[ADR 0164](adr/0164-a-reading-is-a-row-in-both-uploads.md).
 
 ## `unbased_controls` — stated controls that no source states
 
@@ -1442,4 +1477,9 @@ version before it. Read it when you load an archived report.
   ([ADR 0159](adr/0159-a-stated-technology-or-protocol-that-no-source-states-gets-a-mark.md)).
   Additive for a consumer that reads only the 4.2 fields. A route that parses a
   stored 4.2 job record answers `409` (see
-  [HTTP-API](HTTP-API.md#a-job-from-an-older-schema-version)).
+  [HTTP-API](HTTP-API.md#a-job-from-an-older-schema-version)). Two fields with a
+  default joined 4.3 and kept the version: `SourceRef.image`, the image that a
+  model read into a diagram Source
+  ([ADR 0164](adr/0164-a-reading-is-a-row-in-both-uploads.md)), and
+  `Report.analyst_added`, the items that the analyst added to a confirmed
+  reading.

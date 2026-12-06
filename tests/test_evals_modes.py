@@ -386,7 +386,12 @@ def test_an_eval_report_carries_every_field_production_stamps(case):
         "assertions",
         "unbased_controls",
         "unbased_attributes",
+        "analyst_added",
     }
+    # The decision for ``analyst_added``: the eval run reads the case's
+    # Sources as a job does, and a corpus case holds no confirmed reading, so
+    # nothing is added.
+    assert run.report.analyst_added == []
     # The decision for ``unbased_controls`` and ``unbased_attributes``: an eval
     # run enters the graph past extraction, so no validity gate read the
     # sources, and the envelope says so with ``None``.

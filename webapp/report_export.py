@@ -38,6 +38,7 @@ from katra.job_controls import (
 )
 from katra.open_facts import element_names
 from katra.report_marks import (
+    ADDED_BY_ANALYST,
     NO_EVIDENCE_LINE,
     refused_count_line,
     rest_only_lines,
@@ -113,11 +114,12 @@ def _findings(report: Report) -> list[str]:
 
 def _model_marks(report: Report) -> list[str]:
     """Each stated control, technology or protocol that no word of its cited
-    Source echoes, under the element and the attribute it names."""
+    Source echoes, under the element and the attribute it names, and each
+    element and data flow that the analyst added to a confirmed reading."""
     marks = [(flag, unbased_line(flag)) for flag in report.unbased_controls or ()] + [
         (flag, unbased_attribute_line(flag)) for flag in report.unbased_attributes or ()
     ]
-    if not marks:
+    if not marks and not report.analyst_added:
         return []
     names = element_names(report.system_model)
     return [
@@ -129,6 +131,10 @@ def _model_marks(report: Report) -> list[str]:
             f" {_text(flag.attribute)}: {_text(flag.value)}."
             f" {_text(line)}"
             for flag, line in marks
+        ),
+        *(
+            f"- {_text(names.get(element_id, element_id))}. {ADDED_BY_ANALYST}."
+            for element_id in report.analyst_added
         ),
     ]
 
