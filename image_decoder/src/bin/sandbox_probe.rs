@@ -3,7 +3,8 @@
 //!
 //! It is a static binary like the decoder. It makes each reach of the table
 //! of the decoder, and writes one JSON object: the errno of each refusal, or
-//! `0` for a reach that worked. Its arguments are the path of `secret.key`,
+//! `0` for a reach that worked, and the soft limit of its address space in
+//! bytes. Its arguments are the path of `secret.key`,
 //! the path of a Unix socket and a TCP port on loopback.
 
 use std::ffi::CString;
@@ -16,6 +17,8 @@ const SYS_OPEN: i64 = 2;
 const SYS_CREAT: i64 = 85;
 const SYS_OPENAT: i64 = 257;
 const SYS_OPENAT2: i64 = 437;
+const SYS_GETRLIMIT: i64 = 97;
+const RLIMIT_AS: i64 = 9;
 const AT_FDCWD: i64 = -100;
 
 unsafe extern "C" {
@@ -65,9 +68,12 @@ fn main() {
         ),
         ("start a process", errno_of_io(Command::new("/bin/true").status())),
     ];
-    let fields: Vec<String> = reaches
+    let mut limit = [0u64; 2];
+    unsafe { syscall(SYS_GETRLIMIT, RLIMIT_AS, limit.as_mut_ptr()) };
+    let mut fields: Vec<String> = reaches
         .iter()
         .map(|(name, code)| format!("\"{name}\":{code}"))
         .collect();
+    fields.push(format!("\"memory limit\":{}", limit[0]));
     println!("{{{}}}", fields.join(","));
 }

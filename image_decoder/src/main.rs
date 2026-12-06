@@ -25,7 +25,7 @@ use std::process::ExitCode;
 
 use image::codecs::png::{CompressionType, FilterType as PngFilter, PngEncoder};
 use image::error::ImageError;
-use image::imageops::FilterType;
+use image::metadata::Orientation;
 use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits};
 
 /// The formats that the decoder reads.
@@ -97,11 +97,7 @@ struct Converted {
 }
 
 fn main() -> ExitCode {
-    let mut data = Vec::new();
-    let result = match io::stdin().lock().read_to_end(&mut data) {
-        Ok(_) => convert(&data),
-        Err(_) => Err(Refusal::Undecodable),
-    };
+    let result = read_stdin().and_then(decode).and_then(shrink);
     match result {
         Ok(converted) => {
             let (source_width, source_height) = converted.source_size;
@@ -126,8 +122,18 @@ fn main() -> ExitCode {
     }
 }
 
-/// Decode `data`, apply its EXIF rotation, and shrink it to a PNG.
-fn convert(data: &[u8]) -> Result<Converted, Refusal> {
+fn read_stdin() -> Result<Vec<u8>, Refusal> {
+    let mut data = Vec::new();
+    io::stdin()
+        .lock()
+        .read_to_end(&mut data)
+        .map_err(|_| Refusal::Undecodable)?;
+    Ok(data)
+}
+
+/// The pixels of `data` and its EXIF orientation. The function takes `data`,
+/// so that the source bytes are free before the shrink.
+fn decode(data: Vec<u8>) -> Result<(DynamicImage, Orientation), Refusal> {
     let reader = ImageReader::new(Cursor::new(data))
         .with_guessed_format()
         .map_err(|_| Refusal::Undecodable)?;
@@ -145,22 +151,33 @@ fn convert(data: &[u8]) -> Result<Converted, Refusal> {
     limits.max_image_height = Some(MAX_SIDE);
     decoder.set_limits(limits)?;
     let orientation = decoder.orientation()?;
-    let mut image = DynamicImage::from_decoder(decoder)?;
-    image.apply_orientation(orientation);
-    shrink(&image)
+    Ok((DynamicImage::from_decoder(decoder)?, orientation))
 }
 
-/// The PNG of `image` at the largest long edge that the shrink rules allow.
-fn shrink(image: &DynamicImage) -> Result<Converted, Refusal> {
-    let source_size = (image.width(), image.height());
-    let long = source_size.0.max(source_size.1);
+/// The PNG of `image`, upright, at the largest long edge that the shrink
+/// rules allow.
+///
+/// The shrink comes before the rotation, so that the decoder never holds a
+/// second buffer of the full size. The size bound of each step is a square,
+/// so the order does not change the size of the PNG.
+fn shrink((image, orientation): (DynamicImage, Orientation)) -> Result<Converted, Refusal> {
+    let (width, height) = (image.width(), image.height());
+    let source_size = match orientation {
+        Orientation::Rotate90
+        | Orientation::Rotate270
+        | Orientation::Rotate90FlipH
+        | Orientation::Rotate270FlipH => (height, width),
+        _ => (width, height),
+    };
+    let long = width.max(height);
     let mut edge = long.min(LONG_EDGE);
     loop {
-        let sized = if edge == long {
-            pixels(image)
+        let mut sized = if edge == long {
+            pixels(&image)
         } else {
-            pixels(&image.resize(edge, edge, FilterType::CatmullRom))
+            pixels(&image.thumbnail(edge, edge))
         };
+        sized.apply_orientation(orientation);
         let png = encode(&sized)?;
         if png.len() <= MAX_PNG_BYTES {
             return Ok(Converted {

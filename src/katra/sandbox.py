@@ -1,21 +1,23 @@
 """The seccomp launcher of a parser of untrusted input (ADR 0165).
 
-:func:`katra.diagrams.read_diagram` runs ``python -I -S sandbox.py <command>``.
-The launcher sets ``no_new_privs``, puts on a seccomp filter, and then
-replaces itself with the command through ``execve``. So the command and each
-thread of it run under the filter, and no process of the command runs
-without it.
+:func:`katra.diagrams.read_diagram` and :func:`katra.images.decode_image` run
+``python -I -S sandbox.py <parser> <command>``, where ``<parser>`` is a key of
+:data:`CONFINEMENTS`. The launcher sets the memory limit of the parser, sets
+``no_new_privs``, puts on the seccomp filter of the parser, and then replaces
+itself with the command through ``execve``. So the command and each thread of
+it run under the filter, and no process of the command runs without it.
 
 The filter refuses each system call of its table with the errno of the table.
 It also refuses a ``clone`` that makes a process and not a thread, a
 ``clone`` with a namespace flag, a signal to each process but the command
 itself, and each ``fcntl`` or ``ioctl`` command that makes the kernel send the
 signals of a file to a process. :data:`READER_DENIED` is the table of the
-diagram reader.
+diagram reader, and :data:`DECODER_DENIED` the table of the image decoder.
 
 The filter holds the system call numbers of x86_64. On another architecture,
 or where the kernel refuses the filter, the launcher writes the reason to
-stderr and exits with :data:`FAULT_EXIT`, and runs no command.
+stderr and exits with :data:`FAULT_EXIT`, and runs no command. So does a
+parser that :data:`CONFINEMENTS` does not name.
 
 The launcher imports only the standard library, because ``-I -S`` gives it no
 package and no ``PYTHON*`` variable.
@@ -26,10 +28,11 @@ from __future__ import annotations
 import ctypes
 import errno
 import os
+import resource
 import struct
 import sys
 from collections.abc import Mapping
-from typing import Literal
+from typing import Literal, NamedTuple
 
 #: The exit code of the launcher where it cannot put on the filter. Node and
 #: the reader's bundle give no such code.
@@ -37,6 +40,11 @@ FAULT_EXIT = 125
 
 #: Each system call that a filter reads, by its Linux name.
 SystemCall = Literal[
+    "open",
+    "openat",
+    "openat2",
+    "creat",
+    "open_by_handle_at",
     "socket",
     "socketpair",
     "clone",
@@ -75,6 +83,11 @@ SystemCall = Literal[
 
 #: The x86_64 number of each system call that the filter reads.
 _X86_64: dict[SystemCall, int] = {
+    "open": 2,
+    "openat": 257,
+    "openat2": 437,
+    "creat": 85,
+    "open_by_handle_at": 304,
     "socket": 41,
     "socketpair": 53,
     "clone": 56,
@@ -143,6 +156,39 @@ READER_DENIED: Mapping[SystemCall, int] = {
     "fsmount": errno.EPERM,
     "fspick": errno.EPERM,
     "mount_setattr": errno.EPERM,
+}
+
+#: Each system call that the image decoder never makes: each call of
+#: :data:`READER_DENIED`, and each call that opens a file by a path or by a
+#: handle. The decoder reads the image on stdin and writes the PNG on stdout,
+#: and it is a static binary, so it opens no file, also at its start.
+DECODER_DENIED: Mapping[SystemCall, int] = {
+    **READER_DENIED,
+    "open": errno.EACCES,
+    "openat": errno.EACCES,
+    "openat2": errno.EACCES,
+    "creat": errno.EACCES,
+    "open_by_handle_at": errno.EACCES,
+}
+
+#: Each parser that the launcher runs.
+Parser = Literal["diagram-reader", "image-decoder"]
+
+
+class Confinement(NamedTuple):
+    """The limits of one parser: the system calls that its filter refuses,
+    and the limit of its address space in bytes, or ``None``. Node reserves
+    more address space than it uses, so the diagram reader gets its memory
+    limit from a Node option instead."""
+
+    denied: Mapping[SystemCall, int]
+    address_space: int | None
+
+
+#: The limits of each parser, by its name on the command line.
+CONFINEMENTS: Mapping[Parser, Confinement] = {
+    "diagram-reader": Confinement(READER_DENIED, None),
+    "image-decoder": Confinement(DECODER_DENIED, 512 * 1024**2),
 }
 
 #: The system calls that send a signal to the process or thread group of
@@ -284,18 +330,28 @@ def put_on_filter(denied: Mapping[SystemCall, int]) -> None:
     )
 
 
-def main(command: list[str]) -> None:
-    """Put on the reader's filter, then run ``command`` in this process.
+def main(argv: list[str]) -> None:
+    """Put on the limits of the parser ``argv[0]``, then run the command
+    ``argv[1:]`` in this process.
 
-    Node gets the environment of the caller. Python's start adds
+    The command gets the environment of the caller. Python's start adds
     ``LC_CTYPE`` under the C locale, so the launcher removes it.
     """
+    parser, *command = argv
     env = {name: value for name, value in os.environ.items() if name != "LC_CTYPE"}
     try:
-        put_on_filter(READER_DENIED)
+        confinement = CONFINEMENTS[parser]  # type: ignore[index]
+    except KeyError:
+        print(f"the launcher knows no parser {parser!r}", file=sys.stderr)
+        raise SystemExit(FAULT_EXIT) from None
+    try:
+        if confinement.address_space is not None:
+            limit = confinement.address_space
+            resource.setrlimit(resource.RLIMIT_AS, (limit, limit))
+        put_on_filter(confinement.denied)
         os.execve(command[0], command, env)
-    except OSError as fault:
-        print(f"the sandbox of the reader cannot start: {fault}", file=sys.stderr)
+    except (OSError, ValueError) as fault:
+        print(f"the sandbox of the {parser} cannot start: {fault}", file=sys.stderr)
         raise SystemExit(FAULT_EXIT) from None
 
 

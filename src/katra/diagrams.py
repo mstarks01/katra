@@ -243,6 +243,7 @@ def read_diagram(text: str) -> DiagramReading:
                 "-I",
                 "-S",
                 sandbox.__file__,
+                "diagram-reader",
                 node,
                 "--permission",
                 f"--allow-fs-read={script.parent}/",

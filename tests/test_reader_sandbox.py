@@ -85,10 +85,12 @@ print(json.dumps(reaches))
 """
 
 
-def _launch(*command: str) -> subprocess.CompletedProcess[str]:
+def _launch(
+    *command: str, parser: str = "diagram-reader"
+) -> subprocess.CompletedProcess[str]:
     """Run ``command`` under the launcher, as :func:`read_diagram` runs it."""
     return subprocess.run(
-        [sys.executable, "-I", "-S", sandbox.__file__, *command],
+        [sys.executable, "-I", "-S", sandbox.__file__, parser, *command],
         capture_output=True,
         text=True,
         timeout=30,
@@ -132,7 +134,7 @@ def test_a_host_that_is_not_x86_64_runs_no_command():
         "sys.path.insert(0, sys.argv[1])\n"
         "import sandbox\n"
         "sandbox.os.uname = lambda: types.SimpleNamespace(machine='aarch64')\n"
-        "sandbox.main(['/bin/sh', '-c', 'echo ran'])\n"
+        "sandbox.main(['diagram-reader', '/bin/sh', '-c', 'echo ran'])\n"
     )
     done = subprocess.run(
         [sys.executable, "-I", "-S", "-c", code, str(Path(sandbox.__file__).parent)],
@@ -145,6 +147,15 @@ def test_a_host_that_is_not_x86_64_runs_no_command():
     assert done.returncode == sandbox.FAULT_EXIT
     assert done.stdout == ""
     assert "this host is aarch64" in done.stderr
+
+
+def test_a_parser_that_the_launcher_does_not_name_runs_no_command():
+    """The launcher refuses a parser with no row in ``CONFINEMENTS``."""
+    done = _launch("/bin/sh", "-c", "echo ran", parser="a-parser")
+
+    assert done.returncode == sandbox.FAULT_EXIT
+    assert done.stdout == ""
+    assert "no parser 'a-parser'" in done.stderr
 
 
 def test_a_launcher_fault_is_an_install_fault(monkeypatch):

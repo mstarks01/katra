@@ -1,0 +1,234 @@
+"""An uploaded diagram image, as the PNG that a model reads (#2589).
+
+The service decodes each image in ``image_decoder/``, a static Rust binary on
+the ``image`` crate with the PNG, JPEG, WebP, GIF, BMP and TIFF decoders only.
+:func:`decode_image` runs it under the seccomp launcher :mod:`katra.sandbox`
+with the table of the decoder: the decoder gets the image on stdin, writes
+the PNG on stdout, and can open no file, open no socket and start no process.
+The launcher also limits its address space to 512 MiB.
+
+The decoder refuses an image above 16,384 px on a side or above 50 megapixels
+before it decodes the pixels. It keeps the first frame of an animated GIF,
+applies the EXIF rotation, and writes a PNG with no metadata. It shrinks the
+PNG to a long edge of 2,576 px and to 3.75 MB, and it refuses an image that
+needs a long edge below 1,024 px for that size. The decoder holds these
+limits, and its refusal states the values that the message here shows.
+
+The service refuses a HEIC file by its first bytes, before the decoder runs.
+
+**Two outcomes, and an install fault that is neither.** An image that the
+decoder writes as a PNG is a :class:`DecodedImage`. An image that it refuses,
+that does not decode, or that ends the decoder in another way is an
+:class:`ImageRefusal` with a message for the analyst. A missing decoder, or a
+sandbox that cannot start, raises :class:`ImageDecoderMissing`.
+"""
+
+from __future__ import annotations
+
+import json
+import struct
+import subprocess
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Literal
+
+from katra import sandbox
+
+__all__ = [
+    "DECODER",
+    "DECODE_TIMEOUT_SECONDS",
+    "DecodedImage",
+    "ImageDecoderMissing",
+    "ImageReading",
+    "ImageRefusal",
+    "RefusalCause",
+    "decode_image",
+]
+
+#: The decoder binary that ``cargo build --release`` writes in
+#: ``image_decoder/``. ``image_decoder/.cargo/config.toml`` sets the static
+#: target.
+DECODER = (
+    Path(__file__).resolve().parents[2]
+    / "image_decoder"
+    / "target"
+    / "x86_64-unknown-linux-musl"
+    / "release"
+    / "katra-image-decoder"
+)
+
+#: The longest that a decode may take. A 50-megapixel PNG of random pixels,
+#: the slowest image measured, takes 2.6 s.
+DECODE_TIMEOUT_SECONDS = 20
+
+#: Why the service refuses an image: a HEIC file, a format that the decoder
+#: does not read, a size above the limits, a PNG that stays too large down to
+#: the shortest long edge, an image that does not decode, or a decode past
+#: :data:`DECODE_TIMEOUT_SECONDS`.
+RefusalCause = Literal[
+    "heic", "format", "too_large", "too_detailed", "undecodable", "timeout"
+]
+
+#: The major brands of a HEIC or HEIF file, after ``ftyp`` at byte 4.
+_HEIC_BRANDS = frozenset(
+    {b"heic", b"heix", b"hevc", b"hevx", b"heim", b"heis", b"hevm", b"hevs"}
+    | {b"mif1", b"msf1"}
+)
+
+#: The exit code of a refusal of the decoder.
+_REFUSED = 3
+
+_PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+
+
+@dataclass(frozen=True)
+class DecodedImage:
+    """The PNG of an image, and its size before and after the shrink.
+
+    ``source_size`` is the width and the height of the source after the EXIF
+    rotation, and ``sent_size`` is the size of the PNG. They differ where the
+    decoder shrank the image.
+    """
+
+    png: bytes
+    source_size: tuple[int, int]
+    sent_size: tuple[int, int]
+
+
+@dataclass(frozen=True)
+class ImageRefusal:
+    """An image that the service does not send, the message for the analyst,
+    and its cause."""
+
+    refused: str
+    cause: RefusalCause
+
+
+ImageReading = DecodedImage | ImageRefusal
+
+
+class ImageDecoderMissing(RuntimeError):
+    """An install fault: the decoder is not built, or its sandbox cannot
+    start."""
+
+
+_UNDECODABLE = ImageRefusal(
+    "The image does not decode. Export it again as PNG or JPEG.", "undecodable"
+)
+
+
+def _is_heic(data: bytes) -> bool:
+    """Whether ``data`` starts as a HEIC or HEIF file."""
+    return data[4:8] == b"ftyp" and data[8:12] in _HEIC_BRANDS
+
+
+def decode_image(data: bytes) -> ImageReading:
+    """The PNG of the image ``data``, or why the service refuses it.
+
+    Raises :class:`ImageDecoderMissing` where the decoder is not built or
+    where its sandbox cannot start.
+    """
+    if _is_heic(data):
+        return ImageRefusal(
+            "HEIC images are not supported. Export the image as JPEG or PNG,"
+            " then upload it again.",
+            "heic",
+        )
+    if not DECODER.is_file():
+        raise ImageDecoderMissing(
+            f"the image decoder is not built: {DECODER} does not exist;"
+            " run: cargo build --release --locked --manifest-path"
+            " image_decoder/Cargo.toml"
+        )
+    try:
+        done = subprocess.run(
+            [
+                sys.executable,
+                "-I",
+                "-S",
+                sandbox.__file__,
+                "image-decoder",
+                str(DECODER),
+            ],
+            input=data,
+            capture_output=True,
+            timeout=DECODE_TIMEOUT_SECONDS,
+            # The decoder gets no variable: it sees no secret of the service.
+            env={},
+            check=False,
+        )
+    except subprocess.TimeoutExpired:
+        return ImageRefusal(
+            f"The image took longer than {DECODE_TIMEOUT_SECONDS} s to decode.",
+            "timeout",
+        )
+    if done.returncode == sandbox.FAULT_EXIT:
+        raise ImageDecoderMissing(done.stderr.decode(errors="replace").strip())
+    if done.returncode == _REFUSED:
+        return _refusal(done.stderr)
+    if done.returncode == 0:
+        return _decoded(done.stdout)
+    # A crash, or the end of the memory limit.
+    return _UNDECODABLE
+
+
+def _decoded(stdout: bytes) -> ImageReading:
+    """The PNG and the sizes of the decoder's output: one JSON line, then the
+    PNG. An output of another shape is an image that did not decode."""
+    header, _, png = stdout.partition(b"\n")
+    try:
+        sizes = json.loads(header)
+        source = _size(sizes["source_size"])
+        sent = _size(sizes["sent_size"])
+    except (ValueError, TypeError, KeyError):
+        return _UNDECODABLE
+    stated = png[16:24] if png.startswith(_PNG_SIGNATURE) else b""
+    if len(stated) != 8 or struct.unpack(">II", stated) != sent:
+        return _UNDECODABLE
+    return DecodedImage(png=png, source_size=source, sent_size=sent)
+
+
+def _size(value: object) -> tuple[int, int]:
+    """A width and a height, each a positive integer."""
+    match value:
+        case [int(width), int(height)] if width > 0 and height > 0:
+            return width, height
+    raise ValueError(f"not a size: {value!r}")
+
+
+def _refusal(stderr: bytes) -> ImageRefusal:
+    """The refusal that the decoder wrote as one JSON line."""
+    try:
+        found = json.loads(stderr.strip().splitlines()[-1])
+        cause = found["refused"]
+        match cause:
+            case "format":
+                return ImageRefusal(
+                    "The file is not a PNG, JPEG, WebP, GIF, BMP or TIFF image.",
+                    "format",
+                )
+            case "too_large":
+                width, height = _size([found["width"], found["height"]])
+                return ImageRefusal(
+                    f"The image is {width:,} × {height:,} px. The limit is"
+                    f" {int(found['max_side']):,} px on a side and"
+                    f" {int(found['max_pixels']) / 1_000_000:g} megapixels."
+                    " Send a smaller export.",
+                    "too_large",
+                )
+            case "too_detailed":
+                return ImageRefusal(
+                    "The image has too much detail: its PNG stays above"
+                    f" {int(found['max_png_bytes']) / 1_000_000:g} MB at a long"
+                    f" edge of {int(found['min_long_edge']):,} px. Send an export"
+                    " or a cleaner photo.",
+                    "too_detailed",
+                )
+            case "undecodable":
+                return _UNDECODABLE
+            case _:
+                raise ValueError(f"not a cause: {cause!r}")
+    except (IndexError, ValueError, TypeError, KeyError):
+        return _UNDECODABLE
+
