@@ -141,13 +141,8 @@ def reading_view(row: ReadingRow) -> dict[str, object]:
         "state": row.state,
         "dfd": row.dfd.model_dump(mode="json"),
         "model": image.model,
-        "sha256": image.sha256,
         "source_size": [image.source_size.width, image.source_size.height],
         "sent_size": [image.sent_size.width, image.sent_size.height],
-        "created_at": row.created_at.isoformat(),
-        "confirmed_at": (
-            row.confirmed_at.isoformat() if row.confirmed_at is not None else None
-        ),
     }
 
 
