@@ -4525,8 +4525,9 @@ def test_each_reader_of_waiting_facts_reads_them_as_asked():
 
 
 def _conflicts_of_a_built_catalog(node: ast.AST) -> bool:
-    """Whether ``node`` calls ``conflicts`` on a catalog it builds in place."""
-    return _calls(node, "conflicts") and any(
+    """Whether ``node`` calls ``conflicts``, or the rule it filters
+    (``_disagreements``), on a catalog it builds in place."""
+    return (_calls(node, "conflicts") or _calls(node, "_disagreements")) and any(
         _calls(argument, "AssertionCatalog") for argument in node.args
     )
 
