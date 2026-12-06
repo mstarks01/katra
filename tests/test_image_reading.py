@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import dataclasses
 import json
+import math
 import threading
 from collections.abc import AsyncGenerator
 from datetime import UTC, datetime, timedelta
@@ -24,7 +25,7 @@ from pydantic import Field
 
 from katra import image_reading
 from katra.binding import build_tier_adapters
-from katra.budgets import BudgetPolicy, tokens_of
+from katra.budgets import BYTES_PER_TOKEN, BudgetPolicy, tokens_of
 from katra.conformance import REFERENCE_MODELS
 from katra.image_reading import ImageModel, ReadingRefusal, read_image
 from katra.image_requests import (
@@ -318,7 +319,10 @@ class TestTheTokenTable:
         first = GenerationRequest.project(
             "anthropic/claude-sonnet-5", image_request(PNG, SAMPLING)
         )
-        answer = types.Content(role="model", parts=[types.Part(text="x" * (2 * bound))])
+        answer = types.Content(
+            role="model",
+            parts=[types.Part(text="x" * math.ceil(bound * BYTES_PER_TOKEN))],
+        )
         request = first.reasked(answer, "e" * REASK_ERRORS_MAX_BYTES)
 
         texts = [
