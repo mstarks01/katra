@@ -47,6 +47,7 @@ REPORT_TABLES = {
     "SEVERITY_LABELS": SeverityLevel,
     "RECOMMENDATION_HEADINGS": VerdictStatus,
     "CHANGE_LINES": Change,
+    "SOURCE_NOTES": page_words.SourceNote,
 }
 
 
@@ -152,6 +153,24 @@ def test_the_report_script_copies_no_word_of_a_table():
     del tables["CHANGE_LINES"]["new"], tables["CHANGE_LINES"]["unchanged"]
 
     assert _copies(tables, script) == []
+
+
+def test_only_the_page_words_spell_the_note_of_a_reading():
+    """ "Files used" and the report's Source line read the note of a reading
+    from :data:`webapp.page_words.READ_FROM_AN_IMAGE`. No other module, page
+    or script of the service spells it."""
+    spelled = [
+        path.relative_to(PROJECT_ROOT).as_posix()
+        for pattern in (
+            "src/**/*.py",
+            "webapp/**/*.py",
+            "webapp/**/*.js",
+            "webapp/**/*.html",
+        )
+        for path in PROJECT_ROOT.glob(pattern)
+        if page_words.READ_FROM_AN_IMAGE in path.read_text(encoding="utf-8")
+    ]
+    assert spelled == ["webapp/page_words.py"]
 
 
 def test_a_change_line_carries_the_verdict_labels():

@@ -1485,13 +1485,14 @@
   // A Source that a model read from an image says so beside its label, with
   // the image's digest, the model, and the shrink where the two sizes differ
   // (ADR 0164).
+  const SOURCE_NOTES = WORDS.source_notes;
   const sourceLabel = s => {
     if (!s.image) return s.label;
     const { sha256, model, source_size: from, sent_size: to } = s.image;
     const shrunk = from.width !== to.width || from.height !== to.height
       ? `, shrunk from ${from.width} × ${from.height} to ${to.width} × ${to.height}`
       : "";
-    return `${s.label} (Read from an image, SHA-256 ${sha256}, by ${model}${shrunk})`;
+    return `${s.label} (${SOURCE_NOTES.image}, SHA-256 ${sha256}, by ${model}${shrunk})`;
   };
   // How this report was made: its identifiers, its times and the versions
   // that ran, each by a readable label with its whole value. A value the
