@@ -3420,7 +3420,8 @@ def test_a_click_saves_a_valid_label_and_acts(browser):
 def test_a_double_tap_edits_a_label_on_a_touch_screen(browser):
     """A tap selects an item, and a later tap clears it. A second tap within
     500 ms on the same item edits its label, as a double-click does, and the
-    label editor keeps the focus also where the tap is not under it."""
+    label editor keeps the focus also where the tap is not under it. The next
+    press elsewhere closes the label editor."""
     page, errors = _editor_page(browser, _reading(), has_touch=True)
     page.tap(_element_at("Web app"))
     selected = page.locator(".reading-selected h3").inner_text()
@@ -3442,11 +3443,14 @@ def test_a_double_tap_edits_a_label_on_a_touch_screen(browser):
         page.locator(".reading-label-edit").count(),
         page.evaluate("document.activeElement.value"),
     ]
+    page.mouse.click(*_centre(page, _element_at("Worker")))
+    closed = page.locator(".reading-label-edit").count()
     page.close()
 
     assert errors == []
     assert (selected, cleared, editing) == ("Selected element", True, "Web app")
     assert zone_editing == [1, "Internet"]
+    assert closed == 0
 
 
 def test_delete_removes_the_selected_item_only_from_the_drawing(browser):
