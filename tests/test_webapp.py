@@ -21,6 +21,7 @@ import subprocess
 import tempfile
 from collections.abc import Sequence
 from dataclasses import asdict, replace
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, get_args
 
@@ -2692,8 +2693,8 @@ class TestReadingsInAnAnalysis:
 
     def test_a_reopened_analysis_lists_each_reading_from_its_own_copy(self, tiers):
         """A reading of a Files image and a reading of a direct upload both
-        show under "Files used", and a later delete in Files changes nothing
-        there (ADR 0119)."""
+        show under "Files used", and a later new reading or delete in Files
+        changes nothing there (ADR 0119)."""
         client, store, direct_id = self.client_with_a_reading(tiers)
         image = held_image(store, WEB_OWNER, name="Network diagram")
         filed = reading_row(WEB_OWNER, owner_file_id=image.id)
@@ -2709,11 +2710,33 @@ class TestReadingsInAnAnalysis:
         ]
         assert client.get(f"/workspace/runs/{run}").json()["files_used"] == listed
 
+        draft = reading_row(WEB_OWNER, state="draft", owner_file_id=image.id)
+        asyncio.run(store.add_reading(draft))
+        again = asyncio.run(
+            store.confirm_reading(
+                draft.id,
+                image.id,
+                WEB_OWNER,
+                draft.dfd,
+                confirmed_by=WEB_OWNER,
+                now=datetime.now(UTC),
+            )
+        )
+        assert again is not None
+        assert client.get(f"/workspace/runs/{run}").json()["files_used"] == listed
         assert asyncio.run(store.delete_file(image.id, WEB_OWNER))
 
         page = client.get(f"/workspace/runs/{run}").json()
         assert page["files_used"] == listed
         assert page["description"] == "A web app."
+
+    def test_the_form_and_the_report_name_a_reading_in_one_wording(self):
+        """ "Files used" and the report's list of sources mark a reading with
+        the same words."""
+        from webapp.runs import READ_FROM_AN_IMAGE
+
+        report_view = PROJECT_ROOT / "webapp" / "static" / "report_view.js"
+        assert f"({READ_FROM_AN_IMAGE}, " in report_view.read_text(encoding="utf-8")
 
     def test_a_submitted_typed_dfd_is_refused(self, tiers):
         client, _, _ = self.client_with_a_reading(tiers)

@@ -407,7 +407,7 @@ transcripts and Mermaid diagrams that you add to any of your analyses
   Sources, such as "Uploaded transcript", a name you already use, and an
   upload over the count limit.
 - **Delete.** A dialog says that each analysis that used the file keeps its
-  own copy. `DELETE /workspace/files/{file_id}` removes the row and the text,
+  own copy of the text or of the confirmed reading. `DELETE /workspace/files/{file_id}` removes the row and the text,
   and keeps nothing.
 - **Upload a diagram image.** Where the model row of `read_image` states
   `reads_images`, the page also takes a PNG, JPEG, WebP, GIF, BMP or TIFF

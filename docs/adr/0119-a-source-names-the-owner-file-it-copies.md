@@ -62,10 +62,11 @@ Sources, so it stays correct after the owner deletes or replaces the Owner
 File.
 
 > **Amended by [#2618](https://github.com/mstarks01/katra/issues/2618).** The
-> payload lists `files_used`: the label and a note of each Source that copies an Owner File or holds a confirmed
-> **Reading** (ADR 0162), in the order of the job. The note of a copy is its
-> kind. The note of a reading is "Read from an image", for a Files image and
-> for a direct upload. The payload holds no Owner File ID.
+> payload lists `files_used`: the label and a note of each Source that copies
+> an Owner File or holds a confirmed **Reading** (ADR 0162), in the order of
+> the job's Sources. The note of a copy is its kind. The note of a reading is
+> "Read from an image", for a Files image and for a direct upload. The payload
+> holds no Owner File ID.
 
 ## Considered options
 

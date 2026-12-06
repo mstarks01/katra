@@ -334,7 +334,7 @@ async def _stream(
 READ_FROM_AN_IMAGE = "Read from an image"
 
 
-def _file_used(source: Source) -> bool:
+def _listed_in_files_used(source: Source) -> bool:
     """Whether "Files used" lists ``source``: a copy of an Owner File
     (ADR 0119) or a Source of a confirmed reading (ADR 0162)."""
     return source.owner_file_id is not None or source.reading is not None
@@ -342,8 +342,8 @@ def _file_used(source: Source) -> bool:
 
 def _files_used(sources: Sequence[Source]) -> list[dict[str, str]]:
     """The label and the note of each Source that "Files used" lists, in the
-    order of the job's own copies, so a later edit or delete in Files changes
-    nothing.
+    order of the job's own Sources, so a later edit or delete in Files changes
+    nothing (ADRs 0119, 0162).
 
     A Source with a reading notes :data:`READ_FROM_AN_IMAGE`, whether it came
     from a Files image or a direct upload. A copy of a text Owner File notes
@@ -355,7 +355,7 @@ def _files_used(sources: Sequence[Source]) -> list[dict[str, str]]:
             "note": READ_FROM_AN_IMAGE if source.reading is not None else source.kind,
         }
         for source in sources
-        if _file_used(source)
+        if _listed_in_files_used(source)
     ]
 
 
@@ -415,7 +415,7 @@ def add_run_routes(app: FastAPI, cell: Cell, workspace: Workspace) -> None:
         payload["description"] = "\n\n".join(
             source.text
             for source in sources
-            if source.kind != "answers" and not _file_used(source)
+            if source.kind != "answers" and not _listed_in_files_used(source)
         )
         payload["files_used"] = _files_used(sources)
         # Read from the job's copy, so a later edit or delete of a Control
