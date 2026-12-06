@@ -171,7 +171,8 @@ def load_reading(entry_dir: Path, corpus_dir: Path = CORPUS) -> ReadingCase:
             )
         case = None
         answer_file = beside
-        answer = load_model_file(answer_file, archived=False)
+        # An answer is reference data, as a blessed model is.
+        answer = load_model_file(answer_file, archived=True)
     else:
         if beside.exists():
             raise ReadingSetError(
