@@ -47,6 +47,9 @@ const workspace = (() => {
     el("upload").hidden = true;
     el("transcript-note").hidden = true;
     el("diagram-note").hidden = true;
+    el("diagram-rows").hidden = true;
+    el("diagram-review").hidden = true;
+    el("diagram-wait").hidden = true;
     // A reopened analysis lists the copies its job holds, by the names they
     // had when it ran, and offers no choice (ADR 0119).
     el("chosen-files").hidden = true;

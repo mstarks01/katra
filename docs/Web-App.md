@@ -441,21 +441,59 @@ from computer" reads a file from your computer. "Select from Files" opens a
 dialog with a checklist of your files and a "Manage files" link. The box shows
 each chosen file as a chip with a Remove button. The submission sends the
 chosen IDs in `owner_files`, and the server copies each file's text into the
-job as a Source with the file's name as its label (ADR 0119). The dialog
-offers a diagram image only with a confirmed reading, and the submission sends
-that reading's ID in `readings`, so the job gets the reading as a `diagram`
-Source with the file's name as its label. A later delete or a new upload
-changes no job and no report. When a chosen file is gone, the submission is
+job as a Source with the file's name as its label (ADR 0119). A diagram
+image from Files goes to the list of diagrams (see below). A later delete or a
+new upload changes no job and no report. When a chosen file is gone, the submission is
 refused and the form shows the file as "Missing". An analysis that you open
 again lists "Files used" from its own copies.
 
+### Diagrams on the form
+
+One list under the description box holds each diagram of the analysis: the
+Mermaid upload, each image of the direct upload, and each image from Files.
+"Upload from computer" takes several images at once, where the model row of
+`read_image` states `reads_images`. Each image is 10 MB or less
+(`MAX_IMAGE_BYTES`), and the list holds at most `max_sources` sources with the
+other sources of the form.
+
+- **The direct upload.** `POST /workspace/readings` takes the name and the
+  bytes of one image as base64, and answers `202` with the new reading ID at
+  once. The server reads the image on its own, and the form asks
+  `GET /workspace/readings/{reading_id}` for its state until the call ends.
+  One account's readings run one at a time. The direct upload keeps no file:
+  the reading row holds the image name and lasts one day (ADR 0164).
+- **The states.** Each image row shows *Reading*, *Failed* with the reason,
+  *Review* or *Confirmed*. A Files image enters the list with the state of its
+  Files reading; with a draft and a confirmed reading, the form uses the
+  confirmed one.
+- **The review.** "Review" opens the reading editor under the list, one row at
+  a time and in any order. "Open" opens a confirmed row again. The edits and
+  the confirm of a direct row go to `PUT /workspace/readings/{reading_id}` and
+  `POST /workspace/readings/{reading_id}/confirm`. Those of a Files row go to
+  the routes of the Files review, and a line above Confirm says that the
+  confirm changes the reading in Files for later analyses. The thumbnail of a
+  direct row is the file that the page holds, drawn on a canvas.
+- **Remove.** Each row has Remove in every state. On a direct row,
+  `DELETE /workspace/readings/{reading_id}` deletes the reading at once; where
+  the call still runs, the server deletes its result at the end. Remove never
+  deletes an Owner File or its readings.
+- **The wait.** "Prepare analysis" stays disabled while a row is *Reading*,
+  *Review*, *Failed* or *Missing*, and a line says how many diagrams need
+  review.
+- **A login.** The form that the page keeps over a login holds each row's
+  reading ID and never an image. After the login, the form reads each ID
+  again. A reading that expired, that was deleted or that another account
+  holds shows as *Missing*, with the same answer as an ID that never was.
+
 The submission also takes `readings`: the IDs of confirmed readings of
-diagram images. The server writes each one into the job as a `diagram` Source,
+diagram images, in the order of the list. The server writes each one into the job as a `diagram` Source,
 with the Mermaid text that it writes from the typed DFD, and refuses a
 submitted Source that carries a typed DFD of its own (ADRs 0162, 0164). A
 reading ID that is missing, not confirmed, another account's, or older than
-one day for a reading with no file gets the refusal of a missing file. The
-report shows "Read from an image", the image's digest and the model beside
+one day for a reading with no file gets the refusal of a missing file. Each
+Source takes the file name as its label, and a repeated name gets " (2)",
+" (3)" in the order of the list, across Files rows and direct rows
+(`katra.sources.numbered_label`). The report shows "Read from an image", the image's digest and the model beside
 the Source's label.
 
 ## The Controls page
@@ -1330,7 +1368,7 @@ Each policy grants only what its own page does:
 | Page | Grants beyond `default-src 'none'` |
 | --- | --- |
 | Report | `script-src`/`style-src` nonce, plus `connect-src 'self'` for `/answer/{run}` and `/correct/{run}`. It loads nothing. |
-| Form | the same, for `/example`, `/analyze`, `/answer/{run}`, `/amend/{run}`, `/events/{run}`, `/workspace/runs`, `/workspace/files` and `/workspace/controls`. |
+| Form | the same, for `/example`, `/analyze`, `/answer/{run}`, `/amend/{run}`, `/events/{run}`, `/workspace/runs`, `/workspace/files`, `/workspace/readings` and `/workspace/controls`, and `img-src 'self'` for the PNG of a Files image. No `data:` or `blob:` image: the thumbnail of a direct upload is a canvas. |
 | Diagnostic | `style-src` nonce only — it runs no script, so it is granted none. |
 | Settings | `script-src`/`style-src` nonce, plus `connect-src 'self'` for `/settings` and `/settings/secrets`. It draws its table from the data in the page. |
 | Files | `script-src`/`style-src` nonce, plus `connect-src 'self'` for `/workspace/files`. |
