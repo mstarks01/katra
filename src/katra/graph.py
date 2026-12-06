@@ -246,7 +246,7 @@ from katra.report import (
     Report,
     disclaimer_for,
 )
-from katra.report_marks import claim_sources
+from katra.report_marks import analyst_added, claim_sources
 from katra.retry import TRUNCATION_REMEDY
 from katra.sampling import (
     SamplingResolver,
@@ -1272,6 +1272,7 @@ class Analysis:
             # The one mark family that stayed on the envelope, because its
             # subject is the shared model rather than any framework's claim.
             shared_element_names=self.marks.shared_element_names,
+            analyst_added=self.marks.analyst_added,
             elements_analyzed=len(self.system_model.elements()),
             model_repair=self.model_repair,
             assertions=self.assertions,
@@ -2111,21 +2112,31 @@ def _batch_of(payload: object) -> dict[str, Any]:
     return payload if isinstance(payload, dict) else {"claims": []}
 
 
-def _model_marks(model: SystemModel) -> AnalysisMarks:
+def _model_marks(
+    model: SystemModel, readings: Mapping[str, DiagramReading]
+) -> AnalysisMarks:
     """The marks that are about the model rather than about a threat.
 
-    One so far. Elements of different types whose names normalize to one slug
+    Two. Elements of different types whose names normalize to one slug
     are a suspicion the validity gate cannot carry — its one severity is fatal,
     and a system may legitimately run a process and keep a store of the same
-    name. Derived in :func:`assemble_report` rather than bound as a parameter:
-    it is a fact about the model that node already holds, so no upstream node
-    has to carry it, and deriving it in both places would double every entry.
+    name. And each element and data flow that the analyst added to a
+    confirmed reading of the job, of ``readings``
+    (:func:`~katra.report_marks.analyst_added`). Derived in
+    :func:`assemble_report` rather than bound as a parameter:
+    each is a fact about the model and the job that node already holds, so no
+    upstream node has to carry it, and deriving it in both places would double
+    every entry.
     """
     return AnalysisMarks(
         shared_element_names=[
             SharedElementName(name_slug=slug, element_ids=ids)
             for slug, ids in model.shared_names().items()
-        ]
+        ],
+        analyst_added=analyst_added(
+            model,
+            [reading for reading in readings.values() if isinstance(reading, TypedDfd)],
+        ),
     )
 
 
@@ -2503,7 +2514,7 @@ def assemble_report(
         system_model=model,
         boundary_crossings=model.boundary_crossings(),
         analyses=blocks,
-        marks=_model_marks(model),
+        marks=_model_marks(model, diagram_readings(state.get(STATE_DIAGRAM_READINGS))),
         domain_packs=list(domain_packs or []),
         model_repair=None if repair is None else ModelRepair.model_validate(repair),
         assertions=assertions,

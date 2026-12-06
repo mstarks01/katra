@@ -14,7 +14,7 @@ from katra import Report, graph
 from katra.basis import unbased_attributes, unbased_controls
 from katra.claims import ClaimSources
 from katra.grounding import meaning_moved
-from katra.jobs import Checkpoint, PipelineCompleted, Resumption
+from katra.jobs import Checkpoint, JobRecord, PipelineCompleted, Resumption
 from katra.pipeline import _seeded_state
 from katra import report_marks
 from katra.readings import TypedDfd
@@ -29,12 +29,14 @@ from katra.report_marks import (
     unbased_attribute_line,
     unverified_line,
 )
-from katra.sources import DEFAULT_DESCRIPTION_LABEL, text_digest
+from katra.sources import DEFAULT_DESCRIPTION_LABEL, Source, text_digest
 from tests.factories import (
     DESCRIPTION_TEXT,
     claims_json,
     sample_proposal,
     valid_model,
+    reading_source,
+    sample_selection,
     valid_reading,
 )
 from tests.factories import scripted_pipeline as build
@@ -300,6 +302,53 @@ class TestTheItemsTheAnalystAdded:
         model = model.model_copy(update={"data_flows": [login, second, order]})
         reading = added(valid_reading(), flows=(0,))
         assert analyst_added(model, [reading]) == []
+
+
+def report_with_reading(dfd: TypedDfd) -> Report:
+    """The report of a scripted job whose Sources are the description and a
+    confirmed reading that holds ``dfd``."""
+    record = JobRecord.create(
+        caller_role="member",
+        assertion_pass=True,
+        owner_id="idp|user-1",
+        sources=[Source.description(DESCRIPTION_TEXT), reading_source(dfd=dfd)],
+        system_name="Order Service",
+        frameworks=sample_selection(),
+    )
+    record.transition("running")
+    pipeline, _ = build(happy_replies())
+    outcome, _ = run(pipeline, record)
+    assert isinstance(outcome, PipelineCompleted)
+    return outcome.report
+
+
+class TestTheReportMarksWhatTheAnalystAdded:
+    """The report carries each element and data flow that the analyst added
+    to a confirmed reading in ``analyst_added``, a field that code reads,
+    and each view of the report shows it as text."""
+
+    def test_the_report_carries_each_added_element_and_flow(self):
+        reading = added(valid_reading(), elements=("Web App",), flows=(1,))
+        report = report_with_reading(reading)
+        assert report.analyst_added == ["process:web-app", STORE_ORDER]
+
+    def test_a_job_with_no_reading_marks_nothing(self):
+        assert report_of(happy_replies()).analyst_added == []
+
+    def test_an_id_that_names_no_element_fails_the_load(self):
+        payload = report_of(happy_replies()).model_dump(mode="json")
+        payload["analyst_added"] = ["process:ghost"]
+        with pytest.raises(ValueError, match="not an element"):
+            Report.model_validate(payload)
+
+    def test_the_markdown_export_shows_each_mark(self):
+        report = report_with_reading(added(valid_reading(), elements=("Web App",)))
+        text = report_markdown("Order Service", report, [])
+        assert f"- Web App. {ADDED_BY_ANALYST}." in text
+
+    def test_the_page_gets_the_words_of_the_mark(self):
+        report = report_of(happy_replies())
+        assert _marks_payload(report)["analyst_added"] == ADDED_BY_ANALYST
 
 
 class TestTheSourcesOfEachClaim:

@@ -2455,6 +2455,10 @@ class AnalysisMarks(BaseModel):
     dropped_claims: list[DroppedClaim] = Field(default_factory=list)
     missing_mitigations: list[MissingMitigation] = Field(default_factory=list)
     shared_element_names: list[SharedElementName] = Field(default_factory=list)
+    #: The ID of each element and data flow that the analyst added to a
+    #: confirmed reading of the job
+    #: (:func:`~katra.report_marks.analyst_added`).
+    analyst_added: list[str] = Field(default_factory=list)
 
     def merged_with(self, other: AnalysisMarks) -> AnalysisMarks:
         """Both sets of marks, this one's entries first in every list.
