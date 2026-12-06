@@ -1251,9 +1251,20 @@ On Cloud Run, set the service so that one instance runs at all times:
 - Set the minimum number of instances and the maximum number of instances to
   1. Cloud Run can remove an instance whose CPU use stays low, and a job mostly
   waits for a model.
+- Use the second-generation execution environment. The diagram reader and the
+  image decoder run under a seccomp filter that the app puts on itself
+  (ADR 0165, `katra.sandbox`). Where the kernel refuses the filter, the
+  launcher exits with `FAULT_EXIT`, and each diagram read and each image
+  decode fails. The first generation runs on gVisor, which emulates most but
+  not all system calls. No test shows that gVisor applies a filter that the
+  app puts on itself. The second generation is a microVM with full Linux.
+- Set the memory to 2 GiB, the memory limit of the container in
+  [Run the app in a container](First-Run.md#run-the-app-in-a-container). The
+  second generation needs at least 512 MiB.
 
 ```sh
-gcloud run deploy katra --no-cpu-throttling --min-instances=1 --max-instances=1
+gcloud run deploy katra --execution-environment=gen2 --memory=2Gi \
+  --no-cpu-throttling --min-instances=1 --max-instances=1
 ```
 
 Cloud Run can still stop the instance. The next start fails the job that ran
