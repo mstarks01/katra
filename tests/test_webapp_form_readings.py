@@ -298,6 +298,15 @@ class TestABusyDecode:
             return DECODED
 
         monkeypatch.setattr(image_reading, "decode_image", slow_decode)
+        causes: list[str] = []
+        read = image_files.read_image
+
+        async def counted(*args, **fields):
+            outcome = await read(*args, **fields)
+            causes.append(getattr(outcome, "cause", "row"))
+            return outcome
+
+        monkeypatch.setattr(image_files, "read_image", counted)
         with Form(tiers) as app, ThreadPoolExecutor(max_workers=1) as pool:
             upload = pool.submit(
                 app.client.post,
@@ -307,7 +316,10 @@ class TestABusyDecode:
             )
             assert decoding.wait(WAIT_SECONDS), "the Files decode did not start"
             started = app.start()
-            time.sleep(0.3)
+            deadline = time.monotonic() + WAIT_SECONDS
+            while "busy" not in causes:
+                assert time.monotonic() < deadline, "the reading met no busy decode"
+                time.sleep(0.01)
             monkeypatch.setattr(image_reading, "decode_image", lambda _: DECODED)
             release.set()
             assert upload.result(WAIT_SECONDS).status_code == 201

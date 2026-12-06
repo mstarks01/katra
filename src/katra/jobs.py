@@ -1386,7 +1386,7 @@ class WorkStore(JobStore, Protocol):
     ) -> bool:
         """Delete the owner's direct upload's reading ``reading_id`` in any
         state (ADR 0164). False where no such row is held, and for a row past
-        :data:`~katra.readings.DIRECT_READING_LIFETIME` at ``now``: a reading
+        :data:`~katra.readings.DIRECT_READING_LIFETIME` at ``now``. A reading
         of an Owner File goes only with a discard, a confirm or its file."""
         ...
 

@@ -49,6 +49,7 @@ from katra.image_reading import (
     read_image,
 )
 from katra.images import (
+    DECODE_TIMEOUT_SECONDS,
     IMAGE_EXTENSIONS,
     MAX_IMAGE_BYTES,
     TOO_LARGE_FILE,
@@ -122,11 +123,12 @@ FORM_READINGS_FULL = (
 )
 
 #: How long a reading of the form waits before it tries again, while a Files
-#: upload of the same account holds the account's one place in the decode,
-#: and how many times it tries. A decode takes 20 s at most, so the tries
-#: cover 30 s.
+#: upload or a "Read again" of the same account holds the account's one place
+#: in the decode, and how many times it tries: half again the longest decode.
+#: A decode that waits in the queue of the decoder pool first can hold the
+#: place longer; the reading then fails with the busy message.
 BUSY_WAIT_SECONDS = 0.5
-BUSY_TRIES = 60
+BUSY_TRIES = math.ceil(1.5 * DECODE_TIMEOUT_SECONDS / BUSY_WAIT_SECONDS)
 
 #: The answer of a reading of the form that failed with no refusal. The log
 #: holds the type of the fault.
@@ -521,9 +523,10 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
         one call, and it refuses a second decode of an owner, so the turn
         covers the whole call: a second reading of the form then never meets
         that refusal. A reading that the form removed during its call deletes
-        any row that it wrote at the end; where that delete fails, the row
-        stays until the sweep of its lifetime, and no route of the form
-        answers it while the entry is held."""
+        any row that it wrote at the end. No route of the form answers the
+        reading while the entry is held. Where that delete fails, the entry
+        goes and the row stays until the sweep of its lifetime, so its owner
+        can read it again at its ID."""
         entry = form_readings.held[reading_id]
         outcome: ReadingRow | str | None = _READING_FAULT
         try:
@@ -635,7 +638,7 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
     async def held_direct(reading_id: str, request: Request) -> ReadingRow | None:
         """The caller's direct upload's reading ``reading_id``, or ``None``.
         ``None`` too while the form holds an entry of the reading: its call
-        runs, it failed, or the form removed it. The store is not asked."""
+        runs, it failed, or the form removed it. It does not ask the store."""
         owner = granted_owner(request)
         if not is_reading_id(reading_id) or form_readings.of(reading_id, owner):
             return None

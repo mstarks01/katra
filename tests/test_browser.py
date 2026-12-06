@@ -8988,3 +8988,53 @@ def test_one_choice_keeps_one_file_of_each_kind_and_names_it(page):
 
     assert kept == "first.txt"
     assert problem == "The form takes one uploaded transcript. It keeps first.txt."
+
+
+def test_a_row_whose_reading_went_opens_no_review(image_form):
+    """A row whose reading is gone shows as Missing, and its Review opens
+    no editor on the old reading."""
+    page, errors = image_form
+    _add_images(page, "gone.png")
+    page.wait_for_selector("#diagram-rows li:has-text('gone.png · Needs review')")
+    page.evaluate(
+        """() => fetch('/workspace/readings/' + formDiagrams.readingIds()[0],
+        {method: 'DELETE'})"""
+    )
+    page.click("#diagram-rows >> text=Review")
+    page.wait_for_selector("#diagram-rows li:has-text('gone.png · Missing')")
+    shown = page.is_visible("#diagram-review")
+    editors = page.locator("#diagram-review .reading-editor").count()
+
+    assert errors == []
+    assert (shown, editors) == (False, 0)
+
+
+def test_a_remove_during_the_read_of_the_file_sends_no_image(image_form):
+    """A Remove while the page still reads the image file sends the image
+    to no route."""
+    page, errors = image_form
+    posts: list[str] = []
+    page.on(
+        "request",
+        lambda request: (
+            posts.append(request.url)
+            if request.method == "POST" and request.url.endswith("/workspace/readings")
+            else None
+        ),
+    )
+    page.evaluate(
+        """() => { const read = FileReader.prototype.readAsDataURL;
+        window.heldReads = [];
+        FileReader.prototype.readAsDataURL = function (file) {
+          window.heldReads.push(() => read.call(this, file)); }; }"""
+    )
+    _add_images(page, "held.png")
+    page.wait_for_selector("#diagram-rows li:has-text('held.png · Reading')")
+    page.wait_for_function("window.heldReads.length === 1")
+    page.click("#diagram-rows li:has-text('held.png') >> text=Remove")
+    page.evaluate("() => window.heldReads.forEach((go) => go())")
+    page.wait_for_timeout(500)
+    rows = page.locator("#diagram-rows li.diagram-row").count()
+
+    assert errors == []
+    assert (rows, posts) == (0, [])

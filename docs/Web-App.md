@@ -482,9 +482,10 @@ other sources of the form.
   delete fails, the row stays until the sweep of its lifetime. Remove never
   deletes an Owner File or its readings.
 - **A busy decode.** An account decodes one image at a time. A reading of the
-  form that starts while a Files upload of the same account decodes waits for
-  the decode and tries again, for up to 30 s (`BUSY_TRIES`,
-  `BUSY_WAIT_SECONDS`). A try that waits spends nothing.
+  form that starts while a Files upload or a "Read again" of the same account
+  decodes waits and tries again, for half again the longest decode
+  (`BUSY_TRIES`, `BUSY_WAIT_SECONDS`, `DECODE_TIMEOUT_SECONDS`). A try that
+  meets the refusal spends nothing.
 - **The wait.** "Prepare analysis" stays disabled while a row is *Reading*,
   *Review*, *Failed* or *Missing*, and a line says how many diagrams need
   review.
