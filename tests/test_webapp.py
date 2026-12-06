@@ -1986,16 +1986,17 @@ def test_a_component_script_is_mounted_by_its_test(script):
 
 def test_the_reading_editor_knows_each_value_of_a_reading():
     """``reading_editor.js`` has a row for each element type, each
-    direction, each kind of a data flow end and each kind of an open end of
-    :mod:`katra.readings`, and a value with no row throws when the editor
-    mounts."""
-    from katra.readings import Direction, DrawnKind, ElementType, EndKind
+    direction, each kind of a data flow end, each kind of an open end and
+    each origin of :mod:`katra.readings`, and a value with no row throws when
+    the editor mounts."""
+    from katra.readings import Direction, DrawnKind, ElementType, EndKind, Origin
 
     tables = {
         "TYPES": ElementType,
         "DIRECTIONS": Direction,
         "ENDS": EndKind,
         "DRAWN": DrawnKind,
+        "ORIGINS": Origin,
     }
     for table, values in tables.items():
         assert _table_keys("reading_editor.js", table) == set(get_args(values))

@@ -3483,6 +3483,20 @@ def test_a_double_tap_edits_a_label_on_a_touch_screen(browser):
     assert pen == [False, 1]
 
 
+def test_a_click_with_no_pointer_selects_its_item(browser):
+    """A click that no pointer sends, as from a screen reader, selects its
+    item, and a second one clears it."""
+    page, errors = _editor_page(browser, _reading())
+    page.dispatch_event(_element_at("Worker"), "click")
+    selected = page.input_value('.reading-selected input[data-field="name"]')
+    page.dispatch_event(_element_at("Worker"), "click")
+    cleared = page.locator(".reading-selected").is_hidden()
+    page.close()
+
+    assert errors == []
+    assert (selected, cleared) == ("Worker", True)
+
+
 def test_delete_removes_the_selected_item_only_from_the_drawing(browser):
     """Delete and Backspace remove the selected item while the focus is in
     the drawing, and do nothing while the focus is on a button."""
@@ -3510,7 +3524,7 @@ def test_delete_removes_the_selected_item_only_from_the_drawing(browser):
 
 
 def test_the_reading_editor_refuses_a_value_it_does_not_know(browser):
-    """A type, a direction, an end kind or a drawn kind with no row in the editor throws
+    """A type, a direction, an end kind, a drawn kind or an origin with no row in the editor throws
     when the editor mounts, also where the value names a property that each
     object has."""
     page, errors = _editor_page(browser, _reading())
@@ -3520,6 +3534,7 @@ def test_the_reading_editor_refuses_a_value_it_does_not_know(browser):
         ("data_flows", 0, "direction", "constructor"),
         ("end_marks", 0, "drawn_kind", "toString"),
         ("data_flows", 0, "source", {"kind": "toString", "name": "Browser"}),
+        ("elements", 0, "origin", "toString"),
     ):
         reading = _reading()
         reading[field][at][key] = value

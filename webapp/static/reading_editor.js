@@ -60,6 +60,16 @@ function mountReadingEditor(container, reading, { typeNouns, limits, imageUrl, o
   const FLOW = typeNouns.flow;
   const UNPLACED = modelDiagram.unplacedName(typeNouns);
   // The noun of what the image drew an open end at (katra.readings.DrawnKind).
+  // Who wrote an item of a reading (katra.readings.Origin): the reading, or
+  // the person in the review.
+  const ORIGINS = {
+    "read": "read",
+    "added": "added",
+  };
+  // The time windows of a double tap of a touch or a pen, and of the
+  // mousedown that the touch or pen sends after its release, in ms.
+  const DOUBLE_TAP_MS = 500;
+  const LATE_MOUSEDOWN_MS = 1000;
   const DRAWN = {
     "trust_boundary": BOUNDARY,
     "group": "group",
@@ -75,12 +85,12 @@ function mountReadingEditor(container, reading, { typeNouns, limits, imageUrl, o
     return value;
   };
   let boundaries = reading.trust_boundaries.map(b => ({
-    key: newKey("b"), name: b.name, name_stated: b.name_stated, origin: b.origin }));
+    key: newKey("b"), name: b.name, name_stated: b.name_stated, origin: known(ORIGINS, b.origin, "origin") }));
   const boundaryKey = new Map(boundaries.map(b => [b.name, b.key]));
   let elements = reading.elements.map(e => ({
     key: newKey("e"), name: e.name, technology: e.technology, type: known(TYPES, e.type, "element type"),
     boundary: e.trust_boundary === null ? null : boundaryKey.get(e.trust_boundary),
-    name_stated: e.name_stated, origin: e.origin }));
+    name_stated: e.name_stated, origin: known(ORIGINS, e.origin, "origin") }));
   const elementKey = new Map(elements.map(e => [e.name, e.key]));
   // A data flow end of each kind (katra.readings.EndKind): an element or a
   // trust boundary by its key, or a plain group by its name.
@@ -92,7 +102,8 @@ function mountReadingEditor(container, reading, { typeNouns, limits, imageUrl, o
   const endOf = end => ENDS[known(ENDS, end.kind, "end kind")](end.name);
   let flows = reading.data_flows.map(f => ({
     key: newKey("f"), source: endOf(f.source), destination: endOf(f.destination),
-    direction: known(DIRECTIONS, f.direction, "direction"), data: f.data, protocol: f.protocol, origin: f.origin }));
+    direction: known(DIRECTIONS, f.direction, "direction"), data: f.data, protocol: f.protocol,
+    origin: known(ORIGINS, f.origin, "origin") }));
   let marks = reading.end_marks.map(m => ({
     flow: flows[m.flow].key, end: m.end, drawn_kind: known(DRAWN, m.drawn_kind, "drawn kind"), drawn_at: m.drawn_at }));
   const added = new Set(reading.added_elements.map(name => elementKey.get(name)));
@@ -821,7 +832,7 @@ function mountReadingEditor(container, reading, { typeNouns, limits, imageUrl, o
   // A tap on an item selects it, and a second tap clears it. A double-click
   // on one item edits its label: for a mouse, the second press of the
   // browser's count of the clicks; for a touch or a pen, which sends its
-  // mousedown after the release, a second tap within 500 ms.
+  // mousedown after the release, a second tap within DOUBLE_TAP_MS.
   // The label editor that a touch or pen double tap opened keeps the focus:
   // the mousedown that the touch or pen sends after the release must not
   // move it. The next press of any pointer drops the mark.
@@ -829,14 +840,21 @@ function mountReadingEditor(container, reading, { typeNouns, limits, imageUrl, o
     if (press) press.count = event.detail;
     const opened = tapOpened;
     tapOpened = null;
-    if (opened !== null && event.timeStamp - opened < 1000 && labelEditor && !labelEditor.node.contains(event.target)) {
+    if (opened !== null && event.timeStamp - opened < LATE_MOUSEDOWN_MS && labelEditor && !labelEditor.node.contains(event.target)) {
       event.preventDefault();
     }
+  });
+  // A click that no pointer sent (its count of clicks is 0), as from a
+  // screen reader or a script, selects its item and clears it as a tap does.
+  figure.addEventListener("click", event => {
+    if (event.detail !== 0 || !drawn || !drawn.contains(event.target)) return;
+    const item = itemAt(event.target);
+    if (item) select(same(item, selected) ? null : item);
   });
   const tapped = (event, tap) => {
     if (!tap || Math.hypot(event.clientX - tap.x, event.clientY - tap.y) > 6) return;
     const again = Boolean(lastTap) && same(lastTap.item, tap.item);
-    const twice = again && (event.pointerType === "mouse" ? tap.count === 2 : event.timeStamp - lastTap.at < 500);
+    const twice = again && (event.pointerType === "mouse" ? tap.count === 2 : event.timeStamp - lastTap.at < DOUBLE_TAP_MS);
     lastTap = { item: tap.item, at: event.timeStamp };
     if (twice) {
       select(tap.item);
