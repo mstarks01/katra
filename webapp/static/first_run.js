@@ -440,9 +440,10 @@
       }
       if (!started.ok) {
         fail(await messageOf(started, "The service could not start the analysis. Try again."));
-        // A chosen file, a Files image or a Control can be gone: the lists
-        // show it as missing.
+        // A chosen file, a diagram's reading or a Control can be gone: the
+        // lists show it as missing.
         if (chosen.size || formDiagrams.fileIds().length) loadFiles();
+        formDiagrams.recheck();
         formControls.load();
         return;
       }

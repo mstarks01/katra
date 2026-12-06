@@ -420,16 +420,17 @@ transcripts and Mermaid diagrams that you add to any of your analyses
   reads it at once into a draft **Reading**, so the upload takes as long as
   one model call. Where the reading fails, the server keeps no file, and the
   dialog shows the reason. The answer opens the review of the new file.
-  Cancel during the read closes the dialog, but the server goes on with the
-  read: the page stays on Files, says that the read goes on, and names the
-  file in Files, or the reason it is not there, when the read ends. The list shows the format "PNG image" and the state
-  of the file's readings, with a "Review" link.
+  Cancel or Escape during the read closes the dialog. The server goes on
+  with the read, and the page stays on Files. When the read ends, the page
+  names the file in Files, or says why the file is not there. The list shows
+  the format "PNG image" and the state of the file's readings, with a
+  "Review" link.
 - **Review a reading.** `/files/{file_id}/reading` mounts the reading editor
   on the file's draft, or on its confirmed reading where the file holds no
   draft. The thumbnail is the PNG that `GET /workspace/files/{file_id}/image`
   serves. A click on the thumbnail pins the large image open. Escape and a
-  click outside the thumbnail close it. The page saves each edit of a draft, one save at a time, so the
-  service keeps the newest edit. An edit of a confirmed reading
+  click outside the thumbnail close it. The page saves each edit of a draft,
+  one save at a time, so the service keeps the newest edit. An edit of a confirmed reading
   goes with its confirm. The server checks each reading again, and the page
   shows its refusal, such as an emoji in a name or a data flow that ends at a
   trust boundary. "Read again" writes a new draft beside the confirmed
@@ -475,9 +476,9 @@ other sources of the form.
   the reading row holds the image name and lasts one day (ADR 0164).
 - **The states.** Each image row shows *Reading*, *Failed* with the reason,
   *Review* or *Confirmed*. An image over 10 MB gets a *Failed* row with the
-  size refusal, and the page sends nothing. A Files image enters the list with the state of its
-  Files reading; with a draft and a confirmed reading, the form uses the
-  confirmed one.
+  size refusal, and the page sends nothing. A Files image enters the list
+  with the state of its Files reading; with a draft and a confirmed reading,
+  the form uses the confirmed one.
 - **The review.** "Review" opens the reading editor under the list, one row at
   a time and in any order. "Open" opens a confirmed row again. The edits and
   the confirm of a direct row go to `PUT /workspace/readings/{reading_id}` and
@@ -505,9 +506,9 @@ other sources of the form.
 - **The wait.** "Prepare analysis" stays disabled while a row is *Reading*,
   *Review*, *Failed* or *Missing*. A line counts the rows of each such state,
   such as "3 diagrams are not ready: 1 reading, 1 to review, 1 failed."
-- **A gone file.** Where the service refuses the submission because a Files
-  image is gone, the form reads Files again, and the row of that image shows
-  *Missing*.
+- **A refusal.** Where the service refuses the submission, the form reads
+  Files again and asks again for the reading of each direct row. The row of
+  a gone Files image or of a gone reading shows *Missing*.
 - **A login.** The form that the page keeps over a login holds each row's
   reading ID and never an image. After the login, the form reads each ID
   again. A reading that expired, that was deleted or that another account

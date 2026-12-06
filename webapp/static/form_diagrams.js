@@ -59,6 +59,9 @@ const formDiagrams = (() => {
 
   // ---- the list ----
 
+  // How many image rows hold back "Prepare analysis".
+  const waitingCount = () => rows.filter((row) => WAITING.has(row.state)).length;
+
   const draw = () => {
     const list = el("diagram-rows");
     const lines = rows.map((row) => {
@@ -75,7 +78,7 @@ const formDiagrams = (() => {
     // The Mermaid upload's row stays first.
     list.replaceChildren(el("diagram-note"), ...lines);
     list.hidden = !rows.length && !mermaid();
-    const waiting = rows.filter((row) => WAITING.has(row.state)).length;
+    const waiting = waitingCount();
     const counts = Object.entries(WAIT_WORDS)
       .map(([state, words]) => [rows.filter((row) => row.state === state).length, words])
       .filter(([count]) => count)
@@ -311,8 +314,7 @@ const formDiagrams = (() => {
     isImage,
     redraw: draw,
     count: () => rows.length,
-    // How many image rows hold back "Prepare analysis".
-    waiting: () => rows.filter((row) => WAITING.has(row.state)).length,
+    waiting: waitingCount,
     // The reading ID of each image row, in the order of the list.
     readingIds: () => rows.map((row) => row.readingId),
     // Add each image of a direct upload, one row each, while the analysis
@@ -336,6 +338,12 @@ const formDiagrams = (() => {
     // The one room rule of the form's sources, for the text files too.
     within,
     fileIds: () => rows.filter((row) => row.source === "files").map((row) => row.fileId),
+    // Ask again for the reading of each direct row that holds one, so a
+    // reading that the service no longer holds shows as Missing.
+    async recheck() {
+      await Promise.all(rows.filter((row) => row.source === "direct" && row.readingId).map(askDirect));
+      draw();
+    },
     // Read the state of each Files row again from the Files list `files`.
     refreshFiles(files) {
       for (const row of rows.filter((each) => each.source === "files")) {

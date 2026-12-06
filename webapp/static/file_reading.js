@@ -35,16 +35,16 @@
     el("discard-draft").disabled = state;
   };
 
-  const confirmed = async () => {
+  const onConfirmed = async () => {
     await load();
     show("reading-notice", "The reading is confirmed. Each later analysis that uses this file uses it.");
   };
 
   const draw = (rows) => {
-    const kept = rows.find((row) => row.state === "confirmed") || null;
+    const confirmed = rows.find((row) => row.state === "confirmed") || null;
     const draft = rows.find((row) => row.state === "draft") || null;
-    shown = draft || kept;
-    el("reading-state").textContent = stateWords(draft, kept);
+    shown = draft || confirmed;
+    el("reading-state").textContent = stateWords(draft, confirmed);
     el("reading-facts").textContent = shown ? factWords(shown) : "";
     el("discard-draft").hidden = !draft;
     if (review) review.destroy();
@@ -59,7 +59,7 @@
       problem: (text) => show("reading-problem", text),
       notice: (text) => show("reading-notice", text),
       busy: setBusy,
-      confirmed,
+      confirmed: onConfirmed,
     });
   };
 

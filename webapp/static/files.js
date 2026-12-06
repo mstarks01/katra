@@ -174,7 +174,7 @@
   let reading = null;
   const cancelUpload = () => {
     if (reading && reading.sending === pending) {
-      show("files-notice", `The service still reads “${reading.name}”. The page stays here, and the file shows in Files when the read ends.`);
+      show("files-notice", `The service still reads “${reading.name}”. The page stays here. When the read ends, the page says whether the file is in Files.`);
       el("upload-save").disabled = false;
     }
     pending = null;
@@ -259,10 +259,18 @@
     show("upload-problem", "");
     el("upload-fixed-kind").textContent = "The model reads the image. This can take a minute.";
     // A line of the read's outcome: in the dialog while it stays open, and
-    // above the list after a Cancel.
-    const fault = (message) => {
-      if (pending === sending) show("upload-problem", message);
-      else show("files-problem", `“${name}” is not in Files. ${message}`);
+    // above the list after a Cancel. A refusal of the service (`kept` is
+    // false) keeps no file; a failed connection or a fault of the service
+    // does not tell whether the service kept it.
+    const fault = (message, kept) => {
+      if (pending === sending) {
+        show("upload-problem", message);
+        return;
+      }
+      show("files-notice", "");
+      show("files-problem", kept === false
+        ? `“${name}” is not in Files. ${message}`
+        : `The page does not know whether “${name}” is in Files. ${message}`);
     };
     try {
       const saved = await fetch("/workspace/files/images", {
@@ -271,7 +279,8 @@
         body: JSON.stringify({ name, data: sending.image }),
       });
       if (!saved.ok) {
-        fault(await messageOf(saved, "The service could not read the image. Check Files before you upload again."));
+        const message = await messageOf(saved, "The service could not read the image. Check Files before you upload again.");
+        fault(message, saved.status < 500 ? false : null);
         if (pending === sending) el("upload-fixed-kind").textContent = "Kind: Diagram.";
         return;
       }
@@ -280,10 +289,14 @@
         window.location.assign(`/files/${encodeURIComponent(body.id)}/reading`);
         return;
       }
+      if (pending === sending) {
+        pending = null;
+        el("upload-dialog").close();
+      }
       show("files-notice", `“${body?.name ?? name}” is in Files. Select Review to check its reading.`);
       await load();
     } catch {
-      fault("The connection was interrupted. Check Files before you upload again.");
+      fault("The connection was interrupted. Check Files before you upload again.", null);
     } finally {
       if (reading && reading.sending === sending) reading = null;
       // A Cancel during the read gave Save back to the next upload.

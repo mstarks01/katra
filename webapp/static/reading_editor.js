@@ -942,11 +942,12 @@ function mountReadingEditor(container, reading, {
   };
   window.addEventListener("resize", resized);
   // Escape closes the large image where it shows, and a click outside the
-  // thumbnail closes the pinned image.
+  // thumbnail closes the pinned image. With a label editor open, Escape
+  // closes only that editor.
   const unpin = event => {
     if (event.type === "click") {
       if (pinned && !thumb.contains(event.target)) pin(false);
-    } else if (event.key === "Escape" && (pinned || thumb.matches(":hover, :focus-visible"))) {
+    } else if (event.key === "Escape" && !labelEditor && (pinned || thumb.matches(":hover, :focus-visible"))) {
       escaped = true;
       pin(false);
     }

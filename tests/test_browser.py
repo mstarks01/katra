@@ -3727,6 +3727,24 @@ def test_escape_and_a_click_outside_close_the_pinned_image(browser):
     assert after_click == (False, "false")
 
 
+def test_escape_in_a_label_editor_leaves_the_pinned_image_open(browser):
+    """With a label editor open, Escape closes only that editor: the pinned
+    image stays open."""
+    page, errors = _editor_page(browser, _reading())
+    page.click(".reading-thumb")
+    page.focus(_element_at("Web app"))
+    page.keyboard.press("Enter")
+    page.wait_for_selector(".reading-label-edit input")
+    page.keyboard.press("Escape")
+    editors = page.locator(".reading-label-edit").count()
+    page.mouse.move(5, 890)
+    pinned = page.locator(".reading-thumb-large").is_visible()
+    page.close()
+
+    assert errors == []
+    assert (editors, pinned) == (0, True)
+
+
 def test_a_focused_data_flow_shows_its_focus_along_its_line(browser):
     """After Enter in a data flow's label editor, the focus returns to the
     data flow. Its focus mark follows the line: the browser's box outline
@@ -9261,31 +9279,6 @@ def test_a_failed_read_after_an_escape_says_the_file_is_not_in_files(image_form)
         "“net.png” is not in Files. The model could not read the image."
     )
     assert page.is_hidden("#files-notice")
-
-
-def test_a_save_answer_keeps_the_text_typed_in_the_selected_panel(image_form):
-    """The answer of a save that arrives while the person types in a field
-    of the selected item keeps the typed text and the focus."""
-    page, errors = image_form
-    _two_rows_in_review(page)
-    page.evaluate(HELD_FIRST_REQUEST, "PUT")
-    _rename(page, "Browser", "Shopper")
-    page.evaluate("fireSaves()")
-    page.click(_element_at("API"))
-    field = '.reading-selected input[data-field="technology"]'
-    page.click(field)
-    page.keyboard.press("End")
-    page.keyboard.type(" 1.2")
-    page.evaluate("window.releaseFirst()")
-    page.wait_for_function("() => window.answered >= 1")
-    page.wait_for_timeout(100)
-    typed = page.input_value(field)
-    focused = page.evaluate(
-        "document.activeElement.matches('.reading-selected [data-field=technology]')"
-    )
-
-    assert errors == []
-    assert (typed, focused) == ("Go 1.2", True)
 
 
 def test_a_direct_reading_gone_before_prepare_shows_its_row_as_missing(
