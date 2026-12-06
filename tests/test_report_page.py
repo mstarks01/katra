@@ -16,9 +16,15 @@ import pytest
 
 from katra.claims import UnknownRef
 from katra.fact_answers import FactAnswer
+from katra.mermaid import reading_mermaid
+from katra.report import InputRef
+from katra.sources import Source
 from katra.system_model import ElementControl
 from tests.factories import (
+    DESCRIPTION_TEXT,
+    READING_IMAGE_SHA256,
     asking_threat,
+    reading_row,
     report_state,
     sample_report,
     sample_threat,
@@ -1082,3 +1088,49 @@ def test_the_page_asks_for_a_login_where_the_check_refuses_an_old_one(role, job,
     request = SimpleNamespace(state=SimpleNamespace(caller=old))
     owner = asyncio.run(checks.owner_of("job", job))
     assert bool(_recent_login(request, owner)) is refused
+
+
+def read_from_an_image(sent_size=(2576, 1932)):
+    """The report page of a report whose second Source is a reading."""
+    report = sample_report([sample_threat()])
+    row = reading_row("owner", sent_size=sent_size)
+    source = Source(
+        kind="diagram",
+        label="Whiteboard",
+        text=reading_mermaid(row.dfd),
+        reading=row.source_reading(),
+    )
+    report = report.model_copy(
+        update={
+            "input": InputRef.of(
+                system_name="Order Service",
+                sources=[Source.description(DESCRIPTION_TEXT), source],
+            )
+        }
+    )
+    html = render_report(
+        report,
+        report_state(report),
+        previous=None,
+        parent=None,
+        controls=(),
+        recent_login={},
+    ).html
+    return run_report_page(html, search="?view=about")["report-facts"]
+
+
+def test_a_source_read_from_an_image_names_the_image_and_its_model():
+    """ADR 0164: the report tells its reader that a model wrote the diagram
+    text, and names the image by its digest and the model, not the Account."""
+    facts = read_from_an_image()
+    assert (
+        "Whiteboard (Read from an image, SHA-256 " + READING_IMAGE_SHA256 + ","
+        " by vision-model, shrunk from 4032 × 3024 to 2576 × 1932)"
+    ) in facts
+    assert "owner" not in facts.split("Sources", 1)[1].split("Report schema")[0]
+
+
+def test_an_image_the_service_did_not_shrink_says_no_size():
+    facts = read_from_an_image(sent_size=(4032, 3024))
+    assert "by vision-model)" in facts
+    assert "shrunk" not in facts

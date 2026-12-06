@@ -32,6 +32,7 @@ from collections import defaultdict
 from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from contextlib import asynccontextmanager, suppress
 from dataclasses import asdict, dataclass, replace
+from datetime import UTC, datetime
 from functools import partial
 from typing import Any, NoReturn, TypeVar, cast
 
@@ -101,8 +102,9 @@ from katra.jobs import (
 from katra.links import (
     NoCatalogError,
     refuse_answers_source,
-    refuse_owner_file_sources,
+    refuse_service_fields,
 )
+from katra.mermaid import reading_mermaid
 from katra.objects import CorruptObject
 from katra.pipeline import entry_of
 from katra.prompt_bounds import InputTooLarge
@@ -556,8 +558,9 @@ class Submission:
     passed :func:`~katra.sources.clean_system_name` already: each
     route refuses an unclean name in its own way. ``answers_from`` names the
     earlier job whose answers the new job carries (ADR 0079). ``owner_files``
-    names the Owner Files whose text the new job copies (ADR 0119), and
-    ``controls`` the Controls it copies (ADR 0127).
+    names the Owner Files whose text the new job copies (ADR 0119),
+    ``readings`` the confirmed readings it takes as ``diagram`` Sources
+    (ADR 0164), and ``controls`` the Controls it copies (ADR 0127).
     """
 
     sources: Sequence[Source]
@@ -566,6 +569,7 @@ class Submission:
     questions: bool = False
     answers_from: str | None = None
     owner_files: Sequence[str] = ()
+    readings: Sequence[str] = ()
     controls: Sequence[str] = ()
 
 
@@ -851,9 +855,12 @@ class JobAnswers:
            gets the refusal of one that the deployment does not carry
            (ADR 0148);
         2. the sources: the body's, with a caller's ``owner_file_id`` refused
-           (:func:`~katra.links.refuse_owner_file_sources`), then a
-           copy of each Owner File it names (:meth:`owner_file_sources`), each
-           with each emoji removed (:func:`sources_without_emoji`), and
+           and a caller's reading refused
+           (:func:`~katra.links.refuse_service_fields`), then a copy of each
+           Owner File it names (:meth:`owner_file_sources`), each with each
+           emoji removed (:func:`sources_without_emoji`), then the Source of
+           each reading it names (:meth:`reading_sources`), whose text the
+           service writes from the typed DFD, and
            a caller's own ``answers`` Source refused as :class:`Refused` by
            :func:`~katra.links.refuse_answers_source`;
         3. the source limits, which raise
@@ -875,11 +882,15 @@ class JobAnswers:
             submission.frameworks,
         )
         sources = list(submission.sources)
-        self._refusing(refuse_owner_file_sources, sources)
+        self._refusing(refuse_service_fields, sources)
         sources += await self.owner_file_sources(owner_id, submission.owner_files)
         sources, removed = await anyio.to_thread.run_sync(
             sources_without_emoji, sources
         )
+        # After the removal: a reading's text is the service's own Mermaid
+        # text of its typed DFD, and a removal would part the two. The typed
+        # DFD holds no emoji (katra.readings).
+        sources += await self.reading_sources(owner_id, submission.readings)
         controls = await self.control_copies(owner_id, submission.controls)
         names = [framework.name for framework in selection]
         for copy in controls:
@@ -921,16 +932,7 @@ class JobAnswers:
         """
         if not file_ids:
             return []
-        if len(file_ids) > self.limits.max_sources:
-            raise SourcesOverLimit(
-                LimitBreach(
-                    "count",
-                    f"{len(file_ids)} files named, over the"
-                    f" {self.limits.max_sources} source limit",
-                )
-            )
-        if len(set(file_ids)) != len(file_ids):
-            raise Refused("The analysis names one file from Files twice.")
+        self._check_named(file_ids, "files", "one file from Files")
         sources = []
         for file_id in file_ids:
             found = await self.store.file_text(file_id, owner_id)
@@ -940,6 +942,54 @@ class JobAnswers:
             sources.append(
                 Source(
                     kind=file.kind, label=file.name, text=text, owner_file_id=file.id
+                )
+            )
+        return sources
+
+    def _check_named(self, ids: Sequence[str], plural: str, one: str) -> None:
+        """Refuse more ``ids`` than the source limit, before a store read,
+        and a repeated ID. ``plural`` and ``one`` name what the IDs name."""
+        if len(ids) > self.limits.max_sources:
+            raise SourcesOverLimit(
+                LimitBreach(
+                    "count",
+                    f"{len(ids)} {plural} named, over the"
+                    f" {self.limits.max_sources} source limit",
+                )
+            )
+        if len(set(ids)) != len(ids):
+            raise Refused(f"The analysis names {one} twice.")
+
+    async def reading_sources(
+        self, owner_id: str, reading_ids: Sequence[str]
+    ) -> list[Source]:
+        """The ``diagram`` Source of each confirmed reading that
+        ``reading_ids`` names (ADRs 0162, 0164).
+
+        The server writes each Source from the row: the label the store
+        gives, the Mermaid text that :func:`~katra.mermaid.reading_mermaid`
+        writes from the typed DFD, and the typed DFD as the Source's field.
+        A missing ID, another owner's ID, a draft and an expired direct
+        upload get the refusal of a missing Owner File, which names no ID.
+        A repeated ID is refused, and more IDs than the source limit are
+        refused before the store is read.
+        """
+        if not reading_ids:
+            return []
+        self._check_named(reading_ids, "readings", "one diagram reading")
+        now = datetime.now(UTC)
+        sources = []
+        for reading_id in reading_ids:
+            found = await self.store.confirmed_reading(reading_id, owner_id, now)
+            if found is None:
+                raise Refused(OWNER_FILE_GONE)
+            row, label = found
+            sources.append(
+                Source(
+                    kind="diagram",
+                    label=label,
+                    text=reading_mermaid(row.dfd),
+                    reading=row.source_reading(),
                 )
             )
         return sources

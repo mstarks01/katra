@@ -126,6 +126,20 @@ TEST_ONLY: dict[str, str] = {
     "_decoded": _IMAGE_DECODE,
     "_is_heic": _IMAGE_DECODE,
     "decode_image": _IMAGE_DECODE,
+    "ImageRead": (
+        "the model's output schema for one image (ADR 0162); flatten reads it,"
+        " and the tests build each read in code"
+    ),
+    "ReadNode": "a node of ImageRead, the model's output schema for one image",
+    "ReadGroup": "a group of ImageRead, the model's output schema for one image",
+    "ReadEdge": "an edge of ImageRead, the model's output schema for one image",
+    "ReadEnd": "an edge end of ImageRead, the model's output schema for one image",
+    "GroupKind": "the kinds of a group of ImageRead, which flatten reads",
+    "NoDfdReason": "the reasons of an ImageRead that holds no DFD",
+    "flatten": (
+        "the rules of ADR 0162 that turn an ImageRead into the reading that a"
+        " person reviews; the tests build each read in code"
+    ),
     "AWAITING_ROUTES": (
         "the recent-login permissions that no route checks; the"
         " route table test reads it, and a route that checks one removes it"

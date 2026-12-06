@@ -55,6 +55,7 @@ from katra.frameworks import block_type_for
 from katra.ladder import SchemaPath, SchemaRefusal
 from katra.model_tiers import ReviewIndependence
 from katra.parsing import Sha256Hex
+from katra.readings import ImageFacts
 from katra.report_marks import claim_sources
 from katra.sources import (
     MAX_LABEL_CHARS,
@@ -740,6 +741,11 @@ class SourceRef(BaseModel):
     kind: str = Field(min_length=1, max_length=50)
     label: str = Field(min_length=1, max_length=MAX_LABEL_CHARS)
     sha256: Sha256Hex
+    #: The image that a model read into this Source's diagram text, and the
+    #: model, or ``None`` for a text a person wrote (ADR 0164). It names no
+    #: Account, so a shared report names none. The default keeps the schema
+    #: version, and the aggregate digest does not read it.
+    image: ImageFacts | None = None
 
 
 def _stored_system_name(value: str) -> str:
@@ -809,6 +815,7 @@ class InputRef(BaseModel):
                 kind=source.kind,
                 label=source.label,
                 sha256=text_digest(source.text),
+                image=None if source.reading is None else source.reading.image,
             )
             for source in sources
         ]

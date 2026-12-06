@@ -245,7 +245,12 @@ each edge. A diagram with a syntax error is read as text (ADR 0121). A third kin
 `answers`, is a source that the service composes from the answers of a web
 app job; `/v1` refuses a submission that sends one itself. A source carries no `owner_file_id`: only the
 web app sets it, on the copy of a file from its Files section, so a submission
-that sends one is refused with `400` (ADR 0119). `label` is yours: it
+that sends one is refused with `400` (ADR 0119). A source carries no `reading`
+either: only the web app sets it, on a `diagram` source that it writes from a
+person's confirmed reading of an image, so a submission that sends one is
+refused with `400` (ADR 0162). In a report, such a source's entry in
+`input.sources` carries `image`: the SHA-256 of the image and the model that
+read it (ADR 0164). `label` is yours: it
 must be unique within the job, at most 200 characters and single-line, and it
 is the key every `source_excerpt` in the report cites, so pick something you
 will recognise. Order is presentation only — **sources carry equal weight**, and

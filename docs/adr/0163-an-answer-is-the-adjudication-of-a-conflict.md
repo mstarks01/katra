@@ -1,0 +1,54 @@
+# 163. An answer is the adjudication of a conflict
+
+- **Status**: accepted
+- **Date**: 2026-12-05
+- **Effort**: the image-upload map [#2573](https://github.com/mstarks01/katra/issues/2573),
+  ticket [#2570](https://github.com/mstarks01/katra/issues/2570)
+- **Relates to**: [ADR 0036](0036-a-settled-assertion-is-evidence-a-lane-may-cite.md),
+  whose settled rows a lane may cite;
+  [ADR 0048](0048-a-paused-job-ranks-its-open-facts-before-any-finding.md),
+  whose Early Questions this ranks;
+  [ADR 0162](0162-a-confirmed-image-reading-is-a-typed-field-of-its-source.md),
+  whose zone conflicts this asks about
+
+## Context
+
+An answer to a question that the service asks settles the fact, even against
+the Sources (#1225). `project()` lets an answer row set the graph attribute.
+`conflicts()` does not read the `origin` of a row. So when two Sources
+disagree and the person answers, the graph takes the answer, but `settled()`
+drops the whole group, the answer included. The evidence catalog then lists
+the fact as disputed, and the report can ask the person the same question
+again.
+
+## Decision
+
+**An answer row is the adjudication of a conflict.** A group that holds an
+answer row that can set the value (valued, admissible, no scope) is not a
+conflict. `settled()` returns the answer row and each Source row that agrees
+with it. A Source row that disagrees stays in the catalog and is not settled.
+The rule lives in `conflicts()` and `settled()`, its one reader, and applies
+to every predicate.
+
+**A conflict question is an ordinary Early Question.** The question on the
+open fact carries a `conflict` field that lists each value, its Source and its
+quote. Its choices are the values, then the field's closed set, then the
+own-words note; a scope goes in the note. In each framework's turn, a conflict
+question comes before each field question with no conflict, and the limits and
+the floor still apply.
+
+## Consequences
+
+- A lane cites the answer where it cited nothing before, so the reports of
+  answered jobs change. A replay over `evals/emissions/` runs before the merge.
+- A conflict question departs from the per-choice order of
+  `QA-2026-09-26-03-E33`, and no run measures that change.
+
+## Considered options
+
+- **The answer settles the graph only.** Rejected: the person answers the same
+  question twice.
+- **A separate conflict question kind.** Rejected: one fact would have two
+  questions, and their answers could disagree.
+- **A "both true in different scopes" choice.** Rejected: a zone holds one
+  value, and no reader of the graph takes a scoped zone.

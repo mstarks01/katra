@@ -240,7 +240,7 @@ def _ref_field(pattern: str = REF) -> Any:
     second allow list cannot arrive without one.
 
     Forty characters is a blast-radius guard rather than a measured limit, on
-    the reading :data:`~katra.validation.MAX_ELEMENTS` is: a ref is a
+    the reading :data:`~katra.model_size.MAX_ELEMENTS` is: a ref is a
     handle a model invents for one response, the prompt asks for a short one,
     and a model that writes a long one has written a legal ref rather than a
     wrong one. Nothing downstream reads a ref at all.
@@ -356,7 +356,7 @@ class CompactSystemModel(BaseModel):
     **No list here carries a cap.** A cap on a root-level array of objects is a
     shape at least one vendor's structured output refuses outright — see
     ``docs/research/structured-output-shapes.md`` — and the bound on model size
-    is the validity gate's :data:`~katra.validation.MAX_ELEMENTS`,
+    is the validity gate's :data:`~katra.model_size.MAX_ELEMENTS`,
     which reads the output rather than constraining the schema.
     """
 

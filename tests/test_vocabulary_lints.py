@@ -277,8 +277,8 @@ PARTIAL: dict[tuple[str, str], str] = {
         " that runs or ends in one is absent by construction"
     ),
     ("katra.validation", "DIAGRAM_CODES"): (
-        "the codes the rule that reads a diagram's structure writes, which is"
-        " fewer than the codes every gate rule writes"
+        "the codes the rules that read a diagram's structure or a reading"
+        " write, which is fewer than the codes every gate rule writes"
     ),
     ("evals.harness.bundle", "KEPT_WHEN_FAILED"): (
         "the case files a failed case may carry, which a report and the files"

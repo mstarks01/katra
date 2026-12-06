@@ -421,6 +421,15 @@ a chosen file is gone, the submission is refused and the form shows the file
 as "Missing". An analysis that you open again lists "Files used" from its own
 copies.
 
+The submission also takes `readings`: the IDs of confirmed readings of
+diagram images. The server writes each one into the job as a `diagram` Source,
+with the Mermaid text that it writes from the typed DFD, and refuses a
+submitted Source that carries a typed DFD of its own (ADRs 0162, 0164). A
+reading ID that is missing, not confirmed, another account's, or older than
+one day for a reading with no file gets the refusal of a missing file. The
+report shows "Read from an image", the image's digest and the model beside
+the Source's label.
+
 ## The Controls page
 
 **Controls**, between **Files** and **Settings**, keeps your **Control**s

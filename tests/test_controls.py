@@ -651,7 +651,7 @@ def test_a_hostile_line_is_read_in_linear_time(line):
 
 def test_a_pause_save_ticks_at_most_one_model_of_elements():
     from katra.job_controls import ControlScopeEntry
-    from katra.validation import MAX_ELEMENTS
+    from katra.model_size import MAX_ELEMENTS
 
     ticked = [f"store:part-{n}" for n in range(MAX_ELEMENTS + 1)]
     assert ControlScopeEntry(control=CONTROL_ID, ticked=ticked[:-1])
