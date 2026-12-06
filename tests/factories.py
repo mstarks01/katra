@@ -25,6 +25,7 @@ import contextlib
 import hashlib
 import inspect
 import json
+import secrets
 import shutil
 import tempfile
 import threading
@@ -116,6 +117,7 @@ from katra.jobs import (
     PipelineRunner,
 )
 from katra.links import LinkAnswer
+from katra.mermaid import reading_mermaid
 from katra.markdown_loader import MarkdownLoader
 from katra.model_tiers import (
     ModelTierConfig,
@@ -135,6 +137,7 @@ from katra.report import (
     Report,
 )
 from katra.retry import ATTEMPTS_METADATA_KEY
+from katra.readings import ImageFacts, ReadingRow, TypedDfd
 from katra.sampling import SamplingConfig, load_sampling
 from katra.sources import DEFAULT_DESCRIPTION_LABEL, Source, SourceLimits
 from katra.system_model import (
@@ -1912,3 +1915,94 @@ def refuse_to_make_a_key(path):
     """A ``generate_key`` that the operating system refuses, as where the
     directory of ``secret.key`` cannot be written."""
     raise PermissionError(13, "Permission denied", str(path))
+
+
+#: The digest of the image of :func:`valid_reading`.
+READING_IMAGE_SHA256 = "ab" * 32
+
+
+def valid_reading() -> TypedDfd:
+    """A confirmed reading of the system :func:`valid_model` holds: each
+    element with its type and its trust boundary, and each data flow."""
+
+    def element(name, type, zone, technology=""):
+        return {
+            "name": name,
+            "technology": technology,
+            "type": type,
+            "trust_boundary": zone,
+            "name_stated": True,
+            "origin": "read",
+        }
+
+    def flow(source, destination, data, protocol):
+        return {
+            "source": {"kind": "element", "name": source},
+            "destination": {"kind": "element", "name": destination},
+            "direction": "one_way",
+            "data": data,
+            "protocol": protocol,
+            "origin": "read",
+        }
+
+    boundary = {"name_stated": True, "origin": "read"}
+    return TypedDfd.model_validate(
+        {
+            "trust_boundaries": [
+                {"name": "Internet"} | boundary,
+                {"name": "Internal Network"} | boundary,
+            ],
+            "elements": [
+                element("Customer", "external_entity", "Internet"),
+                element("Web App", "process", "Internal Network", "Cloud Run"),
+                element("Orders DB", "data_store", "Internal Network"),
+            ],
+            "data_flows": [
+                flow("Customer", "Web App", "Login", "HTTPS"),
+                flow("Web App", "Orders DB", "Store Order", "Postgres"),
+            ],
+        }
+    )
+
+
+def reading_row(
+    owner_id: str,
+    *,
+    state: str = "confirmed",
+    owner_file_id: str | None = None,
+    created_at: datetime | None = None,
+    sent_size: tuple[int, int] = (2576, 1932),
+) -> ReadingRow:
+    """A reading row of ``owner_id`` that holds :func:`valid_reading`: a
+    direct upload's row, unless it names ``owner_file_id``."""
+    created = created_at or datetime.now(UTC)
+    held = state == "confirmed"
+    return ReadingRow(
+        id="reading-" + secrets.token_hex(16),
+        owner_id=owner_id,
+        owner_file_id=owner_file_id,
+        name=None if owner_file_id else "Whiteboard",
+        state=state,
+        dfd=valid_reading(),
+        image=ImageFacts(
+            sha256=READING_IMAGE_SHA256,
+            model="vision-model",
+            source_size={"width": 4032, "height": 3024},
+            sent_size={"width": sent_size[0], "height": sent_size[1]},
+        ),
+        reserved_tokens=1600,
+        created_at=created,
+        confirmed_by=owner_id if held else None,
+        confirmed_at=created if held else None,
+    )
+
+
+def reading_source(label: str = "Whiteboard") -> Source:
+    """A ``diagram`` Source that a confirmed :func:`reading_row` builds."""
+    row = reading_row("owner")
+    return Source(
+        kind="diagram",
+        label=label,
+        text=reading_mermaid(row.dfd),
+        reading=row.source_reading(),
+    )

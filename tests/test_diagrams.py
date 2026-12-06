@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from katra import deployment
+from katra import deployment, execution
 from katra.diagrams import (
     BUNDLE,
     Arrow,
@@ -28,10 +28,12 @@ from katra.diagrams import (
 from katra.execution import seed_state
 from katra.graph import STATE_DIAGRAM_READINGS, STATE_INPUT_TEXT
 from katra.mermaid import model_mermaid
+from katra.readings import dfd_text
 from katra.resilience import load_resilience
 from katra.sources import Source, render_sources
+from katra.system_model import UNKNOWN, Assumption
 from katra.validation import validate
-from tests.factories import valid_model
+from tests.factories import reading_source, valid_model, valid_reading
 from tests.test_sources import DIAGRAM_HEADERS, lines_outside_fences
 from webapp.main import prepare_diagram_reader
 
@@ -605,3 +607,84 @@ class TestTheGate:
         assert _codes(_structure(_edge("c", "g"))) == []
         refused = DiagramRefusal(refused="syntax error", cause="reader")
         assert validate(valid_model(), diagrams={"Model": refused}) == []
+
+
+def _reading_codes(model, reading=None) -> list[str]:
+    reading = reading or valid_reading()
+    return [i.code for i in validate(model, diagrams={"Whiteboard": reading})]
+
+
+class TestTheGateOfAReading:
+    """ADR 0162: beyond ADR 0121, the gate checks the type of each element
+    and the zone of each placed element against a confirmed reading."""
+
+    def test_a_model_that_agrees_with_the_reading_passes(self):
+        assert _reading_codes(valid_model()) == []
+
+    def test_an_element_and_a_flow_of_the_reading_must_be_in_the_model(self):
+        model = valid_model().model_copy(deep=True)
+        model.data_flows = model.data_flows[:1]
+        assert _reading_codes(model) == ["diagram-edge-missing"]
+
+    def test_a_type_that_differs_goes_to_the_repair_pass(self):
+        elements = list(valid_reading().elements)
+        elements[0] = elements[0].model_copy(update={"type": "process"})
+        reading = valid_reading().model_copy(update={"elements": tuple(elements)})
+        issues = validate(valid_model(), diagrams={"Whiteboard": reading})
+        assert [i.code for i in issues] == ["reading-type-differs"]
+        assert issues[0].element_id == "entity:customer"
+        assert issues[0].is_diagram
+
+    def test_an_unknown_type_is_not_checked(self):
+        elements = list(valid_reading().elements)
+        elements[0] = elements[0].model_copy(update={"type": "unknown"})
+        reading = valid_reading().model_copy(update={"elements": tuple(elements)})
+        assert _reading_codes(valid_model(), reading) == []
+
+    def test_an_assumption_on_the_element_records_a_type_conflict(self):
+        elements = list(valid_reading().elements)
+        elements[0] = elements[0].model_copy(update={"type": "process"})
+        reading = valid_reading().model_copy(update={"elements": tuple(elements)})
+        model = valid_model().model_copy(deep=True)
+        model.assumptions = [
+            Assumption(
+                assumption="The reading draws a process; the notes say a person.",
+                element_id="entity:customer",
+                attribute="kind",
+                basis="the call transcript names the customer",
+            )
+        ]
+        assert "reading-type-differs" not in _reading_codes(model, reading)
+
+    def test_a_zone_that_differs_goes_to_the_repair_pass(self):
+        model = valid_model().model_copy(deep=True)
+        model.data_stores[0].trust_zone = "boundary:internet"
+        issues = validate(model, diagrams={"Whiteboard": valid_reading()})
+        assert [(i.code, i.element_id, i.field) for i in issues] == [
+            ("reading-zone-differs", "store:orders-db", "trust_zone")
+        ]
+
+    def test_an_unknown_zone_records_a_zone_conflict(self):
+        model = valid_model().model_copy(deep=True)
+        model.data_stores[0].trust_zone = UNKNOWN
+        assert _reading_codes(model) == []
+
+    def test_an_element_the_reading_does_not_place_has_no_zone_checked(self):
+        elements = list(valid_reading().elements)
+        elements[2] = elements[2].model_copy(update={"trust_boundary": None})
+        reading = valid_reading().model_copy(update={"elements": tuple(elements)})
+        model = valid_model().model_copy(deep=True)
+        model.data_stores[0].trust_zone = "boundary:internet"
+        assert _reading_codes(model, reading) == []
+
+    def test_the_parser_does_not_run_for_a_reading(self, monkeypatch):
+        def refuse(text):
+            raise AssertionError("the parser ran")
+
+        monkeypatch.setattr(execution, "read_diagram", refuse)
+        source = reading_source()
+        state = seed_state([source])
+        assert state[STATE_DIAGRAM_READINGS] == {
+            source.label: source.reading.dfd.model_dump(mode="json")
+        }
+        assert dfd_text(source.reading.dfd) in state[STATE_INPUT_TEXT]

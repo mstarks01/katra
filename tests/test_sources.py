@@ -36,7 +36,8 @@ from katra.sources import (
     render_sources,
     total_bytes,
 )
-from tests.factories import valid_model
+from katra.readings import dfd_text
+from tests.factories import reading_source, valid_model
 
 
 def lines_outside_fences(document: str) -> list[str]:
@@ -425,3 +426,35 @@ class TestTheDiagramType:
 
     def test_the_export_of_a_model_passes(self):
         Source(kind="diagram", label="Model", text=model_mermaid(valid_model()))
+
+
+class TestASourceFromAReading:
+    """ADR 0162: a confirmed reading is a typed field of its ``diagram``
+    Source."""
+
+    def test_the_typed_dfd_follows_the_text_in_a_fence_of_its_own(self):
+        source = reading_source()
+        document = render_sources([source], {source.label: source.reading.dfd})
+        outside = " ".join(" ".join(lines_outside_fences(document)).split())
+        assert dfd_text(source.reading.dfd) in document
+        assert "Customer" not in outside
+        assert "a person confirmed" in outside
+        assert "Mermaid's parser" not in outside
+
+    def test_the_reading_register_says_how_to_read_a_difference(self):
+        source = reading_source()
+        document = render_sources([source], {source.label: source.reading.dfd})
+        outside = " ".join(" ".join(lines_outside_fences(document)).split())
+        assert "unknown" in outside
+        assert "Assumption" in outside
+
+    def test_the_byte_total_counts_the_text_and_the_typed_dfd(self):
+        source = reading_source()
+        assert source.size_bytes() == len(source.text.encode()) + len(
+            dfd_text(source.reading.dfd).encode()
+        )
+
+    def test_only_a_diagram_carries_a_reading(self):
+        reading = reading_source().reading
+        with pytest.raises(ValidationError, match="diagram"):
+            Source(kind="description", label="Notes", text="x", reading=reading)
