@@ -7,7 +7,8 @@
 - **Relates to**: [ADR 0001](0001-sources-replace-description.md), which sets
   the Source; [ADR 0118](0118-an-owner-file-is-an-object-and-a-row.md), which
   sets the store of an **Owner File**
-- **Amended by**: [#2618](https://github.com/mstarks01/katra/issues/2618)
+- **Amended by**: [#2618](https://github.com/mstarks01/katra/issues/2618),
+  which lists the diagram readings under "Files used"
 
 ## Context
 
