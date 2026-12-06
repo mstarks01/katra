@@ -87,7 +87,6 @@ from katra.assertions import (
     REGISTRY,
     Assertion,
     AssertionCatalog,
-    Conflict,
     Predicate,
     PredicateName,
     conflicts,
@@ -435,6 +434,7 @@ def early_questions(
     prior: Mapping[FrameworkName, PriorRow] = QUESTION_PRIOR,
     *,
     assume: Collection[FrameworkName] = (),
+    readings: Collection[str] = (),
 ) -> tuple[EarlyQuestion, ...]:
     """Every open fact the prior names for this model, the most likely cited first.
 
@@ -451,8 +451,9 @@ def early_questions(
             "" if catalog is None else catalog.model_dump_json(),
             json.dumps(frameworks, sort_keys=True, default=str),
             json.dumps(sorted(assume)),
+            json.dumps(sorted(readings)),
         ),
-        lambda: _early_questions(model, frameworks, catalog, prior, assume),
+        lambda: _early_questions(model, frameworks, catalog, prior, assume, readings),
         held=(prior, PACKAGES, reads),
     )
 
@@ -494,6 +495,7 @@ def _early_questions(
     catalog: AssertionCatalog | None,
     prior: Mapping[FrameworkName, PriorRow],
     assume: Collection[FrameworkName],
+    readings: Collection[str],
 ) -> tuple[EarlyQuestion, ...]:
     """The rule :func:`early_questions` keeps the result of.
 
@@ -505,7 +507,9 @@ def _early_questions(
     whose precondition is satisfied ranks the capability and field questions.
     ``assume`` names undecidable frameworks to rank as if satisfied, which a
     paused job reads to say what each one would ask (ADR 0078); a refuted
-    framework is never assumed.
+    framework is never assumed. ``readings`` holds the label of each Source
+    from a confirmed reading, whose quotes a conflict shows as the reading's
+    (:func:`source_conflicts`).
     """
     model = prepared_model(model, catalog)
     gates = _gates(model, frameworks)
@@ -515,7 +519,7 @@ def _early_questions(
         if state == "satisfied" or (state == "undecidable" and name in assume)
     }
     names = element_names(model)
-    disagreements = source_conflicts(catalog, names)
+    disagreements = source_conflicts(catalog, names, readings)
     deciding = _gate_questions(model, gates, catalog, names, disagreements)
     decided = {question.key for question in deciding}
     score: dict[UnknownKey, float] = {}
@@ -628,23 +632,31 @@ def _question(
 
 
 def source_conflicts(
-    catalog: AssertionCatalog | None, names: Mapping[str, str]
+    catalog: AssertionCatalog | None,
+    names: Mapping[str, str],
+    readings: Collection[str],
 ) -> dict[UnknownKey, SourceConflict]:
     """The values the Sources state for each attribute where they disagree,
     by the key of the attribute's question.
 
-    The rows come from :func:`~katra.assertions.conflicts`: an unscoped
+    The groups come from :func:`~katra.assertions.conflicts`: an unscoped
     conflict about an element, of a predicate that projects into the
-    attribute. Where two conflicts reach one attribute, the
-    first by that reader's order gives the values, in the order it sorts them.
-    Empty where there is no catalog. The catalog is read once for the list.
+    attribute. Their rows come from :func:`~katra.assertions.disputed`, by the
+    element and the attribute, so both sides of a
+    :data:`~katra.assertions.CROSS_CONFLICTS` pair are listed. Where two
+    conflicts reach one attribute, the first by that reader's order gives the
+    values, in the order it sorts them. A conflict with fewer than two values
+    among its rows gets no field. ``readings`` holds the label of each Source
+    from a confirmed reading. Empty where there is no catalog. The catalog is
+    read once for the list.
     """
     if catalog is None:
         return {}
     stated: dict[tuple[str, str], dict[str, list[Assertion]]] = {}
     for entry in disputed(catalog):
-        if not entry.scope:
-            place = stated.setdefault((entry.subject, entry.predicate), {})
+        attribute = projected_attribute(entry.predicate, entry.subject)
+        if attribute and not entry.scope:
+            place = stated.setdefault((entry.subject, attribute), {})
             place.setdefault(entry.value, []).append(entry)
     found: dict[UnknownKey, SourceConflict] = {}
     for conflict in conflicts(catalog):
@@ -653,44 +665,45 @@ def source_conflicts(
         if not (attribute and conflict.unscoped and name is not None):
             continue
         key = UnknownRef(element_id=conflict.subject, attribute=attribute).key
-        rows = stated.get((conflict.subject, conflict.predicate), {})
-        if key not in found and rows:
-            found[key] = _conflict_of(conflict, REGISTRY[name], rows, names)
+        rows = stated.get((conflict.subject, attribute), {})
+        values = tuple(value for value in conflict.values if value in rows)
+        if key not in found and len(values) > 1:
+            found[key] = _conflict_of(
+                conflict.subject, REGISTRY[name], values, rows, names, readings
+            )
     return found
 
 
 def _conflict_of(
-    conflict: Conflict,
+    subject: str,
     predicate: Predicate,
+    values: Sequence[str],
     rows: Mapping[str, Sequence[Assertion]],
     names: Mapping[str, str],
+    readings: Collection[str],
 ) -> SourceConflict:
     """One conflict's fixed words: each value, its Sources and their quotes.
 
-    A row of the ``origin`` ``reading`` quotes its element's line first, and
-    that span shows :data:`READING_QUOTE` in place of the line. A span of
-    another Source that joined the row shows its quote."""
-    values = tuple(value for value in conflict.values if value in rows)
-
-    def shown(value: str) -> str:
-        return names.get(value, value) if predicate.value == "reference" else value
+    A span of a confirmed reading on a row of the ``origin`` ``reading``
+    shows :data:`READING_QUOTE` in place of the reading's line. No other
+    span of such a row quotes a reading, because the assertion pass's zone
+    quotes of a reading drop, so another Source that joined the row shows
+    its quote. A row of another origin always shows its quotes."""
 
     def line(value: str) -> str:
         said = [
             f"{visible(span.source_label)}, {READING_QUOTE}"
-            if entry.origin == "reading" and span == entry.support[0]
+            if entry.origin == "reading" and span.source_label in readings
             else f'{visible(span.source_label)}, "{visible(span.quote)}"'
             for entry in rows[value]
             for span in entry.support
         ]
-        return f"{visible(shown(value))}: {'; '.join(said)}"
+        return f"{visible(names.get(value, value))}: {'; '.join(said)}"
 
     return SourceConflict(
-        question=predicate.question.format(
-            subject=names.get(conflict.subject, conflict.subject)
-        ),
+        question=predicate.question.format(subject=names.get(subject, subject)),
         lines=tuple(map(line, values)),
-        values=values,
+        values=tuple(values),
     )
 
 

@@ -179,8 +179,11 @@ const questionList = ({
     if (!q.conflict) return [];
     const box = document.createElement("div");
     box.className = "source-conflict";
-    const lead = q.conflict.lead ? [document.createElement("p")] : [];
-    for (const node of lead) node.textContent = q.conflict.lead;
+    if (q.conflict.lead) {
+      const lead = document.createElement("p");
+      lead.textContent = q.conflict.lead;
+      box.append(lead);
+    }
     const ask = document.createElement("p");
     ask.textContent = q.conflict.question;
     const lines = document.createElement("ul");
@@ -189,7 +192,7 @@ const questionList = ({
       line.textContent = text;
       lines.append(line);
     }
-    box.append(...lead, ask, lines);
+    box.append(ask, lines);
     return [box];
   };
   // A fact row: label, context, editor. `read` is the answer as the service

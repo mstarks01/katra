@@ -812,7 +812,7 @@ def question_set(
     shown: Sequence[UnknownKey],
     skipped: Sequence[SkipKey] = (),
     resumed_by: str | None = None,
-    readings: Sequence[TypedDfd] = (),
+    readings: Mapping[str, TypedDfd] = MappingProxyType({}),
 ) -> QuestionSet:
     """The questions a job asks: a waiting job's list, or its report's list.
 
@@ -830,8 +830,8 @@ def question_set(
     are written in here, as the resumed run writes them. ``resumed_by`` is the
     job this one's answers started and that locks it, which a store reads
     (:meth:`~katra.jobs.JobStore.resumed_by`); such a job asks
-    nothing. ``readings`` holds the typed DFD of each confirmed reading among
-    the job's Sources. Where the job has no catalog, a zone question about an
+    nothing. ``readings`` maps the label of each Source from a confirmed
+    reading to its typed DFD. Where the job has no catalog, a zone question about an
     element that a reading places says that the deployment does not compare
     Sources (:func:`~katra.early_questions.uncompared`).
     """
@@ -895,17 +895,24 @@ def question_set(
     done = answered_keys(answered.facts)
     placed = (
         frozenset(
-            element.id for dfd in readings for _, element, _ in placed_zones(model, dfd)
+            element.id
+            for dfd in readings.values()
+            for _, element, _ in placed_zones(model, dfd)
         )
         if catalog is None
         else frozenset()
     )
-    first = uncompared(early_questions(model, frameworks, catalog), placed)
+    labels = frozenset(readings)
+    first = uncompared(
+        early_questions(model, frameworks, catalog, readings=labels), placed
+    )
     asked_links = link_questions(catalog, model)
     view = answered_model(model, answered.facts)
     if catalog is not None:
         catalog = apply_answers(catalog, view, answered.links, answered.facts)[0]
-    listed = uncompared(early_questions(view, frameworks, catalog), placed)
+    listed = uncompared(
+        early_questions(view, frameworks, catalog, readings=labels), placed
+    )
     # An answer to a gate question counts toward no kind's limit, so the key
     # stays exempt once its answer has decided the gate and it is no longer
     # listed as one.
@@ -951,6 +958,7 @@ def question_set(
                 {name: frameworks[name] for name in undecided},
                 catalog,
                 assume=undecided,
+                readings=labels,
             ),
             placed,
         )
@@ -1739,11 +1747,11 @@ class AnswerState:
             shown=self.shown,
             skipped=self.skipped,
             resumed_by=self.resumed_by,
-            readings=[
-                source.reading.dfd
+            readings={
+                source.label: source.reading.dfd
                 for source in self.sources
                 if source.reading is not None
-            ],
+            },
         )
 
     @cached_property

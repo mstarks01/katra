@@ -734,7 +734,9 @@ class TestAConflictIsAskedFirst:
         catalog = record(
             membership(PROCESS, "Internet", "Description", WEB_APP)
         ).catalog
-        return early_questions(model, {"stride": {}}, catalog, prior_of(rates))
+        return early_questions(
+            model, {"stride": {}}, catalog, prior_of(rates), readings={"Whiteboard"}
+        )
 
     def zone(self, asked):
         key = UnknownRef(element_id=PROCESS, attribute=ZONE_ATTRIBUTE).key
@@ -820,12 +822,69 @@ class TestAConflictIsAskedFirst:
             classified("public", "Description", ORDERS_DB),
         ).catalog
         key = UnknownRef(element_id=STORE, attribute="data_classification").key
-        found = source_conflicts(catalog, element_names(valid_model()))[key]
+        found = source_conflicts(catalog, element_names(valid_model()), {"Whiteboard"})[
+            key
+        ]
 
         assert found.lines == (
             'confidential: Whiteboard, "n2[("Orders DB")]"',
             f'public: Description, "{ORDERS_DB}"',
         )
+
+    def test_each_reading_that_agrees_shows_the_reading_words(self):
+        from katra.assertions import AssertionRecord, CatalogProposal
+        from katra.early_questions import source_conflicts
+        from katra.open_facts import element_names
+        from tests.factories import reading_source
+        from tests.test_reading_rows import DESCRIPTION, WEB_APP, membership
+
+        drawn = [reading_source("Whiteboard"), reading_source("Photo")]
+        catalog = AssertionRecord.of(
+            CatalogProposal(
+                assertions=[membership(PROCESS, "Internet", "Description", WEB_APP)]
+            ),
+            valid_model(),
+            {"Description": DESCRIPTION} | {each.label: each.text for each in drawn},
+            readings={each.label: each.reading.dfd for each in drawn if each.reading},
+        ).catalog
+        key = UnknownRef(element_id=PROCESS, attribute=ZONE_ATTRIBUTE).key
+        found = source_conflicts(
+            catalog, element_names(valid_model()), {"Whiteboard", "Photo"}
+        )[key]
+
+        assert found.lines == (
+            (
+                "Internal Network: Photo, the confirmed diagram reading;"
+                " Whiteboard, the confirmed diagram reading"
+            ),
+            f'Internet: Description, "{WEB_APP}"',
+        )
+
+    def test_a_cross_conflict_lists_the_value_of_each_predicate(self):
+        """Both sides of a ``CROSS_CONFLICTS`` pair reach one field, so the
+        field lists a value of each."""
+        from katra.assertions import ABSENT, AssertionCatalog
+        from katra.early_questions import source_conflicts
+        from tests.test_assertions import FLOW, TestTheProjection, subjects
+
+        rows = TestTheProjection()
+        catalog = AssertionCatalog(
+            subjects=subjects(
+                (FLOW, "interaction", "place order"),
+                ("credential:session-cookie", "credential", "session cookie"),
+            ),
+            entries=[
+                rows.row(predicate="authentication-mechanism", value=ABSENT),
+                rows.row(
+                    predicate="credential-presented",
+                    value="credential:session-cookie",
+                ),
+            ],
+        )
+        (found,) = source_conflicts(catalog, {}, ()).values()
+
+        assert found.values == (ABSENT, "credential:session-cookie")
+        assert len(found.lines) == 2
 
     def test_a_field_with_no_conflict_carries_none(self):
         asked = self.asked(
@@ -857,7 +916,7 @@ class TestAJobWithNoRowsComparesNoSources:
             answered=AnswerSet(),
             final=False,
             shown=[],
-            readings=[valid_reading()] if readings else [],
+            readings={"Whiteboard": valid_reading()} if readings else {},
         )
         key = UnknownRef(element_id=PROCESS, attribute=ZONE_ATTRIBUTE).key
         served = asked.to_json()
