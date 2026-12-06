@@ -171,9 +171,17 @@ const formDiagrams = (() => {
     say("diagram-review-problem")("");
     say("diagram-review-notice")("");
     el("diagram-review").hidden = false;
-    // The line stays where another review opened during the save.
+    // The line stays where another review opened during the save. Where no
+    // review is open, the panel shows the line under the name of the row
+    // whose edit the service did not keep.
     const error = await saved;
-    if (error) say("diagram-review-problem")(`Your last edit of ${left.name} is not saved. ${error}`);
+    if (error) {
+      say("diagram-review-problem")(`Your last edit of ${left.name} is not saved. ${error}`);
+      if (!open) {
+        el("diagram-review-name").textContent = left.name;
+        el("diagram-review").hidden = false;
+      }
+    }
     // A later open, a Remove or a confirm of the row ends this open.
     const ended = () => ticket !== opens || open !== row;
     if (ended()) return;

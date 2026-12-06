@@ -9213,12 +9213,15 @@ HELD_SAVE_TIMERS = """() => {
 #: A page script that holds the first request of the method that it takes
 #: until the test calls ``releaseFirst()``, and counts the requests of that
 #: method that the page sends (``sent``) and that the service answers
-#: (``answered``).
+#: (``answered``). It also counts the reads of a reading that the page sends
+#: (``reads``).
 HELD_FIRST_REQUEST = """(method) => {
   const send = window.fetch;
   window.sent = 0;
   window.answered = 0;
+  window.reads = 0;
   window.fetch = (url, init = {}) => {
+    if ((init.method || 'GET') === 'GET' && url.includes('/readings')) window.reads += 1;
     if (init.method !== method) return send(url, init);
     window.sent += 1;
     const go = () => send(url, init).finally(() => { window.answered += 1; });
@@ -9358,10 +9361,11 @@ def test_two_opens_during_a_save_mount_one_review(image_form):
     page.evaluate("window.releaseFirst()")
     page.wait_for_selector("#diagram-review canvas.reading-thumb-small")
     page.wait_for_function("() => window.answered === 1")
+    reads = page.evaluate("window.reads")
     editors = page.locator("#diagram-review-host .reading-editor").count()
 
     assert errors == []
-    assert editors == 1
+    assert (reads, editors) == (1, 1)
 
 
 def test_a_remove_during_the_open_of_a_review_mounts_no_review(image_form):
@@ -9374,15 +9378,86 @@ def test_a_remove_during_the_open_of_a_review_mounts_no_review(image_form):
     page.click("#diagram-rows li:has-text('b.png') >> text=Review")
     page.click("#diagram-rows li:has-text('b.png') >> text=Remove")
     page.evaluate("window.releaseFirst()")
+    # The open asks for the row's reading in the same turn as the answer of
+    # the save, so the count of reads is final once the answer is counted.
     page.wait_for_function("() => window.answered === 1")
-    # The open reads the row's reading at once after the save, so the answer
-    # of a request that the test sends now comes after that read.
-    page.evaluate("fetch('/workspace/files').then(() => null)")
+    reads = page.evaluate("window.reads")
     editors = page.locator("#diagram-review-host .reading-editor").count()
     rows = page.locator("#diagram-rows li.diagram-row").count()
 
     assert errors == []
-    assert (editors, rows) == (0, 1)
+    assert (reads, editors, rows) == (0, 0, 1)
+
+
+def _refuse(page, method: str, pattern: str) -> None:
+    """Answer each ``method`` request to ``pattern`` with a refusal that is
+    not the service's JSON."""
+    page.route(
+        pattern,
+        lambda route: (
+            route.fulfill(status=500, body="down")
+            if route.request.method == method
+            else route.continue_()
+        ),
+    )
+
+
+def test_a_remove_during_the_open_still_shows_the_failed_save(image_form):
+    """Where the save at the close of a review fails while the person
+    removes the row whose review opens, the line about the save shows."""
+    page, errors = image_form
+    _two_rows_in_review(page)
+    page.evaluate(HELD_FIRST_REQUEST, "PUT")
+    _refuse(page, "PUT", "**/workspace/readings/*")
+    _rename(page, "Browser", "Shopper")
+    page.click("#diagram-rows li:has-text('b.png') >> text=Review")
+    page.click("#diagram-rows li:has-text('b.png') >> text=Remove")
+    page.evaluate("window.releaseFirst()")
+    page.wait_for_selector("#diagram-review-problem:visible", timeout=5_000)
+    problem = page.inner_text("#diagram-review-problem")
+
+    assert errors == []
+    assert (
+        problem
+        == "Your last edit of a.png is not saved. The service did not save the edit."
+    )
+
+
+def test_a_failed_read_of_a_files_reading_keeps_the_failed_save_line(image_form):
+    """Where the save at the close of a review fails and the read of the
+    next row's Files reading fails too, the line keeps both messages."""
+    page, errors = image_form
+    page.evaluate(
+        """(data) => fetch('/workspace/files/images', {method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({name: 'Network', data})})""",
+        TINY_PNG,
+    )
+    page.click("#upload")
+    page.click("#upload-files")
+    page.wait_for_selector("#files-dialog[open] #files-rows label")
+    page.check("#files-rows input[type=checkbox]")
+    page.click("#files-select")
+    page.wait_for_selector("#diagram-rows li:has-text('Network · Needs review')")
+    _add_images(page, "a.png")
+    page.wait_for_selector("#diagram-rows li:has-text('a.png · Needs review')")
+    page.evaluate(HELD_SAVE_TIMERS)
+    _open_review(page, "a.png")
+    _refuse(page, "PUT", "**/workspace/readings/*")
+    _refuse(page, "GET", "**/workspace/files/*/readings")
+    _rename(page, "Browser", "Shopper")
+    page.click("#diagram-rows li:has-text('Network') >> text=Review")
+    page.wait_for_function(
+        "() => document.getElementById('diagram-review-problem')"
+        ".textContent.includes('Could not load')"
+    )
+    problem = page.inner_text("#diagram-review-problem")
+
+    assert errors == []
+    assert problem == (
+        "Your last edit of a.png is not saved. The service did not save the"
+        " edit. Could not load the reading. Try again."
+    )
 
 
 def test_a_confirm_that_answers_after_a_close_leaves_the_next_review_open(
