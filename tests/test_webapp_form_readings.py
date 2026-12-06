@@ -23,6 +23,7 @@ from google.adk.models.llm_request import LlmRequest
 from google.adk.models.llm_response import LlmResponse
 from pydantic import Field
 
+from katra import image_reading
 from katra.image_reading import ImageModel
 from katra.job_answers import OWNER_FILE_GONE
 from katra.owner_files import OwnerFile
@@ -252,7 +253,7 @@ class TestTheDirectUpload:
             app.store.remove_direct_reading = broken
             removed = app.start()
             assert model.started.wait(WAIT_SECONDS), "the call did not start"
-            app.remove(removed)
+            assert app.remove(removed).status_code == 204
             # The next reading ends after the removed one, in the owner's turn.
             following = app.start()
             model.release.set()
@@ -281,6 +282,36 @@ class TestTheDirectUpload:
         )
         assert refused.status_code == 400
         assert form.model.requests == []
+
+
+class TestABusyDecode:
+    def test_a_form_reading_waits_while_a_files_upload_decodes(
+        self, tiers, monkeypatch
+    ):
+        """A form reading that starts while a Files upload of the same account
+        decodes waits for the decode, and ends in Review, not Failed."""
+        decoding, release = threading.Event(), threading.Event()
+
+        def slow_decode(_: bytes):
+            decoding.set()
+            assert release.wait(WAIT_SECONDS), "the test did not release the decode"
+            return DECODED
+
+        monkeypatch.setattr(image_reading, "decode_image", slow_decode)
+        with Form(tiers) as app, ThreadPoolExecutor(max_workers=1) as pool:
+            upload = pool.submit(
+                app.client.post,
+                "/workspace/files/images",
+                json=image_body("Kept image"),
+                headers=SAME_ORIGIN,
+            )
+            assert decoding.wait(WAIT_SECONDS), "the Files decode did not start"
+            started = app.start()
+            time.sleep(0.3)
+            monkeypatch.setattr(image_reading, "decode_image", lambda _: DECODED)
+            release.set()
+            assert upload.result(WAIT_SECONDS).status_code == 201
+            assert app.settled(started)["state"] == "draft"
 
 
 class TestTheReview:
@@ -345,6 +376,44 @@ class TestTheRemove:
             assert app.held(started) is None
             assert app.get(started).status_code == 404
 
+    def test_no_route_answers_a_removed_reading_before_its_row_goes(
+        self, tiers, decode
+    ):
+        """After Remove, each route of the form answers the reading as
+        missing, also while the task still holds the row that it wrote."""
+        model = HeldModel(model="held", answer=scripted().answer)
+        with Form(tiers, model) as app:
+            deleting, release = threading.Event(), threading.Event()
+            delete = app.store.remove_direct_reading
+
+            async def held_delete(*args):
+                deleting.set()
+                while not release.is_set():
+                    await asyncio.sleep(0.01)
+                return await delete(*args)
+
+            app.store.remove_direct_reading = held_delete
+            started = app.start()
+            assert model.started.wait(WAIT_SECONDS), "the call did not start"
+            assert app.remove(started).status_code == 204
+            model.release.set()
+            assert deleting.wait(WAIT_SECONDS), "the task did not delete its row"
+            assert app.held(started) is not None, "the row is in the store"
+            dfd = {"dfd": app.held(started).dfd.model_dump(mode="json")}
+            base = f"/workspace/readings/{started}"
+            answers = [
+                app.client.get(base).status_code,
+                app.client.put(base, json=dfd, headers=SAME_ORIGIN).status_code,
+                app.client.post(
+                    f"{base}/confirm", json=dfd, headers=SAME_ORIGIN
+                ).status_code,
+            ]
+            release.set()
+            assert answers == [404, 404, 404]
+            following = app.start()
+            assert app.settled(following)["state"] == "draft"
+            assert app.held(started) is None
+
     def test_a_remove_never_deletes_a_reading_of_an_owner_file(self, tiers, decode):
         file = OwnerFile.create_image(
             owner_id=WEB_OWNER, name="Kept", png=DECODED.png, source_size=(30, 15)
@@ -371,7 +440,15 @@ def test_a_foreign_an_expired_and_a_missing_reading_get_one_answer(tiers, decode
     foreign = reading_row("another-account")
     expired = reading_row(WEB_OWNER, created_at=datetime.now(UTC) - timedelta(hours=25))
     missing = f"reading-{'0' * 32}"
-    with Form(tiers, rows=[foreign, expired]) as app:
+    with Form(tiers, rows=[foreign]) as app:
+        # After the startup, whose sweep would delete the expired row.
+        app.call(app.store.add_reading, expired)
+        assert app.call(
+            app.store.confirmed_reading, expired.id, WEB_OWNER, expired.created_at
+        ) == (
+            expired,
+            expired.name,
+        ), "the row is in the store"
         for reading_id in (foreign.id, expired.id, missing):
             base = f"/workspace/readings/{reading_id}"
             requests = [
