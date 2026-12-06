@@ -325,7 +325,7 @@ class Source(BaseModel):
     owner_file_id: str | None = Field(default=None, pattern=OWNER_FILE_ID)
     #: The confirmed image reading that this ``diagram`` Source holds, or
     #: ``None`` (ADR 0162). Only the service sets it, from the reading row,
-    #: and writes the text from it; :func:`~katra.links.refuse_service_fields`
+    #: and writes the text from it; :func:`~katra.links.refuse_reading_sources`
     #: refuses a caller's.
     reading: SourceReading | None = None
 

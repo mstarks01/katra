@@ -87,6 +87,10 @@ UNWORDED_ISSUE_CODES: dict[str, str] = {
     # job's prompt (ADR 0121). tests/test_sources.py pins the sentence.
     "diagram-node-missing": "worded in the diagram register, not a prompt file",
     "diagram-edge-missing": "worded in the diagram register, not a prompt file",
+    # The reading register renders only on the header of a Source from a
+    # confirmed image reading (ADR 0162).
+    "reading-type-differs": "worded in the reading register, not a prompt file",
+    "reading-zone-differs": "worded in the reading register, not a prompt file",
     # A control states its state as a field, so this reads only
     # ``data_classification``, whose provider schema states its closed set.
     "ambiguous-control": "the schema states the closed set of the one text field"

@@ -49,7 +49,11 @@ from katra.graph import ENTRY_EXTRACT
 from katra.job_answers import RunnerFor
 from katra.job_controls import critic_evidence_bytes
 from katra.jobs import JobRecord, NodeCallback, PipelineOutcome
-from katra.links import refuse_answers_source, refuse_owner_file_sources
+from katra.links import (
+    refuse_answers_source,
+    refuse_owner_file_sources,
+    refuse_reading_sources,
+)
 from katra.pipeline import entry_of
 from katra.principals import (
     Identity,
@@ -363,11 +367,13 @@ class Engine:
                 "analyze takes a sequence of Source, not a string; "
                 "pass [Source.description(text)] or [Source.transcript(text)]"
             )
-        # The same refusals the HTTP routes make: an answers source and an
-        # Owner File's copy are composed by the service, and this entry point
-        # takes no link answers and no Owner File.
+        # The same refusals the HTTP routes make: an answers source, an
+        # Owner File's copy and a reading's Source are composed by the
+        # service, and this entry point takes no link answers, no Owner File
+        # and no reading.
         try:
             refuse_owner_file_sources(sources)
+            refuse_reading_sources(sources)
             refuse_answers_source(sources)
         except ValueError as exc:
             raise EngineInputError(str(exc)) from exc

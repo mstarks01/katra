@@ -101,6 +101,7 @@ from katra.links import (
     NoCatalogError,
     refuse_answers_source,
     refuse_owner_file_sources,
+    refuse_reading_sources,
 )
 from katra.objects import CorruptObject
 from katra.pipeline import entry_of
@@ -845,6 +846,7 @@ class JobAnswers:
         )
         sources = list(submission.sources)
         self._refusing(refuse_owner_file_sources, sources)
+        self._refusing(refuse_reading_sources, sources)
         sources += await self.owner_file_sources(owner_id, submission.owner_files)
         controls = await self.control_copies(owner_id, submission.controls)
         names = [framework.name for framework in selection]

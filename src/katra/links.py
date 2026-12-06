@@ -87,6 +87,7 @@ __all__ = [
     "merged_links",
     "refuse_answers_source",
     "refuse_owner_file_sources",
+    "refuse_reading_sources",
     "resumed_sources",
     "with_link_answers",
 ]
@@ -251,6 +252,20 @@ def refuse_owner_file_sources(sources: Sequence[Source]) -> None:
         raise ValueError(
             "this service composes each source that names an Owner File;"
             " a submission must not send an owner_file_id"
+        )
+
+
+def refuse_reading_sources(sources: Sequence[Source]) -> None:
+    """Refuse a caller's Source that carries a reading, at every entry point.
+
+    The service sets a Source's reading from the reading row and writes its
+    text from it (ADR 0162), so a diagram's typed DFD is always one that a
+    person confirmed.
+    """
+    if any(source.reading is not None for source in sources):
+        raise ValueError(
+            "this service composes each source from a confirmed reading;"
+            " a submission must not send a reading"
         )
 
 

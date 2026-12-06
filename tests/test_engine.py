@@ -34,6 +34,7 @@ from katra.report import FrameworkSelection
 from katra.resilience import load_resilience
 from katra.sources import MAX_SYSTEM_NAME_CHARS, Source, SourceLimits
 from tests.factories import (
+    reading_source,
     DEFAULT_FRAMEWORKS,
     DESCRIPTION_TEXT,
     NO_MODEL_NODES,
@@ -194,6 +195,14 @@ def test_an_owner_file_copy_of_the_callers_own_is_refused():
     )
     with pytest.raises(EngineInputError, match="this service composes"):
         asyncio.run(engine.analyze([forged]))
+
+
+def test_a_source_that_carries_a_reading_is_refused():
+    """ADR 0162: only the service sets a Source's reading, at every entry
+    point."""
+    engine = engine_for(StubPipelineRunner())
+    with pytest.raises(EngineInputError, match="reading"):
+        asyncio.run(engine.analyze([reading_source()]))
 
 
 def test_a_repeated_framework_is_refused_at_the_engine_too():
