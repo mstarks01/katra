@@ -71,8 +71,8 @@ def _drawn_keys(read: TypedDfd, end: DfdEnd) -> frozenset[str]:
         names = (e.name for e in read.elements if e.trust_boundary == end.name)
     else:
         names = next(g.members for g in read.open_groups if g.name == end.name)
-    keys = {_end_key(end), *map(_element_key, names)}
-    return frozenset(keys - {None})
+    keys = (_end_key(end), *map(_element_key, names))
+    return frozenset(key for key in keys if key is not None)
 
 
 @dataclass(frozen=True)
