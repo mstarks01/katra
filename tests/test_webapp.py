@@ -81,6 +81,7 @@ from webapp.accounts_page import MAX_ACCOUNTS_BODY_BYTES
 from webapp.cell import Settings, Startup
 from webapp.files_page import FilesLimits, file_refusals
 from webapp.identity_sources import MAX_SOURCE_BODY_BYTES
+from webapp.image_files import IMAGE_BODY_LIMIT
 from webapp.login import MAX_LOGIN_BODY_BYTES, ROUTES
 from webapp.main import create_app
 from webapp.oidc_login import MAX_START_BODY_BYTES
@@ -122,7 +123,7 @@ CARRIED: tuple[FrameworkName, ...] = ("stride", "asvs")
 COMPLETE_OPTIONS: dict[FrameworkName, dict] = {"stride": {}, "asvs": {"level": 2}}
 
 
-def stub_settings(runner=None, catalog: bool = False) -> Settings:
+def stub_settings(runner=None, catalog: bool = False, image_model=None) -> Settings:
     """The deployment's settings over a stub runner, as ``build_startup`` reads
     them off a real one.
 
@@ -143,6 +144,7 @@ def stub_settings(runner=None, catalog: bool = False) -> Settings:
         carries_catalog=catalog,
         max_owner_files=WEBAPP_MAX_OWNER_FILES,
         control_limits=WEBAPP_CONTROL_LIMITS,
+        image_model=image_model,
     )
 
 
@@ -402,7 +404,7 @@ def test_every_write_route_refuses_a_request_that_is_not_same_origin(client):
         for method in sorted(getattr(route, "methods", None) or ())
         if ROUTES[(method, route.path)].needs_same_origin(method)
     ]
-    assert len(writes) == 59, writes
+    assert len(writes) == 64, writes
     for method, path in writes:
         response = client.request(
             method, path, json={}, headers={"Sec-Fetch-Site": "cross-site"}
@@ -440,6 +442,8 @@ NO_BODY = {
     ("DELETE", "/teams/{team_id}"),
     ("DELETE", "/teams/{team_id}/members/{owner_id}"),
     ("DELETE", "/workspace/files/{file_id}"),
+    ("POST", "/workspace/files/{file_id}/readings"),
+    ("DELETE", "/workspace/files/{file_id}/readings/{reading_id}"),
     ("DELETE", "/workspace/runs/{run_id}"),
 }
 
@@ -450,7 +454,8 @@ def _body_routes(client) -> list[tuple[str, str, int]]:
 
     A route of a run names a run of the client's own account, because the
     guard answers a missing run before the route reads its body. A route of
-    a Control is left to ``tests/test_webapp_controls.py`` for that reason.
+    a Control is left to ``tests/test_webapp_controls.py`` for that reason, and
+    a route of a reading to ``tests/test_webapp_images.py``.
     """
     limits = {
         "/settings": MAX_SAVE_BYTES,
@@ -479,6 +484,7 @@ def _body_routes(client) -> list[tuple[str, str, int]]:
         "/account/confirm/oidc": MAX_START_BODY_BYTES,
         "/accounts/{owner_id}/limits": MAX_ACCOUNTS_BODY_BYTES,
         "/accounts/{owner_id}": MAX_ACCOUNTS_BODY_BYTES,
+        "/workspace/files/images": IMAGE_BODY_LIMIT,
     }
     routes = [
         (method, route.path)
@@ -487,6 +493,7 @@ def _body_routes(client) -> list[tuple[str, str, int]]:
         if method in {"POST", "PUT", "DELETE"}
         and (method, route.path) not in NO_BODY
         and "{control_id}" not in route.path
+        and "{reading_id}" not in route.path
     ]
     run = run_to_completion(client) if any("{run_id}" in p for _, p in routes) else ""
     return [
@@ -500,7 +507,7 @@ def _body_routes(client) -> list[tuple[str, str, int]]:
 
 
 def test_each_body_route_is_counted(client):
-    assert len(_body_routes(client)) == 32
+    assert len(_body_routes(client)) == 33
 
 
 def test_each_write_route_refuses_a_body_that_is_not_json(client):
@@ -858,6 +865,7 @@ def test_each_run_route_answers_a_malformed_id_as_a_missing_run_before_the_store
                 "evidence_id",
                 "owner_id",
                 "key_id",
+                "reading_id",
                 "invitation_id",
                 "link_code_id",
                 "passkey_id",
@@ -1903,6 +1911,13 @@ PAGE_SCRIPTS = {
         "service_answer.js",
         "files.js",
     ),
+    "webapp/image_files.py": (
+        "sidebar.js",
+        "service_answer.js",
+        "model_diagram.js",
+        "reading_editor.js",
+        "file_reading.js",
+    ),
     "webapp/controls_page.py": (
         "sidebar.js",
         "text_file.js",
@@ -2801,7 +2816,15 @@ class TestTheFilesRoutes:
         assert added.status_code == 201, added.text
         view = added.json()
         assert view.pop("removed_emoji") == 0
-        assert set(view) == {"id", "name", "kind", "format", "size_bytes", "created_at"}
+        assert set(view) == {
+            "id",
+            "name",
+            "kind",
+            "format",
+            "format_label",
+            "size_bytes",
+            "created_at",
+        }
         assert client.get("/workspace/files").json() == [view]
         gone = client.delete(f"/workspace/files/{view['id']}", headers=SAME_ORIGIN)
         assert gone.status_code == 204

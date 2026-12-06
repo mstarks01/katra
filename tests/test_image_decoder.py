@@ -17,6 +17,7 @@ import struct
 import subprocess
 import time
 import zlib
+from pathlib import Path
 
 import pytest
 
@@ -145,6 +146,41 @@ def test_a_heic_file_is_refused_by_its_first_bytes(monkeypatch):
     assert "Export the image as JPEG or PNG" in refusal.message
 
 
+class _Ran(Exception):
+    """The decoder would run."""
+
+
+def _no_decoder(monkeypatch) -> None:
+    """Stop at the decoder's run, with a decoder path that exists."""
+
+    def ran(argv, data):
+        raise _Ran
+
+    monkeypatch.setattr(images, "_run", ran)
+    monkeypatch.setattr(images, "DECODER", Path(__file__))
+
+
+def _past_the_upload_limit(monkeypatch) -> None:
+    """Lift MAX_IMAGE_BYTES for a test of the decoder's own limits, whose
+    file is larger than the service lets reach the decoder."""
+    monkeypatch.setattr(images, "MAX_IMAGE_BYTES", 10**9)
+
+
+def test_a_file_above_the_upload_limit_never_reaches_the_decoder(monkeypatch):
+    """A file above MAX_IMAGE_BYTES, such as an uncompressed TIFF, is refused
+    before the decoder runs, with the words of TOO_LARGE_FILE."""
+    _no_decoder(monkeypatch)
+    refusal = images.decode_image(b"II*\x00" + bytes(images.MAX_IMAGE_BYTES - 3))
+    assert refusal == ImageRefusal(images.TOO_LARGE_FILE, "too_large")
+    assert "10 MB" in refusal.message
+
+
+def test_a_file_at_the_upload_limit_reaches_the_decoder(monkeypatch):
+    _no_decoder(monkeypatch)
+    with pytest.raises(_Ran):
+        images.decode_image(b"II*\x00" + bytes(images.MAX_IMAGE_BYTES - 4))
+
+
 def test_a_file_in_another_format_is_refused():
     refusal = _refused(b"flowchart LR\n  a --> b\n")
 
@@ -249,9 +285,11 @@ def test_a_long_edge_above_2576_px_becomes_2576_px():
     assert decoded.sent_size == (2_576, 859)
 
 
-def test_a_png_above_3_75_mb_shrinks_in_80_percent_steps():
+def test_a_png_above_3_75_mb_shrinks_in_80_percent_steps(monkeypatch):
     """Random RGB pixels at 2,576 px give a PNG of about 20 MB. Each step
-    takes the long edge to 80 %: 2,060, 1,648, 1,318, then 1,054 px."""
+    takes the long edge to 80 %: 2,060, 1,648, 1,318, then 1,054 px. A JPEG
+    of random pixels can be above MAX_IMAGE_BYTES, so the test lifts it."""
+    _past_the_upload_limit(monkeypatch)
     decoded = _decoded(_made("jpeg", 2_576, 2_576, "noise"))
 
     assert decoded.source_size == (2_576, 2_576)
@@ -271,20 +309,27 @@ def test_an_image_still_above_3_75_mb_below_1024_px_is_refused(edge):
     assert f"3.75 MB at a long edge of {edge:,} px" in refusal.message
 
 
-def test_a_decode_that_does_not_fit_in_the_memory_budget_is_refused_first():
+def test_a_decode_that_does_not_fit_in_the_memory_budget_is_refused_first(
+    monkeypatch,
+):
     """An uncompressed RGBA TIFF of 7,071 × 7,071 px is 200 MB of file and
     200 MB of pixels. The TIFF decoder holds the pixels twice, so the decode
-    does not fit in 512 MiB, and the decoder refuses it before the decode."""
+    does not fit in 512 MiB, and the decoder refuses it before the decode. The
+    service refuses such a file before the decoder (MAX_IMAGE_BYTES), so the
+    test lifts that limit to reach the decoder's own budget."""
+    _past_the_upload_limit(monkeypatch)
     refusal = _refused(_made("tiff", 7_071, 7_071))
 
     assert refusal.cause == "too_large"
     assert "512 MiB of memory" in refusal.message
 
 
-def test_a_decode_inside_the_memory_budget_decodes_under_the_limit():
+def test_a_decode_inside_the_memory_budget_decodes_under_the_limit(monkeypatch):
     """An uncompressed RGBA TIFF of 6,000 × 6,000 px is 144 MB of file and
     144 MB of pixels. It fits in the budget, and it decodes under the 512 MiB
-    limit of the sandbox."""
+    limit of the sandbox. The test lifts MAX_IMAGE_BYTES, as the test above
+    does."""
+    _past_the_upload_limit(monkeypatch)
     decoded = _decoded(_made("tiff", 6_000, 6_000))
 
     assert decoded.sent_size == (2_576, 2_576)
@@ -382,14 +427,19 @@ def test_the_second_filter_reads_the_launcher_s_call_numbers():
 
 
 @pytest.mark.parametrize(("fmt", "padding"), [("jpeg", 32), ("gif", 80)])
-def test_a_format_that_holds_more_copies_is_refused_before_the_decode(fmt, padding):
+def test_a_format_that_holds_more_copies_is_refused_before_the_decode(
+    monkeypatch, fmt, padding
+):
     """A progressive JPEG can hold three copies of its pixel data, and a GIF
     frame inside a larger canvas two. So a 50-megapixel JPEG with 32 MiB of
     source, or a GIF with 80 MiB, does not fit in 512 MiB. With one copy each
-    would fit."""
+    would fit. The file is above MAX_IMAGE_BYTES, so the test lifts it, and
+    the refusal is the decoder's memory refusal, not the service's size one."""
+    _past_the_upload_limit(monkeypatch)
     refusal = _refused(_made(fmt, 7_071, 7_071) + bytes(padding * 1024**2))
 
     assert refusal.cause == "too_large"
+    assert "512 MiB of memory" in refusal.message
 
 
 def test_the_decoder_puts_on_its_second_filter_as_its_first_step():

@@ -17,7 +17,8 @@ image whose PNG is still too large at the smallest long edge that it sends.
 ``image_decoder/src/main.rs`` holds these limits, and its refusal states the
 values that the message here shows.
 
-The service refuses a HEIC file by its first bytes, before the decoder runs.
+The service refuses a HEIC file by its first bytes, and a file above
+:data:`MAX_IMAGE_BYTES`, before the decoder runs.
 
 **Two outcomes, and an install fault that is neither.** An image that the
 decoder writes as a PNG is a :class:`DecodedImage`. An image that it refuses,
@@ -43,7 +44,10 @@ from katra.deployment import DEFAULT_IMAGE_DECODER_DIR
 __all__ = [
     "DECODER",
     "DECODE_TIMEOUT_SECONDS",
+    "IMAGE_EXTENSIONS",
+    "MAX_IMAGE_BYTES",
     "MAX_SENT_EDGE",
+    "TOO_LARGE_FILE",
     "DecodeOutcome",
     "DecodedImage",
     "DecoderCause",
@@ -58,6 +62,32 @@ __all__ = [
 #: target.
 DECODER = DEFAULT_IMAGE_DECODER_DIR.joinpath(
     "target", "x86_64-unknown-linux-musl", "release", "katra-image-decoder"
+)
+
+#: The most bytes of an uploaded image that the decoder gets: 10 MB. The model
+#: gets a PNG of at most 2,576 px on its long edge and 3.75 MB, so a larger
+#: upload gives the model no more detail. A diagram export is a few MB, and a
+#: usual 12-megapixel phone photo is 2 to 6 MB. A full 48-megapixel photo, or
+#: an uncompressed TIFF or BMP, gets the refusal that asks for a smaller
+#: export. The bound also holds the request body of an upload, and so the
+#: memory of the service, to about 14 MB.
+MAX_IMAGE_BYTES = 10_000_000
+
+
+#: The file extensions of an image that a page sends to the decoder: the six
+#: formats of the decoder, and HEIC, which the service refuses with the words
+#: of :func:`decode_image`.
+IMAGE_EXTENSIONS = (
+    ".png",
+    ".jpg",
+    ".jpeg",
+    ".webp",
+    ".gif",
+    ".bmp",
+    ".tif",
+    ".tiff",
+    ".heic",
+    ".heif",
 )
 
 #: The longest that a decode may take, in seconds, about eight times the
@@ -86,6 +116,15 @@ _HEIC_BRANDS = frozenset(
 #: ``image_decoder/src/main.rs``, which a test holds equal. A reading reserves
 #: its tokens for an image of this size before the decode.
 MAX_SENT_EDGE = 2_576
+
+#: The refusal of a file above :data:`MAX_IMAGE_BYTES`. The Files page shows
+#: it too, for a file that it does not send.
+TOO_LARGE_FILE = (
+    f"The file is larger than {MAX_IMAGE_BYTES / 1_000_000:g} MB, the most that"
+    " the service decodes. Export the image at a smaller size, such as"
+    f" {MAX_SENT_EDGE:,} px on its long edge, as PNG or JPEG, then upload it"
+    " again."
+)
 
 #: The most bytes of the JSON line before the PNG. The line of a correct
 #: decoder holds four numbers.
@@ -166,6 +205,8 @@ def decode_image(data: bytes) -> DecodeOutcome:
             " then upload it again.",
             "heic",
         )
+    if len(data) > MAX_IMAGE_BYTES:
+        return ImageRefusal(TOO_LARGE_FILE, "too_large")
     if not DECODER.is_file():
         raise ImageDecoderMissing(
             f"the image decoder is not built: {DECODER} does not exist;"

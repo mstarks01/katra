@@ -171,6 +171,8 @@ def _read(model: BaseLlm, store, *, selection=SELECTION, budget=BUDGET):
         reader=ImageModel(model=model, selection=selection, sampling=SAMPLING),
         store=store,
         budget=budget,
+        keep_file=None,
+        source_size=None,
     )
 
 
@@ -416,6 +418,73 @@ class TestTheReading:
         model = scripted()
 
         assert run(model, store) == ReadingRefusal(refused.message, "image")
+        (usage,) = usage_of(store)
+        assert model.requests == []
+        assert (usage.measured_tokens, usage.status) == (0, "completed")
+
+    def _upload(self, model, store, keep_file):
+        return asyncio.run(
+            read_image(
+                b"the uploaded bytes",
+                owner_id="owner-1",
+                owner_file_id=None,
+                name=None,
+                reader=ImageModel(model=model, selection=SELECTION, sampling=SAMPLING),
+                store=store,
+                budget=BUDGET,
+                keep_file=keep_file,
+                source_size=None,
+            )
+        )
+
+    def test_a_files_upload_keeps_the_png_before_the_call(self, decode, store):
+        model = scripted()
+        kept: list[DecodedImage] = []
+
+        async def keep(image: DecodedImage) -> str:
+            assert model.requests == []
+            kept.append(image)
+            return "file-" + "a" * 32
+
+        row = self._upload(model, store, keep)
+
+        assert isinstance(row, ReadingRow)
+        assert (kept, row.owner_file_id, row.name) == (
+            [DECODED],
+            "file-" + "a" * 32,
+            None,
+        )
+
+    def test_a_files_upload_names_its_file_through_keep_file_alone(self, decode, store):
+        async def keep(_: DecodedImage) -> str:
+            return "file-" + "a" * 32
+
+        with pytest.raises(ValueError, match="keep_file alone"):
+            asyncio.run(
+                read_image(
+                    b"the uploaded bytes",
+                    owner_id="owner-1",
+                    owner_file_id=None,
+                    name="diagram.png",
+                    reader=ImageModel(
+                        model=scripted(), selection=SELECTION, sampling=SAMPLING
+                    ),
+                    store=store,
+                    budget=BUDGET,
+                    keep_file=keep,
+                    source_size=None,
+                )
+            )
+        assert usage_of(store) == []
+
+    def test_a_refused_file_makes_no_call_and_spends_nothing(self, decode, store):
+        model = scripted()
+        refusal = ReadingRefusal("You already have a file named “A”.", "file")
+
+        async def refuse(_: DecodedImage) -> ReadingRefusal:
+            return refusal
+
+        assert self._upload(model, store, refuse) == refusal
         (usage,) = usage_of(store)
         assert model.requests == []
         assert (usage.measured_tokens, usage.status) == (0, "completed")

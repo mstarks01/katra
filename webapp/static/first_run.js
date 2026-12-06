@@ -130,16 +130,24 @@
   // lists the files in Files in a dialog, and the form lists the chosen ones.
   // The submission sends only the chosen IDs: the server reads each text from
   // the store. A chosen file that the list no longer holds stays on the form
-  // as "Missing" until it is removed.
+  // as "Missing" until it is removed. An image file goes in as its confirmed
+  // reading (ADR 0164), so only an image with a confirmed reading is offered.
   const filesRows = document.getElementById("files-rows");
   const chosenList = document.getElementById("chosen-files");
   let ownerFiles = [];
   const chosen = new Set();
   const chosenFiles = () => ownerFiles.filter((file) => chosen.has(file.id));
+  // The server counts the text of a reading, not the bytes of its image.
+  const chosenTexts = () => chosenFiles().filter((file) => !file.readings);
+  const chosenImages = () => chosenFiles().filter((file) => file.readings);
+  const textIds = () => {
+    const images = new Set(chosenImages().map((file) => file.id));
+    return [...chosen].filter((id) => !images.has(id));
+  };
   const updateDescriptionRemaining = () => {
     const used = [box.value, ...held().map(([, upload]) => upload.text)]
       .reduce((sum, text) => sum + new TextEncoder().encode(text).length, 0)
-      + chosenFiles().reduce((sum, file) => sum + file.size_bytes, 0);
+      + chosenTexts().reduce((sum, file) => sum + file.size_bytes, 0);
     const remaining = maxDescriptionBytes - used;
     remainingNote.textContent = remaining < 0
       ? "The description and the files are too long. Remove a file or shorten the description."
@@ -203,7 +211,11 @@
       name.textContent = file.name;
       const facts = document.createElement("span");
       facts.className = "hint";
-      facts.textContent = `${textFile.kindLabel(file.kind)} · ${textFile.formatLabel(file.format)} · ${textFile.size(file.size_bytes)}`;
+      facts.textContent = `${textFile.kindLabel(file.kind)} · ${file.format_label} · ${textFile.size(file.size_bytes)}`;
+      if (file.readings && !file.readings.confirmed) {
+        tick.disabled = !chosen.has(file.id);
+        facts.textContent += " · Confirm its reading in Files first";
+      }
       row.append(tick, name, facts);
       return row;
     });
@@ -358,6 +370,10 @@
       fail("The description and the files are too long. Remove a file or shorten the description.");
       return;
     }
+    if (chosenImages().some((file) => !file.readings.confirmed)) {
+      fail("A chosen diagram image has no confirmed reading. Confirm it in Files, or remove it.");
+      return;
+    }
 
     // A job with Controls pauses even with the questions off: the service
     // continues it at once (ADR 0125).
@@ -376,7 +392,10 @@
           frameworks,
           questions: Boolean(ask && ask.checked),
           answers_from: document.getElementById("answers-from")?.value || undefined,
-          owner_files: chosen.size ? [...chosen] : undefined,
+          // A chosen file that the list no longer holds goes as a file, and
+          // the server refuses it as missing.
+          owner_files: textIds().length ? textIds() : undefined,
+          readings: chosenImages().length ? chosenImages().map((file) => file.readings.confirmed) : undefined,
           controls,
         }),
       });

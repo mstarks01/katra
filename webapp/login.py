@@ -181,6 +181,19 @@ _CONTROL_ROUTES: tuple[tuple[str, str, Verb], ...] = (
 )
 
 
+#: The method, the path and the verb of each route of an image file and the
+#: review of its readings (ADR 0164).
+_IMAGE_FILE_ROUTES: tuple[tuple[str, str, Verb], ...] = (
+    ("GET", "/workspace/files/{file_id}/image", "read"),
+    ("GET", "/files/{file_id}/reading", "read"),
+    ("GET", "/workspace/files/{file_id}/readings", "read"),
+    ("POST", "/workspace/files/{file_id}/readings", "change"),
+    ("PUT", "/workspace/files/{file_id}/readings/{reading_id}", "change"),
+    ("POST", "/workspace/files/{file_id}/readings/{reading_id}/confirm", "change"),
+    ("DELETE", "/workspace/files/{file_id}/readings/{reading_id}", "change"),
+)
+
+
 #: The method, the path and the verb of each route of the Teams page.
 _TEAM_ROUTES: tuple[tuple[str, str, Verb], ...] = (
     ("GET", "/teams", "read"),
@@ -368,6 +381,19 @@ ROUTES: dict[tuple[str, str], RouteRow] = {
         target="file_id",
         kind="file",
     ),
+    ("POST", "/workspace/files/images"): RouteRow(
+        credential="session", family="files", verb="create"
+    ),
+    **{
+        (method, path): RouteRow(
+            credential="session",
+            family="files",
+            verb=verb,
+            target="file_id",
+            kind="file",
+        )
+        for method, path, verb in _IMAGE_FILE_ROUTES
+    },
     ("GET", "/controls"): RouteRow(
         credential="session", family="controls", verb="create"
     ),
@@ -521,7 +547,7 @@ async def _session_caller(request: Request) -> Caller:
 
 #: The refusal of a missing target, by its kind. The table answers for every
 #: name of :data:`~katra.account_model.TargetKind`.
-_NOT_FOUND: dict[TargetKind, str] = {
+NOT_FOUND: dict[TargetKind, str] = {
     "job": "This analysis is no longer available.",
     "control": "This Control is no longer in Controls.",
     "file": "This file is no longer in Files.",
@@ -659,7 +685,7 @@ def _answer_to(refusal: Refusal, target: Target | None) -> Answer:
     """The page's answer to a refusal of :func:`~katra.authorization.authorize`."""
     if isinstance(refusal, NotFound):
         kind: TargetKind = "account" if target is None else target.kind
-        return Answer(JSONResponse({"message": _NOT_FOUND[kind]}, status_code=404))
+        return Answer(JSONResponse({"message": NOT_FOUND[kind]}, status_code=404))
     if isinstance(refusal, ReauthRequired):
         return _refusal(401, "reauth-required")
     return Answer(

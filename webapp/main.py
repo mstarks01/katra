@@ -188,6 +188,7 @@ from webapp.identity_sources import (
     OidcState,
     add_identity_source_routes,
 )
+from webapp.image_files import add_image_file_routes
 from webapp.job_refusals import add_refusal_handlers
 from webapp.login import (
     Access,
@@ -528,6 +529,7 @@ def create_app(
     add_settings_routes(app, deployment_settings, gate)
     add_admin_page_routes(app, cell, gate)
     add_file_routes(app, cell, workspace.store)
+    add_image_file_routes(app, cell, workspace.store)
     add_control_routes(app, cell, workspace.store)
 
     add_run_routes(app, cell, workspace)

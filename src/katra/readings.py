@@ -63,6 +63,7 @@ __all__ = [
     "EndSide",
     "ImageFacts",
     "ImageRead",
+    "NotConfirmable",
     "OpenGroup",
     "ReadingRow",
     "SourceReading",
@@ -398,16 +399,21 @@ class TypedDfd(_Shape):
         return len(self.elements) + len(self.trust_boundaries) + len(self.data_flows)
 
 
+class NotConfirmable(ValueError):
+    """A reading that a person cannot confirm yet. The message tells the
+    person what to change."""
+
+
 def require_confirmable(dfd: TypedDfd) -> TypedDfd:
-    """``dfd``, or :class:`ValueError` while a flow end is not an element or
-    while the reading holds more items than a System Model may."""
+    """``dfd``, or :class:`NotConfirmable` while a flow end is not an element
+    or while the reading holds more items than a System Model may."""
     if dfd.open_ends():
-        raise ValueError(
+        raise NotConfirmable(
             f"{dfd.open_ends()} data flow end(s) are a trust boundary or a group;"
             " point each end at an element"
         )
     if dfd.items() > MAX_ELEMENTS:
-        raise ValueError(
+        raise NotConfirmable(
             f"the reading holds {dfd.items()} elements, trust boundaries and data"
             f" flows, over the {MAX_ELEMENTS} that a model may hold; delete some"
             " of them, or split the diagram"

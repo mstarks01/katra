@@ -4,6 +4,12 @@
 (() => {
   const el = (id) => document.getElementById(id);
   const limits = JSON.parse(el("files_limits").textContent);
+  // The image upload: whether the service reads images, the extensions that
+  // select it, and the most bytes of an image (katra.images).
+  const images = JSON.parse(el("image_upload").textContent);
+  const isImage = (name) => images.reads_images
+    && images.extensions.some((extension) => name.toLowerCase().endsWith(extension));
+  el("image-hint").hidden = !images.reads_images;
   const cell = (text, className) => {
     const td = document.createElement("td");
     td.textContent = text;
@@ -31,6 +37,15 @@
   el("files-kind").append(...[...new Set(textFile.rows.flatMap((row) => row.kinds))]
     .map((kind) => option(kind, textFile.kindLabel(kind))));
   el("files-format").append(...textFile.rows.map((row) => option(row.format, row.label)));
+  if (images.reads_images) el("files-format").append(option(images.format, images.format_label));
+
+  // The words of the readings of an image file.
+  const readingWords = (readings) => {
+    if (readings.draft && readings.confirmed) return "Confirmed, with a draft to review";
+    if (readings.draft) return "Draft to review";
+    if (readings.confirmed) return "Confirmed";
+    return "No reading";
+  };
 
   const draw = () => {
     el("files-count").textContent = `${files.length} of ${limits.max_owner_files} files`;
@@ -46,7 +61,7 @@
     el("files-empty").hidden = Boolean(shown.length);
     el("files-empty").textContent = files.length
       ? "No files match your filters."
-      : "No files yet. Upload a transcript or a Mermaid diagram.";
+      : `No files yet. Upload a transcript${images.reads_images ? ", a Mermaid diagram or a diagram image" : " or a Mermaid diagram"}.`;
     el("files-list").replaceChildren(...shown.map((file) => {
       const row = document.createElement("tr");
       const added = document.createElement("time");
@@ -65,11 +80,21 @@
         el("delete-dialog").showModal();
       });
       const actions = document.createElement("td");
+      if (file.format === images.format) {
+        const review = document.createElement("a");
+        review.href = `/files/${encodeURIComponent(file.id)}/reading`;
+        review.textContent = "Review";
+        review.setAttribute("aria-label", `Review the reading of ${file.name}`);
+        const state = document.createElement("span");
+        state.className = "hint";
+        state.textContent = ` ${readingWords(file.readings)} `;
+        actions.append(review, state);
+      }
       actions.append(remove);
       row.append(
         cell(file.name, "name"),
         cell(textFile.kindLabel(file.kind)),
-        cell(textFile.formatLabel(file.format)),
+        cell(file.format_label),
         cell(textFile.size(file.size_bytes), "size"),
         when,
         actions,
@@ -109,6 +134,10 @@
       show("files-problem", textFile.refusals.at_limit);
       return;
     }
+    if (isImage(file.name)) {
+      pickImage(file, pick);
+      return;
+    }
     const read = await textFile.read(file, limits.max_bytes, "Files keeps");
     if (pick !== picks) return;
     if (read.error) {
@@ -116,7 +145,7 @@
       return;
     }
     show("files-problem", "");
-    pending = { row: read.row, text: read.text, kind: read.row.default_kind };
+    pending = { row: read.row, text: read.text, kind: read.row.default_kind, image: null };
     el("upload-facts").textContent = `File: ${file.name} · ${read.row.label} · ${textFile.size(new TextEncoder().encode(read.text).length)}`;
     el("upload-name").value = file.name.slice(0, limits.name_chars);
     el("upload-name").maxLength = limits.name_chars;
@@ -154,6 +183,10 @@
     // The dialog can close and open on another file while this save runs:
     // the answer then changes only the list and the notice.
     const sending = pending;
+    if (sending.image) {
+      await saveImage(sending, name);
+      return;
+    }
     try {
       const saved = await fetch("/workspace/files", {
         method: "POST",
@@ -179,6 +212,64 @@
       el("upload-save").disabled = false;
     }
   });
+
+  // An image is read in the browser only as its bytes. The server decodes it
+  // in its sandbox and refuses each image that it does not read.
+  const pickImage = (file, pick) => {
+    if (file.size > images.max_bytes) {
+      show("files-problem", images.too_large);
+      return;
+    }
+    const reader = new FileReader();
+    reader.addEventListener("load", () => {
+      if (pick !== picks) return;
+      show("files-problem", "");
+      // A data URL is "data:<type>;base64,<data>": the server takes the data.
+      const data = String(reader.result).split(",", 2)[1] || "";
+      pending = { row: null, text: null, kind: "diagram", image: data };
+      el("upload-facts").textContent = `File: ${file.name} · Image · ${textFile.size(file.size)}`;
+      el("upload-name").value = file.name.slice(0, limits.name_chars);
+      el("upload-name").maxLength = limits.name_chars;
+      el("upload-kinds").hidden = true;
+      el("upload-fixed-kind").hidden = false;
+      el("upload-fixed-kind").textContent = "Kind: Diagram. A model reads the image when you save it, and you then review the reading.";
+      show("upload-problem", "");
+      el("upload-dialog").showModal();
+    });
+    reader.addEventListener("error", () => {
+      if (pick === picks) show("files-problem", "The page could not read this image. Choose it again.");
+    });
+    reader.readAsDataURL(file);
+  };
+  const saveImage = async (sending, name) => {
+    show("upload-problem", "");
+    el("upload-fixed-kind").textContent = "The model reads the image. This can take a minute.";
+    try {
+      const saved = await fetch("/workspace/files/images", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, data: sending.image }),
+      });
+      if (!saved.ok) {
+        const message = await messageOf(saved, "The service could not read the image. Check Files before you upload again.");
+        if (pending === sending) {
+          show("upload-problem", message);
+          el("upload-fixed-kind").textContent = "Kind: Diagram.";
+        }
+        return;
+      }
+      const body = await jsonOf(saved);
+      if (body?.id) {
+        window.location.assign(`/files/${encodeURIComponent(body.id)}/reading`);
+        return;
+      }
+      await load();
+    } catch {
+      if (pending === sending) show("upload-problem", "The connection was interrupted. Check Files before you upload again.");
+    } finally {
+      el("upload-save").disabled = false;
+    }
+  };
 
   el("delete-cancel").addEventListener("click", () => {
     deleting = null;

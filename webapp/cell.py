@@ -15,13 +15,15 @@ from dataclasses import dataclass, field
 from katra import ConfigError, FrameworkName
 from katra.api import max_body_bytes
 from katra.authorization import Restrictions
+from katra.binding import build_tier_adapters
 from katra.budgets import BudgetPolicy
 from katra.certification import CertificationGate
 from katra.controls import ControlLimits
 from katra.deployment import Deployment
+from katra.image_reading import ImageModel
 from katra.job_answers import JobAnswers, RunnerFor
 from katra.jobs import WorkStore
-from katra.model_tiers import ModelTierConfig
+from katra.model_tiers import READ_IMAGE_NODE, ModelTierConfig
 from katra.sources import SourceLimits
 
 logger = logging.getLogger("webapp")
@@ -45,6 +47,9 @@ class Settings:
     max_owner_files: int
     #: The bounds on the Controls of each account (ADR 0127).
     control_limits: ControlLimits
+    #: The model of ``read_image``, or ``None`` where its row does not state
+    #: ``reads_images``: the Files page then offers no image (ADR 0164).
+    image_model: ImageModel | None
     gate: CertificationGate | None = None
 
 
@@ -62,6 +67,7 @@ class Current:
     deadline_seconds: float
     max_owner_files: int
     control_limits: ControlLimits
+    image_model: ImageModel | None
 
     def body_limit(self) -> int:
         """The most bytes of a route's JSON body under the deployment's source
@@ -170,6 +176,7 @@ class Startup:
             deadline_seconds=settings.deadline_seconds,
             max_owner_files=settings.max_owner_files,
             control_limits=settings.control_limits,
+            image_model=settings.image_model,
         )
 
 
@@ -201,6 +208,7 @@ def build_startup(env: Mapping[str, str]) -> Startup:
     try:
         deployment = Deployment.from_env(env)
         deployment.runner(deployment.carried_frameworks)
+        reader = image_model(deployment)
     except ConfigError as exc:
         logger.error("the Deployment did not build: %s", exc)
         tiers = deployment.tiers if deployment is not None else None
@@ -214,6 +222,7 @@ def build_startup(env: Mapping[str, str]) -> Startup:
             places=deployment.resilience.install_running_jobs,
             max_owner_files=deployment.resilience.max_owner_files,
             control_limits=deployment.resilience.control_limits(),
+            image_model=reader,
             deadline_seconds=deployment.job_deadline_seconds(),
             carries_catalog=deployment.carries_catalog,
             gate=deployment.gate,
@@ -221,6 +230,24 @@ def build_startup(env: Mapping[str, str]) -> Startup:
         carried_frameworks=deployment.carried_frameworks,
         tiers=deployment.tiers,
         error=None,
+    )
+
+
+def image_model(deployment: Deployment) -> ImageModel | None:
+    """The model that ``read_image`` runs on in ``deployment``, or ``None``
+    where its row does not state ``reads_images`` (ADR 0164). The build of
+    its adapter runs the checks of each binding, the image-request check too."""
+    binding = deployment.tiers.binding_of(READ_IMAGE_NODE)
+    selection = deployment.tiers.selection_for(binding)
+    if not selection.reads_images:
+        return None
+    adapters = build_tier_adapters(
+        deployment.tiers, deployment.sampling, deployment.resilience, env=deployment.env
+    )
+    return ImageModel(
+        model=adapters[binding],
+        selection=selection,
+        sampling=deployment.sampling.for_binding(binding),
     )
 
 
