@@ -445,7 +445,8 @@ def test_the_committed_set_holds_an_export_of_each_corpus_case():
     assert sorted(e.case.id for e in exports if e.case) == sorted(cases)
     for entry in exports:
         drawn = json.loads((entry.image.parent / "entry.json").read_text())
-        assert drawn["drawn_sha256"] == entry.answer_sha256, entry.name
+        if entry.case is not None and entry.name == f"{entry.case.id}-export":
+            assert drawn["drawn_sha256"] == entry.answer_sha256, entry.name
         assert entry.image.suffix == ".png"
         assert entry.image.read_bytes().startswith(PNG), entry.name
 

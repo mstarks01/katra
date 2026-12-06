@@ -61,11 +61,11 @@ HOLDOUT_READERS = {
     "evals/harness/promotion.py": "a promotion gate is what the holdout serves",
     "evals/build_reading_exports.py:main": (
         "it draws an export image of each case for the reading eval set (#2597),"
-        " holdout case 21 too"
+        " the held-out cases too"
     ),
     "evals/harness/reading_set.py:load_reading": (
         "the reading eval set scores an image of each case (#2597); score_reading"
-        " and render report the figures of holdout case 21 beside the others"
+        " and render report the figures of the held-out cases beside the others"
     ),
     "evals/harness/reference.py:load_corpus": (
         "it is the corpus loader; each caller filters it or has its own row"
@@ -74,14 +74,17 @@ HOLDOUT_READERS = {
         "it reads the sources of the case that a critic-review fixture names"
     ),
     "evals/harness/critic_replay.py:_from_failure": (
-        "its one command, critic-replay, calls refuse_holdout on the case first"
+        "its two commands, critic-replay and recritic-replay, call"
+        " refuse_holdout on the case first"
     ),
     "evals/harness/judge_replay.py:moved_sources": (
         "it compares the source digest of each case that a sweep scored; it"
         " reads no loss of a case"
     ),
-    "evals/harness/near_misses.py": (
-        "a person rules a near miss on any case, as a sitting holds any case"
+    **dict.fromkeys(
+        ("evals/harness/near_misses.py:record", "evals/harness/near_misses.py:_append"),
+        "it writes a person's ruling to the case that a returned ballot row"
+        " names; command_near_misses issues a ballot of development cases only",
     ),
     "evals/harness/preflight.py:keys_of": (
         "the pre-flight of a corpus addition reads the recorded findings of"
@@ -100,7 +103,7 @@ HOLDOUT_READERS = {
             "evals/experiments/QA-2026-11-25-01/e2/e2_summary.py",
         ),
         "the script of a finished experiment, kept as the record of its ledger"
-        " row; it read the cases that the row names",
+        " row; no command runs it",
     ),
     "evals/harness/sitting.py": "a person holds a sitting on a holdout case too",
     "evals/harness/envelope.py": "the offline sitting reads every case",
@@ -164,13 +167,16 @@ def _loaders() -> set[str]:
 
 
 def _module(relative: str, tree: ast.Module) -> object:
-    """The module at ``relative``, or, for a script that imports a module
-    beside it, a stand-in that holds each name the script imports from
+    """The module at ``relative``, or, for an experiment script that imports a
+    module beside it, a stand-in that holds each name the script imports from
     ``evals.harness.reference``: an experiment script runs from its own
-    folder, so it does not import from the repository root."""
+    folder, so it does not import from the repository root. Any other module
+    that does not import fails the lint."""
     try:
         return importlib.import_module(relative.removesuffix(".py").replace("/", "."))
     except ImportError:
+        if not relative.startswith("evals/experiments/"):
+            raise
         names = {
             alias.asname or alias.name: getattr(reference, alias.name, None)
             for node in ast.walk(tree)
