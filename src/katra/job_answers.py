@@ -63,6 +63,7 @@ from katra.deployment import FrameworkNotCarried
 from katra.detected_facts import detected_facts
 from katra.diagrams import DiagramReaderMissing
 from katra.element_hues import element_hues
+from katra.emoji import without_emoji
 from katra.errors import ConfigError, refusal_text
 from katra.execution import measured_input
 from katra.fact_answers import FactAnswer, fact_label
@@ -512,10 +513,39 @@ class AnswersSaved:
 
 @dataclass(frozen=True)
 class Started:
-    """A job admitted and started: a submission, a Resumed Job or an amended job."""
+    """A job admitted and started: a submission, a Resumed Job or an amended job.
+
+    ``removed_emoji`` counts the emoji that a submission's own sources lost
+    (:func:`~katra.emoji.without_emoji`).
+    """
 
     job_id: str
     status: JobStatus
+    removed_emoji: int = 0
+
+
+def sources_without_emoji(sources: Sequence[Source]) -> tuple[list[Source], int]:
+    """``sources`` with each emoji removed from each text, and the count of
+    emoji removed.
+
+    A text that holds only emoji is refused as :class:`Refused`, because the
+    removal leaves no text.
+    """
+    kept = []
+    removed = 0
+    for source in sources:
+        text, count = without_emoji(source.text)
+        if count:
+            try:
+                source = Source.model_validate(source.model_dump() | {"text": text})
+            except ValidationError:
+                raise Refused(
+                    f"The source “{source.label}” holds only emoji, and the"
+                    " service removes each emoji. Add the text of the source."
+                ) from None
+        kept.append(source)
+        removed += count
+    return kept, removed
 
 
 @dataclass(frozen=True)
@@ -821,7 +851,8 @@ class JobAnswers:
            gets the refusal of one that the deployment does not carry
            (ADR 0148);
         2. the sources: the body's, with a caller's ``owner_file_id`` refused
-           (:func:`~katra.links.refuse_owner_file_sources`), then a
+           (:func:`~katra.links.refuse_owner_file_sources`) and each emoji
+           removed (:func:`sources_without_emoji`), then a
            copy of each Owner File it names (:meth:`owner_file_sources`), and
            a caller's own ``answers`` Source refused as :class:`Refused` by
            :func:`~katra.links.refuse_answers_source`;
@@ -845,6 +876,7 @@ class JobAnswers:
         )
         sources = list(submission.sources)
         self._refusing(refuse_owner_file_sources, sources)
+        sources, removed = sources_without_emoji(sources)
         sources += await self.owner_file_sources(owner_id, submission.owner_files)
         controls = await self.control_copies(owner_id, submission.controls)
         names = [framework.name for framework in selection]
@@ -870,7 +902,8 @@ class JobAnswers:
             continues_at_pause=bool(controls) and not submission.questions,
             assertion_pass=self.carries_catalog,
         )
-        return await self.admit(record, start=start)
+        started = await self.admit(record, start=start)
+        return replace(started, removed_emoji=removed)
 
     async def owner_file_sources(
         self, owner_id: str, file_ids: Sequence[str]

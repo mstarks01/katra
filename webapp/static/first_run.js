@@ -389,8 +389,13 @@
         formControls.load();
         return;
       }
-      const run = (await jsonOf(started))?.run;
+      const answer = await jsonOf(started);
+      const run = answer?.run;
       if (!run) throw new Error("the answer names no run");
+      const removedNote = document.getElementById("workspace-message");
+      if (answer.removed_emoji && removedNote) {
+        removedNote.textContent = `Removed ${answer.removed_emoji} emoji from the sources.`;
+      }
       follow(run);
     } catch {
       fail("The connection was interrupted. Check Analyses before starting again.");

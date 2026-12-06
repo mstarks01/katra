@@ -75,7 +75,7 @@ _NOT_RUNNING = "This analysis is not running."
 #: A fixed sentence, so a refusal never echoes the name it refused.
 _NAME_REFUSED = (
     f"Use an analysis name of at most {MAX_SYSTEM_NAME_CHARS} characters, on one"
-    " line, with no control, formatting or invisible characters."
+    " line, with no control, formatting, invisible or emoji characters."
 )
 
 
@@ -541,7 +541,9 @@ def add_run_routes(app: FastAPI, cell: Cell, workspace: Workspace) -> None:
             # A restricted framework and one that the install does not carry
             # get this one 422 (ADR 0148).
             return json_message(422, refusal_text(exc))
-        return JSONResponse({"run": started.job_id})
+        return JSONResponse(
+            {"run": started.job_id, "removed_emoji": started.removed_emoji}
+        )
 
     @app.post("/answer/{run_id}")
     async def answer(run_id: str, request: Request) -> Response:

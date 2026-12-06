@@ -59,13 +59,17 @@ BASELINES = Path(__file__).resolve().parent.parent / "evals" / "baselines"
             rejected_because="evidence",
             reason="Mitigated by the \u202egateway\u202c.",
         ),
+        ProposedVerdict(
+            rejected_because="evidence",
+            reason="Locked \U0001f512 behind the gateway.",
+        ),
     ],
-    ids=["address-in-a-subject", "bidi-in-a-reason"],
+    ids=["address-in-a-subject", "bidi-in-a-reason", "emoji-in-a-reason"],
 )
 def test_a_ruling_the_free_text_rule_refuses_goes_to_the_re_ask(verdict):
-    """A critic ruling that holds an address or a bidi control never reaches
-    the report or a Fact Question: the review sends it to the bounded re-ask,
-    and the report holds the re-ask's ruling and one mark."""
+    """A critic ruling that holds an address, a bidi control or an emoji never
+    reaches the report or a Fact Question: the review sends it to the bounded
+    re-ask, and the report holds the re-ask's ruling and one mark."""
     replies = happy_replies()
     replies[CRITIC] = claims_json(sample_ruling("S-01", verdict=verdict))
     replies[RECRITIC] = claims_json(sample_ruling("S-01"))
@@ -83,6 +87,7 @@ def test_a_ruling_the_free_text_rule_refuses_goes_to_the_re_ask(verdict):
     assert not any("evil.example" in label for label in labels)
     assert "evil.example" not in report.model_dump_json()
     assert "\u202e" not in report.model_dump_json()
+    assert "\U0001f512" not in report.model_dump_json()
     assert [mark.kind for mark in block(report).unreconciled_rulings] == [
         "refused-text"
     ]
@@ -97,6 +102,13 @@ def test_a_ruling_the_free_text_rule_refuses_goes_to_the_re_ask(verdict):
         "A tab\there",
         "Private \ue000 use",
         "Ideographic\U000e0100selector",
+        "Locked \U0001f512",
+        "Skin tone \U0001f44d\U0001f3fd",
+        "Red \u2764\ufe0f heart",
+        "Keycap 1\ufe0f\u20e3",
+        "Text style \u26a0\ufe0e",
+        "Hangul\u3164filler",
+        "Grapheme\u034fjoiner",
     ],
 )
 def test_the_allowlist_refuses_control_and_format_characters(text):
@@ -237,6 +249,14 @@ def test_a_lane_batch_with_an_address_fails_its_schema():
 
     with pytest.raises(ValidationError, match=r"claims\.0\.mitigations\.0\.detail"):
         ThreatProposals.model_validate_json(claims_json(phishing))
+
+
+def test_a_lane_batch_with_an_emoji_fails_its_schema():
+    """The node's schema re-ask names the place of the emoji."""
+    pictured = sample_proposal(title="Locked \U0001f512 store")
+
+    with pytest.raises(ValidationError, match=r"claims\.0\.title"):
+        ThreatProposals.model_validate_json(claims_json(pictured))
 
 
 def test_a_batch_read_back_from_state_is_not_judged_again():

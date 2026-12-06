@@ -1,29 +1,35 @@
-"""The rule that shows an invisible character in a report.
+"""The rule that shows a character as its code point in a report.
 
-A source and a model can put a format character into report text. Such a
-character runs no code, but a renderer applies it without a sign: a
-right-to-left override can reverse the visible order of a quoted file name,
-and tag characters can carry a hidden sentence. A reviewer then reads a report
-that differs from its data. Each output that a person reads writes each
-character of :data:`INVISIBLE` as its code point, for example ``<U+202E>``.
-The JSON export and the ``/v1`` answers are data, and keep each character as
-it is.
+A source and a model can put a character into report text that a renderer
+draws as something other than what it is. A format character runs no code, but
+a renderer applies it without a sign: a right-to-left override can reverse the
+visible order of a quoted file name, and tag characters can carry a hidden
+sentence. A selector, a filler or a joiner draws no sign of its own, and an
+emoji draws a picture. A reviewer then reads a report that differs from its
+data. Each output that a person reads writes each character of
+:data:`SHOWN_AS_CODE_POINT` as its code point, for example ``<U+202E>`` or
+``<U+1F512>``. The JSON export and the ``/v1`` answers are data, and keep each
+character as it is.
 
-:data:`INVISIBLE` holds each format character (general category ``Cf``) except
-the prepended concatenation marks, which a renderer draws as a visible sign
-that spans the characters after it. It also holds the ideographic variation selectors
-U+E0100 to U+E01EF (category ``Mn``): text outside a CJK ideograph sequence
-does not use them, and their 240 values let a run of them after one visible
-character carry hidden bytes. The variation selectors U+FE00 to U+FE0F stay as
-they are: U+FE0E and U+FE0F select the text or the emoji form of a character
-in normal text, and U+FE00 to U+FE0D select standard forms of math symbols and
-other characters.
+:data:`SHOWN_AS_CODE_POINT` holds:
+
+* each format character (general category ``Cf``) except the prepended
+  concatenation marks, which a renderer draws as a visible sign that spans the
+  characters after it;
+* each variation selector: VARIATION SELECTOR-1 to -256 and the four
+  Mongolian free variation selectors. A run of them after one visible
+  character can carry hidden bytes, and U+FE0F asks for the emoji form;
+* U+034F, the combining grapheme joiner;
+* the four Hangul fillers, which a renderer draws as blank space;
+* each emoji (:data:`~katra.emoji.EMOJI`).
 
 :func:`visible` is the one reader of the rule. ``tests/test_visible_text.py``
 checks the sets against ``unicodedata`` over every code point.
 """
 
 from __future__ import annotations
+
+from katra.emoji import EMOJI
 
 #: The first and the last code point of each range of format characters
 #: (category ``Cf``) in Unicode 15.1.0, from the file UnicodeData.txt of the
@@ -70,33 +76,60 @@ PREPENDED_CONCATENATION_MARKS = frozenset(
     )
 )
 
-#: The ideographic variation selectors, VARIATION SELECTOR-17 to -256.
-IDEOGRAPHIC_VARIATION_SELECTORS = frozenset(map(chr, range(0xE0100, 0xE01F0)))
+#: Each variation selector: VARIATION SELECTOR-1 to -16 (U+FE00 to U+FE0F),
+#: VARIATION SELECTOR-17 to -256 (U+E0100 to U+E01EF) and the four Mongolian
+#: free variation selectors.
+VARIATION_SELECTORS = frozenset(
+    map(
+        chr,
+        [
+            *range(0xFE00, 0xFE10),
+            *range(0xE0100, 0xE01F0),
+            *range(0x180B, 0x180E),
+            0x180F,
+        ],
+    )
+)
+
+#: The combining grapheme joiner.
+COMBINING_GRAPHEME_JOINER = "\u034f"
+
+#: The Hangul fillers: the choseong, the jungseong, the compatibility and the
+#: halfwidth filler.
+HANGUL_FILLERS = frozenset("\u115f\u1160\u3164\uffa0")
 
 #: Each character that a report output writes as its code point.
-INVISIBLE = (
-    frozenset(
-        chr(code) for first, last in _FORMAT_RANGES for code in range(first, last + 1)
+SHOWN_AS_CODE_POINT = (
+    (
+        frozenset(
+            chr(code)
+            for first, last in _FORMAT_RANGES
+            for code in range(first, last + 1)
+        )
+        - PREPENDED_CONCATENATION_MARKS
     )
-    - PREPENDED_CONCATENATION_MARKS
-) | IDEOGRAPHIC_VARIATION_SELECTORS
+    | VARIATION_SELECTORS
+    | {COMBINING_GRAPHEME_JOINER}
+    | HANGUL_FILLERS
+    | EMOJI
+)
 
-_CODE_POINTS = {ord(char): f"<U+{ord(char):04X}>" for char in INVISIBLE}
+_CODE_POINTS = {ord(char): f"<U+{ord(char):04X}>" for char in SHOWN_AS_CODE_POINT}
 
 
-def invisible(char: str) -> bool:
+def shown_as_code_point(char: str) -> bool:
     """Whether a report output writes ``char`` as its code point.
 
     The entry rules of a name (:func:`~katra.sources.plain_name`) and of
     model-written text (:func:`~katra.free_text.free_text_fault`) refuse each
     such character, so a name never reaches a report in a form that it shows.
     """
-    return char in INVISIBLE
+    return char in SHOWN_AS_CODE_POINT
 
 
 def visible(text: str) -> str:
-    """``text`` with each character of :data:`INVISIBLE` written as its code
-    point."""
+    """``text`` with each character of :data:`SHOWN_AS_CODE_POINT` written as
+    its code point."""
     return text.translate(_CODE_POINTS)
 
 

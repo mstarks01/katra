@@ -116,6 +116,27 @@
     return n;
   };
   const code = (text) => el("code", null, text);
+  // The warning sign of a caveat, drawn as an icon and not as a character,
+  // so that no font draws it as an emoji. The words beside it say the warning.
+  const warningIcon = () => {
+    const ns = "http://www.w3.org/2000/svg";
+    const icon = document.createElementNS(ns, "svg");
+    const attributes = { "aria-hidden": "true", class: "warning-icon", viewBox: "0 0 24 24", width: "14", height: "14",
+      fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round" };
+    Object.entries(attributes).forEach(([name, value]) => icon.setAttribute(name, value));
+    ["M12 3 2 21h20Z", "M12 10v5", "M12 18h.01"].forEach(d => {
+      const path = document.createElementNS(ns, "path");
+      path.setAttribute("d", d);
+      icon.append(path);
+    });
+    return icon;
+  };
+  // A caveat note: the warning icon, then the words.
+  const caveat = (...content) => {
+    const note = el("div", "caveat");
+    note.append(warningIcon(), ...content);
+    return note;
+  };
   // A model writes an identifier the way the prompt hands it over: in
   // backticks. A span that is an element's ID or an evidence reference shows
   // its label, and the identifier stays on hover, so a description reads
@@ -425,7 +446,11 @@
     block.append(lbl("Grounds \u2014 why this was raised"));
     if (marks.sources.has(t.id)) block.append(el("p", "meta", marks.sources.get(t.id)));
     t.grounds.forEach((g, i) => block.append(groundEntry(marks, t.id, g, i)));
-    (marks.unverified.get(t.id) || []).forEach(line => block.append(el("div", "cite unverified", `\u26a0 ${line}`)));
+    (marks.unverified.get(t.id) || []).forEach(line => {
+      const cite = el("div", "cite unverified");
+      cite.append(warningIcon(), line);
+      block.append(cite);
+    });
     return block;
   }
 
@@ -555,8 +580,7 @@
       summaries.forEach(summary => list.append(proseEl("li", null, summary)));
       next.append(list);
     } else if (marks.unmitigated.has(t.id)) {
-      next.append(el("div", "caveat",
-        "⚠ No mitigation proposed, and this finding does not rest on an unknown that would explain why."));
+      next.append(caveat("No mitigation proposed, and this finding does not rest on an unknown that would explain why."));
     }
     if (next.children.length > 1) body.append(next);
 
@@ -578,15 +602,13 @@
     prov.append(groundsBlock(marks, t));
     const references = marks.references.get(t.id);
     if (references && references.length) {
-      const note = el("div", "caveat");
-      note.append("⚠ Named as affected but not in the system model, so dropped from this claim: ");
+      const note = caveat("Named as affected but not in the system model, so dropped from this claim: ");
       references.forEach((m, i) => { if (i) note.append(", "); note.append(code(m)); });
       prov.append(note);
     }
     const mentions = marks.mentions.get(t.id);
     if (mentions && mentions.length) {
-      const note = el("div", "caveat");
-      note.append("⚠ Cited in the description but not in the system model: ");
+      const note = caveat("Cited in the description but not in the system model: ");
       mentions.forEach((m, i) => { if (i) note.append(", "); note.append(code(m)); });
       prov.append(note);
     }
@@ -595,8 +617,7 @@
     // claim is still here.
     const composed = marks.composed.get(t.id);
     if (composed && composed.length) {
-      const note = el("div", "caveat");
-      note.append("⚠ Cited evidence not in this job's catalog, and dropped: ");
+      const note = caveat("Cited evidence not in this job's catalog, and dropped: ");
       composed.forEach((r, i) => { if (i) note.append(", "); note.append(code(r)); });
       prov.append(note);
     }

@@ -1,16 +1,19 @@
-"""The set of invisible characters, checked against ``unicodedata`` over every
-code point, and the visible form of each."""
+"""The set of characters that a report shows as their code points, checked
+against ``unicodedata`` over every code point, and the visible form of each."""
 
 from __future__ import annotations
 
 import sys
 import unicodedata
 
+from katra.emoji import EMOJI
 from katra.sources import plain_name, quotable
 from katra.visible_text import (
-    IDEOGRAPHIC_VARIATION_SELECTORS,
-    INVISIBLE,
+    COMBINING_GRAPHEME_JOINER,
+    HANGUL_FILLERS,
     PREPENDED_CONCATENATION_MARKS,
+    SHOWN_AS_CODE_POINT,
+    VARIATION_SELECTORS,
     visible,
     visible_values,
 )
@@ -18,14 +21,15 @@ from katra.visible_text import (
 _UNICODE_VERSION = tuple(map(int, unicodedata.unidata_version.split(".")))
 _RLO = "\u202e"
 _ZWSP = "\u200b"
+_EVERY_CHAR = [chr(code) for code in range(sys.maxunicode + 1)]
 
 
 def _in_category(category: str) -> set[str]:
-    return {
-        char
-        for char in map(chr, range(sys.maxunicode + 1))
-        if unicodedata.category(char) == category
-    }
+    return {char for char in _EVERY_CHAR if unicodedata.category(char) == category}
+
+
+def _named(test) -> set[str]:
+    return {char for char in _EVERY_CHAR if test(unicodedata.name(char, ""))}
 
 
 def test_the_set_is_each_format_character_but_the_prepended_marks():
@@ -34,7 +38,13 @@ def test_the_set_is_each_format_character_but_the_prepended_marks():
     assign some of them yet (``Cn``), so only there an extra code point can be
     unassigned."""
     shown_formats = _in_category("Cf") - PREPENDED_CONCATENATION_MARKS
-    formats_in_set = INVISIBLE - IDEOGRAPHIC_VARIATION_SELECTORS
+    formats_in_set = (
+        SHOWN_AS_CODE_POINT
+        - VARIATION_SELECTORS
+        - {COMBINING_GRAPHEME_JOINER}
+        - HANGUL_FILLERS
+        - EMOJI
+    )
     if _UNICODE_VERSION >= (15, 0, 0):
         assert formats_in_set == shown_formats
     else:
@@ -61,29 +71,58 @@ def test_the_prepended_marks_are_the_property_list_of_unicode_15_1():
     }
 
 
-def test_the_ideographic_selectors_are_variation_selectors_17_to_256():
-    assert IDEOGRAPHIC_VARIATION_SELECTORS == {
-        char
-        for char in _in_category("Mn")
-        if unicodedata.name(char).startswith("VARIATION SELECTOR-")
-        and int(unicodedata.name(char).removeprefix("VARIATION SELECTOR-")) > 16
-    }
-    assert IDEOGRAPHIC_VARIATION_SELECTORS <= INVISIBLE
+def test_the_variation_selectors_are_each_selector_by_name():
+    """VARIATION SELECTOR-1 to -256 and the four Mongolian free variation
+    selectors, U+FE0E and U+FE0F among them."""
+    assert VARIATION_SELECTORS == _named(
+        lambda name: name.startswith(
+            ("VARIATION SELECTOR-", "MONGOLIAN FREE VARIATION SELECTOR ")
+        )
+    )
+    assert len(VARIATION_SELECTORS) == 256 + 4
+    assert {"\ufe0e", "\ufe0f", "\u180f"} <= VARIATION_SELECTORS
+
+
+def test_the_joiner_and_the_fillers_are_named_by_unicode():
+    assert {COMBINING_GRAPHEME_JOINER} == _named(
+        lambda name: name == "COMBINING GRAPHEME JOINER"
+    )
+    assert HANGUL_FILLERS == _named(
+        lambda name: name.startswith("HANGUL") and name.endswith("FILLER")
+    ) | _named(lambda name: name == "HALFWIDTH HANGUL FILLER")
+    assert HANGUL_FILLERS == {"\u115f", "\u1160", "\u3164", "\uffa0"}
+
+
+def test_the_set_holds_each_part_and_no_other_character():
+    assert SHOWN_AS_CODE_POINT == (
+        (_in_category("Cf") - PREPENDED_CONCATENATION_MARKS)
+        | VARIATION_SELECTORS
+        | {COMBINING_GRAPHEME_JOINER}
+        | HANGUL_FILLERS
+        | EMOJI
+    )
 
 
 def test_each_character_of_the_set_shows_as_its_code_point():
-    chars = sorted(INVISIBLE)
+    chars = sorted(SHOWN_AS_CODE_POINT)
     assert (
         visible("a" + "b".join(chars) + "c")
         == "a" + "b".join(f"<U+{ord(char):04X}>" for char in chars) + "c"
     )
 
 
+def test_an_emoji_and_its_selector_show_as_code_points():
+    assert visible("Locked \U0001f512, \u2764\ufe0f") == (
+        "Locked <U+1F512>, \u2764<U+FE0F>"
+    )
+
+
 def test_other_text_stays_as_it_is():
-    """A prepended mark, an emoji with its presentation selector and a
-    standard variation selector have a visible sign, so each stays."""
+    """A prepended mark and a sign that fonts draw as text stay: a check
+    mark, a cross, an arrow, a triangle and a warning sign with no
+    selector."""
     text = (
-        "Ünïcode, emoji 🙂 \u2764\ufe0f \u2764\ufe0e, \u2229\ufe00,"
+        "Ünïcode, \u2713 \u2715 \u2192 \u25b6 \u26a0 \u00a9,"
         " \u0600\u0661 tabs\tand\nlines, U+202E as words"
     )
     assert visible(text) == text
@@ -100,7 +139,7 @@ def test_a_name_refuses_each_character_that_a_report_shows():
     """The entry rule of a name refuses each character of the set, so a report
     never shows the code point of a name that a person or a model gave."""
     accepted = []
-    for char in sorted(INVISIBLE):
+    for char in sorted(SHOWN_AS_CODE_POINT):
         try:
             plain_name(f"a{char}b")
         except ValueError:
@@ -108,4 +147,4 @@ def test_a_name_refuses_each_character_that_a_report_shows():
         accepted.append(f"U+{ord(char):04X}")
 
     assert accepted == []
-    assert not any(quotable(f"a{char}b") for char in INVISIBLE)
+    assert not any(quotable(f"a{char}b") for char in SHOWN_AS_CODE_POINT)
