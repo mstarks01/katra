@@ -228,6 +228,18 @@ def added(
     )
 
 
+def typed(dfd: TypedDfd, name: str, kind: str) -> TypedDfd:
+    """``dfd`` with the element ``name`` of the type ``kind``."""
+    return dfd.model_copy(
+        update={
+            "elements": tuple(
+                each.model_copy(update={"type": kind}) if each.name == name else each
+                for each in dfd.elements
+            )
+        }
+    )
+
+
 LOGIN = "flow:entity:customer>process:web-app>login"
 STORE_ORDER = "flow:process:web-app>store:orders-db>store-order"
 
@@ -276,6 +288,29 @@ class TestTheItemsTheAnalystAdded:
         first = added(valid_reading(), elements=("Web App",))
         assert analyst_added(valid_model(), [first, valid_reading()]) == []
         assert analyst_added(valid_model(), [first, first]) == []
+
+    def test_a_read_item_of_another_type_and_one_name_blocks_the_mark(self):
+        """The gate pairs a reading's element with a model element by its
+        name, of any type, so a read item of that name may be the one the
+        model holds."""
+        added_app = added(valid_reading(), elements=("Web App",))
+        for kind in ("unknown", "data_store"):
+            read_app = typed(valid_reading(), "Web App", kind)
+            assert analyst_added(valid_model(), [read_app, added_app]) == []
+
+    def test_a_read_name_of_one_slug_in_the_same_reading_blocks_the_mark(self):
+        reading = added(valid_reading(), elements=("Web App",))
+        twin = dfd_element("web-app", "unknown", None)
+        reading = TypedDfd.model_validate(
+            reading.model_dump()
+            | {"elements": [*reading.model_dump()["elements"], twin]}
+        )
+        assert analyst_added(valid_model(), [reading]) == []
+
+    def test_a_read_flow_with_an_unknown_end_blocks_the_mark(self):
+        read_app = typed(valid_reading(), "Web App", "unknown")
+        added_login = added(valid_reading(), flows=(0,))
+        assert analyst_added(valid_model(), [read_app, added_login]) == []
 
     def test_an_added_flow_marks_the_flow_between_its_ends(self):
         reading = added(valid_reading(), flows=(0,))
@@ -330,8 +365,8 @@ def report_with_reading(dfd: TypedDfd) -> Report:
 
 def test_the_mark_reads_each_reading_at_the_item_limits():
     """A job holds at most ``MAX_SOURCES_PER_BODY`` Sources, and a confirmed
-    reading at most ``MAX_ELEMENTS`` items. The mark reads that many readings
-    in one pass over the items, so each item of one reading still marks."""
+    reading at most ``MAX_ELEMENTS`` items. The mark reads that many readings,
+    and the added item of the last reading still marks."""
     elements = [dfd_element(f"Store {at}", "data_store", None) for at in range(75)]
     flows = [dfd_flow(f"Store {at}", f"Store {at + 1}", "copy") for at in range(74)]
     full = TypedDfd.model_validate(
@@ -359,6 +394,30 @@ class TestTheReportMarksWhatTheAnalystAdded:
         reading = added(valid_reading(), elements=("Web App",), flows=(1,))
         report = report_with_reading(reading)
         assert report.analyst_added == ["process:web-app", STORE_ORDER]
+
+    def test_a_resumed_run_marks_from_the_readings_of_its_sources(self):
+        """A resumed run seeds its readings from its Sources again, so its
+        report carries the mark of the first run."""
+        reading = added(valid_reading(), elements=("Web App",))
+        record = JobRecord.create(
+            caller_role="member",
+            assertion_pass=True,
+            owner_id="idp|user-1",
+            sources=[Source.description(DESCRIPTION_TEXT), reading_source(dfd=reading)],
+            system_name="Order Service",
+            frameworks=sample_selection(),
+            resumption=Resumption(
+                follow_up=False,
+                parent_id="job-parent",
+                checkpoint=Checkpoint(system_model=valid_model(), assertions=None),
+            ),
+        )
+        record.transition("running")
+        pipeline, _ = build({}, entry=graph.ENTRY_RESUME)
+        outcome, visited = run(pipeline, record)
+        assert isinstance(outcome, PipelineCompleted)
+        assert graph.EXTRACT_NODE not in visited
+        assert outcome.report.analyst_added == ["process:web-app"]
 
     def test_a_job_with_no_reading_marks_nothing(self):
         assert report_of(happy_replies()).analyst_added == []

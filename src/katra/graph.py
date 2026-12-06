@@ -2117,16 +2117,15 @@ def _model_marks(
 ) -> AnalysisMarks:
     """The marks that are about the model rather than about a threat.
 
-    Two. Elements of different types whose names normalize to one slug
-    are a suspicion the validity gate cannot carry — its one severity is fatal,
-    and a system may legitimately run a process and keep a store of the same
-    name. And each element and data flow that the analyst added to a
-    confirmed reading of the job, of ``readings``
-    (:func:`~katra.report_marks.analyst_added`). Derived in
-    :func:`assemble_report` rather than bound as a parameter:
-    each is a fact about the model and the job that node already holds, so no
-    upstream node has to carry it, and deriving it in both places would double
-    every entry.
+    Elements of different types whose names normalize to one slug are a
+    suspicion the validity gate cannot carry — its one severity is fatal, and
+    a system may legitimately run a process and keep a store of the same name.
+    The second mark lists each element and data flow that the analyst added to
+    a confirmed reading of the job, from ``readings``
+    (:func:`~katra.report_marks.analyst_added`). Both are derived in
+    :func:`assemble_report` rather than bound as a parameter: each is a fact
+    about the model and the job that node already holds, so no upstream node
+    has to carry it, and deriving it in both places would double every entry.
     """
     return AnalysisMarks(
         shared_element_names=[

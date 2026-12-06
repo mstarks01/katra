@@ -37,7 +37,12 @@ from katra.system_model import (
     TrustBoundary,
     derive_element_id,
 )
-from katra.validation import READING_ARROWS, READING_TYPE_CLASSES
+from katra.validation import (
+    READING_ARROWS,
+    READING_TYPE_CLASSES,
+    arrow_pairs,
+    drawn_elements,
+)
 
 __all__ = [
     "ADDED_BY_ANALYST",
@@ -213,10 +218,11 @@ _Ends = tuple[str, str]
 
 @dataclass(frozen=True)
 class _ReadFlow:
-    """A data flow of a reading, by the ends of each data flow of a model
-    that it matches, and its origin."""
+    """A data flow of a reading: the end pairs of each model flow that it
+    can be, the end pairs that its own Element IDs give, and its origin."""
 
-    ends: frozenset[_Ends]
+    can_be: frozenset[_Ends]
+    is_by_id: frozenset[_Ends]
     origin: Origin
 
 
@@ -245,51 +251,75 @@ def analyst_added(model: SystemModel, readings: Iterable[TypedDfd]) -> list[str]
     """The ID of each element and data flow of ``model`` that the analyst
     added to one of ``readings``, the job's confirmed readings (story 16).
 
-    An element of the model matches each element and trust boundary of the
-    readings whose Element ID is its ID. A data flow of the model matches
-    each data flow of the readings between the elements of its two ends:
-    in its direction for a ``one_way`` flow, and either way for the others,
-    as the gate reads them (:data:`~katra.validation.READING_ARROWS`).
-    A reading's flow states no label, so its two ends are all of its flow
-    identity that a reading holds.
+    The mark goes on an element where exactly one item of the readings
+    carries its Element ID, from :func:`derive_element_id`, and that item
+    has the origin ``added``. It goes on a data flow where exactly one data
+    flow of the readings runs between the Element IDs of its two ends, in
+    the pairs that :func:`~katra.validation.arrow_pairs` gives, and that
+    flow has the origin ``added``. A reading's flow states no label, so its
+    two ends are all of its flow identity that a reading holds.
 
-    The mark goes on where exactly one item of the readings matches, and
-    that item has the origin ``added``. A reading's flow that matches two
-    data flows of the model marks neither. A missing mark is the safe
+    The gate pairs a reading's element with each model element of its name,
+    of any type (:func:`~katra.validation.drawn_elements`). So a read item
+    of the type ``unknown``, or of another type, may be the element the
+    model holds. Such an item blocks the mark: an element gets none where a
+    second item of the readings has its name, and a data flow gets none
+    where a second flow of the readings can be it, or where its reading flow
+    can be a second data flow of the model. A missing mark is the safe
     error; a wrong mark is not. Code decides this, and no model.
     """
     origins: defaultdict[str, list[Origin]] = defaultdict(list)
+    named: Counter[str] = Counter()
     flows: defaultdict[_Ends, list[_ReadFlow]] = defaultdict(list)
     for dfd in readings:
-        ids = {
-            element.name: _reading_id(READING_TYPE_CLASSES[element.type], element.name)
-            for element in dfd.elements
-        }
-        for element in dfd.elements:
-            element_id = ids[element.name]
+        held: dict[str, list[str]] = {}
+        for element, same_name, _ in drawn_elements(model, dfd):
+            held[element.name] = [each.id for each in same_name]
+            named.update(held[element.name])
+            element_id = _reading_id(READING_TYPE_CLASSES[element.type], element.name)
             if element_id is not None:
                 origins[element_id].append(element.origin)
         for boundary in dfd.trust_boundaries:
             boundary_id = _reading_id(TrustBoundary, boundary.name)
             if boundary_id is not None:
                 origins[boundary_id].append(boundary.origin)
+        types = {element.name: element.type for element in dfd.elements}
         for flow in dfd.data_flows:
-            source, destination = ids[flow.source.name], ids[flow.destination.name]
-            if source is None or destination is None:
-                continue
-            ends = {(source, destination)}
-            if READING_ARROWS[flow.direction] != "forward":
-                ends.add((destination, source))
-            read = _ReadFlow(frozenset(ends), flow.origin)
-            for each in read.ends:
+            arrow = READING_ARROWS[flow.direction]
+            source, destination = flow.source.name, flow.destination.name
+            can_be = {
+                pair
+                for a in held[source]
+                for b in held[destination]
+                for pair in arrow_pairs(arrow, a, b)
+            }
+            source_id = _reading_id(READING_TYPE_CLASSES[types[source]], source)
+            destination_id = _reading_id(
+                READING_TYPE_CLASSES[types[destination]], destination
+            )
+            is_by_id = (
+                set()
+                if source_id is None or destination_id is None
+                else arrow_pairs(arrow, source_id, destination_id)
+            )
+            read = _ReadFlow(frozenset(can_be), frozenset(is_by_id), flow.origin)
+            for each in read.can_be:
                 flows[each].append(read)
     model_ends = Counter((flow.source, flow.destination) for flow in model.data_flows)
 
     def flow_added(flow: DataFlow) -> bool:
-        found = flows.get((flow.source, flow.destination), [])
+        ends = (flow.source, flow.destination)
+        found = flows.get(ends, [])
         if len(found) != 1 or found[0].origin != "added":
             return False
-        return sum(model_ends[each] for each in found[0].ends) == 1
+        read = found[0]
+        return (
+            ends in read.is_by_id and sum(map(model_ends.__getitem__, read.can_be)) == 1
+        )
+
+    def element_added(element: Element) -> bool:
+        blocked = not isinstance(element, TrustBoundary) and named[element.id] != 1
+        return not blocked and origins.get(element.id) == ["added"]
 
     return [
         element.id
@@ -297,6 +327,6 @@ def analyst_added(model: SystemModel, readings: Iterable[TypedDfd]) -> list[str]
         if (
             flow_added(element)
             if isinstance(element, DataFlow)
-            else origins.get(element.id) == ["added"]
+            else element_added(element)
         )
     ]
