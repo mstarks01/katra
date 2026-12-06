@@ -880,6 +880,10 @@ def _file_reading(
     )
 
 
+class _ReadingGone(Exception):
+    """A reading row that another write removed inside a transaction."""
+
+
 #: The clauses of a draft reading row and of a confirmed one.
 _draft = readings.c.state == "draft"
 _confirmed = readings.c.state == "confirmed"
@@ -3293,11 +3297,33 @@ class SqlJobStore:
         confirmable (:func:`~katra.readings.confirmed`).
         """
         dfd = confirmed(dfd)
+        try:
+            return await self._confirm(
+                reading_id, file_id, owner_id, dfd, confirmed_by, now
+            )
+        except _ReadingGone:
+            return None
+
+    async def _confirm(
+        self,
+        reading_id: str,
+        file_id: str,
+        owner_id: str,
+        dfd: TypedDfd,
+        confirmed_by: str,
+        now: datetime,
+    ) -> ReadingRow | None:
+        """The transaction of :meth:`confirm_reading`. It raises
+        :class:`_ReadingGone`, so the delete of the confirmed row rolls back,
+        where the row went after the lock."""
         async with self._transaction(writes=True) as connection:
+            # The lock holds the row until the commit, so a "read again" that
+            # replaces this draft waits for the confirm, or the confirm finds
+            # no row after it.
             held = await connection.scalar(
-                select(readings.c.state).where(
-                    *_file_reading(reading_id, file_id, owner_id)
-                )
+                select(readings.c.state)
+                .where(*_file_reading(reading_id, file_id, owner_id))
+                .with_for_update()
             )
             if held is None:
                 return None
@@ -3307,7 +3333,7 @@ class SqlJobStore:
                         readings.c.owner_file_id == file_id, _confirmed
                     )
                 )
-            await connection.execute(
+            moved = await connection.execute(
                 update(readings)
                 .where(readings.c.id == reading_id)
                 .values(
@@ -3317,6 +3343,9 @@ class SqlJobStore:
                     confirmed_at=now,
                 )
             )
+            if moved.rowcount != 1:
+                # Another write removed the row; the transaction rolls back.
+                raise _ReadingGone
             return await _reading_by_id(connection, reading_id)
 
     async def discard_reading(

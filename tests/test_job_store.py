@@ -3975,6 +3975,70 @@ class TestReadings:
         assert confirm(draft.dfd, owner="bob") is None
         assert self.files(store, file) == [draft]
 
+    def confirm(self, store, row, file):
+        return store.confirm_reading(
+            row.id, file.id, "alice", row.dfd, confirmed_by="alice", now=self.NOW
+        )
+
+    def test_a_confirm_of_a_replaced_draft_finds_no_row(self, store):
+        """A "read again" replaces the draft before its confirm: the confirm
+        reads as missing, and the confirmed reading stays."""
+        file = held_image(store)
+        kept = held_reading(store, owner_file_id=file.id)
+        draft = held_reading(store, state="draft", owner_file_id=file.id)
+        later = held_reading(store, state="draft", owner_file_id=file.id)
+        assert asyncio.run(self.confirm(store, draft, file)) is None
+        assert self.files(store, file) == [kept, later]
+
+    def test_a_confirm_and_a_read_again_at_once_end_in_one_whole_state(self, store):
+        """The confirm locks its row, so on each store the two writes end in
+        one of two states: the confirm first, or the "read again" first. On
+        PostgreSQL the server lane runs the two writes on two connections."""
+        file = held_image(store)
+        kept = held_reading(store, owner_file_id=file.id)
+        draft = held_reading(store, state="draft", owner_file_id=file.id)
+        again = reading_row("alice", state="draft", owner_file_id=file.id)
+
+        async def both():
+            return await asyncio.gather(
+                self.confirm(store, draft, file), store.add_reading(again)
+            )
+
+        done, _ = asyncio.run(both())
+        held = self.files(store, file)
+        if done is None:
+            assert held == [kept, again]
+        else:
+            assert [(row.id, row.state) for row in held] == [
+                (draft.id, "confirmed"),
+                (again.id, "draft"),
+            ]
+
+    def test_a_row_gone_after_the_lock_rolls_the_confirm_back(self, store, monkeypatch):
+        """Where the update finds no row, the confirm reads as missing and the
+        delete of the confirmed row rolls back."""
+        file = held_image(store)
+        kept = held_reading(store, owner_file_id=file.id)
+        draft = held_reading(store, state="draft", owner_file_id=file.id)
+        removed = sql_store.delete
+
+        class Both:
+            """A delete of the confirmed row that also takes the draft, as a
+            write that the lock did not hold out would."""
+
+            def __init__(self, table):
+                self.statement = removed(table)
+
+            def where(self, *_):
+                return self.statement.where(
+                    sql_store.readings.c.owner_file_id == file.id
+                )
+
+        monkeypatch.setattr(sql_store, "delete", Both)
+        assert asyncio.run(self.confirm(store, draft, file)) is None
+        monkeypatch.undo()
+        assert self.files(store, file) == [kept, draft]
+
     def test_a_discard_deletes_only_a_draft(self, store):
         file = held_image(store)
         kept = held_reading(store, owner_file_id=file.id)
