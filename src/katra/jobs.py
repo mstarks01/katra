@@ -1299,11 +1299,12 @@ class WorkStore(JobStore, Protocol):
     async def add_reading(self, row: ReadingRow) -> None:
         """Keep the reading row ``row`` (ADR 0164).
 
-        Raises :class:`ValueError` where a Source refuses the image name as
-        a label, where the owner holds no account,
-        where ``row`` names no Owner File of its owner, or where that file already
-        holds a reading of the row's state: a file holds one confirmed
-        reading and one draft at most.
+        The image name of a direct upload becomes a Source label. So this
+        raises :class:`ValueError` where a Source refuses the name as a label.
+        It also raises where the owner holds no account, where ``row`` names
+        no Owner File of its owner, and where that file already holds a
+        reading of the row's state: a file holds one confirmed reading and one
+        draft at most.
         """
         ...
 

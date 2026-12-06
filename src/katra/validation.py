@@ -379,7 +379,7 @@ def _reading_issues(
     element names the disagreement: its text names one of ``others``, the
     labels of the job's other Sources. An element that the reading places must
     be in the trust boundary of that name, unless the model leaves its zone
-    ``unknown`` for a conflict with another Source. Names are compared as
+    ``unknown`` for a conflict, which needs another Source in the job. Names are compared as
     :func:`~katra.system_model.normalize_name` spells them.
     """
     index = {element.name: at for at, element in enumerate(dfd.elements)}
@@ -399,11 +399,15 @@ def _reading_issues(
         by_slug.setdefault(_slug_or_none(element.name), []).append(element)
     by_slug.pop(None, None)
     zone_names = {zone.id: _slug_or_none(zone.name) for zone in model.trust_boundaries}
+    # The reading's own label comes out of the text first, so a label that
+    # holds another label, as "x.png (2)" holds "x.png", names only itself.
     assumed = {
         assumption.element_id
         for assumption in model.assumptions
         if any(
-            other in f"{assumption.assumption} {assumption.basis}" for other in others
+            other
+            in f"{assumption.assumption} {assumption.basis}".replace(source_label, "")
+            for other in others
         )
     }
     for drawn in dfd.elements:
@@ -427,7 +431,7 @@ def _reading_issues(
             )
         zone = drawn.trust_boundary
         if zone is not None and not any(
-            each.trust_zone == UNKNOWN
+            (each.trust_zone == UNKNOWN and bool(others))
             or zone_names.get(each.trust_zone) == _slug_or_none(zone)
             for each in held
         ):

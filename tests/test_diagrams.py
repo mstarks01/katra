@@ -702,10 +702,44 @@ class TestTheGateOfAReading:
             ("reading-zone-differs", "store:orders-db", "trust_zone")
         ]
 
-    def test_an_unknown_zone_records_a_zone_conflict(self):
+    @pytest.mark.parametrize(
+        ("sources", "codes"),
+        [
+            ({"Call notes": "x", "Whiteboard": "flowchart LR"}, []),
+            ({"Whiteboard": "flowchart LR"}, ["reading-zone-differs"]),
+        ],
+    )
+    def test_an_unknown_zone_records_a_conflict_only_beside_another_source(
+        self, sources, codes
+    ):
         model = valid_model().model_copy(deep=True)
         model.data_stores[0].trust_zone = UNKNOWN
-        assert _reading_codes(model) == []
+        issues = validate(
+            model, sources=sources, diagrams={"Whiteboard": valid_reading()}
+        )
+        assert [issue.code for issue in issues if issue.is_diagram] == codes
+
+    def test_an_assumption_that_names_only_the_reading_records_no_conflict(self):
+        """A label that holds another label, as "x.png (2)" holds "x.png",
+        does not name the other Source."""
+        elements = list(valid_reading().elements)
+        elements[0] = elements[0].model_copy(update={"type": "process"})
+        reading = valid_reading().model_copy(update={"elements": tuple(elements)})
+        model = valid_model().model_copy(deep=True)
+        model.assumptions = [
+            Assumption(
+                assumption="The reading draws a process.",
+                element_id="entity:customer",
+                attribute="kind",
+                basis="x.png (2) draws a process",
+            )
+        ]
+        issues = validate(
+            model,
+            sources={"x.png": "flowchart LR", "x.png (2)": "flowchart LR"},
+            diagrams={"x.png (2)": reading},
+        )
+        assert "reading-type-differs" in [issue.code for issue in issues]
 
     def test_an_element_the_reading_does_not_place_has_no_zone_checked(self):
         elements = list(valid_reading().elements)

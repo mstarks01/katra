@@ -304,7 +304,9 @@ def test_a_read_at_the_limits_flattens_into_a_bounded_reading():
         group(f"G{at}", kind="group", parent=f"G{at - 1}")
         for at in range(1, MAX_READ_ITEMS)
     ]
-    nodes = [node(f"N{at}", group=f"G{MAX_READ_ITEMS - 1}") for at in range(150)]
+    nodes = [
+        node(f"N{at}", group=f"G{MAX_READ_ITEMS - 1}") for at in range(MAX_READ_ITEMS)
+    ]
     edges = [edge(f"node:N{at}", "group:G0") for at in range(MAX_READ_ITEMS)]
     dfd = flatten(read(nodes, groups, edges))
     assert len(dfd.elements) == MAX_READ_ITEMS + 1

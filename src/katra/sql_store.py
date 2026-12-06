@@ -3085,15 +3085,17 @@ class SqlJobStore:
         return True
 
     async def add_reading(self, row: ReadingRow) -> None:
-        """Insert the reading row ``row`` (ADR 0164). Raises
-        :class:`ValueError` where :class:`~katra.sources.Source` refuses the
-        image name as a label, because it becomes one,
-        where the owner holds no account, where ``row``
-        names no Owner File of its owner, or where the file already holds a
-        reading of the row's state."""
+        """Insert the reading row ``row`` (ADR 0164).
+
+        The image name of a direct upload becomes a Source label. So this
+        raises :class:`ValueError` where :class:`~katra.sources.Source`
+        refuses the name as a label. It also raises where the owner holds no
+        account, where ``row`` names no Owner File of its owner, and where
+        the file already holds a reading of the row's state.
+        """
         if row.name is not None:
-            # The writer of the label it becomes, run and discarded, so the
-            # row holds no name that a Source refuses.
+            # Build a Source with the name as its label, and discard it. Then
+            # the row holds no name that a Source refuses.
             Source(kind="diagram", label=row.name, text="flowchart LR")
         try:
             async with self._transaction(writes=True) as connection:
@@ -3109,6 +3111,8 @@ class SqlJobStore:
                         )
                 await connection.execute(insert(readings).values(_reading_values(row)))
         except IntegrityError as exc:
+            if row.owner_file_id is None:
+                raise
             held = select(readings.c.id).where(
                 readings.c.owner_file_id == row.owner_file_id,
                 readings.c.state == row.state,

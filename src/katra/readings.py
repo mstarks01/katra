@@ -11,7 +11,9 @@ trust boundaries only:
 - each plain group goes, and an edge end at a plain group moves to that
   group's nearest ``trust_zone`` group;
 - an edge end at a trust boundary points at the boundary's one element. At a
-  boundary with no element, code adds an ``unknown`` element named after it.
+  boundary with no element, code adds an ``unknown`` element named after it,
+  unless an element already holds that name; then the end stays for the
+  person.
   With two or more, the end stays for the person, and :func:`require_confirmable`
   refuses the reading until the person points it at an element.
 
