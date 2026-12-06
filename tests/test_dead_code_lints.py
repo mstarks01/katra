@@ -125,7 +125,7 @@ TEST_ONLY: dict[str, str] = {
             "_call",
             "_start_decode",
             "_decode_outcome",
-            "_log_a_missing_decoder",
+            "_log_a_decode_fault",
             "_decoder_pool",
             "_decoding",
             "_kept",

@@ -217,15 +217,16 @@ def _start_decode(data: bytes, owner_id: str) -> asyncio.Future[DecodeOutcome]:
     running = _decoder_pool.submit(decode_image, data)
     running.add_done_callback(lambda _: _decoding.discard(owner_id))
     decode = asyncio.wrap_future(running)
-    decode.add_done_callback(_log_a_missing_decoder)
+    decode.add_done_callback(_log_a_decode_fault)
     return decode
 
 
-def _log_a_missing_decoder(decode: asyncio.Future[DecodeOutcome]) -> None:
-    """Log the install fault of a decode, whether or not a request still
-    waits for it. An exploited decoder can write the words of the fault, so
-    the log quotes them as one value. The read of the exception also stops
-    asyncio from logging the words of a decode that no request waits for."""
+def _log_a_decode_fault(decode: asyncio.Future[DecodeOutcome]) -> None:
+    """Log the fault of a decode, whether or not a request still waits for
+    it: an install fault with its words quoted as one value, because an
+    exploited decoder can write them, and any other error by its type only.
+    The read of the exception also stops asyncio from logging the words of a
+    decode that no request waits for."""
     if decode.cancelled():
         return
     fault = decode.exception()
@@ -241,7 +242,7 @@ async def _decode_outcome(decode: asyncio.Future[DecodeOutcome]) -> DecodeOutcom
     try:
         return await asyncio.shield(decode)
     except ImageDecoderMissing:
-        # _log_a_missing_decoder logged the fault; the raise holds none of
+        # _log_a_decode_fault logged the fault; the raise holds none of
         # its words.
         raise ImageReaderMissing(
             "the image decoder cannot run; see the log of the service"
