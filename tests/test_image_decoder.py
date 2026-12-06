@@ -8,7 +8,10 @@ PNG writer below. ``cargo build --release --locked``, run in
 
 from __future__ import annotations
 
+import errno
 import json
+import os
+import re
 import socket
 import struct
 import subprocess
@@ -20,6 +23,7 @@ import pytest
 from katra import images, sandbox
 from katra.images import DecodedImage, ImageDecoderMissing, ImageRefusal, decode_image
 from tests.image_checks import png_chunk
+from tests.source_tree import REPO_ROOT
 
 #: The test binaries beside the decoder.
 _TEST_IMAGES = images.DECODER.with_name("test_images")
@@ -138,7 +142,7 @@ def test_a_heic_file_is_refused_by_its_first_bytes(monkeypatch):
     refusal = _refused(b"\x00\x00\x00\x18ftypheic\x00\x00\x00\x00mif1heic")
 
     assert refusal.cause == "heic"
-    assert "Export the image as JPEG or PNG" in refusal.refused
+    assert "Export the image as JPEG or PNG" in refusal.message
 
 
 def test_a_file_in_another_format_is_refused():
@@ -158,8 +162,9 @@ def test_an_image_above_the_limits_is_refused_before_the_pixel_decode(width, hei
     refusal = _refused(_png(width, height, rows=1))
 
     assert refusal.cause == "too_large"
-    assert f"{width:,} × {height:,} px" in refusal.refused
-    assert "16,384 px on a side, 50 megapixels, and 200 MB" in refusal.refused
+    assert f"{width:,} × {height:,} px" in refusal.message
+    assert "16,384 px on a side, 50 megapixels and 200 MB" in refusal.message
+    assert "512 MiB of memory" in refusal.message
 
 
 def test_an_image_above_200_mb_of_pixel_data_is_refused_before_the_pixel_decode():
@@ -255,20 +260,43 @@ def test_a_png_above_3_75_mb_shrinks_in_80_percent_steps():
     assert len(decoded.png) <= 3_750_000
 
 
-def test_an_image_still_above_3_75_mb_below_1024_px_is_refused():
-    """Random RGBA pixels at 1,100 px give a PNG of about 4.8 MB, and the
-    next step, 880 px, is below 1,024 px."""
-    refusal = _refused(_made("png", 1_100, 1_100, "noise"))
+@pytest.mark.parametrize("edge", [1_100, 1_000])
+def test_an_image_still_above_3_75_mb_below_1024_px_is_refused(edge):
+    """Random RGBA pixels at 1,100 px or 1,000 px give a PNG above 3.75 MB,
+    and the next step is below 1,024 px. The message names the long edge of
+    the last PNG, so it never names a size above the source."""
+    refusal = _refused(_made("png", edge, edge, "noise"))
 
     assert refusal.cause == "too_detailed"
-    assert "3.75 MB at a long edge of 1,024 px" in refusal.refused
+    assert f"3.75 MB at a long edge of {edge:,} px" in refusal.message
 
 
-def test_the_decoder_reaches_no_file_socket_or_process(tmp_path):
-    """A static probe under the launcher's table for the decoder cannot open,
-    truncate, delete or rename ``secret.key``, connect a Unix socket or a
-    loopback port, start a process, or make a call newer than ``fchmodat2``,
-    and its address space is 512 MiB."""
+def test_a_decode_that_does_not_fit_in_the_memory_budget_is_refused_first():
+    """An uncompressed RGBA TIFF of 7,071 × 7,071 px is 200 MB of file and
+    200 MB of pixels. The TIFF decoder holds the pixels twice, so the decode
+    does not fit in 512 MiB, and the decoder refuses it before the decode."""
+    refusal = _refused(_made("tiff", 7_071, 7_071))
+
+    assert refusal.cause == "too_large"
+    assert "512 MiB of memory" in refusal.message
+
+
+def test_a_decode_inside_the_memory_budget_decodes_under_the_limit():
+    """An uncompressed RGBA TIFF of 6,000 × 6,000 px is 144 MB of file and
+    144 MB of pixels. It fits in the budget, and it decodes under the 512 MiB
+    limit of the sandbox."""
+    decoded = _decoded(_made("tiff", 6_000, 6_000))
+
+    assert decoded.sent_size == (2_576, 2_576)
+
+
+def test_the_decoder_reaches_no_file_socket_process_or_program(tmp_path):
+    """A static probe under the decoder's filter can make no call outside
+    the allowed set. It cannot open, read, stat, truncate, delete or rename
+    ``secret.key``, connect a socket, start a process, run a program, read
+    the limits of its parent, set its CPUs or its priority, make a memory
+    file or call ``bpf``. A call newer than ``fchmodat2`` gets ``ENOSYS``. A
+    map of 64 MiB works, and a map of 600 MiB is past the 512 MiB limit."""
     secret = tmp_path / "secret.key"
     secret.write_text("a secret")
     with (
@@ -286,6 +314,7 @@ def test_the_decoder_reaches_no_file_socket_or_process(tmp_path):
                 str(secret),
                 str(tmp_path / "service.sock"),
                 str(tcp.getsockname()[1]),
+                str(os.getpid()),
             ),
             capture_output=True,
             text=True,
@@ -294,23 +323,57 @@ def test_the_decoder_reaches_no_file_socket_or_process(tmp_path):
             check=False,
         )
 
+    refused = {
+        "open",
+        "openat",
+        "openat2",
+        "creat",
+        "read the file",
+        "stat the file",
+        "truncate",
+        "unlink",
+        "rename",
+        "connect a Unix socket",
+        "connect on loopback",
+        "start a process",
+        "execve",
+        "execveat of stdin",
+        "read the limits of the parent",
+        "set the CPUs of itself",
+        "set the priority of itself",
+        "make a memory file",
+        "bpf",
+    }
     assert json.loads(done.stdout) == {
-        "open": 13,
-        "openat": 13,
-        "openat2": 13,
-        "creat": 13,
-        "read the file": 13,
-        "truncate": 13,
-        "unlink": 13,
-        "rename": 13,
-        "connect a Unix socket": 13,
-        "connect on loopback": 13,
-        "start a process": 1,
-        "a call newer than fchmodat2": 38,
-        "memory limit": 512 * 1024**2,
+        **dict.fromkeys(refused, errno.EPERM),
+        "a call newer than fchmodat2": errno.ENOSYS,
+        "map 64 MiB": 0,
+        "map 600 MiB": errno.ENOMEM,
     }
     assert not (tmp_path / "secret.key.new").exists()
     assert secret.read_text() == "a secret"
+
+
+def test_each_confinement_row_holds_the_table_of_its_mode():
+    """An ``allow`` row holds a set of calls, and a ``deny`` row holds a
+    table of calls to errnos."""
+    for confinement in sandbox.CONFINEMENTS.values():
+        shape = frozenset if confinement.mode == "allow" else dict
+        assert isinstance(confinement.calls, shape), confinement
+
+
+def _rust_constant(name: str) -> int:
+    """The value of the integer constant ``name`` of the decoder's source."""
+    source = (REPO_ROOT / "image_decoder" / "src" / "main.rs").read_text("utf-8")
+    (value,) = re.findall(rf"^const {name}: \w+ = ([0-9_]+);$", source, re.MULTILINE)
+    return int(value)
+
+
+def test_the_service_reads_the_decoder_s_own_limits():
+    """The largest PNG and the exit code of a refusal are the decoder's
+    constants."""
+    assert images._MAX_PNG_BYTES == _rust_constant("MAX_PNG_BYTES")
+    assert images._REFUSED == _rust_constant("REFUSED")
 
 
 def test_a_decoder_that_is_not_built_is_an_install_fault(monkeypatch, tmp_path):
@@ -365,7 +428,7 @@ def test_a_decode_past_the_time_limit_is_refused(monkeypatch):
     refusal = _refused(_png(1, 1))
 
     assert refusal.cause == "timeout"
-    assert "longer than 20 s" in refusal.refused
+    assert "longer than 20 s" in refusal.message
 
 
 def test_the_run_kills_a_process_past_the_time_limit(monkeypatch):

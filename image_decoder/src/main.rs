@@ -2,19 +2,23 @@
 //!
 //! The decoder reads one image on stdin and writes a PNG on stdout. It opens
 //! no file: `katra.images.decode_image` runs it under the seccomp launcher of
-//! ADR 0165, whose table for the decoder refuses each call that opens a file.
+//! ADR 0165, whose filter for the decoder lets through only the calls that
+//! the decoder makes. Its one argument is the memory budget in bytes: the
+//! limit of its address space in the launcher.
 //!
 //! The decoder reads PNG, JPEG, WebP, GIF, BMP and TIFF, and refuses each
 //! other format. It reads the width and the height from the header, and it
 //! refuses an image above `MAX_SIDE` on a side, above `MAX_PIXELS` or above
-//! `MAX_BYTES` of pixel data before it decodes the pixels. It keeps the first
+//! `MAX_BYTES` of pixel data, or whose decode does not fit in the memory
+//! budget, before it decodes the pixels. It keeps the first
 //! frame of an animated GIF, applies the EXIF rotation, and writes a PNG with
 //! no ICC profile, no EXIF data and no data from after the image data of the
 //! source.
 //!
 //! A long edge above `LONG_EDGE` becomes `LONG_EDGE`. While the PNG is above
 //! `MAX_PNG_BYTES`, the long edge shrinks to 80 % in each step. Where the next
-//! step falls below `MIN_LONG_EDGE`, the decoder refuses the image.
+//! step falls below `MIN_LONG_EDGE`, the decoder refuses the image, and names
+//! the long edge of the last PNG that it made.
 //!
 //! On success the decoder exits with 0 and writes one JSON line, then the
 //! PNG: `{"source_size":[W,H],"sent_size":[W,H]}`. The source size is the
@@ -50,6 +54,10 @@ const MAX_PIXELS: u64 = 50_000_000;
 /// limit, so that the decode stays inside the 512 MiB limit of the sandbox.
 const MAX_BYTES: u64 = 200_000_000;
 
+/// The memory that the decoder keeps free of the source and its pixels: the
+/// runtime, the shrink and the PNG encoder.
+const RESERVE_BYTES: u64 = 64 * 1024 * 1024;
+
 /// The longest edge of the PNG, in pixels.
 const LONG_EDGE: u32 = 2_576;
 
@@ -67,10 +75,11 @@ enum Refusal {
     /// The image is not in one of `FORMATS`.
     Format,
     /// The image is above `MAX_SIDE` on a side, above `MAX_PIXELS`, or above
-    /// `MAX_BYTES` of pixel data.
-    TooLarge { width: u32, height: u32 },
-    /// The PNG stays above `MAX_PNG_BYTES` down to `MIN_LONG_EDGE`.
-    TooDetailed,
+    /// `MAX_BYTES` of pixel data, or its decode does not fit in the budget.
+    TooLarge { width: u32, height: u32, budget: u64 },
+    /// The PNG stays above `MAX_PNG_BYTES` down to `MIN_LONG_EDGE`, and
+    /// `long_edge` is the long edge of the last PNG.
+    TooDetailed { long_edge: u32 },
     /// The image does not decode.
     Undecodable,
 }
@@ -79,11 +88,11 @@ impl Refusal {
     fn json(&self) -> String {
         match self {
             Refusal::Format => r#"{"refused":"format"}"#.to_owned(),
-            Refusal::TooLarge { width, height } => format!(
-                r#"{{"refused":"too_large","width":{width},"height":{height},"max_side":{MAX_SIDE},"max_pixels":{MAX_PIXELS},"max_bytes":{MAX_BYTES}}}"#
+            Refusal::TooLarge { width, height, budget } => format!(
+                r#"{{"refused":"too_large","width":{width},"height":{height},"max_side":{MAX_SIDE},"max_pixels":{MAX_PIXELS},"max_bytes":{MAX_BYTES},"max_memory":{budget}}}"#
             ),
-            Refusal::TooDetailed => format!(
-                r#"{{"refused":"too_detailed","max_png_bytes":{MAX_PNG_BYTES},"min_long_edge":{MIN_LONG_EDGE}}}"#
+            Refusal::TooDetailed { long_edge } => format!(
+                r#"{{"refused":"too_detailed","max_png_bytes":{MAX_PNG_BYTES},"long_edge":{long_edge}}}"#
             ),
             Refusal::Undecodable => r#"{"refused":"undecodable"}"#.to_owned(),
         }
@@ -104,7 +113,13 @@ struct Converted {
 }
 
 fn main() -> ExitCode {
-    let result = read_stdin().and_then(decode).and_then(shrink);
+    let budget: u64 = std::env::args()
+        .nth(1)
+        .and_then(|value| value.parse().ok())
+        .expect("the memory budget in bytes as the one argument");
+    let result = read_stdin()
+        .and_then(|data| decode(data, budget))
+        .and_then(shrink);
     match result {
         Ok(converted) => {
             let (source_width, source_height) = converted.source_size;
@@ -135,12 +150,21 @@ fn read_stdin() -> Result<Vec<u8>, Refusal> {
         .lock()
         .read_to_end(&mut data)
         .map_err(|_| Refusal::Undecodable)?;
+    // The read doubles the buffer as it grows, so the buffer can hold twice
+    // the source. The memory budget counts the source once.
+    data.shrink_to_fit();
     Ok(data)
 }
 
 /// The pixels of `data` and its EXIF orientation. The function takes `data`,
 /// so that the source bytes are free before the shrink.
-fn decode(data: Vec<u8>) -> Result<(DynamicImage, Orientation), Refusal> {
+///
+/// The decode holds the source, and a decoder such as the TIFF decoder holds
+/// the pixel data twice: a 200 MB TIFF of 50 megapixels peaks at 587 MB. So
+/// the decode fits in `budget` where the source, two copies of the pixel
+/// data and `RESERVE_BYTES` fit.
+fn decode(data: Vec<u8>, budget: u64) -> Result<(DynamicImage, Orientation), Refusal> {
+    let source_bytes = data.len() as u64;
     let reader = ImageReader::new(Cursor::new(data))
         .with_guessed_format()
         .map_err(|_| Refusal::Undecodable)?;
@@ -153,8 +177,13 @@ fn decode(data: Vec<u8>) -> Result<(DynamicImage, Orientation), Refusal> {
         || height > MAX_SIDE
         || u64::from(width) * u64::from(height) > MAX_PIXELS
         || decoder.total_bytes() > MAX_BYTES
+        || source_bytes + 2 * decoder.total_bytes() + RESERVE_BYTES > budget
     {
-        return Err(Refusal::TooLarge { width, height });
+        return Err(Refusal::TooLarge {
+            width,
+            height,
+            budget,
+        });
     }
     let mut limits = Limits::default();
     limits.max_image_width = Some(MAX_SIDE);
@@ -196,10 +225,13 @@ fn shrink((image, orientation): (DynamicImage, Orientation)) -> Result<Converted
                 png,
             });
         }
-        edge = edge * 4 / 5;
-        if edge < MIN_LONG_EDGE {
-            return Err(Refusal::TooDetailed);
+        let next = edge * 4 / 5;
+        if next < MIN_LONG_EDGE {
+            return Err(Refusal::TooDetailed {
+                long_edge: sized.width().max(sized.height()),
+            });
         }
+        edge = next;
     }
 }
 

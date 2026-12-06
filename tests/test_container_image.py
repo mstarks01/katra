@@ -99,6 +99,11 @@ STAGES: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
                 r" && mkdir -p out/licences"
                 r" && cp target/x86_64-unknown-linux-musl/release"
                 r"/katra-image-decoder out/"
+                r" && mkdir -p out/licences/rust-std"
+                r' && cp -r "\$\(rustc --print sysroot\)/share/doc/rust'
+                r'/COPYRIGHT-library\.html"'
+                r' "\$\(rustc --print sysroot\)/share/doc/rust/licenses"'
+                r" out/licences/rust-std/"
                 r' && cd "\$CARGO_HOME/registry/src"'
                 r" && find \. -mindepth 3 -maxdepth 3 -iname 'licen\[cs\]e\*'"
                 r" -exec cp --parents \{\} /decoder/out/licences/ \\;"

@@ -7,12 +7,21 @@
 itself with the command through ``execve``. So the command and each thread of
 it run under the filter, and no process of the command runs without it.
 
-The filter refuses each system call of its table with the errno of the table.
-It also refuses a ``clone`` that makes a process and not a thread, a
+The row of the parser in :data:`CONFINEMENTS` gives the mode of its filter.
+A ``deny`` filter refuses each system call of its table with the errno of the
+table. It also refuses a ``clone`` that makes a process and not a thread, a
 ``clone`` with a namespace flag, a signal to each process but the command
 itself, and each ``fcntl`` or ``ioctl`` command that makes the kernel send the
 signals of a file to a process. :data:`READER_DENIED` is the table of the
-diagram reader, and :data:`DECODER_DENIED` the table of the image decoder.
+diagram reader.
+
+An ``allow`` filter lets through only the calls of its table, and refuses
+each other call with ``EPERM``. :data:`DECODER_ALLOWED` is the table of the
+image decoder. The table holds no ``execve``, so the launcher opens the
+command as a file descriptor before the filter, and the filter lets through
+one ``execveat`` of that descriptor. The descriptor closes at the
+``execveat``, and the table holds no call that makes a new descriptor, so the
+command cannot run another program.
 
 The filter holds the system call numbers of x86_64. On another architecture,
 or where the kernel refuses the filter, the launcher writes the reason to
@@ -32,7 +41,7 @@ import resource
 import struct
 import sys
 from collections.abc import Mapping
-from typing import Literal, NamedTuple
+from typing import Literal, NamedTuple, assert_never
 
 #: The exit code of the launcher where it knows no such parser, or where it
 #: cannot set the memory limit or put on the filter. Node, the reader's
@@ -41,39 +50,23 @@ FAULT_EXIT = 125
 
 #: Each system call that a filter reads, by its Linux name.
 SystemCall = Literal[
-    "open",
-    "openat",
-    "openat2",
-    "creat",
-    "open_by_handle_at",
-    "truncate",
-    "rename",
-    "mkdir",
-    "rmdir",
-    "link",
-    "unlink",
-    "symlink",
-    "chmod",
-    "chown",
-    "lchown",
-    "utime",
-    "mknod",
-    "setxattr",
-    "lsetxattr",
-    "removexattr",
-    "lremovexattr",
-    "utimes",
-    "mkdirat",
-    "mknodat",
-    "fchownat",
-    "futimesat",
-    "unlinkat",
-    "renameat",
-    "linkat",
-    "symlinkat",
-    "fchmodat",
-    "utimensat",
-    "renameat2",
+    "read",
+    "write",
+    "poll",
+    "mmap",
+    "mprotect",
+    "munmap",
+    "brk",
+    "rt_sigaction",
+    "rt_sigprocmask",
+    "mremap",
+    "madvise",
+    "exit",
+    "sigaltstack",
+    "arch_prctl",
+    "set_tid_address",
+    "exit_group",
+    "getrandom",
     "fchmodat2",
     "socket",
     "socketpair",
@@ -113,39 +106,23 @@ SystemCall = Literal[
 
 #: The x86_64 number of each system call that the filter reads.
 _X86_64: dict[SystemCall, int] = {
-    "open": 2,
-    "openat": 257,
-    "openat2": 437,
-    "creat": 85,
-    "open_by_handle_at": 304,
-    "truncate": 76,
-    "rename": 82,
-    "mkdir": 83,
-    "rmdir": 84,
-    "link": 86,
-    "unlink": 87,
-    "symlink": 88,
-    "chmod": 90,
-    "chown": 92,
-    "lchown": 94,
-    "utime": 132,
-    "mknod": 133,
-    "setxattr": 188,
-    "lsetxattr": 189,
-    "removexattr": 197,
-    "lremovexattr": 198,
-    "utimes": 235,
-    "mkdirat": 258,
-    "mknodat": 259,
-    "fchownat": 260,
-    "futimesat": 261,
-    "unlinkat": 263,
-    "renameat": 264,
-    "linkat": 265,
-    "symlinkat": 266,
-    "fchmodat": 268,
-    "utimensat": 280,
-    "renameat2": 316,
+    "read": 0,
+    "write": 1,
+    "poll": 7,
+    "mmap": 9,
+    "mprotect": 10,
+    "munmap": 11,
+    "brk": 12,
+    "rt_sigaction": 13,
+    "rt_sigprocmask": 14,
+    "mremap": 25,
+    "madvise": 28,
+    "exit": 60,
+    "sigaltstack": 131,
+    "arch_prctl": 158,
+    "set_tid_address": 218,
+    "exit_group": 231,
+    "getrandom": 318,
     "fchmodat2": 452,
     "socket": 41,
     "socketpair": 53,
@@ -217,74 +194,75 @@ READER_DENIED: Mapping[SystemCall, int] = {
     "mount_setattr": errno.EPERM,
 }
 
-#: Each system call that the image decoder never makes: each call of
-#: :data:`READER_DENIED`, each call that opens a file by a path or by a
-#: handle, and each call that changes a file, a directory or a link by its
-#: path. The decoder reads the image on stdin and writes the PNG on stdout,
-#: and it is a static binary, so it opens no file, also at its start.
-DECODER_DENIED: Mapping[SystemCall, int] = {
-    **READER_DENIED,
-    "open": errno.EACCES,
-    "openat": errno.EACCES,
-    "openat2": errno.EACCES,
-    "creat": errno.EACCES,
-    "open_by_handle_at": errno.EACCES,
-    "truncate": errno.EACCES,
-    "rename": errno.EACCES,
-    "mkdir": errno.EACCES,
-    "rmdir": errno.EACCES,
-    "link": errno.EACCES,
-    "unlink": errno.EACCES,
-    "symlink": errno.EACCES,
-    "chmod": errno.EACCES,
-    "chown": errno.EACCES,
-    "lchown": errno.EACCES,
-    "utime": errno.EACCES,
-    "mknod": errno.EACCES,
-    "setxattr": errno.EACCES,
-    "lsetxattr": errno.EACCES,
-    "removexattr": errno.EACCES,
-    "lremovexattr": errno.EACCES,
-    "utimes": errno.EACCES,
-    "mkdirat": errno.EACCES,
-    "mknodat": errno.EACCES,
-    "fchownat": errno.EACCES,
-    "futimesat": errno.EACCES,
-    "unlinkat": errno.EACCES,
-    "renameat": errno.EACCES,
-    "linkat": errno.EACCES,
-    "symlinkat": errno.EACCES,
-    "fchmodat": errno.EACCES,
-    "utimensat": errno.EACCES,
-    "renameat2": errno.EACCES,
-    "fchmodat2": errno.EACCES,
-}
+#: Each system call that the image decoder makes, from a trace of the
+#: decoder on each of its six formats and on the shrink: the start of musl
+#: and of the Rust runtime, the reads of stdin, the writes of stdout and
+#: stderr, the memory calls, and the exit. The decoder opens no file, starts
+#: no thread and no process, and sends no signal, so its filter allows no
+#: such call. The filter also allows one ``execveat``: the call that runs
+#: the decoder from the file descriptor of the launcher.
+DECODER_ALLOWED: frozenset[SystemCall] = frozenset(
+    {
+        "read",
+        "write",
+        "poll",
+        "mmap",
+        "mprotect",
+        "munmap",
+        "brk",
+        "rt_sigaction",
+        "rt_sigprocmask",
+        "mremap",
+        "madvise",
+        "exit",
+        "sigaltstack",
+        "arch_prctl",
+        "set_tid_address",
+        "exit_group",
+        "getrandom",
+    }
+)
+
+#: How a filter reads its table: ``allow`` lets through only the calls of
+#: the table, and ``deny`` refuses only the calls of the table.
+FilterMode = Literal["allow", "deny"]
 
 #: Each parser that the launcher runs.
 Parser = Literal["diagram-reader", "image-decoder"]
 
 
 class Confinement(NamedTuple):
-    """The limits of one parser: the system calls that its filter refuses,
-    the limit of its address space in bytes or ``None``, and the highest
-    system call number that its filter lets through or ``None``.
+    """The limits of one parser.
 
-    Node reserves more address space than it uses, so the diagram reader gets
-    its memory limit from a Node option instead. The C library and libuv of
-    Node can try a call that a newer kernel adds, so the reader's filter
-    reads no highest number. The static decoder makes no call newer than
-    ``fchmodat2``, so its filter refuses each call newer than ``fchmodat2``
-    with ``ENOSYS``."""
+    ``mode`` says how the filter reads ``calls``: an ``allow`` row holds the
+    set of calls that the filter lets through, and a ``deny`` row holds the
+    calls that the filter refuses, each with its errno. In ``allow`` mode the
+    filter refuses each other call with ``EPERM``, not with a kill: a refused
+    call gives the parser only an error, and a rare path of the C library
+    that meets an error fails the decode and does not stop the process with
+    no output.
 
-    denied: Mapping[SystemCall, int]
+    ``address_space`` is the limit of the address space in bytes, or
+    ``None``. Node reserves more address space than it uses, so the diagram
+    reader gets its memory limit from a Node option instead.
+
+    ``newest_call`` is ``None``, or a system call number: the filter refuses
+    each higher number with ``ENOSYS``. The C library and libuv of Node can
+    try a call that a newer kernel adds, so the reader's row holds ``None``.
+    """
+
+    mode: FilterMode
+    calls: Mapping[SystemCall, int] | frozenset[SystemCall]
     address_space: int | None
     newest_call: int | None
 
 
 #: The limits of each parser, by its name on the command line.
 CONFINEMENTS: Mapping[Parser, Confinement] = {
-    "diagram-reader": Confinement(READER_DENIED, None, None),
-    "image-decoder": Confinement(DECODER_DENIED, 512 * 1024**2, _X86_64["fchmodat2"]),
+    "diagram-reader": Confinement("deny", READER_DENIED, None, None),
+    "image-decoder": Confinement(
+        "allow", DECODER_ALLOWED, 512 * 1024**2, _X86_64["fchmodat2"]
+    ),
 }
 
 #: The system calls that send a signal to the process or thread group of
@@ -348,10 +326,16 @@ def _op(code: int, k: int, jump_true: int = 0, jump_false: int = 0) -> bytes:
 
 
 def filter_program(
-    denied: Mapping[SystemCall, int], own_pid: int, newest_call: int | None
+    confinement: Confinement, own_pid: int, exec_fd: int | None
 ) -> list[bytes]:
-    """The instructions of the filter that refuses ``denied``, each signal
-    to a process but ``own_pid``, and each call above ``newest_call``."""
+    """The instructions of the filter of ``confinement``.
+
+    Each filter kills a call of another architecture, refuses each x32 call,
+    and refuses each call above ``newest_call`` with ``ENOSYS``. Then a
+    ``deny`` filter refuses its calls and each signal to a process but
+    ``own_pid``, and an ``allow`` filter lets through its calls and the
+    ``execveat`` of ``exec_fd``.
+    """
     ops = [
         _op(_LOAD_WORD, _ARCH),
         _op(_JUMP_EQUAL, _AUDIT_ARCH_X86_64, 1, 0),
@@ -360,11 +344,43 @@ def filter_program(
         _op(_JUMP_AT_LEAST, _X32_SYSCALL_BIT, 0, 1),
         _op(_RETURN, _ERRNO | errno.ENOSYS),
     ]
-    if newest_call is not None:
+    if confinement.newest_call is not None:
         ops += [
-            _op(_JUMP_AT_LEAST, newest_call + 1, 0, 1),
+            _op(_JUMP_AT_LEAST, confinement.newest_call + 1, 0, 1),
             _op(_RETURN, _ERRNO | errno.ENOSYS),
         ]
+    match confinement.mode:
+        case "allow":
+            if not isinstance(confinement.calls, frozenset) or exec_fd is None:
+                raise SandboxFault(errno.EINVAL, "an allow filter needs its set")
+            return ops + _allowed(confinement.calls, exec_fd)
+        case "deny":
+            if isinstance(confinement.calls, frozenset):
+                raise SandboxFault(errno.EINVAL, "a deny filter needs its errnos")
+            return ops + _denied(confinement.calls, own_pid)
+        case _:
+            assert_never(confinement.mode)
+
+
+def _allowed(allowed: frozenset[SystemCall], exec_fd: int) -> list[bytes]:
+    """Let through ``allowed`` and the ``execveat`` of ``exec_fd``, and
+    refuse each other call with ``EPERM``."""
+    ops = []
+    for name in sorted(allowed):
+        ops += [_op(_JUMP_EQUAL, _X86_64[name], 0, 1), _op(_RETURN, _ALLOW)]
+    return ops + [
+        _op(_JUMP_EQUAL, _X86_64["execveat"], 0, 3),
+        _op(_LOAD_WORD, _ARG0),
+        _op(_JUMP_EQUAL, exec_fd, 0, 1),
+        _op(_RETURN, _ALLOW),
+        _op(_RETURN, _ERRNO | errno.EPERM),
+    ]
+
+
+def _denied(denied: Mapping[SystemCall, int], own_pid: int) -> list[bytes]:
+    """Refuse ``denied`` and each signal to a process but ``own_pid``, and
+    let through each other call."""
+    ops = []
     for name, code in denied.items():
         ops += [_op(_JUMP_EQUAL, _X86_64[name], 0, 1), _op(_RETURN, _ERRNO | code)]
     ops += [
@@ -416,14 +432,14 @@ def set_not_dumpable() -> None:
         _prctl(_PR_SET_DUMPABLE, 0)
 
 
-def put_on_filter(confinement: Confinement) -> None:
+def put_on_filter(confinement: Confinement, exec_fd: int | None) -> None:
     """Set ``no_new_privs`` and put on the filter of ``confinement``."""
     machine = os.uname().machine
     if sys.platform != "linux" or machine != "x86_64":
         raise SandboxFault(
             errno.ENOSYS, f"the filter holds x86_64 numbers; this host is {machine}"
         )
-    ops = filter_program(confinement.denied, os.getpid(), confinement.newest_call)
+    ops = filter_program(confinement, os.getpid(), exec_fd)
     code = ctypes.create_string_buffer(b"".join(ops))
 
     class _Program(ctypes.Structure):
@@ -456,8 +472,14 @@ def main(argv: list[str]) -> None:
         if confinement.address_space is not None:
             limit = confinement.address_space
             resource.setrlimit(resource.RLIMIT_AS, (limit, limit))
-        put_on_filter(confinement)
-        os.execve(command[0], command, env)
+        match confinement.mode:
+            case "allow":
+                exec_fd = os.open(command[0], os.O_PATH | os.O_CLOEXEC)
+                put_on_filter(confinement, exec_fd)
+                os.execve(exec_fd, command, env)
+            case "deny":
+                put_on_filter(confinement, None)
+                os.execve(command[0], command, env)
     except (OSError, ValueError) as fault:
         print(f"the sandbox of the {parser} cannot start: {fault}", file=sys.stderr)
         raise SystemExit(FAULT_EXIT) from None
