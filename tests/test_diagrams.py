@@ -662,6 +662,17 @@ class TestTheGate:
         assert _codes(_structure(_edge("w", "c"))) == ["diagram-edge-missing"]
         assert _codes(_structure(_edge("w", "c", "backward"))) == []
 
+    @pytest.mark.parametrize(("edge", "arrow"), [("wc", "forward"), ("cw", "backward")])
+    def test_a_missing_edge_names_its_flow_in_the_arrow_s_direction(self, edge, arrow):
+        """A forward edge from the web app and a backward edge to it both
+        stand for a flow from the web app to the customer, which the model
+        lacks, and the issue names that flow in its own direction."""
+        issues = validate(
+            valid_model(), diagrams={"Model": _structure(_edge(*edge, arrow))}
+        )
+        [issue] = issues
+        assert "no data flow from 'web app' to 'Customer'" in issue.message
+
     @pytest.mark.parametrize("arrow", ["both", "none"])
     def test_an_edge_with_two_arrows_or_none_takes_either_direction(self, arrow):
         assert _codes(_structure(_edge("w", "c", arrow))) == []

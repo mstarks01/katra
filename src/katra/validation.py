@@ -581,7 +581,8 @@ def _graph_issues(
         ):
             continue
         start, end = nodes[source][0], nodes[target][0]
-        if not ARROW_DIRECTIONS[arrow][0]:
+        ahead, _ = ARROW_DIRECTIONS[arrow]
+        if not ahead:
             start, end = end, start
         either = " in either direction" if runs_either_way(arrow) else ""
         issues.append(
