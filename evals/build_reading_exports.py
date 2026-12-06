@@ -1,0 +1,149 @@
+"""Draw an ``export`` image of each corpus case for the reading eval set.
+
+Each image is the drawing of the case's blessed model as the report draws a
+model: ``webapp/static/model_diagram.js`` in headless Chromium, with the
+report's style, element colours and crossings, and the legend under it. So
+the image states what the answer states, in the drawing that the review page
+shows. ``model_diagram.js`` draws a model and reads no Mermaid text, so the
+image carries the facts of the Mermaid text that
+:func:`~katra.mermaid.model_mermaid` writes for the case, in the report's
+drawing.
+
+Each case gets ``readings/<case ID>-export/`` with ``image.png`` and an
+``entry.json`` that names the case. A case that the corpus no longer holds
+loses its folder.
+
+**The bytes repeat on one machine.** The page loads no font, no network and
+no clock, and Chromium writes the same PNG for the same pixels. Another
+machine can draw a text with other system fonts, so its bytes can differ.
+
+It needs the ``browser`` group and Chromium (``uv sync --group browser`` and
+``uv run playwright install chromium``). Run ``python
+evals/build_reading_exports.py``. It is offline.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import shutil
+from pathlib import Path
+
+from evals.harness.entry_refusal import ENTRY_ERRORS, refuse_entry
+from evals.harness.reading_set import (
+    ENTRY_FILE,
+    IMAGE_STEM,
+    READINGS,
+    ReadingEntry,
+)
+from evals.harness.reference import GoldenCase, load_corpus
+from katra.analysis import crossings_by_flow
+from katra.element_hues import element_hues
+from katra.system_model import ELEMENT_TYPE_NOUNS
+from webapp.page import WORKSPACE_STYLE, client_script
+
+EVALS = Path(__file__).resolve().parent
+CORPUS = EVALS / "corpus"
+#: The suffix of the folder of each case's export.
+EXPORT = "-export"
+#: The viewport of the page: wide enough for the widest case's drawing.
+VIEWPORT = {"width": 2400, "height": 1600}
+
+#: The page: the report's style and palette, a figure, and the drawing
+#: module.
+#: The report page's style, with the workspace style where the page puts it.
+_STYLE = re.search(
+    r"<style[^>]*>(.*?)</style>",
+    (EVALS.parent / "webapp/report_view.html").read_text(encoding="utf-8"),
+    re.DOTALL,
+)[1].replace("<!--workspace_style-->", WORKSPACE_STYLE)
+_PAGE = (
+    f"<!doctype html><style>{_STYLE}"
+    " body { margin: 0; } #d { display: inline-block; padding: 16px; margin: 0;"
+    " background: var(--surface); } #d > svg { max-width: none; }"
+    '</style><div class="viz-root"><figure class="model-diagram" id="d"></figure></div>'
+    f"<script>{client_script('model_diagram.js')}</script>"
+)
+
+#: Draws the model into the figure, with its legend under it, as the report
+#: does. Every name reaches the page as an argument, never as markup.
+_DRAW = """([model, hues, crossings, nouns]) => {
+  const figure = document.getElementById('d');
+  const drawing = modelDiagram.draw(model, {
+    typeNouns: nouns, crossings, flowLabels: {}, assumed: new Set(),
+    paint: (node, id) => {
+      if (Object.hasOwn(hues, id)) node.style.setProperty('--h', String(hues[id]));
+      return node;
+    },
+    ariaLabel: () => 'Diagram of the system model',
+  });
+  drawing.style.width = `${drawing.viewBox.baseVal.width}px`;
+  const caption = document.createElement('figcaption');
+  caption.append(modelDiagram.legend(nouns));
+  figure.replaceChildren(drawing, caption);
+}"""
+
+
+def _arguments(case: GoldenCase) -> list[object]:
+    model = case.model
+    return [
+        model.model_dump(mode="json"),
+        dict(element_hues(model)),
+        [
+            {"flow_id": flow_id, "decided": crossing.decided}
+            for flow_id, crossing in crossings_by_flow(model).items()
+        ],
+        dict(ELEMENT_TYPE_NOUNS),
+    ]
+
+
+def render(browser, case: GoldenCase) -> bytes:
+    """The PNG of the export image of ``case``."""
+    page = browser.new_page(
+        viewport=VIEWPORT, device_scale_factor=1, color_scheme="light"
+    )
+    errors: list[str] = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    try:
+        page.set_content(_PAGE)
+        page.evaluate(_DRAW, _arguments(case))
+        png = page.locator("#d").screenshot(animations="disabled")
+    finally:
+        page.close()
+    if errors:
+        raise RuntimeError(f"{case.id}: the drawing failed: {'; '.join(errors)}")
+    return png
+
+
+def main() -> int:
+    """Write the export folder of each case, and remove a stale one."""
+    from playwright.sync_api import sync_playwright
+
+    try:
+        cases = load_corpus(CORPUS)
+    except ENTRY_ERRORS as exc:
+        return refuse_entry(exc)
+    READINGS.mkdir(exist_ok=True)
+    held = {f"{case.id}{EXPORT}" for case in cases}
+    for stale in READINGS.glob(f"*{EXPORT}"):
+        if stale.name not in held:
+            shutil.rmtree(stale)
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        try:
+            for case in cases:
+                folder = READINGS / f"{case.id}{EXPORT}"
+                folder.mkdir(exist_ok=True)
+                entry = ReadingEntry(kind="export", case=case.id)
+                (folder / ENTRY_FILE).write_text(
+                    json.dumps(entry.model_dump(), indent=2) + "\n", encoding="utf-8"
+                )
+                (folder / f"{IMAGE_STEM}.png").write_bytes(render(browser, case))
+        finally:
+            browser.close()
+    print(f"wrote {len(cases)} export images to {READINGS}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
