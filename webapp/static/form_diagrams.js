@@ -25,8 +25,15 @@ const formDiagrams = (() => {
     failed: "Failed",
     missing: "Missing: this diagram expired or was deleted. Add the image again.",
   };
-  // The states that hold back "Prepare analysis".
-  const WAITING = new Set(["reading", "review", "failed", "missing"]);
+  // The states that hold back "Prepare analysis", each with its words in the
+  // line under it, in the order of that line.
+  const WAIT_WORDS = {
+    reading: "reading",
+    review: "to review",
+    failed: "failed",
+    missing: "missing",
+  };
+  const WAITING = new Set(Object.keys(WAIT_WORDS));
   const FILES_NOTE = "Confirm changes the reading in Files, and each later analysis that uses this file uses it.";
 
   const rows = [];
@@ -69,8 +76,12 @@ const formDiagrams = (() => {
     list.replaceChildren(el("diagram-note"), ...lines);
     list.hidden = !rows.length && !mermaid();
     const waiting = rows.filter((row) => WAITING.has(row.state)).length;
+    const counts = Object.entries(WAIT_WORDS)
+      .map(([state, words]) => [rows.filter((row) => row.state === state).length, words])
+      .filter(([count]) => count)
+      .map(([count, words]) => `${count} ${words}`);
     const hint = el("diagram-wait");
-    hint.textContent = waiting === 1 ? "1 diagram needs review." : `${waiting} diagrams need review.`;
+    hint.textContent = `${waiting === 1 ? "1 diagram is" : `${waiting} diagrams are`} not ready: ${counts.join(", ")}.`;
     hint.hidden = !waiting;
     changed();
   };
@@ -256,14 +267,17 @@ const formDiagrams = (() => {
     reader.readAsDataURL(file);
   });
 
-  const addDirect = async (file, fail) => {
+  // An image over the size limit gets a Failed row with the reason, so the
+  // refusal shows beside the image's name.
+  const addDirect = async (file) => {
+    const row = { key: nextKey++, source: "direct", name: file.name, file, readingId: null, reading: null };
+    rows.push(row);
     if (file.size > IMAGES.max_bytes) {
-      fail(`${file.name}: ${IMAGES.too_large}`);
+      setState(row, "failed", IMAGES.too_large);
+      draw();
       return;
     }
-    const row = { key: nextKey++, source: "direct", name: file.name, file, readingId: null, reading: null };
     setState(row, "reading");
-    rows.push(row);
     draw();
     let data;
     try {
@@ -304,7 +318,7 @@ const formDiagrams = (() => {
     // Add each image of a direct upload, one row each, while the analysis
     // has room for another source. `room` is how many more sources fit.
     async addImages(files, room, fail) {
-      await Promise.all(within(files, room, fail).map((file) => addDirect(file, fail)));
+      await Promise.all(within(files, room, fail).map(addDirect));
     },
     // The Files images that the Files dialog ticks, in its order, from the
     // Files list `files`, while the analysis has room for more: `room()`

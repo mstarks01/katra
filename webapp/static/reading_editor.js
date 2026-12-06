@@ -257,17 +257,20 @@ function mountReadingEditor(container, reading, {
     return canvas;
   };
   let pinned = false;
+  // Pin the large image open, or close it until the pointer or the focus
+  // leaves the thumbnail.
+  const pin = state => {
+    pinned = state;
+    thumb.classList.toggle("open", pinned);
+    thumb.classList.toggle("shut", !pinned);
+    thumb.setAttribute("aria-expanded", String(pinned));
+  };
   const large = html("span", { class: "reading-thumb-large" }, picture({ alt: "The uploaded diagram image" }));
   const thumb = html("button", {
     type: "button", class: "reading-thumb", "aria-expanded": "false",
-    "aria-label": "The uploaded image. Hover, focus or click to enlarge it.",
+    "aria-label": "The uploaded image. Hover, focus or click to enlarge it. Escape closes it.",
     on: {
-      click: () => {
-        pinned = !pinned;
-        thumb.classList.toggle("open", pinned);
-        thumb.classList.toggle("shut", !pinned);
-        thumb.setAttribute("aria-expanded", String(pinned));
-      },
+      click: () => pin(!pinned),
       pointerleave: () => thumb.classList.remove("shut"),
       blur: () => thumb.classList.remove("shut"),
     },
@@ -356,12 +359,14 @@ function mountReadingEditor(container, reading, {
       ariaLabel: () => `The reading drawn: each element, ${FLOW} and ${BOUNDARY}`,
       emptyBoundaries: true, fillWidth: figure.clientWidth, columnOrder: order,
     });
+    // An open label editor stays over the new drawing, in its place: a move
+    // of its node takes the focus from it, and the focus loss closes it.
+    [...figure.children].forEach(node => { if (!labelEditor || node !== labelEditor.node) node.remove(); });
     if (!drawn) {
-      figure.replaceChildren(html("p", { class: "reading-hint" }, "The reading holds no element. Add one."));
+      figure.prepend(html("p", { class: "reading-hint" }, "The reading holds no element. Add one."));
       return;
     }
-    // An open label editor stays over the new drawing.
-    figure.replaceChildren(drawn, ...(labelEditor ? [labelEditor.node] : []));
+    figure.prepend(drawn);
     if (!order) order = [...drawn.querySelectorAll("g.zone")].map(zone => zone.dataset.zone).filter(Boolean);
     // Each item is a stop of the keyboard, a data flow has a wide line that
     // a pointer can hit, and a made-up name is marked.
@@ -926,6 +931,13 @@ function mountReadingEditor(container, reading, {
     frame = requestAnimationFrame(render);
   };
   window.addEventListener("resize", resized);
+  // Escape or a click outside the thumbnail closes the pinned image.
+  const unpin = event => {
+    if (!pinned) return;
+    if (event.type === "keydown" ? event.key === "Escape" : !thumb.contains(event.target)) pin(false);
+  };
+  document.addEventListener("keydown", unpin, true);
+  document.addEventListener("click", unpin, true);
   render();
 
   return {
@@ -949,6 +961,8 @@ function mountReadingEditor(container, reading, {
     destroy() {
       cancelAnimationFrame(frame);
       window.removeEventListener("resize", resized);
+      document.removeEventListener("keydown", unpin, true);
+      document.removeEventListener("click", unpin, true);
       container.replaceChildren();
     },
   };

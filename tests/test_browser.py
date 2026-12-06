@@ -3733,13 +3733,13 @@ def test_a_focused_data_flow_shows_its_focus_along_its_line(browser):
         """() => {
           const node = document.activeElement;
           const style = getComputedStyle(node);
-          return [node.getAttribute('class'), style.outlineStyle, style.stroke];
+          return [node.classList.contains('flow-hit'), style.outlineStyle, style.stroke];
         }"""
     )
     page.close()
 
     assert errors == []
-    assert focus[:2] == ["flow-hit", "none"]
+    assert focus[:2] == [True, "none"]
     assert focus[2] != "rgba(0, 0, 0, 0)"
 
 
@@ -8965,9 +8965,9 @@ def test_the_form_reads_each_image_and_waits_for_its_review(image_form):
     page.wait_for_selector("#asked", state="attached")
 
     assert errors == []
-    assert waiting == (True, "2 diagrams need review.")
+    assert waiting == (True, "2 diagrams are not ready: 2 to review.")
     assert (heading, notes) == ("front.png", 0)
-    assert one_left == "1 diagram needs review."
+    assert one_left == "1 diagram is not ready: 1 to review."
     assert removed.value.method == "DELETE"
     assert len(sent["readings"]) == 1
     assert "sources" not in sent or all(s["kind"] != "diagram" for s in sent["sources"])
@@ -8996,7 +8996,7 @@ def test_a_kept_diagram_that_is_gone_shows_as_missing(image_form):
     held_back = (page.is_disabled("#go"), page.inner_text("#diagram-wait"))
 
     assert errors == []
-    assert held_back == (True, "1 diagram needs review.")
+    assert held_back == (True, "1 diagram is not ready: 1 missing.")
 
 
 def test_a_files_image_is_reviewed_on_the_form_and_its_confirm_writes_to_files(
@@ -9131,7 +9131,7 @@ def test_cancel_during_the_read_of_a_files_image_keeps_the_page(image_form):
     assert errors == []
     assert page.is_hidden("#upload-dialog")
     assert waiting == (
-        "The service still reads net.png. The page stays here,"
+        "The service still reads “net.png”. The page stays here,"
         " and the file shows in Files when the read ends."
     )
     assert page.url.endswith("/files")

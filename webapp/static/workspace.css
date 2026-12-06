@@ -1806,6 +1806,8 @@ a.analysis-row:hover {
 .reading-drawing [tabindex]:focus-visible { outline:2px solid var(--accent); outline-offset:2px }
 .reading-drawing .made-up .element-label, .reading-drawing .made-up > .zone-label { font-style:italic }
 .reading-drawing .flow-hit { fill:none; stroke:transparent; stroke-width:12; cursor:pointer }
+/* The focus mark of a data flow follows its line, not the box of the line. */
+.reading-drawing .flow-hit:focus-visible { outline:none; stroke:color-mix(in srgb, var(--accent) 40%, transparent) }
 .reading-drawing .flow-label-box, .reading-drawing .flow-label { cursor:pointer }
 .reading-drawing .element.picked .element-box, .reading-drawing .element.picked .element-line,
 .reading-drawing .element.connect-target .element-box, .reading-drawing .element.connect-target .element-line {

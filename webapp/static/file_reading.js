@@ -41,10 +41,10 @@
   };
 
   const draw = (rows) => {
-    const confirmed = rows.find((row) => row.state === "confirmed") || null;
+    const kept = rows.find((row) => row.state === "confirmed") || null;
     const draft = rows.find((row) => row.state === "draft") || null;
-    shown = draft || confirmed;
-    el("reading-state").textContent = stateWords(draft, confirmed);
+    shown = draft || kept;
+    el("reading-state").textContent = stateWords(draft, kept);
     el("reading-facts").textContent = shown ? factWords(shown) : "";
     el("discard-draft").hidden = !draft;
     if (review) review.destroy();
