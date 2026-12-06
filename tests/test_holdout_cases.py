@@ -2,23 +2,34 @@
 
 Two halves. The rule has one reader, :func:`~evals.harness.reference.diagnosable`,
 and these tests hold what calls it. The lint below finds every site that loads
-the corpus by reading the modules, so a diagnosis command added tomorrow either
-filters through :func:`~evals.harness.reference.development_cases` or says here why
-it reads a holdout case.
+the corpus or one case by reading the modules, so a diagnosis command added
+tomorrow either filters through
+:func:`~evals.harness.reference.development_cases` or
+:func:`~evals.harness.reference.refuse_holdout`, or says here why it reads a
+holdout case.
 """
 
 from __future__ import annotations
 
 import ast
 import dataclasses
+import functools
 import importlib
 import json
 import shutil
+import types
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
 
-from evals.harness import applicability, audit, comparison, early_policies, scorer
+from evals.harness import (
+    applicability,
+    audit,
+    comparison,
+    early_policies,
+    scorer,
+)
 from evals.harness.bundle import UnreadableReport
 from evals.harness.provenance import REPO_ROOT
 from evals.harness.reference import (
@@ -35,9 +46,11 @@ pytestmark = pytest.mark.lint
 
 CORPUS = REPO_ROOT / "evals" / "corpus"
 
-#: The functions that load the corpus and read holdout cases, and why. Every
-#: other caller of ``load_corpus`` outside the tests filters through
-#: ``development_cases``.
+#: The functions and modules that read holdout cases, and why. Every other
+#: caller of ``load_corpus`` outside the tests filters through
+#: ``development_cases``, and every other caller of ``load_case`` calls
+#: ``refuse_holdout`` or ``diagnosable`` in the same function, on the same
+#: case before it, or around it.
 HOLDOUT_READERS = {
     "evals/harness/run.py:command_run": "a sweep scores every case",
     "evals/harness/run.py:command_score": "scoring reports holdout figures apart",
@@ -48,6 +61,49 @@ HOLDOUT_READERS = {
         "calibration pairs measure the identity rule, not a case's losses"
     ),
     "evals/harness/promotion.py": "a promotion gate is what the holdout serves",
+    "evals/harness/reference.py:load_corpus": (
+        "it is the corpus loader; each caller filters it or has its own row"
+    ),
+    "evals/critic_review/loading.py:corpus_sources": (
+        "it reads the sources of the case that a critic-review fixture names"
+    ),
+    "evals/harness/critic_replay.py:_from_failure": (
+        "its two commands, critic-replay and recritic-replay, call"
+        " refuse_holdout on the case first"
+    ),
+    "evals/harness/judge_replay.py:moved_sources": (
+        "it compares the source digest of each case that a sweep scored; it"
+        " reads no loss of a case"
+    ),
+    **dict.fromkeys(
+        ("evals/harness/near_misses.py:record", "evals/harness/near_misses.py:_append"),
+        "it writes a person's ruling to the case that a returned ballot row"
+        " names; command_near_misses issues a ballot of development cases only",
+    ),
+    "evals/harness/preflight.py:keys_of": (
+        "the pre-flight of a corpus addition reads the recorded findings of"
+        " each case, as a sitting holds any case"
+    ),
+    **dict.fromkeys(
+        (
+            "evals/experiments/QA-2026-10-09-03/summarize.py",
+            "evals/experiments/QA-2026-10-22-01/e8_count.py",
+            "evals/experiments/QA-2026-10-22-01/e8_read.py",
+            "evals/experiments/QA-2026-11-02-03/trace_lane_input.py",
+            "evals/experiments/QA-2026-11-02-05/position_ballot.py",
+            "evals/experiments/QA-2026-11-02-05/position_rescore.py",
+            "evals/experiments/QA-2026-11-02-05/read_ballot.py",
+            "evals/experiments/QA-2026-11-03-01/score_stage.py",
+            "evals/experiments/QA-2026-11-05-01/request_digest.py",
+            "evals/experiments/QA-2026-11-06-02/stated_authentication.py",
+            "evals/experiments/QA-2026-11-06-02/zones.py",
+            "evals/experiments/QA-2026-11-25-01/build.py",
+            "evals/experiments/QA-2026-11-25-01/census.py",
+            "evals/experiments/QA-2026-11-25-01/e2/e2_summary.py",
+        ),
+        "the script of a finished experiment, kept as the record of its ledger"
+        " row; no command runs it",
+    ),
     "evals/harness/sitting.py": "a person holds a sitting on a holdout case too",
     "evals/harness/envelope.py": "the offline sitting reads every case",
     "evals/review_submission.py": "a sitting on a holdout case is checked too",
@@ -64,39 +120,133 @@ HOLDOUT_READERS = {
 }
 
 
+#: The calls that read a case of the golden corpus: the corpus, or one case.
+_READERS = {"load_corpus": load_corpus, "load_case": load_case}
+#: A call of one of these guards a later read of the case it takes.
+_GUARDS = {"refuse_holdout", "diagnosable"}
+#: The namespace of an experiment script that does not import: each call
+#: named as a reader counts as a read of a case.
+UNRESOLVED = object()
+
+
 def _loaders() -> set[str]:
-    """Every call that reaches the golden ``load_corpus`` unfiltered, by site."""
+    """Every call that reads a case of the golden corpus unfiltered, by site."""
     found = set()
     for path in source_files(*PYTHON):
         tree = parse(path)
         relative = path.relative_to(REPO_ROOT).as_posix()
-        module = None
-        for function in ast.walk(tree):
-            if not isinstance(function, ast.FunctionDef | ast.AsyncFunctionDef):
-                continue
-            wrapped = {
-                id(argument)
-                for call in ast.walk(function)
-                if isinstance(call, ast.Call) and _name(call) == "development_cases"
-                for argument in call.args
-            }
-            for call in ast.walk(function):
-                if not (
-                    isinstance(call, ast.Call)
-                    and _name(call) == "load_corpus"
-                    and id(call) not in wrapped
-                ):
-                    continue
-                module = module or importlib.import_module(
-                    relative.removesuffix(".py").replace("/", ".")
-                )
-                if _resolves_to_the_loader(module, call.func):
-                    found.add(f"{relative}:{function.name}")
+        module_of = functools.cache(functools.partial(_module, relative))
+        found |= _sites(relative, tree, module_of)
     return found
 
 
-def _resolves_to_the_loader(module: object, func: ast.expr) -> bool:
-    """Whether the called name is the golden corpus's loader, through any alias.
+def _sites(
+    relative: str, tree: ast.Module, module_of: Callable[[], object]
+) -> set[str]:
+    """The functions and classes of one module that read a case unfiltered,
+    and the module's own path where its top level reads one.
+
+    A ``load_corpus`` call is filtered inside ``development_cases``. A
+    ``load_case`` call is filtered by a call of ``refuse_holdout`` or
+    ``diagnosable`` in the same function, not in a function or a lambda inside
+    it, that comes before it and takes the same case, or that holds the
+    ``load_case`` call as its argument. A ``load_case`` call with no
+    positional case is guarded only by a guard that holds it as its argument,
+    and a guard in a lambda never counts, even around the read. An
+    experiment script's top level and class bodies are read by the names of
+    their calls alone, because an import of such a script runs them.
+    """
+    scopes: list[tuple[str, ast.AST]] = [(relative, tree)]
+    scopes += [
+        (f"{relative}:{node.name}", node)
+        for node in ast.walk(tree)
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef)
+    ]
+    found = set()
+    for site, scope in scopes:
+        calls = _own_calls(scope)
+        wrapped = {
+            id(argument)
+            for call in calls
+            if _name(call) == "development_cases"
+            for argument in call.args
+        }
+        guards = [
+            call
+            for call in _own_calls(scope, into_lambdas=False)
+            if _name(call) in _GUARDS
+        ]
+        for call in calls:
+            if _name(call) not in _READERS or id(call) in wrapped:
+                continue
+            if _name(call) == "load_case" and any(
+                _guards(guard, call) for guard in guards
+            ):
+                continue
+            by_name = relative.startswith("evals/experiments/") and not isinstance(
+                scope, ast.FunctionDef | ast.AsyncFunctionDef
+            )
+            module = UNRESOLVED if by_name else module_of()
+            if module is UNRESOLVED or _resolves_to_the_loader(
+                module, call.func, _READERS[_name(call)]
+            ):
+                found.add(site)
+    return found
+
+
+def _own_calls(scope: ast.AST, *, into_lambdas: bool = True) -> list[ast.Call]:
+    """The calls of ``scope`` itself: none inside a function or a class
+    within it, which is a scope of its own, and with ``into_lambdas`` false
+    none inside a lambda, which may never run."""
+    stops: tuple[type[ast.AST], ...] = (
+        ast.FunctionDef,
+        ast.AsyncFunctionDef,
+        ast.ClassDef,
+    )
+    if not into_lambdas:
+        stops += (ast.Lambda,)
+    calls = []
+    pending = list(ast.iter_child_nodes(scope))
+    while pending:
+        node = pending.pop()
+        if isinstance(node, stops):
+            continue
+        if isinstance(node, ast.Call):
+            calls.append(node)
+        pending.extend(ast.iter_child_nodes(node))
+    return calls
+
+
+def _guards(guard: ast.Call, read: ast.Call) -> bool:
+    """Whether ``guard`` holds ``read`` as its argument, or comes before it
+    and takes its case: the last operand of its path, such as ``case_id`` of
+    ``CORPUS / case_id``."""
+    if any(argument is read for argument in guard.args):
+        return True
+    if not guard.args or not read.args:
+        return False
+    path = read.args[0]
+    case = path.right if isinstance(path, ast.BinOp) else path
+    before = (guard.lineno, guard.col_offset) < (read.lineno, read.col_offset)
+    return before and ast.unparse(guard.args[0]) == ast.unparse(case)
+
+
+def _module(relative: str) -> object:
+    """The module at ``relative``, or :data:`UNRESOLVED` for an experiment
+    script that imports a module beside it: such a script runs from its own
+    folder, so it does not import from the repository root. Any other module
+    that does not import fails the lint."""
+    try:
+        return importlib.import_module(relative.removesuffix(".py").replace("/", "."))
+    except ImportError:
+        if not relative.startswith("evals/experiments/"):
+            raise
+        return UNRESOLVED
+
+
+def _resolves_to_the_loader(module: object, func: ast.expr, loader: object) -> bool:
+    """Whether the called name is ``loader`` of the golden corpus, through any
+    alias.
 
     Resolved on the imported module, not read off the import line: the sitting
     modules call a re-export, and the adversarial corpus has a ``load_corpus``
@@ -105,7 +255,7 @@ def _resolves_to_the_loader(module: object, func: ast.expr) -> bool:
     target = module
     for part in ast.unparse(func).split("."):
         target = getattr(target, part, None)
-    return target is load_corpus
+    return target is loader
 
 
 def _name(call: ast.Call) -> str:
@@ -147,6 +297,13 @@ def test_the_lint_sees_an_unfiltered_call_and_passes_a_filtered_one():
     assert any(site.startswith("evals/review_submission.py:") for site in sites)
     # A diagnosis command that filters is not reported.
     assert "evals/harness/run.py:command_near_misses" not in sites
+    # A read of one case is reported, also from an experiment script that
+    # imports a module beside it, and a guarded read is not.
+    assert "evals/harness/preflight.py:keys_of" in sites
+    assert "evals/experiments/QA-2026-11-25-01/census.py:signed_cases" in sites
+    assert "evals/harness/judge_replay.py:case_input" not in sites
+    assert "evals/harness/reading_set.py:load_reading" not in sites
+    assert "evals/build_reading_exports.py:main" not in sites
 
 
 @pytest.fixture
@@ -417,3 +574,75 @@ class TestEverySiteAsksTheOneReader:
         printed = capsys.readouterr().out
         assert EXHAUSTED in printed
         assert f"read {audit.HOLDOUT_READS} times" in printed
+
+
+def _sites_in(source: str, module: object) -> set[str]:
+    """The sites the lint reports in ``source``, with ``module`` as the
+    namespace its names resolve in."""
+    return _sites("x.py", ast.parse(source), lambda: module)
+
+
+_IMPORTED = types.SimpleNamespace(load_case=load_case, refuse_holdout=refuse_holdout)
+
+
+@pytest.mark.parametrize(
+    ("body", "reported"),
+    [
+        ("refuse_holdout(case_id)\n    load_case(CORPUS / case_id)", False),
+        ("refuse_holdout(a)\n    load_case(CORPUS / b)", True),
+        ("load_case(CORPUS / case_id)\n    refuse_holdout(case_id)", True),
+        ("refuse_holdout(entry.case)\n    load_case(CORPUS / entry.case)", False),
+        ("diagnosable(load_case(CORPUS / case_id))", False),
+        ("refuse_holdout(case_id)\n    load_case(case_dir=CORPUS / case_id)", True),
+        (
+            (
+                "def check():\n        refuse_holdout(case_id)\n"
+                "    load_case(CORPUS / case_id)"
+            ),
+            True,
+        ),
+        (
+            "check = lambda: refuse_holdout(case_id)\n    load_case(CORPUS / case_id)",
+            True,
+        ),
+    ],
+)
+def test_a_guard_binds_only_before_the_read_and_on_its_case(body, reported):
+    """A ``load_case`` call is guarded only by a guard call in the same
+    function, not in an inner function or a lambda, before it and on the same
+    case, or around it. A read with no positional case is guarded only by a
+    guard around it."""
+    sites = _sites_in(f"def read(case_id, a, b, entry):\n    {body}\n", _IMPORTED)
+    assert (sites == {"x.py:read"}) is reported
+
+
+def test_a_script_that_does_not_import_fails_on_any_read_of_a_case():
+    """An experiment script whose names do not resolve is reported for each
+    unguarded call named ``load_case``, whatever module it reaches it
+    through."""
+    source = "def read(case_id):\n    helpers.load_case(CORPUS / case_id)\n"
+    assert _sites_in(source, UNRESOLVED) == {"x.py:read"}
+
+
+def test_a_read_at_module_level_is_reported_under_the_module():
+    """A read outside every function is reported under the module's path,
+    and in an experiment script by its name alone, with no import."""
+    source = "CASE = helpers.load_case(CORPUS / '21-partner-export-api')\n"
+    assert _sites_in(source, UNRESOLVED) == {"x.py"}
+    assert _sites("evals/experiments/x.py", ast.parse(source), _no_import) == {
+        "evals/experiments/x.py"
+    }
+
+
+def _no_import() -> object:
+    raise AssertionError("an experiment script is read by name, never imported")
+
+
+def test_a_read_in_a_class_body_is_reported_under_the_class():
+    """A read in a class body is reported under the class, and in an
+    experiment script by its name alone, with no import."""
+    source = "class Fixture:\n    CASE = load_case(CORPUS / '01-payments-checkout')\n"
+    assert _sites_in(source, _IMPORTED) == {"x.py:Fixture"}
+    assert _sites("evals/experiments/x.py", ast.parse(source), _no_import) == {
+        "evals/experiments/x.py:Fixture"
+    }
