@@ -3444,13 +3444,27 @@ def test_a_double_tap_edits_a_label_on_a_touch_screen(browser):
         page.evaluate("document.activeElement.value"),
     ]
     page.mouse.click(*_centre(page, _element_at("Worker")))
+    page.wait_for_timeout(600)
+    # A double tap whose touch sends no mousedown, then a mouse press: the
+    # press closes the label editor.
+    page.evaluate(
+        """([x, y]) => {
+          const at = document.elementFromPoint(x, y);
+          const send = type => at.dispatchEvent(new PointerEvent(type, {
+            bubbles: true, pointerType: "touch", button: 0, clientX: x, clientY: y }));
+          for (let n = 0; n < 2; n++) { send("pointerdown"); send("pointerup"); }
+        }""",
+        list(below),
+    )
+    tapped = page.locator(".reading-label-edit").count()
+    page.mouse.click(*_centre(page, _element_at("Worker")))
     closed = page.locator(".reading-label-edit").count()
     page.close()
 
     assert errors == []
     assert (selected, cleared, editing) == ("Selected element", True, "Web app")
     assert zone_editing == [1, "Internet"]
-    assert closed == 0
+    assert (tapped, closed) == (1, 0)
 
 
 def test_delete_removes_the_selected_item_only_from_the_drawing(browser):

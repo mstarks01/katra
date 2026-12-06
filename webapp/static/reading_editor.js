@@ -680,7 +680,7 @@ function mountReadingEditor(container, reading, { typeNouns, limits, imageUrl, o
   // again before the release does not lose it.
   let press = null;
   let lastTap = null;
-  // The time at which a touch double tap opened a label editor, or null.
+  // The time at which a touch or pen double tap opened a label editor, or null.
   let tapOpened = null;
   const toDrawing = (x, y) => {
     const m = drawn.getScreenCTM();
@@ -822,8 +822,8 @@ function mountReadingEditor(container, reading, { typeNouns, limits, imageUrl, o
   // on one item edits its label: for a mouse, the second press of the
   // browser's count of the clicks; for a touch or a pen, which sends its
   // mousedown after the release, a second tap within 500 ms.
-  // The label editor that a touch double tap opened keeps the focus: the
-  // mousedown that the touch sends after the release must not move it. The
+  // The label editor that a touch or pen double tap opened keeps the focus:
+  // the mousedown that the touch or pen sends after the release must not move it. The
   // next press of any pointer drops the mark.
   figure.addEventListener("mousedown", event => {
     if (press) press.count = event.detail;
@@ -841,7 +841,7 @@ function mountReadingEditor(container, reading, { typeNouns, limits, imageUrl, o
     if (twice) {
       select(tap.item);
       openLabel(tap.item);
-      if (event.pointerType === "touch") tapOpened = event.timeStamp;
+      if (event.pointerType !== "mouse") tapOpened = event.timeStamp;
     } else {
       select(same(tap.item, selected) ? null : tap.item);
     }
