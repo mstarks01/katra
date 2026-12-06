@@ -3100,6 +3100,8 @@ def test_the_reading_editor_adds_and_deletes_items(browser):
     page.keyboard.type("Cache")
     page.keyboard.press("Enter")
     element = _last_change(page).elements[-1]
+    rows = page.locator(".reading-check li").all_inner_texts()
+    cache = next(row for row in rows if row.startswith("Cache"))
 
     page.click(_element_at("Browser"))
     page.keyboard.press("Delete")
@@ -3120,6 +3122,8 @@ def test_the_reading_editor_adds_and_deletes_items(browser):
         "added",
         "Vendor",
     )
+    assert cache.endswith("Choose a type.")
+    assert "The model" not in cache
     assert "Browser" not in {e.name for e in after.elements}
     assert len(after.data_flows) == 4
     assert {
@@ -3300,8 +3304,61 @@ def test_a_name_stays_made_up_until_the_person_changes_it(browser):
     assert (renamed.name, renamed.name_stated) == ("Proxy", True)
 
 
+def test_a_refused_label_keeps_its_editor_open(browser):
+    """The label editor keeps a refused name, an empty one or one that
+    another element holds, open with the reason, and a double-click on
+    another label opens no second editor."""
+    page, errors = _editor_page(browser, _reading())
+    seen = []
+    for name, reason in (("", "Give a name."), ("Web app", "Another item")):
+        page.dblclick(_element_at("Box 1"))
+        page.fill(".reading-label-edit input", name)
+        page.keyboard.press("Enter")
+        page.dblclick(_element_at("Browser"))
+        seen.append(
+            (
+                page.locator(".reading-label-edit").count(),
+                page.input_value(".reading-label-edit input"),
+                reason in page.locator(".reading-label-edit").inner_text(),
+            )
+        )
+        page.keyboard.press("Escape")
+    changes = page.evaluate("changes.length")
+    page.close()
+
+    assert errors == []
+    assert seen == [(1, "", True), (1, "Web app", True)]
+    assert changes == 0
+
+
+def test_delete_removes_the_selected_item_only_from_the_drawing(browser):
+    """Delete and Backspace remove the selected item while the focus is in
+    the drawing, and do nothing while the focus is on a button."""
+    page, errors = _editor_page(browser, _reading())
+    page.click(_element_at("Admin"))
+    page.focus(".reading-thumb")
+    page.keyboard.press("Delete")
+    page.focus(".reading-tools button >> nth=1")
+    page.keyboard.press("Backspace")
+    page.focus('.reading-selected button[data-field="left"], .reading-selected .danger')
+    page.keyboard.press("Delete")
+    kept = page.evaluate("changes.length")
+    page.focus(_element_at("Admin"))
+    page.keyboard.press("Backspace")
+    after = _last_change(page)
+    page.click(_element_at("Worker"))
+    page.keyboard.press("Delete")
+    last = _last_change(page)
+    page.close()
+
+    assert errors == []
+    assert kept == 0
+    assert "Admin" not in {e.name for e in after.elements}
+    assert "Worker" not in {e.name for e in last.elements}
+
+
 def test_the_reading_editor_refuses_a_value_it_does_not_know(browser):
-    """A type, a direction or a drawn kind with no row in the editor throws
+    """A type, a direction, an end kind or a drawn kind with no row in the editor throws
     when the editor mounts, also where the value names a property that each
     object has."""
     page, errors = _editor_page(browser, _reading())
@@ -3310,6 +3367,7 @@ def test_the_reading_editor_refuses_a_value_it_does_not_know(browser):
         ("elements", 0, "type", "toString"),
         ("data_flows", 0, "direction", "constructor"),
         ("end_marks", 0, "drawn_kind", "toString"),
+        ("data_flows", 0, "source", {"kind": "toString", "name": "Browser"}),
     ):
         reading = _reading()
         reading[field][at][key] = value
@@ -3358,40 +3416,78 @@ def test_a_data_flow_to_its_own_element_keeps_its_ends_in_the_editor(browser):
 
 
 def test_the_reading_editor_marks_a_crossing_as_the_model_does(browser):
-    """A drawn data flow crosses a trust boundary where
-    :class:`~katra.system_model.BoundaryCrossing` holds it decided between
-    two different zones, and may cross one where an end has no zone. A
-    decided pair of equal zones is no crossing: the test holds that step of
-    :meth:`~katra.system_model.SystemModel.boundary_crossings` as the method
-    writes it."""
+    """Each drawn data flow carries the crossing that
+    :meth:`~katra.system_model.SystemModel.boundary_crossings` gives for the
+    same elements, zones and data flows: it crosses a trust boundary, it may
+    cross one, or it crosses none."""
     from katra.readings import TypedDfd
-    from katra.system_model import UNKNOWN, BoundaryCrossing
+    from katra.system_model import UNKNOWN
+    from tests.factories import valid_model
 
     reading = _reading()
     page, errors = _editor_page(browser, reading)
     drawn = page.evaluate(
         "[...document.querySelectorAll('.reading-drawing path.flow')].map(p =>"
-        " [p.querySelector('title').textContent.split(': ').at(-1), p.getAttribute('class')])"
+        " [p.querySelector('title').textContent.split(': ').at(-1),"
+        " p.getAttribute('class')])"
     )
     page.close()
 
     dfd = TypedDfd.model_validate(reading)
-    zone = {e.name: e.trust_boundary or UNKNOWN for e in dfd.elements}
-    expected = {}
-    for flow in dfd.data_flows:
-        if flow.source.kind != "element" or flow.destination.kind != "element":
-            continue
-        crossing = BoundaryCrossing(
-            flow_id="f",
-            source_zone=zone[flow.source.name],
-            destination_zone=zone[flow.destination.name],
+    flows = [
+        f
+        for f in dfd.data_flows
+        if f.source.kind == "element" and f.destination.kind == "element"
+    ]
+    template = valid_model()
+    ids = {e.name: f"process:e{n}" for n, e in enumerate(dfd.elements)}
+
+    def zone(name):
+        return UNKNOWN if name is None else f"boundary:{name}"
+
+    model = template.model_copy(
+        update={
+            "external_entities": [],
+            "data_stores": [],
+            "assumptions": [],
+            "processes": [
+                template.processes[0].model_copy(
+                    update={
+                        "id": ids[e.name],
+                        "name": e.name,
+                        "trust_zone": zone(e.trust_boundary),
+                    }
+                )
+                for e in dfd.elements
+            ],
+            "trust_boundaries": [
+                template.trust_boundaries[0].model_copy(
+                    update={"id": zone(b.name), "name": b.name}
+                )
+                for b in dfd.trust_boundaries
+            ],
+            "data_flows": [
+                template.data_flows[0].model_copy(
+                    update={
+                        "id": f"flow{n}",
+                        "source": ids[f.source.name],
+                        "destination": ids[f.destination.name],
+                    }
+                )
+                for n, f in enumerate(flows)
+            ],
+        }
+    )
+    kinds = {
+        c.flow_id: "crosses" if c.decided else "undecided"
+        for c in model.boundary_crossings()
+    }
+    expected = {
+        f"{f.source.name} to {f.destination.name}": (
+            f"flow {kinds.get(f'flow{n}', '')}".strip()
         )
-        kind = "crosses" if crossing.decided else "undecided"
-        if crossing.decided and crossing.source_zone == crossing.destination_zone:
-            kind = ""
-        expected[f"{flow.source.name} to {flow.destination.name}"] = (
-            f"flow {kind}".strip()
-        )
+        for n, f in enumerate(flows)
+    }
 
     assert errors == []
     assert dict(drawn) == expected

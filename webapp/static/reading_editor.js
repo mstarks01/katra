@@ -82,14 +82,14 @@ function mountReadingEditor(container, reading, { typeNouns, limits, imageUrl, o
     boundary: e.trust_boundary === null ? null : boundaryKey.get(e.trust_boundary),
     name_stated: e.name_stated, origin: e.origin }));
   const elementKey = new Map(elements.map(e => [e.name, e.key]));
-  // A data flow end: an element or a trust boundary by its key, or a plain
-  // group by its name (katra.readings.EndKind).
-  const endOf = end => {
-    if (end.kind === "element") return { kind: "element", key: elementKey.get(end.name) };
-    if (end.kind === "trust_boundary") return { kind: "trust_boundary", key: boundaryKey.get(end.name) };
-    if (end.kind === "group") return { kind: "group", name: end.name };
-    throw new Error(`A ${FLOW} end has the kind ${end.kind}, which the editor does not know.`);
+  // A data flow end of each kind (katra.readings.EndKind): an element or a
+  // trust boundary by its key, or a plain group by its name.
+  const ENDS = {
+    "element": name => ({ kind: "element", key: elementKey.get(name) }),
+    "trust_boundary": name => ({ kind: "trust_boundary", key: boundaryKey.get(name) }),
+    "group": name => ({ kind: "group", name }),
   };
+  const endOf = end => ENDS[known(ENDS, end.kind, "end kind")](end.name);
   let flows = reading.data_flows.map(f => ({
     key: newKey("f"), source: endOf(f.source), destination: endOf(f.destination),
     direction: known(DIRECTIONS, f.direction, "direction"), data: f.data, protocol: f.protocol, origin: f.origin }));
@@ -230,6 +230,7 @@ function mountReadingEditor(container, reading, { typeNouns, limits, imageUrl, o
     },
   }, html("img", { src: imageUrl, alt: "", class: "reading-thumb-small" }), large);
   const addButton = (text, add) => html("button", { type: "button", on: { click: () => {
+    if (labelEditor && !labelEditor.close(true)) return;
     const item = add();
     selected = item;
     change();
@@ -491,7 +492,7 @@ function mountReadingEditor(container, reading, { typeNouns, limits, imageUrl, o
     elements.forEach(e => {
       const why = [
         e.name_stated ? null : "The model made up this name.",
-        e.type === "unknown" ? "The model could not tell the type." : null,
+        e.type !== "unknown" ? null : e.origin === "read" ? "The model could not tell the type." : "Choose a type.",
         added.has(e.key) ? `The reading added this element, because a ${FLOW} ends at an empty ${BOUNDARY} or group of this name.` : null,
       ].filter(Boolean);
       if (why.length) rows.push({ item: { kind: "element", key: e.key }, label: e.name, why });
@@ -556,8 +557,10 @@ function mountReadingEditor(container, reading, { typeNouns, limits, imageUrl, o
   };
 
   // The editor of a label, over the label where the drawing shows it.
+  // An open editor that refuses its text stays open with the reason, and no
+  // second editor opens.
   const openLabel = item => {
-    if (labelEditor) labelEditor.close(true);
+    if (labelEditor && !labelEditor.close(true)) return;
     const label = {
       element: ".element-box, .element-fill",
       trust_boundary: ".zone-label",
@@ -577,8 +580,10 @@ function mountReadingEditor(container, reading, { typeNouns, limits, imageUrl, o
     const editor = html("div", { class: "reading-label-edit", role: "group", "aria-label": "Edit the label" },
       inputs, type, html("button", { type: "button", class: "primary", on: { click: () => close(true) } }, "Done"));
     let closed = false;
+    // Close the editor and say true, or say false where it refuses the text
+    // and stays open.
     const close = save => {
-      if (closed) return;
+      if (closed) return true;
       if (save) {
         const values = inputs.map(each => each.value.trim());
         if (item.kind === "flow") {
@@ -589,7 +594,7 @@ function mountReadingEditor(container, reading, { typeNouns, limits, imageUrl, o
           if (refused) {
             say(editor, refused);
             inputs[0].focus();
-            return;
+            return false;
           }
           if (type) thing.type = type.value;
         }
@@ -600,6 +605,7 @@ function mountReadingEditor(container, reading, { typeNouns, limits, imageUrl, o
       if (save) change();
       const node = nodeOf(item);
       if (node) node.focus({ preventScroll: true });
+      return true;
     };
     editor.addEventListener("keydown", event => {
       if (event.key === "Enter" && event.target.tagName === "INPUT") { event.preventDefault(); close(true); }
@@ -764,7 +770,9 @@ function mountReadingEditor(container, reading, { typeNouns, limits, imageUrl, o
   root.addEventListener("keydown", event => {
     if (["INPUT", "SELECT", "TEXTAREA"].includes(event.target.tagName)) return;
     const item = drawn && drawn.contains(event.target) ? itemAt(event.target) : null;
-    if (event.key === "Delete" && selected) {
+    // Delete, or Backspace (the "delete" key of a Mac), removes the selected
+    // item while the focus is in the drawing, never on a button.
+    if (["Delete", "Backspace"].includes(event.key) && selected && drawn && drawn.contains(event.target)) {
       event.preventDefault();
       remove(selected);
       selected = null;
