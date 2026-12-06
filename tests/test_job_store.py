@@ -3054,14 +3054,19 @@ class TestOwnerFiles:
             file.model_validate(file.model_dump() | {"format": file_format})
 
     def test_an_image_is_a_diagram_in_png(self):
-        image = OwnerFile.create_image(owner_id="alice", name="A", png=IMAGE_PNG)
+        image = OwnerFile.create_image(
+            owner_id="alice", name="A", png=IMAGE_PNG, source_size=(4032, 3024)
+        )
         assert (image.kind, image.format, image.is_image) == (
             "diagram",
             "image/png",
             True,
         )
+        assert image.source_size == (4032, 3024)
         with pytest.raises(ValidationError, match="is not"):
             image.model_validate(image.model_dump() | {"kind": "transcript"})
+        with pytest.raises(ValidationError, match="size of its upload"):
+            image.model_validate(image.model_dump() | {"source_width": None})
 
     def test_a_kind_that_no_format_allows_is_refused(self):
         with pytest.raises(ValidationError, match="no upload format allows"):

@@ -371,6 +371,21 @@ class TestTheReview:
             OWNER_FILE_GONE,
         )
 
+    def test_a_read_again_keeps_the_size_of_the_upload(self, images, monkeypatch):
+        """A "read again" decodes the stored PNG, which the decoder shrank, so
+        the reading takes the upload's size from its Owner File and still
+        reports the shrink."""
+        added = images.upload()
+        stored = DecodedImage(
+            png=DECODED.png, source_size=DECODED.sent_size, sent_size=DECODED.sent_size
+        )
+        monkeypatch.setattr(image_reading, "decode_image", lambda _: stored)
+        draft = images.read_again(added["id"]).json()
+        assert draft["source_size"] == [3000, 1500]
+        assert draft["sent_size"] == [2576, 1288]
+        [listed] = images.client.get("/workspace/files").json()
+        assert listed["readings"]["draft"] == draft["id"]
+
     def test_a_confirmed_reading_takes_an_edit_only_with_its_confirm(self, images):
         added = images.upload()
         held = images.confirm(added["id"], added["reading"]).json()
@@ -441,7 +456,9 @@ def test_another_accounts_file_reads_as_a_missing_one(tiers, decode):
     from katra.owner_files import OwnerFile
     from tests.factories import reading_row
 
-    file = OwnerFile.create_image(owner_id=other, name="Theirs", png=DECODED.png)
+    file = OwnerFile.create_image(
+        owner_id=other, name="Theirs", png=DECODED.png, source_size=(3000, 1500)
+    )
     assert asyncio.run(app.store.add_image(file, DECODED.png, limit=10)) == "added"
     row = reading_row(other, state="draft", owner_file_id=file.id)
     asyncio.run(app.store.add_reading(row))

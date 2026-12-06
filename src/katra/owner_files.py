@@ -80,6 +80,11 @@ class OwnerFile(BaseModel):
     name: str = Field(min_length=1, max_length=MAX_LABEL_CHARS)
     kind: SourceKind
     format: FileFormat
+    #: The width and the height of an image's upload, before the decoder
+    #: shrank it: the one source of the size that each reading of the image
+    #: reports. A text file holds neither.
+    source_width: int | None = Field(ge=1)
+    source_height: int | None = Field(ge=1)
     sha256: Sha256Hex
     size_bytes: int = Field(ge=0)
     created_at: datetime
@@ -106,7 +111,20 @@ class OwnerFile(BaseModel):
         )
         if not held:
             raise ValueError(f"a {self.kind} file is not {self.format}")
+        sized = (self.source_width is not None, self.source_height is not None)
+        if sized != (self.is_image, self.is_image):
+            raise ValueError(
+                "an image file holds the size of its upload; a text file holds none"
+            )
         return self
+
+    @property
+    def source_size(self) -> tuple[int, int] | None:
+        """The width and the height of an image's upload, or ``None`` for a
+        text file."""
+        if self.source_width is None or self.source_height is None:
+            return None
+        return self.source_width, self.source_height
 
     @property
     def is_image(self) -> bool:
@@ -130,15 +148,19 @@ class OwnerFile(BaseModel):
             kind=kind,
             # The kind's own check refuses a kind that no format allows.
             format=KIND_FORMATS.get(kind, "text/plain"),
+            source_width=None,
+            source_height=None,
             sha256=text_digest(text),
             size_bytes=len(text.encode("utf-8")),
             created_at=datetime.now(UTC),
         )
 
     @classmethod
-    def create_image(cls, *, owner_id: str, name: str, png: bytes) -> Self:
+    def create_image(
+        cls, *, owner_id: str, name: str, png: bytes, source_size: tuple[int, int]
+    ) -> Self:
         """The row of a new image upload whose decoded PNG is ``png``, with a
-        new ID. The store checks the digest against its own rule,
+        new ID. ``source_size`` is the size of the upload before the shrink. The store checks the digest against its own rule,
         :func:`~katra.jobs.object_digest`, which this module cannot import."""
         return cls(
             id=f"file-{uuid4().hex}",
@@ -146,6 +168,8 @@ class OwnerFile(BaseModel):
             name=name,
             kind="diagram",
             format=IMAGE_FORMAT,
+            source_width=source_size[0],
+            source_height=source_size[1],
             sha256=hashlib.sha256(png).hexdigest(),
             size_bytes=len(png),
             created_at=datetime.now(UTC),

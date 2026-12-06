@@ -771,6 +771,10 @@ owner_files = Table(
     Column("name", Text, nullable=False),
     Column("kind", String(32), nullable=False),
     Column("format", String(32), nullable=False),
+    # The width and the height of an image's upload, before the shrink: a
+    # "read again" decodes the stored PNG, which is the shrunk one.
+    Column("source_width", Integer),
+    Column("source_height", Integer),
     Column("sha256", String(64), nullable=False),
     Column("size_bytes", BigInteger, nullable=False),
     Column("created_at", _UtcTime, nullable=False),
@@ -778,6 +782,11 @@ owner_files = Table(
     # the strings are equal.
     UniqueConstraint("owner_id", "name"),
     CheckConstraint(_one_of("format", get_args(FileFormat)), name="owner_file_format"),
+    CheckConstraint(
+        "(format = 'image/png')"
+        " = (source_width IS NOT NULL AND source_height IS NOT NULL)",
+        name="owner_file_image_size",
+    ),
 )
 
 #: The ``readings`` table (ADR 0164): one row for each reading of a diagram

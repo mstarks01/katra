@@ -195,7 +195,8 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
         request: Request,
         *,
         owner_file_id: str | None,
-        keep_file: KeepFile | None = None,
+        keep_file: KeepFile | None,
+        source_size: tuple[int, int] | None,
     ) -> ReadingRow | ReadingRefusal | Response:
         """The reading of ``data`` by ``reader`` for the grant's owner, or the
         answer of a service whose decoder cannot run."""
@@ -209,6 +210,7 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
                 store=store,
                 budget=current.answers.budget,
                 keep_file=keep_file,
+                source_size=source_size,
             )
         except ImageReaderMissing:
             # image_reading logged the fault, quoted as one value.
@@ -248,7 +250,10 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
         async def keep(image: DecodedImage) -> str | ReadingRefusal:
             nonlocal kept
             file = OwnerFile.create_image(
-                owner_id=owner, name=upload.name, png=image.png
+                owner_id=owner,
+                name=upload.name,
+                png=image.png,
+                source_size=image.source_size,
             )
             match await store.add_image(file, image.png, limit=current.max_owner_files):
                 case "added":
@@ -262,7 +267,13 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
         outcome: ReadingRow | ReadingRefusal | Response | None = None
         try:
             outcome = await read(
-                data, reader, current, request, owner_file_id=None, keep_file=keep
+                data,
+                reader,
+                current,
+                request,
+                owner_file_id=None,
+                keep_file=keep,
+                source_size=None,
             )
         finally:
             # A file whose reading failed goes, so an upload keeps a file only
@@ -344,8 +355,16 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
         found = await store.file_png(file_id, granted_owner(request))
         if found is None:
             return json_message(404, _NO_SUCH_FILE)
-        _, png = found
-        outcome = await read(png, reader, current, request, owner_file_id=file_id)
+        file, png = found
+        outcome = await read(
+            png,
+            reader,
+            current,
+            request,
+            owner_file_id=file_id,
+            keep_file=None,
+            source_size=file.source_size,
+        )
         if isinstance(outcome, ReadingRefusal):
             return _refused(outcome)
         if not isinstance(outcome, ReadingRow):

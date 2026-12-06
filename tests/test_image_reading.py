@@ -172,6 +172,7 @@ def _read(model: BaseLlm, store, *, selection=SELECTION, budget=BUDGET):
         store=store,
         budget=budget,
         keep_file=None,
+        source_size=None,
     )
 
 
@@ -432,6 +433,7 @@ class TestTheReading:
                 store=store,
                 budget=BUDGET,
                 keep_file=keep_file,
+                source_size=None,
             )
         )
 
@@ -470,6 +472,7 @@ class TestTheReading:
                     store=store,
                     budget=BUDGET,
                     keep_file=keep,
+                    source_size=None,
                 )
             )
         assert usage_of(store) == []

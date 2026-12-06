@@ -396,7 +396,7 @@ def test_the_migration_keeps_a_copy_of_each_closed_set():
     assert migration.FILE_FORMATS == get_args(FileFormat)
 
 
-def owner_file(db, file_id="f1") -> None:
+def owner_file(db, file_id="f1", **columns) -> None:
     insert(
         db,
         "owner_files",
@@ -406,10 +406,13 @@ def owner_file(db, file_id="f1") -> None:
             "name": file_id,
             "kind": "diagram",
             "format": "image/png",
+            "source_width": 4032,
+            "source_height": 3024,
             "sha256": "0",
             "size_bytes": 1,
             "created_at": NOW,
-        },
+        }
+        | columns,
     )
 
 
@@ -440,6 +443,19 @@ def test_the_delete_of_an_owner_file_deletes_its_readings(db):
     reading(db, "r2", state="confirmed", confirmed_by="a1", confirmed_at=NOW)
     db.execute("DELETE FROM owner_files WHERE id = 'f1'")
     assert db.execute("SELECT count(*) FROM readings").fetchone() == (0,)
+
+
+@pytest.mark.parametrize(
+    "columns",
+    [
+        {"source_width": None},
+        {"format": "text/plain", "kind": "transcript"},
+    ],
+)
+def test_only_an_image_file_holds_the_size_of_its_upload(db, columns):
+    account(db)
+    with pytest.raises(sqlite3.IntegrityError, match="owner_file_image_size"):
+        owner_file(db, **columns)
 
 
 @pytest.mark.parametrize(

@@ -36,6 +36,7 @@ them.
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import hashlib
 import logging
 import time
@@ -147,12 +148,16 @@ async def read_image(
     store: WorkStore,
     budget: BudgetPolicy,
     keep_file: KeepFile | None,
+    source_size: tuple[int, int] | None,
 ) -> ReadingRow | ReadingRefusal:
     """Read the image ``data`` into a draft reading row for ``owner_id``.
 
     A Files reading names its Owner File in ``owner_file_id``. A direct
     upload names its image in ``name``. A Files upload names neither, and
     ``keep_file`` keeps the decoded PNG as the Owner File and gives its ID.
+    A Files "read again" decodes the stored PNG, which is the shrunk one, so
+    it passes the size of the upload that its Owner File holds in
+    ``source_size``, and the row reports that size.
     The row is in ``store`` when this returns it. Raises
     :class:`ImageReaderMissing` where the decoder cannot run.
     """
@@ -199,6 +204,8 @@ async def read_image(
         decoded = await _decode_outcome(decode)
         if isinstance(decoded, ImageRefusal):
             return ReadingRefusal(decoded.message, "image")
+        if source_size is not None:
+            decoded = dataclasses.replace(decoded, source_size=source_size)
         if keep_file is not None:
             kept = await keep_file(decoded)
             if isinstance(kept, ReadingRefusal):
