@@ -1508,8 +1508,9 @@ async def _held_by_begin_immediate(connection: AsyncConnection, *_: str) -> None
 #: is arbitrary, and no other lock in the database uses it.
 _ADMISSION_LOCK_KEY = 1525
 
-#: The first key of the per-owner advisory lock of an Owner File upload and a
-#: Control save. The second key is a hash of the owner ID.
+#: The first key of the per-owner advisory lock of an Owner File upload, a
+#: Control save, the delete of an account, and each write of a reading. The
+#: second key is a hash of the owner ID.
 _OWNER_LOCK_KEY = 2059
 
 
@@ -1519,6 +1520,10 @@ async def _owner_advisory_lock(connection: AsyncConnection, owner_id: str) -> No
     The count of an owner's files or Controls and the insert need one owner's
     lock, so two owners' saves do not wait on each other. Two owner IDs with
     one hash share a lock, which only makes their saves wait.
+
+    It is also the first lock of each write that the delete of the account can
+    meet: the delete itself, the confirm of a reading and the insert of a
+    reading. So those writes lock their rows in one order and cannot deadlock.
     """
     await connection.execute(
         select(func.pg_advisory_xact_lock(_OWNER_LOCK_KEY, func.hashtext(owner_id)))
