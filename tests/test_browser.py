@@ -3060,6 +3060,7 @@ def test_the_reading_editor_moves_elements_columns_and_data_flow_ends(browser):
     )
     pointed = _last_change(page).data_flows[0]
 
+    page.click("text.flow-label >> nth=0")
     page.hover(_element_at("Browser"))
     ports = page.locator("circle.port").count()
     _drag(
@@ -3295,7 +3296,7 @@ def test_the_reading_editor_marks_a_crossing_as_the_model_does(browser):
     reading = _reading()
     page, errors = _editor_page(browser, reading)
     drawn = page.evaluate(
-        "[...document.querySelectorAll('path.flow')].map(p =>"
+        "[...document.querySelectorAll('.reading-drawing path.flow')].map(p =>"
         " [p.querySelector('title').textContent.split(': ').at(-1), p.getAttribute('class')])"
     )
     page.close()
@@ -3356,7 +3357,7 @@ def test_the_reading_editor_uses_the_stride_terms(browser):
     page, errors = _editor_page(browser, _reading())
     page.click(_element_at("Web app"))
     text = page.locator("#host").inner_text()
-    drawn = page.locator("g.zone.unplaced").inner_text()
+    drawn = page.locator("g.zone.unplaced").text_content()
     page.close()
 
     assert errors == []
