@@ -823,8 +823,8 @@ function mountReadingEditor(container, reading, { typeNouns, limits, imageUrl, o
   // browser's count of the clicks; for a touch or a pen, which sends its
   // mousedown after the release, a second tap within 500 ms.
   // The label editor that a touch or pen double tap opened keeps the focus:
-  // the mousedown that the touch or pen sends after the release must not move it. The
-  // next press of any pointer drops the mark.
+  // the mousedown that the touch or pen sends after the release must not
+  // move it. The next press of any pointer drops the mark.
   figure.addEventListener("mousedown", event => {
     if (press) press.count = event.detail;
     const opened = tapOpened;

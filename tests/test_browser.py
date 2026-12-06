@@ -3459,12 +3459,28 @@ def test_a_double_tap_edits_a_label_on_a_touch_screen(browser):
     tapped = page.locator(".reading-label-edit").count()
     page.mouse.click(*_centre(page, _element_at("Worker")))
     closed = page.locator(".reading-label-edit").count()
+    page.wait_for_timeout(600)
+    # A pen double tap, then the mousedown that the pen sends after the
+    # release: the editor cancels it and stays open.
+    pen = page.evaluate(
+        """([x, y, worker]) => {
+          const at = document.elementFromPoint(x, y);
+          const send = type => at.dispatchEvent(new PointerEvent(type, {
+            bubbles: true, pointerType: "pen", button: 0, clientX: x, clientY: y }));
+          for (let n = 0; n < 2; n++) { send("pointerdown"); send("pointerup"); }
+          const late = document.querySelector(worker).dispatchEvent(new MouseEvent(
+            "mousedown", { bubbles: true, cancelable: true, detail: 1, clientX: x, clientY: y }));
+          return [late, document.querySelectorAll(".reading-label-edit").length];
+        }""",
+        [*below, _element_at("Worker")],
+    )
     page.close()
 
     assert errors == []
     assert (selected, cleared, editing) == ("Selected element", True, "Web app")
     assert zone_editing == [1, "Internet"]
     assert (tapped, closed) == (1, 0)
+    assert pen == [False, 1]
 
 
 def test_delete_removes_the_selected_item_only_from_the_drawing(browser):
