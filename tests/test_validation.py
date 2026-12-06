@@ -1,15 +1,17 @@
 """Tests for the mechanical validity gate."""
 
-from typing import ClassVar
+from typing import ClassVar, get_args
 
 import pytest
 
 from katra.assertions import _ELEMENT_TYPES
+from katra.diagrams import Arrow
 from katra.early_questions import element_type
 from katra.evidence import _element_gloss
 from katra.graph import render_model
 from katra.links import components
 from katra.model_size import MAX_ELEMENTS
+from katra.readings import Direction, ElementType
 from katra.sources import ANSWERS_LABEL
 from katra.system_model import (
     UNKNOWN,
@@ -19,7 +21,10 @@ from katra.system_model import (
     make_flow_id,
 )
 from katra.validation import (
+    ARROW_DIRECTIONS,
     CITATION_FIELDS,
+    READING_ARROWS,
+    READING_TYPE_CLASSES,
     parse_and_validate,
     restore_unimplicated,
     validate,
@@ -947,16 +952,6 @@ def test_each_table_of_a_reading_holds_each_value_of_its_set():
     """The gate and the mark of an added item read an arrow, a direction and
     a reading's element type through these tables, so each holds a row for
     each value of its closed set."""
-    from typing import get_args
-
-    from katra.diagrams import Arrow
-    from katra.readings import Direction, ElementType
-    from katra.validation import (
-        ARROW_DIRECTIONS,
-        READING_ARROWS,
-        READING_TYPE_CLASSES,
-    )
-
     assert set(ARROW_DIRECTIONS) == set(get_args(Arrow))
     assert set(READING_ARROWS) == set(get_args(Direction))
     assert set(READING_TYPE_CLASSES) == set(get_args(ElementType))
