@@ -7,9 +7,10 @@
 //! The decoder reads PNG, JPEG, WebP, GIF, BMP and TIFF, and refuses each
 //! other format. It reads the width and the height from the header, and it
 //! refuses an image above `MAX_SIDE` on a side, above `MAX_PIXELS` or above
-//! `MAX_BYTES` of pixel data before it decodes the pixels. It keeps the first frame of an animated GIF, applies
-//! the EXIF rotation, and writes a PNG with no ICC profile, no EXIF data and
-//! no data from after the image data of the source.
+//! `MAX_BYTES` of pixel data before it decodes the pixels. It keeps the first
+//! frame of an animated GIF, applies the EXIF rotation, and writes a PNG with
+//! no ICC profile, no EXIF data and no data from after the image data of the
+//! source.
 //!
 //! A long edge above `LONG_EDGE` becomes `LONG_EDGE`. While the PNG is above
 //! `MAX_PNG_BYTES`, the long edge shrinks to 80 % in each step. Where the next

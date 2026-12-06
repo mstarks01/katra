@@ -267,7 +267,8 @@ def test_an_image_still_above_3_75_mb_below_1024_px_is_refused():
 def test_the_decoder_reaches_no_file_socket_or_process(tmp_path):
     """A static probe under the launcher's table for the decoder cannot open,
     truncate, delete or rename ``secret.key``, connect a Unix socket or a loopback
-    port, or start a process, and its address space is 512 MiB."""
+    port, start a process, or make a call that the kernel added after
+    ``fchmodat2``, and its address space is 512 MiB."""
     secret = tmp_path / "secret.key"
     secret.write_text("a secret")
     with (
@@ -305,6 +306,7 @@ def test_the_decoder_reaches_no_file_socket_or_process(tmp_path):
         "connect a Unix socket": 13,
         "connect on loopback": 13,
         "start a process": 1,
+        "a call newer than the table": 38,
         "memory limit": 512 * 1024**2,
     }
     assert not (tmp_path / "secret.key.new").exists()
@@ -368,6 +370,13 @@ def test_the_run_kills_a_process_that_writes_past_its_limit():
         images._run(["/usr/bin/yes"], b"")
 
 
+def test_the_run_kills_a_process_that_writes_past_its_stderr_limit():
+    """A process that writes without end on stderr is killed when its stderr
+    goes past 4,096 bytes."""
+    with pytest.raises(images._OutputTooLarge):
+        images._run(["/bin/sh", "-c", "exec /usr/bin/yes >&2"], b"")
+
+
 def test_the_run_writes_the_whole_input_and_keeps_the_whole_output():
     data = bytes(range(256)) * 4_000
 
@@ -396,6 +405,7 @@ def test_the_run_writes_the_whole_input_and_keeps_the_whole_output():
             b"",
             id="a size of booleans",
         ),
+        pytest.param(0, b"[" * 100_000 + b"\n", b"", id="a deep header"),
         pytest.param(3, b"", b'{"refused":"other"}\n', id="a cause not listed"),
         pytest.param(
             3,
@@ -403,6 +413,13 @@ def test_the_run_writes_the_whole_input_and_keeps_the_whole_output():
             b'{"refused":"too_large","width":1,"height":1,"max_side":Infinity,'
             b'"max_pixels":1,"max_bytes":1}\n',
             id="a limit that is not a number",
+        ),
+        pytest.param(
+            3,
+            b"",
+            b'{"refused":"too_large","width":1,"height":1,"max_side":true,'
+            b'"max_pixels":1,"max_bytes":1}\n',
+            id="a limit of a boolean",
         ),
         pytest.param(3, b"", b"", id="no refusal line"),
     ],

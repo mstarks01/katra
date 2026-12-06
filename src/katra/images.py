@@ -7,9 +7,10 @@ with the table of the decoder: the decoder gets the image on stdin, writes
 the PNG on stdout, and can open no file, open no socket and start no process.
 The launcher also limits its address space to 512 MiB.
 
-The decoder refuses an image above 16,384 px on a side or above 50 megapixels
-or above 200 MB of pixel data before it decodes the pixels. It keeps the first frame of an animated GIF,
-applies the EXIF rotation, and writes a PNG with no metadata. It shrinks the
+The decoder refuses an image above 16,384 px on a side, above 50 megapixels
+or above 200 MB of pixel data before it decodes the pixels. It keeps the
+first frame of an animated GIF, applies the EXIF rotation, and writes a PNG
+with no metadata. It shrinks the
 PNG to a long edge of 2,576 px and to 3.75 MB, and it refuses an image that
 needs a long edge below 1,024 px for that size. The decoder holds these
 limits, and its refusal states the values that the message here shows.
@@ -73,10 +74,17 @@ _HEIC_BRANDS = frozenset(
     | {b"mif1", b"msf1"}
 )
 
-#: The most bytes that the service reads from the decoder's stdout and its
-#: stderr. A correct decoder writes one JSON line and a PNG of 3.75 MB or
-#: less on stdout, and one JSON line on stderr.
-_OUTPUT_LIMITS = (4_000_000, 4_096)
+#: The most bytes that the service reads from the decoder's stdout. A correct
+#: decoder writes one JSON line and a PNG of 3.75 MB or less there.
+_STDOUT_LIMIT = 4_000_000
+
+#: The most bytes that the service reads from the decoder's stderr. A correct
+#: decoder writes one JSON line there.
+_STDERR_LIMIT = 4_096
+
+#: The most bytes of the JSON line before the PNG. The line of a correct
+#: decoder holds four numbers and is under 80 bytes.
+_HEADER_LIMIT = 256
 
 #: The bytes of one write to the decoder, or of one read from it.
 _CHUNK = 65_536
@@ -170,7 +178,8 @@ def decode_image(data: bytes) -> DecodeOutcome:
 
 
 class _OutputTooLarge(Exception):
-    """The decoder wrote more than :data:`_OUTPUT_LIMITS` lets through."""
+    """The decoder wrote more than :data:`_STDOUT_LIMIT` or
+    :data:`_STDERR_LIMIT` lets through."""
 
 
 def _run(argv: list[str], data: bytes) -> subprocess.CompletedProcess[bytes]:
@@ -204,10 +213,10 @@ def _exchange(
     stdin: IO[bytes], stdout: IO[bytes], stderr: IO[bytes], data: bytes, deadline: float
 ) -> tuple[bytes, bytes]:
     """Write ``data`` to ``stdin`` and read ``stdout`` and ``stderr`` to
-    their ends, each up to its limit in :data:`_OUTPUT_LIMITS`."""
+    their ends, up to :data:`_STDOUT_LIMIT` and :data:`_STDERR_LIMIT`."""
     out, err = stdout.fileno(), stderr.fileno()
     read = {out: bytearray(), err: bytearray()}
-    limits = {out: _OUTPUT_LIMITS[0], err: _OUTPUT_LIMITS[1]}
+    limits = {out: _STDOUT_LIMIT, err: _STDERR_LIMIT}
     sent = 0
     os.set_blocking(stdin.fileno(), False)
     with selectors.DefaultSelector() as selector:
@@ -244,6 +253,8 @@ def _decoded(stdout: bytes) -> DecodeOutcome:
     """The PNG and the sizes of the decoder's output: one JSON line, then the
     PNG. An output of another shape is an image that did not decode."""
     header, _, png = stdout.partition(b"\n")
+    if len(header) > _HEADER_LIMIT:
+        return _UNDECODABLE
     try:
         sizes = json.loads(header)
         source = _size(sizes["source_size"])
@@ -259,14 +270,17 @@ def _decoded(stdout: bytes) -> DecodeOutcome:
 def _size(value: object) -> tuple[int, int]:
     """A width and a height, each a positive integer."""
     match value:
-        case [int(width), int(height)] if (
-            not isinstance(width, bool)
-            and not isinstance(height, bool)
-            and width > 0
-            and height > 0
-        ):
-            return width, height
+        case [width, height]:
+            return _count(width), _count(height)
     raise ValueError(f"not a size: {value!r}")
+
+
+def _count(value: object) -> int:
+    """A positive integer of the decoder's JSON. A JSON ``true`` reads as a
+    ``bool``, which is an ``int`` too, so the check names it."""
+    if isinstance(value, int) and not isinstance(value, bool) and value > 0:
+        return value
+    raise ValueError(f"not a count: {value!r}")
 
 
 def _refusal(stderr: bytes) -> ImageRefusal:
@@ -284,9 +298,9 @@ def _refusal(stderr: bytes) -> ImageRefusal:
                 width, height = _size([found["width"], found["height"]])
                 return ImageRefusal(
                     f"The image is {width:,} × {height:,} px. The limit is"
-                    f" {int(found['max_side']):,} px on a side,"
-                    f" {int(found['max_pixels']) / 1_000_000:g} megapixels, and"
-                    f" {int(found['max_bytes']) / 1_000_000:g} MB of pixel data."
+                    f" {_count(found['max_side']):,} px on a side,"
+                    f" {_count(found['max_pixels']) / 1_000_000:g} megapixels, and"
+                    f" {_count(found['max_bytes']) / 1_000_000:g} MB of pixel data."
                     " Send a smaller export, or an export with 8 bits for each"
                     " channel.",
                     "too_large",
@@ -294,8 +308,8 @@ def _refusal(stderr: bytes) -> ImageRefusal:
             case "too_detailed":
                 return ImageRefusal(
                     "The image has too much detail: its PNG stays above"
-                    f" {int(found['max_png_bytes']) / 1_000_000:g} MB at a long"
-                    f" edge of {int(found['min_long_edge']):,} px. Send an export"
+                    f" {_count(found['max_png_bytes']) / 1_000_000:g} MB at a long"
+                    f" edge of {_count(found['min_long_edge']):,} px. Send an export"
                     " or a cleaner photo.",
                     "too_detailed",
                 )

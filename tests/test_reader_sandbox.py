@@ -151,9 +151,7 @@ def test_a_host_that_is_not_x86_64_runs_no_command():
 
 def test_a_parser_that_the_launcher_does_not_name_runs_no_command():
     """The launcher refuses a parser with no row in ``CONFINEMENTS``."""
-    done = _launch(
-        [sys.executable, "-I", "-S", sandbox.__file__, "a-parser", "/bin/sh"]
-    )
+    done = _launch(sandbox.command("a-parser", "/bin/sh"))
 
     assert done.returncode == sandbox.FAULT_EXIT
     assert done.stdout == ""

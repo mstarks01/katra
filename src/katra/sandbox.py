@@ -266,18 +266,24 @@ Parser = Literal["diagram-reader", "image-decoder"]
 
 class Confinement(NamedTuple):
     """The limits of one parser: the system calls that its filter refuses,
-    and the limit of its address space in bytes, or ``None``. Node reserves
-    more address space than it uses, so the diagram reader gets its memory
-    limit from a Node option instead."""
+    the limit of its address space in bytes or ``None``, and the highest
+    system call number that its filter lets through or ``None``.
+
+    Node reserves more address space than it uses, so the diagram reader gets
+    its memory limit from a Node option instead. The C library and libuv of
+    Node can try a call that a newer kernel adds, so the reader's filter
+    reads no highest number. The static decoder makes no call above
+    ``fchmodat2``, so its filter refuses each newer call with ``ENOSYS``."""
 
     denied: Mapping[SystemCall, int]
     address_space: int | None
+    newest_call: int | None
 
 
 #: The limits of each parser, by its name on the command line.
 CONFINEMENTS: Mapping[Parser, Confinement] = {
-    "diagram-reader": Confinement(READER_DENIED, None),
-    "image-decoder": Confinement(DECODER_DENIED, 512 * 1024**2),
+    "diagram-reader": Confinement(READER_DENIED, None, None),
+    "image-decoder": Confinement(DECODER_DENIED, 512 * 1024**2, _X86_64["fchmodat2"]),
 }
 
 #: The system calls that send a signal to the process or thread group of
@@ -340,9 +346,11 @@ def _op(code: int, k: int, jump_true: int = 0, jump_false: int = 0) -> bytes:
     return struct.pack("HBBI", code, jump_true, jump_false, k)
 
 
-def filter_program(denied: Mapping[SystemCall, int], own_pid: int) -> list[bytes]:
-    """The instructions of the filter that refuses ``denied`` and each signal
-    to a process but ``own_pid``."""
+def filter_program(
+    denied: Mapping[SystemCall, int], own_pid: int, newest_call: int | None
+) -> list[bytes]:
+    """The instructions of the filter that refuses ``denied``, each signal
+    to a process but ``own_pid``, and each call above ``newest_call``."""
     ops = [
         _op(_LOAD_WORD, _ARCH),
         _op(_JUMP_EQUAL, _AUDIT_ARCH_X86_64, 1, 0),
@@ -351,6 +359,11 @@ def filter_program(denied: Mapping[SystemCall, int], own_pid: int) -> list[bytes
         _op(_JUMP_AT_LEAST, _X32_SYSCALL_BIT, 0, 1),
         _op(_RETURN, _ERRNO | errno.ENOSYS),
     ]
+    if newest_call is not None:
+        ops += [
+            _op(_JUMP_AT_LEAST, newest_call + 1, 0, 1),
+            _op(_RETURN, _ERRNO | errno.ENOSYS),
+        ]
     for name, code in denied.items():
         ops += [_op(_JUMP_EQUAL, _X86_64[name], 0, 1), _op(_RETURN, _ERRNO | code)]
     ops += [
@@ -402,14 +415,14 @@ def set_not_dumpable() -> None:
         _prctl(_PR_SET_DUMPABLE, 0)
 
 
-def put_on_filter(denied: Mapping[SystemCall, int]) -> None:
-    """Set ``no_new_privs`` and put on the filter of ``denied``."""
+def put_on_filter(confinement: Confinement) -> None:
+    """Set ``no_new_privs`` and put on the filter of ``confinement``."""
     machine = os.uname().machine
     if sys.platform != "linux" or machine != "x86_64":
         raise SandboxFault(
             errno.ENOSYS, f"the filter holds x86_64 numbers; this host is {machine}"
         )
-    ops = filter_program(denied, os.getpid())
+    ops = filter_program(confinement.denied, os.getpid(), confinement.newest_call)
     code = ctypes.create_string_buffer(b"".join(ops))
 
     class _Program(ctypes.Structure):
@@ -442,7 +455,7 @@ def main(argv: list[str]) -> None:
         if confinement.address_space is not None:
             limit = confinement.address_space
             resource.setrlimit(resource.RLIMIT_AS, (limit, limit))
-        put_on_filter(confinement.denied)
+        put_on_filter(confinement)
         os.execve(command[0], command, env)
     except (OSError, ValueError) as fault:
         print(f"the sandbox of the {parser} cannot start: {fault}", file=sys.stderr)

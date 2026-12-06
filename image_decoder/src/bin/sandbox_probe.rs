@@ -20,6 +20,7 @@ const SYS_OPENAT2: i64 = 437;
 const SYS_TRUNCATE: i64 = 76;
 const SYS_UNLINK: i64 = 87;
 const SYS_GETRLIMIT: i64 = 97;
+const SYS_MAP_SHADOW_STACK: i64 = 453;
 const RLIMIT_AS: i64 = 9;
 const AT_FDCWD: i64 = -100;
 
@@ -72,6 +73,10 @@ fn main() {
             errno_of_io(TcpStream::connect(("127.0.0.1", args[3].parse::<u16>().unwrap_or(1)))),
         ),
         ("start a process", errno_of_io(Command::new("/bin/true").status())),
+        (
+            "a call newer than the table",
+            errno_of(unsafe { syscall(SYS_MAP_SHADOW_STACK, 0i64, 0i64, 0i64) }),
+        ),
     ];
     let mut limit = [0u64; 2];
     unsafe { syscall(SYS_GETRLIMIT, RLIMIT_AS, limit.as_mut_ptr()) };
