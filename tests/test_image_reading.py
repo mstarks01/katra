@@ -435,6 +435,19 @@ class TestTheReading:
         assert during.cause == "busy"
         assert isinstance(after, ReadingRow)
 
+    def test_a_decode_that_fails_another_way_is_logged_by_its_type(
+        self, monkeypatch, store, caplog
+    ):
+        def broken(_: bytes):
+            raise OSError("decoder words")
+
+        monkeypatch.setattr(image_reading, "decode_image", broken)
+
+        with pytest.raises(OSError):
+            run(scripted(), store)
+        assert "an image decode failed (OSError)" in caplog.text
+        assert "decoder words" not in caplog.text
+
     def test_the_decodes_run_on_a_pool_of_max_decodes_threads(self):
         """A cancelled request does not stop its decode thread, so the pool,
         not the request, holds each of the places."""

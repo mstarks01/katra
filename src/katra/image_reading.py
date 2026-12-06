@@ -231,6 +231,8 @@ def _log_a_missing_decoder(decode: asyncio.Future[DecodeOutcome]) -> None:
     fault = decode.exception()
     if isinstance(fault, ImageDecoderMissing):
         logger.error("the image decoder cannot run: %r", str(fault))
+    elif fault is not None:
+        logger.error("an image decode failed (%s)", type(fault).__name__)
 
 
 async def _decode_outcome(decode: asyncio.Future[DecodeOutcome]) -> DecodeOutcome:
