@@ -1658,9 +1658,8 @@
     assumed: new Set(JSON.parse($("assumed_zones").textContent)),
     paint,
     ariaLabel: ({ elements, flows, boundaries }) =>
-      `Diagram of the system model: ${counted(elements, "element", "elements")}, ` +
-      `${counted(flows, "data flow", "data flows")} and ${counted(boundaries, "trust boundary", "trust boundaries")}. ` +
-      "The table below lists the same elements.",
+      `Diagram of the system model, with ${counted(elements, "element", "elements")}. ` +
+      `Data flows: ${flows}. Trust boundaries: ${boundaries}. The table below lists the same elements.`,
   });
   if (diagram) {
     const caption = el("figcaption", "meta");
