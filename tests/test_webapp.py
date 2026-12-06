@@ -2602,6 +2602,92 @@ class TestOwnerFilesInAnAnalysis:
         )
 
 
+class TestEmojiAtUpload:
+    """Each upload path that stores a source removes each emoji first, and
+    the answer counts the emoji for the page (#2600)."""
+
+    PICTURED = "Ana: the API \U0001f512 uses mTLS \U0001f44d\U0001f3fd."
+    PLAIN = "Ana: the API  uses mTLS ."
+
+    def client_and_store(self, tiers):
+        store = memory_store()
+        asyncio.run(seed_account(store, WEB_OWNER))
+        app = create_app(startup_for(tiers), workspace=Workspace(store=store))
+        return TestClient(app, base_url=LOOPBACK), store
+
+    def test_a_file_upload_stores_the_text_with_no_emoji(self, tiers):
+        client, store = self.client_and_store(tiers)
+        added = client.post(
+            "/workspace/files", json=uploaded(text=self.PICTURED), headers=SAME_ORIGIN
+        )
+        assert added.status_code == 201, added.text
+        view = added.json()
+        assert view["removed_emoji"] == 2
+        _, text = asyncio.run(store.file_text(view["id"], WEB_OWNER))
+        assert text == self.PLAIN
+        assert view["size_bytes"] == len(self.PLAIN.encode())
+
+    def test_a_file_of_only_emoji_is_refused_as_no_text(self, tiers):
+        client, _ = self.client_and_store(tiers)
+        refused = client.post(
+            "/workspace/files",
+            json=uploaded(text="\U0001f512 \U0001f44d"),
+            headers=SAME_ORIGIN,
+        )
+        assert refused.status_code == 400
+        assert "no text" in refused.json()["message"]
+        assert client.get("/workspace/files").json() == []
+
+    def test_an_analysis_stores_its_sources_with_no_emoji(self, tiers):
+        client, _ = self.client_and_store(tiers)
+        started = client.post(
+            "/analyze", json=posted(self.PICTURED), headers=SAME_ORIGIN
+        )
+        assert started.status_code == 200, started.text
+        assert started.json()["removed_emoji"] == 2
+        run = started.json()["run"]
+        client.get(f"/events/{run}")
+        assert client.get(f"/workspace/runs/{run}").json()["description"] == (
+            self.PLAIN
+        )
+
+    def test_a_copy_of_an_owner_file_loses_its_emoji(self, tiers):
+        """A file that the store holds with an emoji, from before the removal,
+        reaches the job with no emoji."""
+        client, store = self.client_and_store(tiers)
+        file = OwnerFile.create(
+            owner_id=WEB_OWNER,
+            name="Kickoff call",
+            kind="transcript",
+            text=self.PICTURED,
+        )
+        assert asyncio.run(store.add_file(file, self.PICTURED, limit=100)) == "added"
+        body = posted("A web app.") | {"owner_files": [file.id]}
+
+        started = client.post("/analyze", json=body, headers=SAME_ORIGIN)
+
+        assert started.status_code == 200, started.text
+        assert started.json()["removed_emoji"] == 2
+        record = asyncio.run(store.get(started.json()["run"]))
+        assert [source.text for source in record.sources if source.owner_file_id] == [
+            self.PLAIN
+        ]
+
+    def test_an_analysis_with_no_emoji_counts_none(self, client):
+        started = client.post(
+            "/analyze", json=posted("A web app."), headers=SAME_ORIGIN
+        )
+        assert started.json()["removed_emoji"] == 0
+
+    def test_a_source_of_only_emoji_is_refused(self, tiers):
+        client, _ = self.client_and_store(tiers)
+        refused = client.post(
+            "/analyze", json=posted("\U0001f512\U0001f44d"), headers=SAME_ORIGIN
+        )
+        assert refused.status_code == 400
+        assert "holds only emoji" in refused.json()["message"]
+
+
 def uploaded(name: str = "Kickoff call.vtt", **changes) -> dict:
     """The body the Files page sends for a plain text upload."""
     return {
@@ -2627,6 +2713,7 @@ class TestTheFilesRoutes:
         added = client.post("/workspace/files", json=uploaded(), headers=SAME_ORIGIN)
         assert added.status_code == 201, added.text
         view = added.json()
+        assert view.pop("removed_emoji") == 0
         assert set(view) == {"id", "name", "kind", "format", "size_bytes", "created_at"}
         assert client.get("/workspace/files").json() == [view]
         gone = client.delete(f"/workspace/files/{view['id']}", headers=SAME_ORIGIN)

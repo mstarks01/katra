@@ -171,6 +171,16 @@ THIRD_PARTY: dict[str, ThirdPartyWork] = {
         # `provenance` both do; no upstream sentence survives to be found.
         upstream_text=None,
     ),
+    "Unicode emoji data, Emoji Version 15.1": ThirdPartyWork(
+        upstream_license="Unicode-3.0",
+        # A permissive licence that asks for its notice with each copy, which
+        # NOTICE carries. The file is the upstream file, unchanged.
+        files_carry="Unicode-3.0",
+        governed=("src/katra/emoji-data.txt",),
+        # Code-point data and comment lines; this repo quotes none of them
+        # anywhere else, and `tests/test_emoji.py` holds the file to its digest.
+        upstream_text=None,
+    ),
 }
 
 #: SPDX fragments that put a condition on the code this repo distributes.

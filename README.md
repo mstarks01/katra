@@ -85,7 +85,7 @@ sparse or inaccurate system model, which limits everything downstream.
 
 <!-- every-vendor -->
 
-You need Python 3.11 or newer, [uv](https://docs.astral.sh/uv/), Node 22.12 or
+You need Python 3.11 or newer, [uv](https://docs.astral.sh/uv/), Node 22.13 or
 newer, and credentials for one registered vendor: Vertex AI, Anthropic, OpenAI,
 Bedrock, the Gemini Developer API or OpenRouter.
 
@@ -98,10 +98,11 @@ uv sync
 ```
 
 The app reads Mermaid diagrams with Mermaid's own parsers, which need
-Node 22.12 or newer. At its first start, the app installs the parsers' locked
-packages and builds the reader from them, so that start needs a network
-connection. Where the install fails, the app logs a warning that names the
-command to run.
+Node 22.13 or newer. The parsers run in a sandbox that runs only on x86_64
+Linux; on another host, the app refuses each job with a diagram Source. At its
+first start, the app installs the parsers' locked packages and builds the
+reader from them, so that start needs a network connection. Where the
+install fails, the app logs a warning that names the command to run.
 
 No model is selected in the shipped configuration. Choose both the `base` model
 (extraction and repair) and the `strong` model (framework analysis and review),

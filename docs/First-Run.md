@@ -5,7 +5,7 @@ mode: the local app calls the models you configure.
 
 ## 1. Install
 
-You need Python 3.11 or newer, [uv](https://docs.astral.sh/uv/) and Node 22.12 or newer.
+You need Python 3.11 or newer, [uv](https://docs.astral.sh/uv/) and Node 22.13 or newer.
 
 ```sh
 git clone https://github.com/mstarks01/katra.git
@@ -14,10 +14,11 @@ uv sync
 ```
 
 The app reads Mermaid diagrams with Mermaid's own parsers, which need
-Node 22.12 or newer. At its first start, the app installs the parsers' locked
-packages and builds the reader from them, so that start needs a network
-connection. Where the install fails, the app logs a warning that names the
-command to run.
+Node 22.13 or newer. The parsers run in a sandbox that runs only on x86_64
+Linux; on another host, the app refuses each job with a diagram Source. At its
+first start, the app installs the parsers' locked packages and builds the
+reader from them, so that start needs a network connection. Where the
+install fails, the app logs a warning that names the command to run.
 
 ## 2. Select models and provide credentials
 
@@ -437,6 +438,15 @@ The diagram reader writes no file, and the image sets
 or `KATRA_OBJECT_ROOT` puts a file of the app at a different path, mount a
 volume at that path.
 
+The diagram reader runs in a sandbox (ADR 0165). Node's permission model lets
+it read only `/app/diagram_reader/dist`, and a seccomp filter refuses each
+socket, each new process and each signal to the app. The app is not dumpable,
+so no process of its user reads its environment. The sandbox needs the
+`seccomp` system call, which the default seccomp profile of Docker and
+`RuntimeDefault` of Kubernetes allow. The Kubernetes pod below sets
+`RuntimeDefault`. Do not give the container a seccomp profile that refuses the
+call: the app then refuses each job with a diagram Source.
+
 The image job of CI checks that the peak memory and the peak task count of
 the app and of its run-time checks stay at or below half of each limit. At
 the memory limit, the kernel stops one process of the container. If it stops
@@ -460,6 +470,8 @@ spec:
     runAsGroup: 10001
     fsGroup: 10001
     fsGroupChangePolicy: OnRootMismatch
+    seccompProfile:
+      type: RuntimeDefault
   containers:
     - name: katra
       image: katra-web

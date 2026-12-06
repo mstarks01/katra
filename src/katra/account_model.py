@@ -135,7 +135,7 @@ def new_token() -> str:
 def account_name(value: str) -> str:
     """The name of an account as a person gives it: trimmed, then at most
     :data:`MAX_ACCOUNT_NAME_CHARS` characters on one line with no control,
-    formatting or invisible character. It is the one reader of the rule of an
+    formatting, invisible or emoji character. It is the one reader of the rule of an
     account name, for the setup and for a Machine Account.
     ``tests/test_one_reader_lints.py`` holds this rule."""
     name = plain_name(value.strip())
@@ -154,7 +154,7 @@ TeamName = AccountName
 def passkey_name(value: str) -> str:
     """The name of a passkey as a person gives it: trimmed, then at most
     :data:`MAX_PASSKEY_NAME_CHARS` characters on one line with no control,
-    formatting or invisible character."""
+    formatting, invisible or emoji character."""
     name = plain_name(value.strip())
     if not 1 <= len(name) <= MAX_PASSKEY_NAME_CHARS:
         raise ValueError(f"must hold 1 to {MAX_PASSKEY_NAME_CHARS} characters")
