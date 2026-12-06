@@ -70,15 +70,9 @@ DECODER = DEFAULT_IMAGE_DECODER_DIR.joinpath(
 #: usual 12-megapixel phone photo is 2 to 6 MB. A full 48-megapixel photo, or
 #: an uncompressed TIFF or BMP, gets the refusal that asks for a smaller
 #: export. The bound also holds the request body of an upload, and so the
-#: memory of the service, to some tens of MB.
+#: memory of the service, to about 14 MB.
 MAX_IMAGE_BYTES = 10_000_000
 
-#: The refusal of a file above :data:`MAX_IMAGE_BYTES`. The Files page shows
-#: it too, for a file that it does not send.
-TOO_LARGE_FILE = (
-    f"The file is larger than {MAX_IMAGE_BYTES / 1_000_000:g} MB, the most that"
-    " the service decodes. Export the image as PNG or JPEG, then upload it again."
-)
 
 #: The file extensions of an image that a page sends to the decoder: the six
 #: formats of the decoder, and HEIC, which the service refuses with the words
@@ -122,6 +116,15 @@ _HEIC_BRANDS = frozenset(
 #: ``image_decoder/src/main.rs``, which a test holds equal. A reading reserves
 #: its tokens for an image of this size before the decode.
 MAX_SENT_EDGE = 2_576
+
+#: The refusal of a file above :data:`MAX_IMAGE_BYTES`. The Files page shows
+#: it too, for a file that it does not send.
+TOO_LARGE_FILE = (
+    f"The file is larger than {MAX_IMAGE_BYTES / 1_000_000:g} MB, the most that"
+    " the service decodes. Export the image at a smaller size, such as"
+    f" {MAX_SENT_EDGE:,} px on its long edge, as PNG or JPEG, then upload it"
+    " again."
+)
 
 #: The most bytes of the JSON line before the PNG. The line of a correct
 #: decoder holds four numbers.
