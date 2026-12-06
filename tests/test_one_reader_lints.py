@@ -3761,6 +3761,9 @@ ONE_READERS: dict[str, _OneReader] = {
         ),
         ("src/katra/early_questions.py", "reads"),
         {
+            ("src/katra/early_questions.py", "_add_effects"): (
+                "it passes each rule's informed_by to reads, and tests no part"
+            ),
             ("src/katra/early_questions.py", "_early_questions"): (
                 "it passes each rule's informed_by to reads, and tests no part"
             ),
