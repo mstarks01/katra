@@ -15,7 +15,9 @@ but the reading itself:
 3. It decodes the image in the sandbox (:func:`~katra.images.decode_image`),
    off the event loop, on a pool of :data:`MAX_DECODES` threads. A decode can
    take 20 s and 512 MiB, and a cancelled request does not stop its thread,
-   so the pool, not the request, holds the place until the decode ends.
+   so the pool, not the request, holds the place until the decode ends. A
+   Files upload then keeps the PNG as its Owner File, before the model call,
+   so a refused file spends no call.
 4. It sends the PNG in the user message of
    :func:`~katra.image_requests.image_request`. The model fills
    :class:`~katra.readings.ImageRead`, a schema of closed sets.
@@ -34,9 +36,11 @@ them.
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import hashlib
 import logging
 import time
+from collections.abc import Awaitable, Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -79,6 +83,7 @@ __all__ = [
     "MAX_DECODES",
     "ImageModel",
     "ImageReaderMissing",
+    "KeepFile",
     "ReadingRefusal",
     "read_image",
 ]
@@ -100,7 +105,7 @@ _decoding: set[str] = set()
 
 #: Why a reading did not give a draft row.
 RefusalCause = Literal[
-    "model", "busy", "image", "window", "vendor", "no_dfd", "schema", "store"
+    "model", "busy", "image", "file", "window", "vendor", "no_dfd", "schema", "store"
 ]
 
 
@@ -111,6 +116,11 @@ class ReadingRefusal:
 
     message: str
     cause: RefusalCause
+
+
+#: How a Files upload keeps the decoded image as its Owner File: the file's
+#: ID, or the refusal of the file, such as a name in use.
+KeepFile = Callable[[DecodedImage], Awaitable[str | ReadingRefusal]]
 
 
 class ImageReaderMissing(RuntimeError):
@@ -137,14 +147,22 @@ async def read_image(
     reader: ImageModel,
     store: WorkStore,
     budget: BudgetPolicy,
+    keep_file: KeepFile | None,
+    source_size: tuple[int, int] | None,
 ) -> ReadingRow | ReadingRefusal:
     """Read the image ``data`` into a draft reading row for ``owner_id``.
 
     A Files reading names its Owner File in ``owner_file_id``. A direct
-    upload names its image in ``name``. The row is in ``store`` when this
-    returns it. Raises :class:`ImageReaderMissing` where the decoder cannot
-    run.
+    upload names its image in ``name``. A Files upload names neither, and
+    ``keep_file`` keeps the decoded PNG as the Owner File and gives its ID.
+    A Files "read again" decodes the stored PNG, which is the shrunk one, so
+    it passes the size of the upload that its Owner File holds in
+    ``source_size``, and the row reports that size.
+    The row is in ``store`` when this returns it. Raises
+    :class:`ImageReaderMissing` where the decoder cannot run.
     """
+    if keep_file is not None and (owner_file_id is not None or name is not None):
+        raise ValueError("a Files upload names its file through keep_file alone")
     if not reader.selection.reads_images:
         return ReadingRefusal(
             "The model of read_image does not state reads_images, so the"
@@ -186,6 +204,13 @@ async def read_image(
         decoded = await _decode_outcome(decode)
         if isinstance(decoded, ImageRefusal):
             return ReadingRefusal(decoded.message, "image")
+        if source_size is not None:
+            decoded = dataclasses.replace(decoded, source_size=source_size)
+        if keep_file is not None:
+            kept = await keep_file(decoded)
+            if isinstance(kept, ReadingRefusal):
+                return kept
+            owner_file_id = kept
         measured = None
         outcome = await _call(reader, decoded)
         if isinstance(outcome, ReadingRefusal):

@@ -39,6 +39,11 @@ SHIPPED = {
         "default-src 'none'; style-src 'nonce-N'; base-uri 'none'; "
         "form-action 'none'; frame-ancestors 'none'"
     ),
+    Grants(script=True, style=True, connect=True, image=True): (
+        "default-src 'none'; script-src 'nonce-N'; style-src 'nonce-N'; "
+        "connect-src 'self'; img-src 'self'; base-uri 'none'; "
+        "form-action 'none'; frame-ancestors 'none'"
+    ),
 }
 
 
@@ -56,7 +61,7 @@ def test_a_page_that_declares_nothing_is_granted_nothing():
     """
     policy = Grants().policy("N")
     assert policy.startswith("default-src 'none';")
-    for granted in ("script-src", "style-src", "connect-src"):
+    for granted in ("script-src", "style-src", "connect-src", "img-src"):
         assert granted not in policy
 
 

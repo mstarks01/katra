@@ -409,17 +409,45 @@ transcripts and Mermaid diagrams that you add to any of your analyses
 - **Delete.** A dialog says that each analysis that used the file keeps its
   own copy. `DELETE /workspace/files/{file_id}` removes the row and the text,
   and keeps nothing.
+- **Upload a diagram image.** Where the model row of `read_image` states
+  `reads_images`, the page also takes a PNG, JPEG, WebP, GIF, BMP or TIFF
+  image of 10 MB or less (`MAX_IMAGE_BYTES` in `katra.images`). Otherwise the
+  page offers no image, and `POST /workspace/files/images` refuses one. The
+  page sends the name and the image's bytes as base64 in JSON. The server
+  refuses a HEIC file by its first bytes and asks for a JPEG or a PNG export.
+  It decodes the image in the sandbox, keeps the decoded PNG as the file, and
+  reads it at once into a draft **Reading**, so the upload takes as long as
+  one model call. Where the reading fails, the server keeps no file, and the
+  dialog shows the reason. The list shows the format "PNG image" and the state
+  of the file's readings, with a "Review" link.
+- **Review a reading.** `/files/{file_id}/reading` mounts the reading editor
+  on the file's draft, or on its confirmed reading where the file holds no
+  draft. The thumbnail is the PNG that `GET /workspace/files/{file_id}/image`
+  serves. The page saves each edit of a draft. An edit of a confirmed reading
+  goes with its confirm. The server checks each reading again, and the page
+  shows its refusal, such as an emoji in a name or a data flow that ends at a
+  trust boundary. "Read again" writes a new draft beside the confirmed
+  reading, and a second "Read again" replaces that draft. "Read again" decodes
+  the stored PNG, so the reading takes the size of the upload from the file,
+  and the page still shows "shrunk from W × H to W × H". An administrator's
+  "Read again" on another account's file reserves that account's tokens and
+  takes that account's one place in the image decode. The confirm of a draft
+  deletes the confirmed reading that it replaces, and a discard deletes the
+  draft. A draft stays until you confirm it, discard it or delete the image.
+  The delete of an image deletes its readings (ADR 0164).
 
 The plus button in the description box opens a menu with two items. "Upload
-from computer" reads a file from your computer. "Select
-from Files" opens a dialog with a checklist of your files and a "Manage
-files" link. The box shows each chosen file as a chip with a Remove button. The
-submission sends the chosen IDs in `owner_files`, and the server copies each
-file's text into the job as a Source with the file's name as its label
-(ADR 0119). A later delete or a new upload changes no job and no report. When
-a chosen file is gone, the submission is refused and the form shows the file
-as "Missing". An analysis that you open again lists "Files used" from its own
-copies.
+from computer" reads a file from your computer. "Select from Files" opens a
+dialog with a checklist of your files and a "Manage files" link. The box shows
+each chosen file as a chip with a Remove button. The submission sends the
+chosen IDs in `owner_files`, and the server copies each file's text into the
+job as a Source with the file's name as its label (ADR 0119). The dialog
+offers a diagram image only with a confirmed reading, and the submission sends
+that reading's ID in `readings`, so the job gets the reading as a `diagram`
+Source with the file's name as its label. A later delete or a new upload
+changes no job and no report. When a chosen file is gone, the submission is
+refused and the form shows the file as "Missing". An analysis that you open
+again lists "Files used" from its own copies.
 
 The submission also takes `readings`: the IDs of confirmed readings of
 diagram images. The server writes each one into the job as a `diagram` Source,
@@ -1306,6 +1334,7 @@ Each policy grants only what its own page does:
 | Diagnostic | `style-src` nonce only — it runs no script, so it is granted none. |
 | Settings | `script-src`/`style-src` nonce, plus `connect-src 'self'` for `/settings` and `/settings/secrets`. It draws its table from the data in the page. |
 | Files | `script-src`/`style-src` nonce, plus `connect-src 'self'` for `/workspace/files`. |
+| Review of a reading | `script-src`/`style-src` nonce, `connect-src 'self'` for `/workspace/files/{file_id}/readings`, and `img-src 'self'` for the PNG of the image. No `data:` or `blob:` image. |
 | Controls | `script-src`/`style-src` nonce, plus `connect-src 'self'` for `/workspace/controls`. |
 
 `base-uri` and `form-action` are `'none'` everywhere; the form posts through

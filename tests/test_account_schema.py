@@ -366,6 +366,7 @@ def test_the_migration_keeps_a_copy_of_each_closed_set():
     import importlib.util
     from typing import get_args
 
+    from katra import sql_store
     from katra.account_model import (
         AccountKind,
         LinkMethod,
@@ -374,6 +375,7 @@ def test_the_migration_keeps_a_copy_of_each_closed_set():
         TokenAuthMethod,
     )
     from katra.audit import AuditEvent, AuditOutcome
+    from katra.owner_files import FileFormat
     from katra.readings import ReadingState
 
     path = (
@@ -392,9 +394,16 @@ def test_the_migration_keeps_a_copy_of_each_closed_set():
     assert migration.AUDIT_OUTCOMES == get_args(AuditOutcome)
     assert migration.AUDIT_EVENTS == get_args(AuditEvent)
     assert migration.READING_STATES == get_args(ReadingState)
+    assert migration.FILE_FORMATS == get_args(FileFormat)
+    [image_size] = [
+        constraint
+        for constraint in sql_store.owner_files.constraints
+        if constraint.name == "owner_file_image_size"
+    ]
+    assert str(image_size.sqltext) == migration.IMAGE_SIZE
 
 
-def owner_file(db, file_id="f1") -> None:
+def owner_file(db, file_id="f1", **columns) -> None:
     insert(
         db,
         "owner_files",
@@ -403,10 +412,14 @@ def owner_file(db, file_id="f1") -> None:
             "owner_id": "a1",
             "name": file_id,
             "kind": "diagram",
+            "format": "image/png",
+            "source_width": 4032,
+            "source_height": 3024,
             "sha256": "0",
             "size_bytes": 1,
             "created_at": NOW,
-        },
+        }
+        | columns,
     )
 
 
@@ -437,6 +450,25 @@ def test_the_delete_of_an_owner_file_deletes_its_readings(db):
     reading(db, "r2", state="confirmed", confirmed_by="a1", confirmed_at=NOW)
     db.execute("DELETE FROM owner_files WHERE id = 'f1'")
     assert db.execute("SELECT count(*) FROM readings").fetchone() == (0,)
+
+
+@pytest.mark.parametrize(
+    "columns",
+    [
+        {"source_width": None},
+        {"format": "text/plain", "kind": "transcript"},
+        {
+            "format": "text/plain",
+            "kind": "transcript",
+            "source_width": 4032,
+            "source_height": None,
+        },
+    ],
+)
+def test_only_an_image_file_holds_the_size_of_its_upload(db, columns):
+    account(db)
+    with pytest.raises(sqlite3.IntegrityError, match="owner_file_image_size"):
+        owner_file(db, **columns)
 
 
 @pytest.mark.parametrize(

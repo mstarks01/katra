@@ -16,6 +16,7 @@ from katra.emoji import without_emoji
 from katra.errors import refusal_text
 from katra.jobs import WorkStore
 from katra.owner_files import (
+    FORMAT_LABELS,
     NO_TEXT,
     NOT_PLAIN_TEXT,
     NOT_UTF_8,
@@ -31,13 +32,15 @@ from katra.sources import (
     SourceKind,
 )
 from webapp.cell import Cell
-from webapp.login import shown
+from webapp.image_files import image_upload_fields
+from webapp.login import NOT_FOUND, shown
 from webapp.page import (
     SIDEBAR,
     THEME_SCRIPT,
     WORKSPACE_STYLE,
     Grants,
     client_scripts,
+    escape,
     fields_refusal,
     json_message,
     model_body,
@@ -77,13 +80,28 @@ def _file_view(file: OwnerFile) -> dict[str, object]:
         "name": file.name,
         "kind": file.kind,
         "format": file.format,
+        "format_label": FORMAT_LABELS[file.format],
         "size_bytes": file.size_bytes,
         "created_at": file.created_at.isoformat(),
     }
 
 
-#: The answer to a delete of a file that the caller's account does not hold.
-_NO_SUCH_FILE = "This file is no longer in Files."
+async def _listed_view(
+    file: OwnerFile, owner_id: str, store: WorkStore
+) -> dict[str, object]:
+    """:func:`_file_view`, and for an image the ID of its confirmed reading
+    and of its draft, or ``None`` for each that it does not hold. A job takes
+    an image through its confirmed reading (ADR 0164)."""
+    view = _file_view(file)
+    if file.is_image:
+        rows = {
+            row.state: row.id for row in await store.file_readings(file.id, owner_id)
+        }
+        view["readings"] = {
+            "confirmed": rows.get("confirmed"),
+            "draft": rows.get("draft"),
+        }
+    return view
 
 
 class FilesLimits(TypedDict):
@@ -126,6 +144,7 @@ def add_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
             "max_bytes": current.answers.limits.max_total_bytes,
             "name_chars": MAX_LABEL_CHARS,
         }
+        images = image_upload_fields(current)
         return response(
             shown(
                 render(
@@ -141,8 +160,13 @@ def add_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
                     file_refusals=script_json(
                         file_refusals(limits["max_bytes"], limits["max_owner_files"])
                     ),
-                    upload_accept=UPLOAD_ACCEPT,
+                    upload_accept=(
+                        UPLOAD_ACCEPT + escape("," + ",".join(images["extensions"]))
+                        if images["reads_images"]
+                        else UPLOAD_ACCEPT
+                    ),
                     files_limits=script_json(limits),
+                    image_upload=script_json(images),
                 ),
                 request,
             )
@@ -151,8 +175,9 @@ def add_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
     @app.get("/workspace/files")
     async def workspace_files(request: Request) -> Response:
         """The caller's Owner Files, the newest first, with no text."""
-        files = await store.owned_files(granted_owner(request))
-        return JSONResponse([_file_view(file) for file in files])
+        owner = granted_owner(request)
+        files = await store.owned_files(owner)
+        return JSONResponse([await _listed_view(file, owner, store) for file in files])
 
     @app.post("/workspace/files")
     async def upload_file(request: Request) -> Response:
@@ -203,5 +228,5 @@ def add_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
         """Delete an Owner File and keep nothing. Each job that used it keeps
         its own copy (ADR 0119)."""
         if not await store.delete_file(file_id, granted_owner(request)):
-            return json_message(404, _NO_SUCH_FILE)
+            return json_message(404, NOT_FOUND["file"])
         return Response(status_code=204)

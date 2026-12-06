@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Review a reading · Katra</title>
+<script nonce="__CSP_NONCE__"><!--theme--></script>
+<style nonce="__CSP_NONCE__"><!--workspace_style-->
+  .reading-head { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; }
+  .reading-actions { display:flex; gap:8px; flex-wrap:wrap; }
+  .notice { border-left:3px solid var(--accent); background:var(--soft); padding:10px 14px; margin:12px 0; border-radius:4px; }
+  #reading-host { margin-top:12px; }
+</style>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<div class="workspace">
+  <aside class="sidebar">
+    <!--sidebar-->
+  </aside>
+  <div class="workspace-body">
+    <main id="main">
+      <p><a href="/files">Back to Files</a></p>
+      <div class="reading-head">
+        <h1>Review the reading of <span id="file-name"><!--file_name--></span></h1>
+        <div class="reading-actions">
+          <button type="button" id="read-again">Read again</button>
+          <button type="button" id="discard-draft" class="danger" hidden>Discard the draft</button>
+        </div>
+      </div>
+      <p class="muted">A model read this image into elements, trust boundaries and data flows. Check the reading against the image, correct it in the drawing, then confirm it. An analysis uses only a confirmed reading.</p>
+      <p id="reading-state" class="hint" role="status"></p>
+      <p id="reading-facts" class="hint"></p>
+      <div id="reading-notice" class="notice" role="status" hidden></div>
+      <div id="reading-problem" class="problem" role="alert" hidden></div>
+      <div id="reading-host"></div>
+    </main>
+  </div>
+</div>
+<script type="application/json" id="reading_file" nonce="__CSP_NONCE__"><!--reading_file--></script>
+<script nonce="__CSP_NONCE__"><!--script--></script>
+</body>
+</html>

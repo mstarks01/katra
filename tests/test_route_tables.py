@@ -39,6 +39,7 @@ RECENT_LOGIN = {
     "work.delete_any",
     "controls.change_any",
     "controls.delete_any",
+    "files.change_any",
     "files.delete_any",
     "settings.change",
     "settings.delete",
@@ -424,7 +425,7 @@ def test_a_refusal_with_no_client_address_writes_no_row():
     ("table", "closed"),
     [
         ("ID_PATTERNS", "TargetKind"),
-        ("_NOT_FOUND", "TargetKind"),
+        ("NOT_FOUND", "TargetKind"),
         ("OWNER_TABLES", "TargetKind"),
         ("LIMITS", "LimitedRoute"),
         ("PERMISSIONS", "Permission"),
@@ -447,7 +448,7 @@ def test_each_table_answers_for_its_closed_set(table, closed):
 
     homes = {
         "ID_PATTERNS": authorization,
-        "_NOT_FOUND": web_login,
+        "NOT_FOUND": web_login,
         "OWNER_TABLES": accounts,
         "LIMITS": rate_limit,
         "PERMISSIONS": authorization,
@@ -512,6 +513,7 @@ INSTALL_PERMISSIONS = {
     ("POST", "/teams"): "teams.change",
     ("POST", "/workspace/controls"): "controls.create",
     ("POST", "/workspace/files"): "files.create",
+    ("POST", "/workspace/files/images"): "files.create",
     ("PUT", "/accounts/{owner_id}/limits"): "accounts.limits.change",
     ("PUT", "/accounts/{owner_id}/role"): "accounts.role.change",
     ("PUT", "/accounts/{owner_id}/status"): "accounts.status.change",

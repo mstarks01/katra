@@ -9,7 +9,7 @@ a submitter's untrusted prose there. Getting a value into a page safely is
 therefore one problem with one answer, and this module is that answer.
 
 A page declares what it does, and the policy follows. :class:`Grants` names the
-three things a local page may be authorised to do, and :meth:`Grants.policy`
+four things a local page may be authorised to do, and :meth:`Grants.policy`
 turns that declaration into the header. Every field defaults to ``False``, so a
 page that says nothing is granted nothing, and falls through to
 ``default-src 'none'`` (OWASP A02, deny by default). The three closed directives
@@ -114,6 +114,10 @@ class Grants:
     #: The page fetches its own origin. Never anything wider: a local app that
     #: reaches a second origin is doing something this vocabulary cannot say.
     connect: bool = False
+    #: The page shows an image that its own origin serves, such as the PNG of
+    #: an image Owner File. No ``data:`` or ``blob:`` image, and no other
+    #: origin.
+    image: bool = False
 
     def policy(self, nonce: str) -> str:
         """This declaration as a Content-Security-Policy header value."""
@@ -124,6 +128,8 @@ class Grants:
             directives.append(f"style-src 'nonce-{nonce}'")
         if self.connect:
             directives.append("connect-src 'self'")
+        if self.image:
+            directives.append("img-src 'self'")
         directives.extend(_CLOSED)
         return "; ".join(directives)
 

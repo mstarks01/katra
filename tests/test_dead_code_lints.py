@@ -108,31 +108,10 @@ _PINNED = (
     " regenerated on every pull request rather than asserted in prose"
 )
 
-_IMAGE_READ = (
-    "the read_image node, which reads an uploaded image into a draft reading;"
-    " no route in src calls it yet, and the tests drive it with a scripted"
-    " model and a scripted decode"
-)
-
 #: Names only a test reaches, kept on purpose, one reason each. State the reason
 #: as a property of the name, never as a ticket number. Delete the name and its
 #: tests instead when the reason is only that the tests exist.
 TEST_ONLY: dict[str, str] = {
-    **dict.fromkeys(
-        (
-            "read_image",
-            "ImageReaderMissing",
-            "_call",
-            "_start_decode",
-            "_decode_outcome",
-            "_log_a_decode_fault",
-            "_decoder_pool",
-            "_decoding",
-            "_kept",
-            "_window_refusal",
-        ),
-        _IMAGE_READ,
-    ),
     "AWAITING_ROUTES": (
         "the recent-login permissions that no route checks; the"
         " route table test reads it, and a route that checks one removes it"

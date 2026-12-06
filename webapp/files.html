@@ -32,6 +32,7 @@
         <span><button type="button" id="upload-file-button" class="primary">Upload a file</button><input type="file" id="file-input" accept="<!--upload_accept-->" hidden></span>
       </div>
       <p class="muted">Keep transcripts and diagrams here, and add them to any of your analyses. An analysis keeps its own copy of each file it uses.</p>
+      <p id="image-hint" class="hint" hidden>You can also upload a diagram image: PNG, JPEG, WebP, GIF, BMP or TIFF. A model reads it into elements, trust boundaries and data flows, and you review and confirm that reading. An analysis uses the confirmed reading.</p>
       <p id="files-count" class="hint"></p>
       <div id="files-notice" class="notice" role="status" hidden></div>
       <div id="files-problem" class="problem" role="alert" hidden></div>
@@ -65,6 +66,7 @@
 <script type="application/json" id="source_formats" nonce="__CSP_NONCE__"><!--source_formats--></script>
 <script type="application/json" id="file_refusals" nonce="__CSP_NONCE__"><!--file_refusals--></script>
 <script type="application/json" id="files_limits" nonce="__CSP_NONCE__"><!--files_limits--></script>
+<script type="application/json" id="image_upload" nonce="__CSP_NONCE__"><!--image_upload--></script>
 <script nonce="__CSP_NONCE__"><!--script--></script>
 </body>
 </html>
