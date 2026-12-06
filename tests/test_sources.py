@@ -446,7 +446,7 @@ class TestASourceFromAReading:
         document = render_sources([source], {source.label: source.reading.dfd})
         outside = " ".join(" ".join(lines_outside_fences(document)).split())
         assert "unknown" in outside
-        assert "Assumption" in outside
+        assert "Assumption on the element that names the label" in outside
 
     def test_the_byte_total_counts_the_text_and_the_typed_dfd(self):
         source = reading_source()

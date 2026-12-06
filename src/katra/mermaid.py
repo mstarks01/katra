@@ -34,7 +34,7 @@ from __future__ import annotations
 
 from katra.analysis import crossings_by_flow
 from katra.element_hues import FILL, LINE, element_hues, hsl_hex
-from katra.readings import Direction, ElementType, TypedDfd, confirmed
+from katra.readings import Direction, ElementType, TypedDfd, require_confirmable
 from katra.system_model import (
     UNKNOWN,
     DataFlow,
@@ -90,9 +90,9 @@ def _label(text: str) -> str:
     )
 
 
-def _shaped(node_id: str, type: ElementType, text: str) -> str:
-    """One node: ``text`` as a label in the shape of ``type``."""
-    return node_id + _SHAPES[type].format(_label(text))
+def _shaped(node_id: str, element_type: ElementType, text: str) -> str:
+    """One node: ``text`` as a label in the shape of ``element_type``."""
+    return node_id + _SHAPES[element_type].format(_label(text))
 
 
 def _node(node_id: str, element: ZonedElement) -> str:
@@ -186,7 +186,7 @@ def reading_mermaid(dfd: TypedDfd) -> str:
 
     Raises :class:`ValueError` while a flow end is a trust boundary.
     """
-    confirmed(dfd)
+    require_confirmable(dfd)
     ids = {element.name: f"n{at}" for at, element in enumerate(dfd.elements)}
     nodes = {
         element.name: _shaped(

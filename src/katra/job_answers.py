@@ -101,8 +101,7 @@ from katra.jobs import (
 from katra.links import (
     NoCatalogError,
     refuse_answers_source,
-    refuse_owner_file_sources,
-    refuse_reading_sources,
+    refuse_service_fields,
 )
 from katra.mermaid import reading_mermaid
 from katra.objects import CorruptObject
@@ -826,8 +825,8 @@ class JobAnswers:
            gets the refusal of one that the deployment does not carry
            (ADR 0148);
         2. the sources: the body's, with a caller's ``owner_file_id`` refused
-           (:func:`~katra.links.refuse_owner_file_sources`) and a caller's
-           reading refused (:func:`~katra.links.refuse_reading_sources`), then
+           and a caller's reading refused
+           (:func:`~katra.links.refuse_service_fields`), then
            a copy of each Owner File it names (:meth:`owner_file_sources`),
            the Source of each reading it names (:meth:`reading_sources`), and
            a caller's own ``answers`` Source refused as :class:`Refused` by
@@ -851,8 +850,7 @@ class JobAnswers:
             submission.frameworks,
         )
         sources = list(submission.sources)
-        self._refusing(refuse_owner_file_sources, sources)
-        self._refusing(refuse_reading_sources, sources)
+        self._refusing(refuse_service_fields, sources)
         sources += await self.owner_file_sources(owner_id, submission.owner_files)
         sources += await self.reading_sources(owner_id, submission.readings)
         controls = await self.control_copies(owner_id, submission.controls)
@@ -895,16 +893,7 @@ class JobAnswers:
         """
         if not file_ids:
             return []
-        if len(file_ids) > self.limits.max_sources:
-            raise SourcesOverLimit(
-                LimitBreach(
-                    "count",
-                    f"{len(file_ids)} files named, over the"
-                    f" {self.limits.max_sources} source limit",
-                )
-            )
-        if len(set(file_ids)) != len(file_ids):
-            raise Refused("The analysis names one file from Files twice.")
+        self._check_named(file_ids, "files", "one file from Files")
         sources = []
         for file_id in file_ids:
             found = await self.store.file_text(file_id, owner_id)
@@ -917,6 +906,20 @@ class JobAnswers:
                 )
             )
         return sources
+
+    def _check_named(self, ids: Sequence[str], plural: str, one: str) -> None:
+        """Refuse more ``ids`` than the source limit, before a store read,
+        and a repeated ID. ``plural`` and ``one`` name what the IDs name."""
+        if len(ids) > self.limits.max_sources:
+            raise SourcesOverLimit(
+                LimitBreach(
+                    "count",
+                    f"{len(ids)} {plural} named, over the"
+                    f" {self.limits.max_sources} source limit",
+                )
+            )
+        if len(set(ids)) != len(ids):
+            raise Refused(f"The analysis names {one} twice.")
 
     async def reading_sources(
         self, owner_id: str, reading_ids: Sequence[str]
@@ -934,16 +937,7 @@ class JobAnswers:
         """
         if not reading_ids:
             return []
-        if len(reading_ids) > self.limits.max_sources:
-            raise SourcesOverLimit(
-                LimitBreach(
-                    "count",
-                    f"{len(reading_ids)} readings named, over the"
-                    f" {self.limits.max_sources} source limit",
-                )
-            )
-        if len(set(reading_ids)) != len(reading_ids):
-            raise Refused("The analysis names one diagram reading twice.")
+        self._check_named(reading_ids, "readings", "one diagram reading")
         now = datetime.now(UTC)
         sources = []
         for reading_id in reading_ids:

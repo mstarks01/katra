@@ -1917,34 +1917,50 @@ def refuse_to_make_a_key(path):
     raise PermissionError(13, "Permission denied", str(path))
 
 
+def held_reading(store: Any, owner: str = "alice", **made: Any) -> ReadingRow:
+    """Add a reading row of ``owner`` to ``store``, with an account where it
+    holds none (:func:`reading_row`)."""
+    row = reading_row(owner, **made)
+    asyncio.run(seed_account(store, owner))
+    asyncio.run(store.add_reading(row))
+    return row
+
+
 #: The digest of the image of :func:`valid_reading`.
 READING_IMAGE_SHA256 = "ab" * 32
+
+
+def dfd_element(name: str, type: str, zone: str | None, technology: str = "") -> dict:
+    """An element of a reading, as JSON, that the reading read."""
+    return {
+        "name": name,
+        "technology": technology,
+        "type": type,
+        "trust_boundary": zone,
+        "name_stated": True,
+        "origin": "read",
+    }
+
+
+def dfd_flow(
+    source: str, destination: str, data: str, protocol: str = "", direction="one_way"
+) -> dict:
+    """A data flow of a reading between two elements, as JSON, that the
+    reading read."""
+    return {
+        "source": {"kind": "element", "name": source},
+        "destination": {"kind": "element", "name": destination},
+        "direction": direction,
+        "data": data,
+        "protocol": protocol,
+        "origin": "read",
+    }
 
 
 def valid_reading() -> TypedDfd:
     """A confirmed reading of the system :func:`valid_model` holds: each
     element with its type and its trust boundary, and each data flow."""
-
-    def element(name, type, zone, technology=""):
-        return {
-            "name": name,
-            "technology": technology,
-            "type": type,
-            "trust_boundary": zone,
-            "name_stated": True,
-            "origin": "read",
-        }
-
-    def flow(source, destination, data, protocol):
-        return {
-            "source": {"kind": "element", "name": source},
-            "destination": {"kind": "element", "name": destination},
-            "direction": "one_way",
-            "data": data,
-            "protocol": protocol,
-            "origin": "read",
-        }
-
+    element, flow = dfd_element, dfd_flow
     boundary = {"name_stated": True, "origin": "read"}
     return TypedDfd.model_validate(
         {

@@ -79,7 +79,7 @@ from katra.objects import (
     object_key,
 )
 from katra.owner_files import OwnerFile
-from katra.readings import DIRECT_READING_LIFETIME, ReadingRow
+from katra.readings import DIRECT_READING_LIFETIME
 from katra.report import SCHEMA_VERSION, NodeRun, TokenUsage
 from katra.sources import Source, text_digest
 from katra.sql_store import DATABASES, SqlJobStore
@@ -90,6 +90,7 @@ from tests.factories import (
     SEEDING_BUDGET,
     StubPipelineRunner,
     admit,
+    held_reading,
     memory_store,
     reading_row,
     sample_report,
@@ -3739,14 +3740,6 @@ class TestTheQuotaReadBeforeTheDiagramRead:
             asyncio.run(admit(store, record))
         assert _quota(store, new_record()).outcome == "over_rate"
         assert reserve(store, new_record(reserved=500)).outcome == "over_rate"
-
-
-def held_reading(store, owner: str = "alice", **made) -> ReadingRow:
-    """Add a reading row of ``owner``, with an account where it holds none."""
-    row = reading_row(owner, **made)
-    asyncio.run(seed_account(store, owner))
-    asyncio.run(store.add_reading(row))
-    return row
 
 
 class TestReadings:

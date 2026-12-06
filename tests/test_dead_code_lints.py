@@ -113,29 +113,18 @@ _PINNED = (
 #: tests instead when the reason is only that the tests exist.
 TEST_ONLY: dict[str, str] = {
     "ImageRead": (
-        "the model's output schema for one image (ADR 0162). The read_image"
-        " node of #2593 fills it; until then the tests build each read in code"
+        "the model's output schema for one image (ADR 0162); flatten reads it,"
+        " and the tests build each read in code"
     ),
-    "ReadNode": (
-        "a node of ImageRead, the schema that the read_image node of #2593 fills"
-    ),
-    "ReadGroup": (
-        "a group of ImageRead, the schema that the read_image node of #2593 fills"
-    ),
-    "ReadEdge": (
-        "an edge of ImageRead, the schema that the read_image node of #2593 fills"
-    ),
-    "ReadEnd": (
-        "an edge end of ImageRead, the schema that the read_image node of #2593 fills"
-    ),
-    "GroupKind": ("the kinds of a group of ImageRead, which flatten reads"),
-    "NoDfdReason": (
-        "the reasons of an ImageRead with no DFD, which the read_image node of"
-        " #2593 fills"
-    ),
+    "ReadNode": "a node of ImageRead, the model's output schema for one image",
+    "ReadGroup": "a group of ImageRead, the model's output schema for one image",
+    "ReadEdge": "an edge of ImageRead, the model's output schema for one image",
+    "ReadEnd": "an edge end of ImageRead, the model's output schema for one image",
+    "GroupKind": "the kinds of a group of ImageRead, which flatten reads",
+    "NoDfdReason": "the reasons of an ImageRead that holds no DFD",
     "flatten": (
-        "the rules of ADR 0162 over an ImageRead. The read_image node of #2593"
-        " calls it before it writes a reading row; until then the tests call it"
+        "the rules of ADR 0162 that turn an ImageRead into the reading that a"
+        " person reviews; the tests build each read in code"
     ),
     "AWAITING_ROUTES": (
         "the recent-login permissions that no route checks; the"

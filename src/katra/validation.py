@@ -311,7 +311,8 @@ def validate(
         if isinstance(reading, DiagramStructure):
             issues.extend(_diagram_issues(model, label, reading))
         elif isinstance(reading, TypedDfd):
-            issues.extend(_reading_issues(model, label, reading))
+            others = [other for other in sources if other != label]
+            issues.extend(_reading_issues(model, label, reading, others))
     element_ids = {element.id for element in elements}
     issues += [
         ValidationIssue(
@@ -367,7 +368,7 @@ _TYPE_CLASSES: dict[ElementType, type[Element]] = {
 
 
 def _reading_issues(
-    model: SystemModel, source_label: str, dfd: TypedDfd
+    model: SystemModel, source_label: str, dfd: TypedDfd, others: Sequence[str]
 ) -> list[ValidationIssue]:
     """The checks of ADR 0121 over a confirmed reading, then its types and
     zones (ADR 0162).
@@ -375,7 +376,8 @@ def _reading_issues(
     Each element of the reading is an element of its name, and each data flow
     a flow between them. An element of that name must also be of the type the
     reading states, unless the type is ``unknown`` or an Assumption on the
-    element names the disagreement. An element that the reading places must
+    element names the disagreement: its text names one of ``others``, the
+    labels of the job's other Sources. An element that the reading places must
     be in the trust boundary of that name, unless the model leaves its zone
     ``unknown`` for a conflict with another Source. Names are compared as
     :func:`~katra.system_model.normalize_name` spells them.
@@ -397,7 +399,13 @@ def _reading_issues(
         by_slug.setdefault(_slug_or_none(element.name), []).append(element)
     by_slug.pop(None, None)
     zone_names = {zone.id: _slug_or_none(zone.name) for zone in model.trust_boundaries}
-    assumed = {assumption.element_id for assumption in model.assumptions}
+    assumed = {
+        assumption.element_id
+        for assumption in model.assumptions
+        if any(
+            other in f"{assumption.assumption} {assumption.basis}" for other in others
+        )
+    }
     for drawn in dfd.elements:
         held = by_slug.get(_slug_or_none(drawn.name), [])
         if not held:
@@ -412,7 +420,7 @@ def _reading_issues(
                     message=f"the confirmed reading {source_label!r} draws"
                     f" {drawn.name!r} as {drawn.type.replace('_', ' ')};"
                     f" model it as that type, or write an Assumption on it that"
-                    " names the source that disagrees",
+                    " names the label of the source that disagrees",
                     element_id=held[0].id,
                     field="id",
                 )

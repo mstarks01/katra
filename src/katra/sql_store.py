@@ -200,7 +200,7 @@ from katra.readings import (
 )
 from katra.report import Report
 from katra.settings_rows import SettingsRows
-from katra.sources import Source, plain_name
+from katra.sources import Source
 from katra.store_settings import (
     DATABASE_CA_FILE_VAR,
     DATABASE_CREDENTIALS_VAR,
@@ -3086,13 +3086,15 @@ class SqlJobStore:
 
     async def add_reading(self, row: ReadingRow) -> None:
         """Insert the reading row ``row`` (ADR 0164). Raises
-        :class:`ValueError` where the image name breaks
-        :func:`~katra.sources.plain_name`, because it becomes a Source label,
+        :class:`ValueError` where :class:`~katra.sources.Source` refuses the
+        image name as a label, because it becomes one,
         where the owner holds no account, where ``row``
         names no Owner File of its owner, or where the file already holds a
         reading of the row's state."""
         if row.name is not None:
-            plain_name(row.name)
+            # The writer of the label it becomes, run and discarded, so the
+            # row holds no name that a Source refuses.
+            Source(kind="diagram", label=row.name, text="flowchart LR")
         try:
             async with self._transaction(writes=True) as connection:
                 await _owner_held(connection, row.owner_id)
@@ -3107,6 +3109,13 @@ class SqlJobStore:
                         )
                 await connection.execute(insert(readings).values(_reading_values(row)))
         except IntegrityError as exc:
+            held = select(readings.c.id).where(
+                readings.c.owner_file_id == row.owner_file_id,
+                readings.c.state == row.state,
+            )
+            async with self._transaction() as connection:
+                if await connection.scalar(held) is None:
+                    raise
             raise ValueError(
                 f"the file {row.owner_file_id} already holds a {row.state} reading"
             ) from exc

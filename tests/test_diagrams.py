@@ -641,20 +641,37 @@ class TestTheGateOfAReading:
         reading = valid_reading().model_copy(update={"elements": tuple(elements)})
         assert _reading_codes(valid_model(), reading) == []
 
-    def test_an_assumption_on_the_element_records_a_type_conflict(self):
+    @pytest.mark.parametrize(
+        ("basis", "recorded"),
+        [
+            ("Call notes calls the customer a person", True),
+            ("the customer logs in from a browser", False),
+        ],
+    )
+    def test_an_assumption_that_names_another_source_records_a_type_conflict(
+        self, basis, recorded
+    ):
         elements = list(valid_reading().elements)
         elements[0] = elements[0].model_copy(update={"type": "process"})
         reading = valid_reading().model_copy(update={"elements": tuple(elements)})
         model = valid_model().model_copy(deep=True)
         model.assumptions = [
             Assumption(
-                assumption="The reading draws a process; the notes say a person.",
+                assumption="The reading draws a process.",
                 element_id="entity:customer",
                 attribute="kind",
-                basis="the call transcript names the customer",
+                basis=basis,
             )
         ]
-        assert "reading-type-differs" not in _reading_codes(model, reading)
+        codes = [
+            issue.code
+            for issue in validate(
+                model,
+                sources={"Call notes": "a person", "Whiteboard": "flowchart LR"},
+                diagrams={"Whiteboard": reading},
+            )
+        ]
+        assert ("reading-type-differs" not in codes) is recorded
 
     def test_a_zone_that_differs_goes_to_the_repair_pass(self):
         model = valid_model().model_copy(deep=True)

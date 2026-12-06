@@ -1461,9 +1461,6 @@
   });
 
   // ---- About the analysis -----------------------------------------------------
-  // How this report was made: its identifiers, its times and the versions
-  // that ran, each by a readable label with its whole value. A value the
-  // report does not carry is left out, never made up.
   // A Source that a model read from an image says so beside its label, with
   // the image's digest, the model, and the shrink where the two sizes differ
   // (ADR 0164).
@@ -1475,6 +1472,9 @@
       : "";
     return `${s.label} (Read from an image, SHA-256 ${sha256}, by ${model}${shrunk})`;
   };
+  // How this report was made: its identifiers, its times and the versions
+  // that ran, each by a readable label with its whole value. A value the
+  // report does not carry is left out, never made up.
   const facts = [
     ["Report ID", code(R.job.id)],
     ["Follow-up of", PARENT_RUN && Object.assign(el("a", null, PARENT_RUN), {

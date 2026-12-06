@@ -51,8 +51,7 @@ from katra.job_controls import critic_evidence_bytes
 from katra.jobs import JobRecord, NodeCallback, PipelineOutcome
 from katra.links import (
     refuse_answers_source,
-    refuse_owner_file_sources,
-    refuse_reading_sources,
+    refuse_service_fields,
 )
 from katra.pipeline import entry_of
 from katra.principals import (
@@ -372,8 +371,7 @@ class Engine:
         # service, and this entry point takes no link answers, no Owner File
         # and no reading.
         try:
-            refuse_owner_file_sources(sources)
-            refuse_reading_sources(sources)
+            refuse_service_fields(sources)
             refuse_answers_source(sources)
         except ValueError as exc:
             raise EngineInputError(str(exc)) from exc

@@ -54,7 +54,7 @@ from katra.jobs import (
 from katra.links import LinkAnswer
 from katra.mermaid import reading_mermaid
 from katra.owner_files import OwnerFile
-from katra.readings import DIRECT_READING_LIFETIME, ReadingRow
+from katra.readings import DIRECT_READING_LIFETIME
 from katra.report import FrameworkSelection
 from katra.selection import SelectionError
 from katra.sources import ANSWERS_LABEL, Source, SourceLimits
@@ -63,8 +63,8 @@ from tests.factories import (
     SEEDING_BUDGET,
     StubPipelineRunner,
     admit,
+    held_reading,
     memory_store,
-    reading_row,
     reading_source,
     sample_selection,
     seed_account,
@@ -1244,14 +1244,6 @@ class TestAContradictionIsNamed:
         assert json.loads(page.body) == {"message": "refused", "contradiction": named}
         assert json.loads(problem.body)["contradiction"] == named
         assert json.loads(problem.body)["detail"] == "refused"
-
-
-def held_reading(store, owner: str = OWNER, **made) -> ReadingRow:
-    """A reading row of ``owner`` in ``store``."""
-    row = reading_row(owner, **made)
-    asyncio.run(seed_account(store, owner))
-    asyncio.run(store.add_reading(row))
-    return row
 
 
 class TestReadingSources:

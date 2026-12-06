@@ -12,7 +12,7 @@ trust boundaries only:
   group's nearest ``trust_zone`` group;
 - an edge end at a trust boundary points at the boundary's one element. At a
   boundary with no element, code adds an ``unknown`` element named after it.
-  With two or more, the end stays for the person, and :func:`confirmed`
+  With two or more, the end stays for the person, and :func:`require_confirmable`
   refuses the reading until the person points it at an element.
 
 A plain group with no ``trust_zone`` group above it has no boundary to move an
@@ -50,9 +50,11 @@ __all__ = [
     "ReadingRow",
     "SourceReading",
     "TypedDfd",
-    "confirmed",
     "dfd_text",
     "flatten",
+    "json_row",
+    "json_table",
+    "require_confirmable",
 ]
 
 #: The type of an element, or ``unknown`` where the image shows none.
@@ -232,8 +234,8 @@ class TypedDfd(_Shape):
     reference names an item of the reading."""
 
     trust_boundaries: tuple[DfdBoundary, ...] = Field(max_length=MAX_READ_ITEMS)
-    # The edge-end rules can add one element for each boundary or group.
-    elements: tuple[DfdElement, ...] = Field(max_length=3 * MAX_READ_ITEMS)
+    # The edge-end rules can add one element for each group.
+    elements: tuple[DfdElement, ...] = Field(max_length=2 * MAX_READ_ITEMS)
     data_flows: tuple[DfdFlow, ...] = Field(max_length=MAX_READ_ITEMS)
 
     @model_validator(mode="after")
@@ -265,7 +267,7 @@ class TypedDfd(_Shape):
         )
 
 
-def confirmed(dfd: TypedDfd) -> TypedDfd:
+def require_confirmable(dfd: TypedDfd) -> TypedDfd:
     """``dfd``, or :class:`ValueError` while a flow end is a trust boundary."""
     if dfd.open_ends():
         raise ValueError(
@@ -374,6 +376,19 @@ def flatten(read: ImageRead) -> TypedDfd:
     )
 
 
+def json_row(value: object) -> str:
+    """One row of a table in a prompt: JSON with no spaces."""
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+
+
+def json_table(rows: Sequence[object]) -> str:
+    """A list of rows as JSON, one row on each line: the layout of each table
+    that a prompt holds beside a diagram."""
+    if not rows:
+        return "[]"
+    return "[\n" + ",\n".join(map(json_row, rows)) + "]"
+
+
 def dfd_text(dfd: TypedDfd) -> str:
     """The facts of ``dfd`` that extraction reads, as JSON with one row on
     each line: the one render of a reading in a prompt.
@@ -382,12 +397,6 @@ def dfd_text(dfd: TypedDfd) -> str:
     and a row of ``data_flows`` is ``[source, destination, direction, data,
     protocol]``, each end by its element's name.
     """
-
-    def row(value: object) -> str:
-        return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
-
-    def table(rows: list[object]) -> str:
-        return "[\n" + ",\n".join(map(row, rows)) + "]" if rows else "[]"
 
     boundaries: list[object] = [b.name for b in dfd.trust_boundaries]
     elements: list[object] = [
@@ -398,8 +407,8 @@ def dfd_text(dfd: TypedDfd) -> str:
         for f in dfd.data_flows
     ]
     return (
-        f'{{"trust_boundaries":{table(boundaries)},\n'
-        f'"elements":{table(elements)},\n"data_flows":{table(flows)}}}'
+        f'{{"trust_boundaries":{json_table(boundaries)},\n'
+        f'"elements":{json_table(elements)},\n"data_flows":{json_table(flows)}}}'
     )
 
 
@@ -432,7 +441,7 @@ class SourceReading(_Shape):
 
     @model_validator(mode="after")
     def _each_end_is_an_element(self) -> Self:
-        confirmed(self.dfd)
+        require_confirmable(self.dfd)
         return self
 
 
@@ -463,9 +472,12 @@ class ReadingRow(_Shape):
             raise ValueError("a reading names its Owner File or an image name")
         held = (self.confirmed_by is not None, self.confirmed_at is not None)
         if held != (self.state == "confirmed",) * 2:
-            raise ValueError("a confirmed reading, and only one, names its confirm")
+            raise ValueError(
+                "a confirmed reading names who confirmed it and when;"
+                " a draft names neither"
+            )
         if self.state == "confirmed":
-            confirmed(self.dfd)
+            require_confirmable(self.dfd)
         return self
 
     def expired(self, now: datetime) -> bool:

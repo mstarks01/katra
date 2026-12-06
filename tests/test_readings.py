@@ -11,8 +11,8 @@ from katra.readings import (
     DfdEnd,
     ImageRead,
     TypedDfd,
-    confirmed,
     flatten,
+    require_confirmable,
 )
 from katra.system_model import DataFlow, ExternalEntity, Process
 from katra.validation import MAX_ELEMENTS
@@ -246,7 +246,6 @@ class TestTheEdgeEnds:
         assert (dfd.elements[-1].name, dfd.elements[-1].trust_boundary) == ("G", None)
         assert ends(dfd) == [(element_end("User"), element_end("G"))]
 
-
     def test_each_end_at_one_plain_group_points_at_one_added_element(self):
         dfd = flatten(
             read(
@@ -272,11 +271,11 @@ class TestTheConfirm:
             )
         )
         with pytest.raises(ValueError, match="trust boundary"):
-            confirmed(dfd)
+            require_confirmable(dfd)
 
     def test_a_reading_whose_ends_are_elements_confirms(self):
         dfd = flatten(read([node("A"), node("B")], [], [edge("node:A", "node:B")]))
-        assert confirmed(dfd) is dfd
+        assert require_confirmable(dfd) is dfd
 
     def test_a_flat_reading_refuses_a_reference_to_nothing(self):
         with pytest.raises(ValidationError, match="names no element"):
@@ -296,3 +295,17 @@ class TestTheConfirm:
                     ],
                 }
             )
+
+
+def test_a_read_at_the_limits_flattens_into_a_bounded_reading():
+    """150 nested plain groups, 150 nodes in the innermost one and 150 edges
+    at the outermost group: the longest walks of the flatten."""
+    groups = [group("G0", kind="group")] + [
+        group(f"G{at}", kind="group", parent=f"G{at - 1}")
+        for at in range(1, MAX_READ_ITEMS)
+    ]
+    nodes = [node(f"N{at}", group=f"G{MAX_READ_ITEMS - 1}") for at in range(150)]
+    edges = [edge(f"node:N{at}", "group:G0") for at in range(MAX_READ_ITEMS)]
+    dfd = flatten(read(nodes, groups, edges))
+    assert len(dfd.elements) == MAX_READ_ITEMS + 1
+    assert {flow.destination.name for flow in dfd.data_flows} == {"G0"}

@@ -48,7 +48,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from katra.diagrams import DiagramReading, DiagramRefusal, DiagramStructure
 from katra.grounding import normalize
-from katra.readings import SourceReading, TypedDfd, dfd_text
+from katra.readings import SourceReading, TypedDfd, dfd_text, json_row, json_table
 from katra.visible_text import invisible
 
 # Closed and load-bearing: each kind names the register rendered around its
@@ -253,7 +253,7 @@ _READING_REGISTER = (
     " elements. Where another source states a different trust zone for an"
     " element, set its trust zone to unknown. Where another source states a"
     " different type, model the type that you judge right and write an"
-    " Assumption on the element that names the disagreement"
+    " Assumption on the element that names the label of that source"
 )
 
 # Separates the label from the text inside a block. Positional, not parsed: the
@@ -320,12 +320,12 @@ class Source(BaseModel):
     text: str
     #: The Owner File that this Source copies, or ``None`` (ADR 0119). Only
     #: the service sets it, from the store, and
-    #: :func:`~katra.links.refuse_owner_file_sources` refuses a
+    #: :func:`~katra.links.refuse_service_fields` refuses a
     #: caller's. The copy's digest is :meth:`digest`, so no field holds it.
     owner_file_id: str | None = Field(default=None, pattern=OWNER_FILE_ID)
     #: The confirmed image reading that this ``diagram`` Source holds, or
     #: ``None`` (ADR 0162). Only the service sets it, from the reading row,
-    #: and writes the text from it; :func:`~katra.links.refuse_reading_sources`
+    #: and writes the text from it; :func:`~katra.links.refuse_service_fields`
     #: refuses a caller's.
     reading: SourceReading | None = None
 
@@ -689,18 +689,6 @@ _REFUSED_LINE = (
 )
 
 
-def _row(value: Any) -> str:
-    """One row of a reading's table: JSON with no spaces."""
-    return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
-
-
-def _table(rows: Sequence[Any]) -> str:
-    """A list of rows as JSON, one row on each line."""
-    if not rows:
-        return "[]"
-    return "[\n" + ",\n".join(map(_row, rows)) + "]"
-
-
 def structure_text(structure: DiagramStructure) -> str:
     """``structure`` as JSON with one row of each table on each line: the
     one render of a structure.
@@ -718,8 +706,8 @@ def structure_text(structure: DiagramStructure) -> str:
         [group.label, group.arrow, group.line, group.ends] for group in structure.edges
     ]
     return (
-        f'{{"kind":{_row(structure.kind)},\n"labels":{_table(structure.labels)},'
-        f'\n"parts":{_table(parts)},\n"edges":{_table(edges)}}}'
+        f'{{"kind":{json_row(structure.kind)},\n"labels":{json_table(structure.labels)},'
+        f'\n"parts":{json_table(parts)},\n"edges":{json_table(edges)}}}'
     )
 
 

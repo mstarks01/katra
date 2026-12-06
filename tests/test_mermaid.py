@@ -11,7 +11,14 @@ from katra.diagrams import read_diagram
 from katra.mermaid import model_mermaid, reading_mermaid, styled_mermaid
 from katra.readings import DfdEnd, TypedDfd
 from katra.system_model import UNKNOWN, SystemModel
-from tests.factories import report_state, sample_report, sample_threat, valid_model
+from tests.factories import (
+    dfd_element,
+    dfd_flow,
+    report_state,
+    sample_report,
+    sample_threat,
+    valid_model,
+)
 from tests.test_report_page import run_report_page, two_findings
 from webapp.report_page import render_report
 
@@ -99,26 +106,6 @@ def a_reading():
     """A confirmed reading with each shape, each direction and an unplaced
     element."""
 
-    def element(name, type, zone, technology=""):
-        return {
-            "name": name,
-            "technology": technology,
-            "type": type,
-            "trust_boundary": zone,
-            "name_stated": True,
-            "origin": "read",
-        }
-
-    def flow(source, destination, direction, data, protocol=""):
-        return {
-            "source": {"kind": "element", "name": source},
-            "destination": {"kind": "element", "name": destination},
-            "direction": direction,
-            "data": data,
-            "protocol": protocol,
-            "origin": "read",
-        }
-
     return TypedDfd.model_validate(
         {
             "trust_boundaries": [
@@ -127,15 +114,15 @@ def a_reading():
                 {"name": "Core", "name_stated": True, "origin": "read"},
             ],
             "elements": [
-                element("Shopper", "external_entity", "Internet"),
-                element("API", "process", "Core", technology="Go"),
-                element("Orders", "data_store", "Core", technology="unknown"),
-                element("WAF box", "unknown", None),
+                dfd_element("Shopper", "external_entity", "Internet"),
+                dfd_element("API", "process", "Core", technology="Go"),
+                dfd_element("Orders", "data_store", "Core", technology="unknown"),
+                dfd_element("WAF box", "unknown", None),
             ],
             "data_flows": [
-                flow("Shopper", "API", "one_way", "order", "HTTPS"),
-                flow("API", "Orders", "two_ways", "rows", "unknown"),
-                flow("WAF box", "API", "none", ""),
+                dfd_flow("Shopper", "API", "order", "HTTPS"),
+                dfd_flow("API", "Orders", "rows", "unknown", direction="two_ways"),
+                dfd_flow("WAF box", "API", "", direction="none"),
             ],
         }
     )
