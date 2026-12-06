@@ -9141,8 +9141,8 @@ def test_cancel_during_the_read_of_a_files_image_keeps_the_page(image_form):
     assert errors == []
     assert page.is_hidden("#upload-dialog")
     assert waiting == (
-        "The service still reads “net.png”. The page stays here,"
-        " and the file shows in Files when the read ends."
+        "The service still reads “net.png”. The page stays here. When the read"
+        " ends, the page says whether the file is in Files."
     )
     assert page.url.endswith("/files")
     assert page.inner_text("#files-list td.name") == "net.png"
@@ -9215,6 +9215,102 @@ def test_a_files_image_deleted_before_prepare_shows_its_row_as_missing(
     with page.expect_response("**/analyze"):
         page.click("#go")
     page.wait_for_selector("#diagram-rows li:has-text('Network · Missing')")
+
+    assert errors == []
+    assert page.is_disabled("#go")
+
+
+def test_a_failed_read_after_an_escape_says_the_file_is_not_in_files(image_form):
+    """Escape during the read of an image closes the dialog as Cancel does.
+    Where the service then refuses the image, the page says that the file is
+    not in Files, with the reason, and clears the line of the read."""
+    import base64
+
+    page, errors = image_form
+    page.goto("/files")
+    held: list = []
+    page.route("**/workspace/files/images", lambda route: held.append(route))
+    with page.expect_file_chooser() as chosen:
+        page.click("#upload-file-button")
+    chosen.value.set_files(
+        {
+            "name": "net.png",
+            "mimeType": "image/png",
+            "buffer": base64.b64decode(TINY_PNG),
+        }
+    )
+    page.wait_for_selector("#upload-dialog[open]")
+    page.click("#upload-save")
+    for _ in range(100):
+        if held:
+            break
+        page.wait_for_timeout(20)
+    page.keyboard.press("Escape")
+    page.wait_for_selector("#files-notice:not([hidden])")
+    held[0].fulfill(
+        status=422,
+        content_type="application/json",
+        body=json.dumps({"message": "The model could not read the image."}),
+    )
+    page.wait_for_selector("#files-problem:not([hidden])")
+
+    assert errors == []
+    assert page.is_hidden("#upload-dialog")
+    assert page.url.endswith("/files")
+    assert page.inner_text("#files-problem") == (
+        "“net.png” is not in Files. The model could not read the image."
+    )
+    assert page.is_hidden("#files-notice")
+
+
+def test_a_save_answer_keeps_the_text_typed_in_the_selected_panel(image_form):
+    """The answer of a save that arrives while the person types in a field
+    of the selected item keeps the typed text and the focus."""
+    page, errors = image_form
+    _two_rows_in_review(page)
+    page.evaluate(HELD_FIRST_REQUEST, "PUT")
+    _rename(page, "Browser", "Shopper")
+    page.evaluate("fireSaves()")
+    page.click(_element_at("API"))
+    field = '.reading-selected input[data-field="technology"]'
+    page.click(field)
+    page.keyboard.press("End")
+    page.keyboard.type(" 1.2")
+    page.evaluate("window.releaseFirst()")
+    page.wait_for_function("() => window.answered >= 1")
+    page.wait_for_timeout(100)
+    typed = page.input_value(field)
+    focused = page.evaluate(
+        "document.activeElement.matches('.reading-selected [data-field=technology]')"
+    )
+
+    assert errors == []
+    assert (typed, focused) == ("Go 1.2", True)
+
+
+def test_a_direct_reading_gone_before_prepare_shows_its_row_as_missing(
+    image_form,
+):
+    """Where the service refuses the analysis, the form asks again for the
+    reading of each direct row, and a row whose reading is gone shows as
+    Missing."""
+    page, errors = image_form
+    page.fill("#analysis-name", "Image analysis")
+    open_frameworks(page)
+    page.locator('input[name="framework"]').first.check()
+    close_frameworks(page)
+    _add_images(page, "net.png")
+    page.wait_for_selector("#diagram-rows li:has-text('net.png · Needs review')")
+    page.click("#diagram-rows >> text=Review")
+    page.click("#diagram-review .reading-confirm button")
+    page.wait_for_selector("#diagram-rows li:has-text('net.png · Confirmed')")
+    page.evaluate(
+        "(id) => fetch('/workspace/readings/' + id, {method: 'DELETE'})",
+        page.evaluate("formDiagrams.readingIds()[0]"),
+    )
+    with page.expect_response("**/analyze"):
+        page.click("#go")
+    page.wait_for_selector("#diagram-rows li:has-text('net.png · Missing')")
 
     assert errors == []
     assert page.is_disabled("#go")
