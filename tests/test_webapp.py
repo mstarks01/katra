@@ -1954,16 +1954,53 @@ def test_each_workspace_script_reads_a_refusal_through_message_of():
     assert {name: hits for name, hits in found.items() if hits} == {}
 
 
-#: Every client script the apps serve, as :data:`PAGE_SCRIPTS` names them.
+#: Each client component that no page loads, with the test that mounts it.
+#: A page that loads one names it in :data:`PAGE_SCRIPTS`.
+COMPONENT_SCRIPTS = {
+    "reading_editor.js": "tests/test_browser.py",
+}
+
+#: Every client script the apps serve or mount, as :data:`PAGE_SCRIPTS` and
+#: :data:`COMPONENT_SCRIPTS` name them.
 #: :func:`~tests.test_reader_lints.test_every_client_script_belongs_to_a_page`
 #: holds the set to the files in ``webapp/static``.
 STATIC_SCRIPTS = sorted(
     {
-        name
-        for value in PAGE_SCRIPTS.values()
-        for name in ((value,) if isinstance(value, str) else value)
+        *COMPONENT_SCRIPTS,
+        *(
+            name
+            for value in PAGE_SCRIPTS.values()
+            for name in ((value,) if isinstance(value, str) else value)
+        ),
     }
 )
+
+
+@pytest.mark.parametrize("script", sorted(COMPONENT_SCRIPTS))
+def test_a_component_script_is_mounted_by_its_test(script):
+    """A component that no page loads is mounted by the test it names, so
+    the script is live code."""
+    test = (PROJECT_ROOT / COMPONENT_SCRIPTS[script]).read_text(encoding="utf-8")
+    assert f"client_script('{script}')" in test
+
+
+def test_the_reading_editor_knows_each_value_of_a_reading():
+    """``reading_editor.js`` has a row for each element type, each
+    direction, each kind of a data flow end, each kind of an open end and
+    each origin of :mod:`katra.readings`, and a value with no row throws when
+    the editor mounts."""
+    from katra.readings import Direction, DrawnKind, ElementType, EndKind, Origin
+
+    tables = {
+        "TYPES": ElementType,
+        "DIRECTIONS": Direction,
+        "ENDS": EndKind,
+        "DRAWN": DrawnKind,
+        "ORIGINS": Origin,
+    }
+    for table, values in tables.items():
+        assert _table_keys("reading_editor.js", table) == set(get_args(values))
+
 
 #: Each script that calls ``.json()``, with the count of its calls and the
 #: count of them that have no ``.catch(`` directly on them. ``jsonOf`` of
