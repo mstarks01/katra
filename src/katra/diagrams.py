@@ -46,6 +46,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_valida
 
 from katra import sandbox
 from katra.errors import refusal_text
+from katra.readings import TypedDfd
 
 __all__ = [
     "BUNDLE",
@@ -186,7 +187,10 @@ class DiagramRefusal(_Reading):
     cause: RefusalCause
 
 
-DiagramReading = DiagramStructure | DiagramRefusal
+#: What extraction and the gate read beside a diagram's text: the structure
+#: Mermaid's parser read, the reason it read none, or the typed DFD of a
+#: confirmed image reading, for which the parser does not run (ADR 0162).
+DiagramReading = DiagramStructure | DiagramRefusal | TypedDfd
 
 #: Where a label's detail starts: its first colon or opening bracket.
 _DETAIL = re.compile(r"[:(\[]")

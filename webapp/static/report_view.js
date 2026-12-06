@@ -1482,6 +1482,17 @@
   });
 
   // ---- About the analysis -----------------------------------------------------
+  // A Source that a model read from an image says so beside its label, with
+  // the image's digest, the model, and the shrink where the two sizes differ
+  // (ADR 0164).
+  const sourceLabel = s => {
+    if (!s.image) return s.label;
+    const { sha256, model, source_size: from, sent_size: to } = s.image;
+    const shrunk = from.width !== to.width || from.height !== to.height
+      ? `, shrunk from ${from.width} × ${from.height} to ${to.width} × ${to.height}`
+      : "";
+    return `${s.label} (Read from an image, SHA-256 ${sha256}, by ${model}${shrunk})`;
+  };
   // How this report was made: its identifiers, its times and the versions
   // that ran, each by a readable label with its whole value. A value the
   // report does not carry is left out, never made up.
@@ -1500,7 +1511,7 @@
     // element was examined.
     ["Elements in the model", String(R.elements_analyzed)],
     ["Frameworks", R.analyses.map(b => `${b.framework} ${b.framework_version}`).join(", ")],
-    ["Sources", R.input.sources.map(s => s.label).join(", ")],
+    ["Sources", R.input.sources.map(sourceLabel).join(", ")],
     ["Report schema", R.schema_version],
     ["Critic re-asks", String(R.job.revise_rounds)],
     ["Instruction digest", R.analysis_context && code(R.analysis_context.instruction_sha256)],

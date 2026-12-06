@@ -68,6 +68,7 @@ from katra.fact_answers import (
 from katra.fact_writes import check_fact_answers
 from katra.frameworks import PACKAGES, FrameworkName, FrameworkPackage
 from katra.links import ControlLines
+from katra.model_size import MAX_ELEMENTS
 from katra.open_facts import open_attribute, prepared_model
 from katra.owner_files import text_lines
 from katra.parsing import Sha256Hex
@@ -81,7 +82,6 @@ from katra.system_model import (
     element_prefix,
     is_zone,
 )
-from katra.validation import MAX_ELEMENTS
 
 #: How a scope that applies reached its element. ``application`` needs no
 #: element; ``owner-mapped`` is an element the owner chose at the pause.

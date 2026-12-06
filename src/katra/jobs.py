@@ -93,6 +93,7 @@ from katra.job_controls import (
 from katra.links import MAX_HELD_LINKS
 from katra.owner_files import FileAdmission, OwnerFile
 from katra.prompt_bounds import PromptBounds
+from katra.readings import ReadingRow
 from katra.report import (
     SCHEMA_VERSION,
     FrameworkSelection,
@@ -1293,6 +1294,38 @@ class WorkStore(JobStore, Protocol):
         False where the owner holds no such file. A job that used the file
         keeps its own copy, so a delete changes no job.
         """
+        ...
+
+    async def add_reading(self, row: ReadingRow) -> None:
+        """Keep the reading row ``row`` (ADR 0164).
+
+        The image name of a direct upload becomes a Source label. So this
+        raises :class:`ValueError` where a Source refuses the name as a label.
+        It also raises where the owner holds no account, where ``row`` names
+        no Owner File of its owner, and where that file already holds a
+        reading of the row's state: a file holds one confirmed reading and one
+        draft at most.
+        """
+        ...
+
+    async def confirmed_reading(
+        self, reading_id: str, owner_id: str, now: datetime
+    ) -> tuple[ReadingRow, str] | None:
+        """The owner's confirmed reading and the label of its Source, or
+        ``None``.
+
+        The label is the name of the reading's Owner File, or the name of the
+        image of a direct upload. ``None`` too for a draft, another owner's
+        reading, and a direct upload's reading at ``now`` past
+        :data:`~katra.readings.DIRECT_READING_LIFETIME`, so an ID tells
+        nothing about another owner.
+        """
+        ...
+
+    async def sweep_readings(self, now: datetime) -> int:
+        """Delete each direct upload's reading that is past
+        :data:`~katra.readings.DIRECT_READING_LIFETIME` at ``now``, and give
+        how many. A Files reading lasts as long as its Owner File."""
         ...
 
     async def add_control(

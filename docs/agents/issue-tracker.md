@@ -55,7 +55,7 @@ gh api --method POST repos/mstarks01/katra/issues/<child>/dependencies/blocked_b
 
 ### The live map
 
-**None.** The last map, [#2404](https://github.com/mstarks01/katra/issues/2404), is under
+**None.** The last map, [#2573](https://github.com/mstarks01/katra/issues/2573), is under
 Completed maps. Chart a new one only against the bar at the end of this file.
 
 ### Completed maps
@@ -63,6 +63,22 @@ Completed maps. Chart a new one only against the bar at the end of this file.
 A completed map lives as a closed GitHub issue. Its tickets' resolution comments hold the reasoning,
 and the code holds the current state, so read the code first. Each map below settles the rules named
 beside it.
+
+- [#2573](https://github.com/mstarks01/katra/issues/2573) — **Image upload for diagrams**. The spec
+  [#2588](https://github.com/mstarks01/katra/issues/2588) holds the build, as the tickets #2589 to #2598.
+  - A model reads an uploaded image once into a typed DFD, the **Reading**. A person confirms it, and
+    the confirmed reading is a typed field of a `diagram` Source (ADR 0162).
+  - Code flattens groups to flat trust boundaries and points each data flow end at an element before
+    the confirm. Code writes the Mermaid text, and the gate checks types and zones against the field.
+  - A zone that two Sources state differently is a conflict on the Early Question. An answer is the
+    **Adjudication** of a conflict for every predicate (ADR 0163).
+  - A reading is a row in the Files upload and in the direct upload. A job keeps no image, and the
+    report shows the image digest and the model. A reading spends from the Account's token window
+    (ADR 0164).
+  - A Rust decoder in the sandbox writes a PNG with a long edge of 2,576 px or less and 3.75 MB or
+    less. `evals/readings/` scores a reading against a blessed model.
+  - The prototype is the tag `archive/prototype/reading-review-2572`. Slide decks, tiling, Draw.io
+    and Visio files are out of scope.
 
 - [#2404](https://github.com/mstarks01/katra/issues/2404) — **Multi-user accounts and roles**
   for the web app and `/v1`. The spec [#2432](https://github.com/mstarks01/katra/issues/2432)

@@ -48,6 +48,15 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from katra.diagrams import DiagramReading, DiagramRefusal, DiagramStructure
 from katra.grounding import normalize
+from katra.readings import (
+    ELEMENT_COLUMNS,
+    FLOW_COLUMNS,
+    SourceReading,
+    TypedDfd,
+    dfd_text,
+    json_row,
+    json_table,
+)
 from katra.visible_text import shown_as_code_point
 
 # Closed and load-bearing: each kind names the register rendered around its
@@ -240,6 +249,23 @@ _REGISTERS: dict[SourceKind, str] = {
     "answers": "the submitter's answers to questions this service asked",
 }
 
+#: The register of a ``diagram`` Source from a confirmed image reading
+#: (ADR 0162): the extraction prompt's branch for a reading.
+_READING_REGISTER = (
+    "a diagram of the system in Mermaid text, which this service wrote from a"
+    " model's reading of an image that a person confirmed. A node is an"
+    " element, its shape states its type as the comment in the diagram says,"
+    " and an arrow is a data flow in the direction of its arrowheads. Each"
+    " subgraph is a trust zone. An excerpt quotes the line of the diagram as"
+    " written. The block below the diagram holds the same reading as a typed"
+    " DFD. Model each of its elements as an element of that name, type and"
+    " trust zone, and each of its data flows as a data flow between those"
+    " elements. Where another source states a different trust zone for an"
+    " element, set its trust zone to unknown. Where another source states a"
+    " different type, model the type that you judge right and write an"
+    " Assumption on the element that names the label of that source"
+)
+
 # Separates the label from the text inside a block. Positional, not parsed: the
 # label is single-line by construction, so the text is simply everything from
 # the third line on.
@@ -304,9 +330,14 @@ class Source(BaseModel):
     text: str
     #: The Owner File that this Source copies, or ``None`` (ADR 0119). Only
     #: the service sets it, from the store, and
-    #: :func:`~katra.links.refuse_owner_file_sources` refuses a
+    #: :func:`~katra.links.refuse_service_fields` refuses a
     #: caller's. The copy's digest is :meth:`digest`, so no field holds it.
     owner_file_id: str | None = Field(default=None, pattern=OWNER_FILE_ID)
+    #: The confirmed image reading that this ``diagram`` Source holds, or
+    #: ``None`` (ADR 0162). Only the service sets it, from the reading row,
+    #: and writes the text from it; :func:`~katra.links.refuse_service_fields`
+    #: refuses a caller's.
+    reading: SourceReading | None = None
 
     @field_validator("label")
     @classmethod
@@ -355,6 +386,13 @@ class Source(BaseModel):
             )
         return self
 
+    @model_validator(mode="after")
+    def _reading_is_a_diagram(self) -> Self:
+        """Only a ``diagram`` Source carries a reading."""
+        if self.reading is not None and self.kind != "diagram":
+            raise ValueError("only a diagram source carries a reading")
+        return self
+
     @classmethod
     def description(cls, text: str, *, label: str = DEFAULT_DESCRIPTION_LABEL) -> Self:
         """A written description, labelled for the caller who did not name one."""
@@ -366,8 +404,12 @@ class Source(BaseModel):
         return cls(kind="transcript", label=label, text=text)
 
     def size_bytes(self) -> int:
-        """This source's contribution to the job's budget, in UTF-8 bytes."""
-        return len(self.text.encode("utf-8"))
+        """This source's contribution to the job's budget, in UTF-8 bytes: its
+        text, and the typed DFD of its reading as the prompt holds it."""
+        size = len(self.text.encode("utf-8"))
+        if self.reading is not None:
+            size += len(dfd_text(self.reading.dfd).encode("utf-8"))
+        return size
 
     def digest(self) -> str:
         """This source's content digest — :func:`text_digest` of its text."""
@@ -657,18 +699,6 @@ _REFUSED_LINE = (
 )
 
 
-def _row(value: Any) -> str:
-    """One row of a reading's table: JSON with no spaces."""
-    return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
-
-
-def _table(rows: Sequence[Any]) -> str:
-    """A list of rows as JSON, one row on each line."""
-    if not rows:
-        return "[]"
-    return "[\n" + ",\n".join(map(_row, rows)) + "]"
-
-
 def structure_text(structure: DiagramStructure) -> str:
     """``structure`` as JSON with one row of each table on each line: the
     one render of a structure.
@@ -686,14 +716,27 @@ def structure_text(structure: DiagramStructure) -> str:
         [group.label, group.arrow, group.line, group.ends] for group in structure.edges
     ]
     return (
-        f'{{"kind":{_row(structure.kind)},\n"labels":{_table(structure.labels)},'
-        f'\n"parts":{_table(parts)},\n"edges":{_table(edges)}}}'
+        f'{{"kind":{json_row(structure.kind)},\n"labels":{json_table(structure.labels)},'
+        f'\n"parts":{json_table(parts)},\n"edges":{json_table(edges)}}}'
     )
+
+
+#: The line above a confirmed image reading's typed DFD.
+_DFD_LINE = (
+    "The typed DFD that a person confirmed, from which this service wrote the"
+    f" diagram above. Each row of `elements` is [{', '.join(ELEMENT_COLUMNS)}],"
+    " with a null trust boundary where the reading places the element in"
+    f" none. Each row of `data_flows` is [{', '.join(FLOW_COLUMNS)}], each end"
+    " by its element's name. A direction is one_way from source to"
+    " destination, two_ways, or none:"
+)
 
 
 def reading_block(reading: DiagramReading) -> str:
     """What follows a diagram in its Source's block: a line of this module's
-    words, then the reading in a fence of its own (ADRs 0121, 0156)."""
+    words, then the reading in a fence of its own (ADRs 0121, 0156, 0162)."""
+    if isinstance(reading, TypedDfd):
+        return f"{_DFD_LINE}\n\n{fenced(dfd_text(reading))}"
     if isinstance(reading, DiagramRefusal):
         return f"{_REFUSED_LINE}\n\n{render_fenced(reading.refused)}"
     return f"{_READ_LINE}\n\n{fenced(structure_text(reading))}"
@@ -727,7 +770,10 @@ def render_sources(
     blocks = []
     for index, source in enumerate(sources, start=1):
         body = f"label: {source.label}\n{_HEADER_RULE}\n{source.text}"
-        block = f"### Source {index} of {total} — {_REGISTERS[source.kind]}\n\n{fenced(body)}"
+        register = (
+            _REGISTERS[source.kind] if source.reading is None else _READING_REGISTER
+        )
+        block = f"### Source {index} of {total} — {register}\n\n{fenced(body)}"
         if source.kind == "diagram":
             if source.label not in diagrams:
                 raise ValueError(f"the diagram {source.label!r} has no reading")

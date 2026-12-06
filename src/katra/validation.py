@@ -23,7 +23,7 @@ and denies — never silently auto-repairs.
 
 from __future__ import annotations
 
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from types import MappingProxyType
 from typing import Any, Literal, get_args
 
@@ -31,7 +31,7 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 
 from katra.analysis import CONTROL_ATTRIBUTES, held_state
 from katra.capabilities import CAPABILITIES, parse_capability_key
-from katra.diagrams import DiagramReading, DiagramStructure, node_names
+from katra.diagrams import Arrow, DiagramReading, DiagramStructure, node_names
 from katra.free_text import free_text_faults
 from katra.grounding import (
     PreparedSource,
@@ -43,7 +43,9 @@ from katra.grounding import (
     repair_deadline,
     verify_normalized,
 )
+from katra.model_size import MAX_ELEMENTS
 from katra.parsing import leading_word
+from katra.readings import Direction, ElementType, TypedDfd
 from katra.references import canonical
 from katra.sources import ANSWERS_LABEL
 from katra.system_model import (
@@ -54,10 +56,14 @@ from katra.system_model import (
     UNKNOWN,
     Assumption,
     CapabilityStatement,
+    DataStore,
     Element,
     ElementSourceField,
     ExcerptRepair,
+    ExternalEntity,
+    Process,
     SystemModel,
+    ZonedElement,
     assumable_attributes,
     derive_element_id,
     duplicate_ids,
@@ -86,22 +92,10 @@ IssueCode = Literal[
     "ambiguous-control",
     "diagram-node-missing",
     "diagram-edge-missing",
+    "reading-type-differs",
+    "reading-zone-differs",
     "refused-text",
 ]
-
-# Admission cap on model size. Deliberately loose: it is a
-# blast-radius guard, not a quality threshold. Every artifact downstream
-# scales with element count — every lane agent reads the whole model, and the
-# critic reads every draft they produce in one pass — so an unbounded model
-# means unbounded spend and a critic dedupeing hundreds of drafts with no
-# error anywhere. Rejecting here costs one ``len()`` and happens before any
-# category-agent call. Element count rather than a token estimate because it is the
-# number a user can act on: "split the system" is advice they can follow.
-#
-# Where quality actually decays with model size is unmeasured — the golden
-# corpus is 8-20 elements by design — so this number is a guard awaiting
-# evidence, not a calibrated limit.
-MAX_ELEMENTS = 150
 
 
 class ValidationIssue(BaseModel):
@@ -139,9 +133,14 @@ class ValidationIssue(BaseModel):
         return self.code in DIAGRAM_CODES
 
 
-#: The codes only :func:`_diagram_issues` writes.
+#: The codes only :func:`_diagram_issues` and :func:`_reading_issues` write.
 DIAGRAM_CODES: frozenset[IssueCode] = frozenset(
-    {"diagram-node-missing", "diagram-edge-missing"}
+    {
+        "diagram-node-missing",
+        "diagram-edge-missing",
+        "reading-type-differs",
+        "reading-zone-differs",
+    }
 )
 
 #: The fields only :func:`_citation_issues` writes. Named beside the rule so the
@@ -298,6 +297,9 @@ def validate(
     for label, reading in diagrams.items():
         if isinstance(reading, DiagramStructure):
             issues.extend(_diagram_issues(model, label, reading))
+        elif isinstance(reading, TypedDfd):
+            others = [other for other in sources if other != label]
+            issues.extend(_reading_issues(model, label, reading, others))
     element_ids = {element.id for element in elements}
     issues += [
         ValidationIssue(
@@ -319,65 +321,194 @@ def _diagram_issues(
     """Each node of a diagram is an element, and each edge a flow (ADR 0121).
 
     A node is an External Entity, a Process or a Data Store whose name is one
-    of the node's :func:`~katra.diagrams.node_names`, compared as
-    :func:`~katra.system_model.normalize_name` spells both. An edge is a Data Flow between the elements of its two nodes,
-    from source to target for a ``forward`` arrow, the other way for
-    ``backward``, and either way for ``both`` or ``none``. An edge with a group
-    or a junction at an end, and every group, is not checked: a group is a
-    trust zone only where its label says so, and which elements a junction
-    joins is extraction's judgement.
+    of the node's :func:`~katra.diagrams.node_names`. An edge with a group or
+    a junction at an end, and every group, is not checked: a group is a trust
+    zone only where its label says so, and which elements a junction joins is
+    extraction's judgement. :func:`_graph_issues` applies the rule.
+    """
+    nodes = {
+        index: (structure.name(index), part.line)
+        for index, part in enumerate(structure.parts)
+        if part.type == "node"
+    }
+    edges = [
+        (source, target, group.arrow, group.line)
+        for group in structure.edges
+        for source, target in group.ends
+    ]
+    return _graph_issues(model, source_label, nodes, edges, node_names)
+
+
+#: The arrow of each direction of a reading's data flow.
+_ARROWS: dict[Direction, Arrow] = {
+    "one_way": "forward",
+    "two_ways": "both",
+    "none": "none",
+}
+
+#: The element class of each type that a reading states, and ``None`` for
+#: ``unknown``, which names no class, so the gate checks no unknown type.
+_TYPE_CLASSES: dict[ElementType, type[Element] | None] = {
+    "external_entity": ExternalEntity,
+    "process": Process,
+    "data_store": DataStore,
+    "unknown": None,
+}
+
+
+def _reading_issues(
+    model: SystemModel, source_label: str, dfd: TypedDfd, others: Sequence[str]
+) -> list[ValidationIssue]:
+    """The checks of ADR 0121 over a confirmed reading, then its types and
+    zones (ADR 0162).
+
+    Each element of the reading is an element of its name, and each data flow
+    a flow between them. An element of that name must also be of the type the
+    reading states, unless the type is ``unknown`` or an Assumption on the
+    element names the disagreement: its text names one of ``others``, the
+    labels of the job's other Sources. An element that the reading places must
+    be in the trust boundary of that name, unless the model leaves its zone
+    ``unknown`` for a conflict, which needs another Source in the job. Names
+    are compared as :func:`~katra.system_model.normalize_name` spells them.
+    """
+    index = {element.name: at for at, element in enumerate(dfd.elements)}
+    nodes = {at: (element.name, None) for at, element in enumerate(dfd.elements)}
+    edges = [
+        (
+            index[flow.source.name],
+            index[flow.destination.name],
+            _ARROWS[flow.direction],
+            None,
+        )
+        for flow in dfd.data_flows
+    ]
+    issues = _graph_issues(model, source_label, nodes, edges, lambda name: (name,))
+    by_slug: dict[str | None, list[ZonedElement]] = {}
+    for element in model.zoned_elements():
+        by_slug.setdefault(_slug_or_none(element.name), []).append(element)
+    by_slug.pop(None, None)
+    zone_names = {zone.id: _slug_or_none(zone.name) for zone in model.trust_boundaries}
+    assumed = {
+        assumption.element_id
+        for assumption in model.assumptions
+        if any(
+            _names(f"{assumption.assumption} {assumption.basis}", other, source_label)
+            for other in others
+        )
+    }
+    for drawn in dfd.elements:
+        held = by_slug.get(_slug_or_none(drawn.name), [])
+        if not held:
+            continue
+        kind = _TYPE_CLASSES[drawn.type]
+        if kind is not None and not any(
+            isinstance(each, kind) or each.id in assumed for each in held
+        ):
+            issues.append(
+                ValidationIssue(
+                    code="reading-type-differs",
+                    message=f"the confirmed reading {source_label!r} draws"
+                    f" {drawn.name!r} as {drawn.type.replace('_', ' ')};"
+                    f" model it as that type, or write an Assumption on it that"
+                    " names the label of the source that disagrees",
+                    element_id=held[0].id,
+                    field="id",
+                )
+            )
+        zone = drawn.trust_boundary
+        if zone is not None and not any(
+            (each.trust_zone == UNKNOWN and bool(others))
+            or zone_names.get(each.trust_zone) == _slug_or_none(zone)
+            for each in held
+        ):
+            issues.append(
+                ValidationIssue(
+                    code="reading-zone-differs",
+                    message=f"the confirmed reading {source_label!r} places"
+                    f" {drawn.name!r} in the trust zone {zone!r}; put it there,"
+                    " or set its trust_zone to unknown where another source"
+                    " places it elsewhere",
+                    element_id=held[0].id,
+                    field="trust_zone",
+                )
+            )
+    return issues
+
+
+def _names(text: str, other: str, own: str) -> bool:
+    """Whether ``text`` names the label ``other`` and not only the label
+    ``own``. Where ``own`` holds ``other``, as "x.png (2)" holds "x.png",
+    ``own`` comes out of the text first."""
+    if other in own:
+        text = text.replace(own, "")
+    return other in text
+
+
+def _graph_issues(
+    model: SystemModel,
+    source_label: str,
+    nodes: Mapping[int, tuple[str, int | None]],
+    edges: Sequence[tuple[int, int, Arrow, int | None]],
+    names: Callable[[str], tuple[str, ...]],
+) -> list[ValidationIssue]:
+    """Each node is an element, and each edge a flow: the one rule of ADRs
+    0121 and 0162.
+
+    ``nodes`` maps each node's index to its label and its line, and
+    ``names`` gives the names an element drawn as that label may take,
+    compared as :func:`~katra.system_model.normalize_name` spells both. Each
+    edge is its two node indices, its arrow and its line. An edge is a Data
+    Flow between the elements of its two nodes, from source to target for a
+    ``forward`` arrow, the other way for ``backward``, and either way for
+    ``both`` or ``none``. An edge with an end that is not a node is not
+    checked.
     """
     named: dict[str | None, set[str]] = {}
     for element in model.zoned_elements():
         named.setdefault(_slug_or_none(element.name), set()).add(element.id)
     named.pop(None, None)
-    nodes = {
-        index: structure.name(index)
-        for index, part in enumerate(structure.parts)
-        if part.type == "node"
-    }
     ends = {
         index: set().union(
-            *(named.get(_slug_or_none(name), set()) for name in node_names(label))
+            *(named.get(_slug_or_none(name), set()) for name in names(label))
         )
-        for index, label in nodes.items()
+        for index, (label, _) in nodes.items()
     }
+
+    def where(line: int | None) -> str:
+        return f" on line {line}" if line is not None else ""
+
     issues = [
         ValidationIssue(
             code="diagram-node-missing",
-            message=f"node {label!r} on line {structure.parts[index].line} of"
-            f" {source_label!r} is not an element; model it as an External Entity,"
-            f" a Process or a Data Store named"
-            f" {' or '.join(map(repr, node_names(label)))}",
+            message=f"node {label!r}{where(line)} of {source_label!r} is not an"
+            " element; model it as an External Entity, a Process or a Data Store"
+            f" named {' or '.join(map(repr, names(label)))}",
         )
-        for index, label in nodes.items()
+        for index, (label, line) in nodes.items()
         if not ends[index]
     ]
     pairs = {(flow.source, flow.destination) for flow in model.data_flows}
-    for edges in structure.edges:
-        for source, target in edges.ends:
-            sources, targets = ends.get(source), ends.get(target)
-            if not sources or not targets:
-                continue
-            ahead = any((a, b) in pairs for a in sources for b in targets)
-            behind = any((b, a) in pairs for a in sources for b in targets)
-            held = {"forward": ahead, "backward": behind}.get(
-                edges.arrow, ahead or behind
+    for source, target, arrow, line in edges:
+        sources, targets = ends.get(source), ends.get(target)
+        if not sources or not targets:
+            continue
+        ahead = any((a, b) in pairs for a in sources for b in targets)
+        behind = any((b, a) in pairs for a in sources for b in targets)
+        held = {"forward": ahead, "backward": behind}.get(arrow, ahead or behind)
+        if held:
+            continue
+        start, end = nodes[source][0], nodes[target][0]
+        if arrow == "backward":
+            start, end = end, start
+        either = " in either direction" if arrow in ("both", "none") else ""
+        issues.append(
+            ValidationIssue(
+                code="diagram-edge-missing",
+                message=f"the edge{where(line)} of {source_label!r} has"
+                f" no data flow from {start!r} to {end!r}{either}; model it as a"
+                " flow between those elements",
             )
-            if held:
-                continue
-            start, end = nodes[source], nodes[target]
-            if edges.arrow == "backward":
-                start, end = end, start
-            either = " in either direction" if edges.arrow in ("both", "none") else ""
-            issues.append(
-                ValidationIssue(
-                    code="diagram-edge-missing",
-                    message=f"the edge on line {edges.line} of {source_label!r} has"
-                    f" no data flow from {start!r} to {end!r}{either}; model it as a"
-                    " flow between those elements",
-                )
-            )
+        )
     return issues
 
 

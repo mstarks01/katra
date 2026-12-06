@@ -493,7 +493,7 @@ def graph_subject_type(element_id: str) -> SubjectType | None:
 # --- Bounds ----------------------------------------------------------------
 #
 # Blast-radius guards rather than quality thresholds, in the shape
-# ``validation.MAX_ELEMENTS`` already uses: every artifact downstream scales
+# ``model_size.MAX_ELEMENTS`` already uses: every artifact downstream scales
 # with these counts, and a catalog is model output. Where the model schema's
 # own ``max_length`` would answer, a gate rule answers instead, so the message
 # names the count a writer can act on.

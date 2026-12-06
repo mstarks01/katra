@@ -56,6 +56,7 @@ from tests.factories import (
     assert_each_route_checks_the_job_id,
     identity_of,
     memory_store,
+    reading_source,
     sample_selection,
     seed_machine,
     wait_until_ended,
@@ -450,6 +451,29 @@ class TestOwnerFilesAreNotOnV1:
         )
         assert response.status_code == 400
         assert "owner_file_id" in response.json()["detail"]
+
+    def test_a_source_that_carries_a_reading_is_400(self):
+        """ADR 0162: only the service sets a Source's reading."""
+        client, _ = make_client(
+            limits=SourceLimits(max_total_bytes=100 * 1024, max_sources=3)
+        )
+        forged = reading_source().model_dump(mode="json")
+        response = client.post(
+            "/v1/jobs",
+            json=submission(sources=[*one_source(), forged]),
+            headers=auth(),
+        )
+        assert response.status_code == 400
+        assert "reading" in response.json()["detail"]
+
+    def test_a_readings_key_is_422(self):
+        client, _ = make_client()
+        response = client.post(
+            "/v1/jobs",
+            json=submission(readings=["reading-" + "a" * 32]),
+            headers=auth(),
+        )
+        assert response.status_code == 422
 
     def test_an_owner_files_key_is_422(self):
         client, _ = make_client()
