@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import html
 import re
+import unicodedata
+from collections.abc import Iterator
 
 import pytest
 
@@ -16,43 +19,128 @@ pytestmark = pytest.mark.lint
 #: warning as an icon.
 _HELD_OUT = EMOJI | {"\ufe0f"}
 
-#: An escape of one character, in the forms that Python and a script write.
-_ESCAPE = re.compile(r"\\u\{([0-9a-fA-F]+)\}|\\u([0-9a-fA-F]{4})|\\U([0-9a-fA-F]{8})")
+#: The escapes of one character in Python, JavaScript and an inline script:
+#: a surrogate pair, ``\uXXXX``, ``\u{X}`` and ``\UXXXXXXXX``.
+_CODE_ESCAPE = re.compile(
+    r"\\u(?P<high>[dD][89abAB][0-9a-fA-F]{2})\\u(?P<low>[dD][c-fC-F][0-9a-fA-F]{2})"
+    r"|\\u\{(?P<braced>[0-9a-fA-F]+)\}"
+    r"|\\u(?P<four>[0-9a-fA-F]{4})"
+    r"|\\U(?P<eight>[0-9a-fA-F]{8})"
+)
+
+#: A Python escape by name, ``\N{WARNING SIGN}``.
+_NAME_ESCAPE = re.compile(r"\\N\{([^}]+)\}")
+
+#: An HTML character reference: a decimal, a hexadecimal or a named one.
+_ENTITY = re.compile(r"&(?:#[0-9]+|#[xX][0-9a-fA-F]+|[A-Za-z][A-Za-z0-9]*);")
+
+#: A CSS escape: a backslash and one to six hexadecimal digits.
+_CSS_ESCAPE = re.compile(r"\\([0-9a-fA-F]{1,6})")
+
+#: The escape forms that each kind of file can write.
+_FORMS_BY_SUFFIX = {
+    ".py": ("code", "name", "entity"),
+    ".js": ("code", "entity"),
+    ".html": ("code", "entity", "css"),
+    ".css": ("css",),
+}
 
 #: The module that names the set writes its marks as escapes, and writes no
 #: page text.
 _SET_MODULE = REPO_ROOT / "src" / "katra" / "emoji.py"
 
 
-def _escaped(text: str) -> set[str]:
-    """The characters that ``text`` writes as an escape."""
-    return {
-        chr(int(next(code for code in match.groups() if code), 16))
-        for match in _ESCAPE.finditer(text)
-    }
+def _code_points(text: str, suffix: str) -> Iterator[int | str]:
+    """The code point of each escape in ``text`` that a file of ``suffix``
+    can write, or the escape itself where it names no character."""
+    forms = _FORMS_BY_SUFFIX[suffix]
+    if "code" in forms:
+        for match in _CODE_ESCAPE.finditer(text):
+            if match["high"]:
+                pair = (match["high"] + match["low"]).lower()
+                yield ord(bytes.fromhex(pair).decode("utf-16-be"))
+            else:
+                yield int(match["braced"] or match["four"] or match["eight"], 16)
+    if "name" in forms:
+        for match in _NAME_ESCAPE.finditer(text):
+            try:
+                yield ord(unicodedata.lookup(match[1]))
+            except KeyError:
+                yield match.group()
+    if "entity" in forms:
+        for match in _ENTITY.finditer(text):
+            decoded = html.unescape(match.group())
+            if decoded == match.group():
+                continue
+            yield from map(ord, decoded)
+    if "css" in forms:
+        for match in _CSS_ESCAPE.finditer(text):
+            yield int(match[1], 16)
+
+
+def _escaped_findings(text: str, suffix: str) -> set[str]:
+    """Each escape in ``text`` that writes a character of :data:`_HELD_OUT`,
+    as its code point, and each escape that names no character."""
+    findings: set[str] = set()
+    for code in _code_points(text, suffix):
+        if isinstance(code, str):
+            findings.add(f"an escape that names no character: {code}")
+        elif code > 0x10FFFF:
+            findings.add(f"an escape past U+10FFFF: {code:X}")
+        elif chr(code) in _HELD_OUT:
+            findings.add(f"U+{code:04X}")
+    return findings
 
 
 def test_the_app_s_own_pages_hold_no_emoji():
-    """A page file, and each Python file that writes page text, holds no raw
-    emoji and no raw U+FE0F, and no escape of one."""
+    """Each page file (``.html``, ``.js``, ``.css``) and each Python file
+    under the source roots holds no raw emoji and no raw U+FE0F, and no
+    escape of one. The lint reads every Python file, and not only the ones
+    that write page text, so no module can hide an emoji."""
     held: dict[str, list[str]] = {}
-    for path in source_files(*PYTHON, suffixes=(".html", ".js", ".css", ".py")):
+    for path in source_files(*PYTHON, suffixes=tuple(_FORMS_BY_SUFFIX)):
         text = path.read_text(encoding="utf-8")
-        chars = set(text) & _HELD_OUT
+        findings = {f"U+{ord(char):04X}" for char in set(text) & _HELD_OUT}
         if path != _SET_MODULE:
-            chars |= _escaped(text) & _HELD_OUT
-        if chars:
-            held[str(path.relative_to(REPO_ROOT))] = sorted(
-                f"U+{ord(char):04X}" for char in chars
-            )
+            findings |= _escaped_findings(text, path.suffix)
+        if findings:
+            held[str(path.relative_to(REPO_ROOT))] = sorted(findings)
 
     assert held == {}
 
 
-def test_the_lint_reads_each_form_of_an_escape():
-    assert _escaped(r"a \u26A0 b \u{1F5D1} c \U0001f512 d \u2192") == {
-        "\u26a0",
-        "\U0001f5d1",
-        "\U0001f512",
-        "\u2192",
-    }
+@pytest.mark.parametrize(
+    ("text", "suffix", "found"),
+    [
+        (r'"\u26A0"', ".js", {"U+26A0"}),
+        (r'"\uD83D\uDDD1"', ".js", {"U+1F5D1"}),
+        (r'"\u{1F5D1}"', ".js", {"U+1F5D1"}),
+        (r'"\U0001f512"', ".py", {"U+1F512"}),
+        (r'"\N{WARNING SIGN}"', ".py", {"U+26A0"}),
+        ("&#x1F5D1; &#9888; &hearts;", ".html", {"U+1F5D1", "U+26A0", "U+2665"}),
+        (r'content: "\26A0";', ".css", {"U+26A0"}),
+        (r'"\u2192 &rarr; \2192 \N{CHECK MARK}"', ".py", set()),
+        (r'"\u{110000}"', ".js", {"an escape past U+10FFFF: 110000"}),
+        (r'"\UFFFFFFFF"', ".py", {"an escape past U+10FFFF: FFFFFFFF"}),
+        (
+            r'"\N{NO SUCH SIGN}"',
+            ".py",
+            {r"an escape that names no character: \N{NO SUCH SIGN}"},
+        ),
+    ],
+    ids=[
+        "four",
+        "surrogate-pair",
+        "braced",
+        "eight",
+        "python-name",
+        "html-entity",
+        "css",
+        "plain-signs",
+        "braced-past-range",
+        "eight-past-range",
+        "unknown-name",
+    ],
+)
+def test_the_lint_reads_each_form_of_an_escape(text, suffix, found):
+    assert _escaped_findings(text, suffix) == found

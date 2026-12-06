@@ -11,6 +11,11 @@ The properties come from ``emoji-data.txt`` beside this module: the file of
 Unicode 15.1.0, unchanged, under the Unicode License v3 (``NOTICE``).
 ``tests/test_emoji.py`` holds the file to its digest.
 
+The set is the pinned file's set. An emoji that a later version of Unicode
+adds, such as U+1FAE9, is not in it, so :func:`without_emoji` keeps it.
+The free-text rule refuses it only as an unassigned character (``Cn``),
+where the Unicode data of the runtime does not assign it.
+
 Three rules read the set:
 
 * each output that a person reads shows each emoji and each U+FE0F as its

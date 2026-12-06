@@ -114,8 +114,37 @@ def test_a_ruling_the_free_text_rule_refuses_goes_to_the_re_ask(verdict):
         "Grapheme\u034fjoiner",
     ],
 )
-def test_the_allowlist_refuses_control_and_format_characters(text):
+def test_the_allow_list_refuses_control_and_format_characters(text):
     assert "holds the character" in free_text_fault(text)
+
+
+@pytest.mark.parametrize(
+    ("text", "code"),
+    [
+        ("Vault \u2194 DB", "U+2194"),
+        ("Done \u2714", "U+2714"),
+        ("Stop \u203c", "U+203C"),
+        ("Note \u2139", "U+2139"),
+        ("Locked \U0001f512", "U+1F512"),
+    ],
+)
+def test_the_reason_of_an_emoji_names_it_by_code_point_and_offers_a_plain_sign(
+    text, code
+):
+    """A model reads the reason in its re-ask. The reason says that the
+    service treats the character as an emoji, and never holds the character."""
+    reason = free_text_fault(text)
+    assert f"holds the character {code}, which the service treats as an emoji" in (
+        reason
+    )
+    assert "\u2192 (U+2192)" in reason
+    assert text[-1] not in reason
+
+
+def test_the_reason_of_another_character_names_its_category():
+    reason = free_text_fault("Zero\u200bwidth")
+    assert reason.startswith("holds the character U+200B (category Cf);")
+    assert "treats as an emoji" not in reason
 
 
 @pytest.mark.parametrize(
@@ -155,7 +184,7 @@ def test_honest_text_passes(text):
     assert free_text_fault(text) is None
 
 
-def test_the_allowlist_refuses_each_character_a_label_refuses():
+def test_the_allow_list_refuses_each_character_a_label_refuses():
     """The label rule of :mod:`katra.sources` refuses each control and
     formatting character, each character that a report shows as its code
     point, and each line terminator; the free-text rule refuses each of them
