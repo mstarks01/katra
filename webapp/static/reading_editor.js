@@ -697,8 +697,8 @@ function mountReadingEditor(container, reading, { typeNouns, limits, imageUrl, o
   const line = (node, attributes) => Object.entries(attributes).forEach(([name, value]) => node.setAttribute(name, value));
 
   figure.addEventListener("pointerdown", event => {
-    if (!drawn || event.button !== 0 || !drawn.contains(event.target)) return;
     press = null;
+    if (!drawn || event.button !== 0 || !drawn.contains(event.target)) return;
     const port = event.target.closest(".port");
     const handle = event.target.closest(".end-handle");
     if (port) {
@@ -763,10 +763,12 @@ function mountReadingEditor(container, reading, { typeNouns, limits, imageUrl, o
   });
   const drop = event => {
     const done = drag;
+    const tap = press;
     drag = null;
+    press = null;
     figure.classList.remove("dragging");
     if (!done || !done.started) {
-      tapped(event);
+      tapped(event, tap);
       return;
     }
     if (done.kind === "connect") {
@@ -808,17 +810,21 @@ function mountReadingEditor(container, reading, { typeNouns, limits, imageUrl, o
     figure.classList.remove("dragging");
     render();
   });
-  figure.addEventListener("pointerleave", () => { if (!drag) showPorts(selectedElement()); });
-  // A tap on an item selects it, and a second tap clears it. The second
-  // press of a double-click (the browser's count of the clicks) on the item
-  // of the first edits its label.
-  figure.addEventListener("mousedown", event => { if (press) press.count = event.detail; });
-  const tapped = event => {
-    const tap = press;
+  figure.addEventListener("pointerleave", () => {
+    if (drag) return;
     press = null;
+    showPorts(selectedElement());
+  });
+  // A tap on an item selects it, and a second tap clears it. A double-click
+  // on one item edits its label: for a mouse, the second press of the
+  // browser's count of the clicks; for a touch or a pen, which sends its
+  // mousedown after the release, a second tap within 500 ms.
+  figure.addEventListener("mousedown", event => { if (press) press.count = event.detail; });
+  const tapped = (event, tap) => {
     if (!tap || Math.hypot(event.clientX - tap.x, event.clientY - tap.y) > 6) return;
-    const twice = tap.count === 2 && same(lastTap, tap.item);
-    lastTap = tap.item;
+    const again = Boolean(lastTap) && same(lastTap.item, tap.item);
+    const twice = again && (event.pointerType === "mouse" ? tap.count === 2 : event.timeStamp - lastTap.at < 500);
+    lastTap = { item: tap.item, at: event.timeStamp };
     if (twice) {
       select(tap.item);
       openLabel(tap.item);

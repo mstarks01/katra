@@ -2910,7 +2910,9 @@ def _reading() -> dict:
     return flatten(_image_read()).model_dump(mode="json")
 
 
-def _editor_page(browser, reading: dict, *, color_scheme="light", width=1200):
+def _editor_page(
+    browser, reading: dict, *, color_scheme="light", width=1200, has_touch=False
+):
     """A blank page that mounts the reading editor on ``reading`` with the
     service's nouns and limits, its script errors, and the readings that
     ``onChange`` and ``onConfirm`` got in ``changes`` and ``confirmed``."""
@@ -2920,7 +2922,9 @@ def _editor_page(browser, reading: dict, *, color_scheme="light", width=1200):
     from webapp.page import client_script
 
     page = browser.new_page(
-        color_scheme=color_scheme, viewport={"width": width, "height": 900}
+        color_scheme=color_scheme,
+        viewport={"width": width, "height": 900},
+        has_touch=has_touch,
     )
     errors: list[str] = []
     page.on("pageerror", lambda error: errors.append(str(error)))
@@ -3313,7 +3317,8 @@ def test_a_refused_label_keeps_its_editor_open(browser):
     another element holds, open with the reason. While it is open, no other
     edit starts: a click or a double-click on another item selects nothing
     and opens no second editor, a drag adds no data flow and moves no
-    element, and the delete button and a row of "To check" do nothing."""
+    element, and the delete button, a row of "To check" and a key outside
+    the label editor do nothing."""
     page, errors = _editor_page(browser, _reading())
     seen = []
     for name, reason in (("", "Give a name."), ("Web app", "Another item")):
@@ -3334,6 +3339,8 @@ def test_a_refused_label_keeps_its_editor_open(browser):
         )
         page.click(".reading-selected .danger")
         page.click(".reading-check button >> nth=0")
+        page.focus(_element_at("Admin"))
+        page.keyboard.press("Delete")
         seen.append(
             (
                 page.locator(".reading-label-edit").count(),
@@ -3409,6 +3416,25 @@ def test_a_click_saves_a_valid_label_and_acts(browser):
         (0, "Selected element", "Worker"),
     ]
     assert "Store" in names
+
+
+def test_a_double_tap_edits_a_label_on_a_touch_screen(browser):
+    """A tap selects an item, and a later tap clears it. A second tap within
+    500 ms on the same item edits its label, as a double-click does."""
+    page, errors = _editor_page(browser, _reading(), has_touch=True)
+    page.tap(_element_at("Web app"))
+    selected = page.locator(".reading-selected h3").inner_text()
+    page.wait_for_timeout(600)
+    page.tap(_element_at("Web app"))
+    cleared = page.locator(".reading-selected").is_hidden()
+    page.wait_for_timeout(600)
+    page.tap(_element_at("Web app"))
+    page.tap(_element_at("Web app"))
+    editing = page.input_value(".reading-label-edit input")
+    page.close()
+
+    assert errors == []
+    assert (selected, cleared, editing) == ("Selected element", True, "Web app")
 
 
 def test_delete_removes_the_selected_item_only_from_the_drawing(browser):
