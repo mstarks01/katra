@@ -161,15 +161,17 @@ ReadingNote = Literal["Read from an image"]
 READ_FROM_AN_IMAGE: ReadingNote = "Read from an image"
 
 #: The note of each Source that "Files used" lists: the kind of a copy of a
-#: text Owner File, or :data:`READ_FROM_AN_IMAGE` for a reading.
+#: text Owner File, or :data:`READ_FROM_AN_IMAGE` for a reading. The set holds
+#: the kind ``answers`` too, which no Owner File has, so no entry shows it.
 FilesUsedNote = Literal[SourceKind, ReadingNote]
 
-#: What a Source holds that the report notes beside its label.
-SourceNote = Literal["image"]
+#: A field of a :class:`~katra.report.SourceRef` that the report notes beside
+#: its label.
+NotedSourceField = Literal["image"]
 
-#: The note beside the label of a Source on the report's Source line, by what
-#: the Source holds. A Source with no entry shows its label alone.
-SOURCE_NOTES: Mapping[SourceNote, ReadingNote] = MappingProxyType(
+#: The note beside the label of a Source on the report's Source line, by the
+#: field of the Source that holds a value. A Source with no entry shows its label alone.
+SOURCE_NOTES: Mapping[NotedSourceField, ReadingNote] = MappingProxyType(
     {"image": READ_FROM_AN_IMAGE}
 )
 

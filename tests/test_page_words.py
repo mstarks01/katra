@@ -25,6 +25,7 @@ from katra.claims import (
 from katra.fact_answers import FactStatus
 from katra.frameworks import PreconditionResult
 from katra.job_state import PageStatus
+from katra.report import SourceRef
 from katra.report_changes import Change, FindingChange
 from tests.factories import report_state, sample_report
 from tests.test_webapp import PROJECT_ROOT, _island, page_javascript
@@ -47,7 +48,7 @@ REPORT_TABLES = {
     "SEVERITY_LABELS": SeverityLevel,
     "RECOMMENDATION_HEADINGS": VerdictStatus,
     "CHANGE_LINES": Change,
-    "SOURCE_NOTES": page_words.SourceNote,
+    "SOURCE_NOTES": page_words.NotedSourceField,
 }
 
 
@@ -171,6 +172,11 @@ def test_only_the_page_words_spell_the_note_of_a_reading():
         if page_words.READ_FROM_AN_IMAGE in path.read_text(encoding="utf-8")
     ]
     assert spelled == ["webapp/page_words.py"]
+
+
+def test_each_key_of_the_source_notes_is_a_field_of_a_source():
+    """``report_view.js`` reads the note of a Source by the field it holds."""
+    assert set(get_args(page_words.NotedSourceField)) <= set(SourceRef.model_fields)
 
 
 def test_a_change_line_carries_the_verdict_labels():
