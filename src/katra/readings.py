@@ -305,11 +305,9 @@ class TypedDfd(_Shape):
     data_flows: tuple[DfdFlow, ...] = Field(max_length=MAX_READ_ITEMS)
     #: The draft's marks of the edge-end rules: each end they pointed or left
     #: open, and each element they added. The confirm drops them.
-    end_marks: tuple[EndMark, ...] = Field(default=(), max_length=2 * MAX_READ_ITEMS)
-    added_elements: tuple[_PlainName, ...] = Field(
-        default=(), max_length=MAX_READ_ITEMS
-    )
-    open_groups: tuple[OpenGroup, ...] = Field(default=(), max_length=MAX_READ_ITEMS)
+    end_marks: tuple[EndMark, ...] = Field(max_length=2 * MAX_READ_ITEMS)
+    added_elements: tuple[_PlainName, ...] = Field(max_length=MAX_READ_ITEMS)
+    open_groups: tuple[OpenGroup, ...] = Field(max_length=MAX_READ_ITEMS)
 
     @model_validator(mode="after")
     def _each_reference_names_one_item(self) -> Self:

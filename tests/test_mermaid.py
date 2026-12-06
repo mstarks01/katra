@@ -124,6 +124,9 @@ def a_reading():
                 dfd_flow("API", "Orders", "rows", "unknown", direction="two_ways"),
                 dfd_flow("WAF box", "API", "", direction="none"),
             ],
+            "end_marks": [],
+            "added_elements": [],
+            "open_groups": [],
         }
     )
 

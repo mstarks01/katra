@@ -405,6 +405,9 @@ class TestTheConfirm:
                             "origin": "added",
                         }
                     ],
+                    "end_marks": [],
+                    "added_elements": [],
+                    "open_groups": [],
                 }
             )
 
@@ -485,5 +488,8 @@ class TestNoEmoji:
                         }
                     ],
                     "data_flows": [],
+                    "end_marks": [],
+                    "added_elements": [],
+                    "open_groups": [],
                 }
             )

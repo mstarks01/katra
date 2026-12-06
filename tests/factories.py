@@ -1977,6 +1977,9 @@ def valid_reading() -> TypedDfd:
                 flow("Customer", "Web App", "Login", "HTTPS"),
                 flow("Web App", "Orders DB", "Store Order", "Postgres"),
             ],
+            "end_marks": [],
+            "added_elements": [],
+            "open_groups": [],
         }
     )
 
