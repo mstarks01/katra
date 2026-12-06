@@ -170,7 +170,8 @@
         pending = null;
         el("upload-dialog").close();
       }
-      show("files-notice", `“${body?.name ?? name}” is in Files.`);
+      const removed = body?.removed_emoji ? ` Removed ${body.removed_emoji} emoji.` : "";
+      show("files-notice", `“${body?.name ?? name}” is in Files.${removed}`);
       await load();
     } catch {
       if (pending === sending) show("upload-problem", "The connection was interrupted. Check Files before you upload again.");

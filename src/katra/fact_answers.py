@@ -298,7 +298,7 @@ class FactAnswer(BaseModel):
                 if not (read_back(info) or quotable(ref.subject)):
                     raise ValueError(
                         "a subject is one line, with no double quote and no"
-                        " control, formatting or invisible character"
+                        " control, formatting, invisible or emoji character"
                     )
                 read = {"subject": ref.subject}
             case ("capability",):
