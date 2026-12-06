@@ -890,6 +890,30 @@ def _file_reading(
     )
 
 
+async def _file_locked(
+    connection: AsyncConnection, file_id: str, owner_id: str
+) -> str | None:
+    """Lock the owned image file's row until the commit, and give its ID, or
+    ``None`` where the owner holds no such file.
+
+    **The first lock of each write of a file's readings.** The delete of the
+    file locks the file row first and then, through ``ON DELETE CASCADE``,
+    each reading row. A write that locked a reading row first could lock it
+    in the other order, and PostgreSQL would end one of the two with a
+    deadlock error. SQLite runs one write transaction at a time and drops
+    ``FOR UPDATE``.
+    """
+    return await connection.scalar(
+        select(owner_files.c.id)
+        .where(
+            owner_files.c.id == file_id,
+            owner_files.c.owner_id == owner_id,
+            owner_files.c.format == IMAGE_FORMAT,
+        )
+        .with_for_update()
+    )
+
+
 class _ReadingGone(Exception):
     """A reading row that another write removed inside a transaction."""
 
@@ -3197,12 +3221,12 @@ class SqlJobStore:
             async with self._transaction(writes=True) as connection:
                 await _owner_held(connection, row.owner_id)
                 if row.owner_file_id is not None:
-                    file = select(owner_files.c.id).where(
-                        owner_files.c.id == row.owner_file_id,
-                        owner_files.c.owner_id == row.owner_id,
-                        owner_files.c.format == IMAGE_FORMAT,
+                    # The file row first, as the confirm and the delete of the
+                    # file take it (see _file_locked).
+                    file = await _file_locked(
+                        connection, row.owner_file_id, row.owner_id
                     )
-                    if await connection.scalar(file) is None:
+                    if file is None:
                         raise ValueError(
                             f"the reading {row.id} names no image Owner File of"
                             " its owner"
@@ -3327,9 +3351,13 @@ class SqlJobStore:
         :class:`_ReadingGone` where the row is gone after the lock, so the
         delete of the confirmed row rolls back."""
         async with self._transaction(writes=True) as connection:
-            # The lock holds the row until the commit, so a "read again" that
-            # replaces this draft waits for the confirm, or the confirm finds
-            # no row after it.
+            # The file row first, the lock that the delete of the file takes
+            # first, so the confirm, the delete and a "read again" take their
+            # locks in one order and cannot deadlock.
+            if await _file_locked(connection, file_id, owner_id) is None:
+                return None
+            # The reading row next: a "read again" that replaces this draft
+            # waits for the confirm, or the confirm finds no row after it.
             held = await connection.scalar(
                 select(readings.c.state)
                 .where(*_file_reading(reading_id, file_id, owner_id))

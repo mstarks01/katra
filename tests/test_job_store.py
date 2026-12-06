@@ -21,6 +21,7 @@ from uuid import uuid4
 import pytest
 from botocore.exceptions import ClientError, EndpointConnectionError
 from pydantic import ValidationError
+from sqlalchemy import delete, select
 from sqlalchemy.pool import NullPool
 
 from katra import jobs, sql_store, store_backends
@@ -4019,6 +4020,54 @@ class TestReadings:
                 (draft.id, "confirmed"),
                 (again.id, "draft"),
             ]
+
+    def test_a_confirm_waits_for_the_lock_that_the_delete_of_the_file_takes(
+        self, store
+    ):
+        """The confirm takes the file row's lock first, the lock that the
+        delete of the file takes first. So a confirm beside a delete of the
+        file waits for it, and then finds no file, with no deadlock."""
+        if store._engine.dialect.name != "postgresql":
+            pytest.skip(
+                "SQLite runs one write transaction at a time, so no write waits"
+                " on a row lock there; the PostgreSQL server lane runs this test"
+            )
+        file = held_image(store)
+        held_reading(store, owner_file_id=file.id)
+        draft = held_reading(store, state="draft", owner_file_id=file.id)
+
+        async def scenario():
+            locked = asyncio.Event()
+            release = asyncio.Event()
+
+            async def delete_the_file():
+                async with store._transaction(writes=True) as connection:
+                    await connection.execute(
+                        select(sql_store.owner_files.c.id)
+                        .where(sql_store.owner_files.c.id == file.id)
+                        .with_for_update()
+                    )
+                    locked.set()
+                    await release.wait()
+                    await connection.execute(
+                        delete(sql_store.owner_files).where(
+                            sql_store.owner_files.c.id == file.id
+                        )
+                    )
+
+            holder = asyncio.create_task(delete_the_file())
+            await asyncio.wait_for(locked.wait(), timeout=10)
+            confirm = asyncio.create_task(self.confirm(store, draft, file))
+            await asyncio.sleep(0.5)
+            waited = not confirm.done()
+            release.set()
+            await asyncio.wait_for(holder, timeout=10)
+            return waited, await asyncio.wait_for(confirm, timeout=10)
+
+        waited, confirmed = asyncio.run(scenario())
+        assert waited
+        assert confirmed is None
+        assert self.files(store, file) == []
 
     def test_a_row_gone_after_the_lock_rolls_the_confirm_back(self, store, monkeypatch):
         """Where the update finds no row, the confirm reads as missing and the
