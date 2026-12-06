@@ -1694,12 +1694,13 @@ if (setup) {
   // page adds the provider. An administrator's passkeys still log in.
   document.getElementById("people-oidc").addEventListener("click", async () => {
     try {
-      const listed = await (await fetch("/identity-sources/list")).json();
+      const listed = await jsonOf(await fetch("/identity-sources/list"));
+      if (!listed) throw new Error("The change failed.");
       const passkeySource = listed.sources.find((source) => source.kind === "passkey");
       const answer = await fetch(`/identity-sources/${encodeURIComponent(passkeySource.id)}/status`,
         {method: "PUT", headers: {"Content-Type": "application/json"},
           body: JSON.stringify({enabled: false})});
-      if (!answer.ok) throw new Error((await answer.json()).message);
+      if (!answer.ok) throw new Error(await messageOf(answer, "The change failed."));
       location.assign("/identity-sources");
     } catch (error) { shown(error.message || "The change failed."); }
   });
@@ -1715,9 +1716,9 @@ if (invitation) {
     if (!code) return;
     const answer = await fetch("/invitation/oidc", {method: "POST",
       headers: {"Content-Type": "application/json"}, body: JSON.stringify({code})});
-    const data = await answer.json().catch(() => ({}));
+    const data = (await jsonOf(answer)) || {};
     if (answer.status === 409 && data.passkey) { invitation.hidden = false; return; }
-    if (!answer.ok) { shown(data.message || "The invitation is not valid."); return; }
+    if (!answer.ok) { shown(refusalMessage(data) ?? "The invitation is not valid."); return; }
     document.getElementById("invitation-provider-rule").textContent =
       `An administrator invited you. Log in through ${data.source} to make your account.`;
     const go = document.getElementById("invitation-provider-go");
@@ -1779,8 +1780,9 @@ if (providers) {
   // The identity providers first, and the passkey button below (user story 8).
   (async () => {
     const answer = await fetch("/login/sources");
-    if (!answer.ok) return;
-    (await answer.json()).sources.forEach((source) => {
+    const listed = answer.ok ? await jsonOf(answer) : null;
+    if (!listed) return;
+    listed.sources.forEach((source) => {
       const button = document.createElement("button");
       button.type = "button";
       button.textContent = source.available

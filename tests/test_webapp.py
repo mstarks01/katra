@@ -1981,6 +1981,22 @@ def test_each_workspace_script_reads_a_refusal_through_refusal_message():
     assert {name: hits for name, hits in found.items() if hits} == {}
 
 
+def test_the_login_pages_read_each_answer_through_service_answer():
+    """The login pages load service_answer.js before their own script, so
+    their script reads each answer through ``jsonOf`` and each refusal's
+    message through ``messageOf`` or ``refusalMessage``: it holds no
+    ``.json()`` and no read of a body's message."""
+    from webapp.login import _PASSKEY_SCRIPT
+    from webapp.page import client_script
+
+    own = _PASSKEY_SCRIPT.split(client_script("passkey.js"), 1)[1]
+    reads = re.findall(
+        r"\.json\(\)|(?<![.\w])(?:body|data|payload|refused|refusal|reply)\??\.message\b",
+        own,
+    )
+    assert reads == []
+
+
 #: Each client component that no page loads, with the test that mounts it.
 #: A page that loads one names it in :data:`PAGE_SCRIPTS`.
 COMPONENT_SCRIPTS = {
