@@ -963,9 +963,7 @@ def _apply_env_overrides(raw: dict[str, object], env: Mapping[str, str]) -> None
         table = tiers_raw.setdefault(tier, {})
         if not isinstance(table, dict):
             raise ModelConfigError(f"tiers.{tier}: not a table")
-        nodes_raw = raw.get("nodes")
-        own_row = isinstance(nodes_raw, dict) and READ_IMAGE_NODE in nodes_raw
-        reads_here = tier == tier_of_node(READ_IMAGE_NODE) and not own_row
+        reads_here = READ_IMAGE_NODE in nodes_on_tiers(raw.get("nodes")).get(tier, ())
         if model is not None and reads_here and table.get("reads_images"):
             raise ModelConfigError(
                 f"{model_var} replaces the model of tiers.{tier}, whose row states"

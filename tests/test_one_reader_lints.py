@@ -3840,7 +3840,7 @@ ONE_READERS: dict[str, _OneReader] = {
                 "it picks the tier block for an override that has no block of"
                 " its own, and binding_of has already given it that binding"
             ),
-            ("src/katra/model_tiers.py", "tiers_in_use"): (
+            ("src/katra/model_tiers.py", "nodes_on_tiers"): (
                 "it reads the raw override table before validation, and a test"
                 " holds its answer equal to the bindings that binding_of gives"
             ),
