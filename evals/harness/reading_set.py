@@ -8,7 +8,8 @@ records the digest of the answer model that it read.
 
 **A score reads a reading as a System Model.** :func:`reading_model` converts
 a typed DFD to the System Model shape, and builds each Element ID through
-:func:`~katra.system_model.make_element_id`, the one slug function. Then
+:func:`~katra.system_model.derive_element_id`, the one deriver of an
+Element ID from a name. Then
 :func:`~evals.harness.alignment.align_models` pairs the answer with the
 reading, as it pairs a blessed model with an extraction, and
 :func:`score_reading` counts:
@@ -30,12 +31,14 @@ figure here is measured yet.
 
 from __future__ import annotations
 
+import argparse
 import re
+import sys
 from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal, get_args
+from typing import Literal, TypeVar, get_args
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
@@ -46,6 +49,7 @@ from evals.harness.alignment import (
     slug_key,
 )
 from evals.harness.modes import ExtractionResult, ExtractionScore, score_extraction
+from evals.harness.rates import ratio, shown_figure
 from evals.harness.reference import (
     CorpusError,
     ElementAlias,
@@ -61,13 +65,13 @@ from katra.system_model import (
     UNKNOWN,
     DataFlow,
     DataStore,
+    Element,
     ExternalEntity,
     Process,
     SystemModel,
     TrustBoundary,
     ZonedElement,
-    make_element_id,
-    make_flow_id,
+    derive_element_id,
     normalize_name,
     read_control,
 )
@@ -228,45 +232,6 @@ class ConvertedReading:
     dropped: tuple[str, ...]
 
 
-def _element(
-    element_type: ElementType, element_id: str, name: str, technology: str, zone: str
-) -> ZonedElement:
-    """One element of a reading in its System Model class. A field that a
-    reading does not state is ``unknown``."""
-    technology = technology or UNKNOWN
-    if element_type == "external_entity":
-        return ExternalEntity(
-            id=element_id, name=name, kind="external-system", trust_zone=zone
-        )
-    if element_type == "data_store":
-        return DataStore(
-            id=element_id,
-            name=name,
-            technology=technology,
-            trust_zone=zone,
-            data_classification=UNKNOWN,
-            encryption_at_rest=read_control(UNKNOWN),
-        )
-    return Process(
-        id=element_id,
-        name=name,
-        technology=technology,
-        trust_zone=zone,
-        exposure="unknown",
-        interface_kind="unknown",
-    )
-
-
-#: The ID prefix of each reading type. An ``unknown`` type converts to a
-#: process, and :attr:`ConvertedReading.unknown_types` lists it.
-_PREFIXES: Mapping[ElementType, str] = {
-    "external_entity": ExternalEntity.id_prefix,
-    "process": Process.id_prefix,
-    "data_store": DataStore.id_prefix,
-    "unknown": Process.id_prefix,
-}
-
-
 def _slugs(name: str) -> bool:
     """Whether ``name`` has a slug, so an ID can name it."""
     try:
@@ -276,9 +241,36 @@ def _slugs(name: str) -> bool:
     return True
 
 
-def _element_id(prefix: str, name: str) -> str | None:
-    """The Element ID of ``name``, or ``None`` where it has no slug."""
-    return make_element_id(prefix, name) if _slugs(name) else None
+#: An element class.
+E = TypeVar("E", bound=Element)
+
+#: The System Model class of each reading type. An ``unknown`` type converts
+#: to a process, and :attr:`ConvertedReading.unknown_types` lists it.
+_CLASSES: Mapping[ElementType, type[ZonedElement]] = {
+    "external_entity": ExternalEntity,
+    "process": Process,
+    "data_store": DataStore,
+    "unknown": Process,
+}
+
+#: The fields that each class takes beyond those of every element, as a
+#: reading fills them: a fact that a reading does not state is ``unknown``.
+_UNSTATED: Mapping[type[ZonedElement], Mapping[str, object]] = {
+    ExternalEntity: {"kind": "external-system"},
+    Process: {"exposure": UNKNOWN, "interface_kind": UNKNOWN},
+    DataStore: {
+        "data_classification": UNKNOWN,
+        "encryption_at_rest": read_control(UNKNOWN),
+    },
+}
+
+
+def _derived(kind: type[E], fields: Mapping[str, object]) -> E:
+    """An element of ``kind`` with ``fields``, under the ID that
+    :func:`~katra.system_model.derive_element_id` derives from them. Raises
+    :class:`ValueError` where the name has no slug."""
+    element_id = derive_element_id(kind.model_construct(**fields))
+    return kind.model_validate({**fields, "id": element_id})
 
 
 def reading_model(read: TypedDfd | ImageRead) -> ConvertedReading:
@@ -290,32 +282,50 @@ def reading_model(read: TypedDfd | ImageRead) -> ConvertedReading:
             return ConvertedReading(SystemModel(), frozenset(), frozenset(), ())
         read = flatten(read)
     dropped: list[str] = []
+    taken: set[str] = set()
+
+    def derived(kind: type[E], fields: Mapping[str, object], said: str) -> E | None:
+        # The element, or None where its name has no slug or an earlier item
+        # holds its ID.
+        try:
+            element = _derived(kind, fields)
+        except ValueError:
+            element = None
+        if element is None or element.id in taken:
+            dropped.append(said)
+            return None
+        taken.add(element.id)
+        return element
+
     zones: dict[str, str] = {}
     boundaries: list[TrustBoundary] = []
     for boundary in read.trust_boundaries:
-        zone_id = _element_id(TrustBoundary.id_prefix, boundary.name)
-        if zone_id is None or zone_id in zones.values():
-            dropped.append(boundary.name)
-            continue
-        zones[boundary.name] = zone_id
-        boundaries.append(TrustBoundary(id=zone_id, name=boundary.name, kind="other"))
+        zone = derived(
+            TrustBoundary, {"name": boundary.name, "kind": "other"}, boundary.name
+        )
+        if zone is not None:
+            zones[boundary.name] = zone.id
+            boundaries.append(zone)
     ids: dict[str, str] = {}
     elements: list[ZonedElement] = []
     unknown_types: set[str] = set()
-    for element in read.elements:
-        element_id = _element_id(_PREFIXES[element.type], element.name)
-        if element_id is None or element_id in ids.values():
-            dropped.append(element.name)
+    for each in read.elements:
+        kind = _CLASSES[each.type]
+        fields = {
+            "name": each.name,
+            "trust_zone": zones.get(each.trust_boundary or "", UNKNOWN),
+            **_UNSTATED[kind],
+        }
+        if kind is not ExternalEntity:
+            fields["technology"] = each.technology or UNKNOWN
+        element = derived(kind, fields, each.name)
+        if element is None:
             continue
-        ids[element.name] = element_id
-        zone = zones.get(element.trust_boundary or "", UNKNOWN)
-        elements.append(
-            _element(element.type, element_id, element.name, element.technology, zone)
-        )
-        if element.type == "unknown":
-            unknown_types.add(element_id)
+        ids[each.name] = element.id
+        elements.append(element)
+        if each.type == "unknown":
+            unknown_types.add(element.id)
     flows: list[DataFlow] = []
-    flow_ids: set[str] = set()
     undirected: set[str] = set()
     for flow in read.data_flows:
         source = ids.get(flow.source.name) if flow.source.kind == "element" else None
@@ -329,25 +339,24 @@ def reading_model(read: TypedDfd | ImageRead) -> ConvertedReading:
         if source is None or destination is None:
             dropped.append(said)
             continue
-        flow_id = make_flow_id(source, destination, name)
-        if flow_id in flow_ids:
-            dropped.append(said)
-            continue
-        flow_ids.add(flow_id)
-        flows.append(
-            DataFlow(
-                id=flow_id,
-                name=name,
-                source=source,
-                destination=destination,
-                protocol=flow.protocol or UNKNOWN,
-                authentication=read_control(UNKNOWN),
-                data_description=flow.data,
-                encryption_in_transit=read_control(UNKNOWN),
-            )
+        found = derived(
+            DataFlow,
+            {
+                "name": name,
+                "source": source,
+                "destination": destination,
+                "protocol": flow.protocol or UNKNOWN,
+                "authentication": read_control(UNKNOWN),
+                "data_description": flow.data,
+                "encryption_in_transit": read_control(UNKNOWN),
+            },
+            said,
         )
+        if found is None:
+            continue
+        flows.append(found)
         if flow.direction != "one_way":
-            undirected.add(flow_id)
+            undirected.add(found.id)
     model = SystemModel(
         external_entities=[e for e in elements if isinstance(e, ExternalEntity)],
         processes=[e for e in elements if isinstance(e, Process)],
@@ -560,10 +569,6 @@ class GateReading:
     passed: bool | None
 
 
-def _share(part: int, whole: int) -> float | None:
-    return part / whole if whole else None
-
-
 def read_gate(
     scores: Sequence[ReadingScore], gate: ReadingGate = READING_GATE
 ) -> GateReading:
@@ -571,11 +576,11 @@ def read_gate(
     are reported by :func:`render` and do not gate."""
     gated = [score for score in scores if score.gated]
     found = sum(len(score.found) for score in gated)
-    element_recall = _share(found, sum(score.elements for score in gated))
-    flow_recall = _share(
+    element_recall = ratio(found, sum(score.elements for score in gated))
+    flow_recall = ratio(
         sum(score.flows_found for score in gated), sum(score.flows for score in gated)
     )
-    wrong_share = _share(sum(score.wrong for score in gated), found)
+    wrong_share = ratio(sum(score.wrong for score in gated), found)
     passed = (
         None
         if element_recall is None or flow_recall is None or wrong_share is None
@@ -586,10 +591,6 @@ def read_gate(
         )
     )
     return GateReading(len(gated), element_recall, flow_recall, wrong_share, passed)
-
-
-def _figure(value: float | None) -> str:
-    return "unread" if value is None else f"{value:.2f}"
 
 
 def render(scores: Sequence[ReadingScore], gate: ReadingGate = READING_GATE) -> str:
@@ -613,11 +614,47 @@ def render(scores: Sequence[ReadingScore], gate: ReadingGate = READING_GATE) -> 
     verdict = {True: "passes", False: "fails", None: "unread"}[reading.passed]
     lines.append(
         f"gate of {gate.declared} over {reading.entries} gated entries: {verdict};"
-        f" element recall {_figure(reading.element_recall)}"
+        f" element recall {shown_figure(reading.element_recall, '.2f')}"
         f" (at least {gate.element_recall:.2f}),"
-        f" flow recall {_figure(reading.flow_recall)}"
+        f" flow recall {shown_figure(reading.flow_recall, '.2f')}"
         f" (at least {gate.flow_recall:.2f}),"
-        f" wrong share {_figure(reading.wrong_share)}"
+        f" wrong share {shown_figure(reading.wrong_share, '.2f')}"
         f" (at most {gate.wrong_share:.2f})"
     )
     return "\n".join(lines)
+
+
+def arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--reads",
+        type=Path,
+        help="a folder with one <entry>.json for each entry of the set: the"
+        " ImageRead that a model returned for its image",
+    )
+
+
+def command_readings(args: argparse.Namespace) -> int:
+    """List each entry of the set, or score the reads of ``--reads``. It runs
+    no model. A missing or invalid read refuses the command by its entry, so
+    the gate never reads a part of the set as the whole."""
+    entries = load_readings()
+    if args.reads is None:
+        for entry in entries:
+            answer = entry.case.id if entry.case is not None else ANSWER_FILE
+            print(
+                f"{entry.name:<40} {entry.kind:<10}"
+                f" {'gated' if entry.gated else 'reported':<8} {answer}"
+                f" {entry.answer_sha256[:12]}"
+            )
+        return 0
+    scores = []
+    for entry in entries:
+        path = args.reads / f"{entry.name}.json"
+        try:
+            read = ImageRead.model_validate_json(path.read_text(encoding="utf-8"))
+        except (OSError, ValidationError) as error:
+            print(f"{entry.name}: cannot read {path}: {error}", file=sys.stderr)
+            return 1
+        scores.append(score_reading(entry, read))
+    print(render(scores))
+    return 0

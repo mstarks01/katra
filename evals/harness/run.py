@@ -80,6 +80,7 @@ from evals.harness import (
     promotion,
     question_prior,
     queue,
+    reading_set,
     recritic_replay,
     replay,
     roster,
@@ -3020,6 +3021,12 @@ COMMANDS: dict[str, Command] = {
         " run (no credentials)",
         run=promotion.command_gates,
         arguments=promotion.arguments,
+    ),
+    "readings": Command(
+        help="list the entries of the reading eval set, or score the reads"
+        " of a run against it and read its gate (no credentials)",
+        run=reading_set.command_readings,
+        arguments=reading_set.arguments,
     ),
     "assembly": Command(
         help="assemble every archived block again from its drafts and the"

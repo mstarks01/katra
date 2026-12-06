@@ -172,23 +172,21 @@ class TestTheLoader:
 
 
 class TestTheConversion:
-    def test_each_element_id_comes_from_the_one_slug_function(self, monkeypatch):
-        """The conversion builds each element and trust boundary ID through
-        ``make_element_id``."""
-        calls = []
-        real = reading_set.make_element_id
+    def test_each_id_comes_from_the_one_deriver(self, monkeypatch):
+        """The conversion takes the ID of each element, trust boundary and
+        data flow from ``derive_element_id``."""
+        derived = []
+        real = reading_set.derive_element_id
 
-        def spy(prefix, name):
-            calls.append((prefix, name))
-            return real(prefix, name)
+        def spy(element):
+            derived.append(real(element))
+            return derived[-1]
 
-        monkeypatch.setattr(reading_set, "make_element_id", spy)
+        monkeypatch.setattr(reading_set, "derive_element_id", spy)
         model = load_corpus(CORPUS)[0].model
         converted = reading_model(fake_read(model))
-        built = {real(prefix, name) for prefix, name in calls}
-        assert {e.id for e in converted.model.zoned_elements()} <= built
-        assert {z.id for z in converted.model.trust_boundaries} <= built
-        assert len(calls) == len(model.zoned_elements()) + len(model.trust_boundaries)
+        assert sorted(e.id for e in converted.model.elements()) == sorted(derived)
+        assert len(derived) == len(model.elements())
 
     def test_a_whole_read_converts_to_the_ids_of_its_model(self):
         model = load_corpus(CORPUS)[0].model
@@ -414,3 +412,22 @@ def test_the_committed_set_holds_an_export_of_each_corpus_case():
     for entry in exports:
         assert entry.image.suffix == ".png"
         assert entry.image.read_bytes().startswith(PNG), entry.name
+
+
+def test_the_command_scores_one_saved_read_for_each_entry(tmp_path, capsys):
+    """``run.py readings --reads`` scores the read of each entry and reads the
+    gate; a missing read refuses the command by its entry."""
+    from evals.harness.run import main
+
+    entries = load_readings()
+    for entry in entries:
+        (tmp_path / f"{entry.name}.json").write_text(
+            fake_read(entry.answer).model_dump_json(), encoding="utf-8"
+        )
+    assert main(["readings", "--reads", str(tmp_path)]) == 0
+    printed = capsys.readouterr().out
+    assert f"over {len(entries)} gated entries: passes" in printed
+
+    (tmp_path / f"{entries[-1].name}.json").unlink()
+    assert main(["readings", "--reads", str(tmp_path)]) == 1
+    assert entries[-1].name in capsys.readouterr().err
