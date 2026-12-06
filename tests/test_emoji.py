@@ -77,13 +77,21 @@ def test_each_emoji_is_a_symbol_or_the_keycap_mark():
         ("Flags \U0001f1fa\U0001f1f8\U0001f1ec\U0001f1e7.", "Flags .", 2),
         ("Flag \U0001f3f3\ufe0f\u200d\U0001f308.", "Flag .", 1),
         ("Runner \U0001f3c3\u200d\u2640\ufe0f.", "Runner .", 1),
-        ("Key 1\ufe0f\u20e3.", "Key 1.", 1),
+        ("Key 1\ufe0f\u20e3 and #\u20e3.", "Key  and .", 2),
         (
             "Wales \U0001f3f4\U000e0067\U000e0062\U000e0077\U000e006c\U000e0073\U000e007f.",
             "Wales .",
             1,
         ),
-        ("Heart \u2764\ufe0f stays.", "Heart \u2764\ufe0f stays.", 0),
+        ("Heart \u2764\ufe0f goes.", "Heart  goes.", 1),
+        ("Digit 1\ufe0f goes.", "Digit  goes.", 1),
+        ("Fire \u2764\ufe0f\u200d\U0001f525 goes.", "Fire  goes.", 1),
+        ("Hearts \u2764\ufe0f\u2764\ufe0f.", "Hearts .", 2),
+        (
+            "Text \u2764 \u2764\ufe0e \u26a0\ufe0e 1\ufe0e # stay.",
+            "Text \u2764 \u2764\ufe0e \u26a0\ufe0e 1\ufe0e # stay.",
+            0,
+        ),
         (
             "Signs \u2713 \u2192 \u25b6 \u26a0 \u00a9 stay.",
             "Signs \u2713 \u2192 \u25b6 \u26a0 \u00a9 stay.",
@@ -98,8 +106,24 @@ def test_the_removal_takes_each_emoji_with_its_sequence(text, kept, count):
 
 @pytest.mark.parametrize(
     "unit",
-    ["\U0001f512", "\ufe0f", "\u00a9\u200d", "\U0001f3f3\ufe0f\u200d", "\u200d"],
-    ids=["emoji", "selector", "joined-sign", "joined-flag", "joiner"],
+    [
+        "\U0001f512",
+        "\ufe0f",
+        "\u00a9\u200d",
+        "\U0001f3f3\ufe0f\u200d",
+        "\u200d",
+        "\u2764\ufe0f",
+        "1\ufe0e",
+    ],
+    ids=[
+        "emoji",
+        "selector",
+        "joined-sign",
+        "joined-flag",
+        "joiner",
+        "presentation",
+        "text-digit",
+    ],
 )
 def test_the_removal_is_linear_up_to_the_ceiling_of_a_source(unit):
     """A run of one repeated unit at the ceiling of one source takes about

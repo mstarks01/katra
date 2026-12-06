@@ -260,11 +260,20 @@ one-element list.
 The service takes **text only**. Decode `.vtt`, `.docx` or a meeting-tool export
 to text before submitting; there is no multipart upload and no file parsing.
 
+The service removes each emoji from the text of each source before it
+stores the source. An emoji goes with its selectors, its skin-tone modifiers,
+its joiners and the other parts of its sequence, and one sequence counts as
+one emoji. A character such as U+2764 followed by U+FE0F is an emoji, but the
+same character with no U+FE0F is text and stays. A source of only emoji is
+refused with `400`, because the removal leaves no text.
+
 ```json
 201 Created
 Location: /v1/jobs/job-ab12...
-{"job_id": "job-ab12...", "status": "queued"}
+{"job_id": "job-ab12...", "status": "queued", "removed_emoji": 0}
 ```
+
+`removed_emoji` is an integer: the count of emoji that the sources lost.
 
 Then `GET /v1/jobs/job-ab12...` until `status` is terminal, or subscribe to
 `GET /v1/jobs/job-ab12.../events`.
@@ -291,6 +300,7 @@ when a deployment changes vendor. Shape is checked before size:
 | `422` | A source is malformed: unknown `kind`, missing or over-long `label`, empty `text`, an unknown field. |
 | `422` | A `label` carries a control, bidi or zero-width character. A label is a citation key rendered as chrome beside the text it names, so a character that renders as something other than what it is can misrepresent the report. Rejected rather than stripped: a label is bounded but never rewritten, so repairing one would cite something you did not submit. Line breaks are refused for the same reason. |
 | `400` | `sources` is present but empty. |
+| `400` | A source holds only emoji. The service removes each emoji, so the source has no text. |
 | `400` | A source has `kind` `answers` and the label `Answers to link questions`. The service composes that source from the answers of a web app job. |
 | `422` | A source has `kind` `answers` with any other label, or another `kind` with the label `Answers to link questions`. Only the answers source carries that label. |
 | `422` | `questions` is `true`, `answers_from` is present, or `links` is not empty. A Machine Account's job takes no answer (ADR 0146). |
