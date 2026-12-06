@@ -39,7 +39,8 @@ const modelDiagram = (() => {
     ["unknowns", "unknown"],
   ];
   // The noun of each kind: the service's noun of each element type, and
-  // "type not sure" for the one kind that is not an element type.
+  // "type not sure" for the one kind that is not an element type. The
+  // reading editor names each type with it too.
   const nounsOf = typeNouns => ({ ...typeNouns, unknown: "type not sure" });
   // The arrowheads of each direction of a data flow: one at the destination,
   // one at each end for two ways, none for no direction. A data flow with no
@@ -415,8 +416,9 @@ const modelDiagram = (() => {
       const label = { x: spot.x - w / 2, y: spot.y - 8, w, h: 16 };
       taken.push(label);
       labels.append(
-        svg("rect", { x: label.x, y: label.y, width: label.w, height: label.h, rx: 8, class: `flow-label-box ${kind}`.trim() }),
-        svg("text", { x: spot.x, y: spot.y + 3.5, class: "flow-label" }, text),
+        svg("rect", { x: label.x, y: label.y, width: label.w, height: label.h, rx: 8,
+          class: `flow-label-box ${kind}`.trim(), "data-flow": r.f.id }),
+        svg("text", { x: spot.x, y: spot.y + 3.5, class: "flow-label", "data-flow": r.f.id }, text),
       );
     });
     root.append(lines);
@@ -483,5 +485,5 @@ const modelDiagram = (() => {
     return list;
   }
 
-  return { draw, legend };
+  return { draw, legend, kindNouns: nounsOf };
 })();

@@ -1,0 +1,782 @@
+// The reading editor: one component that shows a Reading's typed DFD in the
+// drawing of model_diagram.js, lets a person correct it in the drawing, and
+// gives back the edited reading. It knows nothing of the page that mounts it.
+//
+//   const editor = mountReadingEditor(container, reading, {
+//     typeNouns, limits, imageUrl, onChange, onConfirm });
+//   editor.destroy();
+//
+// - reading: a TypedDfd of katra.readings, as JSON;
+// - typeNouns: the service's ELEMENT_TYPE_NOUNS;
+// - limits: { items, name, data }: the most elements, trust boundaries and
+//   data flows of one model (MAX_ELEMENTS), and the longest name and data
+//   (NAME_MAX_CHARS, DATA_MAX_CHARS);
+// - imageUrl: the address of the uploaded image, for the thumbnail;
+// - onChange(reading): called with the edited TypedDfd after each edit;
+// - onConfirm(reading): called with the TypedDfd when the person confirms it.
+//   The server checks the reading again and stays the authority.
+//
+// Every name in a reading is untrusted. Each one goes in as textContent or as
+// an attribute value through setAttribute, never as markup.
+function mountReadingEditor(container, reading, { typeNouns, limits, imageUrl, onChange, onConfirm }) {
+  if (!typeNouns || !limits || !imageUrl || !onChange || !onConfirm) {
+    throw new Error("mountReadingEditor needs typeNouns, limits, imageUrl, onChange and onConfirm.");
+  }
+  const SVG_NS = "http://www.w3.org/2000/svg";
+  const html = (tag, attributes = {}, ...children) => {
+    const node = document.createElement(tag);
+    Object.entries(attributes).forEach(([name, value]) => {
+      if (name === "on") Object.entries(value).forEach(([event, handler]) => node.addEventListener(event, handler));
+      else if (value !== null && value !== false) node.setAttribute(name, value === true ? "" : String(value));
+    });
+    node.append(...children.flat().filter(child => child !== null));
+    return node;
+  };
+  const svg = (tag, attributes = {}) => {
+    const node = document.createElementNS(SVG_NS, tag);
+    Object.entries(attributes).forEach(([name, value]) => node.setAttribute(name, String(value)));
+    return node;
+  };
+  const capital = text => text.charAt(0).toUpperCase() + text.slice(1);
+
+  // Each element type of a reading (katra.readings.ElementType): the System
+  // Model field that the drawing reads, and the drawing's kind.
+  const TYPES = {
+    external_entity: { field: "external_entities", kind: "entity" },
+    process: { field: "processes", kind: "process" },
+    data_store: { field: "data_stores", kind: "store" },
+    unknown: { field: "unknowns", kind: "unknown" },
+  };
+  // Each direction of a reading (katra.readings.Direction): the drawing's
+  // direction, and its words.
+  const DIRECTIONS = {
+    one_way: { drawn: "one", words: "One way" },
+    two_ways: { drawn: "two", words: "Both ways" },
+    none: { drawn: "none", words: "No direction" },
+  };
+  const kindNouns = modelDiagram.kindNouns(typeNouns);
+  const typeWords = type => capital(kindNouns[TYPES[type].kind]);
+  const BOUNDARY = typeNouns.boundary;
+  const FLOW = typeNouns.flow;
+  const UNPLACED = `No ${BOUNDARY} stated`;
+  // What the image drew an open end at (katra.readings.DrawnKind).
+  const drawnWords = kind => ({ trust_boundary: BOUNDARY, group: "group" })[kind];
+
+  // ---- the state: each item under a key that a rename does not change ----
+
+  let made = 0;
+  const newKey = prefix => `${prefix}${made++}`;
+  const known = (table, value, what) => {
+    if (!(value in table)) throw new Error(`A reading holds the ${what} ${value}, which the editor does not know.`);
+    return value;
+  };
+  let boundaries = reading.trust_boundaries.map(b => ({
+    key: newKey("b"), name: b.name, name_stated: b.name_stated, origin: b.origin }));
+  const boundaryKey = new Map(boundaries.map(b => [b.name, b.key]));
+  let elements = reading.elements.map(e => ({
+    key: newKey("e"), name: e.name, technology: e.technology, type: known(TYPES, e.type, "element type"),
+    boundary: e.trust_boundary === null ? null : boundaryKey.get(e.trust_boundary),
+    name_stated: e.name_stated, origin: e.origin }));
+  const elementKey = new Map(elements.map(e => [e.name, e.key]));
+  // A data flow end: an element or a trust boundary by its key, or a plain
+  // group by its name (katra.readings.EndKind).
+  const endOf = end => {
+    if (end.kind === "element") return { kind: "element", key: elementKey.get(end.name) };
+    if (end.kind === "trust_boundary") return { kind: "trust_boundary", key: boundaryKey.get(end.name) };
+    if (end.kind === "group") return { kind: "group", name: end.name };
+    throw new Error(`A ${FLOW} end has the kind ${end.kind}, which the editor does not know.`);
+  };
+  let flows = reading.data_flows.map(f => ({
+    key: newKey("f"), source: endOf(f.source), destination: endOf(f.destination),
+    direction: known(DIRECTIONS, f.direction, "direction"), data: f.data, protocol: f.protocol, origin: f.origin }));
+  let marks = reading.end_marks.map(m => ({
+    flow: flows[m.flow].key, end: m.end, drawn_kind: m.drawn_kind, drawn_at: m.drawn_at }));
+  const added = new Set(reading.added_elements.map(name => elementKey.get(name)));
+  let openGroups = reading.open_groups.map(g => ({ name: g.name, members: g.members.map(name => elementKey.get(name)) }));
+  // The trust boundary keys in the order of their columns: the first
+  // drawing's order, until the person drags a column.
+  let order = null;
+  let selected = null;
+
+  const elementBy = key => elements.find(e => e.key === key);
+  const boundaryBy = key => boundaries.find(b => b.key === key);
+  const flowBy = key => flows.find(f => f.key === key);
+  const itemBy = ({ kind, key }) => ({ element: elementBy, boundary: boundaryBy, flow: flowBy })[kind](key);
+  const endName = end => (end.kind === "element" ? elementBy(end.key).name
+    : end.kind === "trust_boundary" ? boundaryBy(end.key).name : end.name);
+  const flowWords = f => `${endName(f.source)} to ${endName(f.destination)}`;
+  const flowLabel = f => [f.data, f.protocol && (f.data ? `(${f.protocol})` : f.protocol)].filter(Boolean).join(" ") || FLOW;
+
+  // The edited reading, as a TypedDfd.
+  const edited = () => {
+    const nameOf = new Map([...elements, ...boundaries].map(item => [item.key, item.name]));
+    const end = e => ({ kind: e.kind, name: e.kind === "group" ? e.name : nameOf.get(e.key) });
+    const at = new Map(flows.map((f, n) => [f.key, n]));
+    const used = new Set(flows.flatMap(f => [f.source, f.destination]).filter(e => e.kind === "group").map(e => e.name));
+    return {
+      trust_boundaries: boundaries.map(b => ({ name: b.name, name_stated: b.name_stated, origin: b.origin })),
+      elements: elements.map(e => ({ name: e.name, technology: e.technology, type: e.type,
+        trust_boundary: e.boundary === null ? null : nameOf.get(e.boundary), name_stated: e.name_stated, origin: e.origin })),
+      data_flows: flows.map(f => ({ source: end(f.source), destination: end(f.destination), direction: f.direction,
+        data: f.data, protocol: f.protocol, origin: f.origin })),
+      end_marks: marks.map(m => ({ flow: at.get(m.flow), end: m.end, drawn_kind: m.drawn_kind, drawn_at: m.drawn_at })),
+      added_elements: elements.filter(e => added.has(e.key)).map(e => e.name),
+      open_groups: openGroups.filter(g => used.has(g.name)).map(g => ({ name: g.name, members: g.members.map(k => nameOf.get(k)) })),
+    };
+  };
+
+  // Why Confirm is refused, or null: katra.readings.require_confirmable, which
+  // the server applies again.
+  const refusal = () => {
+    const open = flows.reduce((n, f) => n + (f.source.kind !== "element") + (f.destination.kind !== "element"), 0);
+    if (open) {
+      return `A ${FLOW} end is a ${BOUNDARY} or a group, not an element. Point each such end at an element.`
+        + ` Ends to point: ${open}.`;
+    }
+    const items = elements.length + boundaries.length + flows.length;
+    if (items > limits.items) {
+      return `The reading holds ${items} items, over the ${limits.items} that a model may hold.`
+        + ` Each element, ${BOUNDARY} and ${FLOW} is one item. Delete some, or split the diagram.`;
+    }
+    return null;
+  };
+
+  // ---- the edits ----
+
+  const unique = (name, list, except) => !list.some(item => item.key !== except && item.name === name);
+  const freeName = (base, list) => {
+    let name = base;
+    for (let n = 2; !unique(name, list, null); n++) name = `${base} ${n}`;
+    return name;
+  };
+  // A name for `item`, or the reason it is refused.
+  const nameRefusal = (name, list, item) => {
+    if (!name) return "Give a name.";
+    if (!unique(name, list, item.key)) return "Another item of this kind holds this name.";
+    return null;
+  };
+  const touchesEnd = (end, kind, key) => end.kind === kind && end.key === key;
+  const removeFlows = gone => {
+    flows = flows.filter(f => !gone(f));
+    const kept = new Set(flows.map(f => f.key));
+    marks = marks.filter(m => kept.has(m.flow));
+  };
+  const remove = ({ kind, key }) => {
+    if (kind === "element") {
+      elements = elements.filter(e => e.key !== key);
+      added.delete(key);
+      openGroups = openGroups.map(g => ({ ...g, members: g.members.filter(k => k !== key) }));
+      removeFlows(f => touchesEnd(f.source, "element", key) || touchesEnd(f.destination, "element", key));
+    } else if (kind === "boundary") {
+      boundaries = boundaries.filter(b => b.key !== key);
+      elements.forEach(e => { if (e.boundary === key) e.boundary = null; });
+      order = order && order.filter(k => k !== key);
+      removeFlows(f => touchesEnd(f.source, "trust_boundary", key) || touchesEnd(f.destination, "trust_boundary", key));
+    } else {
+      removeFlows(f => f.key === key);
+    }
+  };
+  // Point one end of a data flow at an element. The person's end needs no
+  // mark of the edge-end rules.
+  const pointEnd = (flow, side, key) => {
+    flow[side] = { kind: "element", key };
+    marks = marks.filter(m => !(m.flow === flow.key && m.end === side));
+  };
+  const addFlow = (from, to) => {
+    const flow = { key: newKey("f"), source: { kind: "element", key: from }, destination: { kind: "element", key: to },
+      direction: "one_way", data: "", protocol: "", origin: "added" };
+    flows.push(flow);
+    return { kind: "flow", key: flow.key };
+  };
+  const addElement = () => {
+    const at = selected && selected.kind === "boundary" ? selected.key
+      : selected && selected.kind === "element" ? elementBy(selected.key).boundary : null;
+    const element = { key: newKey("e"), name: freeName("New element", elements), technology: "", type: "unknown",
+      boundary: at, name_stated: true, origin: "added" };
+    elements.push(element);
+    return { kind: "element", key: element.key };
+  };
+  const addBoundary = () => {
+    const boundary = { key: newKey("b"), name: freeName(`New ${BOUNDARY}`, boundaries), name_stated: true, origin: "added" };
+    boundaries.push(boundary);
+    if (order) order.push(boundary.key);
+    return { kind: "boundary", key: boundary.key };
+  };
+
+  // ---- the page parts ----
+
+  let pinned = false;
+  const large = html("span", { class: "reading-thumb-large" }, html("img", { src: imageUrl, alt: "The uploaded diagram image" }));
+  const thumb = html("button", {
+    type: "button", class: "reading-thumb", "aria-expanded": "false",
+    "aria-label": "The uploaded image. Hover, focus or click to enlarge it.",
+    on: {
+      click: () => {
+        pinned = !pinned;
+        thumb.classList.toggle("open", pinned);
+        thumb.classList.toggle("shut", !pinned);
+        thumb.setAttribute("aria-expanded", String(pinned));
+      },
+      pointerleave: () => thumb.classList.remove("shut"),
+      blur: () => thumb.classList.remove("shut"),
+    },
+  }, html("img", { src: imageUrl, alt: "", class: "reading-thumb-small" }), large);
+  const addButton = (text, add) => html("button", { type: "button", on: { click: () => {
+    const item = add();
+    selected = item;
+    change();
+    openLabel(item);
+  } } }, text);
+  const tools = html("div", { class: "reading-tools" }, thumb,
+    addButton(`+ ${capital(BOUNDARY)}`, addBoundary), addButton("+ Element", addElement),
+    html("p", { class: "reading-hint" },
+      "Click to select, and double-click a label to edit it. Drag an element into another column,"
+      + ` or a column to another place. Drag from a dot on an element to another element to add a ${FLOW}.`));
+  const figure = html("figure", { class: "model-diagram reading-drawing" });
+  const legend = html("figcaption", {}, modelDiagram.legend(typeNouns));
+  const selectedPanel = html("section", { class: "reading-selected", hidden: true });
+  const checkPanel = html("section", { class: "reading-check" });
+  const confirmReason = html("p", { class: "reading-refusal", id: `reading-refusal-${Math.random().toString(36).slice(2)}` });
+  const confirmButton = html("button", { type: "button", class: "primary", "aria-describedby": confirmReason.id,
+    on: { click: () => { if (!refusal()) onConfirm(edited()); } } }, "Confirm");
+  const root = html("div", { class: "reading-editor" }, tools, figure, legend, selectedPanel, checkPanel,
+    html("div", { class: "reading-confirm" }, confirmButton, confirmReason));
+  container.replaceChildren(root);
+
+  // ---- the drawing ----
+
+  let drawn = null;
+  let labelEditor = null;
+  const model = () => {
+    const model = { trust_boundaries: boundaries.map(b => ({ id: b.key, name: b.name })), data_flows: [] };
+    Object.values(TYPES).forEach(({ field }) => { model[field] = []; });
+    elements.forEach(e => model[TYPES[e.type].field].push({ id: e.key, name: e.name, trust_zone: e.boundary || "unknown" }));
+    model.data_flows = flows.filter(f => f.source.kind === "element" && f.destination.kind === "element")
+      .map(f => ({ id: f.key, name: flowLabel(f), source: f.source.key, destination: f.destination.key,
+        direction: DIRECTIONS[f.direction].drawn }));
+    return model;
+  };
+  // A data flow crosses a trust boundary where its two elements name two
+  // different ones, and may cross one where an element names none
+  // (SystemModel.boundary_crossings).
+  const crossings = drawnFlows => drawnFlows.flatMap(f => {
+    const zones = [f.source, f.destination].map(key => elementBy(key).boundary);
+    if (zones.includes(null)) return [{ flow_id: f.id, decided: false }];
+    return zones[0] === zones[1] ? [] : [{ flow_id: f.id, decided: true }];
+  });
+  const draw = () => {
+    const shown = model();
+    drawn = modelDiagram.draw(shown, {
+      typeNouns, crossings: crossings(shown.data_flows), assumed: new Set(), paint: node => node,
+      flowLabels: Object.fromEntries(shown.data_flows.map(f => [f.id, flowWords(flowBy(f.id))])),
+      ariaLabel: () => `The reading drawn: each element, ${FLOW} and ${BOUNDARY}`,
+      emptyBoundaries: true, fillWidth: figure.clientWidth, columnOrder: order,
+    });
+    if (!drawn) {
+      figure.replaceChildren(html("p", { class: "reading-hint" }, "The reading holds no element. Add one."));
+      return;
+    }
+    // An open label editor stays over the new drawing.
+    figure.replaceChildren(drawn, ...(labelEditor ? [labelEditor.node] : []));
+    if (!order) order = [...drawn.querySelectorAll("g.zone")].map(zone => zone.dataset.zone).filter(Boolean);
+    // Each item is a stop of the keyboard, a data flow has a wide line that
+    // a pointer can hit, and a made-up name is marked.
+    drawn.querySelectorAll("g.element").forEach(group => {
+      const e = elementBy(group.dataset.element);
+      group.setAttribute("tabindex", "0");
+      group.setAttribute("aria-label", `${e.name}, ${kindNouns[TYPES[e.type].kind]}${e.name_stated ? "" : ", name made up"}`);
+      if (!e.name_stated) group.classList.add("made-up");
+    });
+    drawn.querySelectorAll("g.zone").forEach(group => {
+      const b = boundaryBy(group.dataset.zone);
+      if (!b) return;
+      group.setAttribute("tabindex", "0");
+      group.setAttribute("aria-label", `${capital(BOUNDARY)} ${b.name}${b.name_stated ? "" : ", name made up"}`);
+      if (!b.name_stated) group.classList.add("made-up");
+    });
+    const hits = svg("g", { class: "flow-hits" });
+    drawn.querySelectorAll("path.flow").forEach(path => {
+      const hit = svg("path", { d: path.getAttribute("d"), class: "flow-hit", "data-flow": path.dataset.flow, tabindex: 0,
+        "aria-label": `${capital(FLOW)} from ${flowWords(flowBy(path.dataset.flow))}` });
+      hits.append(hit);
+    });
+    drawn.querySelector("g.flows").after(hits);
+    drawn.append(svg("g", { class: "ports" }), svg("g", { class: "end-handles" }),
+      svg("line", { class: "draft-line", visibility: "hidden" }), svg("line", { class: "insert-line", visibility: "hidden" }));
+  };
+
+  // The node of the drawing that shows `item`.
+  const nodeOf = ({ kind, key }) => drawn && drawn.querySelector({
+    element: `g.element[data-element="${CSS.escape(key)}"]`,
+    boundary: `g.zone[data-zone="${CSS.escape(key)}"]`,
+    flow: `.flow-hit[data-flow="${CSS.escape(key)}"]`,
+  }[kind]);
+  // The item that a node of the drawing shows, or null.
+  const itemAt = node => {
+    const element = node.closest && node.closest("g.element");
+    if (element) return { kind: "element", key: element.dataset.element };
+    const flow = node.closest && node.closest("[data-flow]");
+    if (flow) return { kind: "flow", key: flow.dataset.flow };
+    const zone = node.closest && node.closest("g.zone");
+    if (zone && zone.dataset.zone) return { kind: "boundary", key: zone.dataset.zone };
+    return null;
+  };
+  const same = (a, b) => Boolean(a && b && a.kind === b.kind && a.key === b.key);
+
+  // The four connection points of an element, shown on the element under the
+  // pointer, or else on the selected element.
+  const showPorts = key => {
+    if (!drawn) return;
+    const ports = drawn.querySelector("g.ports");
+    const element = key && drawn.querySelector(`g.element[data-element="${CSS.escape(key)}"]`);
+    if (!element) {
+      ports.replaceChildren();
+      return;
+    }
+    const b = element.querySelector(".element-box, .element-fill").getBBox();
+    ports.replaceChildren(...[[b.x + b.width / 2, b.y], [b.x + b.width, b.y + b.height / 2],
+      [b.x + b.width / 2, b.y + b.height], [b.x, b.y + b.height / 2]]
+      .map(([cx, cy]) => svg("circle", { cx, cy, r: 6, class: "port", "data-port-of": key })));
+  };
+  const selectedElement = () => (selected && selected.kind === "element" ? selected.key : null);
+
+  const showSelection = () => {
+    if (!drawn) return;
+    drawn.querySelectorAll(".picked").forEach(node => node.classList.remove("picked"));
+    const handles = drawn.querySelector("g.end-handles");
+    handles.replaceChildren();
+    if (selected) {
+      const key = CSS.escape(selected.key);
+      const selector = {
+        element: `g.element[data-element="${key}"]`,
+        boundary: `g.zone[data-zone="${key}"]`,
+        flow: `path.flow[data-flow="${key}"], rect.flow-label-box[data-flow="${key}"]`,
+      }[selected.kind];
+      drawn.querySelectorAll(selector).forEach(node => node.classList.add("picked"));
+      const path = selected.kind === "flow" && drawn.querySelector(`path.flow[data-flow="${key}"]`);
+      if (path) {
+        // A handle at each end of the selected data flow.
+        const length = path.getTotalLength();
+        [["source", path.getPointAtLength(0)], ["destination", path.getPointAtLength(length)]].forEach(([end, at]) =>
+          handles.append(svg("circle", { cx: at.x, cy: at.y, r: 7, class: "end-handle", "data-end": end })));
+      }
+    }
+    showPorts(selectedElement());
+  };
+
+  // ---- the editors ----
+
+  const field = (label, control) => html("label", { class: "reading-field" }, html("span", {}, label), control);
+  const input = (name, value, max, apply) => html("input", { type: "text", value, maxlength: max, "data-field": name,
+    on: { change: event => apply(event.target.value.trim(), event.target) } });
+  const choice = (name, options, value, apply) => {
+    const select = html("select", { "data-field": name, on: { change: event => apply(event.target.value) } },
+      options.map(option => (option.group
+        ? html("optgroup", { label: option.group }, option.options.map(each =>
+          html("option", { value: each.value, selected: each.value === value }, each.text)))
+        : html("option", { value: option.value, selected: option.value === value, disabled: option.disabled || false },
+          option.text))));
+    return select;
+  };
+  const say = (where, text) => {
+    const line = where.querySelector(".reading-refusal") || html("p", { class: "reading-refusal", role: "alert" });
+    line.textContent = text;
+    where.append(line);
+  };
+  const rename = (item, list, name, control) => {
+    const refused = nameRefusal(name, list, item);
+    if (refused) {
+      control.value = item.name;
+      say(selectedPanel, refused);
+      return;
+    }
+    item.name = name;
+    item.name_stated = true;
+    change();
+  };
+  const boundaryOptions = [{ value: "", text: UNPLACED }];
+  const elementOptions = (side, flow) => {
+    const end = flow[side];
+    const all = elements.map(e => ({ value: e.key, text: e.name }));
+    if (end.kind === "element") return all;
+    const members = end.kind === "trust_boundary"
+      ? elements.filter(e => e.boundary === end.key).map(e => e.key)
+      : (openGroups.find(g => g.name === end.name) || { members: [] }).members;
+    return [
+      { value: "", text: `${end.name} (${drawnWords(end.kind)}, not an element)`, disabled: true },
+      { group: `In ${end.name}`, options: all.filter(o => members.includes(o.value)) },
+      { group: "Other elements", options: all.filter(o => !members.includes(o.value)) },
+    ];
+  };
+  const deleteButton = (item, text) => html("button", { type: "button", class: "danger",
+    on: { click: () => { remove(item); selected = null; change(); } } }, text);
+  const notes = item => [
+    item.name_stated === false ? "The model made up this name." : null,
+    item.origin === "added" ? "You added this item." : null,
+  ].filter(Boolean).map(text => html("p", { class: "reading-note" }, text));
+
+  const editorOf = item => {
+    if (item.kind === "element") {
+      const e = elementBy(item.key);
+      return [html("h3", {}, "Selected element"), ...notes(e),
+        field("Name", input("name", e.name, limits.name, (value, control) => rename(e, elements, value, control))),
+        field("Technology", input("technology", e.technology, limits.name, value => { e.technology = value; change(); })),
+        field("Type", choice("type", Object.keys(TYPES).map(type => ({ value: type, text: typeWords(type) })), e.type,
+          value => { e.type = value; change(); })),
+        field(capital(BOUNDARY), choice("boundary", [...boundaryOptions,
+          ...boundaries.map(b => ({ value: b.key, text: b.name }))], e.boundary || "",
+        value => { e.boundary = value || null; change(); })),
+        field(`Add a ${FLOW} to`, choice("connect", [{ value: "", text: "Choose an element" },
+          ...elements.filter(other => other.key !== e.key).map(other => ({ value: other.key, text: other.name }))], "",
+        value => { if (value) { selected = addFlow(e.key, value); change(); openLabel(selected); } })),
+        deleteButton(item, "Delete element")];
+    }
+    if (item.kind === "boundary") {
+      const b = boundaryBy(item.key);
+      const at = order ? order.indexOf(b.key) : -1;
+      const move = step => () => {
+        order.splice(at, 1);
+        order.splice(at + step, 0, b.key);
+        render();
+      };
+      return [html("h3", {}, `Selected ${BOUNDARY}`), ...notes(b),
+        field("Name", input("name", b.name, limits.name, (value, control) => rename(b, boundaries, value, control))),
+        html("div", { class: "reading-actions" },
+          html("button", { type: "button", "data-field": "left", disabled: at <= 0, on: { click: move(-1) } }, "Move left"),
+          html("button", { type: "button", "data-field": "right", disabled: at < 0 || at >= order.length - 1,
+            on: { click: move(1) } }, "Move right"),
+          deleteButton(item, `Delete ${BOUNDARY}`))];
+    }
+    const f = flowBy(item.key);
+    const end = side => field(side === "source" ? "From" : "To", choice(side,
+      elementOptions(side, f), f[side].kind === "element" ? f[side].key : "",
+      value => { pointEnd(f, side, value); change(); }));
+    return [html("h3", {}, `Selected ${FLOW}`), ...notes(f), end("source"),
+      field("Direction", choice("direction", Object.entries(DIRECTIONS).map(([value, { words }]) => ({ value, text: words })),
+        f.direction, value => { f.direction = value; change(); })),
+      end("destination"),
+      field("Data", input("data", f.data, limits.data, value => { f.data = value; change(); })),
+      field("Protocol", input("protocol", f.protocol, limits.name, value => { f.protocol = value; change(); })),
+      deleteButton(item, `Delete ${FLOW}`)];
+  };
+
+  // Each item to check: each name the model made up, each type it could not
+  // tell, each element and each data flow end of the edge-end rules, and each
+  // data flow that the gate does not check.
+  const checks = () => {
+    const rows = [];
+    boundaries.filter(b => !b.name_stated).forEach(b =>
+      rows.push({ item: { kind: "boundary", key: b.key }, label: `${capital(BOUNDARY)} ${b.name}`,
+        why: ["The model made up this name."] }));
+    elements.forEach(e => {
+      const why = [
+        e.name_stated ? null : "The model made up this name.",
+        e.type === "unknown" ? "The model could not tell the type." : null,
+        added.has(e.key) ? `The reading added this element, because a ${FLOW} ends at an empty ${BOUNDARY} or group of this name.` : null,
+      ].filter(Boolean);
+      if (why.length) rows.push({ item: { kind: "element", key: e.key }, label: e.name, why });
+    });
+    flows.forEach(f => {
+      const why = ["source", "destination"].flatMap(side => {
+        const end = f[side];
+        if (end.kind !== "element") {
+          return [`The ${side} end is the ${drawnWords(end.kind)} ${end.name}, not an element, so the gate does not`
+            + ` check this ${FLOW}. Point the end at an element.`];
+        }
+        return marks.filter(m => m.flow === f.key && m.end === side).map(m =>
+          `The image drew the ${side} end at the ${drawnWords(m.drawn_kind)} ${m.drawn_at}.`
+          + ` The reading points it at ${endName(end)}.`);
+      });
+      if (why.length) rows.push({ item: { kind: "flow", key: f.key }, label: `${capital(FLOW)} ${flowWords(f)}`, why });
+    });
+    return rows;
+  };
+
+  const showPanels = () => {
+    const focused = root.contains(document.activeElement) && selectedPanel.contains(document.activeElement)
+      ? document.activeElement.dataset.field : null;
+    selectedPanel.hidden = !selected;
+    selectedPanel.replaceChildren(...(selected ? editorOf(selected) : []));
+    if (focused) {
+      const again = selectedPanel.querySelector(`[data-field="${CSS.escape(focused)}"]`);
+      if (again) again.focus();
+    }
+    const rows = checks();
+    checkPanel.replaceChildren(html("h3", {}, `To check (${rows.length})`),
+      rows.length ? html("ul", {}, rows.map(row => html("li", {},
+        html("button", { type: "button", class: same(row.item, selected) ? "link-button on" : "link-button",
+          on: { click: () => select(row.item) } }, row.label),
+        html("span", { class: "reading-note" }, ` ${row.why.join(" ")}`))))
+        : html("p", { class: "reading-note" }, "Nothing to check."));
+    const refused = refusal();
+    confirmButton.disabled = Boolean(refused);
+    confirmReason.textContent = refused || "";
+  };
+
+  const select = item => {
+    selected = item;
+    showSelection();
+    showPanels();
+  };
+  const render = () => {
+    const focused = root.contains(document.activeElement) && drawn && drawn.contains(document.activeElement)
+      ? itemAt(document.activeElement) : null;
+    draw();
+    if (selected && !itemBy(selected)) selected = null;
+    showSelection();
+    showPanels();
+    if (focused && itemBy(focused)) {
+      const again = nodeOf(focused);
+      if (again) again.focus();
+    }
+  };
+  const change = () => {
+    onChange(edited());
+    render();
+  };
+
+  // The editor of a label, over the label where the drawing shows it.
+  const openLabel = item => {
+    if (labelEditor) labelEditor.close(true);
+    const target = drawn && {
+      element: () => nodeOf(item) && nodeOf(item).querySelector(".element-box, .element-fill"),
+      boundary: () => nodeOf(item) && nodeOf(item).querySelector(".zone-label"),
+      flow: () => drawn.querySelector(`rect.flow-label-box[data-flow="${CSS.escape(item.key)}"]`),
+    }[item.kind]();
+    if (!target) return;
+    const thing = itemBy(item);
+    const fields = item.kind === "flow"
+      ? [["data", "Data", thing.data, limits.data], ["protocol", "Protocol", thing.protocol, limits.name]]
+      : [["name", "Name", thing.name, limits.name]];
+    const inputs = fields.map(([name, label, value, max]) =>
+      html("input", { type: "text", value, maxlength: max, "aria-label": label, placeholder: label.toLowerCase(), "data-field": name }));
+    const type = item.kind === "element" ? choice("type", Object.keys(TYPES).map(each => ({ value: each, text: typeWords(each) })),
+      thing.type, () => {}) : null;
+    if (type) type.setAttribute("aria-label", "Type");
+    const editor = html("div", { class: "reading-label-edit", role: "group", "aria-label": "Edit the label" },
+      inputs, type, html("button", { type: "button", class: "primary", on: { click: () => close(true) } }, "Done"));
+    let closed = false;
+    const close = save => {
+      if (closed) return;
+      if (save) {
+        const values = inputs.map(each => each.value.trim());
+        if (item.kind === "flow") {
+          [thing.data, thing.protocol] = values;
+        } else {
+          const list = item.kind === "element" ? elements : boundaries;
+          const refused = nameRefusal(values[0], list, thing);
+          if (refused) {
+            say(editor, refused);
+            inputs[0].focus();
+            return;
+          }
+          thing.name = values[0];
+          thing.name_stated = true;
+          if (type) thing.type = type.value;
+        }
+      }
+      closed = true;
+      labelEditor = null;
+      editor.remove();
+      if (save) change();
+      const node = nodeOf(item);
+      if (node) node.focus({ preventScroll: true });
+    };
+    editor.addEventListener("keydown", event => {
+      if (event.key === "Enter" && event.target.tagName === "INPUT") { event.preventDefault(); close(true); }
+      if (event.key === "Escape") { event.preventDefault(); close(false); }
+      event.stopPropagation();
+    });
+    editor.addEventListener("focusout", event => { if (!editor.contains(event.relatedTarget)) close(true); });
+    const box = target.getBoundingClientRect();
+    const base = figure.getBoundingClientRect();
+    editor.style.left = `${box.left - base.left + figure.scrollLeft}px`;
+    editor.style.top = `${box.top - base.top + figure.scrollTop}px`;
+    editor.style.minWidth = `${Math.max(box.width, 160)}px`;
+    figure.append(editor);
+    labelEditor = { close, node: editor };
+    editor.scrollIntoView({ block: "nearest", inline: "nearest" });
+    inputs[0].focus({ preventScroll: true });
+    inputs[0].select();
+  };
+
+  // ---- the pointer and the keyboard ----
+
+  let drag = null;
+  let dragged = false;
+  const toDrawing = (x, y) => {
+    const m = drawn.getScreenCTM();
+    return { x: (x - m.e) / m.a, y: (y - m.f) / m.d };
+  };
+  const under = (event, selector) => document.elementsFromPoint(event.clientX, event.clientY)
+    .map(node => node.closest && node.closest(selector)).find(node => node && drawn.contains(node));
+  // Where a dragged column lands: before the first other column whose middle
+  // is right of the pointer. "No trust boundary stated" stays last.
+  const slotAt = (x, key) => {
+    const columns = [...drawn.querySelectorAll("g.zone")].filter(zone => zone.dataset.zone && zone.dataset.zone !== key)
+      .map(zone => ({ key: zone.dataset.zone, box: zone.querySelector("rect").getBoundingClientRect() }));
+    const at = columns.findIndex(column => x < column.box.left + column.box.width / 2);
+    return { columns, at: at < 0 ? columns.length : at };
+  };
+  const line = (node, attributes) => Object.entries(attributes).forEach(([name, value]) => node.setAttribute(name, value));
+
+  figure.addEventListener("pointerdown", event => {
+    if (!drawn || event.button !== 0 || !drawn.contains(event.target)) return;
+    dragged = false;
+    const port = event.target.closest(".port");
+    const handle = event.target.closest(".end-handle");
+    if (port) {
+      drag = { kind: "connect", from: port.dataset.portOf,
+        start: { x: Number(port.getAttribute("cx")), y: Number(port.getAttribute("cy")) } };
+    } else if (handle) {
+      const other = drawn.querySelector(`.end-handle:not([data-end="${handle.dataset.end}"])`);
+      drag = { kind: "end", flow: selected.key, end: handle.dataset.end,
+        start: { x: Number(other.getAttribute("cx")), y: Number(other.getAttribute("cy")) } };
+    } else {
+      const item = itemAt(event.target);
+      if (!item || item.kind === "flow") return;
+      drag = { kind: item.kind, key: item.key };
+    }
+    Object.assign(drag, { x: event.clientX, y: event.clientY, started: false, pointer: event.pointerId });
+  });
+  figure.addEventListener("pointermove", event => {
+    if (!drag) {
+      const element = drawn && event.target.closest && (event.target.closest("g.element") || event.target.closest(".port"));
+      showPorts(element ? element.dataset.element || element.dataset.portOf : selectedElement());
+      return;
+    }
+    if (!drag.started) {
+      if (Math.hypot(event.clientX - drag.x, event.clientY - drag.y) <= 6) return;
+      drag.started = true;
+      figure.setPointerCapture(drag.pointer);
+      figure.classList.add("dragging");
+    }
+    const m = drawn.getScreenCTM();
+    if (drag.kind === "connect" || drag.kind === "end") {
+      const at = toDrawing(event.clientX, event.clientY);
+      line(drawn.querySelector(".draft-line"), { x1: drag.start.x, y1: drag.start.y, x2: at.x, y2: at.y, visibility: "visible" });
+      drawn.querySelectorAll(".connect-target").forEach(node => node.classList.remove("connect-target"));
+      const target = under(event, "g.element");
+      if (target) target.classList.add("connect-target");
+      return;
+    }
+    if (drag.kind === "boundary") {
+      const moving = drawn.querySelector(`g.zone[data-zone="${CSS.escape(drag.key)}"]`);
+      moving.classList.add("lifted");
+      moving.setAttribute("transform", `translate(${(event.clientX - drag.x) / m.a} 0)`);
+      const { columns, at } = slotAt(event.clientX, drag.key);
+      const edge = at < columns.length ? columns[at].box.left - 8 : columns.length ? columns[columns.length - 1].box.right + 8 : event.clientX;
+      const box = moving.querySelector("rect");
+      const top = Number(box.getAttribute("y"));
+      const x = toDrawing(edge, 0).x;
+      line(drawn.querySelector(".insert-line"), { x1: x, x2: x, y1: top, y2: top + Number(box.getAttribute("height")), visibility: "visible" });
+      return;
+    }
+    // A dragged element lifts and follows the pointer, above the others.
+    const moving = drawn.querySelector(`g.element[data-element="${CSS.escape(drag.key)}"]`);
+    if (!moving.classList.contains("lifted")) {
+      moving.classList.add("lifted");
+      drawn.append(moving);
+    }
+    moving.setAttribute("transform", `translate(${(event.clientX - drag.x) / m.a} ${(event.clientY - drag.y) / m.d})`);
+    drawn.querySelectorAll("g.zone.drop").forEach(node => node.classList.remove("drop"));
+    const zone = under(event, "g.zone");
+    if (zone) zone.classList.add("drop");
+  });
+  const drop = event => {
+    const done = drag;
+    drag = null;
+    figure.classList.remove("dragging");
+    if (!done || !done.started) return;
+    dragged = true;
+    if (done.kind === "connect") {
+      const target = under(event, "g.element");
+      if (target && target.dataset.element !== done.from) {
+        selected = addFlow(done.from, target.dataset.element);
+        change();
+        openLabel(selected);
+        return;
+      }
+    } else if (done.kind === "end") {
+      const target = under(event, "g.element");
+      const flow = flowBy(done.flow);
+      const other = flow[done.end === "source" ? "destination" : "source"];
+      if (target && !touchesEnd(other, "element", target.dataset.element)) {
+        pointEnd(flow, done.end, target.dataset.element);
+        change();
+        return;
+      }
+    } else if (done.kind === "boundary") {
+      const { columns, at } = slotAt(event.clientX, done.key);
+      order = columns.map(column => column.key);
+      order.splice(at, 0, done.key);
+    } else {
+      const zone = under(event, "g.zone");
+      const element = elementBy(done.key);
+      const into = zone ? zone.dataset.zone || null : undefined;
+      if (zone && into !== element.boundary) {
+        element.boundary = into;
+        change();
+        return;
+      }
+    }
+    render();
+  };
+  figure.addEventListener("pointerup", drop);
+  figure.addEventListener("pointercancel", () => {
+    drag = null;
+    figure.classList.remove("dragging");
+    render();
+  });
+  figure.addEventListener("pointerleave", () => { if (!drag) showPorts(selectedElement()); });
+  figure.addEventListener("click", event => {
+    if (dragged) {
+      dragged = false;
+      return;
+    }
+    const item = drawn && drawn.contains(event.target) ? itemAt(event.target) : null;
+    if (item) select(same(item, selected) ? null : item);
+  });
+  figure.addEventListener("dblclick", event => {
+    const item = drawn && drawn.contains(event.target) ? itemAt(event.target) : null;
+    if (!item) return;
+    select(item);
+    openLabel(item);
+  });
+  root.addEventListener("keydown", event => {
+    if (["INPUT", "SELECT", "TEXTAREA"].includes(event.target.tagName)) return;
+    const item = drawn && drawn.contains(event.target) ? itemAt(event.target) : null;
+    if (event.key === "Delete" && selected) {
+      event.preventDefault();
+      remove(selected);
+      selected = null;
+      change();
+    } else if (event.key === "Escape" && selected) {
+      select(null);
+    } else if (item && event.key === " ") {
+      event.preventDefault();
+      select(same(item, selected) ? null : item);
+    } else if (item && event.key === "Enter") {
+      event.preventDefault();
+      select(item);
+      openLabel(item);
+    }
+  });
+
+  // The columns fill the width of the editor, so a new width draws again.
+  let frame = 0;
+  const resized = () => {
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(render);
+  };
+  window.addEventListener("resize", resized);
+  render();
+
+  return {
+    destroy() {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("resize", resized);
+      container.replaceChildren();
+    },
+  };
+}
