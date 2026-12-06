@@ -123,12 +123,26 @@ const formDiagrams = (() => {
 
   // ---- the review ----
 
-  const closeReview = () => {
-    if (review) review.destroy();
+  // The saves and the confirms that closed reviews still send. Each open
+  // reads its reading after them.
+  let pending = Promise.resolve();
+
+  // Close the review. With `keep`, the review sends the unsaved edit at
+  // once, and the promise gives the error of that save, or "", once that
+  // save and a confirm in flight end. Without it, the review drops the
+  // unsaved edit.
+  const closeReview = (keep) => {
+    let saved = Promise.resolve("");
+    if (review && keep) {
+      saved = review.close();
+      // A fault of a closed review stops no later open.
+      pending = Promise.all([pending, saved.catch(() => "")]).then(() => {});
+    } else if (review) review.destroy();
     review = null;
     open = null;
     el("diagram-review").hidden = true;
     el("diagram-review-host").replaceChildren();
+    return saved;
   };
 
   const say = (id) => (text) => {
@@ -136,39 +150,62 @@ const formDiagrams = (() => {
     el(id).hidden = !text;
   };
 
-  // The reading row of a row: a direct row's comes with its state; a Files
-  // row's comes from the file's readings.
+  // The reading row of a row, or null, and the error of a request that
+  // failed: a direct row's reading comes with its state; a Files row's comes
+  // from the file's readings.
   const readingOf = async (row) => {
     if (row.source === "direct") {
       await askDirect(row);
-      return row.reading || null;
+      return { reading: row.reading || null, error: "" };
     }
     const listed = await readingRequest("GET", `${filesBase(row)}/readings`, undefined,
       "Could not load the reading. Try again.");
-    if (listed.error) {
-      say("diagram-review-problem")(listed.error);
-      return null;
-    }
-    return (listed.body || []).find((each) => each.id === row.readingId) || null;
+    if (listed.error) return { reading: null, error: listed.error };
+    return { reading: (listed.body || []).find((each) => each.id === row.readingId) || null, error: "" };
   };
 
+  // The count of the reviews that the person opened: only the last open may
+  // mount its review, and only while its row stays open.
+  let opens = 0;
+
+  // The review of the row opens after each save and confirm that a closed
+  // review still sends, so it reads the newest reading of its row.
   const openReview = async (row) => {
-    closeReview();
+    const ticket = ++opens;
+    const left = open;
+    const saved = closeReview(true);
     open = row;
     el("diagram-review-name").textContent = row.name;
     say("diagram-review-problem")("");
     say("diagram-review-notice")("");
     el("diagram-review").hidden = false;
-    const reading = await readingOf(row);
-    if (open !== row) return;
+    // The line stays where another review opened during the save. Where no
+    // review is open, the panel shows the line under the name of the row
+    // whose edit the service did not keep.
+    const error = await saved;
+    if (error) {
+      say("diagram-review-problem")(`Your last edit of ${left.name} is not saved. ${error}`);
+      if (!open) {
+        el("diagram-review-name").textContent = left.name;
+        el("diagram-review").hidden = false;
+      }
+    }
+    await pending;
+    // A later open or a Remove of the row ends this open.
+    const ended = () => ticket !== opens || open !== row;
+    if (ended()) return;
+    const { reading, error: failed } = await readingOf(row);
+    if (ended()) return;
+    // The line keeps the error of the closed review's save beside this one.
+    if (failed) say("diagram-review-problem")([el("diagram-review-problem").textContent, failed].filter(Boolean).join(" "));
     if (!reading) {
-      if (row.source === "files" && !el("diagram-review-problem").textContent) setState(row, "missing");
+      if (row.source === "files" && !failed) setState(row, "missing");
       draw();
       if (row.state === "missing") closeReview();
       return;
     }
     const files = row.source === "files";
-    review = mountReadingReview(el("diagram-review-host"), reading, {
+    const mounted = mountReadingReview(el("diagram-review-host"), reading, {
       url: files ? `${filesBase(row)}/readings/${encodeURIComponent(reading.id)}` : directUrl(row),
       typeNouns: IMAGES.type_nouns,
       limits: IMAGES.limits,
@@ -182,10 +219,12 @@ const formDiagrams = (() => {
         row.readingId = done.id;
         row.reading = done;
         setState(row, "confirmed");
-        closeReview();
+        // Only the review that sent the confirm closes.
+        if (review === mounted) closeReview();
         draw();
       },
     });
+    review = mounted;
   };
 
   // ---- the changes of the list ----

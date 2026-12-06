@@ -14,6 +14,7 @@ import threading
 import time
 from collections.abc import AsyncGenerator
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from typing import Self
 
@@ -377,10 +378,31 @@ class TestTheRemove:
             assert app.get(failed["id"]).status_code == 404
 
     def test_a_remove_during_the_call_deletes_its_result_at_the_end(
-        self, tiers, decode
+        self, tiers, decode, monkeypatch
     ):
+        """A reading that the form removed during its call deletes its row
+        before the owner's turn ends, so the owner's next reading starts only
+        after the delete, and no reader meets the removed row after it."""
         model = HeldModel(model="held", answer=scripted().answer)
+        events: list[str] = []
+        turn = image_files._FormReadings.turn
+
+        @asynccontextmanager
+        async def logged_turn(readings, owner_id: str):
+            async with turn(readings, owner_id):
+                yield
+            events.append("turn ended")
+
+        monkeypatch.setattr(image_files._FormReadings, "turn", logged_turn)
         with Form(tiers, model) as app:
+            delete = app.store.remove_direct_reading
+
+            async def logged_delete(*args) -> bool:
+                deleted = await delete(*args)
+                events.append("row deleted")
+                return deleted
+
+            app.store.remove_direct_reading = logged_delete
             started = app.start()
             assert model.started.wait(WAIT_SECONDS), "the call did not start"
             assert app.remove(started).status_code == 204
@@ -393,6 +415,7 @@ class TestTheRemove:
             assert len(model.requests) == 2
             assert app.held(started) is None
             assert app.get(started).status_code == 404
+        assert events == ["row deleted", "turn ended", "turn ended"]
 
     def test_no_route_answers_a_removed_reading_before_its_row_goes(
         self, tiers, decode

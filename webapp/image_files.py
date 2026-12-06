@@ -524,7 +524,8 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
         one call, and it refuses a second decode of an owner, so the turn
         covers the whole call: a second reading of the form then never meets
         that refusal. A reading that the form removed during its call deletes
-        any row that it wrote at the end. No route of the form answers the
+        any row that it wrote before its turn ends, so the owner's next
+        reading starts after the delete. No route of the form answers the
         reading while the entry is held. Where that delete fails, the entry
         goes and the row stays until the sweep of its lifetime, so its owner
         can read it again at its ID."""
@@ -532,28 +533,35 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
         outcome: ReadingRow | str | None = _READING_FAULT
         try:
             async with form_readings.turn(owner):
-                outcome = await read_form_image(entry, reading_id, data, name, owner)
-        finally:
-            # A cancel, or a fault of the delete, still ends the entry, so it
-            # does not hold a place of the owner for ever.
-            try:
-                with anyio.CancelScope(shield=True):
+                try:
+                    outcome = await read_form_image(
+                        entry, reading_id, data, name, owner
+                    )
+                finally:
                     if entry.removed and isinstance(outcome, ReadingRow):
-                        await store.remove_direct_reading(
-                            reading_id, owner, datetime.now(UTC)
-                        )
-            except Exception as exc:  # noqa: BLE001 -- no request waits
-                # The row stays until the sweep of its lifetime.
-                logger.error(
-                    "the delete of a removed reading failed (%s)", type(exc).__name__
-                )
-            finally:
-                # No await between the check of the removal and the end of
-                # the entry, so a remove sees the entry or finds the row.
-                if entry.removed or not isinstance(outcome, str):
-                    del form_readings.held[reading_id]
-                else:
-                    entry.failure_message = outcome
+                        await delete_removed(reading_id, owner)
+        finally:
+            # A cancel, or a fault of the call, still ends the entry, so it
+            # does not hold a place of the owner for ever. The release of the
+            # turn does not suspend, so no request runs between the check of
+            # the delete and the end of the entry: a remove sees the entry or
+            # finds the row.
+            if entry.removed or not isinstance(outcome, str):
+                del form_readings.held[reading_id]
+            else:
+                entry.failure_message = outcome
+
+    async def delete_removed(reading_id: str, owner: str) -> None:
+        """Delete the row of a reading that the form removed during its call.
+        The delete runs to its end on a cancel too. Where it fails, the row
+        stays until the sweep of its lifetime."""
+        try:
+            with anyio.CancelScope(shield=True):
+                await store.remove_direct_reading(reading_id, owner, datetime.now(UTC))
+        except Exception as exc:  # noqa: BLE001 -- no request waits
+            logger.error(
+                "the delete of a removed reading failed (%s)", type(exc).__name__
+            )
 
     async def read_form_image(
         entry: _FormReading, reading_id: str, data: bytes, name: str, owner: str
