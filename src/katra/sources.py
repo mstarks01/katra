@@ -48,7 +48,15 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from katra.diagrams import DiagramReading, DiagramRefusal, DiagramStructure
 from katra.grounding import normalize
-from katra.readings import SourceReading, TypedDfd, dfd_text, json_row, json_table
+from katra.readings import (
+    ELEMENT_COLUMNS,
+    FLOW_COLUMNS,
+    SourceReading,
+    TypedDfd,
+    dfd_text,
+    json_row,
+    json_table,
+)
 from katra.visible_text import shown_as_code_point
 
 # Closed and load-bearing: each kind names the register rendered around its
@@ -716,11 +724,11 @@ def structure_text(structure: DiagramStructure) -> str:
 #: The line above a confirmed image reading's typed DFD.
 _DFD_LINE = (
     "The typed DFD that a person confirmed, from which this service wrote the"
-    " diagram above. Each row of `elements` is [name, technology, type, trust"
-    " zone], with a null trust zone where the reading places the element in"
-    " none. Each row of `data_flows` is [source, destination, direction, data,"
-    " protocol], each end by its element's name. A direction is one_way from"
-    " source to destination, two_ways, or none:"
+    f" diagram above. Each row of `elements` is [{', '.join(ELEMENT_COLUMNS)}],"
+    " with a null trust boundary where the reading places the element in"
+    f" none. Each row of `data_flows` is [{', '.join(FLOW_COLUMNS)}], each end"
+    " by its element's name. A direction is one_way from source to"
+    " destination, two_ways, or none:"
 )
 
 

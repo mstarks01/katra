@@ -6,16 +6,20 @@ from __future__ import annotations
 import pytest
 from pydantic import ValidationError
 
+from katra.model_size import MAX_ELEMENTS
 from katra.readings import (
     MAX_READ_ITEMS,
     DfdEnd,
+    EndMark,
     ImageRead,
+    ReadingRow,
     TypedDfd,
+    confirmed,
     flatten,
     require_confirmable,
 )
 from katra.system_model import DataFlow, ExternalEntity, Process
-from katra.validation import MAX_ELEMENTS
+from tests.factories import reading_row
 
 
 def node(name, group=None, type="process", technology="", stated=True):
@@ -115,7 +119,6 @@ class TestTheOutputSchema:
         )
         with pytest.raises(ValidationError):
             read([node("A")], [], [too_much])
-        assert MAX_READ_ITEMS == MAX_ELEMENTS
 
     def test_a_read_holds_no_more_items_than_a_system_model(self):
         nodes = [node(f"N{at}") for at in range(MAX_READ_ITEMS + 1)]
@@ -235,7 +238,22 @@ class TestTheEdgeEnds:
         )
         assert ends(dfd) == [(element_end("User"), element_end("API"))]
 
-    def test_an_end_at_a_plain_group_with_no_zone_and_two_nodes_adds_one(self):
+    def test_an_end_at_an_empty_plain_group_adds_one_unknown_element(self):
+        dfd = flatten(
+            read(
+                [node("User")],
+                [group("G", kind="group")],
+                [edge("node:User", "group:G"), edge("group:G", "node:User")],
+            )
+        )
+        added = dfd.elements[-1]
+        assert (added.name, added.type, added.trust_boundary) == ("G", "unknown", None)
+        assert ends(dfd) == [
+            (element_end("User"), element_end("G")),
+            (element_end("G"), element_end("User")),
+        ]
+
+    def test_an_end_at_a_plain_group_with_two_elements_stays_for_the_analyst(self):
         dfd = flatten(
             read(
                 [node("User"), node("A", group="G"), node("B", group="G")],
@@ -243,22 +261,102 @@ class TestTheEdgeEnds:
                 [edge("node:User", "group:G")],
             )
         )
-        assert (dfd.elements[-1].name, dfd.elements[-1].trust_boundary) == ("G", None)
-        assert ends(dfd) == [(element_end("User"), element_end("G"))]
+        assert [e.name for e in dfd.elements] == ["User", "A", "B"]
+        assert ends(dfd) == [(element_end("User"), DfdEnd(kind="group", name="G"))]
+        assert dfd.open_ends() == 1
 
-    def test_each_end_at_one_plain_group_points_at_one_added_element(self):
+    def test_an_empty_plain_group_whose_name_an_element_holds_stays_open(self):
+        dfd = flatten(
+            read(
+                [node("G")],
+                [group("G", kind="group")],
+                [edge("node:G", "group:G")],
+            )
+        )
+        assert dfd.open_ends() == 1
+
+
+class TestTheMarksOfTheRules:
+    """The draft marks each end that the edge-end rules pointed or left open,
+    and each element that they added, for the review page (story 11)."""
+
+    def test_each_pointed_end_is_marked_with_what_the_image_drew(self):
+        dfd = flatten(
+            read(
+                [node("User"), node("API", group="Z")],
+                [group("Z")],
+                [edge("node:User", "group:Z")],
+            )
+        )
+        assert dfd.end_marks == (
+            EndMark(
+                flow=0,
+                end="destination",
+                drawn_kind="trust_boundary",
+                drawn_at="Z",
+                members=("API",),
+            ),
+        )
+        assert dfd.added_elements == ()
+
+    def test_an_open_end_is_marked_with_the_elements_it_may_point_at(self):
         dfd = flatten(
             read(
                 [node("User"), node("A", group="G"), node("B", group="G")],
                 [group("G", kind="group")],
-                [edge("node:User", "group:G"), edge("group:G", "node:User")],
+                [edge("group:G", "node:User")],
             )
         )
-        assert [e.name for e in dfd.elements] == ["User", "A", "B", "G"]
-        assert ends(dfd) == [
-            (element_end("User"), element_end("G")),
-            (element_end("G"), element_end("User")),
-        ]
+        assert dfd.end_marks == (
+            EndMark(
+                flow=0,
+                end="source",
+                drawn_kind="group",
+                drawn_at="G",
+                members=("A", "B"),
+            ),
+        )
+
+    def test_each_added_element_is_marked(self):
+        dfd = flatten(
+            read(
+                [node("API")],
+                [group("Partner"), group("G", kind="group")],
+                [edge("node:API", "group:Partner"), edge("group:G", "node:API")],
+            )
+        )
+        assert dfd.added_elements == ("Partner", "G")
+        assert [mark.members for mark in dfd.end_marks] == [("Partner",), ("G",)]
+
+    def test_a_node_end_has_no_mark(self):
+        dfd = flatten(read([node("A"), node("B")], [], [edge("node:A", "node:B")]))
+        assert (dfd.end_marks, dfd.added_elements) == ((), ())
+
+    def test_the_confirm_drops_the_marks(self):
+        dfd = flatten(
+            read(
+                [node("User"), node("API", group="Z")],
+                [group("Z")],
+                [edge("node:User", "group:Z")],
+            )
+        )
+        held = confirmed(dfd)
+        assert (held.end_marks, held.added_elements) == ((), ())
+        assert held.data_flows == dfd.data_flows
+
+    def test_a_confirmed_row_holds_no_mark(self):
+        dfd = flatten(
+            read(
+                [node("User"), node("API", group="Z")],
+                [group("Z")],
+                [edge("node:User", "group:Z")],
+            )
+        )
+        row = reading_row("alice")
+        with pytest.raises(ValidationError, match="mark"):
+            ReadingRow.model_validate(row.model_dump() | {"dfd": dfd.model_dump()})
+        draft = reading_row("alice", state="draft")
+        assert ReadingRow.model_validate(draft.model_dump() | {"dfd": dfd.model_dump()})
 
 
 class TestTheConfirm:
@@ -276,6 +374,17 @@ class TestTheConfirm:
     def test_a_reading_whose_ends_are_elements_confirms(self):
         dfd = flatten(read([node("A"), node("B")], [], [edge("node:A", "node:B")]))
         assert require_confirmable(dfd) is dfd
+
+    def test_confirm_is_refused_over_the_element_limit_of_a_model(self):
+        """The gate counts each element, trust boundary and data flow."""
+        boundaries = [group(f"Z{at}") for at in range(MAX_ELEMENTS // 3)]
+        nodes = [node(f"N{at}", group=f"Z{at}") for at in range(MAX_ELEMENTS // 3)]
+        edges = [edge(f"node:N{at}", f"node:N{at}") for at in range(MAX_ELEMENTS // 3)]
+        dfd = flatten(read(nodes, boundaries, edges))
+        assert require_confirmable(dfd) is dfd
+        more = flatten(read([*nodes, node("One more")], boundaries, edges))
+        with pytest.raises(ValueError, match="delete"):
+            require_confirmable(more)
 
     def test_a_flat_reading_refuses_a_reference_to_nothing(self):
         with pytest.raises(ValidationError, match="names no element"):
@@ -309,8 +418,9 @@ def test_a_read_at_the_limits_flattens_into_a_bounded_reading():
     ]
     edges = [edge(f"node:N{at}", "group:G0") for at in range(MAX_READ_ITEMS)]
     dfd = flatten(read(nodes, groups, edges))
-    assert len(dfd.elements) == MAX_READ_ITEMS + 1
-    assert {flow.destination.name for flow in dfd.data_flows} == {"G0"}
+    assert len(dfd.elements) == MAX_READ_ITEMS
+    assert dfd.open_ends() == MAX_READ_ITEMS
+    assert all(len(mark.members) == MAX_READ_ITEMS for mark in dfd.end_marks)
 
 
 class TestNoEmoji:

@@ -124,10 +124,6 @@ UNIONS = (UnionType, Union)
 #: suppression: the constant still has to stay a subset, which
 #: :func:`test_no_declaration_outlives_its_subset` checks.
 PARTIAL: dict[tuple[str, str], str] = {
-    ("katra.validation", "_TYPE_CLASSES"): (
-        "the element types that name a class of the System Model; an unknown"
-        " type names none, and the gate checks no unknown type (ADR 0162)"
-    ),
     ("katra.sandbox", "READER_DENIED"): (
         "the system calls that the reader's filter refuses outright; the filter"
         " reads clone, each signal call, fcntl and ioctl by an argument"

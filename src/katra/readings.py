@@ -14,17 +14,16 @@ trust boundaries only:
   node with none is unplaced;
 - each plain group goes, and an edge end at a plain group moves to that
   group's nearest ``trust_zone`` group;
-- an edge end at a trust boundary points at the boundary's one element. At a
-  boundary with no element, code adds an ``unknown`` element named after it,
-  unless an element already holds that name; then the end stays for the
-  person.
-  With two or more, the end stays for the person, and :func:`require_confirmable`
-  refuses the reading until the person points it at an element.
+- an edge end at a trust boundary, or at a plain group with no ``trust_zone``
+  group above it, points at the one element in it. Where it holds no element,
+  code adds one ``unknown`` element named after it, unless an element already
+  holds that name. Otherwise the end stays open for the person, and
+  :func:`require_confirmable` refuses the reading until the person points it
+  at an element.
 
-A plain group with no ``trust_zone`` group above it has no boundary to move an
-end to. Such an end points at the one node in the group, or at one ``unknown``
-element that code adds for the group, named after it and unplaced. Where an element
-already holds that name, the added one takes " (2)", " (3)" and so on.
+The draft marks each end that these rules pointed or left open, and each
+element that they added, so the review page can list them. :func:`confirmed`
+drops the marks.
 
 The module imports no module that imports :mod:`katra.sources`, because a
 :class:`~katra.sources.Source` carries a :class:`SourceReading`.
@@ -33,17 +32,21 @@ The module imports no module that imports :mod:`katra.sources`, because a
 from __future__ import annotations
 
 import json
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import datetime, timedelta
+from operator import attrgetter
 from typing import Annotated, Literal, Self
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
 
 from katra.emoji import without_emoji
+from katra.model_size import MAX_ELEMENTS
 from katra.parsing import Sha256Hex
 
 __all__ = [
     "DIRECT_READING_LIFETIME",
+    "ELEMENT_COLUMNS",
+    "FLOW_COLUMNS",
     "MAX_READ_ITEMS",
     "READING_ID",
     "DfdBoundary",
@@ -52,6 +55,8 @@ __all__ = [
     "DfdFlow",
     "Direction",
     "ElementType",
+    "EndKind",
+    "EndMark",
     "ImageFacts",
     "ImageRead",
     "ReadingRow",
@@ -83,8 +88,8 @@ ReadingState = Literal["draft", "confirmed"]
 NAME_MAX_CHARS = 200
 DATA_MAX_CHARS = 1000
 #: The most nodes, groups or edges of one read: the System Model's element
-#: limit, which ``tests/test_readings.py`` holds to it.
-MAX_READ_ITEMS = 150
+#: limit.
+MAX_READ_ITEMS = MAX_ELEMENTS
 
 #: The shape of a reading ID: it carries its type, as a job ID does.
 READING_ID = r"^reading-[0-9a-f]{32}$"
@@ -231,12 +236,32 @@ class DfdBoundary(_Shape):
     origin: Origin
 
 
-class DfdEnd(_Shape):
-    """One end of a data flow: an element, or a trust boundary before the
-    person points the end at an element."""
+#: What a data flow end names: an element, or, before the person points the
+#: end at an element, the trust boundary or the plain group that the image
+#: drew it at.
+EndKind = Literal["element", "trust_boundary", "group"]
 
-    kind: Literal["element", "trust_boundary"]
+
+class DfdEnd(_Shape):
+    """One end of a data flow, by its kind and its name. An end of kind
+    ``group`` names a plain group that the reading does not keep, so its
+    :class:`EndMark` lists the elements in the group."""
+
+    kind: EndKind
     name: _PlainName
+
+
+class EndMark(_Shape):
+    """A draft's mark of a flow end that the edge-end rules pointed at an
+    element or left open (story 11): the flow by its position, the end, what
+    the image drew the end at, and the elements in it. A confirmed reading
+    holds no mark (ADR 0162)."""
+
+    flow: int = Field(ge=0)
+    end: Literal["source", "destination"]
+    drawn_kind: Literal["trust_boundary", "group"]
+    drawn_at: _PlainName
+    members: tuple[_PlainName, ...] = Field(max_length=2 * MAX_READ_ITEMS)
 
 
 class DfdFlow(_Shape):
@@ -258,6 +283,12 @@ class TypedDfd(_Shape):
     # The edge-end rules can add one element for each group.
     elements: tuple[DfdElement, ...] = Field(max_length=2 * MAX_READ_ITEMS)
     data_flows: tuple[DfdFlow, ...] = Field(max_length=MAX_READ_ITEMS)
+    #: The draft's marks of the edge-end rules: each end they pointed or left
+    #: open, and each element they added. The confirm drops them.
+    end_marks: tuple[EndMark, ...] = Field(default=(), max_length=2 * MAX_READ_ITEMS)
+    added_elements: tuple[_PlainName, ...] = Field(
+        default=(), max_length=MAX_READ_ITEMS
+    )
 
     @model_validator(mode="after")
     def _each_reference_names_one_item(self) -> Self:
@@ -272,30 +303,62 @@ class TypedDfd(_Shape):
             raise ValueError("an element names no trust boundary")
         for flow in self.data_flows:
             for end in (flow.source, flow.destination):
-                held = elements if end.kind == "element" else boundaries
-                if end.name not in held:
+                held = {"element": elements, "trust_boundary": boundaries}.get(end.kind)
+                if held is not None and end.name not in held:
                     raise ValueError(
                         f"a flow end names no {end.kind.replace('_', ' ')}"
                     )
+        if any(mark.flow >= len(self.data_flows) for mark in self.end_marks):
+            raise ValueError("an end mark names no data flow")
+        if any(name not in elements for name in self.added_elements):
+            raise ValueError("an added element mark names no element")
         return self
 
     def open_ends(self) -> int:
-        """How many flow ends are a trust boundary."""
+        """How many flow ends are not an element."""
         return sum(
-            end.kind == "trust_boundary"
+            end.kind != "element"
             for flow in self.data_flows
             for end in (flow.source, flow.destination)
         )
 
+    def items(self) -> int:
+        """How many elements, trust boundaries and data flows the reading
+        holds: the count that the gate holds to
+        :data:`~katra.model_size.MAX_ELEMENTS`."""
+        return len(self.elements) + len(self.trust_boundaries) + len(self.data_flows)
+
 
 def require_confirmable(dfd: TypedDfd) -> TypedDfd:
-    """``dfd``, or :class:`ValueError` while a flow end is a trust boundary."""
+    """``dfd``, or :class:`ValueError` while a flow end is not an element or
+    while the reading holds more items than a System Model may."""
     if dfd.open_ends():
         raise ValueError(
-            f"{dfd.open_ends()} data flow end(s) are a trust boundary; point each"
-            " end at an element"
+            f"{dfd.open_ends()} data flow end(s) are a trust boundary or a group;"
+            " point each end at an element"
+        )
+    if dfd.items() > MAX_ELEMENTS:
+        raise ValueError(
+            f"the reading holds {dfd.items()} elements, trust boundaries and data"
+            f" flows, over the {MAX_ELEMENTS} that a model may hold; delete some"
+            " of them, or split the diagram"
         )
     return dfd
+
+
+def confirmed(dfd: TypedDfd) -> TypedDfd:
+    """``dfd`` as a person confirms it: :func:`require_confirmable`, then
+    with no mark of the edge-end rules, because a confirmed end is the
+    person's claim (ADR 0162)."""
+    require_confirmable(dfd)
+    return dfd.model_copy(update={"end_marks": (), "added_elements": ()})
+
+
+def _require_confirmed(dfd: TypedDfd) -> None:
+    """Raise :class:`ValueError` unless ``dfd`` is a confirmed reading."""
+    require_confirmable(dfd)
+    if dfd.end_marks or dfd.added_elements:
+        raise ValueError("a confirmed reading holds no mark of the edge-end rules")
 
 
 def _without_emoji(value: object) -> object:
@@ -341,72 +404,93 @@ def flatten(read: ImageRead) -> TypedDfd:
     ]
     stated = {group.name: group.name_stated for group in read.groups}
 
-    def added(name: str, zone: str | None, *, stated: bool) -> DfdEnd:
+    added: list[str] = []
+
+    def add(name: str, zone: str | None) -> list[str]:
         elements.append(
             DfdElement(
                 name=name,
                 technology="",
                 type="unknown",
                 trust_boundary=zone,
-                name_stated=stated,
+                name_stated=stated[name],
                 origin="read",
             )
         )
-        return DfdEnd(kind="element", name=name)
+        added.append(name)
+        return [name]
+
+    group_nodes: dict[str, list[str]] = {}
 
     def in_group(name: str) -> list[str]:
-        # Each node whose chain of groups passes ``name``.
-        held = []
-        for node in read.nodes:
-            at = node.group
-            while at is not None and at != name:
-                at = groups[at].parent
-            if at == name:
-                held.append(node.name)
+        # Each node whose chain of groups passes ``name``, walked once for
+        # each group.
+        if name not in group_nodes:
+            group_nodes[name] = []
+            for node in read.nodes:
+                at = node.group
+                while at is not None and at != name:
+                    at = groups[at].parent
+                if at == name:
+                    group_nodes[name].append(node.name)
+        return group_nodes[name]
+
+    def members(kind: str, name: str) -> list[str]:
+        # The elements that an end drawn at ``name`` may point at. An empty
+        # trust boundary or plain group gets one ``unknown`` element named
+        # after it, unless an element already holds that name.
+        held = (
+            [e.name for e in elements if e.trust_boundary == name]
+            if kind == "trust_boundary"
+            else in_group(name)
+        )
+        if not held and name in added:
+            return [name]
+        if not held and name not in {e.name for e in elements}:
+            return add(name, name if kind == "trust_boundary" else None)
         return held
 
-    # The end of each plain group with no trust zone above it, so each edge
-    # at the group ends at one element, and each group is walked once.
-    stand_ins: dict[str, DfdEnd] = {}
+    marks: list[EndMark] = []
 
-    def end_of(end: ReadEnd) -> DfdEnd:
+    def end_of(end: ReadEnd, flow: int, side: str) -> DfdEnd:
         if end.kind == "node":
             return DfdEnd(kind="element", name=end.name)
         zone = zone_of(end.name)
-        taken = {element.name for element in elements}
-        if zone is None:
-            if end.name in stand_ins:
-                return stand_ins[end.name]
-            members = in_group(end.name)
-            if len(members) == 1:
-                stand_ins[end.name] = DfdEnd(kind="element", name=members[0])
-                return stand_ins[end.name]
-            name, count = end.name, 1
-            while name in taken:
-                count += 1
-                name = f"{end.name} ({count})"
-            stand_ins[end.name] = added(name, None, stated=stated[end.name])
-            return stand_ins[end.name]
-        members = [e.name for e in elements if e.trust_boundary == zone]
-        if len(members) == 1:
-            return DfdEnd(kind="element", name=members[0])
-        if not members and zone not in taken:
-            return added(zone, zone, stated=stated[zone])
-        return DfdEnd(kind="trust_boundary", name=zone)
+        kind: Literal["trust_boundary", "group"] = (
+            "group" if zone is None else "trust_boundary"
+        )
+        name = end.name if zone is None else zone
+        held = members(kind, name)
+        marks.append(
+            EndMark(
+                flow=flow,
+                end="source" if side == "source" else "destination",
+                drawn_kind=kind,
+                drawn_at=name,
+                members=tuple(held),
+            )
+        )
+        if len(held) == 1:
+            return DfdEnd(kind="element", name=held[0])
+        return DfdEnd(kind=kind, name=name)
 
     flows = tuple(
         DfdFlow(
-            source=end_of(edge.source),
-            destination=end_of(edge.target),
+            source=end_of(edge.source, at, "source"),
+            destination=end_of(edge.target, at, "destination"),
             direction=edge.direction,
             data=edge.data,
             protocol=edge.protocol,
             origin="read",
         )
-        for edge in read.edges
+        for at, edge in enumerate(read.edges)
     )
     return TypedDfd(
-        trust_boundaries=boundaries, elements=tuple(elements), data_flows=flows
+        trust_boundaries=boundaries,
+        elements=tuple(elements),
+        data_flows=flows,
+        end_marks=tuple(marks),
+        added_elements=tuple(added),
     )
 
 
@@ -423,22 +507,35 @@ def json_table(rows: Sequence[object]) -> str:
     return "[\n" + ",\n".join(map(json_row, rows)) + "]"
 
 
+#: **The one row layout of a reading in a prompt**: each column of a row of
+#: ``elements`` and of ``data_flows``, by the words that the prompt names it
+#: with, and the value it reads. :func:`dfd_text` writes the rows from it,
+#: and :mod:`katra.sources` writes the prompt's line about the rows from it.
+ELEMENT_COLUMNS: dict[str, Callable[[DfdElement], object]] = {
+    "name": attrgetter("name"),
+    "technology": attrgetter("technology"),
+    "type": attrgetter("type"),
+    "trust boundary": attrgetter("trust_boundary"),
+}
+FLOW_COLUMNS: dict[str, Callable[[DfdFlow], object]] = {
+    "source": attrgetter("source.name"),
+    "destination": attrgetter("destination.name"),
+    "direction": attrgetter("direction"),
+    "data": attrgetter("data"),
+    "protocol": attrgetter("protocol"),
+}
+
+
 def dfd_text(dfd: TypedDfd) -> str:
     """The facts of ``dfd`` that extraction reads, as JSON with one row on
-    each line: the one render of a reading in a prompt.
-
-    A row of ``elements`` is ``[name, technology, type, trust boundary]``,
-    and a row of ``data_flows`` is ``[source, destination, direction, data,
-    protocol]``, each end by its element's name.
-    """
-
+    each line in the layout of :data:`ELEMENT_COLUMNS` and
+    :data:`FLOW_COLUMNS`: the one render of a reading in a prompt."""
     boundaries: list[object] = [b.name for b in dfd.trust_boundaries]
     elements: list[object] = [
-        [e.name, e.technology, e.type, e.trust_boundary] for e in dfd.elements
+        [read(e) for read in ELEMENT_COLUMNS.values()] for e in dfd.elements
     ]
     flows: list[object] = [
-        [f.source.name, f.destination.name, f.direction, f.data, f.protocol]
-        for f in dfd.data_flows
+        [read(f) for read in FLOW_COLUMNS.values()] for f in dfd.data_flows
     ]
     return (
         f'{{"trust_boundaries":{json_table(boundaries)},\n'
@@ -475,7 +572,7 @@ class SourceReading(_Shape):
 
     @model_validator(mode="after")
     def _each_end_is_an_element(self) -> Self:
-        require_confirmable(self.dfd)
+        _require_confirmed(self.dfd)
         return self
 
 
@@ -511,7 +608,7 @@ class ReadingRow(_Shape):
                 " a draft names neither"
             )
         if self.state == "confirmed":
-            require_confirmable(self.dfd)
+            _require_confirmed(self.dfd)
         return self
 
     def expired(self, now: datetime) -> bool:

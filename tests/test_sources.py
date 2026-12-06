@@ -10,6 +10,7 @@ rule. One case in ``test_execution`` proves the executor actually calls this.
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import get_args
 
@@ -458,3 +459,22 @@ class TestASourceFromAReading:
         reading = reading_source().reading
         with pytest.raises(ValidationError, match="diagram"):
             Source(kind="description", label="Notes", text="x", reading=reading)
+
+
+def test_the_prompt_names_the_columns_of_each_row_of_a_reading():
+    """The line above a reading's rows and the rows read one layout."""
+    source = reading_source()
+    document = " ".join(
+        render_sources([source], {source.label: source.reading.dfd}).split()
+    )
+    rows = json.loads(dfd_text(source.reading.dfd))
+    assert "[name, technology, type, trust boundary]" in document
+    assert "[source, destination, direction, data, protocol]" in document
+    assert rows["elements"][1] == [
+        "Web App",
+        "Cloud Run",
+        "process",
+        "Internal Network",
+    ]
+    assert rows["data_flows"][0] == ["Customer", "Web App", "one_way", "Login", "HTTPS"]
+    assert "trust zone]" not in document
