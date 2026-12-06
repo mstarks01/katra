@@ -443,7 +443,9 @@ class TestCapabilityBands:
         from types import SimpleNamespace
 
         bands = ((framework, band),) if kind == "capability" else ()
-        return SimpleNamespace(kind=kind, score=score, framework_bands=bands)
+        return SimpleNamespace(
+            kind=kind, score=score, framework_bands=bands, conflict=None
+        )
 
     def test_another_framework_s_bands_leave_this_one_s_floor_alone(self):
         """One framework's bands never decide another's floor (ADR 0071)."""
