@@ -18,6 +18,7 @@ import importlib
 import json
 import shutil
 import types
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -48,7 +49,8 @@ CORPUS = REPO_ROOT / "evals" / "corpus"
 #: The functions and modules that read holdout cases, and why. Every other
 #: caller of ``load_corpus`` outside the tests filters through
 #: ``development_cases``, and every other caller of ``load_case`` calls
-#: ``refuse_holdout`` or ``diagnosable`` in the same function.
+#: ``refuse_holdout`` or ``diagnosable`` on the same case before it, or around
+#: it.
 HOLDOUT_READERS = {
     "evals/harness/run.py:command_run": "a sweep scores every case",
     "evals/harness/run.py:command_score": "scoring reports holdout figures apart",
@@ -85,6 +87,11 @@ HOLDOUT_READERS = {
     **dict.fromkeys(
         (
             "evals/experiments/QA-2026-10-09-03/summarize.py",
+            "evals/experiments/QA-2026-10-22-01/e8_count.py",
+            "evals/experiments/QA-2026-10-22-01/e8_read.py",
+            "evals/experiments/QA-2026-11-02-03/trace_lane_input.py",
+            "evals/experiments/QA-2026-11-06-02/stated_authentication.py",
+            "evals/experiments/QA-2026-11-06-02/zones.py",
             "evals/experiments/QA-2026-11-02-05/position_ballot.py",
             "evals/experiments/QA-2026-11-02-05/position_rescore.py",
             "evals/experiments/QA-2026-11-02-05/read_ballot.py",
@@ -133,19 +140,28 @@ def _loaders() -> set[str]:
     return found
 
 
-def _sites(relative: str, tree: ast.Module, module_of) -> set[str]:
-    """The functions of one module that read a case unfiltered.
+def _sites(
+    relative: str, tree: ast.Module, module_of: Callable[[], object]
+) -> set[str]:
+    """The functions of one module that read a case unfiltered, and the
+    module's own path where its top level reads one.
 
     A ``load_corpus`` call is filtered inside ``development_cases``. A
     ``load_case`` call is filtered by a call of ``refuse_holdout`` or
-    ``diagnosable`` that comes before it in the same function and takes the
-    same case, or that holds the ``load_case`` call as its argument.
+    ``diagnosable`` in the same function, not in a function inside it, that
+    comes before it and takes the same case, or that holds the ``load_case``
+    call as its argument. An experiment script's top level is read by the
+    names of its calls alone, because an import of such a script runs it.
     """
+    scopes: list[tuple[str, ast.AST]] = [(relative, tree)]
+    scopes += [
+        (f"{relative}:{node.name}", node)
+        for node in ast.walk(tree)
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)
+    ]
     found = set()
-    for function in ast.walk(tree):
-        if not isinstance(function, ast.FunctionDef | ast.AsyncFunctionDef):
-            continue
-        calls = [call for call in ast.walk(function) if isinstance(call, ast.Call)]
+    for site, scope in scopes:
+        calls = _own_calls(scope)
         wrapped = {
             id(argument)
             for call in calls
@@ -160,12 +176,28 @@ def _sites(relative: str, tree: ast.Module, module_of) -> set[str]:
                 _guards(guard, call) for guard in guards
             ):
                 continue
-            module = module_of()
+            by_name = scope is tree and relative.startswith("evals/experiments/")
+            module = UNRESOLVED if by_name else module_of()
             if module is UNRESOLVED or _resolves_to_the_loader(
                 module, call.func, _READERS[_name(call)]
             ):
-                found.add(f"{relative}:{function.name}")
+                found.add(site)
     return found
+
+
+def _own_calls(scope: ast.AST) -> list[ast.Call]:
+    """The calls of ``scope`` itself: none inside a function or a class
+    within it, which is a scope of its own."""
+    calls = []
+    pending = list(ast.iter_child_nodes(scope))
+    while pending:
+        node = pending.pop()
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
+            continue
+        if isinstance(node, ast.Call):
+            calls.append(node)
+        pending.extend(ast.iter_child_nodes(node))
+    return calls
 
 
 def _guards(guard: ast.Call, read: ast.Call) -> bool:
@@ -543,6 +575,15 @@ _IMPORTED = types.SimpleNamespace(load_case=load_case, refuse_holdout=refuse_hol
         ("refuse_holdout(a)\n    load_case(CORPUS / b)", True),
         ("load_case(CORPUS / case_id)\n    refuse_holdout(case_id)", True),
         ("refuse_holdout(entry.case)\n    load_case(CORPUS / entry.case)", False),
+        ("diagnosable(load_case(CORPUS / case_id))", False),
+        ("refuse_holdout(case_id)\n    load_case(case_dir=CORPUS / case_id)", True),
+        (
+            (
+                "def check():\n        refuse_holdout(case_id)\n"
+                "    load_case(CORPUS / case_id)"
+            ),
+            True,
+        ),
     ],
 )
 def test_a_guard_binds_only_before_the_read_and_on_its_case(body, reported):
@@ -558,3 +599,17 @@ def test_a_script_that_does_not_import_fails_on_any_read_of_a_case():
     through."""
     source = "def read(case_id):\n    helpers.load_case(CORPUS / case_id)\n"
     assert _sites_in(source, UNRESOLVED) == {"x.py:read"}
+
+
+def test_a_read_at_module_level_is_reported_under_the_module():
+    """A read outside every function is reported under the module's path,
+    and in an experiment script by its name alone, with no import."""
+    source = "CASE = helpers.load_case(CORPUS / '21-partner-export-api')\n"
+    assert _sites_in(source, UNRESOLVED) == {"x.py"}
+    assert _sites("evals/experiments/x.py", ast.parse(source), _no_import) == {
+        "evals/experiments/x.py"
+    }
+
+
+def _no_import() -> object:
+    raise AssertionError("an experiment script is read by name, never imported")
