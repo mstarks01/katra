@@ -1483,17 +1483,21 @@ page can ask each question once and list the elements under it by their
 
 `conflict` is `null` unless the Sources state different values for the
 field ([ADR 0163](adr/0163-an-answer-is-the-adjudication-of-a-conflict.md)).
-It is then `{lead, question, lines, compared}`, in fixed words: the lead
-sentence "Your sources state this differently.", the question of the field
-about the element, and one line for each value. A line gives the value, then
-each Source that states it and its quote. A confirmed reading shows "the
-confirmed diagram reading" in place of its quote. The values come first among
-the `choices`, and the question comes before each field question with no
-conflict in its framework's turn. Where the deployment sets
+It is then `{lead, question, values, reading_words, note, compared}`. `lead`
+is the sentence "Your sources state this differently.", and `question` is the
+question of the field about the element. Each entry of `values` is `{value,
+label, said}`: the value as a choice takes it, its label, and each Source that
+states it as `{source, quote}`. A confirmed reading has a `quote` of `null`;
+show `reading_words`, "the confirmed diagram reading", in its place. Show each
+quote as the text of its own element, so a quote that holds a quotation mark
+shows as written. The values come first among the `choices`. The question
+comes before each field question with no conflict in its framework's turn, it
+passes the floor, and it needs no prior rate. Where the deployment sets
 `KATRA_ASSERTIONS` off, no rows compare the Sources. A zone question about an
 element that a confirmed reading places then has `compared` false, `lead`
-`null`, and one line: "This deployment does not compare sources, so their
-values are not shown." It keeps its place in the list. Show each string as text.
+`null`, no `values`, and the `note` "This deployment does not compare sources,
+so their values are not shown." It keeps its place in the list, and the floor
+applies. Show each string as text.
 
 `reasons` gives the effect sentence of each rule that reads the fact on the
 element: what an answer informs. Where no rule reads the fact, it gives one

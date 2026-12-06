@@ -125,6 +125,7 @@ from katra.visible_text import visible
 
 __all__ = [
     "CONFLICT_LEAD",
+    "CONFLICT_REASON",
     "GATE_REASON",
     "KIND_REASON",
     "NOT_COMPARED",
@@ -132,10 +133,12 @@ __all__ = [
     "QUESTION_PRIOR",
     "QUESTION_PRIOR_PATH",
     "READING_QUOTE",
+    "ConflictValue",
     "EarlyQuestion",
     "PriorError",
     "PriorRow",
     "SourceConflict",
+    "SourceStatement",
     "asked_parent",
     "capability_questions",
     "early_questions",
@@ -163,6 +166,10 @@ KIND_REASON = "An answer informs which findings about {covers} the analysis repo
 #: The reason a gate question gives, once for each framework it decides.
 GATE_REASON = "Whether the {framework} analysis runs depends on this fact."
 
+#: The reason a conflict question gives where no rule reads its fact and no
+#: prior rate names it (ADR 0163).
+CONFLICT_REASON = "An answer settles which value the analysis reads."
+
 #: The first sentence of a question on a fact that the Sources state
 #: differently (ADR 0163).
 CONFLICT_LEAD = "Your sources state this differently."
@@ -176,28 +183,58 @@ NOT_COMPARED = (
 
 
 @dataclass(frozen=True)
+class SourceStatement:
+    """One Source that states a value, and its quote, or ``None`` for a
+    confirmed reading, which a page shows as :data:`READING_QUOTE`."""
+
+    source: str
+    quote: str | None
+
+    def to_json(self) -> dict[str, object]:
+        return {"source": self.source, "quote": self.quote}
+
+
+@dataclass(frozen=True)
+class ConflictValue:
+    """One value of a conflict: the value, its label on a page, and each
+    Source that states it."""
+
+    value: str
+    label: str
+    said: tuple[SourceStatement, ...]
+
+    def to_json(self) -> dict[str, object]:
+        return {
+            "value": self.value,
+            "label": self.label,
+            "said": [statement.to_json() for statement in self.said],
+        }
+
+
+@dataclass(frozen=True)
 class SourceConflict:
     """The values that the Sources state for one open fact (ADR 0163).
 
     ``question`` is the question of the predicate whose rows disagree, about
-    the element. ``lines`` holds one line for each value: the value as a page
-    names it, then each Source that states it and its quote, or
-    :data:`READING_QUOTE` for a confirmed reading. ``values`` holds the values
-    in the order of ``lines``. ``compared`` is false where the deployment has
-    no rows, so no code knows that the Sources disagree: the page then shows
-    no lead sentence, and :data:`NOT_COMPARED` in place of the lines.
+    the element. ``values`` holds each value with the Sources that state it.
+    A page shows each quote as the text of its own element, so a quote that
+    holds a quotation mark shows as written. ``compared`` is false where the
+    deployment has no rows, so no code knows that the Sources disagree: the
+    page then shows no lead sentence and no values, and :data:`NOT_COMPARED`
+    in their place.
     """
 
     question: str
-    lines: tuple[str, ...]
-    values: tuple[str, ...]
+    values: tuple[ConflictValue, ...]
     compared: bool = True
 
     def to_json(self) -> dict[str, object]:
         return {
             "lead": CONFLICT_LEAD if self.compared else None,
             "question": self.question,
-            "lines": list(self.lines) if self.compared else [NOT_COMPARED],
+            "values": [value.to_json() for value in self.values],
+            "reading_words": READING_QUOTE,
+            "note": None if self.compared else NOT_COMPARED,
             "compared": self.compared,
         }
 
@@ -559,6 +596,16 @@ def _early_questions(
                 for candidate in reading:
                     if rules[candidate.rule_id].effect not in said:
                         said.append(rules[candidate.rule_id].effect)
+    # A conflict between Sources is asked with no prior rate, for each
+    # framework the job runs (ADR 0163).
+    for key in disagreements:
+        ref = key_ref(key)
+        if key in score or key in decided or not runnable:
+            continue
+        if open_attribute(model, ref.element_id, ref.attribute, catalog):
+            score[key] = relevance[key] = 0.0
+            helps[key] = list(runnable)
+            reasons[key] = [CONFLICT_REASON]
     asked = [
         _question(
             key,
@@ -613,7 +660,8 @@ def _question(
     group, heading = group_of(ref)
     form = answer_form(key, model, catalog)
     if conflict is not None:
-        first = tuple(value for value in conflict.values if value in form.choices)
+        stated = [each.value for each in conflict.values]
+        first = tuple(value for value in stated if value in form.choices)
         rest = tuple(choice for choice in form.choices if choice not in first)
         form = replace(form, choices=first + rest)
     return EarlyQuestion(
@@ -693,31 +741,33 @@ def _conflict_of(
     subjects: Mapping[str, str],
     readings: Collection[str],
 ) -> SourceConflict:
-    """One conflict's fixed words: each value, its Sources and their quotes.
+    """One conflict's values: each value, its Sources and their quotes.
 
     A span of a confirmed reading on a row of the ``origin`` ``reading``
-    shows :data:`READING_QUOTE` in place of the reading's line. No other
+    has no quote, and a page shows :data:`READING_QUOTE` in its place. No other
     span of such a row quotes a reading, because the assertion pass's zone
     quotes of a reading drop, so another Source that joined the row shows
     its quote. A row of another origin always shows its quotes. A value reads
     by the element names and the catalog's subject labels
     (:func:`~katra.open_facts.value_label`)."""
 
-    def line(value: str) -> str:
-        said = [
-            f"{visible(span.source_label)}, {READING_QUOTE}"
-            if entry.origin == "reading" and span.source_label in readings
-            else f'{visible(span.source_label)}, "{visible(span.quote)}"'
+    def stated(value: str) -> ConflictValue:
+        said = tuple(
+            SourceStatement(
+                source=visible(span.source_label),
+                quote=None
+                if entry.origin == "reading" and span.source_label in readings
+                else visible(span.quote),
+            )
             for entry in rows[value]
             for span in entry.support
-        ]
-        shown = value_label(rows[value][0], names, subjects)
-        return f"{visible(shown)}: {'; '.join(said)}"
+        )
+        label = visible(value_label(rows[value][0], names, subjects))
+        return ConflictValue(value=value, label=label, said=said)
 
     return SourceConflict(
         question=predicate.question.format(subject=names.get(subject, subject)),
-        lines=tuple(map(line, values)),
-        values=tuple(values),
+        values=tuple(map(stated, values)),
     )
 
 
@@ -742,7 +792,6 @@ def uncompared(
             asked,
             conflict=SourceConflict(
                 question=question.format(subject=asked.element),
-                lines=(),
                 values=(),
                 compared=False,
             ),

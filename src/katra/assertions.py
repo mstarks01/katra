@@ -3063,7 +3063,13 @@ def _resolve(
                 *entry.support,
                 *(s for s in held.support if s not in entry.support),
             ]
-            entry = Assertion(**{**dict(entry), "support": joined})
+            entry = Assertion(
+                **{
+                    **dict(entry),
+                    "support": joined,
+                    "exclusive": entry.exclusive or held.exclusive,
+                }
+            )
         kept[identity] = entry
 
     entries, cut = _bounded(kept.values())

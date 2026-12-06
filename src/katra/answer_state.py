@@ -286,10 +286,14 @@ def passes_floor(question: EarlyQuestion, listed: Sequence[EarlyQuestion]) -> bo
     of a framework's questions shares one band, as in a level 1 job, the band
     tells them nothing and the floor alone decides. **Each framework's bands
     are read apart** (ADR 0071): a framework with more bands, selected beside
-    it, cannot move another framework's questions over the floor.
+    it, cannot move another framework's questions over the floor. **A
+    question on a fact that the Sources state differently passes** (ADR
+    0163): the person settles the conflict before the analysis, whatever the
+    score. Where no rows compared the Sources, it is an ordinary question.
     """
     kind = _early_kind(question)
-    if question.score >= EARLY_RULES[kind].floor:
+    compared = question.conflict is not None and question.conflict.compared
+    if compared or question.score >= EARLY_RULES[kind].floor:
         return True
     for name, band in question.framework_bands:
         bands = {
