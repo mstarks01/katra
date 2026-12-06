@@ -45,10 +45,21 @@ over known facts places each node, so code applies it, and the model does not.
 flow ends at an element, never at a trust boundary. Code points an edge end at
 a trust zone to the one node in that zone. When the zone holds no node, code
 adds a node of type `unknown` in the zone, named after it, and points the end
-there. When the zone holds two or more nodes, the person points the end at one
-of them, or adds a node of type `unknown` in the zone. The page lists each such
-end for the person to check, and it refuses a confirm while an end is a zone.
-The reading records no field for the origin of an end: a confirmed end is the
+there. When a node already holds that name, code adds no node, and the end
+stays for the person. When the zone holds two or more nodes, the person points
+the end at one of them, or adds a node of type `unknown` in the zone.
+
+An edge end at a plain group with no `trust_zone` group above it follows the
+same rule. Code points it at the one node in the group, or adds one unplaced
+node of type `unknown` named after an empty group. When a node already holds
+that name, or the group holds two or more nodes, the end stays for the person.
+
+The draft marks each end that these rules point or leave open, with the zone
+or group that the image drew it at and the nodes in it, and each node that
+they add. The page lists each mark for the person to check. It refuses a
+confirm while an end is not a node, and while the reading holds more
+elements, trust boundaries and data flows than a System Model may. The confirm drops the marks. The confirmed
+reading records no field for the origin of an end: a confirmed end is the
 person's claim.
 
 **The typed DFD is a field of the Source.** A `diagram` Source from a

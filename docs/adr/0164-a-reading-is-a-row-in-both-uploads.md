@@ -37,6 +37,13 @@ upload's row names none. The edits and the confirmation write to the row. The
 form submits the reading ID, and the server builds the Source from the row.
 `/analyze` and `/v1` both refuse a submitted field.
 
+**A direct upload's row holds the image name.** The row of a Files reading
+takes its label from its Owner File. The row of a direct upload has no Owner
+File, so it holds the name of the uploaded image in `name`, and the Source
+takes that name as its label. A row holds `owner_file_id` or `name`, never
+both and never neither. The store refuses a name that a Source refuses as a
+label.
+
 **A job keeps no image bytes.** The reading's field holds the SHA-256 of the
 decoded PNG, the model that read it, and the Account and the time of the
 confirmation. A person who wants to keep the image uses the Files upload.
@@ -46,7 +53,7 @@ optional field, `image`, with the PNG's SHA-256 and the model. The report page
 shows "Read from an image" and the digest beside the label. A shared report
 does not name an Account, for the reason that ADR 0119 keeps `owner_file_id`
 out of `SourceRef`. The field defaults to `None`, so `SCHEMA_VERSION` stays
-`"4.2"`, as in ADR 0119.
+`"4.3"`, as in ADR 0119.
 
 **A direct upload's row expires at a fixed age.** The server deletes the row
 24 hours after it creates it, whether a job used it or not. A submission that
