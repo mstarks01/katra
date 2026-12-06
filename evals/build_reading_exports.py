@@ -25,7 +25,6 @@ evals/build_reading_exports.py``. It is offline.
 from __future__ import annotations
 
 import json
-import re
 import shutil
 from pathlib import Path
 
@@ -49,14 +48,14 @@ EXPORT = "-export"
 #: The viewport of the page: wide enough for the widest case's drawing.
 VIEWPORT = {"width": 2400, "height": 1600}
 
+#: The report page's first style block, with the workspace style where the
+#: page puts it.
+_REPORT = (EVALS.parent / "webapp/report_view.html").read_text(encoding="utf-8")
+_STYLE = _REPORT[
+    _REPORT.index(">", _REPORT.index("<style")) + 1 : _REPORT.index("</style>")
+].replace("<!--workspace_style-->", WORKSPACE_STYLE)
 #: The page: the report's style and palette, a figure, and the drawing
 #: module.
-#: The report page's style, with the workspace style where the page puts it.
-_STYLE = re.search(
-    r"<style[^>]*>(.*?)</style>",
-    (EVALS.parent / "webapp/report_view.html").read_text(encoding="utf-8"),
-    re.DOTALL,
-)[1].replace("<!--workspace_style-->", WORKSPACE_STYLE)
 _PAGE = (
     f"<!doctype html><style>{_STYLE}"
     " body { margin: 0; } #d { display: inline-block; padding: 16px; margin: 0;"

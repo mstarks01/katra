@@ -58,6 +58,7 @@ NOT_A_MEASUREMENT = {
         " it would make every pair differ"
     ),
     "build_diagrams.main": "rebuilds the committed diagram of each case",
+    "build_reading_exports.main": ("rebuilds the committed export image of each case"),
     "build_review_docs.main": "rebuilds the committed review document of each case",
     "calibration_labels.build_pairs.main": "rebuilds the committed calibration pairs",
     "verify_corpus.write_shas": "stamps each case's source digests",

@@ -382,9 +382,9 @@ class TestTheGate:
         empty = ImageRead(outcome="no_dfd", reason="unreadable")
         reported = score_reading(whiteboard, empty)
         assert not reported.gated
-        assert read_gate([reported]).passed is None
+        assert read_gate([reported], READING_GATE).passed is None
         whole = score_reading(case_entry, fake_read(case_entry.answer))
-        reading = read_gate([whole, reported])
+        reading = read_gate([whole, reported], READING_GATE)
         assert reading.entries == 1
         assert reading.passed is True
         assert reading.element_recall == 1.0
@@ -396,7 +396,7 @@ class TestTheGate:
         answer = case_entry.answer
         retyped = {e.id: {"type": "data_store"} for e in answer.processes}
         score = score_reading(case_entry, fake_read(answer, **retyped))
-        reading = read_gate([score])
+        reading = read_gate([score], READING_GATE)
         assert reading.element_recall == 1.0
         assert reading.wrong_share is not None and reading.wrong_share > 0.05
         assert reading.passed is False

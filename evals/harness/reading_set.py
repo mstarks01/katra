@@ -38,7 +38,7 @@ from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal, TypeVar, get_args
+from typing import Any, Literal, TypeVar, cast, get_args
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
@@ -84,7 +84,8 @@ READINGS = EVALS / "readings"
 #: a photo of a whiteboard, or a network diagram.
 ReadingKind = Literal["export", "screenshot", "whiteboard", "network"]
 #: The kinds whose images the gate reads, where the answer is a corpus case.
-GATED_KINDS: frozenset[ReadingKind] = frozenset({"export", "screenshot"})
+GatedKind = Literal["export", "screenshot"]
+GATED_KINDS: frozenset[GatedKind] = frozenset(get_args(GatedKind))
 
 #: The file of an entry's answer, where the answer is no corpus case.
 ANSWER_FILE = "model.json"
@@ -93,7 +94,7 @@ ENTRY_FILE = "entry.json"
 #: image that the upload takes.
 IMAGE_STEM = "image"
 ImageSuffix = Literal[".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".tiff"]
-IMAGE_SUFFIXES: frozenset[str] = frozenset(get_args(ImageSuffix))
+IMAGE_SUFFIXES: frozenset[ImageSuffix] = frozenset(get_args(ImageSuffix))
 #: The name of an entry folder: ``<NN>-<slug>``.
 ENTRY_DIR = r"^[0-9]{2}-[a-z0-9]+(-[a-z0-9]+)*$"
 
@@ -157,7 +158,7 @@ def _image(entry_dir: Path) -> Path:
     return images[0]
 
 
-def load_reading(entry_dir: Path, corpus_dir: Path = CORPUS) -> ReadingCase:
+def load_reading(entry_dir: Path, corpus_dir: Path) -> ReadingCase:
     """Load one entry folder, or raise :class:`ReadingSetError`."""
     if not re.fullmatch(ENTRY_DIR, entry_dir.name):
         raise ReadingSetError(f"{entry_dir.name}: an entry folder is <NN>-<slug>")
@@ -265,12 +266,12 @@ _UNSTATED: Mapping[type[ZonedElement], Mapping[str, object]] = {
 }
 
 
-def _derived(kind: type[E], fields: Mapping[str, object]) -> E:
+def _derived(kind: type[E], fields: Mapping[str, Any]) -> E:
     """An element of ``kind`` with ``fields``, under the ID that
     :func:`~katra.system_model.derive_element_id` derives from them. Raises
     :class:`ValueError` where the name has no slug."""
-    element_id = derive_element_id(kind.model_construct(**fields))
-    return kind.model_validate({**fields, "id": element_id})
+    element_id = derive_element_id(kind.model_construct(None, **fields))
+    return cast(E, kind.model_validate({**fields, "id": element_id}))
 
 
 def reading_model(read: TypedDfd | ImageRead) -> ConvertedReading:
@@ -569,9 +570,7 @@ class GateReading:
     passed: bool | None
 
 
-def read_gate(
-    scores: Sequence[ReadingScore], gate: ReadingGate = READING_GATE
-) -> GateReading:
+def read_gate(scores: Sequence[ReadingScore], gate: ReadingGate) -> GateReading:
     """Read ``gate`` over the gated entries of ``scores``. The other entries
     are reported by :func:`render` and do not gate."""
     gated = [score for score in scores if score.gated]

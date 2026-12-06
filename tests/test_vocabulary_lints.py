@@ -681,6 +681,10 @@ _CATALOG_ROW_IDS = (
 #: its members as a type. :func:`test_no_open_declaration_outlives_its_table`
 #: refuses an entry that names no such table.
 OPEN: dict[tuple[str, str], str] = {
+    ("evals.harness.reading_set", "_UNSTATED"): (
+        "the fields that each System Model element class adds, keyed by the"
+        " class; pydantic and not a Literal states the field names"
+    ),
     ("katra.source_requests", "METADATA_ADDRESSES"): (
         "IP addresses of the cloud metadata services, which a resolver gives"
         " as free text, so no value in the code carries them as a type"
