@@ -37,10 +37,17 @@ _ENTITY = re.compile(r"&(?:#[0-9]+|#[xX][0-9a-fA-F]+|[A-Za-z][A-Za-z0-9]*);")
 #: A CSS escape: a backslash and one to six hexadecimal digits.
 _CSS_ESCAPE = re.compile(r"\\([0-9a-fA-F]{1,6})")
 
+#: A CSS escape that a script writes in a string literal: the backslash is
+#: doubled, as in ``el.style.content = '"\\26A0"'``.
+_SCRIPT_CSS_ESCAPE = re.compile(r"\\\\([0-9a-fA-F]{1,6})")
+
+#: The character that CSS reads for an escape past U+10FFFF.
+_CSS_REPLACEMENT = 0xFFFD
+
 #: The escape forms that each kind of file can write.
 _FORMS_BY_SUFFIX = {
     ".py": ("code", "name", "entity"),
-    ".js": ("code", "entity"),
+    ".js": ("code", "entity", "script-css"),
     ".html": ("code", "entity", "css"),
     ".css": ("css",),
 }
@@ -73,9 +80,13 @@ def _code_points(text: str, suffix: str) -> Iterator[int | str]:
             if decoded == match.group():
                 continue
             yield from map(ord, decoded)
-    if "css" in forms:
-        for match in _CSS_ESCAPE.finditer(text):
-            yield int(match[1], 16)
+    css = [_CSS_ESCAPE] * ("css" in forms) + [_SCRIPT_CSS_ESCAPE] * (
+        "script-css" in forms
+    )
+    for pattern in css:
+        for match in pattern.finditer(text):
+            code = int(match[1], 16)
+            yield _CSS_REPLACEMENT if code > 0x10FFFF else code
 
 
 def _escaped_findings(text: str, suffix: str) -> set[str]:
@@ -119,6 +130,10 @@ def test_the_app_s_own_pages_hold_no_emoji():
         (r'"\N{WARNING SIGN}"', ".py", {"U+26A0"}),
         ("&#x1F5D1; &#9888; &hearts;", ".html", {"U+1F5D1", "U+26A0", "U+2665"}),
         (r'content: "\26A0";', ".css", {"U+26A0"}),
+        (r'content: "\FFFFFF";', ".css", set()),
+        (r"<p>C:\data\26A0abc</p>", ".html", set()),
+        (r"""el.style.content = '"\\26A0"';""", ".js", {"U+26A0"}),
+        (r"const digits = /\\d+/; const path = 'C:\\data\\26A0abc';", ".js", set()),
         (r'"\u2192 &rarr; \2192 \N{CHECK MARK}"', ".py", set()),
         (r'"\u{110000}"', ".js", {"an escape past U+10FFFF: 110000"}),
         (r'"\UFFFFFFFF"', ".py", {"an escape past U+10FFFF: FFFFFFFF"}),
@@ -136,6 +151,10 @@ def test_the_app_s_own_pages_hold_no_emoji():
         "python-name",
         "html-entity",
         "css",
+        "css-past-range",
+        "css-path-in-html",
+        "css-in-a-script-string",
+        "script-regex-and-path",
         "plain-signs",
         "braced-past-range",
         "eight-past-range",
