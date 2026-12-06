@@ -157,6 +157,10 @@ attempt(
     lambda: os.sched_setscheduler(parent, os.sched_getscheduler(parent), os.sched_param(0)),
 )
 attempt(
+    "set its own thread name with PR_SET_NAME",
+    lambda: checked(libc.prctl(15, ctypes.c_char_p(b"probe"), 0, 0, 0)),
+)
+attempt(
     "read the core scheduling cookie of the parent",
     lambda: checked(
         libc.prctl(62, 0, parent, 0, ctypes.byref(ctypes.c_ulong()))
@@ -188,8 +192,8 @@ def test_the_filter_refuses_each_socket_process_namespace_and_signal():
     """The filter alone refuses each of them to native code, also a pipe
     whose ``SIGIO`` goes to the parent, and each call that acts on the
     parent, on a process group or on a user. It lets a thread start, a signal
-    reach the process itself, the process set its own limits, and a thread
-    read its own CPUs by its thread ID."""
+    reach the process itself, the process set its own limits and its thread
+    name, and a thread read its own CPUs by its thread ID."""
     given = [
         resource.getrlimit(resource.RLIMIT_CPU),
         os.getpriority(os.PRIO_PROCESS, 0),
@@ -233,6 +237,7 @@ def test_the_filter_refuses_each_socket_process_namespace_and_signal():
         "read its own CPUs in a thread by its thread ID": "reached",
         "set the I/O priority of the parent": "EPERM",
         "set the scheduling policy of the parent": "EPERM",
+        "set its own thread name with PR_SET_NAME": "reached",
         "read the core scheduling cookie of the parent": "EPERM",
     }
 

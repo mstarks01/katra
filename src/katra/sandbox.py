@@ -341,18 +341,17 @@ class Target(NamedTuple):
     process: int = 0
 
 
-#: Each system call that can act on another process, on a process group or
-#: on each process of a user, and that a ``deny`` filter lets through only
-#: where it names the parser itself: by its process ID, or by 0 where 0 names
-#: the caller. Each other call that can act on another process is in
+#: Each system call that can act on another process, on a process group or on
+#: each process of a user, and that a ``deny`` filter lets through only where
+#: it names the parser itself: by its process ID, or by 0 where 0 names the
+#: caller. Each other call that can act on another process is in
 #: :data:`READER_DENIED`, or its commands that act on another process are in
-#: :data:`_PROCESS_COMMANDS`. A call that only reads a fact of another
-#: process, such as ``getpriority``, goes through. The filter reads no thread
-#: ID, so a thread of the parser that names
-#: itself by its own thread ID gets ``EPERM``. ``kill`` with 0 names the
-#: process group of the caller, which holds the service, so the signals take
-#: no 0. ``setpriority`` and ``ioprio_set`` name a process only with
-#: ``PRIO_PROCESS`` and ``IOPRIO_WHO_PROCESS``.
+#: :data:`_PROCESS_COMMANDS`. A call that only reads a fact of another process,
+#: such as ``getpriority``, goes through. The filter reads no thread ID, so a
+#: thread of the parser that names itself by its own thread ID gets ``EPERM``.
+#: ``kill`` with 0 names the process group of the caller, which holds the
+#: service, so the signals take no 0. ``setpriority`` and ``ioprio_set`` name a
+#: process only with ``PRIO_PROCESS`` and ``IOPRIO_WHO_PROCESS``.
 PROCESS_TARGETS: Mapping[SystemCall, Target] = {
     "kill": Target(0, zero=False),
     "tkill": Target(0, zero=False),

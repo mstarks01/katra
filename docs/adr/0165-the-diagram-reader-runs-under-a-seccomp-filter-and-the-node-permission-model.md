@@ -122,10 +122,9 @@ permission model, and the service is not dumpable.**
   names itself by its thread ID gets `EPERM` from a call of the list. A trace
   of the reader on the diagrams of `evals/diagrams/` found no such call.
 - **A call that only reads a fact of another process goes through** (ruling
-  37). Such a
-  call, for example `sched_getaffinity` or `getpriority`, changes nothing,
-  and `/proc` shows the same facts to each process of the user. Each thread
-  of Node reads its own CPUs with `sched_getaffinity` by its thread ID.
+  37). Such a call, for example `sched_getaffinity` or `getpriority`, changes
+  nothing, and `/proc` shows the same facts to each process of the user. Each
+  thread of Node reads its own CPUs with `sched_getaffinity` by its thread ID.
 - **The closed list has a test against the system call table.**
   `tests/fixtures/x86_64_system_calls.tsv` holds the x86_64 table of Linux
   7.0, from `asm/unistd_64.h` of `linux-libc-dev` 7.0.0, with what each call
