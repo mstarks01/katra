@@ -10,7 +10,7 @@ from collections import Counter
 
 import pytest
 
-from katra import Report, graph, reading_origins, report_marks
+from katra import Report, graph, reading_origins
 from katra.api import MAX_SOURCES_PER_BODY
 from katra.basis import unbased_attributes, unbased_controls
 from katra.claims import ClaimSources

@@ -80,7 +80,7 @@ from katra.objects import (
     object_key,
 )
 from katra.owner_files import OwnerFile
-from katra.readings import DIRECT_READING_LIFETIME, DfdEnd, new_reading_id
+from katra.readings import DIRECT_READING_LIFETIME, DfdEnd, TypedDfd, new_reading_id
 from katra.report import SCHEMA_VERSION, NodeRun, TokenUsage
 from katra.sources import Source, text_digest
 from katra.sql_store import DATABASES, SqlJobStore
@@ -92,6 +92,8 @@ from tests.factories import (
     SEEDING_BUDGET,
     StubPipelineRunner,
     admit,
+    dfd_element,
+    dfd_flow,
     held_image,
     held_reading,
     memory_store,
@@ -3952,6 +3954,56 @@ class TestReadings:
         assert self.confirmed(store, old) is None
         assert self.confirmed(store, row) == (row, file.name)
         assert self.files(store, file) == [row]
+
+    def test_the_store_decides_each_origin_from_the_draft_of_the_read(self, store):
+        """An edit and a confirm send ``added`` for each read item and
+        ``read`` for a new one. Each written row holds the origins that the
+        draft of the model's read gives, also after an earlier edit."""
+        file = held_image(store)
+        draft = held_reading(store, state="draft", owner_file_id=file.id)
+        data = draft.dfd.model_dump(mode="json")
+        for key in ("trust_boundaries", "elements", "data_flows"):
+            data[key] = [item | {"origin": "added"} for item in data[key]]
+        data["elements"].append(dfd_element("Cache", "data_store", None))
+        data["data_flows"].append(dfd_flow("Web App", "Cache", "Sessions"))
+        sent = TypedDfd.model_validate(data)
+        expected = (
+            ["read", "read"],
+            ["read", "read", "read", "added"],
+            ["read", "read", "added"],
+        )
+
+        def origins(row):
+            assert row is not None
+            dfd = row.dfd
+            return tuple(
+                [item.origin for item in items]
+                for items in (dfd.trust_boundaries, dfd.elements, dfd.data_flows)
+            )
+
+        edited = asyncio.run(store.edit_reading(draft.id, file.id, "alice", sent))
+        assert origins(edited) == expected
+        assert (
+            origins(asyncio.run(store.edit_reading(draft.id, file.id, "alice", sent)))
+            == expected
+        )
+        done = asyncio.run(
+            store.confirm_reading(
+                draft.id, file.id, "alice", sent, confirmed_by="alice", now=self.NOW
+            )
+        )
+        assert origins(done) == expected
+        again = asyncio.run(
+            store.confirm_reading(
+                draft.id, file.id, "alice", sent, confirmed_by="alice", now=self.NOW
+            )
+        )
+        assert origins(again) == expected
+        direct = held_reading(store, state="draft")
+        assert (
+            origins(asyncio.run(store.edit_reading(direct.id, None, "alice", sent)))
+            == expected
+        )
 
     def test_a_confirm_refuses_an_open_end_and_another_owner(self, store):
         file = held_image(store)

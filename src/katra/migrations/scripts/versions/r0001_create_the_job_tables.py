@@ -596,6 +596,7 @@ def upgrade() -> None:
         sa.Column("name", sa.Text()),
         sa.Column("state", sa.String(16), nullable=False),
         sa.Column("dfd", sa.Text(), nullable=False),
+        sa.Column("read_dfd", sa.Text(), nullable=False),
         sa.Column("png_sha256", sa.String(64), nullable=False),
         sa.Column("model", sa.Text(), nullable=False),
         sa.Column("source_width", sa.Integer(), nullable=False),

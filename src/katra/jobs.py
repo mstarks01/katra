@@ -1341,7 +1341,13 @@ class WorkStore(JobStore, Protocol):
         """Write the edited ``dfd`` to the owned draft ``reading_id`` of the
         file ``file_id``, or of a direct upload where ``file_id`` is
         ``None``, and give the row. ``None`` where no such draft is held, so
-        another owner's ID reads as a missing one."""
+        another owner's ID reads as a missing one.
+
+        The store keeps the draft that :func:`~katra.readings.flatten` wrote
+        from the model's read, and decides the ``origin`` of each item from it
+        (:func:`~katra.reading_origins.decided_origins`). The origin that
+        ``dfd`` sends is ignored.
+        """
         ...
 
     async def confirm_reading(
@@ -1360,8 +1366,10 @@ class WorkStore(JobStore, Protocol):
         ``None`` where no such reading is held.
 
         The confirm of a draft deletes the file's confirmed row in the same
-        transaction. Raises :class:`~katra.readings.NotConfirmable` where
-        ``dfd`` is not confirmable (:func:`~katra.readings.confirmed`).
+        transaction. The store decides the ``origin`` of each item, as
+        :meth:`edit_reading` does. Raises
+        :class:`~katra.readings.NotConfirmable` where ``dfd`` is not
+        confirmable (:func:`~katra.readings.confirmed`).
         """
         ...
 

@@ -725,6 +725,15 @@ job's readings has that name. Another Source, such as a description or a Mermaid
 diagram, can still describe the element. Code decides the list (`katra.report_marks.analyst_added`),
 and no model does.
 
+- The server decides the `origin` of each item of a reading, and a request
+  cannot set it. The store keeps the draft that `flatten` wrote from the
+  model's read, and each edit and each confirm sets `read` where that draft
+  holds the item and `added` where it does not
+  (`katra.reading_origins.decided_origins`). An element or a trust boundary
+  is held where the draft holds one of the same Element ID; a change of an
+  element's type keeps it, and a new name does not. A data flow is held
+  where the draft runs each direction that it runs between the same two
+  elements.
 - An element or a trust boundary gets the mark where exactly one item of the
   job's confirmed readings carries its Element ID, from `derive_element_id`,
   and that item has the `origin` `added`.
