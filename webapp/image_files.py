@@ -117,8 +117,8 @@ MISSING_DIAGRAM = "This diagram is missing. Remove it, then add the image again.
 #: The answer to an upload of the form past the readings that an owner can
 #: hold: each one that runs, waits for its turn or failed.
 FORM_READINGS_FULL = (
-    "You have the most images that an analysis takes in reading or failed."
-    " Remove one, or wait for one to end."
+    "You have as many images that read or failed as an analysis takes. Remove"
+    " one, or wait for one to end."
 )
 
 #: The answer of a reading of the form that failed with no refusal. The log
@@ -524,6 +524,11 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
                 with anyio.CancelScope(shield=True):
                     if entry.removed and isinstance(outcome, ReadingRow):
                         await store.remove_direct_reading(reading_id, owner)
+            except Exception as exc:  # noqa: BLE001 -- no request waits
+                # The row stays until the sweep of its lifetime.
+                logger.error(
+                    "the delete of a removed reading failed (%s)", type(exc).__name__
+                )
             finally:
                 # No await between the check of the removal and the end of
                 # the entry, so a remove sees the entry or finds the row.

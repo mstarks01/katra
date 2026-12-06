@@ -201,9 +201,7 @@ class TestTheDirectUpload:
                 app.settled(reading_id)
             assert app.start() not in started
 
-    def test_parallel_uploads_pass_the_bound_no_more_than_once_each(
-        self, tiers, decode
-    ):
+    def test_parallel_uploads_hold_at_most_the_source_limit(self, tiers, decode):
         """The count and the hold of a reading are one step, so uploads that
         arrive at once still hold at most the source limit."""
         model = HeldModel(model="held", answer=scripted().answer)
@@ -255,13 +253,14 @@ class TestTheDirectUpload:
             removed = app.start()
             assert model.started.wait(WAIT_SECONDS), "the call did not start"
             app.remove(removed)
-            started = [
-                app.start(f"{n}.png") for n in range(WEBAPP_LIMITS.max_sources - 1)
-            ]
+            # The next reading ends after the removed one, in the owner's turn.
+            following = app.start()
             model.release.set()
-            for reading_id in started:
-                app.settled(reading_id)
-            assert app.start()
+            app.settled(following)
+            model.release.clear()
+            for n in range(WEBAPP_LIMITS.max_sources):
+                app.start(f"{n}.png")
+            model.release.set()
 
     def test_the_upload_is_refused_where_the_row_does_not_read_images(
         self, tiers, decode

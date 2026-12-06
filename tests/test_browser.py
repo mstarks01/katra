@@ -8913,6 +8913,7 @@ def test_the_files_dialog_adds_images_only_while_the_analysis_has_room(image_for
             [name, TINY_PNG],
         )
     page.fill("#description", "A web app talks to a database.")
+    # The description takes one source, and one place stays free.
     room = page.evaluate("formDiagrams.maxSources") - 2
     _add_images(page, *[f"{n}.png" for n in range(room)])
     page.wait_for_function(
