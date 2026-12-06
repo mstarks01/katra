@@ -446,7 +446,9 @@ def drawn_elements(
     for element in model.zoned_elements():
         by_slug.setdefault(_slug_or_none(element.name), []).append(element)
     by_slug.pop(None, None)
-    return [(drawn, by_slug.get(_slug_or_none(drawn.name), [])) for drawn in dfd.elements]
+    return [
+        (drawn, by_slug.get(_slug_or_none(drawn.name), [])) for drawn in dfd.elements
+    ]
 
 
 def placed_zones(
