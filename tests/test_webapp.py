@@ -60,6 +60,8 @@ from katra.question_kinds import QUESTION_KINDS
 from katra.sources import ANSWERS_LABEL, FORMATS
 from katra.vendors import ProviderAuthError
 from tests.factories import (
+    reading_row,
+    reading_source,
     A_FACT_ANSWER,
     TEST_TIER_ENV,
     WEB_OWNER,
@@ -2596,6 +2598,54 @@ class TestOwnerFilesInAnAnalysis:
     def test_a_malformed_id_is_refused_by_the_body(self, tiers, owner_files):
         client, _ = self.client_with_a_file(tiers)
         body = posted("A web app.") | {"owner_files": owner_files}
+        assert (
+            client.post("/analyze", json=body, headers=SAME_ORIGIN).status_code == 400
+        )
+
+
+class TestReadingsInAnAnalysis:
+    """ADRs 0162, 0164: ``/analyze`` builds a ``diagram`` Source from the ID
+    of a confirmed reading, and refuses a submitted typed DFD."""
+
+    def client_with_a_reading(self, tiers) -> tuple[TestClient, Any, str]:
+        store = memory_store()
+        asyncio.run(seed_account(store, WEB_OWNER))
+        row = reading_row(WEB_OWNER)
+        asyncio.run(store.add_reading(row))
+        app = create_app(startup_for(tiers), workspace=Workspace(store=store))
+        return TestClient(app, base_url=LOOPBACK), store, row.id
+
+    def test_the_server_builds_the_source_from_the_reading_id(self, tiers):
+        client, store, reading_id = self.client_with_a_reading(tiers)
+        body = posted("A web app.") | {"readings": [reading_id]}
+        started = client.post("/analyze", json=body, headers=SAME_ORIGIN)
+        assert started.status_code == 200, started.text
+        run = started.json()["run"]
+        sources = asyncio.run(store.sources(run, WEB_OWNER))
+        assert [(s.kind, s.label) for s in sources] == [
+            ("description", "Pasted description"),
+            ("diagram", "Whiteboard"),
+        ]
+        assert sources[1].reading is not None
+        client.get(f"/events/{run}")
+        page = client.get(f"/workspace/runs/{run}").json()
+        assert page["description"] == "A web app."
+
+    def test_a_submitted_typed_dfd_is_refused(self, tiers):
+        client, _, _ = self.client_with_a_reading(tiers)
+        forged = reading_source().model_dump(mode="json")
+        body = posted("A web app.")
+        body["sources"].append(forged)
+        refused = client.post("/analyze", json=body, headers=SAME_ORIGIN)
+        assert refused.status_code == 400
+        assert "reading" in refused.json()["message"]
+
+    @pytest.mark.parametrize(
+        "readings", [["file-" + "0" * 32], ["reading-" + "0" * 32 + "x"], "reading-0"]
+    )
+    def test_a_malformed_id_is_refused_by_the_body(self, tiers, readings):
+        client, _, _ = self.client_with_a_reading(tiers)
+        body = posted("A web app.") | {"readings": readings}
         assert (
             client.post("/analyze", json=body, headers=SAME_ORIGIN).status_code == 400
         )

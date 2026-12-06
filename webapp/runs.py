@@ -50,6 +50,7 @@ from katra.jobs import (
     ended,
     event_frames,
 )
+from katra.readings import READING_ID
 from katra.selection import SelectionError
 from katra.sources import (
     MAX_SOURCES_CEILING,
@@ -111,6 +112,13 @@ class _Submission(BaseModel):
     #: :meth:`~katra.job_answers.JobAnswers.owner_file_sources`
     #: refuses more of them than the deployment's source limit.
     owner_files: list[Annotated[str, Field(pattern=OWNER_FILE_ID)]] = Field(
+        default_factory=list, max_length=MAX_SOURCES_CEILING
+    )
+    #: The confirmed readings that the new job takes as ``diagram`` Sources
+    #: (ADR 0164). Only this route takes them: ``POST /v1/jobs`` has no
+    #: image upload. :meth:`~katra.job_answers.JobAnswers.reading_sources`
+    #: refuses more of them than the deployment's source limit.
+    readings: list[Annotated[str, Field(pattern=READING_ID)]] = Field(
         default_factory=list, max_length=MAX_SOURCES_CEILING
     )
     #: The Controls the new job copies (ADR 0127). Only this route takes
@@ -374,11 +382,14 @@ def add_run_routes(app: FastAPI, cell: Cell, workspace: Workspace) -> None:
         if sources is None:
             await answers.missing(record, "sources")
         # The text of an Owner File's copy stays out of the description; the
-        # page lists each copy under "Files used" (ADR 0119).
+        # page lists each copy under "Files used" (ADR 0119). The text of a
+        # reading's Source is the service's, so it stays out too (ADR 0162).
         payload["description"] = "\n\n".join(
             source.text
             for source in sources
-            if source.kind != "answers" and source.owner_file_id is None
+            if source.kind != "answers"
+            and source.owner_file_id is None
+            and source.reading is None
         )
         payload["owner_files"] = [
             {"id": source.owner_file_id, "label": source.label, "kind": source.kind}
@@ -531,6 +542,7 @@ def add_run_routes(app: FastAPI, cell: Cell, workspace: Workspace) -> None:
                         questions=submission.questions,
                         answers_from=submission.answers_from,
                         owner_files=submission.owner_files,
+                        readings=submission.readings,
                         controls=submission.controls,
                     ),
                     start=workspace.start(current.deadline_seconds, answers),

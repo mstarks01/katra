@@ -12,6 +12,7 @@ import asyncio
 import json
 import logging
 from dataclasses import replace
+from datetime import UTC, datetime
 
 import pytest
 
@@ -51,7 +52,9 @@ from katra.jobs import (
     WorkStore,
 )
 from katra.links import LinkAnswer
+from katra.mermaid import reading_mermaid
 from katra.owner_files import OwnerFile
+from katra.readings import DIRECT_READING_LIFETIME, ReadingRow
 from katra.report import FrameworkSelection
 from katra.selection import SelectionError
 from katra.sources import ANSWERS_LABEL, Source, SourceLimits
@@ -60,6 +63,8 @@ from tests.factories import (
     SEEDING_BUDGET,
     StubPipelineRunner,
     admit,
+    reading_row,
+    reading_source,
     memory_store,
     sample_selection,
     seed_account,
@@ -1239,6 +1244,73 @@ class TestAContradictionIsNamed:
         assert json.loads(page.body) == {"message": "refused", "contradiction": named}
         assert json.loads(problem.body)["contradiction"] == named
         assert json.loads(problem.body)["detail"] == "refused"
+
+
+def held_reading(store, owner: str = OWNER, **made) -> ReadingRow:
+    """A reading row of ``owner`` in ``store``."""
+    row = reading_row(owner, **made)
+    asyncio.run(seed_account(store, owner))
+    asyncio.run(store.add_reading(row))
+    return row
+
+
+class TestReadingSources:
+    """ADRs 0162, 0164: the server builds a ``diagram`` Source from the ID of
+    a confirmed reading."""
+
+    submit = TestSubmitting.submit
+
+    def test_a_named_reading_is_a_diagram_source_with_its_field(self):
+        store = memory_store()
+        row = held_reading(store)
+        record = self.submit(operations(store), submission(readings=[row.id]))
+        source = record.sources[-1]
+        assert (source.kind, source.label) == ("diagram", "Whiteboard")
+        assert source.text == reading_mermaid(row.dfd)
+        assert source.reading == row.source_reading()
+
+    def test_a_files_reading_takes_the_file_name_as_its_label(self):
+        store = memory_store()
+        file = held_file(store, name="Network diagram")
+        row = held_reading(store, owner_file_id=file.id)
+        record = self.submit(operations(store), submission(readings=[row.id]))
+        assert record.sources[-1].label == "Network diagram"
+        assert record.sources[-1].owner_file_id is None
+
+    def test_a_missing_draft_expired_or_foreign_reading_gets_one_refusal(self):
+        store = memory_store()
+        old = datetime.now(UTC) - DIRECT_READING_LIFETIME
+        named = [
+            "reading-" + "0" * 32,
+            held_reading(store, state="draft").id,
+            held_reading(store, created_at=old).id,
+            held_reading(store, owner="bob").id,
+        ]
+        refusals = []
+        for reading_id in named:
+            with pytest.raises(Refused) as refused:
+                self.submit(operations(store), submission(readings=[reading_id]))
+            refusals.append(str(refused.value))
+        assert refusals == [OWNER_FILE_GONE] * 4
+
+    def test_a_repeated_reading_is_refused(self):
+        store = memory_store()
+        row = held_reading(store)
+        with pytest.raises(Refused, match="twice"):
+            self.submit(operations(store), submission(readings=[row.id] * 2))
+
+    def test_more_readings_than_the_source_limit_are_refused_before_a_read(self):
+        store = memory_store()
+        named = ["reading-" + f"{n:032x}" for n in range(ROOMY.max_sources + 1)]
+        with pytest.raises(SourcesOverLimit) as refused:
+            self.submit(operations(store), submission(readings=named))
+        assert refused.value.breach.rung == "count"
+
+    def test_a_submitted_source_with_a_reading_is_refused(self):
+        store = memory_store()
+        forged = [*valid_model_sources(), reading_source()]
+        with pytest.raises(Refused, match="reading"):
+            self.submit(operations(store), submission(sources=forged))
 
 
 def held_file(
