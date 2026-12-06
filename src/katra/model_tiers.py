@@ -233,13 +233,13 @@ def _framework_nodes() -> tuple[str, ...]:
 
 FRAMEWORK_NODES: tuple[str, ...] = _framework_nodes()
 
+#: The node key of the image reader: its tier key and its override key.
+READ_IMAGE_NODE = "read_image"
+
 #: The tier each LLM node belongs to. Fixed here and not in the config file:
 #: a deployment that wants a node on another model gives it an override. The
 #: workhorse nodes read sources and write rows; every framework node is
 #: judgement.
-#: The node key of the image reader: its tier key and its override key.
-READ_IMAGE_NODE = "read_image"
-
 _BASE: TierName = "base"
 _STRONG: TierName = "strong"
 NODE_TIERS: Mapping[str, TierName] = {

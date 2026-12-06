@@ -48,7 +48,13 @@ from pydantic import ValidationError
 from katra.budgets import BudgetPolicy, measured_tokens
 from katra.execution import event_attempts, event_reasks, event_usage
 from katra.image_requests import image_request, reserved_tokens
-from katra.images import DecodedImage, ImageDecoderMissing, ImageRefusal, decode_image
+from katra.images import (
+    DecodedImage,
+    DecodeOutcome,
+    ImageDecoderMissing,
+    ImageRefusal,
+    decode_image,
+)
 from katra.model_tiers import READ_IMAGE_NODE, TierSelection
 from katra.offline import LiveInferenceRefused
 from katra.readings import (
@@ -157,15 +163,27 @@ async def read_image(
             "An image of yours is in the decode. Wait for it, then send the next one.",
             "busy",
         )
-    tokens = reserved_tokens(reader.selection.vendor, output_bound)
-    reading_id = new_reading_id()
-    admission = await store.reserve_reading(reading_id, owner_id, tokens, budget=budget)
-    if admission.outcome != "admitted":
-        return _window_refusal(admission, tokens)
+    # The check and the add are one step with no await between them, so two
+    # requests of one owner cannot both pass. The owner leaves the set when
+    # its decode thread ends, or here when no decode starts.
+    _decoding.add(owner_id)
+    decode: asyncio.Future[DecodeOutcome] | None = None
+    try:
+        tokens = reserved_tokens(reader.selection.vendor, output_bound)
+        reading_id = new_reading_id()
+        admission = await store.reserve_reading(
+            reading_id, owner_id, tokens, budget=budget
+        )
+        if admission.outcome != "admitted":
+            return _window_refusal(admission, tokens)
+        decode = _start_decode(data, owner_id)
+    finally:
+        if decode is None:
+            _decoding.discard(owner_id)
     # No model call yet, so a refusal before the call spends nothing.
     measured: int | None = 0
     try:
-        decoded = await _decode(data, owner_id)
+        decoded = await _decode_outcome(decode)
         if isinstance(decoded, ImageRefusal):
             return ReadingRefusal(decoded.message, "image")
         measured = None
@@ -192,13 +210,20 @@ async def read_image(
         )
 
 
-async def _decode(data: bytes, owner_id: str) -> DecodedImage | ImageRefusal:
-    """The decode of ``data`` on the decoder pool, while ``owner_id`` holds
-    its one decode."""
-    _decoding.add(owner_id)
+def _start_decode(data: bytes, owner_id: str) -> asyncio.Future[DecodeOutcome]:
+    """Start the decode of ``data`` on the decoder pool. ``owner_id`` leaves
+    :data:`_decoding` when the decode thread ends, and not when the request
+    ends: a cancelled request does not stop its thread."""
+    running = _decoder_pool.submit(decode_image, data)
+    running.add_done_callback(lambda _: _decoding.discard(owner_id))
+    return asyncio.wrap_future(running)
+
+
+async def _decode_outcome(decode: asyncio.Future[DecodeOutcome]) -> DecodeOutcome:
+    """The outcome of ``decode``. A cancel of the request leaves the decode
+    to end in its thread."""
     try:
-        loop = asyncio.get_running_loop()
-        return await loop.run_in_executor(_decoder_pool, decode_image, data)
+        return await asyncio.shield(decode)
     except ImageDecoderMissing as exc:
         # An exploited decoder can write these words, so the log quotes them
         # as one value and the raise holds none of them.
@@ -206,8 +231,6 @@ async def _decode(data: bytes, owner_id: str) -> DecodedImage | ImageRefusal:
         raise ImageReaderMissing(
             "the image decoder cannot run; see the log of the service"
         ) from None
-    finally:
-        _decoding.discard(owner_id)
 
 
 def _window_refusal(admission: Admission, tokens: int) -> ReadingRefusal:
@@ -289,7 +312,7 @@ async def _call(
         return ReadingRefusal("The model gave no answer.", "vendor")
     last = responses[-1]
     # The run exists so that measured_tokens, the one rule of a node's spend,
-    # reads it. A ticket that records the run of a reading reads the rest.
+    # reads it; nothing records the run.
     run = NodeRun(
         node=READ_IMAGE_NODE,
         duration_ms=round((time.monotonic() - started) * 1000),

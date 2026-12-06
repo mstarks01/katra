@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import dataclasses
 import json
+import threading
 from collections.abc import AsyncGenerator
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -153,18 +154,20 @@ class ReadingStore(InMemoryJobStore):
         self.readings.append(row)
 
 
-def run(model: BaseLlm, store, *, selection: TierSelection = SELECTION, budget=BUDGET):
-    return asyncio.run(
-        read_image(
-            b"the uploaded bytes",
-            owner_id="owner-1",
-            owner_file_id=None,
-            name="diagram.png",
-            reader=ImageModel(model=model, selection=selection, sampling=SAMPLING),
-            store=store,
-            budget=budget,
-        )
+def _read(model: BaseLlm, store, *, selection=SELECTION, budget=BUDGET):
+    return read_image(
+        b"the uploaded bytes",
+        owner_id="owner-1",
+        owner_file_id=None,
+        name="diagram.png",
+        reader=ImageModel(model=model, selection=selection, sampling=SAMPLING),
+        store=store,
+        budget=budget,
     )
+
+
+def run(model: BaseLlm, store, *, selection: TierSelection = SELECTION, budget=BUDGET):
+    return asyncio.run(_read(model, store, selection=selection, budget=budget))
 
 
 def usage_of(store) -> list[UsageRow]:
@@ -375,6 +378,60 @@ class TestTheReading:
         assert isinstance(refusal, ReadingRefusal)
         assert refusal.cause == "busy"
         assert (model.requests, decode, usage_of(store)) == ([], [], [])
+
+    def test_two_requests_of_one_owner_at_once_decode_one_image(
+        self, monkeypatch, store
+    ):
+        started, release = threading.Event(), threading.Event()
+
+        def slow(_: bytes):
+            started.set()
+            release.wait(5)
+            return DECODED
+
+        monkeypatch.setattr(image_reading, "decode_image", slow)
+
+        async def both():
+            reads = [asyncio.ensure_future(_read(scripted(), store)) for _ in "ab"]
+            await asyncio.to_thread(started.wait, 5)
+            release.set()
+            return await asyncio.gather(*reads)
+
+        outcomes = asyncio.run(both())
+
+        rows = [each for each in outcomes if isinstance(each, ReadingRow)]
+        busy = [each.cause for each in outcomes if isinstance(each, ReadingRefusal)]
+        assert (len(rows), busy) == (1, ["busy"])
+
+    def test_a_cancelled_request_holds_its_owner_until_the_decode_ends(
+        self, monkeypatch, store
+    ):
+        started, release = threading.Event(), threading.Event()
+
+        def slow(_: bytes):
+            started.set()
+            release.wait(5)
+            return DECODED
+
+        monkeypatch.setattr(image_reading, "decode_image", slow)
+
+        async def cancel_then_send():
+            first = asyncio.ensure_future(_read(scripted(), store))
+            await asyncio.to_thread(started.wait, 5)
+            first.cancel()
+            await asyncio.gather(first, return_exceptions=True)
+            during = await _read(scripted(), store)
+            release.set()
+            while "owner-1" in image_reading._decoding:
+                await asyncio.sleep(0.01)
+            after = await _read(scripted(), store)
+            return during, after
+
+        during, after = asyncio.run(cancel_then_send())
+
+        assert isinstance(during, ReadingRefusal)
+        assert during.cause == "busy"
+        assert isinstance(after, ReadingRow)
 
     def test_the_decodes_run_on_a_pool_of_max_decodes_threads(self):
         """A cancelled request does not stop its decode thread, so the pool,
