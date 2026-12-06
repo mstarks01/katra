@@ -76,7 +76,7 @@ from __future__ import annotations
 
 import json
 from collections import Counter, OrderedDict
-from collections.abc import Collection, Container, Mapping
+from collections.abc import Collection, Container, Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 from types import MappingProxyType
@@ -87,6 +87,8 @@ from katra.assertions import (
     REGISTRY,
     Assertion,
     AssertionCatalog,
+    Conflict,
+    Predicate,
     PredicateName,
     conflicts,
     disputed,
@@ -140,6 +142,7 @@ __all__ = [
     "framework_gates",
     "load_prior",
     "reads",
+    "source_conflicts",
     "uncompared",
     "waiting_parts",
 ]
@@ -511,7 +514,8 @@ def _early_questions(
         if state == "satisfied" or (state == "undecidable" and name in assume)
     }
     names = element_names(model)
-    deciding = _gate_questions(model, gates, catalog, names)
+    disagreements = source_conflicts(catalog, names)
+    deciding = _gate_questions(model, gates, catalog, names, disagreements)
     decided = {question.key for question in deciding}
     score: dict[UnknownKey, float] = {}
     relevance: dict[UnknownKey, float] = {}
@@ -558,6 +562,7 @@ def _early_questions(
             frameworks=tuple(helps[key]),
             score=value,
             relevance=relevance[key],
+            conflict=disagreements.get(key),
         )
         for key, value in score.items()
     ]
@@ -593,11 +598,12 @@ def _question(
     score: float = 0.0,
     relevance: float = 0.0,
     gates: tuple[FrameworkName, ...] = (),
+    conflict: SourceConflict | None = None,
 ) -> EarlyQuestion:
-    """One early question about an element's fact, with the form its answer takes."""
+    """One early question about an element's fact, with the form its answer
+    takes. A ``conflict``'s values come first among the choices."""
     ref = key_ref(key)
     group, heading = group_of(ref)
-    conflict = source_conflict(key, catalog, names)
     form = answer_form(key, model, catalog)
     if conflict is not None:
         first = tuple(value for value in conflict.values if value in form.choices)
@@ -620,46 +626,53 @@ def _question(
     )
 
 
-def source_conflict(
-    key: UnknownKey, catalog: AssertionCatalog | None, names: Mapping[str, str]
-) -> SourceConflict | None:
-    """The values the Sources state for an attribute where they disagree.
+def source_conflicts(
+    catalog: AssertionCatalog | None, names: Mapping[str, str]
+) -> dict[UnknownKey, SourceConflict]:
+    """The values the Sources state for each attribute where they disagree,
+    by the key of the attribute's question.
 
     The rows come from :func:`~katra.assertions.conflicts`, the one reader of
-    a disagreement: an unscoped conflict about the element, of a predicate
-    that projects into the attribute. The first such conflict, by that
-    reader's order, gives the values, in the order it sorts them. ``None`` for any other fact, and where
-    there is no catalog.
+    a disagreement: an unscoped conflict about an element, of a predicate that
+    projects into the attribute. Where two conflicts reach one attribute, the
+    first by that reader's order gives the values, in the order it sorts them.
+    Empty where there is no catalog. The catalog is read once for the list.
     """
-    ref = key_ref(key)
-    if catalog is None or ref.kind != "attribute":
-        return None
-    found = next(
-        (
-            conflict
-            for conflict in conflicts(catalog)
-            if conflict.subject == ref.element_id
-            and conflict.unscoped
-            and projected_attribute(conflict.predicate, conflict.subject)
-            == ref.attribute
-        ),
-        None,
-    )
-    name = None if found is None else parse_predicate(found.predicate)
-    if found is None or name is None:
-        return None
+    if catalog is None:
+        return {}
     readings = {
         entry.support[0].source_label
         for entry in catalog.entries
         if entry.origin == "reading" and entry.support
     }
-    stated: dict[str, list[Assertion]] = {}
+    stated: dict[tuple[str, str], dict[str, list[Assertion]]] = {}
     for entry in disputed(catalog):
-        place = (entry.subject, entry.predicate)
-        if place == (found.subject, found.predicate) and not entry.scope:
-            stated.setdefault(entry.value, []).append(entry)
-    predicate = REGISTRY[name]
-    values = tuple(value for value in found.values if value in stated)
+        if not entry.scope:
+            place = stated.setdefault((entry.subject, entry.predicate), {})
+            place.setdefault(entry.value, []).append(entry)
+    found: dict[UnknownKey, SourceConflict] = {}
+    for conflict in conflicts(catalog):
+        attribute = projected_attribute(conflict.predicate, conflict.subject)
+        name = parse_predicate(conflict.predicate)
+        if not (attribute and conflict.unscoped and name is not None):
+            continue
+        key = UnknownRef(element_id=conflict.subject, attribute=attribute).key
+        rows = stated.get((conflict.subject, conflict.predicate), {})
+        if key not in found and rows:
+            found[key] = _conflict_of(conflict, REGISTRY[name], rows, readings, names)
+    return found
+
+
+def _conflict_of(
+    conflict: Conflict,
+    predicate: Predicate,
+    rows: Mapping[str, Sequence[Assertion]],
+    readings: Collection[str],
+    names: Mapping[str, str],
+) -> SourceConflict:
+    """One conflict's fixed words: each value, its Sources and their quotes,
+    and :data:`READING_QUOTE` for a span of a confirmed reading."""
+    values = tuple(value for value in conflict.values if value in rows)
 
     def shown(value: str) -> str:
         return names.get(value, value) if predicate.value == "reference" else value
@@ -669,14 +682,14 @@ def source_conflict(
             f"{visible(span.source_label)}, {READING_QUOTE}"
             if span.source_label in readings
             else f'{visible(span.source_label)}, "{visible(span.quote)}"'
-            for entry in stated[value]
+            for entry in rows[value]
             for span in entry.support
         ]
         return f"{visible(shown(value))}: {'; '.join(said)}"
 
     return SourceConflict(
         question=predicate.question.format(
-            subject=names.get(found.subject, found.subject)
+            subject=names.get(conflict.subject, conflict.subject)
         ),
         lines=tuple(map(line, values)),
         values=values,
@@ -717,6 +730,7 @@ def _gate_questions(
     gates: Mapping[FrameworkName, PreconditionResult],
     catalog: AssertionCatalog | None,
     names: Mapping[str, str],
+    disagreements: Mapping[UnknownKey, SourceConflict],
 ) -> tuple[EarlyQuestion, ...]:
     """The open facts that can decide each undecidable framework, in its package's order.
 
@@ -744,6 +758,7 @@ def _gate_questions(
             reasons=tuple(GATE_REASON.format(framework=name) for name in held),
             frameworks=tuple(held),
             gates=tuple(held),
+            conflict=disagreements.get(key),
         )
         for key, held in deciding.items()
     )
