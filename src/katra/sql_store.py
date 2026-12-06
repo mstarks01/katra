@@ -896,12 +896,13 @@ async def _file_locked(
     """Lock the owned image file's row until the commit, and give its ID, or
     ``None`` where the owner holds no such file.
 
-    **The first lock of each write of a file's readings.** The delete of the
-    file locks the file row first and then, through ``ON DELETE CASCADE``,
-    each reading row. A write that locked a reading row first could lock it
-    in the other order, and PostgreSQL would end one of the two with a
-    deadlock error. SQLite runs one write transaction at a time and drops
-    ``FOR UPDATE``.
+    **The lock of each write of a file's readings, after the owner's lock.**
+    The delete of the account takes the owner's lock first, and the delete of
+    the file locks the file row first; each then locks the reading rows
+    through ``ON DELETE CASCADE``. A write that locked a reading row first
+    could lock it in the other order, and PostgreSQL would end one of the two
+    with a deadlock error. SQLite runs one write transaction at a time and
+    drops ``FOR UPDATE``.
     """
     return await connection.scalar(
         select(owner_files.c.id)
@@ -3219,10 +3220,11 @@ class SqlJobStore:
             as_label(row.name)
         try:
             async with self._transaction(writes=True) as connection:
+                # The owner's lock first, as the delete of the account takes
+                # it, then the file row (see _file_locked).
+                await self._owner_lock(connection, row.owner_id)
                 await _owner_held(connection, row.owner_id)
                 if row.owner_file_id is not None:
-                    # The file row first, as the confirm and the delete of the
-                    # file take it (see _file_locked).
                     file = await _file_locked(
                         connection, row.owner_file_id, row.owner_id
                     )
@@ -3351,9 +3353,10 @@ class SqlJobStore:
         :class:`_ReadingGone` where the row is gone after the lock, so the
         delete of the confirmed row rolls back."""
         async with self._transaction(writes=True) as connection:
-            # The file row first, the lock that the delete of the file takes
-            # first, so the confirm, the delete and a "read again" take their
-            # locks in one order and cannot deadlock.
+            # The owner's lock, then the file row (see _file_locked), so the
+            # confirm, a "read again", the delete of the file and the delete of
+            # the account take their locks in one order and cannot deadlock.
+            await self._owner_lock(connection, owner_id)
             if await _file_locked(connection, file_id, owner_id) is None:
                 return None
             # The reading row next: a "read again" that replaces this draft
