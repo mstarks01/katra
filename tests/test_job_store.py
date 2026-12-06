@@ -909,9 +909,7 @@ class TestAReadingSpendsFromTheTokenWindow:
     """A reading reserves its tokens in the step that admits a job, and a job
     reads the same window (ADR 0164)."""
 
-    def test_a_reading_over_the_owner_s_window_is_refused_and_keeps_no_row(
-        self, store
-    ):
+    def test_a_reading_over_the_owner_s_window_is_refused_and_keeps_no_row(self, store):
         _, admission = reserve_reading(store, POLICY.max_tokens_per_window + 1)
         assert admission.outcome == "over_owner_budget"
         assert reserve(store, new_record(reserved=1000)).outcome == "admitted"
@@ -930,9 +928,7 @@ class TestAReadingSpendsFromTheTokenWindow:
         asyncio.run(store.settle_reading(reading_id, measured=10, status="completed"))
         assert reserve(store, new_record(reserved=900)).outcome == "admitted"
 
-    def test_a_failed_reading_that_measured_nothing_keeps_its_reservation(
-        self, store
-    ):
+    def test_a_failed_reading_that_measured_nothing_keeps_its_reservation(self, store):
         reading_id, _ = reserve_reading(store, 900)
         asyncio.run(store.settle_reading(reading_id, measured=None, status="failed"))
         assert reserve(store, new_record(reserved=900)).outcome == "over_owner_budget"

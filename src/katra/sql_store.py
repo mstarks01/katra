@@ -174,8 +174,8 @@ from katra.jobs import (
     is_follow_up,
     locks_its_parent,
     object_digest,
-    reading_usage,
     parent_of,
+    reading_usage,
     stored_report,
 )
 from katra.objects import (

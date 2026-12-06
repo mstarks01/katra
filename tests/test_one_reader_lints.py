@@ -3469,7 +3469,12 @@ ONE_READERS: dict[str, _OneReader] = {
     "the admission bounds": _OneReader(
         _compares_an_admission_bound,
         ("src/katra/jobs.py", "check_bounds"),
-        {},
+        {
+            ("src/katra/jobs.py", "check_tokens"): (
+                "the token half of check_bounds, which check_bounds calls; the"
+                " reservation of an image reading calls it alone (ADR 0164)"
+            ),
+        },
         "",
     ),
     "whether two routes share a source vendor": _OneReader(

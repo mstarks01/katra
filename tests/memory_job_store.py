@@ -4,8 +4,8 @@
 from __future__ import annotations
 
 import asyncio
-from dataclasses import replace
 from collections.abc import Iterator, Sequence
+from dataclasses import replace
 from datetime import UTC, datetime
 from itertools import chain
 from typing import Any
@@ -31,9 +31,9 @@ from katra.jobs import (
     UsageRow,
     Yielded,
     check_bounds,
-    check_tokens,
     check_save,
     check_status_save,
+    check_tokens,
     ended,
     envelope_parts,
     holds_a_place,

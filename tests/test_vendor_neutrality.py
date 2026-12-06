@@ -156,6 +156,13 @@ DECLARED: dict[str, str] = {
         " VERTEX_LOCATION_VAR and BEDROCK_REGION_VAR name one vendor's own"
         " addressing config, which no other vendor reads."
     ),
+    "src/katra/image_requests.py": (
+        "IMAGE_TOKENS is a table keyed by vendor: the token rule of an image on"
+        " each row, which the completeness check holds to the registry. Each"
+        " rule function is named for the model family whose vendor page states"
+        " it, and a row that serves more than one family takes the largest"
+        " rule of them."
+    ),
     "src/katra/conformance.py": (
         "REFERENCE_MODELS is a table keyed by vendor: the pair the offline"
         " capability matrix profiles for each row. A vendor missing from it"
@@ -344,13 +351,15 @@ def test_the_scan_finds_the_tables_we_already_know_about(tables):
 
     The failure one level up from the one this module fixes: a check that reads
     a registry is worth what its reader finds, and a reflective reader that
-    silently matched no table would report a clean tree forever. These two are
-    the tables that remain keyed by vendor: the registry itself, which nests
-    every other per-vendor fact as a required field, and the reference matrix.
+    silently matched no table would report a clean tree forever. These three
+    are the tables that remain keyed by vendor: the registry itself, which
+    nests every other per-vendor fact as a required field, the reference
+    matrix, and the token rule of an image.
     """
     expected = {
         "katra.vendors.VENDORS",
         "katra.conformance.REFERENCE_MODELS",
+        "katra.image_requests.IMAGE_TOKENS",
     }
     assert expected <= set(tables), (
         f"the scan no longer finds: {sorted(expected - set(tables))}."
@@ -872,12 +881,14 @@ def _model_facing_schemas() -> dict[str, type[BaseModel]]:
     from katra.capability_reader import CapabilityReading
     from katra.frameworks import PACKAGES, schemas_for
     from katra.graph import EXTRACTION_SCHEMAS
+    from katra.readings import ImageRead
 
     found: dict[str, type[BaseModel]] = {
         cls.__name__: cls for cls in EXTRACTION_SCHEMAS.values()
     }
     found["CatalogProposal"] = CatalogProposal
     found["CapabilityReading"] = CapabilityReading
+    found["ImageRead"] = ImageRead
     for name in PACKAGES:
         schemas = schemas_for(name)
         for role in ("proposals", "rulings"):

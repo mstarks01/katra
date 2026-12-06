@@ -1624,9 +1624,7 @@ def check_bounds(
     if active >= ceiling:
         return applied(outcome="at_ceiling", active=active)
 
-    started = sum(
-        1 for job in held if job.created_at >= since and counts_as_a_job(job)
-    )
+    started = sum(1 for job in held if job.created_at >= since and counts_as_a_job(job))
     if started >= budget.max_jobs_per_window:
         return applied(outcome="over_rate", active=active)
 
@@ -1658,7 +1656,9 @@ def check_tokens(
     refusal names the bound that the owner can change.
     """
     since = budget.window_start()
-    applied = partial(Admission, active=0, max_owner_tokens=budget.max_tokens_per_window)
+    applied = partial(
+        Admission, active=0, max_owner_tokens=budget.max_tokens_per_window
+    )
     owner_tokens = spent_tokens(
         (job.reserved_tokens, job.measured_tokens)
         for job in held

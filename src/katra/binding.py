@@ -753,9 +753,11 @@ def _check_image_request(
 def _parts(message: Any) -> list[Any]:
     """The content parts of one LiteLLM message: none for a text message."""
     content = message.get("content")
-    return [part for part in content if isinstance(part, dict)] if isinstance(
-        content, list
-    ) else []
+    return (
+        [part for part in content if isinstance(part, dict)]
+        if isinstance(content, list)
+        else []
+    )
 
 
 def make_resolve_model(adapters: Mapping[Binding, ExecutedLlm], tiers: ModelTierConfig):

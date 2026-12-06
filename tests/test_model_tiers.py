@@ -51,6 +51,9 @@ VENDOR = "vertex"
 CRITIC = "claude-opus-5"
 CRITIC_VENDOR = "anthropic"
 
+#: Each node of the ``base`` tier.
+BASE_NODES = tuple(node for node, tier in NODE_TIERS.items() if tier == "base")
+
 
 def config_toml(
     base=BASE,
@@ -170,7 +173,7 @@ class TestRepoConfig:
         ``build_tier_adapters`` binds no adapter for it and it needs no pair."""
         tables = "".join(
             f'\n[nodes."{node}"]\nvendor = "anthropic"\nmodel = "{CRITIC}"\n'
-            for node in ("extract", "repair", "assert", "capabilities")
+            for node in BASE_NODES
         )
         path = self.written(REPO_CONFIG.read_text(encoding="utf-8") + tables)
         selected = {key: v for key, v in self.SELECTED.items() if "BASE" not in key}
@@ -209,7 +212,7 @@ class TestRepoConfig:
 
     def test_shipped_config_tier_assignment(self):
         config = load_model_tiers(REPO_CONFIG, env=self.SELECTED)
-        for node in ("extract", "repair", "assert", "capabilities"):
+        for node in BASE_NODES:
             assert config.binding_of(node) == "base"
         for node in FRAMEWORK_NODES:
             assert config.binding_of(node) == "strong"
@@ -808,10 +811,7 @@ class TestDeclaredCredentialMode:
         Both readers are :attr:`ModelTierConfig.bound_vendors`, so the loader
         cannot demand what the build does not need.
         """
-        overrides = {
-            node: (VENDOR, STRONG)
-            for node in ("extract", "repair", "assert", "capabilities")
-        }
+        overrides = {node: (VENDOR, STRONG) for node in BASE_NODES}
         tiers = load_model_tiers(
             config_path(
                 config_toml(
@@ -839,7 +839,7 @@ class TestDeclaredCredentialMode:
             (),
             ("extract",),
             ("critic/stride",),
-            ("extract", "repair", "assert", "capabilities"),
+            BASE_NODES,
             FRAMEWORK_NODES[:2] + FRAMEWORK_NODES[3:5],
         ],
     )

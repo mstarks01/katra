@@ -18,6 +18,7 @@ from google.adk.models.base_llm import BaseLlm
 from google.adk.models.llm_request import LlmRequest
 from google.adk.models.llm_response import LlmResponse
 from google.genai import types
+from pydantic import Field
 
 from katra import image_reading
 from katra.binding import build_tier_adapters
@@ -38,7 +39,9 @@ from tests.factories import PROJECT_ROOT, declared_env
 from tests.memory_job_store import InMemoryJobStore
 
 SAMPLING = TierSampling(max_output_tokens=16_384)
-SELECTION = TierSelection(vendor="anthropic", model="claude-sonnet-5", reads_images=True)
+SELECTION = TierSelection(
+    vendor="anthropic", model="claude-sonnet-5", reads_images=True
+)
 PNG = b"\x89PNG\r\n\x1a\nnot-decoded-here"
 DECODED = DecodedImage(png=PNG, source_size=(3000, 1500), sent_size=(2576, 1288))
 BUDGET = BudgetPolicy(
@@ -89,7 +92,7 @@ class ScriptedModel(BaseLlm):
     answer: str = ""
     error: Any = None
     total_tokens: int = 7_000
-    requests: list[LlmRequest] = []
+    requests: list[LlmRequest] = Field(default_factory=list)
 
     async def generate_content_async(
         self, llm_request: LlmRequest, stream: bool = False
@@ -109,7 +112,7 @@ class ScriptedModel(BaseLlm):
 
 
 def scripted(answer: object = A_DFD, **fields: Any) -> ScriptedModel:
-    return ScriptedModel(model="scripted", answer=json.dumps(answer), requests=[], **fields)
+    return ScriptedModel(model="scripted", answer=json.dumps(answer), **fields)
 
 
 @pytest.fixture
@@ -222,7 +225,10 @@ class TestTheBuildCheck:
     def test_a_request_that_loses_its_image_fails_the_build(self, monkeypatch):
         def no_image(png: bytes, sampling: TierSampling) -> LlmRequest:
             request = image_request(png, sampling)
-            request.contents[0].parts[1].inline_data.mime_type = None
+            request.contents[0].parts = [
+                types.Part(text="Read it."),
+                types.Part(inline_data=types.Blob(data=png)),
+            ]
             return request
 
         monkeypatch.setattr("katra.image_requests.image_request", no_image)
@@ -324,9 +330,9 @@ class TestTheReading:
     def test_a_row_that_does_not_read_images_makes_no_call(self, decode, store):
         model = scripted()
 
-        refusal = run(model, store, selection=SELECTION.model_copy(
-            update={"reads_images": False}
-        ))
+        refusal = run(
+            model, store, selection=SELECTION.model_copy(update={"reads_images": False})
+        )
 
         assert isinstance(refusal, ReadingRefusal)
         assert refusal.cause == "model"
@@ -379,16 +385,16 @@ class TestARefusalFailsTheReading:
         (usage,) = usage_of(store)
         assert (usage.measured_tokens, usage.status) == (None, "failed")
 
-    def test_the_window_refuses_a_reading_over_the_owner_s_tokens(
-        self, decode, store
-    ):
+    def test_the_window_refuses_a_reading_over_the_owner_s_tokens(self, decode, store):
         small = BUDGET.model_copy(update={"max_tokens_per_window": 1_000})
         model = scripted()
 
         refusal = run(model, store, budget=small)
 
         assert refusal == ReadingRefusal(
-            image_reading._WINDOW_MESSAGES["over_owner_budget"], "window"
+            "Your account has used its tokens for this window. Read the image"
+            " again later.",
+            "window",
         )
         assert (model.requests, usage_of(store)) == ([], [])
 
@@ -396,9 +402,11 @@ class TestARefusalFailsTheReading:
         """The reservation and a job's admission read one window: the tokens
         of a reading leave less for the next reading."""
         tight = BUDGET.model_copy(
-            update={"max_tokens_per_window": 2 * reserved_tokens(
-                "anthropic", (2576, 1288), 16_384
-            ) - 1}
+            update={
+                "max_tokens_per_window": 2
+                * reserved_tokens("anthropic", (2576, 1288), 16_384)
+                - 1
+            }
         )
         failing = scripted(error=ValueError("down"))
 
@@ -431,7 +439,9 @@ class TestTheRateLimitCountsNoReading:
 
         admitted = check_bounds(job_record, [reading], **common)
         a_job = check_bounds(
-            job_record, [reading.__class__(**{**reading.__dict__, "job_id": "j"})], **common
+            job_record,
+            [reading.__class__(**{**reading.__dict__, "job_id": "j"})],
+            **common,
         )
 
         assert admitted.outcome == "admitted"

@@ -53,7 +53,7 @@ from katra.sampling import TierSampling
 if TYPE_CHECKING:
     from google.adk.models.llm_response import LlmResponse
 
-    from katra.jobs import Admission, JobStore
+    from katra.jobs import Admission, WorkStore
 
 __all__ = [
     "MAX_DECODES",
@@ -100,20 +100,6 @@ class ImageModel:
     sampling: TierSampling
 
 
-#: What the analyst reads for each window refusal.
-_WINDOW_MESSAGES: dict[str, str] = {
-    "over_owner_budget": (
-        "Your account has used its tokens for this window. Read the image"
-        " again later."
-    ),
-    "over_global_budget": (
-        "The service has used its tokens for this window. Read the image"
-        " again later."
-    ),
-    "account_disabled": "Your account is disabled.",
-}
-
-
 async def read_image(
     data: bytes,
     *,
@@ -121,7 +107,7 @@ async def read_image(
     owner_file_id: str | None,
     name: str | None,
     reader: ImageModel,
-    store: JobStore,
+    store: WorkStore,
     budget: BudgetPolicy,
 ) -> ReadingRow | ReadingRefusal:
     """Read the image ``data`` into a draft reading row for ``owner_id``.
@@ -147,13 +133,9 @@ async def read_image(
             "read_image needs max_output_tokens in the sampling block of its"
             " binding, so that its reservation has a bound"
         )
-    tokens = reserved_tokens(
-        reader.selection.vendor, decoded.sent_size, output_bound
-    )
+    tokens = reserved_tokens(reader.selection.vendor, decoded.sent_size, output_bound)
     reading_id = f"reading-{uuid4().hex}"
-    admission = await store.reserve_reading(
-        reading_id, owner_id, tokens, budget=budget
-    )
+    admission = await store.reserve_reading(reading_id, owner_id, tokens, budget=budget)
     if admission.outcome != "admitted":
         return _window_refusal(admission, tokens)
     measured: int | None = None
@@ -198,9 +180,21 @@ async def _decode(data: bytes) -> DecodedImage | ImageRefusal:
 
 def _window_refusal(admission: Admission, tokens: int) -> ReadingRefusal:
     """The refusal of a reading that the token window does not admit."""
-    message = _WINDOW_MESSAGES.get(admission.outcome)
-    if message is None:
-        raise RuntimeError(f"a reading reservation got {admission.outcome!r}")
+    match admission.outcome:
+        case "over_owner_budget":
+            message = (
+                "Your account has used its tokens for this window. Read the image"
+                " again later."
+            )
+        case "over_global_budget":
+            message = (
+                "The service has used its tokens for this window. Read the image"
+                " again later."
+            )
+        case "account_disabled":
+            message = "Your account is disabled."
+        case _:
+            raise RuntimeError(f"a reading reservation got {admission.outcome!r}")
     logger.warning(
         "a reading of %d tokens refused (%s): %d of %d tokens in the owner's"
         " window, %d across the deployment",
@@ -324,7 +318,9 @@ async def _row(
         image=ImageFacts(
             sha256=hashlib.sha256(decoded.png).hexdigest(),
             model=response.model_version or reader.selection.route,
-            source_size=Size(width=decoded.source_size[0], height=decoded.source_size[1]),
+            source_size=Size(
+                width=decoded.source_size[0], height=decoded.source_size[1]
+            ),
             sent_size=Size(width=decoded.sent_size[0], height=decoded.sent_size[1]),
         ),
         reserved_tokens=tokens,

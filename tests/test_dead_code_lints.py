@@ -108,37 +108,26 @@ _PINNED = (
     " regenerated on every pull request rather than asserted in prose"
 )
 
-_IMAGE_DECODE = (
-    "the decode of an uploaded image in its sandbox, which the check of the"
-    " built image runs; the upload of an image is its reader in the app"
+_IMAGE_READ = (
+    "the read_image node, which reads an uploaded image into a draft reading;"
+    " the upload of an image in Files and on the analysis form is its reader"
+    " in the app"
 )
 
 #: Names only a test reaches, kept on purpose, one reason each. State the reason
 #: as a property of the name, never as a ticket number. Delete the name and its
 #: tests instead when the reason is only that the tests exist.
 TEST_ONLY: dict[str, str] = {
-    "DECODER": _IMAGE_DECODE,
-    "ImageDecoderMissing": _IMAGE_DECODE,
-    "DecodeOutcome": _IMAGE_DECODE,
-    "_budget": _IMAGE_DECODE,
-    "_HEIC_BRANDS": _IMAGE_DECODE,
-    "_PNG_SIGNATURE": _IMAGE_DECODE,
-    "_decoded": _IMAGE_DECODE,
-    "_is_heic": _IMAGE_DECODE,
-    "decode_image": _IMAGE_DECODE,
-    "ImageRead": (
-        "the model's output schema for one image (ADR 0162); flatten reads it,"
-        " and the tests build each read in code"
-    ),
-    "ReadNode": "a node of ImageRead, the model's output schema for one image",
-    "ReadGroup": "a group of ImageRead, the model's output schema for one image",
-    "ReadEdge": "an edge of ImageRead, the model's output schema for one image",
-    "ReadEnd": "an edge end of ImageRead, the model's output schema for one image",
-    "GroupKind": "the kinds of a group of ImageRead, which flatten reads",
-    "NoDfdReason": "the reasons of an ImageRead that holds no DFD",
-    "flatten": (
-        "the rules of ADR 0162 that turn an ImageRead into the reading that a"
-        " person reviews; the tests build each read in code"
+    **dict.fromkeys(
+        (
+            "read_image",
+            "ImageReaderMissing",
+            "_call",
+            "_decode",
+            "_decodes",
+            "_window_refusal",
+        ),
+        _IMAGE_READ,
     ),
     "AWAITING_ROUTES": (
         "the recent-login permissions that no route checks; the"

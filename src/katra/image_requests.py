@@ -177,6 +177,4 @@ def reserved_tokens(
     ``size`` on ``vendor``, the text that the request holds (the instruction,
     the user text and the schema) and ``output_bound``."""
     text = _INSTRUCTION + _USER_TEXT + json.dumps(ImageRead.model_json_schema())
-    return (
-        IMAGE_TOKENS[vendor](*size) + tokens_of(len(text.encode())) + output_bound
-    )
+    return IMAGE_TOKENS[vendor](*size) + tokens_of(len(text.encode())) + output_bound
