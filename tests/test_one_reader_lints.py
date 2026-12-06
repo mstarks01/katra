@@ -3281,6 +3281,29 @@ ONE_READERS: dict[str, _OneReader] = {
         },
         "",
     ),
+    "which model element and trust boundary a reading's element is": _OneReader(
+        lambda node: _loads_attribute(node, "trust_boundary"),
+        ("src/katra/validation.py", "drawn_elements"),
+        {
+            ("src/katra/mermaid.py", "reading_mermaid"): (
+                "draws each element in the subgraph of its own zone name, and"
+                " reads no model"
+            ),
+            ("src/katra/readings.py", "_each_reference_names_one_item"): (
+                "checks that the zone a reading names is one of its own trust"
+                " boundaries, and reads no model"
+            ),
+            ("src/katra/readings.py", "members"): (
+                "lists the elements of a reading in one of its own trust"
+                " boundaries, and reads no model"
+            ),
+            ("src/katra/validation.py", "_reading_issues"): (
+                "names the zone in the issue and tests whether the reading"
+                " places the element; drawn_elements gives the trust boundary"
+            ),
+        },
+        "src/",
+    ),
     "an assumed trust zone": _OneReader(
         _finds_an_assumed_zone,
         ("src/katra/system_model.py", "assumed_zone_elements"),
@@ -3738,6 +3761,9 @@ ONE_READERS: dict[str, _OneReader] = {
         ),
         ("src/katra/early_questions.py", "reads"),
         {
+            ("src/katra/early_questions.py", "_add_effects"): (
+                "it passes each rule's informed_by to reads, and tests no part"
+            ),
             ("src/katra/early_questions.py", "_early_questions"): (
                 "it passes each rule's informed_by to reads, and tests no part"
             ),
@@ -4534,8 +4560,9 @@ def test_each_reader_of_waiting_facts_reads_them_as_asked():
 
 
 def _conflicts_of_a_built_catalog(node: ast.AST) -> bool:
-    """Whether ``node`` calls ``conflicts`` on a catalog it builds in place."""
-    return _calls(node, "conflicts") and any(
+    """Whether ``node`` calls ``conflicts``, or the rule it filters
+    (``_disagreements``), on a catalog it builds in place."""
+    return (_calls(node, "conflicts") or _calls(node, "_disagreements")) and any(
         _calls(argument, "AssertionCatalog") for argument in node.args
     )
 

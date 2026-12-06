@@ -171,6 +171,52 @@ const questionList = ({
   };
 
   // ---- Rows ---------------------------------------------------------------
+  // The values the Sources state for a fact where they disagree, in the
+  // service's fixed words (ADR 0163): the lead sentence where the service
+  // compared the sources, the question, then one line for each value with
+  // each Source that states it. Each quote is the text of its own element, so
+  // a quote that holds a quotation mark shows as written; a confirmed reading
+  // shows the service's words in place of a quote. Where no rows compared the
+  // sources, the note takes the place of the values. Every string is
+  // untrusted and lands as text.
+  const conflictOf = (q) => {
+    if (!q.conflict) return [];
+    const box = document.createElement("div");
+    box.className = "source-conflict";
+    if (q.conflict.lead) {
+      const lead = document.createElement("p");
+      lead.textContent = q.conflict.lead;
+      box.append(lead);
+    }
+    const ask = document.createElement("p");
+    ask.textContent = q.conflict.question;
+    box.append(ask);
+    if (q.conflict.note) {
+      const note = document.createElement("p");
+      note.textContent = q.conflict.note;
+      box.append(note);
+      return [box];
+    }
+    const lines = document.createElement("ul");
+    for (const value of q.conflict.values) {
+      const line = document.createElement("li");
+      line.append(`${value.label}: `);
+      value.said.forEach((statement, at) => {
+        if (at) line.append("; ");
+        line.append(`${statement.source}, `);
+        if (statement.quote === null) {
+          line.append(q.conflict.reading_words);
+          return;
+        }
+        const quote = document.createElement("q");
+        quote.textContent = statement.quote;
+        line.append(quote);
+      });
+      lines.append(line);
+    }
+    box.append(lines);
+    return [box];
+  };
   // A fact row: label, context, editor. `read` is the answer as the service
   // takes it, or null; `set` writes an answer into the editor.
   const drawFact = (row, prefill) => {
@@ -189,7 +235,7 @@ const questionList = ({
     fields.className = "answer-fields";
     fields.append(" ", ...nodes, " ", ...extras(row));
     row.node.dataset.layout = q.choices?.length ? "split" : "stack";
-    row.node.replaceChildren(...(row.tick ? [row.tick] : []), title, ...notes(row), fields);
+    row.node.replaceChildren(...(row.tick ? [row.tick] : []), title, ...conflictOf(q), ...notes(row), fields);
   };
   // A saved answer, compact and in place, with "Change".
   const drawCompact = (row, answer) => {

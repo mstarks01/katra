@@ -443,7 +443,9 @@ class TestCapabilityBands:
         from types import SimpleNamespace
 
         bands = ((framework, band),) if kind == "capability" else ()
-        return SimpleNamespace(kind=kind, score=score, framework_bands=bands)
+        return SimpleNamespace(
+            kind=kind, score=score, framework_bands=bands, conflict=None
+        )
 
     def test_another_framework_s_bands_leave_this_one_s_floor_alone(self):
         """One framework's bands never decide another's floor (ADR 0071)."""
@@ -719,3 +721,378 @@ class TestTheListIsKept:
         after = early_questions(answered, LEVEL_2, None)
         assert after is not before
         assert capability.key not in {q.key for q in after}
+
+
+def said(found):
+    """Each value of a conflict as its label and its Sources with their quotes."""
+    return [
+        (each.label, [(statement.source, statement.quote) for statement in each.said])
+        for each in found.values
+    ]
+
+
+def value_ids(found):
+    return tuple(each.value for each in found.values)
+
+
+class TestAConflictIsAskedFirst:
+    """A field that two Sources state differently is asked with each value, its
+    Source and its quote, before each field question with no conflict
+    (ADR 0163)."""
+
+    def asked(self, rates):
+        from tests.test_reading_rows import WEB_APP, membership, record
+
+        model = valid_model()
+        model.get(PROCESS).trust_zone = UNKNOWN
+        catalog = record(
+            membership(PROCESS, "Internet", "Description", WEB_APP)
+        ).catalog
+        return early_questions(
+            model, {"stride": {}}, catalog, prior_of(rates), readings={"Whiteboard"}
+        )
+
+    def zone(self, asked):
+        key = UnknownRef(element_id=PROCESS, attribute=ZONE_ATTRIBUTE).key
+        return next(question for question in asked if question.key == key)
+
+    def test_the_question_carries_each_value_its_source_and_its_quote(self):
+        question = self.zone(self.asked({"Process": {"trust_zone": 1.0}}))
+
+        assert question.conflict is not None
+        assert question.conflict.to_json() == {
+            "lead": "Your sources state this differently.",
+            "question": "Which zone does Web App run in?",
+            "values": [
+                {
+                    "value": "boundary:internal-network",
+                    "label": "Internal Network",
+                    "said": [{"source": "Whiteboard", "quote": None}],
+                },
+                {
+                    "value": "boundary:internet",
+                    "label": "Internet",
+                    "said": [
+                        {
+                            "source": "Description",
+                            "quote": "The web app runs in the internet zone.",
+                        }
+                    ],
+                },
+            ],
+            "reading_words": "the confirmed diagram reading",
+            "note": None,
+            "compared": True,
+        }
+
+    def test_the_values_come_first_among_the_choices(self):
+        question = self.zone(self.asked({"Process": {"trust_zone": 1.0}}))
+
+        assert question.form.choices == (
+            "boundary:internal-network",
+            "boundary:internet",
+        )
+
+    def test_a_conflict_question_comes_before_a_more_relevant_field(self):
+        asked = self.asked(
+            {"Process": {"trust_zone": 0.01}, "DataStore": {"encryption_at_rest": 5.0}}
+        )
+        fields = [question.key for question in asked if question.kind == "attribute"]
+
+        assert fields[0] == self.zone(asked).key
+        assert len(fields) > 1
+
+    def test_an_answer_settles_the_zone_and_the_list_asks_it_no_more(self):
+        from katra.assertions import disputed
+        from katra.fact_writes import answered_model
+        from katra.links import apply_answers
+        from tests.test_reading_rows import WEB_APP, membership, record
+
+        model = valid_model()
+        model.get(PROCESS).trust_zone = UNKNOWN
+        key = UnknownRef(element_id=PROCESS, attribute=ZONE_ATTRIBUTE).key
+        answer = FactAnswer(key=key, value="boundary:internet")
+        view = answered_model(model, [answer])
+        catalog, _ = apply_answers(
+            record(membership(PROCESS, "Internet", "Description", WEB_APP)).catalog,
+            view,
+            [],
+            [answer],
+        )
+        rates = prior_of({"Process": {"trust_zone": 1.0}})
+
+        assert view.get(PROCESS).trust_zone == "boundary:internet"
+        assert disputed(catalog) == ()
+        assert key not in [
+            question.key
+            for question in early_questions(view, {"stride": {}}, catalog, rates)
+        ]
+
+    def test_a_pass_row_that_quotes_the_reading_shows_its_quote(self):
+        """Only a row of the ``origin`` ``reading`` shows the reading's words in
+        place of its quote, whatever Source a pass row quotes."""
+        from katra.assertions import AssertionProposal, QuoteProposal
+        from katra.early_questions import source_conflicts
+        from katra.open_facts import element_names
+        from tests.test_reading_rows import ORDERS_DB, record
+
+        def classified(value, label, quote):
+            return AssertionProposal(
+                subject_type="component",
+                subject=STORE,
+                predicate="data-classification",
+                value=value,
+                basis="stated",
+                quotes=[QuoteProposal(source_label=label, quote=quote)],
+            )
+
+        catalog = record(
+            classified("confidential", "Whiteboard", 'n2[("Orders DB")]'),
+            classified("public", "Description", ORDERS_DB),
+        ).catalog
+        key = UnknownRef(element_id=STORE, attribute="data_classification").key
+        found = source_conflicts(catalog, element_names(valid_model()), {"Whiteboard"})[
+            key
+        ]
+
+        assert said(found) == [
+            ("confidential", [("Whiteboard", 'n2[("Orders DB")]')]),
+            ("public", [("Description", ORDERS_DB)]),
+        ]
+
+    def test_each_reading_that_agrees_shows_the_reading_words(self):
+        from katra.assertions import AssertionRecord, CatalogProposal
+        from katra.early_questions import source_conflicts
+        from katra.open_facts import element_names
+        from tests.factories import reading_source
+        from tests.test_reading_rows import DESCRIPTION, WEB_APP, membership
+
+        drawn = [reading_source("Whiteboard"), reading_source("Photo")]
+        catalog = AssertionRecord.of(
+            CatalogProposal(
+                assertions=[membership(PROCESS, "Internet", "Description", WEB_APP)]
+            ),
+            valid_model(),
+            {"Description": DESCRIPTION} | {each.label: each.text for each in drawn},
+            readings={each.label: each.reading.dfd for each in drawn if each.reading},
+        ).catalog
+        key = UnknownRef(element_id=PROCESS, attribute=ZONE_ATTRIBUTE).key
+        found = source_conflicts(
+            catalog, element_names(valid_model()), {"Whiteboard", "Photo"}
+        )[key]
+
+        assert said(found) == [
+            ("Internal Network", [("Photo", None), ("Whiteboard", None)]),
+            ("Internet", [("Description", WEB_APP)]),
+        ]
+
+    def cross(self, *values):
+        """A flow whose sign-in rows disagree: ``authentication-mechanism`` at
+        each of ``values``, and a presented session cookie."""
+        from katra.assertions import AssertionCatalog
+        from tests.test_assertions import FLOW, TestTheProjection, subjects
+
+        rows = TestTheProjection()
+        return AssertionCatalog(
+            subjects=subjects(
+                (FLOW, "interaction", "place order"),
+                ("credential:session-cookie", "credential", "session cookie"),
+            ),
+            entries=[
+                *(
+                    rows.row(predicate="authentication-mechanism", value=value)
+                    for value in values
+                ),
+                rows.row(
+                    predicate="credential-presented",
+                    value="credential:session-cookie",
+                ),
+            ],
+        )
+
+    def test_a_cross_conflict_lists_the_value_of_each_predicate(self):
+        """Both sides of a ``CROSS_CONFLICTS`` pair reach one field, so the
+        field lists a value of each, and a credential reads as its label."""
+        from katra.assertions import ABSENT
+        from katra.early_questions import source_conflicts
+        from tests.test_assertions import SOURCE_LABEL
+
+        (found,) = source_conflicts(self.cross(ABSENT), {}, ()).values()
+
+        assert value_ids(found) == (ABSENT, "credential:session-cookie")
+        assert said(found) == [
+            (ABSENT, [(SOURCE_LABEL, "Shoppers sign in")]),
+            ("session cookie", [(SOURCE_LABEL, "Shoppers sign in")]),
+        ]
+
+    def test_a_field_lists_each_value_that_its_conflicts_dispute(self):
+        """A cross conflict and a plain conflict that reach one field give one
+        field, with every disputed value."""
+        from katra.assertions import ABSENT
+        from katra.early_questions import source_conflicts
+
+        (found,) = source_conflicts(self.cross(ABSENT, "password"), {}, ()).values()
+
+        assert value_ids(found) == (ABSENT, "credential:session-cookie", "password")
+        assert [label for label, _ in said(found)] == [
+            ABSENT,
+            "session cookie",
+            "password",
+        ]
+
+    def test_a_conflict_needs_no_prior_rate_and_passes_the_floor(self):
+        """The prior names no zone here, and a conflict is asked all the same,
+        for each framework the job runs, over the floor."""
+        question = self.zone(self.asked({}))
+
+        assert question.frameworks == ("stride",)
+        assert passes_floor(question, [question])
+
+    @pytest.mark.parametrize(
+        ("frameworks", "element"),
+        [
+            ({"asvs": {"level": 1}}, STORE),
+            ({"stride": {}}, STORE),
+            ({"stride": {}, "asvs": {"level": 1}}, PROCESS),
+            ({"stride": {}, "asvs": {"level": 1}}, STORE),
+        ],
+        ids=["asvs-store", "stride-store", "both-process", "both-store"],
+    )
+    def test_a_conflict_is_asked_for_each_framework_the_job_runs(
+        self, frameworks, element
+    ):
+        """With the shipped prior, a zone conflict is asked for each framework
+        the job runs, whether a prior rate names the zone or not, and it passes
+        the floor."""
+        from tests.test_reading_rows import ORDERS_DB, WEB_APP, membership, record
+
+        model = valid_model()
+        model.get(element).trust_zone = UNKNOWN
+        quote = WEB_APP if element == PROCESS else ORDERS_DB
+        catalog = record(membership(element, "Internet", "Description", quote)).catalog
+        asked = early_questions(model, frameworks, catalog, readings={"Whiteboard"})
+        key = UnknownRef(element_id=element, attribute=ZONE_ATTRIBUTE).key
+        (question,) = [question for question in asked if question.key == key]
+
+        assert question.conflict is not None
+        assert question.frameworks == tuple(sorted(frameworks))
+        assert question.reasons
+        assert passes_floor(question, asked)
+
+    @pytest.mark.parametrize(
+        ("frameworks", "unread"),
+        [({"stride": {}}, False), ({"asvs": {"level": 1}}, True)],
+    )
+    def test_a_conflict_with_no_rate_gives_the_effects_of_the_rules_that_read_it(
+        self, frameworks, unread
+    ):
+        """No prior rate names a data store's zone. Where a rule reads the
+        zone, the question gives that rule's effect; where none does, it gives
+        :data:`~katra.early_questions.CONFLICT_REASON`."""
+        from katra.early_questions import CONFLICT_REASON
+        from tests.test_reading_rows import ORDERS_DB, membership, record
+
+        model = valid_model()
+        model.get(STORE).trust_zone = UNKNOWN
+        catalog = record(
+            membership(STORE, "Internet", "Description", ORDERS_DB)
+        ).catalog
+        asked = early_questions(model, frameworks, catalog, readings={"Whiteboard"})
+        key = UnknownRef(element_id=STORE, attribute=ZONE_ATTRIBUTE).key
+        (question,) = [question for question in asked if question.key == key]
+
+        rules = {rule.rule_id: rule for rule in PACKAGES["stride"].rules}
+        read_by = (
+            "tampering-unprotected-transit-crossing",
+            "elevation-of-privilege-inbound-from-exposed-process",
+        )
+        expected = (
+            (CONFLICT_REASON,)
+            if unread
+            else tuple(rules[rule_id].effect for rule_id in read_by)
+        )
+        assert question.reasons == expected
+
+    def test_a_conflict_under_the_floor_rate_passes_the_floor(self):
+        asked = self.asked({"Process": {"trust_zone": 0.01}})
+        question = self.zone(asked)
+
+        assert question.score < EARLY_RULES["field"].floor
+        assert passes_floor(question, asked)
+
+    @pytest.mark.parametrize("value", ["none", "password"])
+    def test_an_answer_settles_both_sides_of_a_cross_conflict(self, value):
+        """An answer to the field removes the disagreeing rows of both
+        predicates of the pair, so the conflict does not come back."""
+        from katra.assertions import ABSENT, conflicts, disputed
+        from katra.fact_writes import answered_model
+        from katra.links import apply_answers
+        from tests.test_assertions import FLOW, gate_model
+
+        model = gate_model()
+        answer = FactAnswer(
+            key=UnknownRef(element_id=FLOW, attribute="authentication").key,
+            value=value,
+        )
+        view = answered_model(model, [answer])
+        catalog, _ = apply_answers(self.cross(ABSENT), view, [], [answer])
+
+        assert conflicts(catalog) == ()
+        assert disputed(catalog) == ()
+
+    def test_a_field_with_no_conflict_carries_none(self):
+        asked = self.asked(
+            {"Process": {"trust_zone": 1.0}, "DataStore": {"encryption_at_rest": 5.0}}
+        )
+        assert [
+            question.conflict for question in asked if question.key[0] == STORE
+        ] == [None]
+
+
+class TestAJobWithNoRowsComparesNoSources:
+    """With ``KATRA_ASSERTIONS`` off, no rows exist, so a zone that a reading
+    places is an ordinary open-fact question, and the page says the
+    deployment does not compare sources (ADR 0162)."""
+
+    def listed(self, readings):
+        from katra.answer_state import question_set
+        from tests.factories import valid_reading
+
+        model = valid_model()
+        model.get(PROCESS).trust_zone = UNKNOWN
+        asked = question_set(
+            model,
+            None,
+            {"stride": {}},
+            [],
+            asks=True,
+            waiting=True,
+            answered=AnswerSet(),
+            final=False,
+            shown=[],
+            readings={"Whiteboard": valid_reading()} if readings else {},
+        )
+        key = UnknownRef(element_id=PROCESS, attribute=ZONE_ATTRIBUTE).key
+        served = asked.to_json()
+        return next(
+            row
+            for name in ("early_questions", "early_below_floor")
+            for row in served[name]
+            if tuple(row["key"]) == key
+        )
+
+    def test_a_zone_a_reading_places_says_so(self):
+        assert self.listed(readings=True)["conflict"] == {
+            "lead": None,
+            "question": "Which zone does Web App run in?",
+            "values": [],
+            "reading_words": "the confirmed diagram reading",
+            "note": (
+                "This deployment does not compare sources, so their values are"
+                " not shown."
+            ),
+            "compared": False,
+        }
+
+    def test_a_job_with_no_reading_says_nothing(self):
+        assert self.listed(readings=False)["conflict"] is None

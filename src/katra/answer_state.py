@@ -80,6 +80,7 @@ from katra.early_questions import (
     EarlyQuestion,
     early_questions,
     framework_gates,
+    uncompared,
     waiting_parts,
 )
 from katra.fact_answers import (
@@ -128,8 +129,10 @@ from katra.open_facts import (
     prepared_model,
 )
 from katra.questions import FactQuestion, fact_questions
+from katra.readings import TypedDfd
 from katra.sources import LimitBreach, Source, SourceLimits
 from katra.system_model import ModelIndex, SystemModel
+from katra.validation import placed_zones
 
 if TYPE_CHECKING:
     # ``jobs`` imports this module for the skip vocabulary.
@@ -283,10 +286,14 @@ def passes_floor(question: EarlyQuestion, listed: Sequence[EarlyQuestion]) -> bo
     of a framework's questions shares one band, as in a level 1 job, the band
     tells them nothing and the floor alone decides. **Each framework's bands
     are read apart** (ADR 0071): a framework with more bands, selected beside
-    it, cannot move another framework's questions over the floor.
+    it, cannot move another framework's questions over the floor. **A
+    question on a fact that the Sources state differently passes** (ADR
+    0163): the person settles the conflict before the analysis, whatever the
+    score. Where no rows compared the Sources, it is an ordinary question.
     """
     kind = _early_kind(question)
-    if question.score >= EARLY_RULES[kind].floor:
+    compared = question.conflict is not None and question.conflict.compared
+    if compared or question.score >= EARLY_RULES[kind].floor:
         return True
     for name, band in question.framework_bands:
         bands = {
@@ -809,6 +816,7 @@ def question_set(
     shown: Sequence[UnknownKey],
     skipped: Sequence[SkipKey] = (),
     resumed_by: str | None = None,
+    readings: Mapping[str, TypedDfd] = MappingProxyType({}),
 ) -> QuestionSet:
     """The questions a job asks: a waiting job's list, or its report's list.
 
@@ -826,7 +834,10 @@ def question_set(
     are written in here, as the resumed run writes them. ``resumed_by`` is the
     job this one's answers started and that locks it, which a store reads
     (:meth:`~katra.jobs.JobStore.resumed_by`); such a job asks
-    nothing.
+    nothing. ``readings`` maps the label of each Source from a confirmed
+    reading to its typed DFD. Where the job has no catalog, a zone question about an
+    element that a reading places says that the deployment does not compare
+    Sources (:func:`~katra.early_questions.uncompared`).
     """
     if resumed_by is not None:
         return QuestionSet(
@@ -886,12 +897,26 @@ def question_set(
             skipped_links=(),
         )
     done = answered_keys(answered.facts)
-    first = early_questions(model, frameworks, catalog)
+    placed = (
+        frozenset(
+            element.id
+            for dfd in readings.values()
+            for _, element, _ in placed_zones(model, dfd)
+        )
+        if catalog is None
+        else frozenset()
+    )
+    labels = frozenset(readings)
+    first = uncompared(
+        early_questions(model, frameworks, catalog, readings=labels), placed
+    )
     asked_links = link_questions(catalog, model)
     view = answered_model(model, answered.facts)
     if catalog is not None:
         catalog = apply_answers(catalog, view, answered.links, answered.facts)[0]
-    listed = early_questions(view, frameworks, catalog)
+    listed = uncompared(
+        early_questions(view, frameworks, catalog, readings=labels), placed
+    )
     # An answer to a gate question counts toward no kind's limit, so the key
     # stays exempt once its answer has decided the gate and it is no longer
     # listed as one.
@@ -931,11 +956,15 @@ def question_set(
         listed_keys = {question.key for question in listed} | {
             question.key for question, _ in held
         }
-        would_ask = early_questions(
-            view,
-            {name: frameworks[name] for name in undecided},
-            catalog,
-            assume=undecided,
+        would_ask = uncompared(
+            early_questions(
+                view,
+                {name: frameworks[name] for name in undecided},
+                catalog,
+                assume=undecided,
+                readings=labels,
+            ),
+            placed,
         )
         held += [
             (question, "gate-undecided")
@@ -1722,6 +1751,11 @@ class AnswerState:
             shown=self.shown,
             skipped=self.skipped,
             resumed_by=self.resumed_by,
+            readings={
+                source.label: source.reading.dfd
+                for source in self.sources
+                if source.reading is not None
+            },
         )
 
     @cached_property
