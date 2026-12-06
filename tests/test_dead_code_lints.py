@@ -108,10 +108,24 @@ _PINNED = (
     " regenerated on every pull request rather than asserted in prose"
 )
 
+_IMAGE_DECODE = (
+    "the decode of an uploaded image in its sandbox, which the check of the"
+    " built image runs; the upload of an image is its reader in the app"
+)
+
 #: Names only a test reaches, kept on purpose, one reason each. State the reason
 #: as a property of the name, never as a ticket number. Delete the name and its
 #: tests instead when the reason is only that the tests exist.
 TEST_ONLY: dict[str, str] = {
+    "DECODER": _IMAGE_DECODE,
+    "ImageDecoderMissing": _IMAGE_DECODE,
+    "DecodeOutcome": _IMAGE_DECODE,
+    "_budget": _IMAGE_DECODE,
+    "_HEIC_BRANDS": _IMAGE_DECODE,
+    "_PNG_SIGNATURE": _IMAGE_DECODE,
+    "_decoded": _IMAGE_DECODE,
+    "_is_heic": _IMAGE_DECODE,
+    "decode_image": _IMAGE_DECODE,
     "ImageRead": (
         "the model's output schema for one image (ADR 0162); flatten reads it,"
         " and the tests build each read in code"

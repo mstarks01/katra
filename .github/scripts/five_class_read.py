@@ -76,6 +76,7 @@ CODE_PATHS = (
     "domains/*",
     "config/*",
     "diagram_reader/*",
+    "image_decoder/*",
     "tests/*",
     ".githooks/*",
     ".github/workflows/*",
