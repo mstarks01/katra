@@ -92,7 +92,9 @@ from katra.grounding import (
     placements,
     verify_quote,
 )
+from katra.mermaid import reading_nodes
 from katra.parsing import Sha256Hex, member, table_entry
+from katra.readings import TypedDfd
 from katra.references import canonical
 from katra.sources import (
     ANSWERS_LABEL,
@@ -123,8 +125,6 @@ from katra.system_model import (
     make_element_id,
     normalize_name,
 )
-from katra.mermaid import reading_nodes
-from katra.readings import TypedDfd
 from katra.validation import placed_zones, validate
 
 __all__ = [
@@ -3055,7 +3055,10 @@ def _resolve(
             subjects.setdefault(subject.id, subject)
         held = kept.get(identity)
         if held is not None:
-            joined = [*entry.support, *(s for s in held.support if s not in entry.support)]
+            joined = [
+                *entry.support,
+                *(s for s in held.support if s not in entry.support),
+            ]
             entry = Assertion(**{**dict(entry), "support": joined})
         kept[identity] = entry
 

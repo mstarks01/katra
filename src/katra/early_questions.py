@@ -121,14 +121,14 @@ from katra.system_model import ZONE_ATTRIBUTE, Element, SystemModel
 from katra.visible_text import visible
 
 __all__ = [
+    "CONFLICT_LEAD",
     "GATE_REASON",
     "KIND_REASON",
-    "CONFLICT_LEAD",
     "NOT_COMPARED",
     "PRIOR_REASON",
-    "READING_QUOTE",
     "QUESTION_PRIOR",
     "QUESTION_PRIOR_PATH",
+    "READING_QUOTE",
     "EarlyQuestion",
     "PriorError",
     "PriorRow",
@@ -166,7 +166,9 @@ CONFLICT_LEAD = "Your sources state this differently."
 READING_QUOTE = "the confirmed diagram reading"
 #: What a page shows in place of the values where no rows compare the
 #: Sources: a deployment with ``KATRA_ASSERTIONS`` off.
-NOT_COMPARED = "This deployment does not compare sources, so their values are not shown."
+NOT_COMPARED = (
+    "This deployment does not compare sources, so their values are not shown."
+)
 
 
 @dataclass(frozen=True)
@@ -653,9 +655,9 @@ def source_conflict(
     }
     stated: dict[str, list[Assertion]] = {}
     for entry in disputed(catalog):
-        if (entry.subject, entry.predicate) == (found.subject, found.predicate):
-            if not entry.scope:
-                stated.setdefault(entry.value, []).append(entry)
+        place = (entry.subject, entry.predicate)
+        if place == (found.subject, found.predicate) and not entry.scope:
+            stated.setdefault(entry.value, []).append(entry)
     predicate = REGISTRY[name]
     values = tuple(value for value in found.values if value in stated)
 

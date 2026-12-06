@@ -801,9 +801,9 @@ class TestAConflictIsAskedFirst:
         asked = self.asked(
             {"Process": {"trust_zone": 1.0}, "DataStore": {"encryption_at_rest": 5.0}}
         )
-        assert [question.conflict for question in asked if question.key[0] == STORE] == [
-            None
-        ]
+        assert [
+            question.conflict for question in asked if question.key[0] == STORE
+        ] == [None]
 
 
 class TestAJobWithNoRowsComparesNoSources:
@@ -843,8 +843,10 @@ class TestAJobWithNoRowsComparesNoSources:
             "lead": "Your sources state this differently.",
             "question": "Which zone does Web App run in?",
             "lines": [
-                "This deployment does not compare sources, so their values are not"
-                " shown."
+                (
+                    "This deployment does not compare sources, so their values are"
+                    " not shown."
+                )
             ],
             "compared": False,
         }

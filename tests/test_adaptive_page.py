@@ -680,7 +680,9 @@ calls.push({ shown: shown.children.map(text), html: walk(box).some((n) => n.tag 
     assert seen["shown"] == [
         "Your sources state this differently.",
         "Which zone does Web App run in?",
-        "Internal Network: Whiteboard, the confirmed diagram reading"
-        'Internet: Description, "<b>runs</b> in the internet zone."',
+        (
+            "Internal Network: Whiteboard, the confirmed diagram reading"
+            'Internet: Description, "<b>runs</b> in the internet zone."'
+        ),
     ]
     assert not seen["html"]

@@ -963,9 +963,7 @@ class TestAnAnswerAdjudicatesAConflict:
         ],
         ids=["scoped", "set-aside"],
     )
-    def test_an_answer_that_cannot_set_the_value_adjudicates_nothing(
-        self, overrides
-    ):
+    def test_an_answer_that_cannot_set_the_value_adjudicates_nothing(self, overrides):
         scope = overrides.get("scope", [])
         held = catalog(
             [
@@ -1244,7 +1242,11 @@ class TestARowNamesItsWriter:
 
     def test_the_schema_states_the_closed_set(self):
         schema = Assertion.model_json_schema()
-        assert schema["properties"]["origin"]["enum"] == ["answer", "assertion-pass", "reading"]
+        assert schema["properties"]["origin"]["enum"] == [
+            "answer",
+            "assertion-pass",
+            "reading",
+        ]
         assert "origin" in schema["required"]
 
     def test_a_row_states_its_origin(self):
