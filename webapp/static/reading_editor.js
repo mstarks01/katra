@@ -59,7 +59,6 @@ function mountReadingEditor(container, reading, { typeNouns, limits, imageUrl, o
   const BOUNDARY = typeNouns.boundary;
   const FLOW = typeNouns.flow;
   const UNPLACED = modelDiagram.unplacedName(typeNouns);
-  // The noun of what the image drew an open end at (katra.readings.DrawnKind).
   // Who wrote an item of a reading (katra.readings.Origin): the reading, or
   // the person in the review.
   const ORIGINS = {
@@ -70,6 +69,7 @@ function mountReadingEditor(container, reading, { typeNouns, limits, imageUrl, o
   // mousedown that the touch or pen sends after its release, in ms.
   const DOUBLE_TAP_MS = 500;
   const LATE_MOUSEDOWN_MS = 1000;
+  // The noun of what the image drew an open end at (katra.readings.DrawnKind).
   const DRAWN = {
     "trust_boundary": BOUNDARY,
     "group": "group",
@@ -203,7 +203,7 @@ function mountReadingEditor(container, reading, { typeNouns, limits, imageUrl, o
   };
   const addFlow = (from, to) => {
     const flow = { key: newKey("f"), source: { kind: "element", key: from }, destination: { kind: "element", key: to },
-      direction: "one_way", data: "", protocol: "", origin: "added" };
+      direction: "one_way", data: "", protocol: "", origin: ORIGINS.added };
     flows.push(flow);
     return { kind: "flow", key: flow.key };
   };
@@ -211,12 +211,12 @@ function mountReadingEditor(container, reading, { typeNouns, limits, imageUrl, o
     const at = selected && selected.kind === "trust_boundary" ? selected.key
       : selected && selected.kind === "element" ? elementBy(selected.key).boundary : null;
     const element = { key: newKey("e"), name: freeName("New element", elements), technology: "", type: "unknown",
-      boundary: at, name_stated: true, origin: "added" };
+      boundary: at, name_stated: true, origin: ORIGINS.added };
     elements.push(element);
     return { kind: "element", key: element.key };
   };
   const addBoundary = () => {
-    const boundary = { key: newKey("b"), name: freeName(`New ${BOUNDARY}`, boundaries), name_stated: true, origin: "added" };
+    const boundary = { key: newKey("b"), name: freeName(`New ${BOUNDARY}`, boundaries), name_stated: true, origin: ORIGINS.added };
     boundaries.push(boundary);
     if (order) order.push(boundary.key);
     return { kind: "trust_boundary", key: boundary.key };
@@ -475,7 +475,7 @@ function mountReadingEditor(container, reading, { typeNouns, limits, imageUrl, o
     on: { click: () => { remove(item); selected = null; change(); } } }, text);
   const notes = item => [
     item.name_stated === false ? "The model made up this name." : null,
-    item.origin === "added" ? "You added this item." : null,
+    item.origin === ORIGINS.added ? "You added this item." : null,
   ].filter(Boolean).map(text => html("p", { class: "reading-note" }, text));
 
   const editorOf = item => {
@@ -535,7 +535,7 @@ function mountReadingEditor(container, reading, { typeNouns, limits, imageUrl, o
       const why = [
         e.name_stated ? null : "The model made up this name.",
         e.type !== "unknown" ? null
-          : e.origin !== "added" && !added.has(e.key) ? "The model could not tell the type." : "Choose a type.",
+          : e.origin !== ORIGINS.added && !added.has(e.key) ? "The model could not tell the type." : "Choose a type.",
         added.has(e.key) ? `The reading added this element, because a ${FLOW} ends at an empty ${BOUNDARY} or group of this name.` : null,
       ].filter(Boolean);
       if (why.length) rows.push({ item: { kind: "element", key: e.key }, label: e.name, why });
