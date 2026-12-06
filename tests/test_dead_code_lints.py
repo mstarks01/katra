@@ -120,7 +120,6 @@ TEST_ONLY: dict[str, str] = {
     "DECODER": _IMAGE_DECODE,
     "ImageDecoderMissing": _IMAGE_DECODE,
     "DecodeOutcome": _IMAGE_DECODE,
-    "_HEADER_LIMIT": _IMAGE_DECODE,
     "_HEIC_BRANDS": _IMAGE_DECODE,
     "_PNG_SIGNATURE": _IMAGE_DECODE,
     "_decoded": _IMAGE_DECODE,
