@@ -117,3 +117,18 @@ def test_a_zone_quote_of_the_reading_drops_and_the_other_quote_stays():
     ]
     assert [span.source_label for span in row.support] == ["Description"]
     assert held.issues == []
+
+
+def test_a_source_that_states_the_set_complete_keeps_it_on_the_join():
+    """A pass row that joins the reading row keeps its ``exclusive`` claim."""
+    complete = membership(
+        "store:orders-db", "Internal Network", "Description", ORDERS_DB
+    ).model_copy(update={"exclusive": True})
+    held = record(complete)
+
+    (row,) = [
+        row
+        for row in held.catalog.entries
+        if (row.subject, row.origin) == ("store:orders-db", "reading")
+    ]
+    assert row.exclusive

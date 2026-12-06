@@ -721,6 +721,18 @@ class TestTheListIsKept:
         assert capability.key not in {q.key for q in after}
 
 
+def said(found):
+    """Each value of a conflict as its label and its Sources with their quotes."""
+    return [
+        (each.label, [(statement.source, statement.quote) for statement in each.said])
+        for each in found.values
+    ]
+
+
+def value_ids(found):
+    return tuple(each.value for each in found.values)
+
+
 class TestAConflictIsAskedFirst:
     """A field that two Sources state differently is asked with each value, its
     Source and its quote, before each field question with no conflict
@@ -749,10 +761,25 @@ class TestAConflictIsAskedFirst:
         assert question.conflict.to_json() == {
             "lead": "Your sources state this differently.",
             "question": "Which zone does Web App run in?",
-            "lines": [
-                "Internal Network: Whiteboard, the confirmed diagram reading",
-                'Internet: Description, "The web app runs in the internet zone."',
+            "values": [
+                {
+                    "value": "boundary:internal-network",
+                    "label": "Internal Network",
+                    "said": [{"source": "Whiteboard", "quote": None}],
+                },
+                {
+                    "value": "boundary:internet",
+                    "label": "Internet",
+                    "said": [
+                        {
+                            "source": "Description",
+                            "quote": "The web app runs in the internet zone.",
+                        }
+                    ],
+                },
             ],
+            "reading_words": "the confirmed diagram reading",
+            "note": None,
             "compared": True,
         }
 
@@ -826,10 +853,10 @@ class TestAConflictIsAskedFirst:
             key
         ]
 
-        assert found.lines == (
-            'confidential: Whiteboard, "n2[("Orders DB")]"',
-            f'public: Description, "{ORDERS_DB}"',
-        )
+        assert said(found) == [
+            ("confidential", [("Whiteboard", 'n2[("Orders DB")]')]),
+            ("public", [("Description", ORDERS_DB)]),
+        ]
 
     def test_each_reading_that_agrees_shows_the_reading_words(self):
         from katra.assertions import AssertionRecord, CatalogProposal
@@ -852,13 +879,10 @@ class TestAConflictIsAskedFirst:
             catalog, element_names(valid_model()), {"Whiteboard", "Photo"}
         )[key]
 
-        assert found.lines == (
-            (
-                "Internal Network: Photo, the confirmed diagram reading;"
-                " Whiteboard, the confirmed diagram reading"
-            ),
-            f'Internet: Description, "{WEB_APP}"',
-        )
+        assert said(found) == [
+            ("Internal Network", [("Photo", None), ("Whiteboard", None)]),
+            ("Internet", [("Description", WEB_APP)]),
+        ]
 
     def cross(self, *values):
         """A flow whose sign-in rows disagree: ``authentication-mechanism`` at
@@ -893,11 +917,11 @@ class TestAConflictIsAskedFirst:
 
         (found,) = source_conflicts(self.cross(ABSENT), {}, ()).values()
 
-        assert found.values == (ABSENT, "credential:session-cookie")
-        assert found.lines == (
-            f'{ABSENT}: {SOURCE_LABEL}, "Shoppers sign in"',
-            f'session cookie: {SOURCE_LABEL}, "Shoppers sign in"',
-        )
+        assert value_ids(found) == (ABSENT, "credential:session-cookie")
+        assert said(found) == [
+            (ABSENT, [(SOURCE_LABEL, "Shoppers sign in")]),
+            ("session cookie", [(SOURCE_LABEL, "Shoppers sign in")]),
+        ]
 
     def test_a_field_lists_each_value_that_its_conflicts_dispute(self):
         """A cross conflict and a plain conflict that reach one field give one
@@ -907,12 +931,47 @@ class TestAConflictIsAskedFirst:
 
         (found,) = source_conflicts(self.cross(ABSENT, "password"), {}, ()).values()
 
-        assert found.values == (ABSENT, "credential:session-cookie", "password")
-        assert [line.split(":")[0] for line in found.lines] == [
+        assert value_ids(found) == (ABSENT, "credential:session-cookie", "password")
+        assert [label for label, _ in said(found)] == [
             ABSENT,
             "session cookie",
             "password",
         ]
+
+    def test_a_conflict_needs_no_prior_rate_and_passes_the_floor(self):
+        """The prior names no zone here, and a conflict is asked all the same,
+        for each framework the job runs, over the floor."""
+        question = self.zone(self.asked({}))
+
+        assert question.frameworks == ("stride",)
+        assert passes_floor(question, [question])
+
+    def test_a_conflict_under_the_floor_rate_passes_the_floor(self):
+        asked = self.asked({"Process": {"trust_zone": 0.01}})
+        question = self.zone(asked)
+
+        assert question.score < EARLY_RULES["field"].floor
+        assert passes_floor(question, asked)
+
+    @pytest.mark.parametrize("value", ["none", "password"])
+    def test_an_answer_settles_both_sides_of_a_cross_conflict(self, value):
+        """An answer to the field removes the disagreeing rows of both
+        predicates of the pair, so the conflict does not come back."""
+        from katra.assertions import ABSENT, conflicts, disputed
+        from katra.fact_writes import answered_model
+        from katra.links import apply_answers
+        from tests.test_assertions import FLOW, gate_model
+
+        model = gate_model()
+        answer = FactAnswer(
+            key=UnknownRef(element_id=FLOW, attribute="authentication").key,
+            value=value,
+        )
+        view = answered_model(model, [answer])
+        catalog, _ = apply_answers(self.cross(ABSENT), view, [], [answer])
+
+        assert conflicts(catalog) == ()
+        assert disputed(catalog) == ()
 
     def test_a_field_with_no_conflict_carries_none(self):
         asked = self.asked(
@@ -959,12 +1018,12 @@ class TestAJobWithNoRowsComparesNoSources:
         assert self.listed(readings=True)["conflict"] == {
             "lead": None,
             "question": "Which zone does Web App run in?",
-            "lines": [
-                (
-                    "This deployment does not compare sources, so their values are"
-                    " not shown."
-                )
-            ],
+            "values": [],
+            "reading_words": "the confirmed diagram reading",
+            "note": (
+                "This deployment does not compare sources, so their values are"
+                " not shown."
+            ),
             "compared": False,
         }
 
