@@ -524,7 +524,7 @@ function mountReadingEditor(container, reading, { typeNouns, limits, imageUrl, o
       const why = [
         e.name_stated ? null : "The model made up this name.",
         e.type !== "unknown" ? null
-          : e.origin === "read" && !added.has(e.key) ? "The model could not tell the type." : "Choose a type.",
+          : e.origin !== "added" && !added.has(e.key) ? "The model could not tell the type." : "Choose a type.",
         added.has(e.key) ? `The reading added this element, because a ${FLOW} ends at an empty ${BOUNDARY} or group of this name.` : null,
       ].filter(Boolean);
       if (why.length) rows.push({ item: { kind: "element", key: e.key }, label: e.name, why });
