@@ -422,7 +422,9 @@ transcripts and Mermaid diagrams that you add to any of your analyses
   dialog shows the reason. The answer opens the review of the new file.
   Cancel or Escape during the read closes the dialog. The server goes on
   with the read, and the page stays on Files. When the read ends, the page
-  names the file in Files, or says why the file is not there. The list shows
+  names the file in Files, or says why the file is not there. Where the
+  answer is lost, the page says that it does not know, and reads the list
+  again. The list shows
   the format "PNG image" and the state of the file's readings, with a
   "Review" link.
 - **Review a reading.** `/files/{file_id}/reading` mounts the reading editor
@@ -430,8 +432,8 @@ transcripts and Mermaid diagrams that you add to any of your analyses
   draft. The thumbnail is the PNG that `GET /workspace/files/{file_id}/image`
   serves. A click on the thumbnail pins the large image open. Escape and a
   click outside the thumbnail close it. The page saves each edit of a draft,
-  one save at a time, so the service keeps the newest edit. An edit of a confirmed reading
-  goes with its confirm. The server checks each reading again, and the page
+  one save at a time, so the service keeps the newest edit. An edit of a
+  confirmed reading goes with its confirm. The server checks each reading again, and the page
   shows its refusal, such as an emoji in a name or a data flow that ends at a
   trust boundary. "Read again" writes a new draft beside the confirmed
   reading, and a second "Read again" replaces that draft. "Read again"

@@ -9238,10 +9238,10 @@ def test_a_files_image_deleted_before_prepare_shows_its_row_as_missing(
     assert page.is_disabled("#go")
 
 
-def test_a_failed_read_after_an_escape_says_the_file_is_not_in_files(image_form):
-    """Escape during the read of an image closes the dialog as Cancel does.
-    Where the service then refuses the image, the page says that the file is
-    not in Files, with the reason, and clears the line of the read."""
+def _read_ended_after_an_escape(image_form, answer) -> tuple[str, bool, bool]:
+    """Press Escape during the read of an image on the Files page, then
+    give the held upload ``answer(route)``. The problem line, whether the
+    notice of the read is hidden, and whether the page stays on Files."""
     import base64
 
     page, errors = image_form
@@ -9265,20 +9265,93 @@ def test_a_failed_read_after_an_escape_says_the_file_is_not_in_files(image_form)
         page.wait_for_timeout(20)
     page.keyboard.press("Escape")
     page.wait_for_selector("#files-notice:not([hidden])")
-    held[0].fulfill(
-        status=422,
-        content_type="application/json",
-        body=json.dumps({"message": "The model could not read the image."}),
-    )
+    answer(held[0])
     page.wait_for_selector("#files-problem:not([hidden])")
-
     assert errors == []
     assert page.is_hidden("#upload-dialog")
-    assert page.url.endswith("/files")
-    assert page.inner_text("#files-problem") == (
-        "“net.png” is not in Files. The model could not read the image."
+    return (
+        page.inner_text("#files-problem"),
+        page.is_hidden("#files-notice"),
+        page.url.endswith("/files"),
     )
-    assert page.is_hidden("#files-notice")
+
+
+@pytest.mark.parametrize("status", [422, 502])
+def test_a_refused_read_after_an_escape_says_the_file_is_not_in_files(
+    image_form, status
+):
+    """Escape during the read of an image closes the dialog as Cancel does.
+    Where the service then refuses the image, with any status, it keeps no
+    file: the page says so, with the reason, and clears the line of the
+    read."""
+    seen = _read_ended_after_an_escape(
+        image_form,
+        lambda route: route.fulfill(
+            status=status,
+            content_type="application/json",
+            body=json.dumps({"message": "The model could not read the image."}),
+        ),
+    )
+
+    assert seen == (
+        "“net.png” is not in Files. The model could not read the image.",
+        True,
+        True,
+    )
+
+
+def test_a_lost_answer_after_an_escape_says_the_page_does_not_know(image_form):
+    """Where the answer of a read after an Escape is lost, the page says that
+    it does not know whether the file is in Files, and reads the list
+    again."""
+    page, _ = image_form
+
+    def lost(route) -> None:
+        # A file that the list of the page does not show yet.
+        page.evaluate(
+            """() => fetch('/workspace/files', {method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({name: 'notes', kind: 'transcript',
+              format: 'text/plain', text: 'Ana: hi'})})"""
+        )
+        route.abort()
+
+    seen = _read_ended_after_an_escape(image_form, lost)
+    page.wait_for_selector("#files-list td.name")
+    listed = page.inner_text("#files-list td.name")
+
+    assert seen == (
+        "The page does not know whether “net.png” is in Files. The connection"
+        " was interrupted. Check Files before you upload again.",
+        True,
+        True,
+    )
+    assert listed == "notes"
+
+
+def test_a_save_answer_keeps_the_text_typed_in_the_selected_panel(image_form):
+    """The answer of a save that arrives while the person types in a field
+    of the selected item keeps the typed text and the focus."""
+    page, errors = image_form
+    _two_rows_in_review(page)
+    page.evaluate(HELD_FIRST_REQUEST, "PUT")
+    _rename(page, "Browser", "Shopper")
+    page.evaluate("fireSaves()")
+    page.click(_element_at("API"))
+    field = '.reading-selected input[data-field="technology"]'
+    page.click(field)
+    page.keyboard.press("End")
+    page.keyboard.type(" 1.2")
+    page.evaluate("window.releaseFirst()")
+    page.wait_for_function("() => window.answered >= 1")
+    page.wait_for_timeout(100)
+    typed = page.input_value(field)
+    focused = page.evaluate(
+        "document.activeElement.matches('.reading-selected [data-field=technology]')"
+    )
+
+    assert errors == []
+    assert (typed, focused) == ("Go 1.2", True)
 
 
 def test_a_direct_reading_gone_before_prepare_shows_its_row_as_missing(

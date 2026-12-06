@@ -259,18 +259,22 @@
     show("upload-problem", "");
     el("upload-fixed-kind").textContent = "The model reads the image. This can take a minute.";
     // A line of the read's outcome: in the dialog while it stays open, and
-    // above the list after a Cancel. A refusal of the service (`kept` is
-    // false) keeps no file; a failed connection or a fault of the service
-    // does not tell whether the service kept it.
-    const fault = (message, kept) => {
+    // above the list after a Cancel. An answer of the service that is not a
+    // reading (`known`) means that the service kept no file. A lost answer,
+    // or an answer that is not the service's JSON, does not say, so the
+    // page reads the list again.
+    const fault = (message, known) => {
       if (pending === sending) {
         show("upload-problem", message);
         return;
       }
       show("files-notice", "");
-      show("files-problem", kept === false
-        ? `“${name}” is not in Files. ${message}`
-        : `The page does not know whether “${name}” is in Files. ${message}`);
+      if (known) {
+        show("files-problem", `“${name}” is not in Files. ${message}`);
+        return;
+      }
+      show("files-problem", `The page does not know whether “${name}” is in Files. ${message}`);
+      load();
     };
     try {
       const saved = await fetch("/workspace/files/images", {
@@ -279,8 +283,8 @@
         body: JSON.stringify({ name, data: sending.image }),
       });
       if (!saved.ok) {
-        const message = await messageOf(saved, "The service could not read the image. Check Files before you upload again.");
-        fault(message, saved.status < 500 ? false : null);
+        const message = (await jsonOf(saved))?.message;
+        fault(message ?? "The service could not read the image. Check Files before you upload again.", Boolean(message));
         if (pending === sending) el("upload-fixed-kind").textContent = "Kind: Diagram.";
         return;
       }
@@ -296,7 +300,7 @@
       show("files-notice", `“${body?.name ?? name}” is in Files. Select Review to check its reading.`);
       await load();
     } catch {
-      fault("The connection was interrupted. Check Files before you upload again.", null);
+      fault("The connection was interrupted. Check Files before you upload again.", false);
     } finally {
       if (reading && reading.sending === sending) reading = null;
       // A Cancel during the read gave Save back to the next upload.
