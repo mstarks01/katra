@@ -443,8 +443,9 @@ it read only `/app/diagram_reader/dist`, and a seccomp filter refuses each
 socket, each new process and each signal to the app. The app is not dumpable,
 so no process of its user reads its environment. The sandbox needs the
 `seccomp` system call, which the default seccomp profile of Docker and
-`RuntimeDefault` of Kubernetes allow. Do not give the container a seccomp
-profile that refuses it: the app then refuses each job with a diagram Source.
+`RuntimeDefault` of Kubernetes allow. The Kubernetes pod below sets
+`RuntimeDefault`. Do not give the container a seccomp profile that refuses the
+call: the app then refuses each job with a diagram Source.
 
 The image job of CI checks that the peak memory and the peak task count of
 the app and of its run-time checks stay at or below half of each limit. At
@@ -469,6 +470,8 @@ spec:
     runAsGroup: 10001
     fsGroup: 10001
     fsGroupChangePolicy: OnRootMismatch
+    seccompProfile:
+      type: RuntimeDefault
   containers:
     - name: katra
       image: katra-web

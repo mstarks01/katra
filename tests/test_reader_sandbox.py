@@ -20,7 +20,7 @@ from tests import image_checks
 #: Each reach of a Python program under the reader's filter, with no
 #: permission model of Node: the error name of each refusal, or ``reached``.
 _FILTERED = """\
-import errno, json, os, socket, threading
+import errno, fcntl, json, os, socket, threading
 
 reaches = {}
 
@@ -35,6 +35,10 @@ def fork():
     if os.fork() == 0:
         os._exit(0)
 
+def own_a_pipe():
+    read_end, write_end = os.pipe()
+    fcntl.fcntl(read_end, fcntl.F_SETOWN, os.getppid())
+
 def thread():
     started = threading.Thread(target=int)
     started.start()
@@ -46,6 +50,7 @@ attempt("spawn", lambda: os.posix_spawn("/bin/true", ["true"], {}))
 attempt("make a namespace", lambda: os.unshare(os.CLONE_NEWUSER))
 attempt("signal the parent", lambda: os.kill(os.getppid(), 0))
 attempt("signal itself", lambda: os.kill(os.getpid(), 0))
+attempt("give the signals of a pipe to the parent", own_a_pipe)
 attempt("start a thread", thread)
 print(json.dumps(reaches))
 """
@@ -70,8 +75,9 @@ def test_the_reader_reaches_no_file_socket_process_or_signal():
 
 
 def test_the_filter_refuses_each_socket_process_namespace_and_signal():
-    """The filter alone refuses each of them to native code, and lets a
-    thread start and a signal reach the process itself."""
+    """The filter alone refuses each of them to native code, also a pipe
+    whose ``SIGIO`` goes to the parent, and lets a thread start and a signal
+    reach the process itself."""
     done = _launch(sys.executable, "-I", "-S", "-c", _FILTERED)
 
     assert json.loads(done.stdout) == {
@@ -81,6 +87,7 @@ def test_the_filter_refuses_each_socket_process_namespace_and_signal():
         "make a namespace": "EPERM",
         "signal the parent": "EPERM",
         "signal itself": "reached",
+        "give the signals of a pipe to the parent": "EPERM",
         "start a thread": "reached",
     }
 
@@ -125,6 +132,8 @@ def test_a_launcher_fault_is_an_install_fault(monkeypatch):
 
 
 def test_a_process_that_sets_not_dumpable_is_not_dumpable():
+    """A process that calls ``set_not_dumpable`` reads 0 from
+    ``PR_GET_DUMPABLE``."""
     code = (
         "import ctypes\n"
         "from katra.sandbox import set_not_dumpable\n"

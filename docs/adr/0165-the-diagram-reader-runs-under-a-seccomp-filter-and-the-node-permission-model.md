@@ -41,13 +41,13 @@ sandbox that stops only the network does not stop the leak.
 
 The container runs with `read_only`, `cap_drop: [ALL]` and
 `no-new-privileges`, under the default seccomp profile of Docker (PR #2582). The Kubernetes `securityContext` of `docs/First-Run.md` sets
-`allowPrivilegeEscalation: false` and drops each capability. It sets no
-`seccompProfile`.
+`allowPrivilegeEscalation: false` and drops each capability. With this
+decision, it also sets `seccompProfile` to `RuntimeDefault`.
 
 ### The options, measured
 
 The tests ran offline on 2026-12-05, on Linux 6.8 (an unprivileged LXC
-container), with the official Node 22.12.0 binary of `.node-version` and the
+container), with the official Node 22.12.0 binary and the
 bundle of `main`. Docker is not available on the test machine. A small
 launcher, `dockerish`, put on the parts of Docker's default seccomp profile
 that decide whether a sandbox tool can start: `clone` with a namespace flag,
@@ -95,7 +95,9 @@ permission model, and the service is not dumpable.**
   filter of the table, and then runs Node with `execve`. The filter refuses
   each network socket, each new process, `io_uring`, `ptrace`, the memory of
   another process, each namespace and mount call, and each signal to another
-  process. Python builds the filter with `ctypes`, so the image needs no
+  process. The signals include those that the kernel sends for a file, so the
+  filter refuses each `fcntl` and `ioctl` command that sets the owner of a
+  file's signals or the signal of an `O_ASYNC` file. Python builds the filter with `ctypes`, so the image needs no
   compiler and no new stage. The filter holds the system call numbers of
   x86_64. On another architecture the launcher refuses to run, and the
   read raises `DiagramReaderMissing`.
@@ -110,13 +112,17 @@ permission model, and the service is not dumpable.**
   `PATH` alone. Python's start adds `LC_CTYPE` under the C locale, so the
   launcher removes it before `execve`.
 - **The service** sets `PR_SET_DUMPABLE` to 0 at its start, so that no
-  process of the same user can read its environment or its memory.
+  process of the same user can read its environment or its memory. The
+  service is the web app of the image. The smoke command and the eval
+  harness also read diagrams, but they are maintainer tools that run from a
+  checkout, and they stay dumpable.
 - **A launcher fault is an install fault.** Where the launcher cannot put on
   the filter, it exits with code 125 and runs no command, and the read raises
   `DiagramReaderMissing`. The read never runs Node with no filter.
 - **One filter table for each parser.** The launcher builds the filter from a
-  table of the system calls that it refuses. The rules for `clone` and for
-  each signal are the same for each table.
+  table of the system calls that it refuses. The rules for `clone`, for
+  each signal and for the owner of a file's signals are the same for each
+  table.
 - **One test for each limit.** A probe runs through `read_diagram` in the
   place of the bundle, and the check holds that the reader cannot open
   `secret.key`, open a socket, start a process or signal the service. The
@@ -124,9 +130,11 @@ permission model, and the service is not dumpable.**
   A second test runs a Python program under the filter alone, so that the
   filter has a test of its own with no permission model of Node.
 
-The deployment guide needs no new setting. The guide states what the reader
-can reach, and that a cluster must not set a seccomp profile that refuses the
-`seccomp` call.
+The Kubernetes pod of the deployment guide sets `seccompProfile` to
+`RuntimeDefault`, so that the runtime's default profile sits under the
+launcher's filter, as Docker gives it to each container. The guide states
+what the reader can reach, and that a cluster must not set a seccomp profile
+that refuses the `seccomp` call.
 
 ## Consequences
 
@@ -136,16 +144,16 @@ can reach, and that a cluster must not set a seccomp profile that refuses the
   the permission model. It can read each file of the service user, and its
   output can carry the file to the report. The seccomp filter still stops
   the network, each new process and each signal.
-- Each read takes about 11 ms more, for the start of the Python launcher:
-  428 ms against 417 ms in the design test.
+- Each read takes about 15 ms more, for the start of the Python launcher:
+  the median of 72 reads with Node 22.23.5 is 431 ms against 416 ms.
 - The filter is tied to x86_64. An arm64 image needs its own table of
   numbers before it can read a diagram.
 - The image decoder of the image-upload map (#2573) can use the same
   launcher for the network and the processes. That decoder is a Rust
-  binary (#2589) with no permission model, so it gets its own file limit:
+  binary (#2589) with no permission model, so it needs its own file limit:
   it reads the image on stdin and writes the PNG on stdout, it is a static
-  binary, and its own filter table also refuses `open` and `openat`. That
-  table has its own test.
+  binary, and it needs its own filter table that also refuses `open` and
+  `openat`, with a test of that table.
 - `PR_SET_DUMPABLE` 0 stops core dumps of the service, and a debugger of the
   same user cannot attach to it.
 

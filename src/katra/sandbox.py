@@ -8,8 +8,9 @@ without it.
 
 The filter refuses each system call of its table with the errno of the table.
 It also refuses a ``clone`` that makes a process and not a thread, a
-``clone`` with a namespace flag, and a signal to each process but the command
-itself. :data:`READER_DENIED` is the table of the diagram reader.
+``clone`` with a namespace flag, a signal to each process but the command
+itself, and each ``fcntl`` or ``ioctl`` command that makes the kernel send the
+signals of a file to a process. :data:`READER_DENIED` is the table of the diagram reader.
 
 The filter holds the system call numbers of x86_64. On another architecture,
 or where the kernel refuses the filter, the launcher writes the reason to
@@ -41,6 +42,9 @@ SystemCall = Literal[
     "fork",
     "vfork",
     "kill",
+    "fcntl",
+    "ioctl",
+    "fcntl",
     "ptrace",
     "rt_sigqueueinfo",
     "pivot_root",
@@ -77,6 +81,8 @@ _X86_64: dict[SystemCall, int] = {
     "fork": 57,
     "vfork": 58,
     "kill": 62,
+    "fcntl": 72,
+    "ioctl": 16,
     "ptrace": 101,
     "rt_sigqueueinfo": 129,
     "pivot_root": 155,
@@ -150,6 +156,16 @@ _SIGNALS: tuple[SystemCall, ...] = (
     "rt_tgsigqueueinfo",
 )
 
+#: The commands that set which process gets the signals of a file, or which
+#: signal an ``O_ASYNC`` file sends, by the call that takes them: ``fcntl``
+#: ``F_SETOWN``, ``F_SETSIG`` and ``F_SETOWN_EX``, and ``ioctl`` ``FIOSETOWN``
+#: and ``SIOCSPGRP``. The kernel then sends a signal to that process, so the
+#: filter refuses each command.
+_SIGNAL_OWNER_COMMANDS: dict[SystemCall, tuple[int, ...]] = {
+    "fcntl": (8, 10, 15),
+    "ioctl": (0x8901, 0x8902),
+}
+
 #: The ``clone`` flag of a thread, and each namespace flag of ``clone``.
 _CLONE_THREAD = 0x00010000
 _CLONE_NAMESPACES = 0x7E020000
@@ -161,7 +177,7 @@ _JUMP_EQUAL = 0x15
 _JUMP_AT_LEAST = 0x35
 _JUMP_ANY_BIT = 0x45
 _RETURN = 0x06
-_NR, _ARCH, _ARG0 = 0, 4, 16
+_NR, _ARCH, _ARG0, _ARG1 = 0, 4, 16, 24
 _AUDIT_ARCH_X86_64 = 0xC000003E
 _X32_SYSCALL_BIT = 0x40000000
 _ALLOW = 0x7FFF0000
@@ -205,6 +221,17 @@ def filter_program(denied: Mapping[SystemCall, int], own_pid: int) -> list[bytes
         _op(_RETURN, _ALLOW),
         _op(_RETURN, _ERRNO | errno.EPERM),
     ]
+    for name, commands in _SIGNAL_OWNER_COMMANDS.items():
+        count = len(commands)
+        ops += [
+            _op(_JUMP_EQUAL, _X86_64[name], 0, count + 3),
+            _op(_LOAD_WORD, _ARG1),
+        ]
+        ops += [
+            _op(_JUMP_EQUAL, command, count - index, 0)
+            for index, command in enumerate(commands)
+        ]
+        ops += [_op(_RETURN, _ALLOW), _op(_RETURN, _ERRNO | errno.EPERM)]
     count = len(_SIGNALS)
     ops += [
         _op(_JUMP_EQUAL, _X86_64[name], count - index, 0)

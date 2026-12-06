@@ -126,11 +126,16 @@ UNIONS = (UnionType, Union)
 PARTIAL: dict[tuple[str, str], str] = {
     ("katra.sandbox", "READER_DENIED"): (
         "the system calls that the reader's filter refuses outright; the filter"
-        " reads clone and each signal call by its first argument"
+        " reads clone, each signal call, fcntl and ioctl by an argument"
+    ),
+    ("katra.sandbox", "_SIGNAL_OWNER_COMMANDS"): (
+        "the system calls that set the owner of a file's signals; each other"
+        " call that the filter reads takes no such command"
     ),
     ("katra.sandbox", "_SIGNALS"): (
         "the system calls that send a signal; each other call that the filter"
-        " reads makes a socket, a process, a namespace or a mount"
+        " reads makes a socket, a process, a namespace or a mount, or sets the"
+        " owner of a file's signals"
     ),
     ("katra.graph", "_SHARED_TIER_NODES"): (
         "the shared nodes that call a model; every other shared node runs code"
