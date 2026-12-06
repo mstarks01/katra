@@ -114,6 +114,13 @@ _NO_SUCH_READING = (
 #: a missing, an expired, a foreign one, or a reading of a file.
 MISSING_DIAGRAM = "This diagram is missing. Remove it, then add the image again."
 
+#: The answer to an upload of the form past the readings that an owner can
+#: hold: each one that runs, waits for its turn or failed.
+FORM_READINGS_FULL = (
+    "You have as many images in reading as an analysis takes. Wait for one to"
+    " end, or remove one, then add the next."
+)
+
 #: The answer of a reading of the form that failed with no refusal. The log
 #: holds the type of the fault.
 _READING_FAULT = "The service could not read the image. Remove it and try again."
@@ -499,46 +506,22 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
     form_readings = _FormReadings()
 
     async def run_form_reading(
-        reading_id: str,
-        data: bytes,
-        name: str,
-        owner: str,
-        reader: ImageModel,
-        current: Current,
+        reading_id: str, data: bytes, name: str, owner: str
     ) -> None:
         """Read the image of a direct upload into the row ``reading_id``.
         One owner's readings run one at a time, in the order of their
         uploads. A reading that the form removed during its call deletes its
         row at the end."""
         entry = form_readings.held[reading_id]
-        async with form_readings.turn(owner):
-            outcome: ReadingRow | ReadingRefusal
-            if entry.removed:
-                outcome = ReadingRefusal(MISSING_DIAGRAM, "store")
-            else:
-                try:
-                    outcome = await read_image(
-                        data,
-                        reading_id=reading_id,
-                        owner_id=owner,
-                        owner_file_id=None,
-                        name=name,
-                        reader=reader,
-                        store=store,
-                        budget=current.answers.budget,
-                        keep_file=None,
-                        source_size=None,
-                    )
-                except ImageReaderMissing:
-                    # image_reading logged the fault, quoted as one value.
-                    outcome = ReadingRefusal(_NO_DECODER, "image")
-                except Exception as exc:  # noqa: BLE001 -- no request waits
-                    logger.error(
-                        "a reading of the form failed (%s)", type(exc).__name__
-                    )
-                    outcome = ReadingRefusal(_READING_FAULT, "store")
-            if entry.removed and isinstance(outcome, ReadingRow):
-                with anyio.CancelScope(shield=True):
+        outcome: ReadingRow | ReadingRefusal = ReadingRefusal(_READING_FAULT, "store")
+        try:
+            async with form_readings.turn(owner):
+                outcome = await read_form_image(entry, reading_id, data, name, owner)
+        finally:
+            # A cancel, or a fault of the delete, still ends the entry, so it
+            # does not hold a place of the owner for ever.
+            with anyio.CancelScope(shield=True):
+                if entry.removed and isinstance(outcome, ReadingRow):
                     await store.remove_direct_reading(reading_id, owner)
             # No await between the check of the removal and the end of the
             # entry, so a remove sees the entry or finds the row.
@@ -546,6 +529,37 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
                 del form_readings.held[reading_id]
             else:
                 entry.failed = outcome.message
+
+    async def read_form_image(
+        entry: _FormReading, reading_id: str, data: bytes, name: str, owner: str
+    ) -> ReadingRow | ReadingRefusal:
+        """The reading of a direct upload in its turn, or why there is none.
+        A reading that the form removed before its turn spends nothing."""
+        if entry.removed:
+            return ReadingRefusal(MISSING_DIAGRAM, "store")
+        current = cell.read()
+        reader = current.image_model
+        if reader is None:
+            return ReadingRefusal(NO_IMAGES, "model")
+        try:
+            return await read_image(
+                data,
+                reading_id=reading_id,
+                owner_id=owner,
+                owner_file_id=None,
+                name=name,
+                reader=reader,
+                store=store,
+                budget=current.answers.budget,
+                keep_file=None,
+                source_size=None,
+            )
+        except ImageReaderMissing:
+            # image_reading logged the fault, quoted as one value.
+            return ReadingRefusal(_NO_DECODER, "image")
+        except Exception as exc:  # noqa: BLE001 -- no request waits
+            logger.error("a reading of the form failed (%s)", type(exc).__name__)
+            return ReadingRefusal(_READING_FAULT, "store")
 
     @app.post("/workspace/readings")
     async def start_form_reading(request: Request) -> Response:
@@ -563,19 +577,19 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
                 refusal_text,
             ),
         )
-        reader = current.image_model
-        if reader is None:
+        if current.image_model is None:
             return json_message(409, NO_IMAGES)
+        owner = granted_owner(request)
+        # Each held reading keeps its image until its turn ends, so an owner
+        # holds no more than an analysis takes.
+        if form_readings.count(owner) >= current.answers.limits.max_sources:
+            return json_message(429, FORM_READINGS_FULL)
         data = await _image_bytes(upload)
         if isinstance(data, Response):
             return data
         reading_id = new_reading_id()
         form_readings.start(
-            reading_id,
-            granted_owner(request),
-            run_form_reading(
-                reading_id, data, upload.name, granted_owner(request), reader, current
-            ),
+            reading_id, owner, run_form_reading(reading_id, data, upload.name, owner)
         )
         return JSONResponse({"id": reading_id}, status_code=202)
 
@@ -678,6 +692,11 @@ class _FormReadings:
         task = asyncio.get_running_loop().create_task(run)
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
+
+    def count(self, owner_id: str) -> int:
+        """How many readings ``owner_id`` holds: each one that runs, waits
+        for its turn or failed."""
+        return sum(entry.owner_id == owner_id for entry in self.held.values())
 
     def of(self, reading_id: str, owner_id: str) -> _FormReading | None:
         """The held reading ``reading_id`` of ``owner_id``, or ``None``:

@@ -34,10 +34,17 @@ from tests.test_image_reading import (
     ScriptedModel,
     scripted,
 )
-from tests.test_webapp import CARRIED, LOOPBACK, SAME_ORIGIN, posted, stub_settings
+from tests.test_webapp import (
+    CARRIED,
+    LOOPBACK,
+    SAME_ORIGIN,
+    WEBAPP_LIMITS,
+    posted,
+    stub_settings,
+)
 from tests.test_webapp_images import image_body
 from webapp.cell import Startup
-from webapp.image_files import MISSING_DIAGRAM, NO_IMAGES
+from webapp.image_files import FORM_READINGS_FULL, MISSING_DIAGRAM, NO_IMAGES
 from webapp.main import create_app
 from webapp.workspace import Workspace
 
@@ -173,6 +180,23 @@ class TestTheDirectUpload:
             failed = app.settled(app.start())
             assert failed["state"] == "failed"
             assert note in failed["message"]
+
+    def test_an_owner_holds_at_most_the_source_limit_of_readings(self, tiers, decode):
+        """A reading that runs, waits or failed holds a place, so one account
+        cannot queue more images than an analysis takes, and their bytes stay
+        bounded. A reading that ends with a row frees its place."""
+        model = HeldModel(model="held", answer=scripted().answer)
+        with Form(tiers, model) as app:
+            started = [app.start(f"{n}.png") for n in range(WEBAPP_LIMITS.max_sources)]
+            refused = app.client.post(
+                "/workspace/readings", json=image_body(), headers=SAME_ORIGIN
+            )
+            assert refused.status_code == 429, refused.text
+            assert refused.json()["message"] == FORM_READINGS_FULL
+            model.release.set()
+            for reading_id in started:
+                app.settled(reading_id)
+            assert app.start() not in started
 
     def test_the_upload_is_refused_where_the_row_does_not_read_images(
         self, tiers, decode

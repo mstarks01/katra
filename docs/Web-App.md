@@ -460,7 +460,9 @@ other sources of the form.
   bytes of one image as base64, and answers `202` with the new reading ID at
   once. The server reads the image on its own, and the form asks
   `GET /workspace/readings/{reading_id}` for its state until the call ends.
-  One account's readings run one at a time. The direct upload keeps no file:
+  One account's readings run one at a time, and an account holds at most
+  `max_sources` readings that run, wait or failed; the next upload gets a
+  `429`. The direct upload keeps no file:
   the reading row holds the image name and lasts one day (ADR 0164).
 - **The states.** Each image row shows *Reading*, *Failed* with the reason,
   *Review* or *Confirmed*. A Files image enters the list with the state of its
