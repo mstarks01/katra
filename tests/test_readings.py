@@ -465,8 +465,12 @@ class TestNoEmoji:
         assert dfd.data_flows[0].data == "keys"
 
     def test_the_flatten_removes_each_presentation_sequence(self):
-        dfd = flatten(read([node("\u2764\ufe0f Vault \u2764")]))
-        assert dfd.elements[0].name == "Vault \u2764"
+        dfd = flatten(read([node("\u2764\ufe0f Vault \u2122\ufe0f")]))
+        assert dfd.elements[0].name == "Vault"
+
+    def test_the_flatten_removes_each_emoji_with_a_text_default(self):
+        dfd = flatten(read([node("\U0001f5d1 Vault \u2194 DB \u00a9")]))
+        assert dfd.elements[0].name == "Vault  DB \u00a9"
 
     def test_a_name_of_only_emoji_fails_the_flatten(self):
         with pytest.raises(ValidationError):
@@ -478,8 +482,8 @@ class TestNoEmoji:
 
     @pytest.mark.parametrize(
         "name",
-        ["Vault \U0001f512", "Vault \u2764\ufe0f"],
-        ids=["emoji", "presentation-sequence"],
+        ["Vault \U0001f512", "Vault \u2764\ufe0f", "Vault \u2194 DB"],
+        ids=["emoji", "presentation-sequence", "text-default"],
     )
     def test_a_reading_refuses_an_emoji(self, name):
         """A stored reading row with an emoji fails its load."""

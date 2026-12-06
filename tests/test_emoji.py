@@ -9,7 +9,14 @@ import unicodedata
 
 import pytest
 
-from katra.emoji import EMOJI, EMOJI_DATA, EMOJI_MODIFIERS, KEYCAP, without_emoji
+from katra.emoji import (
+    ALLOWED_EMOJI,
+    EMOJI,
+    EMOJI_DATA,
+    EMOJI_MODIFIERS,
+    KEYCAP,
+    without_emoji,
+)
 from katra.sources import MAX_SOURCE_BYTES_CEILING
 
 _UNICODE_VERSION = tuple(map(int, unicodedata.unidata_version.split(".")))
@@ -41,30 +48,45 @@ def test_the_data_file_is_the_pinned_file_of_unicode_15_1():
     assert b"# Used with Emoji Version 15.1 " in data
 
 
-def test_the_set_is_emoji_presentation_the_modifiers_and_the_keycap_mark():
-    presentation = _listed("Emoji_Presentation")
+def test_the_allow_list_is_ascii_and_three_signs_with_the_property_emoji():
+    """The app needs ``#``, ``*``, the digits, \u00a9, \u00ae and \u2122, and
+    each of them has the property ``Emoji``."""
+    assert set("#*0123456789\u00a9\u00ae\u2122") == ALLOWED_EMOJI
+    assert ALLOWED_EMOJI <= _listed("Emoji")
+
+
+def test_the_set_is_each_emoji_but_the_allow_list_the_modifiers_and_the_keycap():
+    emoji = _listed("Emoji")
     modifiers = _listed("Emoji_Modifier")
 
-    assert len(presentation) == 1205
+    assert len(emoji) == 1424
+    assert len(emoji - _listed("Emoji_Presentation") - ALLOWED_EMOJI) == 204
     assert modifiers == set(map(chr, range(0x1F3FB, 0x1F400))) == EMOJI_MODIFIERS
-    assert presentation | modifiers | {KEYCAP} == EMOJI
+    assert (emoji - ALLOWED_EMOJI) | modifiers | {KEYCAP} == EMOJI
     assert unicodedata.name(KEYCAP) == "COMBINING ENCLOSING KEYCAP"
 
 
-def test_the_set_holds_no_sign_that_fonts_draw_as_text():
-    """A check mark, a cross, an arrow, a triangle, a warning sign and a
-    copyright sign have no emoji presentation, so each stays text."""
-    assert EMOJI.isdisjoint("\u2713\u2715\u2192\u25b6\u26a0\u00a9#1")
+def test_the_set_holds_each_sign_that_a_font_can_draw_as_an_emoji():
+    """An arrow, a triangle, a warning sign, a heart, a check mark button and
+    a pictograph with a text default are emoji. A check mark, a cross and a
+    plain arrow have no property ``Emoji``, so each stays text, as does each
+    character of the allow list."""
+    assert set("\u2194\u25b6\u26a0\u2764\u2714\u2139\U0001f5d1") <= EMOJI
+    assert EMOJI.isdisjoint("\u2713\u2715\u2192")
+    assert EMOJI.isdisjoint(ALLOWED_EMOJI)
 
 
-def test_each_emoji_is_a_symbol_or_the_keycap_mark():
-    """Unicode 15.1.0 assigns each emoji. An older version of the Unicode data
-    does not assign some of them yet (``Cn``)."""
+def test_each_emoji_is_assigned():
+    """Most emoji are symbols. U+2139 is a letter (``Ll``), U+203C, U+2049 and
+    U+303D are punctuation (``Po``), U+3030 is a dash (``Pd``) and U+20E3 is
+    an enclosing mark (``Me``). Unicode 15.1.0 assigns each emoji. An older
+    version of the Unicode data does not assign some of them yet (``Cn``)."""
     categories = {unicodedata.category(char) for char in EMOJI}
+    expected = {"So", "Sk", "Sm", "Ll", "Po", "Pd", "Me"}
     if _UNICODE_VERSION >= (15, 1, 0):
-        assert categories == {"So", "Sk", "Sm", "Me"}
+        assert categories == expected
     else:
-        assert categories <= {"So", "Sk", "Sm", "Me", "Cn"}
+        assert categories <= expected | {"Cn"}
 
 
 @pytest.mark.parametrize(
@@ -88,14 +110,17 @@ def test_each_emoji_is_a_symbol_or_the_keycap_mark():
         ("Hash #\ufe0f and star *\ufe0f go.", "Hash  and star  go.", 2),
         ("Fire \u2764\ufe0f\u200d\U0001f525 goes.", "Fire  goes.", 1),
         ("Hearts \u2764\ufe0f\u2764\ufe0f.", "Hearts .", 2),
+        ("Text \u2764 \u2764\ufe0e \u26a0\ufe0e go.", "Text    go.", 3),
+        ("Vault \u2194 DB \U0001f5d1 \u25b6 \u2714.", "Vault  DB   .", 4),
         (
-            "Text \u2764 \u2764\ufe0e \u26a0\ufe0e 1\ufe0e # stay.",
-            "Text \u2764 \u2764\ufe0e \u26a0\ufe0e 1\ufe0e # stay.",
+            "Text 1\ufe0e # \u00a9 \u00ae \u2122\ufe0e stay.",
+            "Text 1\ufe0e # \u00a9 \u00ae \u2122\ufe0e stay.",
             0,
         ),
+        ("Signed \u00a9\ufe0f \u2122\ufe0f \u00ae\u20e3 go.", "Signed    go.", 3),
         (
-            "Signs \u2713 \u2192 \u25b6 \u26a0 \u00a9 stay.",
-            "Signs \u2713 \u2192 \u25b6 \u26a0 \u00a9 stay.",
+            "Signs \u2713 \u2715 \u2192 \u00a9 stay.",
+            "Signs \u2713 \u2715 \u2192 \u00a9 stay.",
             0,
         ),
         ("Joiner a\u200db stays.", "Joiner a\u200db stays.", 0),
@@ -115,6 +140,8 @@ def test_the_removal_takes_each_emoji_with_its_sequence(text, kept, count):
         "\u200d",
         "\u2764\ufe0f",
         "1\ufe0e",
+        "\u2194",
+        "\u00a9",
     ],
     ids=[
         "emoji",
@@ -124,6 +151,8 @@ def test_the_removal_takes_each_emoji_with_its_sequence(text, kept, count):
         "joiner",
         "presentation",
         "text-digit",
+        "text-default",
+        "allowed",
     ],
 )
 def test_the_removal_is_linear_up_to_the_ceiling_of_a_source(unit):

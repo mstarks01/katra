@@ -113,17 +113,16 @@ def test_each_character_of_the_set_shows_as_its_code_point():
 
 
 def test_an_emoji_and_its_selector_show_as_code_points():
-    assert visible("Locked \U0001f512, \u2764\ufe0f") == (
-        "Locked <U+1F512>, \u2764<U+FE0F>"
+    assert visible("Locked \U0001f512, \u2764\ufe0f \u2194 \u00a9\ufe0f") == (
+        "Locked <U+1F512>, <U+2764><U+FE0F> <U+2194> \u00a9<U+FE0F>"
     )
 
 
 def test_other_text_stays_as_it_is():
-    """A prepended mark and a sign that fonts draw as text stay: a check
-    mark, a cross, an arrow, a triangle and a warning sign with no
-    selector."""
+    """A prepended mark and a sign with no property ``Emoji`` stay: a check
+    mark, a cross and an arrow. Each character of the allow list stays."""
     text = (
-        "Ünïcode, \u2713 \u2715 \u2192 \u25b6 \u26a0 \u00a9,"
+        "Ünïcode, \u2713 \u2715 \u2192 \u00a9 \u00ae \u2122 #*1,"
         " \u0600\u0661 tabs\tand\nlines, U+202E as words"
     )
     assert visible(text) == text
