@@ -3211,6 +3211,7 @@ def test_the_reading_editor_lists_what_to_check(browser):
     assert "The model made up this name." in rows[0]
     assert "The model could not tell the type." in rows[1]
     assert "The reading added this element" in rows[2]
+    assert "Choose a type." in rows[2] and "could not tell" not in rows[2]
     assert "end is the trust boundary Core, not an element, so the gate" in rows[3]
     assert "The image drew the destination end at the trust boundary Partner" in rows[4]
     assert selected == "Selected element"
@@ -3306,8 +3307,9 @@ def test_a_name_stays_made_up_until_the_person_changes_it(browser):
 
 def test_a_refused_label_keeps_its_editor_open(browser):
     """The label editor keeps a refused name, an empty one or one that
-    another element holds, open with the reason, and a double-click on
-    another label opens no second editor."""
+    another element holds, open with the reason. While it is open, a click
+    or a double-click on another item selects nothing and opens no second
+    editor, and a drag from a connection point adds no data flow."""
     page, errors = _editor_page(browser, _reading())
     seen = []
     for name, reason in (("", "Give a name."), ("Web app", "Another item")):
@@ -3315,11 +3317,18 @@ def test_a_refused_label_keeps_its_editor_open(browser):
         page.fill(".reading-label-edit input", name)
         page.keyboard.press("Enter")
         page.dblclick(_element_at("Browser"))
+        page.hover(_element_at("Browser"))
+        _drag(
+            page,
+            _centre(page, "circle.port >> nth=2"),
+            _centre(page, _element_at("Admin")),
+        )
         seen.append(
             (
                 page.locator(".reading-label-edit").count(),
                 page.input_value(".reading-label-edit input"),
                 reason in page.locator(".reading-label-edit").inner_text(),
+                page.input_value('.reading-selected input[data-field="name"]'),
             )
         )
         page.keyboard.press("Escape")
@@ -3327,7 +3336,7 @@ def test_a_refused_label_keeps_its_editor_open(browser):
     page.close()
 
     assert errors == []
-    assert seen == [(1, "", True), (1, "Web app", True)]
+    assert seen == [(1, "", True, "Box 1"), (1, "Web app", True, "Box 1")]
     assert changes == 0
 
 

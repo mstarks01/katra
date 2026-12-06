@@ -230,7 +230,7 @@ function mountReadingEditor(container, reading, { typeNouns, limits, imageUrl, o
     },
   }, html("img", { src: imageUrl, alt: "", class: "reading-thumb-small" }), large);
   const addButton = (text, add) => html("button", { type: "button", on: { click: () => {
-    if (labelEditor && !labelEditor.close(true)) return;
+    if (!mayEdit()) return;
     const item = add();
     selected = item;
     change();
@@ -256,6 +256,9 @@ function mountReadingEditor(container, reading, { typeNouns, limits, imageUrl, o
 
   let drawn = null;
   let labelEditor = null;
+  // Whether a new edit may start: an open label editor that refuses its text
+  // stays open with the reason, and no other edit starts.
+  const mayEdit = () => !labelEditor || labelEditor.close(true);
   const model = () => {
     const model = { trust_boundaries: boundaries.map(b => ({ id: b.key, name: b.name })), data_flows: [] };
     Object.values(TYPES).forEach(({ field }) => { model[field] = []; });
@@ -449,7 +452,7 @@ function mountReadingEditor(container, reading, { typeNouns, limits, imageUrl, o
         value => { e.boundary = value || null; change(); })),
         field(`Add a ${FLOW} to`, choice("connect", [{ value: "", text: "Choose an element" },
           ...elements.filter(other => mayJoin({ kind: "element", key: e.key }, other.key)).map(other => ({ value: other.key, text: other.name }))], "",
-        value => { if (value) { selected = addFlow(e.key, value); change(); openLabel(selected); } })),
+        value => { if (value && mayEdit()) { selected = addFlow(e.key, value); change(); openLabel(selected); } })),
         deleteButton(item, "Delete element")];
     }
     if (item.kind === "trust_boundary") {
@@ -492,7 +495,8 @@ function mountReadingEditor(container, reading, { typeNouns, limits, imageUrl, o
     elements.forEach(e => {
       const why = [
         e.name_stated ? null : "The model made up this name.",
-        e.type !== "unknown" ? null : e.origin === "read" ? "The model could not tell the type." : "Choose a type.",
+        e.type !== "unknown" ? null
+          : e.origin === "read" && !added.has(e.key) ? "The model could not tell the type." : "Choose a type.",
         added.has(e.key) ? `The reading added this element, because a ${FLOW} ends at an empty ${BOUNDARY} or group of this name.` : null,
       ].filter(Boolean);
       if (why.length) rows.push({ item: { kind: "element", key: e.key }, label: e.name, why });
@@ -557,10 +561,8 @@ function mountReadingEditor(container, reading, { typeNouns, limits, imageUrl, o
   };
 
   // The editor of a label, over the label where the drawing shows it.
-  // An open editor that refuses its text stays open with the reason, and no
-  // second editor opens.
   const openLabel = item => {
-    if (labelEditor && !labelEditor.close(true)) return;
+    if (!mayEdit()) return;
     const label = {
       element: ".element-box, .element-fill",
       trust_boundary: ".zone-label",
@@ -716,7 +718,7 @@ function mountReadingEditor(container, reading, { typeNouns, limits, imageUrl, o
     dragged = true;
     if (done.kind === "connect") {
       const target = under(event, "g.element");
-      if (target && mayJoin({ kind: "element", key: done.from }, target.dataset.element)) {
+      if (target && mayJoin({ kind: "element", key: done.from }, target.dataset.element) && mayEdit()) {
         selected = addFlow(done.from, target.dataset.element);
         change();
         openLabel(selected);
@@ -759,11 +761,11 @@ function mountReadingEditor(container, reading, { typeNouns, limits, imageUrl, o
       return;
     }
     const item = drawn && drawn.contains(event.target) ? itemAt(event.target) : null;
-    if (item) select(same(item, selected) ? null : item);
+    if (item && mayEdit()) select(same(item, selected) ? null : item);
   });
   figure.addEventListener("dblclick", event => {
     const item = drawn && drawn.contains(event.target) ? itemAt(event.target) : null;
-    if (!item) return;
+    if (!item || !mayEdit()) return;
     select(item);
     openLabel(item);
   });
@@ -784,6 +786,7 @@ function mountReadingEditor(container, reading, { typeNouns, limits, imageUrl, o
       select(same(item, selected) ? null : item);
     } else if (item && event.key === "Enter") {
       event.preventDefault();
+      if (!mayEdit()) return;
       select(item);
       openLabel(item);
     }
