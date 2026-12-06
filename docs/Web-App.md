@@ -222,10 +222,11 @@ reach them, so a flow inside a zone runs down its column and a flow between
 zones runs across. A coloured arrow crosses a trust boundary. A dotted arrow
 may cross one, because a zone is not stated. Each flow's name sits on its
 arrow. An element whose zone the model does not state is drawn outside every
-zone, in a column named **Zone not stated**, and an element whose zone the
-service inferred says "zone assumed". Each element's box takes the colour of
-its tag. Hover over an element or a flow to see
-its whole name. **Download as Mermaid**, in the caption, saves the same model
+zone, in the last column, named **No trust boundary stated**, and an element
+whose zone the service inferred says "zone assumed". Each element's box takes
+the colour of its tag. Hover over an element or a flow to see its whole name.
+A legend under the diagram shows each element shape and each data flow line.
+**Download as Mermaid**, under the legend, saves the same model
 as a Mermaid flowchart (`system-model.mmd`) to paste into a document that
 renders Mermaid. A comment on its first line states which shape names which
 element type. Each trust zone is a subgraph labelled "Trust zone", each arrow

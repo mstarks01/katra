@@ -2382,12 +2382,13 @@ def test_each_arrow_answers_and_closes_its_own_row(browser, matched):
     context.close()
 
 
-def _drawn(browser, report):
-    """A rendered report's About section in a browser, and its script errors."""
+def _drawn(browser, report, **options):
+    """A rendered report's About section in a browser, and its script errors.
+    Each Playwright page option in ``options`` goes to the new page."""
     from tests.factories import report_state
     from webapp.report_page import render_report
 
-    page = browser.new_page()
+    page = browser.new_page(**options)
     errors: list[str] = []
     page.on("pageerror", lambda error: errors.append(str(error)))
     html = render_report(
@@ -2408,9 +2409,9 @@ def _drawn(browser, report):
 
 
 #: Each drawn element's box and the box of the zone it is drawn in.
-_PLACED = """() => [...document.querySelectorAll('#model-diagram g.element')].map(g => {
+_PLACED = """() => [...document.querySelectorAll('#model-diagram > svg g.element')].map(g => {
   const zone = g.dataset.zone;
-  const band = [...document.querySelectorAll('#model-diagram g.zone')]
+  const band = [...document.querySelectorAll('#model-diagram > svg g.zone')]
     .find(z => z.dataset.zone === zone).querySelector('rect').getBBox();
   const box = g.querySelector('rect').getBBox();
   return { id: g.dataset.element, zone, inside: box.x >= band.x
@@ -2447,7 +2448,7 @@ def test_the_diagram_draws_each_element_in_its_zone_and_each_flow_once(browser):
     page, errors = _drawn(browser, report)
     placed = page.evaluate(_PLACED)
     flows = page.evaluate(
-        "[...document.querySelectorAll('#model-diagram path.flow')]"
+        "[...document.querySelectorAll('#model-diagram > svg path.flow')]"
         ".map(p => [p.dataset.flow, p.classList.contains('crosses')])"
     )
     page.close()
@@ -2488,16 +2489,19 @@ def test_the_diagram_places_no_element_in_a_zone_the_model_does_not_state(browse
     )
     page, errors = _drawn(browser, report)
     placed = {p["id"]: p for p in page.evaluate(_PLACED)}
-    unplaced = page.locator("#model-diagram g.zone.unplaced").text_content()
+    unplaced = page.evaluate(
+        "[...document.querySelectorAll('#model-diagram > svg g.zone.unplaced tspan')]"
+        ".map(t => t.textContent).join(' ')"
+    )
     dotted = page.evaluate(
-        "[...document.querySelectorAll('#model-diagram path.flow.undecided')]"
+        "[...document.querySelectorAll('#model-diagram > svg path.flow.undecided')]"
         ".map(p => p.dataset.flow)"
     )
     page.close()
 
     assert errors == []
     assert placed[store.id]["zone"] == "" and placed[store.id]["inside"]
-    assert unplaced == "Zone not stated"
+    assert unplaced == "No trust boundary stated"
     assert "zone assumed" in placed[process.id]["text"]
     assert sorted(dotted) == sorted(
         c.flow_id for c in report.boundary_crossings if not c.decided
@@ -2528,11 +2532,11 @@ def test_the_diagram_s_flows_and_labels_stay_clear_on_every_archived_model(brows
           const boxes = s => [...document.querySelectorAll(s)].map(n => n.getBBox());
           const meet = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width
             && a.y < b.y + b.height && b.y < a.y + a.height;
-          const labels = boxes('#model-diagram .flow-label-box');
-          const elements = [...document.querySelectorAll('#model-diagram g.element')]
+          const labels = boxes('#model-diagram > svg .flow-label-box');
+          const elements = [...document.querySelectorAll('#model-diagram > svg g.element')]
             .map(g => ({ id: g.dataset.element, box: g.querySelector('rect').getBBox() }));
           const flows = Object.fromEntries(model.data_flows.map(f => [f.id, f]));
-          const over = [...document.querySelectorAll('#model-diagram path.flow')].flatMap(path => {
+          const over = [...document.querySelectorAll('#model-diagram > svg path.flow')].flatMap(path => {
             const f = flows[path.dataset.flow];
             const length = path.getTotalLength();
             return elements.filter(e => e.id !== f.source && e.id !== f.destination)
@@ -2555,6 +2559,250 @@ def test_the_diagram_s_flows_and_labels_stay_clear_on_every_archived_model(brows
             found[Path(path).name] = faults
 
     assert found == {}
+
+
+#: The text of each legend item, the computed paint of its swatch, and the
+#: computed paint of the first drawn node of the same classes, or null.
+_LEGEND = """() => {
+  const paint = n => n && (({ fill, stroke, strokeDasharray }) => ({ fill, stroke, strokeDasharray }))(
+    getComputedStyle(n));
+  return [...document.querySelectorAll('#model-diagram .legend li')].map(li => {
+    const swatch = li.querySelector('svg :is(.element-box, .element-fill, .flow, .zone-box)');
+    const drawn = [...document.querySelectorAll(`#model-diagram > svg .${swatch.classList[0]}`)]
+      .find(n => n.getAttribute('class') === swatch.getAttribute('class'));
+    return { text: li.textContent, swatch: paint(swatch), drawn: paint(drawn) };
+  });
+}"""
+
+
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_the_legend_replaces_the_caption_and_paints_as_the_drawing(browser, scheme):
+    """The legend under the report's diagram names each element shape and each
+    data flow line, and each swatch takes the paint of the drawing's own node
+    of its class in each theme. An element swatch is grey, since an element's
+    colour names the element. The figure has no caption sentence."""
+    from tests.factories import sample_report
+
+    page, errors = _drawn(browser, sample_report(), color_scheme=scheme)
+    items = page.evaluate(_LEGEND)
+    caption = page.inner_text("#model-diagram figcaption")
+    page.close()
+
+    assert errors == []
+    assert [item["text"] for item in items] == [
+        "External entity",
+        "Process",
+        "Data store",
+        "Type not sure",
+        "Data flow",
+        "Crosses a trust boundary",
+        "May cross a trust boundary, because one is not stated",
+        "Trust boundary",
+    ]
+    assert "dashed column" not in caption
+    lines = {item["text"]: item for item in items[4:] if item["drawn"]}
+    assert {"Data flow", "Trust boundary"} <= set(lines)
+    assert all(item["swatch"] == item["drawn"] for item in lines.values()), lines
+
+
+def _diagram_page(browser):
+    """A blank page that loads ``model_diagram.js`` into a figure with the
+    report's drawing style, and its script errors."""
+    from katra.system_model import ELEMENT_TYPE_NOUNS
+    from webapp.page import client_script
+
+    style = re.search(
+        r"<style[^>]*>(.*?)</style>",
+        (Path(__file__).parents[1] / "webapp/report_view.html").read_text(),
+        re.DOTALL,
+    )[1]
+    page = browser.new_page()
+    errors: list[str] = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.set_content(
+        f"<!doctype html><style>{style}</style>"
+        '<figure class="model-diagram" id="d"></figure>'
+        f"<script>{client_script('model_diagram.js')}\n"
+        f"const OPTIONS = {{ typeNouns: {json.dumps(dict(ELEMENT_TYPE_NOUNS))},"
+        " crossings: [], flowLabels: {}, assumed: new Set(), paint: n => n,"
+        " ariaLabel: () => 'A drawing' };</script>"
+    )
+    return page, errors
+
+
+def _element(id_: str, zone: str) -> dict:
+    return {"id": id_, "name": id_, "trust_zone": zone}
+
+
+#: A model of three trust boundaries, one with two elements in a row and one
+#: with no element, an element with no
+#: stated trust boundary, an element of no sure type, and a data flow of each
+#: direction.
+_OPTIONS_MODEL = {
+    "trust_boundaries": [
+        {"id": "boundary:a", "name": "A"},
+        {"id": "boundary:b", "name": "B"},
+        {"id": "boundary:c", "name": "C"},
+    ],
+    "external_entities": [
+        _element("entity:user", "boundary:a"),
+        _element("entity:partner", "boundary:a"),
+    ],
+    "processes": [_element("process:api", "boundary:b")],
+    "data_stores": [_element("store:loose", "unknown")],
+    "unknowns": [_element("box:1", "boundary:b")],
+    "data_flows": [
+        {
+            "id": "f1",
+            "name": "one",
+            "source": "entity:user",
+            "destination": "process:api",
+        },
+        {
+            "id": "f2",
+            "name": "two",
+            "source": "process:api",
+            "destination": "box:1",
+            "direction": "two",
+        },
+        {
+            "id": "f3",
+            "name": "none",
+            "source": "process:api",
+            "destination": "store:loose",
+            "direction": "none",
+        },
+    ],
+}
+
+
+def test_the_drawing_takes_each_option_of_the_shared_module(browser):
+    """``model_diagram.js`` draws an empty trust boundary on request, puts the
+    columns in a given order with the unnamed ones after it and "No trust
+    boundary stated" last, makes the columns equal where they fill a width,
+    and draws the arrowheads of each direction."""
+    page, errors = _diagram_page(browser)
+    drawn = page.evaluate(
+        """(model) => {
+      const draw = extra => {
+        const host = document.getElementById('d');
+        host.replaceChildren(modelDiagram.draw(model, { ...OPTIONS, ...extra }));
+        return {
+          zones: [...host.querySelectorAll('g.zone')].map(g => g.dataset.zone),
+          widths: [...host.querySelectorAll('g.zone > rect')].map(r => r.getAttribute('width')),
+          unplaced: [...host.querySelectorAll('g.zone.unplaced tspan')].map(t => t.textContent).join(' '),
+          width: Number(host.querySelector('svg').getAttribute('viewBox').split(' ')[2]),
+          heads: Object.fromEntries([...host.querySelectorAll('path.flow')].map(p =>
+            [p.dataset.flow, [p.hasAttribute('marker-start'), p.hasAttribute('marker-end')]])),
+          unsure: host.querySelectorAll('g.element.unknown polygon').length,
+        };
+      };
+      return {
+        plain: draw({}),
+        options: draw({ emptyBoundaries: true, columnOrder: ['boundary:b', 'boundary:a'],
+          fillWidth: 1600 }),
+      };
+    }""",
+        _OPTIONS_MODEL,
+    )
+    page.close()
+
+    assert errors == []
+    plain, options = drawn["plain"], drawn["options"]
+    assert plain["zones"][-1] == "" and "boundary:c" not in plain["zones"]
+    assert len(set(plain["widths"])) > 1
+    assert options["zones"] == ["boundary:b", "boundary:a", "boundary:c", ""]
+    assert options["unplaced"] == "No trust boundary stated"
+    assert len(set(options["widths"])) == 1
+    assert options["width"] == pytest.approx(1600, abs=1)
+    assert options["heads"] == {
+        "f1": [False, True],
+        "f2": [True, True],
+        "f3": [False, False],
+    }
+    assert options["unsure"] == 1
+
+
+def _large_model() -> dict:
+    """24 elements in six trust boundaries, four in each, with a data flow
+    down each trust boundary and across each pair of next trust boundaries."""
+    kinds = ("external_entities", "processes", "processes", "data_stores")
+    model: dict = {field: [] for field in ("data_flows", "trust_boundaries", *kinds)}
+    for zone in range(6):
+        model["trust_boundaries"].append(
+            {"id": f"boundary:{zone}", "name": f"Zone {zone}"}
+        )
+        for at, field in enumerate(kinds):
+            model[field].append(_element(f"e{zone}-{at}", f"boundary:{zone}"))
+            if at:
+                model["data_flows"].append(
+                    {
+                        "id": f"f{zone}-{at}",
+                        "name": "calls",
+                        "source": f"e{zone}-{at - 1}",
+                        "destination": f"e{zone}-{at}",
+                    }
+                )
+        if zone:
+            model["data_flows"].append(
+                {
+                    "id": f"x{zone}",
+                    "name": "crosses",
+                    "source": f"e{zone - 1}-1",
+                    "destination": f"e{zone}-1",
+                }
+            )
+    return model
+
+
+#: The median time of one redraw, in milliseconds, after a warm-up.
+_REDRAW = """(model) => {
+  const host = document.getElementById('d');
+  const redraw = () => {
+    host.replaceChildren(modelDiagram.draw(model, OPTIONS));
+    host.getBoundingClientRect();
+  };
+  for (let i = 0; i < 20; i++) redraw();
+  const times = Array.from({ length: 201 }, () => {
+    const start = performance.now();
+    redraw();
+    return performance.now() - start;
+  }).sort((a, b) => a - b);
+  return times[100];
+}"""
+
+
+def _heap(session) -> tuple[float, float]:
+    """The used JS heap and the count of DOM nodes, after a garbage collection."""
+    session.send("HeapProfiler.collectGarbage")
+    metrics = {
+        m["name"]: m["value"] for m in session.send("Performance.getMetrics")["metrics"]
+    }
+    return metrics["JSHeapUsedSize"], metrics["Nodes"]
+
+
+def test_a_redraw_of_24_elements_is_fast_and_keeps_memory_flat(browser):
+    """A redraw of 24 elements takes less than 16 ms, and the JS heap and the
+    DOM stay flat over 1,500 redraws."""
+    page, errors = _diagram_page(browser)
+    model = _large_model()
+    median = page.evaluate(_REDRAW, model)
+    session = page.context.new_cdp_session(page)
+    session.send("Performance.enable")
+    redraws = """([model, n]) => {
+      const host = document.getElementById('d');
+      for (let i = 0; i < n; i++) host.replaceChildren(modelDiagram.draw(model, OPTIONS));
+    }"""
+    page.evaluate(redraws, [model, 300])
+    heap_before, nodes_before = _heap(session)
+    page.evaluate(redraws, [model, 1500])
+    heap_after, nodes_after = _heap(session)
+    page.close()
+
+    assert errors == []
+    assert median < 16
+    assert nodes_after == nodes_before
+    assert heap_after < heap_before * 1.1
 
 
 def upload_to_files(page, name: str, text: str) -> None:

@@ -226,6 +226,7 @@ def render_report(
             "recent_login.js",
             "answer_editor.js",
             "question_list.js",
+            "model_diagram.js",
             "report_view.js",
         ),
         workspace_style=WORKSPACE_STYLE,
