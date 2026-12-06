@@ -361,7 +361,7 @@ def test_a_gate_asks_a_question_that_names_a_closed_attribute_too(monkeypatch):
     monkeypatch.setattr(early_questions, "PACKAGES", {"asvs": package})
 
     asked = early_questions._gate_questions(
-        valid_model(), {"asvs": "undecidable"}, None, {}
+        valid_model(), {"asvs": "undecidable"}, None, {}, {}
     )
 
     assert [(q.key, q.kind) for q in asked] == [(ref.key, "question")]
@@ -381,6 +381,7 @@ def test_a_question_left_out_is_not_settled_by_a_closed_attribute():
         {},
         reasons=(),
         frameworks=("stride",),
+        conflict=None,
     )
 
     reason = _left_out(question, {"stride": "satisfied"}, {}, model, None)

@@ -797,6 +797,36 @@ class TestAConflictIsAskedFirst:
             for question in early_questions(view, {"stride": {}}, catalog, rates)
         ]
 
+    def test_a_pass_row_that_quotes_the_reading_shows_its_quote(self):
+        """Only a row of the ``origin`` ``reading`` shows the reading's words in
+        place of its quote, whatever Source a pass row quotes."""
+        from katra.assertions import AssertionProposal, QuoteProposal
+        from katra.early_questions import source_conflicts
+        from katra.open_facts import element_names
+        from tests.test_reading_rows import ORDERS_DB, record
+
+        def classified(value, label, quote):
+            return AssertionProposal(
+                subject_type="component",
+                subject=STORE,
+                predicate="data-classification",
+                value=value,
+                basis="stated",
+                quotes=[QuoteProposal(source_label=label, quote=quote)],
+            )
+
+        catalog = record(
+            classified("confidential", "Whiteboard", 'n2[("Orders DB")]'),
+            classified("public", "Description", ORDERS_DB),
+        ).catalog
+        key = UnknownRef(element_id=STORE, attribute="data_classification").key
+        found = source_conflicts(catalog, element_names(valid_model()))[key]
+
+        assert found.lines == (
+            'confidential: Whiteboard, "n2[("Orders DB")]"',
+            f'public: Description, "{ORDERS_DB}"',
+        )
+
     def test_a_field_with_no_conflict_carries_none(self):
         asked = self.asked(
             {"Process": {"trust_zone": 1.0}, "DataStore": {"encryption_at_rest": 5.0}}
@@ -840,7 +870,7 @@ class TestAJobWithNoRowsComparesNoSources:
 
     def test_a_zone_a_reading_places_says_so(self):
         assert self.listed(readings=True)["conflict"] == {
-            "lead": "Your sources state this differently.",
+            "lead": None,
             "question": "Which zone does Web App run in?",
             "lines": [
                 (

@@ -183,7 +183,8 @@ class SourceConflict:
     names it, then each Source that states it and its quote, or
     :data:`READING_QUOTE` for a confirmed reading. ``values`` holds the values
     in the order of ``lines``. ``compared`` is false where the deployment has
-    no rows, so the page shows :data:`NOT_COMPARED` in place of the lines.
+    no rows, so no code knows that the Sources disagree: the page then shows
+    no lead sentence, and :data:`NOT_COMPARED` in place of the lines.
     """
 
     question: str
@@ -193,7 +194,7 @@ class SourceConflict:
 
     def to_json(self) -> dict[str, object]:
         return {
-            "lead": CONFLICT_LEAD,
+            "lead": CONFLICT_LEAD if self.compared else None,
             "question": self.question,
             "lines": list(self.lines) if self.compared else [NOT_COMPARED],
             "compared": self.compared,
@@ -598,7 +599,7 @@ def _question(
     score: float = 0.0,
     relevance: float = 0.0,
     gates: tuple[FrameworkName, ...] = (),
-    conflict: SourceConflict | None = None,
+    conflict: SourceConflict | None,
 ) -> EarlyQuestion:
     """One early question about an element's fact, with the form its answer
     takes. A ``conflict``'s values come first among the choices."""
@@ -632,19 +633,14 @@ def source_conflicts(
     """The values the Sources state for each attribute where they disagree,
     by the key of the attribute's question.
 
-    The rows come from :func:`~katra.assertions.conflicts`, the one reader of
-    a disagreement: an unscoped conflict about an element, of a predicate that
-    projects into the attribute. Where two conflicts reach one attribute, the
+    The rows come from :func:`~katra.assertions.conflicts`: an unscoped
+    conflict about an element, of a predicate that projects into the
+    attribute. Where two conflicts reach one attribute, the
     first by that reader's order gives the values, in the order it sorts them.
     Empty where there is no catalog. The catalog is read once for the list.
     """
     if catalog is None:
         return {}
-    readings = {
-        entry.support[0].source_label
-        for entry in catalog.entries
-        if entry.origin == "reading" and entry.support
-    }
     stated: dict[tuple[str, str], dict[str, list[Assertion]]] = {}
     for entry in disputed(catalog):
         if not entry.scope:
@@ -659,7 +655,7 @@ def source_conflicts(
         key = UnknownRef(element_id=conflict.subject, attribute=attribute).key
         rows = stated.get((conflict.subject, conflict.predicate), {})
         if key not in found and rows:
-            found[key] = _conflict_of(conflict, REGISTRY[name], rows, readings, names)
+            found[key] = _conflict_of(conflict, REGISTRY[name], rows, names)
     return found
 
 
@@ -667,11 +663,13 @@ def _conflict_of(
     conflict: Conflict,
     predicate: Predicate,
     rows: Mapping[str, Sequence[Assertion]],
-    readings: Collection[str],
     names: Mapping[str, str],
 ) -> SourceConflict:
-    """One conflict's fixed words: each value, its Sources and their quotes,
-    and :data:`READING_QUOTE` for a span of a confirmed reading."""
+    """One conflict's fixed words: each value, its Sources and their quotes.
+
+    A row of the ``origin`` ``reading`` quotes its element's line first, and
+    that span shows :data:`READING_QUOTE` in place of the line. A span of
+    another Source that joined the row shows its quote."""
     values = tuple(value for value in conflict.values if value in rows)
 
     def shown(value: str) -> str:
@@ -680,7 +678,7 @@ def _conflict_of(
     def line(value: str) -> str:
         said = [
             f"{visible(span.source_label)}, {READING_QUOTE}"
-            if span.source_label in readings
+            if entry.origin == "reading" and span == entry.support[0]
             else f'{visible(span.source_label)}, "{visible(span.quote)}"'
             for entry in rows[value]
             for span in entry.support

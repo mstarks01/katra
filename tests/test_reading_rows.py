@@ -96,3 +96,24 @@ def test_a_source_that_agrees_joins_the_reading_row():
         'Whiteboard: n2[("Orders DB")]',
         f"Description: {ORDERS_DB}",
     )
+
+
+def test_a_zone_quote_of_the_reading_drops_and_the_other_quote_stays():
+    proposal = membership("process:web-app", "Internet", "Description", WEB_APP)
+    both = proposal.model_copy(
+        update={
+            "quotes": [
+                *proposal.quotes,
+                QuoteProposal(source_label="Whiteboard", quote='n0["Customer"]'),
+            ]
+        }
+    )
+    held = record(both)
+
+    (row,) = [
+        row
+        for row in held.catalog.entries
+        if row.origin == "assertion-pass" and row.subject == "process:web-app"
+    ]
+    assert [span.source_label for span in row.support] == ["Description"]
+    assert held.issues == []

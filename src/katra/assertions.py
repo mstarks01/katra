@@ -2105,10 +2105,12 @@ def _disagreements(catalog: AssertionCatalog) -> tuple[Conflict, ...]:
 
 
 def disagree(first: Assertion, second: Assertion) -> bool:
-    """Whether two rows contradict each other, by :func:`conflicts`'s rule.
+    """Whether two rows contradict each other: the rule of :func:`conflicts`
+    before an answer adjudicates.
 
-    A writer and the answer check ask it of one row against another, so the
-    rows they remove or refuse are the rows :func:`disputed` makes open.
+    A writer and the answer check ask it of one row against another, so they
+    remove or refuse each row that disagrees with an answer, whether or not
+    the answer already adjudicates its group.
     """
     return bool(_disagreements(AssertionCatalog(entries=[first, second])))
 
@@ -2283,12 +2285,15 @@ AnswerAt = Callable[[str, str], Answer]
 def disputed(catalog: AssertionCatalog) -> tuple[Assertion, ...]:
     """Every row that would be settled but for a disagreement, in catalog order.
 
-    **The other side of** :func:`settled`: an admissible row holding a value,
-    at a subject, predicate and scope where :func:`conflicts` finds another
-    admissible row stating something else, of the same predicate or of the
-    other predicate of a :data:`CROSS_CONFLICTS` pair. Neither side is a fact, and the
-    disagreement is itself a question, so the evidence catalog offers each
-    side as an open one.
+    An admissible row holding a value, at a subject, predicate and scope where
+    :func:`conflicts` finds another admissible row stating something else, of
+    the same predicate or of the other predicate of a :data:`CROSS_CONFLICTS`
+    pair. Neither side is a fact, and the disagreement is itself a question,
+    so the evidence catalog offers each side as an open one.
+
+    A row that an answer overrules is neither disputed nor settled: the
+    answer adjudicates its group (ADR 0163), so the fact is no open question,
+    and the row stays in the catalog as what its Source stated.
     """
     return _rows_in(catalog, _conflict_keys(conflicts(catalog)))
 
@@ -2318,19 +2323,18 @@ def settled(catalog: AssertionCatalog) -> tuple[Assertion, ...]:
     answer and each row that agrees with it are settled, and a row that
     disagrees with the answer is not. This holds for every predicate.
     """
-    keys = _conflict_keys(conflicts(catalog))
     disputes = _conflict_keys(_disagreements(catalog))
     adjudicated = _adjudications(catalog)
 
-    def agrees(entry: Assertion) -> bool:
+    def counts(entry: Assertion) -> bool:
         key = _group_key(entry)
+        if key not in disputes:
+            return True
         answer = adjudicated.get(key)
-        return key not in disputes or answer is None or not disagree(entry, answer)
+        return answer is not None and not disagree(entry, answer)
 
     return tuple(
-        entry
-        for entry in catalog.entries
-        if states_value(entry) and _group_key(entry) not in keys and agrees(entry)
+        entry for entry in catalog.entries if states_value(entry) and counts(entry)
     )
 
 

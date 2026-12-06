@@ -172,14 +172,15 @@ const questionList = ({
 
   // ---- Rows ---------------------------------------------------------------
   // The values the Sources state for a fact where they disagree, in the
-  // service's fixed words (ADR 0163): the lead sentence, the question, then
-  // one line for each value. Every line is untrusted and lands as text.
+  // service's fixed words (ADR 0163): the lead sentence where the service
+  // compared the sources, the question, then one line for each value. Every
+  // line is untrusted and lands as text.
   const conflictOf = (q) => {
     if (!q.conflict) return [];
     const box = document.createElement("div");
     box.className = "source-conflict";
-    const lead = document.createElement("p");
-    lead.textContent = q.conflict.lead;
+    const lead = q.conflict.lead ? [document.createElement("p")] : [];
+    for (const node of lead) node.textContent = q.conflict.lead;
     const ask = document.createElement("p");
     ask.textContent = q.conflict.question;
     const lines = document.createElement("ul");
@@ -188,7 +189,7 @@ const questionList = ({
       line.textContent = text;
       lines.append(line);
     }
-    box.append(lead, ask, lines);
+    box.append(...lead, ask, lines);
     return [box];
   };
   // A fact row: label, context, editor. `read` is the answer as the service

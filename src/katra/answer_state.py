@@ -49,7 +49,7 @@ answer the facts a reviewer names differently on each run
 from __future__ import annotations
 
 from collections import Counter, defaultdict
-from collections.abc import Callable, Collection, Container, Iterable, Mapping, Sequence
+from collections.abc import Callable, Container, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from functools import cached_property, partial
 from types import MappingProxyType
@@ -132,7 +132,7 @@ from katra.questions import FactQuestion, fact_questions
 from katra.readings import TypedDfd
 from katra.sources import LimitBreach, Source, SourceLimits
 from katra.system_model import ModelIndex, SystemModel
-from katra.validation import drawn_elements
+from katra.validation import placed_zones
 
 if TYPE_CHECKING:
     # ``jobs`` imports this module for the skip vocabulary.
@@ -895,32 +895,17 @@ def question_set(
     done = answered_keys(answered.facts)
     placed = (
         frozenset(
-            element.id
-            for dfd in readings
-            for drawn, held in drawn_elements(model, dfd)
-            if drawn.trust_boundary is not None
-            for element in held
+            element.id for dfd in readings for _, element, _ in placed_zones(model, dfd)
         )
         if catalog is None
         else frozenset()
     )
-
-    def ask(
-        model: SystemModel,
-        frameworks: Mapping[FrameworkName, Mapping[str, Any]],
-        catalog: AssertionCatalog | None,
-        assume: Collection[FrameworkName] = (),
-    ) -> tuple[EarlyQuestion, ...]:
-        """The early list, with each zone question :func:`uncompared` marks."""
-        listed = early_questions(model, frameworks, catalog, assume=assume)
-        return uncompared(listed, placed)
-
-    first = ask(model, frameworks, catalog)
+    first = uncompared(early_questions(model, frameworks, catalog), placed)
     asked_links = link_questions(catalog, model)
     view = answered_model(model, answered.facts)
     if catalog is not None:
         catalog = apply_answers(catalog, view, answered.links, answered.facts)[0]
-    listed = ask(view, frameworks, catalog)
+    listed = uncompared(early_questions(view, frameworks, catalog), placed)
     # An answer to a gate question counts toward no kind's limit, so the key
     # stays exempt once its answer has decided the gate and it is no longer
     # listed as one.
@@ -960,11 +945,14 @@ def question_set(
         listed_keys = {question.key for question in listed} | {
             question.key for question, _ in held
         }
-        would_ask = ask(
-            view,
-            {name: frameworks[name] for name in undecided},
-            catalog,
-            assume=undecided,
+        would_ask = uncompared(
+            early_questions(
+                view,
+                {name: frameworks[name] for name in undecided},
+                catalog,
+                assume=undecided,
+            ),
+            placed,
         )
         held += [
             (question, "gate-undecided")

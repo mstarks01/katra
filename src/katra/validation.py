@@ -384,7 +384,6 @@ def _reading_issues(
         for flow in dfd.data_flows
     ]
     issues = _graph_issues(model, source_label, nodes, edges, lambda name: (name,))
-    zone_names = {zone.id: _slug_or_none(zone.name) for zone in model.trust_boundaries}
     assumed = {
         assumption.element_id
         for assumption in model.assumptions
@@ -393,7 +392,7 @@ def _reading_issues(
             for other in others
         )
     }
-    for drawn, held in drawn_elements(model, dfd):
+    for drawn, held, boundary in drawn_elements(model, dfd):
         if not held:
             continue
         kind = _TYPE_CLASSES[drawn.type]
@@ -414,7 +413,7 @@ def _reading_issues(
         zone = drawn.trust_boundary
         if zone is not None and not any(
             (each.trust_zone == UNKNOWN and bool(others))
-            or zone_names.get(each.trust_zone) == _slug_or_none(zone)
+            or (boundary is not None and each.trust_zone == boundary.id)
             for each in held
         ):
             issues.append(
@@ -433,21 +432,36 @@ def _reading_issues(
 
 def drawn_elements(
     model: SystemModel, dfd: TypedDfd
-) -> list[tuple[DfdElement, list[ZonedElement]]]:
+) -> list[tuple[DfdElement, list[ZonedElement], TrustBoundary | None]]:
     """Each element of a confirmed reading, with the model's elements of its
-    name, compared as :func:`~katra.system_model.normalize_name` spells them.
+    name and the model's trust boundary of the zone the reading places it in.
 
-    **The one reader of which model element a reading's element is.** The
-    gate checks types and zones through it, and the reading's
-    ``network-membership`` rows name their subjects through it
-    (:func:`placed_zones`).
+    Names are compared as :func:`~katra.system_model.normalize_name` spells
+    them. The trust boundary is ``None`` where the reading places the element
+    in no zone, or where the model holds no trust boundary of that name.
+
+    **The one reader of which model element and which trust boundary a
+    reading's element is.** The gate checks types and zones through it, and
+    the reading's ``network-membership`` rows read it through
+    :func:`placed_zones`.
     """
     by_slug: dict[str | None, list[ZonedElement]] = {}
     for element in model.zoned_elements():
         by_slug.setdefault(_slug_or_none(element.name), []).append(element)
     by_slug.pop(None, None)
+    boundaries: dict[str | None, TrustBoundary] = {
+        _slug_or_none(zone.name): zone for zone in model.trust_boundaries
+    }
+    boundaries.pop(None, None)
     return [
-        (drawn, by_slug.get(_slug_or_none(drawn.name), [])) for drawn in dfd.elements
+        (
+            drawn,
+            by_slug.get(_slug_or_none(drawn.name), []),
+            None
+            if drawn.trust_boundary is None
+            else boundaries.get(_slug_or_none(drawn.trust_boundary)),
+        )
+        for drawn in dfd.elements
     ]
 
 
@@ -461,17 +475,12 @@ def placed_zones(
     hold, and a zone the model holds no trust boundary for are left out: the
     gate reports the last two.
     """
-    boundaries: dict[str | None, TrustBoundary] = {
-        _slug_or_none(zone.name): zone for zone in model.trust_boundaries
-    }
-    boundaries.pop(None, None)
-    placed: list[tuple[DfdElement, ZonedElement, TrustBoundary]] = []
-    for drawn, held in drawn_elements(model, dfd):
-        zone = drawn.trust_boundary
-        boundary = None if zone is None else boundaries.get(_slug_or_none(zone))
-        if boundary is not None:
-            placed.extend((drawn, element, boundary) for element in held)
-    return placed
+    return [
+        (drawn, element, boundary)
+        for drawn, held, boundary in drawn_elements(model, dfd)
+        if boundary is not None
+        for element in held
+    ]
 
 
 def _names(text: str, other: str, own: str) -> bool:

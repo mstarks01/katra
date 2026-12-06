@@ -1491,9 +1491,9 @@ confirmed diagram reading" in place of its quote. The values come first among
 the `choices`, and the question comes before each field question with no
 conflict in its framework's turn. Where the deployment sets
 `KATRA_ASSERTIONS` off, no rows compare the Sources. A zone question about an
-element that a confirmed reading places then has `compared` false, and its
-one line is "This deployment does not compare sources, so their values are
-not shown." It keeps its place in the list. Show each string as text.
+element that a confirmed reading places then has `compared` false, `lead`
+`null`, and one line: "This deployment does not compare sources, so their
+values are not shown." It keeps its place in the list. Show each string as text.
 
 `reasons` gives the effect sentence of each rule that reads the fact on the
 element: what an answer informs. Where no rule reads the fact, it gives one

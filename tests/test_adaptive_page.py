@@ -686,3 +686,30 @@ calls.push({ shown: shown.children.map(text), html: walk(box).some((n) => n.tag 
         ),
     ]
     assert not seen["html"]
+
+
+NOT_SHOWN = "This deployment does not compare sources, so their values are not shown."
+
+
+def test_a_deployment_that_compares_no_sources_shows_no_lead():
+    zone = _text_row(["process:web-app", "trust_zone", "", "", "", ""], "Zone?") | {
+        "kind": "attribute",
+        "group": "trust_zone",
+        "group_heading": "What is the trust zone for each part?",
+        "conflict": {
+            "lead": None,
+            "question": "Which zone does Web App run in?",
+            "lines": [NOT_SHOWN],
+            "compared": False,
+        },
+    }
+    steps = """
+const box = ids.list.children[0];
+const shown = walk(box).find((n) => n.className === "source-conflict");
+calls.push({ shown: shown.children.map(text) });
+"""
+    seen = run(payload(early_questions=[zone]), steps)["calls"][-1]
+    assert seen["shown"] == [
+        "Which zone does Web App run in?",
+        NOT_SHOWN,
+    ]
