@@ -3995,10 +3995,11 @@ class TestReadings:
         assert asyncio.run(self.confirm(store, draft, file)) is None
         assert self.files(store, file) == [kept, later]
 
-    def test_a_confirm_and_a_read_again_at_once_end_in_one_whole_state(self, store):
+    def test_a_confirm_beside_a_read_again_ends_with_one_of_them_first(self, store):
         """The confirm locks its row, so on each store the two writes end in
-        one of two states: the confirm first, or the "read again" first. On
-        PostgreSQL the server lane runs the two writes on two connections."""
+        the state of the confirm first or of the "read again" first. On
+        PostgreSQL the server lane runs the two writes on two connections; on
+        SQLite the writes run one after the other."""
         file = held_image(store)
         kept = held_reading(store, owner_file_id=file.id)
         draft = held_reading(store, state="draft", owner_file_id=file.id)

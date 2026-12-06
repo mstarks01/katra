@@ -376,6 +376,7 @@ def test_the_migration_keeps_a_copy_of_each_closed_set():
     from katra.audit import AuditEvent, AuditOutcome
     from katra.owner_files import FileFormat
     from katra.readings import ReadingState
+    from katra.sql_store import owner_files
 
     path = (
         Path(__file__).resolve().parents[1]
@@ -394,6 +395,12 @@ def test_the_migration_keeps_a_copy_of_each_closed_set():
     assert migration.AUDIT_EVENTS == get_args(AuditEvent)
     assert migration.READING_STATES == get_args(ReadingState)
     assert migration.FILE_FORMATS == get_args(FileFormat)
+    [image_size] = [
+        constraint
+        for constraint in owner_files.constraints
+        if constraint.name == "owner_file_image_size"
+    ]
+    assert str(image_size.sqltext) == migration.IMAGE_SIZE
 
 
 def owner_file(db, file_id="f1", **columns) -> None:
@@ -450,6 +457,12 @@ def test_the_delete_of_an_owner_file_deletes_its_readings(db):
     [
         {"source_width": None},
         {"format": "text/plain", "kind": "transcript"},
+        {
+            "format": "text/plain",
+            "kind": "transcript",
+            "source_width": 4032,
+            "source_height": None,
+        },
     ],
 )
 def test_only_an_image_file_holds_the_size_of_its_upload(db, columns):

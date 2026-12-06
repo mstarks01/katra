@@ -81,8 +81,8 @@ class OwnerFile(BaseModel):
     kind: SourceKind
     format: FileFormat
     #: The width and the height of an image's upload, before the decoder
-    #: shrank it: the one source of the size that each reading of the image
-    #: reports. A text file holds neither.
+    #: shrank it: the size that a "read again" of the image reports. A text
+    #: file holds neither.
     source_width: int | None = Field(ge=1)
     source_height: int | None = Field(ge=1)
     sha256: Sha256Hex
@@ -160,7 +160,8 @@ class OwnerFile(BaseModel):
         cls, *, owner_id: str, name: str, png: bytes, source_size: tuple[int, int]
     ) -> Self:
         """The row of a new image upload whose decoded PNG is ``png``, with a
-        new ID. ``source_size`` is the size of the upload before the shrink. The store checks the digest against its own rule,
+        new ID. ``source_size`` is the size of the upload before the shrink.
+        The store checks the digest against its own rule,
         :func:`~katra.jobs.object_digest`, which this module cannot import."""
         return cls(
             id=f"file-{uuid4().hex}",

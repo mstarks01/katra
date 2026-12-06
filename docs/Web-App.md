@@ -431,23 +431,23 @@ transcripts and Mermaid diagrams that you add to any of your analyses
   the stored PNG, so the reading takes the size of the upload from the file,
   and the page still shows "shrunk from W × H to W × H". An administrator's
   "Read again" on another account's file reserves that account's tokens and
-  decode place. The confirm of a
-  draft deletes the confirmed reading that it replaces, and a discard deletes the draft.
-  A draft stays until you confirm it, discard it or delete the image. The
-  delete of an image deletes its readings (ADR 0164).
+  takes that account's one place in the image decode. The confirm of a draft
+  deletes the confirmed reading that it replaces, and a discard deletes the
+  draft. A draft stays until you confirm it, discard it or delete the image.
+  The delete of an image deletes its readings (ADR 0164).
 
 The plus button in the description box opens a menu with two items. "Upload
-from computer" reads a file from your computer. "Select
-from Files" opens a dialog with a checklist of your files and a "Manage
-files" link. The box shows each chosen file as a chip with a Remove button. The
-submission sends the chosen IDs in `owner_files`, and the server copies each
-file's text into the job as a Source with the file's name as its label
-(ADR 0119). The dialog offers a diagram image only with a confirmed reading,
-and the submission sends that reading's ID in `readings`, so the job gets the
-reading as a `diagram` Source with the file's name as its label. A later delete or a new upload changes no job and no report. When
-a chosen file is gone, the submission is refused and the form shows the file
-as "Missing". An analysis that you open again lists "Files used" from its own
-copies.
+from computer" reads a file from your computer. "Select from Files" opens a
+dialog with a checklist of your files and a "Manage files" link. The box shows
+each chosen file as a chip with a Remove button. The submission sends the
+chosen IDs in `owner_files`, and the server copies each file's text into the
+job as a Source with the file's name as its label (ADR 0119). The dialog
+offers a diagram image only with a confirmed reading, and the submission sends
+that reading's ID in `readings`, so the job gets the reading as a `diagram`
+Source with the file's name as its label. A later delete or a new upload
+changes no job and no report. When a chosen file is gone, the submission is
+refused and the form shows the file as "Missing". An analysis that you open
+again lists "Files used" from its own copies.
 
 The submission also takes `readings`: the IDs of confirmed readings of
 diagram images. The server writes each one into the job as a `diagram` Source,

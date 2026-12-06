@@ -54,8 +54,10 @@ TOKEN_AUTH_METHODS = ("client_secret_basic", "client_secret_post")
 READING_STATES = ("draft", "confirmed")
 FILE_FORMATS = ("text/plain", "text/vnd.mermaid", "image/png")
 #: An image file holds the size of its upload, and a text file holds none.
-_IMAGE_SIZE = (
-    "(format = 'image/png') = (source_width IS NOT NULL AND source_height IS NOT NULL)"
+IMAGE_SIZE = (
+    "(format = 'image/png')"
+    " = (source_width IS NOT NULL AND source_height IS NOT NULL)"
+    " AND (source_width IS NULL) = (source_height IS NULL)"
 )
 AUDIT_OUTCOMES = ("allowed", "refused")
 AUDIT_EVENTS = (
@@ -579,7 +581,7 @@ def upgrade() -> None:
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.UniqueConstraint("owner_id", "name"),
         sa.CheckConstraint(_one_of("format", FILE_FORMATS), name="owner_file_format"),
-        sa.CheckConstraint(_IMAGE_SIZE, name="owner_file_image_size"),
+        sa.CheckConstraint(IMAGE_SIZE, name="owner_file_image_size"),
     )
     op.create_table(
         "readings",

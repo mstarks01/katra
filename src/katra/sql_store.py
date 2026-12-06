@@ -784,7 +784,8 @@ owner_files = Table(
     CheckConstraint(_one_of("format", get_args(FileFormat)), name="owner_file_format"),
     CheckConstraint(
         "(format = 'image/png')"
-        " = (source_width IS NOT NULL AND source_height IS NOT NULL)",
+        " = (source_width IS NOT NULL AND source_height IS NOT NULL)"
+        " AND (source_width IS NULL) = (source_height IS NULL)",
         name="owner_file_image_size",
     ),
 )
@@ -3323,8 +3324,8 @@ class SqlJobStore:
         now: datetime,
     ) -> ReadingRow | None:
         """The transaction of :meth:`confirm_reading`. It raises
-        :class:`_ReadingGone`, so the delete of the confirmed row rolls back,
-        where the row went after the lock."""
+        :class:`_ReadingGone` where the row is gone after the lock, so the
+        delete of the confirmed row rolls back."""
         async with self._transaction(writes=True) as connection:
             # The lock holds the row until the commit, so a "read again" that
             # replaces this draft waits for the confirm, or the confirm finds
