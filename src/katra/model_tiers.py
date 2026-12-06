@@ -237,11 +237,14 @@ FRAMEWORK_NODES: tuple[str, ...] = _framework_nodes()
 #: a deployment that wants a node on another model gives it an override. The
 #: workhorse nodes read sources and write rows; every framework node is
 #: judgement.
+#: The node key of the image reader: its tier key and its override key.
+READ_IMAGE_NODE = "read_image"
+
 _BASE: TierName = "base"
 _STRONG: TierName = "strong"
 NODE_TIERS: Mapping[str, TierName] = {
     **dict.fromkeys(
-        ("extract", "repair", "assert", "capabilities", "read_image"), _BASE
+        ("extract", "repair", "assert", "capabilities", READ_IMAGE_NODE), _BASE
     ),
     **dict.fromkeys(FRAMEWORK_NODES, _STRONG),
 }
@@ -515,6 +518,14 @@ class ModelTierConfig(BaseModel):
             validate_model_string(
                 selection.model, selection.vendor, source=f'nodes."{node}".model'
             )
+        problems = [
+            f'nodes."{node}": reads_images is a fact only read_image reads;'
+            f' set it on [nodes."{READ_IMAGE_NODE}"] or on a tier row'
+            for node, selection in sorted(self.nodes.items())
+            if selection.reads_images and node != READ_IMAGE_NODE
+        ]
+        if problems:
+            raise ValueError("; ".join(problems))
         problems = self.independence_breaches()
         problems += self._credential_mode_problems()
         problems += self._charge_mode_problems()
@@ -936,6 +947,12 @@ def _apply_env_overrides(raw: dict[str, object], env: Mapping[str, str]) -> None
         table = tiers_raw.setdefault(tier, {})
         if not isinstance(table, dict):
             raise ModelConfigError(f"tiers.{tier}: not a table")
+        if model is not None and table.get("reads_images"):
+            raise ModelConfigError(
+                f"{model_var} replaces the model of tiers.{tier}, whose row states"
+                " reads_images for the model of the file. Set the model in the"
+                " file, or put read_image on an override of its own"
+            )
         for var, value in ((vendor_var, vendor), (model_var, model)):
             if value is None:
                 continue

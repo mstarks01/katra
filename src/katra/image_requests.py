@@ -29,6 +29,9 @@ from google.adk.models.llm_request import LlmRequest
 from google.genai import types
 
 from katra.budgets import tokens_of
+from katra.images import MAX_SENT_EDGE
+from katra.model_tiers import READ_IMAGE_NODE
+from katra.provider import NODE_LABEL
 from katra.readings import ImageRead
 from katra.sampling import TierSampling
 from katra.vendors import VendorName
@@ -36,20 +39,12 @@ from katra.vendors import VendorName
 __all__ = [
     "IMAGE_TOKENS",
     "PNG_MIME_TYPE",
-    "READ_IMAGE_NODE",
     "image_request",
     "reserved_tokens",
 ]
 
-#: The node key of the image reader: its tier key and its override key.
-READ_IMAGE_NODE = "read_image"
-
 #: The MIME type of each image that the node sends: the decoder writes a PNG.
 PNG_MIME_TYPE = "image/png"
-
-#: The label that ADK puts on a request to name its node. The executor reads
-#: it for the messages of a failed call.
-_NODE_LABEL = "adk_agent_name"
 
 _INSTRUCTION = """\
 You read one diagram image and write the data flow diagram (DFD) that it shows.
@@ -102,7 +97,7 @@ def image_request(png: bytes, sampling: TierSampling) -> LlmRequest:
     config.system_instruction = _INSTRUCTION
     config.response_schema = ImageRead
     config.response_mime_type = "application/json"
-    config.labels = {_NODE_LABEL: READ_IMAGE_NODE}
+    config.labels = {NODE_LABEL: READ_IMAGE_NODE}
     turn = types.Content(
         role="user",
         parts=[
@@ -141,14 +136,9 @@ def _gemini_tokens(width: int, height: int) -> int:
     return math.ceil(width / 768) * math.ceil(height / 768) * 258
 
 
-def _vertex_tokens(width: int, height: int) -> int:
-    """Vertex serves Gemini and Claude, so its bound is the larger rule."""
-    return max(_gemini_tokens(width, height), _claude_tokens(width, height))
-
-
 def _any_tokens(width: int, height: int) -> int:
-    """A gateway routes to the models of each family, so its bound is the
-    largest rule."""
+    """The bound of a row that serves the models of more than one family, or
+    of a family that no vendor page here measures: the largest rule."""
     return max(
         rule(width, height) for rule in (_claude_tokens, _gpt_tokens, _gemini_tokens)
     )
@@ -159,22 +149,27 @@ def _any_tokens(width: int, height: int) -> int:
 #: (the research record of #2567 on the branch
 #: ``research/vendor-image-limits``, read on 2026-12-05). A Vendor row that
 #: serves the models of more than one family takes the largest rule of those
-#: families. Bedrock takes the Claude rule: the research measured Claude only.
+#: families. Bedrock and Vertex serve families beside Claude and Gemini, such
+#: as Nova, Llama and Mistral, that the research did not measure, so they take
+#: the largest rule too.
 IMAGE_TOKENS: Mapping[VendorName, Callable[[int, int], int]] = {
     "anthropic": _claude_tokens,
-    "bedrock": _claude_tokens,
+    "bedrock": _any_tokens,
     "gemini": _gemini_tokens,
     "openai": _gpt_tokens,
     "openrouter": _any_tokens,
-    "vertex": _vertex_tokens,
+    "vertex": _any_tokens,
 }
 
 
-def reserved_tokens(
-    vendor: VendorName, size: tuple[int, int], output_bound: int
-) -> int:
-    """The tokens that one reading reserves before its call: the image of
-    ``size`` on ``vendor``, the text that the request holds (the instruction,
-    the user text and the schema) and ``output_bound``."""
+def reserved_tokens(vendor: VendorName, output_bound: int) -> int:
+    """The tokens that one reading reserves before its decode: the largest
+    image that the decoder sends (:data:`~katra.images.MAX_SENT_EDGE` on each
+    side) on ``vendor``, the text that the request holds (the instruction, the
+    user text and the schema) and ``output_bound``."""
     text = _INSTRUCTION + _USER_TEXT + json.dumps(ImageRead.model_json_schema())
-    return IMAGE_TOKENS[vendor](*size) + tokens_of(len(text.encode())) + output_bound
+    return (
+        IMAGE_TOKENS[vendor](MAX_SENT_EDGE, MAX_SENT_EDGE)
+        + tokens_of(len(text.encode()))
+        + output_bound
+    )

@@ -8,6 +8,7 @@ own translator over a client that sends nothing.
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import json
 from collections.abc import AsyncGenerator
 from datetime import UTC, datetime, timedelta
@@ -27,15 +28,22 @@ from katra.conformance import REFERENCE_MODELS
 from katra.image_reading import ImageModel, ReadingRefusal, read_image
 from katra.image_requests import IMAGE_TOKENS, image_request, reserved_tokens
 from katra.images import DecodedImage, ImageDecoderMissing, ImageRefusal
-from katra.jobs import UsageRow, check_bounds
+from katra.jobs import JobRecord, UsageRow, check_bounds
 from katra.model_gate import ModelGateError
-from katra.model_tiers import ModelTierConfig, TierSelection
+from katra.model_tiers import (
+    SUPPORTED_VERSION,
+    ModelConfigError,
+    ModelTierConfig,
+    TierSelection,
+    load_model_tiers,
+)
 from katra.readings import ImageRead, ReadingRow
 from katra.resilience import load_resilience
 from katra.retry import RefusedCompletionError, TruncatedCompletionError
 from katra.sampling import TierSampling, load_sampling
+from katra.sources import Source
 from katra.vendors import VENDOR_NAMES, vendor_for
-from tests.factories import PROJECT_ROOT, declared_env
+from tests.factories import PROJECT_ROOT, declared_env, sample_selection
 from tests.memory_job_store import InMemoryJobStore
 
 SAMPLING = TierSampling(max_output_tokens=16_384)
@@ -185,7 +193,7 @@ class TestTheRequest:
 def _tiers(vendor: str) -> ModelTierConfig:
     base, strong = REFERENCE_MODELS[vendor]
     raw: dict[str, Any] = {
-        "version": 10,
+        "version": SUPPORTED_VERSION,
         "review_independence": "shared",
         "tiers": {
             "base": {"vendor": vendor, "model": base, "reads_images": True},
@@ -277,9 +285,17 @@ class TestTheTokenTable:
         assert IMAGE_TOKENS[vendor](*size) == tokens
 
     def test_the_reservation_holds_the_image_the_text_and_the_output_bound(self):
-        tokens = reserved_tokens("anthropic", (1920, 1080), 16_384)
+        tokens = reserved_tokens("anthropic", 16_384)
 
-        assert tokens > 2_691 + 16_384
+        assert tokens > IMAGE_TOKENS["anthropic"](2576, 2576) + 16_384
+
+    def test_a_row_that_serves_several_families_takes_the_largest_rule(self):
+        for vendor in ("bedrock", "openrouter", "vertex"):
+            for size in ((2576, 2576), (100, 100), (384, 384)):
+                assert IMAGE_TOKENS[vendor](*size) == max(
+                    IMAGE_TOKENS[family](*size)
+                    for family in ("anthropic", "openai", "gemini")
+                )
 
 
 class TestTheReading:
@@ -304,7 +320,7 @@ class TestTheReading:
         (usage,) = usage_of(store)
         assert usage.job_id == row.id
         assert usage.reserved_tokens == row.reserved_tokens
-        assert row.reserved_tokens == reserved_tokens("anthropic", (2576, 1288), 16_384)
+        assert row.reserved_tokens == reserved_tokens("anthropic", 16_384)
         assert (usage.measured_tokens, usage.status) == (9_000, "completed")
 
     def test_an_image_with_no_dfd_gives_its_reason_and_writes_no_row(
@@ -338,13 +354,46 @@ class TestTheReading:
         assert refusal.cause == "model"
         assert (model.requests, decode, usage_of(store)) == ([], [], [])
 
-    def test_an_image_the_decoder_refuses_makes_no_call(self, monkeypatch, store):
+    def test_an_image_the_decoder_refuses_makes_no_call_and_spends_nothing(
+        self, monkeypatch, store
+    ):
         refused = ImageRefusal("HEIC images are not supported.", "heic")
         monkeypatch.setattr(image_reading, "decode_image", lambda _: refused)
         model = scripted()
 
         assert run(model, store) == ReadingRefusal(refused.message, "image")
-        assert (model.requests, usage_of(store)) == ([], [])
+        (usage,) = usage_of(store)
+        assert model.requests == []
+        assert (usage.measured_tokens, usage.status) == (0, "completed")
+
+    def test_an_owner_decodes_one_image_at_a_time(self, decode, store, monkeypatch):
+        monkeypatch.setattr(image_reading, "_decoding", {"owner-1"})
+        model = scripted()
+
+        refusal = run(model, store)
+
+        assert isinstance(refusal, ReadingRefusal)
+        assert refusal.cause == "busy"
+        assert (model.requests, decode, usage_of(store)) == ([], [], [])
+
+    def test_the_decodes_run_on_a_pool_of_max_decodes_threads(self):
+        """A cancelled request does not stop its decode thread, so the pool,
+        not the request, holds each of the places."""
+        assert image_reading._decoder_pool._max_workers == image_reading.MAX_DECODES
+
+    def test_a_row_that_the_store_refuses_gives_a_fixed_reason(self, decode):
+        class FullStore(ReadingStore):
+            async def add_reading(self, row: ReadingRow) -> None:
+                raise ValueError(f"the file {row.owner_file_id} already holds a draft")
+
+        store = FullStore()
+
+        refusal = run(scripted(total_tokens=9_000), store)
+
+        assert isinstance(refusal, ReadingRefusal)
+        assert refusal.cause == "store"
+        assert "already holds" not in refusal.message
+        assert usage_of(store)[0].measured_tokens == 9_000
 
     def test_a_missing_decoder_raises_with_no_word_of_the_decoder(
         self, monkeypatch, store, caplog
@@ -396,16 +445,13 @@ class TestARefusalFailsTheReading:
             " again later.",
             "window",
         )
-        assert (model.requests, usage_of(store)) == ([], [])
+        assert (model.requests, decode, usage_of(store)) == ([], [], [])
 
-    def test_a_reading_spends_from_the_window_that_a_job_reads(self, decode, store):
-        """The reservation and a job's admission read one window: the tokens
-        of a reading leave less for the next reading."""
+    def test_a_failed_reading_keeps_its_tokens_in_the_window(self, decode, store):
+        """The tokens of a failed reading leave less for the next one."""
         tight = BUDGET.model_copy(
             update={
-                "max_tokens_per_window": 2
-                * reserved_tokens("anthropic", (2576, 1288), 16_384)
-                - 1
+                "max_tokens_per_window": 2 * reserved_tokens("anthropic", 16_384) - 1
             }
         )
         failing = scripted(error=ValueError("down"))
@@ -440,7 +486,7 @@ class TestTheRateLimitCountsNoReading:
         admitted = check_bounds(job_record, [reading], **common)
         a_job = check_bounds(
             job_record,
-            [reading.__class__(**{**reading.__dict__, "job_id": "j"})],
+            [dataclasses.replace(reading, job_id="j")],
             **common,
         )
 
@@ -451,6 +497,45 @@ class TestTheRateLimitCountsNoReading:
 
 @pytest.fixture
 def job_record():
-    from tests.test_job_store import new_record
+    return JobRecord.create(
+        caller_role="member",
+        assertion_pass=True,
+        owner_id="owner-1",
+        sources=[Source.description("a web app storing orders")],
+        frameworks=sample_selection(),
+    )
 
-    return new_record()
+
+class TestTheModelRow:
+    def test_only_read_image_or_a_tier_row_states_reads_images(self):
+        raw = {
+            "version": SUPPORTED_VERSION,
+            "review_independence": "shared",
+            "tiers": {
+                tier: {"vendor": "openai", "model": "gpt-4o"}
+                for tier in ("base", "strong")
+            },
+            "nodes": {
+                "extract": {"vendor": "openai", "model": "gpt-4o", "reads_images": True}
+            },
+        }
+
+        with pytest.raises(ValueError, match='nodes."extract": reads_images'):
+            ModelTierConfig.model_validate(raw)
+        raw["nodes"] = {"read_image": raw["nodes"]["extract"]}
+        assert (
+            ModelTierConfig.model_validate(raw).resolve_model("read_image").reads_images
+        )
+
+    def test_an_environment_model_cannot_take_the_file_s_reads_images(self, tmp_path):
+        """reads_images states a fact of the model in the file, so a variable
+        that replaces that model is refused."""
+        path = tmp_path / "model_tiers.toml"
+        path.write_text(
+            f'version = {SUPPORTED_VERSION}\nreview_independence = "shared"\n'
+            '[tiers.base]\nvendor = "openai"\nmodel = "gpt-4o"\nreads_images = true\n'
+            '[tiers.strong]\nvendor = "openai"\nmodel = "gpt-4o"\n'
+        )
+
+        with pytest.raises(ModelConfigError, match="reads_images"):
+            load_model_tiers(path, env={"KATRA_MODEL_BASE_MODEL": "gpt-4.1"})

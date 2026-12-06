@@ -100,7 +100,7 @@ def config_path(tmp_path):
 
 class TestNodeInventory:
     def test_llm_nodes_are_the_service_nodes_plus_three_keys_per_framework(self):
-        """The five shared nodes, then each package's own three.
+        """The four shared nodes and read_image, then each package's own three.
 
         Six ``analyze/<category>`` keys collapsed to one ``analyze/<framework>``
         in v5: a lane is a framework's internal fact, and every lane runs the

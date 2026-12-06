@@ -1350,7 +1350,7 @@ class WorkStore(JobStore, Protocol):
 
         ``measured`` replaces the reservation where the call measured its
         tokens. ``None`` keeps the reservation, as a failed call that measured
-        nothing keeps it. A row that does not exist raises.
+        nothing keeps it. A row that does not exist raises :class:`LookupError`.
         """
         ...
 
@@ -1516,15 +1516,20 @@ class UsageRow:
 
 
 def reading_usage(reading_id: str, owner_id: str, tokens: int) -> UsageRow:
-    """The usage row of a reading that reserves ``tokens`` now: ``running``
-    and unmeasured until the reading settles it (ADR 0164)."""
+    """The usage row of a reading that reserves ``tokens`` now (ADR 0164).
+
+    It is ``failed`` and unmeasured until the reading settles it, so the row
+    of a reading that a crash stops keeps its reservation, ends with no
+    restart scan, and counts only inside its window, as each terminal row
+    does.
+    """
     return UsageRow(
         job_id=reading_id,
         owner_id=owner_id,
         created_at=datetime.now(UTC),
         reserved_tokens=tokens,
         measured_tokens=None,
-        status="running",
+        status="failed",
         parent_id=None,
     )
 
@@ -1537,9 +1542,9 @@ def counts_as_a_job(job: Envelope | UsageRow) -> bool:
 
 def holds_a_slot(job: Envelope | UsageRow) -> bool:
     """Whether ``job`` holds one of its owner's in-flight slots: it has not
-    :func:`ended`. A usage row holds none, because a store deletes only a job
-    that has ended. A store also keeps a job whose child holds a slot
-    (ADR 0107)."""
+    :func:`ended`. A usage row holds none: a store deletes only a job that has
+    ended, and the row of an image reading counts tokens and holds no slot. A
+    store also keeps a job whose child holds a slot (ADR 0107)."""
     return not isinstance(job, UsageRow) and not ended(job)
 
 

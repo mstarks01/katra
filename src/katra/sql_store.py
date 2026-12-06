@@ -738,7 +738,8 @@ job_events = Table(
     Column("event", _Json, nullable=False),
 )
 
-#: The usage rows (ADR 0066): what admission still reads of a deleted job.
+#: The usage rows: what admission still reads of a deleted job (ADR 0066), and
+#: the tokens of each image reading under its reading ID (ADR 0164).
 usage_rows = Table(
     "usage_rows",
     METADATA,
@@ -2193,22 +2194,32 @@ class SqlJobStore:
     ) -> Admission:
         """:func:`check_bounds` over the jobs that ``connection`` counts: the
         rows of the record's owner, and one sum for every other owner."""
-        since = budget.window_start()
-        counted = await connection.execute(_countable_jobs_view(since, record.owner_id))
-        held = [await self._admission_record(connection, row) for row in counted.all()]
-        # PostgreSQL sums a BIGINT column as NUMERIC, so the sum comes back as
-        # a Decimal there and as an int on SQLite.
-        other_tokens = await connection.scalar(_other_tokens(since, record.owner_id))
+        held, other_tokens = await self._window(
+            connection, record.owner_id, budget.window_start()
+        )
         return check_bounds(
             record,
             held,
-            other_tokens=int(other_tokens or 0),
+            other_tokens=other_tokens,
             ceiling=ceiling,
             budget=budget,
             places=places,
             running=await _running(connection),
             waiting=await connection.scalar(_waiting(func.count())) or 0,
         )
+
+    async def _window(
+        self, connection: AsyncConnection, owner_id: str, since: datetime
+    ) -> tuple[list[Envelope | UsageRow], int]:
+        """What the bounds read in ``connection``: each job and reading of
+        ``owner_id`` that a bound can count, and what every other owner spent
+        since ``since``."""
+        counted = await connection.execute(_countable_jobs_view(since, owner_id))
+        held = [await self._admission_record(connection, row) for row in counted.all()]
+        # PostgreSQL sums a BIGINT column as NUMERIC, so the sum comes back as
+        # a Decimal there and as an int on SQLite.
+        other_tokens = await connection.scalar(_other_tokens(since, owner_id))
+        return held, int(other_tokens or 0)
 
     async def _row(self, query: Select[Any]) -> tuple[Row[Any], list[str]] | None:
         """The job row that ``query`` selects, and its events as stored."""
@@ -3181,15 +3192,11 @@ class SqlJobStore:
             if override is None:
                 return Admission(outcome="account_disabled", active=0)
             budget = override.budget(budget)
-            since = budget.window_start()
-            counted = await connection.execute(_countable_jobs_view(since, owner_id))
-            held = [
-                await self._admission_record(connection, row) for row in counted.all()
-            ]
-            # PostgreSQL sums a BIGINT column as NUMERIC, as in _bounds.
-            other_tokens = await connection.scalar(_other_tokens(since, owner_id))
+            held, other_tokens = await self._window(
+                connection, owner_id, budget.window_start()
+            )
             admission = check_tokens(
-                tokens, held, other_tokens=int(other_tokens or 0), budget=budget
+                tokens, held, other_tokens=other_tokens, budget=budget
             )
             if admission.outcome == "admitted":
                 row = reading_usage(reading_id, owner_id, tokens)
@@ -3211,7 +3218,7 @@ class SqlJobStore:
                 .values(values)
             )
         if moved.rowcount != 1:
-            raise ValueError(f"no usage row holds the reading {reading_id}")
+            raise LookupError(f"no usage row holds the reading {reading_id}")
 
     async def add_control(
         self,

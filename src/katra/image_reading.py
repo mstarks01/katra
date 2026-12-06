@@ -4,20 +4,26 @@ draft **Reading** (ADRs 0162, 0164).
 :func:`read_image` does each step in this order, and code decides each step
 but the reading itself:
 
-1. It refuses a model row that does not state ``reads_images``.
-2. It decodes the image in the sandbox (:func:`~katra.images.decode_image`),
-   off the event loop. A decode can take 20 s and 512 MiB, so
-   :data:`MAX_DECODES` bounds how many run at once.
-3. It reserves the estimate of :func:`~katra.image_requests.reserved_tokens`
+1. It refuses a model row that does not state ``reads_images``, and a
+   second image of an owner while the first one decodes.
+2. It reserves the estimate of :func:`~katra.image_requests.reserved_tokens`
    from the Account's token window, in the same atomic step as a job's
-   admission (:meth:`~katra.jobs.WorkStore.reserve_reading`).
+   admission (:meth:`~katra.jobs.WorkStore.reserve_reading`). The estimate
+   is for the largest image that the decoder sends, so the reservation comes
+   before the decode, and a disabled account or a spent window decodes
+   nothing.
+3. It decodes the image in the sandbox (:func:`~katra.images.decode_image`),
+   off the event loop, on a pool of :data:`MAX_DECODES` threads. A decode can
+   take 20 s and 512 MiB, and a cancelled request does not stop its thread,
+   so the pool, not the request, holds the place until the decode ends.
 4. It sends the PNG in the user message of
    :func:`~katra.image_requests.image_request`. The model fills
    :class:`~katra.readings.ImageRead`, a schema of closed sets.
 5. It flattens the read off the event loop (:func:`~katra.readings.flatten`)
    and writes a ``draft`` reading row.
 6. It settles the reservation: the measured usage replaces the estimate. A
-   call that failed and measured nothing keeps the reservation.
+   step before the call spends nothing, and a call that failed and measured
+   nothing keeps the reservation.
 
 Each refusal is a :class:`ReadingRefusal` with a message for the analyst. A
 missing decoder is an install fault, so it raises :class:`ImageReaderMissing`.
@@ -31,21 +37,29 @@ import asyncio
 import hashlib
 import logging
 import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Literal
-from uuid import uuid4
 
 from google.adk.models.base_llm import BaseLlm
 from pydantic import ValidationError
 
 from katra.budgets import BudgetPolicy, measured_tokens
 from katra.execution import event_attempts, event_reasks, event_usage
-from katra.image_requests import READ_IMAGE_NODE, image_request, reserved_tokens
+from katra.image_requests import image_request, reserved_tokens
 from katra.images import DecodedImage, ImageDecoderMissing, ImageRefusal, decode_image
-from katra.model_tiers import TierSelection
+from katra.model_tiers import READ_IMAGE_NODE, TierSelection
 from katra.offline import LiveInferenceRefused
-from katra.readings import ImageFacts, ImageRead, ReadingRow, Size, flatten
+from katra.readings import (
+    ImageFacts,
+    ImageRead,
+    ReadingRow,
+    Size,
+    TypedDfd,
+    flatten,
+    new_reading_id,
+)
 from katra.report import NodeRun
 from katra.retry import RefusedCompletionError, TruncatedCompletionError, classify
 from katra.sampling import TierSampling
@@ -67,13 +81,21 @@ logger = logging.getLogger(__name__)
 
 #: The most image decodes that run at once in one process. Each decode may
 #: use the 512 MiB address space of its sandbox row, so two hold 1 GiB at
-#: most. A decode past the bound waits for a free place.
+#: most. A decode past the bound waits in the queue of the pool.
 MAX_DECODES = 2
 
-_decodes = asyncio.Semaphore(MAX_DECODES)
+_decoder_pool = ThreadPoolExecutor(
+    max_workers=MAX_DECODES, thread_name_prefix="image-decode"
+)
+
+#: Each owner with an image in the decode. An owner decodes one image at a
+#: time, so one Account cannot hold every place of the pool.
+_decoding: set[str] = set()
 
 #: Why a reading did not give a draft row.
-RefusalCause = Literal["model", "image", "window", "vendor", "no_dfd", "schema"]
+RefusalCause = Literal[
+    "model", "busy", "image", "window", "vendor", "no_dfd", "schema", "store"
+]
 
 
 @dataclass(frozen=True)
@@ -123,9 +145,6 @@ async def read_image(
             " service reads no image.",
             "model",
         )
-    decoded = await _decode(data)
-    if isinstance(decoded, ImageRefusal):
-        return ReadingRefusal(decoded.message, "image")
     output_bound = reader.sampling.max_output_tokens
     if output_bound is None:
         # The build refuses such a binding (katra.binding).
@@ -133,20 +152,31 @@ async def read_image(
             "read_image needs max_output_tokens in the sampling block of its"
             " binding, so that its reservation has a bound"
         )
-    tokens = reserved_tokens(reader.selection.vendor, decoded.sent_size, output_bound)
-    reading_id = f"reading-{uuid4().hex}"
+    if owner_id in _decoding:
+        return ReadingRefusal(
+            "An image of yours is in the decode. Wait for it, then send the next one.",
+            "busy",
+        )
+    tokens = reserved_tokens(reader.selection.vendor, output_bound)
+    reading_id = new_reading_id()
     admission = await store.reserve_reading(reading_id, owner_id, tokens, budget=budget)
     if admission.outcome != "admitted":
         return _window_refusal(admission, tokens)
-    measured: int | None = None
+    # No model call yet, so a refusal before the call spends nothing.
+    measured: int | None = 0
     try:
+        decoded = await _decode(data, owner_id)
+        if isinstance(decoded, ImageRefusal):
+            return ReadingRefusal(decoded.message, "image")
+        measured = None
         outcome = await _call(reader, decoded)
         if isinstance(outcome, ReadingRefusal):
             return outcome
         response, measured = outcome
-        row = await _row(
+        return await _kept(
             response,
             decoded,
+            store=store,
             reading_id=reading_id,
             owner_id=owner_id,
             owner_file_id=owner_file_id,
@@ -154,9 +184,6 @@ async def read_image(
             reader=reader,
             tokens=tokens,
         )
-        if isinstance(row, ReadingRow):
-            await store.add_reading(row)
-        return row
     finally:
         await store.settle_reading(
             reading_id,
@@ -165,21 +192,28 @@ async def read_image(
         )
 
 
-async def _decode(data: bytes) -> DecodedImage | ImageRefusal:
-    """The decode of ``data`` in a worker thread, at most
-    :data:`MAX_DECODES` at once."""
-    async with _decodes:
-        try:
-            return await asyncio.to_thread(decode_image, data)
-        except ImageDecoderMissing as exc:
-            logger.error("the image decoder cannot run: %s", exc)
-            raise ImageReaderMissing(
-                "the image decoder cannot run; see the log of the service"
-            ) from None
+async def _decode(data: bytes, owner_id: str) -> DecodedImage | ImageRefusal:
+    """The decode of ``data`` on the decoder pool, while ``owner_id`` holds
+    its one decode."""
+    _decoding.add(owner_id)
+    try:
+        loop = asyncio.get_running_loop()
+        return await loop.run_in_executor(_decoder_pool, decode_image, data)
+    except ImageDecoderMissing as exc:
+        # An exploited decoder can write these words, so the log quotes them
+        # as one value and the raise holds none of them.
+        logger.error("the image decoder cannot run: %r", str(exc))
+        raise ImageReaderMissing(
+            "the image decoder cannot run; see the log of the service"
+        ) from None
+    finally:
+        _decoding.discard(owner_id)
 
 
 def _window_refusal(admission: Admission, tokens: int) -> ReadingRefusal:
-    """The refusal of a reading that the token window does not admit."""
+    """The refusal of a reading that the token window does not admit, in the
+    words of the analyst who uploads an image. The job routes give their own
+    words for the same outcomes, to the caller of a job."""
     match admission.outcome:
         case "over_owner_budget":
             message = (
@@ -254,6 +288,8 @@ async def _call(
     if not responses:
         return ReadingRefusal("The model gave no answer.", "vendor")
     last = responses[-1]
+    # The run exists so that measured_tokens, the one rule of a node's spend,
+    # reads it. A ticket that records the run of a reading reads the rest.
     run = NodeRun(
         node=READ_IMAGE_NODE,
         duration_ms=round((time.monotonic() - started) * 1000),
@@ -264,7 +300,47 @@ async def _call(
     return last, measured_tokens([run])
 
 
-async def _row(
+async def _kept(
+    response: LlmResponse,
+    decoded: DecodedImage,
+    *,
+    store: WorkStore,
+    reading_id: str,
+    owner_id: str,
+    owner_file_id: str | None,
+    name: str | None,
+    reader: ImageModel,
+    tokens: int,
+) -> ReadingRow | ReadingRefusal:
+    """The draft row of ``response``, kept in ``store``, or why there is
+    none. The store refuses a row that names another owner's file, a file
+    that holds a draft, or an image name that a Source refuses; the analyst
+    gets a fixed message, and the log names the type of the error only."""
+    row = await _draft(
+        response,
+        decoded,
+        reading_id=reading_id,
+        owner_id=owner_id,
+        owner_file_id=owner_file_id,
+        name=name,
+        reader=reader,
+        tokens=tokens,
+    )
+    if isinstance(row, ReadingRefusal):
+        return row
+    try:
+        await store.add_reading(row)
+    except ValueError as exc:
+        logger.warning("the store refused a reading row (%s)", type(exc).__name__)
+        return ReadingRefusal(
+            "The service could not keep the reading. Check the file, then read"
+            " the image again.",
+            "store",
+        )
+    return row
+
+
+async def _draft(
     response: LlmResponse,
     decoded: DecodedImage,
     *,
@@ -308,6 +384,40 @@ async def _row(
             " with one name.",
             "schema",
         )
+    try:
+        return _row_of(
+            dfd,
+            response,
+            decoded,
+            reader,
+            reading_id=reading_id,
+            owner_id=owner_id,
+            owner_file_id=owner_file_id,
+            name=name,
+            tokens=tokens,
+        )
+    except ValueError as exc:
+        logger.warning("a reading row does not validate (%s)", type(exc).__name__)
+        return ReadingRefusal(
+            "The service could not keep the reading. Read the image again.",
+            "store",
+        )
+
+
+def _row_of(
+    dfd: TypedDfd,
+    response: LlmResponse,
+    decoded: DecodedImage,
+    reader: ImageModel,
+    *,
+    reading_id: str,
+    owner_id: str,
+    owner_file_id: str | None,
+    name: str | None,
+    tokens: int,
+) -> ReadingRow:
+    """The draft row of ``dfd``. Raises :class:`ValueError` where a field
+    breaks a rule of the row."""
     return ReadingRow(
         id=reading_id,
         owner_id=owner_id,

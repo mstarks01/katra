@@ -37,6 +37,7 @@ from collections.abc import Callable, Sequence
 from datetime import datetime, timedelta
 from operator import attrgetter
 from typing import Annotated, Literal, Self
+from uuid import uuid4
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
 
@@ -72,6 +73,7 @@ __all__ = [
     "is_reading_id",
     "json_row",
     "json_table",
+    "new_reading_id",
     "require_confirmable",
 ]
 
@@ -105,6 +107,11 @@ def is_reading_id(value: str) -> bool:
     """Whether ``value`` has the shape of a reading ID: the one reader of
     :data:`READING_ID` outside a field pattern."""
     return re.fullmatch(READING_ID, value) is not None
+
+
+def new_reading_id() -> str:
+    """A new reading ID, of the shape :data:`READING_ID`."""
+    return f"reading-{uuid4().hex}"
 
 
 #: How long a direct upload's reading row lasts (ADR 0164).

@@ -494,13 +494,13 @@ class InProcessExecutor:
 
 
 #: The label ADK's flow puts on every model request, naming the node that asks.
-_NODE_LABEL = "adk_agent_name"
+NODE_LABEL = "adk_agent_name"
 
 
 def _node_of(llm_request: LlmRequest) -> str | None:
     """The graph node that sent ``llm_request``, from the label ADK sets on it."""
     labels = (llm_request.config.labels if llm_request.config else None) or {}
-    return labels.get(_NODE_LABEL)
+    return labels.get(NODE_LABEL)
 
 
 class ExecutedLlm(BaseLlm):

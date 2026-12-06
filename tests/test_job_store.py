@@ -79,7 +79,7 @@ from katra.objects import (
     object_key,
 )
 from katra.owner_files import OwnerFile
-from katra.readings import DIRECT_READING_LIFETIME
+from katra.readings import DIRECT_READING_LIFETIME, new_reading_id
 from katra.report import SCHEMA_VERSION, NodeRun, TokenUsage
 from katra.sources import Source, text_digest
 from katra.sql_store import DATABASES, SqlJobStore
@@ -896,7 +896,7 @@ class TestTheTokenBounds:
 def reserve_reading(store, tokens: int, owner: str = "alice", **ids):
     """Reserve ``tokens`` for a new reading of ``owner``, and give the owner an
     account where it has none."""
-    reading_id = ids.get("reading_id", f"reading-{uuid4().hex}")
+    reading_id = ids.get("reading_id", new_reading_id())
 
     async def reserving_reading():
         await seed_account(store, owner)
@@ -950,12 +950,16 @@ class TestAReadingSpendsFromTheTokenWindow:
         )
 
     def test_a_settle_of_no_reservation_raises(self, store):
-        with pytest.raises((KeyError, ValueError)):
+        with pytest.raises(LookupError):
             asyncio.run(
-                store.settle_reading(
-                    f"reading-{uuid4().hex}", measured=1, status="completed"
-                )
+                store.settle_reading(new_reading_id(), measured=1, status="completed")
             )
+
+    def test_a_reservation_that_nothing_settles_keeps_its_tokens(self, store):
+        """A crash between the reservation and the settle leaves a row that
+        has ended and keeps its reservation inside its window."""
+        reserve_reading(store, 900)
+        assert reserve(store, new_record(reserved=900)).outcome == "over_owner_budget"
 
 
 class TestOrderingAndAtomicity:
