@@ -1322,11 +1322,14 @@ class WorkStore(JobStore, Protocol):
 
         The image name of a direct upload becomes a Source label. So this
         raises :class:`ValueError` where a Source refuses the name as a label.
-        It also raises where the owner holds no account, where ``row`` names
-        no image Owner File of its owner, and where that file already holds a
-        confirmed reading: a file holds one confirmed reading and one draft at
-        most. A draft of a file takes the place of the file's draft in the same
-        transaction, because a second "read again" replaces the draft.
+        It also raises where ``row`` is not a draft, because the store keeps
+        the row's typed DFD as its draft of the model's read, which decides
+        each ``origin`` (:meth:`edit_reading`). It raises where the owner holds
+        no account and where ``row`` names no image Owner File of its owner.
+        A file holds one confirmed reading and one draft at most: a draft of a
+        file takes the place of the file's draft in the same transaction,
+        because a second "read again" replaces the draft, and only a confirm
+        makes a confirmed reading.
         """
         ...
 

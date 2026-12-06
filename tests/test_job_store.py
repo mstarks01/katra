@@ -3894,11 +3894,21 @@ class TestReadings:
         file = held_image(store)
         kept = held_reading(store, owner_file_id=file.id)
         held_reading(store, state="draft", owner_file_id=file.id)
-        with pytest.raises(ValueError, match="already holds"):
-            held_reading(store, owner_file_id=file.id)
         # A second "read again" replaces the draft in one transaction.
         later = held_reading(store, state="draft", owner_file_id=file.id)
         assert self.files(store, file) == [kept, later]
+
+    def test_the_store_adds_only_a_draft_of_the_model_s_read(self, store):
+        """A row keeps its draft of the model's read as its ``read_dfd``, so
+        the store adds a row only as a draft."""
+        file = held_image(store)
+        for row in (
+            reading_row("alice"),
+            reading_row("alice", owner_file_id=file.id),
+        ):
+            with pytest.raises(ValueError, match="only a draft"):
+                asyncio.run(store.add_reading(row))
+        assert self.files(store, file) == []
 
     def test_a_reading_names_only_an_image_file(self, store):
         file, _ = add(store)
@@ -4162,7 +4172,9 @@ class TestReadings:
             held_reading(store, owner_file_id=file.id)
 
     def test_an_image_name_follows_the_rule_of_a_name(self, store):
-        row = reading_row("alice").model_copy(update={"name": "white\u202eboard"})
+        row = reading_row("alice", state="draft").model_copy(
+            update={"name": "white\u202eboard"}
+        )
         asyncio.run(seed_account(store, "alice"))
         with pytest.raises(ValueError, match="formatting"):
             asyncio.run(store.add_reading(row))

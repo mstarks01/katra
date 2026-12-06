@@ -3219,15 +3219,21 @@ class SqlJobStore:
         return True
 
     async def add_reading(self, row: ReadingRow) -> None:
-        """Insert the reading row ``row`` (ADR 0164).
+        """Insert the draft reading row ``row`` (ADR 0164), and keep its typed
+        DFD as the row's draft of the model's read (``read_dfd``).
 
         The image name of a direct upload becomes a Source label. So this
         raises :class:`ValueError` where :class:`~katra.sources.Source`
-        refuses the name as a label. It also raises where the owner holds no
-        account, where ``row`` names no image Owner File of its owner, and
-        where the file already holds a confirmed reading. A draft of a file takes
-        the place of the file's draft in the same transaction.
+        refuses the name as a label. It also raises where ``row`` is not a
+        draft, where the owner holds no account, where ``row`` names no image
+        Owner File of its owner, and where another write adds a draft of the
+        file at the same time. A draft of a file takes the place of the
+        file's draft in the same transaction.
         """
+        if row.state != "draft":
+            raise ValueError(
+                f"the reading {row.id} is {row.state}; the store adds only a draft"
+            )
         if row.name is not None:
             # The row holds no name that a Source refuses.
             as_label(row.name)
@@ -3246,14 +3252,13 @@ class SqlJobStore:
                             f"the reading {row.id} names no image Owner File of"
                             " its owner"
                         )
-                    if row.state == "draft":
-                        await connection.execute(
-                            delete(readings).where(
-                                readings.c.owner_file_id == row.owner_file_id, _draft
-                            )
+                    await connection.execute(
+                        delete(readings).where(
+                            readings.c.owner_file_id == row.owner_file_id, _draft
                         )
-                # The row that a reading adds holds the draft of the model's
-                # read, so its typed DFD is the draft that the store keeps.
+                    )
+                # A draft holds the model's read as flatten wrote it, so its
+                # typed DFD is the draft that the row keeps.
                 await connection.execute(
                     insert(readings).values(
                         _reading_values(row) | {"read_dfd": row.dfd.model_dump_json()}
@@ -3329,7 +3334,7 @@ class SqlJobStore:
         if read is None:
             return None
         return await asyncio.to_thread(
-            decided_origins, TypedDfd.model_validate_json(read), dfd
+            lambda: decided_origins(TypedDfd.model_validate_json(read), dfd)
         )
 
     async def edit_reading(

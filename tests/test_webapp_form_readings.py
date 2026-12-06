@@ -29,7 +29,13 @@ from katra.job_answers import OWNER_FILE_GONE
 from katra.owner_files import OwnerFile
 from katra.readings import DIRECT_READING_LIFETIME
 from tests import test_webapp, test_webapp_images
-from tests.factories import WEB_OWNER, memory_store, reading_row, seed_account
+from tests.factories import (
+    WEB_OWNER,
+    kept_reading,
+    memory_store,
+    reading_row,
+    seed_account,
+)
 from tests.test_image_reading import (
     DECODED,
     SAMPLING,
@@ -84,7 +90,7 @@ class Form:
         asyncio.run(seed_account(self.store, WEB_OWNER))
         asyncio.run(seed_account(self.store, "another-account"))
         for row in rows:
-            asyncio.run(self.store.add_reading(row))
+            asyncio.run(kept_reading(self.store, row))
         self.model = scripted() if model is None else model
         reader = ImageModel(model=self.model, selection=SELECTION, sampling=SAMPLING)
         startup = Startup(
@@ -433,7 +439,7 @@ class TestTheRemove:
         app = Form(tiers)
         assert asyncio.run(app.store.add_image(file, DECODED.png, limit=10)) == "added"
         row = reading_row(WEB_OWNER, owner_file_id=file.id)
-        asyncio.run(app.store.add_reading(row))
+        asyncio.run(kept_reading(app.store, row))
         with app:
             answer = app.remove(row.id)
             assert (answer.status_code, answer.json()) == (
@@ -511,7 +517,7 @@ def test_repeated_names_get_numbered_labels_in_list_order(tiers, decode):
     app = Form(tiers)
     assert asyncio.run(app.store.add_image(file, DECODED.png, limit=10)) == "added"
     in_files = reading_row(WEB_OWNER, owner_file_id=file.id)
-    asyncio.run(app.store.add_reading(in_files))
+    asyncio.run(kept_reading(app.store, in_files))
     with app:
         direct = []
         for _ in range(2):
