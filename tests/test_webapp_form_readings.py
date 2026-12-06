@@ -22,11 +22,10 @@ from google.adk.models.llm_request import LlmRequest
 from google.adk.models.llm_response import LlmResponse
 from pydantic import Field
 
-from katra import image_reading
 from katra.image_reading import ImageModel
 from katra.job_answers import OWNER_FILE_GONE
 from katra.owner_files import OwnerFile
-from tests import test_webapp
+from tests import test_webapp, test_webapp_images
 from tests.factories import WEB_OWNER, memory_store, reading_row, seed_account
 from tests.test_image_reading import (
     DECODED,
@@ -43,6 +42,7 @@ from webapp.main import create_app
 from webapp.workspace import Workspace
 
 tiers = test_webapp.tiers
+decode = test_webapp_images.decode
 
 #: How long a test waits for a reading that the app runs.
 WAIT_SECONDS = 5.0
@@ -140,12 +140,6 @@ class Form:
         return self.call(
             self.store.direct_reading, reading_id, WEB_OWNER, datetime.now(UTC)
         )
-
-
-@pytest.fixture
-def decode(monkeypatch):
-    """Replace the sandbox decode with ``DECODED``."""
-    monkeypatch.setattr(image_reading, "decode_image", lambda _: DECODED)
 
 
 @pytest.fixture

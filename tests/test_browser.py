@@ -8756,8 +8756,8 @@ TINY_PNG = (
 
 @pytest.fixture
 def image_form(browser, tiers, monkeypatch):
-    """The app over the scripted model of ``read_image`` and a fixed decode,
-    served, and a page on its form."""
+    """A page on the form of the app over the scripted model of
+    ``read_image`` and a fixed decode, and the script errors of the page."""
     from katra import image_reading
     from katra.image_reading import ImageModel
     from tests.test_image_reading import DECODED, SAMPLING, SELECTION, scripted
@@ -8775,14 +8775,15 @@ def image_form(browser, tiers, monkeypatch):
             error=None,
         )
     )
-    for url in serve(app):
-        context = _new_context(browser, url)
-        page = context.new_page()
-        errors: list[str] = []
-        page.on("pageerror", lambda error: errors.append(str(error)))
-        page.goto("/")
-        yield app, context, page, errors
-        context.close()
+    served = serve(app)
+    context = _new_context(browser, next(served))
+    page = context.new_page()
+    errors: list[str] = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.goto("/")
+    yield page, errors
+    context.close()
+    next(served, None)
 
 
 def _add_images(page, *names: str) -> None:
@@ -8794,7 +8795,11 @@ def _add_images(page, *names: str) -> None:
         page.click("#upload-computer")
     chosen.value.set_files(
         [
-            {"name": name, "mimeType": "image/png", "buffer": base64.b64decode(TINY_PNG)}
+            {
+                "name": name,
+                "mimeType": "image/png",
+                "buffer": base64.b64decode(TINY_PNG),
+            }
             for name in names
         ]
     )
@@ -8804,7 +8809,7 @@ def test_the_form_reads_each_image_and_waits_for_its_review(image_form):
     """Each image gets its own row and state. "Prepare analysis" waits, with a
     hint, until each row is confirmed or removed, and the submission names
     the confirmed reading."""
-    _, _, page, errors = image_form
+    page, errors = image_form
     page.fill("#analysis-name", "Image analysis")
     open_frameworks(page)
     page.locator('input[name="framework"]').first.check()
@@ -8841,7 +8846,7 @@ def test_a_kept_diagram_that_is_gone_shows_as_missing(image_form):
     """After a login, the form reads each kept reading ID again: a confirmed
     one comes back as Confirmed, and an ID that the service no longer holds
     shows as Missing, and holds back "Prepare analysis"."""
-    _, context, page, errors = image_form
+    page, errors = image_form
     _add_images(page, "kept.png")
     page.wait_for_selector("#diagram-rows li:has-text('Needs review')")
     page.click("#diagram-rows >> text=Review")

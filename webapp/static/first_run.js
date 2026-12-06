@@ -290,8 +290,8 @@
   };
   Object.keys(UPLOADS).forEach(kind => document.getElementById(`${kind}-remove`)
     .addEventListener("click", () => hold(kind, null, "")));
-  // Each image goes to the diagram list, one row each. A text file goes in
-  // as before; of several, each takes its kind's place in turn.
+  // Each image goes to the diagram list, one row each. Each text file takes
+  // the place of its kind's upload, in the order of the choice.
   uploadFile.addEventListener("change", async () => {
     const files = [...uploadFile.files];
     uploadFile.value = "";
