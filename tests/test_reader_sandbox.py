@@ -87,13 +87,25 @@ attempt(
         lambda fd: fcntl.ioctl(fd, 0x8902, struct.pack("i", os.getppid()))
     ),
 )
+attempt(
+    "give the signals of a terminal to a process group with TIOCSPGRP",
+    lambda: on_a_pipe(
+        lambda fd: fcntl.ioctl(fd, 0x5410, struct.pack("i", os.getpgid(0)))
+    ),
+)
+attempt(
+    "put input in a terminal with TIOCSTI",
+    lambda: on_a_pipe(lambda fd: fcntl.ioctl(fd, 0x5412, b"x")),
+)
 attempt("start a thread", thread)
 
-def ioprio(call, *args):
-    found = libc.syscall(call, *args)
+def checked(found):
     if found < 0:
-        raise OSError(ctypes.get_errno(), "ioprio")
+        raise OSError(ctypes.get_errno(), "a libc call")
     return found
+
+def ioprio(call, *args):
+    return checked(libc.syscall(call, *args))
 
 def own_cpus_by_thread_id():
     found = []
@@ -143,6 +155,12 @@ attempt(
 attempt(
     "set the scheduling policy of the parent",
     lambda: os.sched_setscheduler(parent, os.sched_getscheduler(parent), os.sched_param(0)),
+)
+attempt(
+    "read the core scheduling cookie of the parent",
+    lambda: checked(
+        libc.prctl(62, 0, parent, 0, ctypes.byref(ctypes.c_ulong()))
+    ),
 )
 print(json.dumps(reaches))
 """
@@ -200,6 +218,8 @@ def test_the_filter_refuses_each_socket_process_namespace_and_signal():
         "choose the signal of a pipe": "EPERM",
         "give the signals of a pipe to the parent with FIOSETOWN": "EPERM",
         "give the signals of a pipe to the parent with SIOCSPGRP": "EPERM",
+        "give the signals of a terminal to a process group with TIOCSPGRP": "EPERM",
+        "put input in a terminal with TIOCSTI": "EPERM",
         "start a thread": "reached",
         "set the CPU limit of the parent": "EPERM",
         "set the CPU limit of itself": "reached",
@@ -213,6 +233,7 @@ def test_the_filter_refuses_each_socket_process_namespace_and_signal():
         "read its own CPUs in a thread by its thread ID": "reached",
         "set the I/O priority of the parent": "EPERM",
         "set the scheduling policy of the parent": "EPERM",
+        "read the core scheduling cookie of the parent": "EPERM",
     }
 
 
@@ -310,7 +331,7 @@ def test_each_call_that_acts_on_another_process_has_a_rule_of_the_reader():
     ruled = (
         set(sandbox.PROCESS_TARGETS)
         | set(sandbox.READER_DENIED)
-        | set(sandbox._SIGNAL_OWNER_COMMANDS)
+        | set(sandbox._PROCESS_COMMANDS)
     )
 
     assert {row["target"] for row in rows} <= set(get_args(_Reach))

@@ -101,8 +101,12 @@ permission model, and the service is not dumpable.**
   another process, a process group or a user. The signals include those that
   the kernel sends for a file, so the filter refuses each `fcntl` and `ioctl`
   command that sets the owner of a file's signals or the signal of an
-  `O_ASYNC` file.
-- **The calls that act on another process** (ruling 34). The closed list
+  `O_ASYNC` file. `_PROCESS_COMMANDS` holds these commands, and also the
+  `ioctl` commands `TIOCSPGRP` and `TIOCSTI` of a terminal and the `prctl`
+  option `PR_SCHED_CORE`, which acts on the core scheduling of another
+  process.
+- **The rule: each call that changes another process is limited to the
+  reader** (rulings 34 and 37). The closed list
   `PROCESS_TARGETS` holds each call that names its target by a process ID in
   an argument that the filter reads: the signals, `prlimit64`,
   `setpriority`, `ioprio_set`, the `sched_set*` calls, `migrate_pages` and
@@ -117,7 +121,8 @@ permission model, and the service is not dumpable.**
   none of them. The filter reads no thread ID, so a thread of the reader that
   names itself by its thread ID gets `EPERM` from a call of the list. A trace
   of the reader on the diagrams of `evals/diagrams/` found no such call.
-- **A call that only reads a fact of another process goes through.** Such a
+- **A call that only reads a fact of another process goes through** (ruling
+  37). Such a
   call, for example `sched_getaffinity` or `getpriority`, changes nothing,
   and `/proc` shows the same facts to each process of the user. Each thread
   of Node reads its own CPUs with `sched_getaffinity` by its thread ID.
@@ -161,9 +166,10 @@ permission model, and the service is not dumpable.**
 - **One filter table for each parser.** The row of a parser in
   `CONFINEMENTS` gives the mode of its filter and its table. A `deny` table
   holds the system calls that the filter refuses, and the rules for `clone`,
-  for the calls of `PROCESS_TARGETS` and for the owner of a file's signals
-  are the same for each `deny` table. An `allow` table holds the only calls that the filter lets
-  through, and the filter refuses each other call with `EPERM`.
+  for the calls of `PROCESS_TARGETS` and for the commands of
+  `_PROCESS_COMMANDS` are the same for each `deny` table. An `allow` table
+  holds the only calls that the filter lets through, and the filter refuses
+  each other call with `EPERM`.
 - **One test for each limit.** A probe runs through `read_diagram` in the
   place of the bundle, and the check holds that the reader cannot open
   `secret.key`, open a socket, start a process or signal the service. The
@@ -197,9 +203,9 @@ that refuses the `seccomp` call.
   it reads the image on stdin and writes the PNG on stdout, it is a static
   binary, and it needs its own filter table that also refuses `open` and
   `openat`, with a test of that table. Its row is an `allow` row, because a
-  deny table leaves open each call that it does not name. The decoder adds a second filter at its start
-  that refuses each `execveat`, because the launcher's rule for its own
-  `execveat` cannot read the path.
+  deny table leaves open each call that it does not name. The decoder adds a
+  second filter at its start that refuses each `execveat`, because the
+  launcher's rule for its own `execveat` cannot read the path.
 - `PR_SET_DUMPABLE` 0 stops core dumps of the service, and a debugger of the
   same user cannot attach to it.
 - The reader stays a `deny` filter. An allow list was rejected: Node and V8

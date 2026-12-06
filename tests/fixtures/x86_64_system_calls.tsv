@@ -21,7 +21,7 @@ number	name	target	why
 13	rt_sigaction	none	
 14	rt_sigprocmask	none	
 15	rt_sigreturn	none	
-16	ioctl	acts	FIOSETOWN and SIOCSPGRP send the signals of a file to a process or a process group
+16	ioctl	acts	FIOSETOWN and SIOCSPGRP send the signals of a file to a process or a process group; TIOCSPGRP sets the process group that gets the signals of a terminal; TIOCSTI puts input in a terminal that another process reads
 17	pread64	none	
 18	pwrite64	none	
 19	readv	none	
@@ -162,7 +162,7 @@ number	name	target	why
 154	modify_ldt	none	
 155	pivot_root	none	
 156	_sysctl	none	
-157	prctl	none	
+157	prctl	acts	PR_SCHED_CORE reads or sets the core scheduling cookie of a process, a thread group or a process group
 158	arch_prctl	none	
 159	adjtimex	none	
 160	setrlimit	none	

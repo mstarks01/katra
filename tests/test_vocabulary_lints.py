@@ -133,9 +133,9 @@ PARTIAL: dict[tuple[str, str], str] = {
         "the system calls that the decoder makes, which its filter lets"
         " through; the filter refuses each other call"
     ),
-    ("katra.sandbox", "_SIGNAL_OWNER_COMMANDS"): (
-        "the system calls that set the owner of a file's signals; each other"
-        " call that the filter reads takes no such command"
+    ("katra.sandbox", "_PROCESS_COMMANDS"): (
+        "the system calls whose refused commands act on another process; each"
+        " other call that the filter reads takes no such command"
     ),
     ("katra.sandbox", "PROCESS_TARGETS"): (
         "the system calls that name the process that they act on by an argument"

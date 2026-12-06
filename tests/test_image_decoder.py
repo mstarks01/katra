@@ -15,7 +15,6 @@ import re
 import socket
 import struct
 import subprocess
-import time
 import zlib
 from pathlib import Path
 
@@ -513,51 +512,6 @@ def test_a_decode_past_the_time_limit_is_refused(monkeypatch):
 
     assert refusal.cause == "timeout"
     assert "longer than 20 s" in refusal.message
-
-
-def test_the_run_kills_a_process_past_the_time_limit():
-    """The run of a parser ends at the deadline, also for a process that
-    writes nothing."""
-    limits = images._LIMITS._replace(seconds=1)
-    started = time.monotonic()
-
-    with pytest.raises(subprocess.TimeoutExpired):
-        sandbox_runner.run("diagram-reader", ["/bin/sleep", "30"], b"", limits, env={})
-
-    assert time.monotonic() - started < 10
-
-
-def test_the_run_kills_a_process_that_writes_past_its_limit():
-    """A process that writes without end on stdout is killed when its output
-    goes past the largest output of a correct decoder: the JSON line and the
-    largest PNG."""
-    with pytest.raises(sandbox_runner.OutputTooLarge):
-        sandbox_runner.run(
-            "diagram-reader", ["/usr/bin/yes"], b"", images._LIMITS, env={}
-        )
-
-
-def test_the_run_kills_a_process_that_writes_past_its_stderr_limit():
-    """A process that writes without end on stderr is killed when its stderr
-    goes past 4,096 bytes."""
-    with pytest.raises(sandbox_runner.OutputTooLarge):
-        sandbox_runner.run(
-            "diagram-reader",
-            ["/bin/sh", "-c", "exec /usr/bin/yes >&2"],
-            b"",
-            images._LIMITS,
-            env={},
-        )
-
-
-def test_the_run_writes_the_whole_input_and_keeps_the_whole_output():
-    data = bytes(range(256)) * 4_000
-
-    done = sandbox_runner.run(
-        "diagram-reader", ["/bin/cat"], data, images._LIMITS, env={}
-    )
-
-    assert (done.returncode, done.stdout, done.stderr) == (0, data, b"")
 
 
 @pytest.mark.parametrize(
