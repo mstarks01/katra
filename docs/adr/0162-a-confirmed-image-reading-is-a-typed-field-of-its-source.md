@@ -55,12 +55,13 @@ node of type `unknown` named after an empty group. When a node already holds
 that name, or the group holds two or more nodes, the end stays for the person.
 
 The draft marks each end that these rules point or leave open, with the zone
-or group that the image drew it at and the nodes in it, and each node that
-they add. The page lists each mark for the person to check. It refuses a
-confirm while an end is not a node, and while the reading holds more
-elements, trust boundaries and data flows than a System Model may. The confirm drops the marks. The confirmed
-reading records no field for the origin of an end: a confirmed end is the
-person's claim.
+or group that the image drew it at, and each node that they add. For each
+plain group that an open end names, the draft lists the nodes in the group
+once. The page lists each mark for the person to check. It refuses a confirm
+while an end is not a node, and while the reading holds more elements, trust
+boundaries and data flows than a System Model may. The confirm drops the
+marks. The confirmed reading records no field for the origin of an end: a
+confirmed end is the person's claim.
 
 **The typed DFD is a field of the Source.** A `diagram` Source from a
 confirmed reading carries the typed DFD beside its text. Code writes the

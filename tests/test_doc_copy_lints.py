@@ -66,6 +66,7 @@ from katra.jobs import CHECK_SECONDS, TERMINAL_STATUSES
 from katra.ladder import Rung
 from katra.links import MAX_LINK_ANSWERS
 from katra.log_lines import LOG_CONFIG
+from katra.model_size import MAX_ELEMENTS
 from katra.model_tiers import (
     SUPPORTED_VERSION,
     TIER_NAMES,
@@ -89,7 +90,6 @@ from katra.sources import (
 from katra.sql_store import _ADMISSION_LOCK_KEY
 from katra.store_backends import MAX_RETENTION_DAYS
 from katra.system_model import EXCERPT_MAX_CHARS, ElementPrefix, _Element
-from katra.validation import MAX_ELEMENTS
 from katra.vendors import VENDORS, CredentialMode
 from tests.factories import valid_model
 from tests.source_tree import REPO_ROOT, guide_files

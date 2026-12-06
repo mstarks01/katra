@@ -57,11 +57,14 @@ __all__ = [
     "ElementType",
     "EndKind",
     "EndMark",
+    "EndSide",
     "ImageFacts",
     "ImageRead",
+    "OpenGroup",
     "ReadingRow",
     "SourceReading",
     "TypedDfd",
+    "confirmed",
     "dfd_text",
     "flatten",
     "json_row",
@@ -239,13 +242,20 @@ class DfdBoundary(_Shape):
 #: What a data flow end names: an element, or, before the person points the
 #: end at an element, the trust boundary or the plain group that the image
 #: drew it at.
-EndKind = Literal["element", "trust_boundary", "group"]
+DrawnKind = Literal["trust_boundary", "group"]
+EndKind = Literal["element", DrawnKind]
+#: Which end of a data flow.
+EndSide = Literal["source", "destination"]
+
+#: The most element names that the open groups of one draft list together:
+#: the members of four groups of the largest size.
+MAX_GROUP_MEMBERS = 4 * MAX_READ_ITEMS
 
 
 class DfdEnd(_Shape):
     """One end of a data flow, by its kind and its name. An end of kind
-    ``group`` names a plain group that the reading does not keep, so its
-    :class:`EndMark` lists the elements in the group."""
+    ``group`` names a plain group that the reading does not keep, so the
+    draft lists the elements of that group in :class:`OpenGroup`."""
 
     kind: EndKind
     name: _PlainName
@@ -253,15 +263,23 @@ class DfdEnd(_Shape):
 
 class EndMark(_Shape):
     """A draft's mark of a flow end that the edge-end rules pointed at an
-    element or left open (story 11): the flow by its position, the end, what
-    the image drew the end at, and the elements in it. A confirmed reading
-    holds no mark (ADR 0162)."""
+    element or left open (story 11): the flow by its position, the end, and
+    what the image drew the end at. A confirmed reading holds no mark (ADR
+    0162)."""
 
     flow: int = Field(ge=0)
-    end: Literal["source", "destination"]
-    drawn_kind: Literal["trust_boundary", "group"]
+    end: EndSide
+    drawn_kind: DrawnKind
     drawn_at: _PlainName
-    members: tuple[_PlainName, ...] = Field(max_length=2 * MAX_READ_ITEMS)
+
+
+class OpenGroup(_Shape):
+    """A plain group that an open end names, with the elements in it: the
+    elements that the person can point the end at. The elements of an open
+    trust boundary are the elements that name it, so no row lists them."""
+
+    name: _PlainName
+    members: tuple[_PlainName, ...]
 
 
 class DfdFlow(_Shape):
@@ -289,6 +307,7 @@ class TypedDfd(_Shape):
     added_elements: tuple[_PlainName, ...] = Field(
         default=(), max_length=MAX_READ_ITEMS
     )
+    open_groups: tuple[OpenGroup, ...] = Field(default=(), max_length=MAX_READ_ITEMS)
 
     @model_validator(mode="after")
     def _each_reference_names_one_item(self) -> Self:
@@ -310,8 +329,25 @@ class TypedDfd(_Shape):
                     )
         if any(mark.flow >= len(self.data_flows) for mark in self.end_marks):
             raise ValueError("an end mark names no data flow")
-        if any(name not in elements for name in self.added_elements):
+        named = set(elements)
+        if any(name not in named for name in self.added_elements):
             raise ValueError("an added element mark names no element")
+        open_groups = [group.name for group in self.open_groups]
+        _unique(open_groups, "open group")
+        members = [name for group in self.open_groups for name in group.members]
+        if len(members) > MAX_GROUP_MEMBERS:
+            raise ValueError(
+                f"the open groups list {len(members)} elements, over"
+                f" {MAX_GROUP_MEMBERS}"
+            )
+        if any(name not in named for name in members):
+            raise ValueError("an open group names no element")
+        if any(
+            end.kind == "group" and end.name not in open_groups
+            for flow in self.data_flows
+            for end in (flow.source, flow.destination)
+        ):
+            raise ValueError("a flow end names no open group")
         return self
 
     def open_ends(self) -> int:
@@ -351,13 +387,15 @@ def confirmed(dfd: TypedDfd) -> TypedDfd:
     with no mark of the edge-end rules, because a confirmed end is the
     person's claim (ADR 0162)."""
     require_confirmable(dfd)
-    return dfd.model_copy(update={"end_marks": (), "added_elements": ()})
+    return dfd.model_copy(
+        update={"end_marks": (), "added_elements": (), "open_groups": ()}
+    )
 
 
 def _require_confirmed(dfd: TypedDfd) -> None:
     """Raise :class:`ValueError` unless ``dfd`` is a confirmed reading."""
     require_confirmable(dfd)
-    if dfd.end_marks or dfd.added_elements:
+    if dfd.end_marks or dfd.added_elements or dfd.open_groups:
         raise ValueError("a confirmed reading holds no mark of the edge-end rules")
 
 
@@ -435,7 +473,7 @@ def flatten(read: ImageRead) -> TypedDfd:
                     group_nodes[name].append(node.name)
         return group_nodes[name]
 
-    def members(kind: str, name: str) -> list[str]:
+    def members(kind: DrawnKind, name: str) -> list[str]:
         # The elements that an end drawn at ``name`` may point at. An empty
         # trust boundary or plain group gets one ``unknown`` element named
         # after it, unless an element already holds that name.
@@ -451,27 +489,20 @@ def flatten(read: ImageRead) -> TypedDfd:
         return held
 
     marks: list[EndMark] = []
+    open_groups: dict[str, OpenGroup] = {}
 
-    def end_of(end: ReadEnd, flow: int, side: str) -> DfdEnd:
+    def end_of(end: ReadEnd, flow: int, side: EndSide) -> DfdEnd:
         if end.kind == "node":
             return DfdEnd(kind="element", name=end.name)
         zone = zone_of(end.name)
-        kind: Literal["trust_boundary", "group"] = (
-            "group" if zone is None else "trust_boundary"
-        )
+        kind: DrawnKind = "group" if zone is None else "trust_boundary"
         name = end.name if zone is None else zone
         held = members(kind, name)
-        marks.append(
-            EndMark(
-                flow=flow,
-                end="source" if side == "source" else "destination",
-                drawn_kind=kind,
-                drawn_at=name,
-                members=tuple(held),
-            )
-        )
+        marks.append(EndMark(flow=flow, end=side, drawn_kind=kind, drawn_at=name))
         if len(held) == 1:
             return DfdEnd(kind="element", name=held[0])
+        if kind == "group":
+            open_groups[name] = OpenGroup(name=name, members=tuple(held))
         return DfdEnd(kind=kind, name=name)
 
     flows = tuple(
@@ -491,6 +522,7 @@ def flatten(read: ImageRead) -> TypedDfd:
         data_flows=flows,
         end_marks=tuple(marks),
         added_elements=tuple(added),
+        open_groups=tuple(open_groups.values()),
     )
 
 

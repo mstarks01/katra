@@ -33,8 +33,8 @@ from katra.frameworks import PACKAGES, agent_writes_key, schemas_for
 from katra.frameworks.asvs.record import RequirementProposal, requirement_of
 from katra.frameworks.stride import STRIDE
 from katra.frameworks.stride.record import MAX_SEQUENCE, DraftThreat
+from katra.model_size import MAX_ELEMENTS
 from katra.sources import CARRIED_EVIDENCE_KINDS, DEFAULT_DESCRIPTION_LABEL
-from katra.validation import MAX_ELEMENTS
 from tests.factories import (
     REPORTING_JOB,
     SCRIPTED_FRAMEWORKS,

@@ -12,6 +12,7 @@ from katra.readings import (
     DfdEnd,
     EndMark,
     ImageRead,
+    OpenGroup,
     ReadingRow,
     TypedDfd,
     confirmed,
@@ -294,10 +295,9 @@ class TestTheMarksOfTheRules:
                 end="destination",
                 drawn_kind="trust_boundary",
                 drawn_at="Z",
-                members=("API",),
             ),
         )
-        assert dfd.added_elements == ()
+        assert (dfd.added_elements, dfd.open_groups) == ((), ())
 
     def test_an_open_end_is_marked_with_the_elements_it_may_point_at(self):
         dfd = flatten(
@@ -313,9 +313,9 @@ class TestTheMarksOfTheRules:
                 end="source",
                 drawn_kind="group",
                 drawn_at="G",
-                members=("A", "B"),
             ),
         )
+        assert dfd.open_groups == (OpenGroup(name="G", members=("A", "B")),)
 
     def test_each_added_element_is_marked(self):
         dfd = flatten(
@@ -326,7 +326,10 @@ class TestTheMarksOfTheRules:
             )
         )
         assert dfd.added_elements == ("Partner", "G")
-        assert [mark.members for mark in dfd.end_marks] == [("Partner",), ("G",)]
+        assert ends(dfd) == [
+            (element_end("API"), element_end("Partner")),
+            (element_end("G"), element_end("API")),
+        ]
 
     def test_a_node_end_has_no_mark(self):
         dfd = flatten(read([node("A"), node("B")], [], [edge("node:A", "node:B")]))
@@ -341,7 +344,7 @@ class TestTheMarksOfTheRules:
             )
         )
         held = confirmed(dfd)
-        assert (held.end_marks, held.added_elements) == ((), ())
+        assert (held.end_marks, held.added_elements, held.open_groups) == ((), (), ())
         assert held.data_flows == dfd.data_flows
 
     def test_a_confirmed_row_holds_no_mark(self):
@@ -420,7 +423,20 @@ def test_a_read_at_the_limits_flattens_into_a_bounded_reading():
     dfd = flatten(read(nodes, groups, edges))
     assert len(dfd.elements) == MAX_READ_ITEMS
     assert dfd.open_ends() == MAX_READ_ITEMS
-    assert all(len(mark.members) == MAX_READ_ITEMS for mark in dfd.end_marks)
+    assert [len(group.members) for group in dfd.open_groups] == [MAX_READ_ITEMS]
+    assert len(dfd.model_dump_json()) < 200_000
+
+
+def test_open_groups_over_the_member_limit_fail_the_flatten():
+    """Five nested groups that each hold every node, each named by an open
+    end, would list five times the nodes."""
+    groups = [group("G0", kind="group")] + [
+        group(f"G{at}", kind="group", parent=f"G{at - 1}") for at in range(1, 5)
+    ]
+    nodes = [node(f"N{at}", group="G4") for at in range(MAX_READ_ITEMS)]
+    edges = [edge(f"node:N{at}", f"group:G{at}") for at in range(5)]
+    with pytest.raises(ValidationError, match="open groups list"):
+        flatten(read(nodes, groups, edges))
 
 
 class TestNoEmoji:

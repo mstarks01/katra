@@ -9,6 +9,7 @@ from katra.early_questions import element_type
 from katra.evidence import _element_gloss
 from katra.graph import render_model
 from katra.links import components
+from katra.model_size import MAX_ELEMENTS
 from katra.sources import ANSWERS_LABEL
 from katra.system_model import (
     UNKNOWN,
@@ -19,7 +20,6 @@ from katra.system_model import (
 )
 from katra.validation import (
     CITATION_FIELDS,
-    MAX_ELEMENTS,
     parse_and_validate,
     restore_unimplicated,
     validate,

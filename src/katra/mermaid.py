@@ -184,7 +184,8 @@ def reading_mermaid(dfd: TypedDfd) -> str:
     """A confirmed reading's typed DFD as Mermaid ``flowchart`` text: the
     one text of a Source from a reading.
 
-    Raises :class:`ValueError` while a flow end is a trust boundary.
+    Raises :class:`ValueError` for a reading that
+    :func:`~katra.readings.require_confirmable` refuses.
     """
     require_confirmable(dfd)
     ids = {element.name: f"n{at}" for at, element in enumerate(dfd.elements)}
