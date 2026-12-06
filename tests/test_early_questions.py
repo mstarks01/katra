@@ -860,31 +860,56 @@ class TestAConflictIsAskedFirst:
             f'Internet: Description, "{WEB_APP}"',
         )
 
-    def test_a_cross_conflict_lists_the_value_of_each_predicate(self):
-        """Both sides of a ``CROSS_CONFLICTS`` pair reach one field, so the
-        field lists a value of each."""
-        from katra.assertions import ABSENT, AssertionCatalog
-        from katra.early_questions import source_conflicts
+    def cross(self, *values):
+        """A flow whose sign-in rows disagree: ``authentication-mechanism`` at
+        each of ``values``, and a presented session cookie."""
+        from katra.assertions import AssertionCatalog
         from tests.test_assertions import FLOW, TestTheProjection, subjects
 
         rows = TestTheProjection()
-        catalog = AssertionCatalog(
+        return AssertionCatalog(
             subjects=subjects(
                 (FLOW, "interaction", "place order"),
                 ("credential:session-cookie", "credential", "session cookie"),
             ),
             entries=[
-                rows.row(predicate="authentication-mechanism", value=ABSENT),
+                *(
+                    rows.row(predicate="authentication-mechanism", value=value)
+                    for value in values
+                ),
                 rows.row(
                     predicate="credential-presented",
                     value="credential:session-cookie",
                 ),
             ],
         )
-        (found,) = source_conflicts(catalog, {}, ()).values()
+
+    def test_a_cross_conflict_lists_the_value_of_each_predicate(self):
+        """Both sides of a ``CROSS_CONFLICTS`` pair reach one field, so the
+        field lists a value of each, and a credential reads as its label."""
+        from katra.assertions import ABSENT
+        from katra.early_questions import source_conflicts
+        from tests.test_assertions import SOURCE_LABEL
+
+        (found,) = source_conflicts(self.cross(ABSENT), {}, ()).values()
 
         assert found.values == (ABSENT, "credential:session-cookie")
-        assert len(found.lines) == 2
+        assert found.lines == (
+            f'{ABSENT}: {SOURCE_LABEL}, "Shoppers sign in"',
+            f'session cookie: {SOURCE_LABEL}, "Shoppers sign in"',
+        )
+
+    def test_a_field_lists_each_value_that_its_conflicts_dispute(self):
+        """A cross conflict and a plain conflict that reach one field give one
+        field, with every disputed value."""
+        from katra.assertions import ABSENT
+        from katra.early_questions import source_conflicts
+
+        (found,) = source_conflicts(self.cross(ABSENT, "password"), {}, ()).values()
+
+        assert sorted(found.values) == sorted(
+            (ABSENT, "password", "credential:session-cookie")
+        )
 
     def test_a_field_with_no_conflict_carries_none(self):
         asked = self.asked(

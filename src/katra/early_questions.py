@@ -115,6 +115,7 @@ from katra.open_facts import (
     label_of,
     open_attribute,
     prepared_model,
+    value_label,
 )
 from katra.parsing import non_negative, table_entry
 from katra.question_kinds import QUESTION_KINDS, parse_question_kind
@@ -643,15 +644,16 @@ def source_conflicts(
     conflict about an element, of a predicate that projects into the
     attribute. Their rows come from :func:`~katra.assertions.disputed`, by the
     element and the attribute, so both sides of a
-    :data:`~katra.assertions.CROSS_CONFLICTS` pair are listed. Where two
-    conflicts reach one attribute, the first by that reader's order gives the
-    values, in the order it sorts them. A conflict with fewer than two values
-    among its rows gets no field. ``readings`` holds the label of each Source
+    :data:`~katra.assertions.CROSS_CONFLICTS` pair are listed, and so is each
+    other disputed value there. The values of the first conflict by that
+    reader's order come first, in the order it sorts them; each other value
+    follows in catalog order. A field with fewer than two values gets none. ``readings`` holds the label of each Source
     from a confirmed reading. Empty where there is no catalog. The catalog is
     read once for the list.
     """
     if catalog is None:
         return {}
+    subjects = {subject.id: subject.label for subject in catalog.subjects}
     stated: dict[tuple[str, str], dict[str, list[Assertion]]] = {}
     for entry in disputed(catalog):
         attribute = projected_attribute(entry.predicate, entry.subject)
@@ -666,10 +668,17 @@ def source_conflicts(
             continue
         key = UnknownRef(element_id=conflict.subject, attribute=attribute).key
         rows = stated.get((conflict.subject, attribute), {})
-        values = tuple(value for value in conflict.values if value in rows)
+        first = [value for value in conflict.values if value in rows]
+        values = (*first, *(value for value in rows if value not in first))
         if key not in found and len(values) > 1:
             found[key] = _conflict_of(
-                conflict.subject, REGISTRY[name], values, rows, names, readings
+                conflict.subject,
+                REGISTRY[name],
+                values,
+                rows,
+                names,
+                subjects,
+                readings,
             )
     return found
 
@@ -680,6 +689,7 @@ def _conflict_of(
     values: Sequence[str],
     rows: Mapping[str, Sequence[Assertion]],
     names: Mapping[str, str],
+    subjects: Mapping[str, str],
     readings: Collection[str],
 ) -> SourceConflict:
     """One conflict's fixed words: each value, its Sources and their quotes.
@@ -688,7 +698,9 @@ def _conflict_of(
     shows :data:`READING_QUOTE` in place of the reading's line. No other
     span of such a row quotes a reading, because the assertion pass's zone
     quotes of a reading drop, so another Source that joined the row shows
-    its quote. A row of another origin always shows its quotes."""
+    its quote. A row of another origin always shows its quotes. A value reads
+    by the element names and the catalog's subject labels
+    (:func:`~katra.open_facts.value_label`)."""
 
     def line(value: str) -> str:
         said = [
@@ -698,7 +710,8 @@ def _conflict_of(
             for entry in rows[value]
             for span in entry.support
         ]
-        return f"{visible(names.get(value, value))}: {'; '.join(said)}"
+        shown = value_label(rows[value][0], names, subjects)
+        return f"{visible(shown)}: {'; '.join(said)}"
 
     return SourceConflict(
         question=predicate.question.format(subject=names.get(subject, subject)),
