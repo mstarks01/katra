@@ -9185,3 +9185,133 @@ def test_the_review_shows_the_origin_that_the_server_decides(image_form):
     assert errors == []
     assert added in renamed_notes
     assert added not in again_notes
+
+
+#: A page script that holds each timer of the review's save delay until the
+#: test calls ``fireSaves()``, so the test decides when a waiting edit saves.
+HELD_SAVE_TIMERS = """() => {
+  const later = window.setTimeout;
+  const stop = window.clearTimeout;
+  const held = new Map();
+  let next = 1e9;
+  window.setTimeout = (fn, ms, ...rest) => {
+    if (ms !== 600) return later(fn, ms, ...rest);
+    held.set(++next, fn);
+    return next;
+  };
+  window.clearTimeout = (id) => (held.delete(id) ? undefined : stop(id));
+  window.fireSaves = () => {
+    const due = [...held.values()];
+    held.clear();
+    due.forEach((fn) => fn());
+  };
+}"""
+
+
+def _open_review(page, name: str) -> None:
+    page.click(f"#diagram-rows li:has-text('{name}') >> text=Review")
+    page.wait_for_selector("#diagram-review canvas.reading-thumb-small")
+    page.wait_for_function(
+        "(name) => document.getElementById('diagram-review-name').textContent === name",
+        arg=name,
+    )
+
+
+def _rename(page, old: str, new: str) -> None:
+    page.dblclick(_element_at(old))
+    page.fill(".reading-label-edit input", new)
+    page.keyboard.press("Enter")
+    page.wait_for_selector(_element_at(new))
+
+
+def _stored_names(page, index: int) -> list[str]:
+    """The element names of the draft that the service stores for the image
+    row ``index``."""
+    return page.evaluate(
+        """(index) => fetch('/workspace/readings/' + formDiagrams.readingIds()[index])
+        .then((r) => r.json()).then((row) => row.dfd.elements.map((e) => e.name))""",
+        index,
+    )
+
+
+def _two_rows_in_review(page) -> None:
+    _add_images(page, "a.png", "b.png")
+    page.wait_for_selector("#diagram-rows li:has-text('a.png · Needs review')")
+    page.wait_for_selector("#diagram-rows li:has-text('b.png · Needs review')")
+    page.evaluate(HELD_SAVE_TIMERS)
+    _open_review(page, "a.png")
+
+
+def test_a_close_of_the_review_sends_the_waiting_edit(image_form):
+    """An edit that waits for its save goes to the service at once when the
+    person opens another row's review, and that review opens after the save."""
+    page, errors = image_form
+    _two_rows_in_review(page)
+    _rename(page, "Browser", "Shopper")
+    _open_review(page, "b.png")
+    problem = page.inner_text("#diagram-review-problem")
+
+    assert errors == []
+    assert "Shopper" in _stored_names(page, 0)
+    assert problem == ""
+
+
+def test_a_failed_save_at_the_close_of_the_review_says_so(image_form):
+    """Where the save of the waiting edit fails at the close of the review,
+    the next review says which row's edit the service did not keep."""
+    page, errors = image_form
+    _two_rows_in_review(page)
+    page.route(
+        "**/workspace/readings/*",
+        lambda route: (
+            route.fulfill(status=500, body="down")
+            if route.request.method == "PUT"
+            else route.continue_()
+        ),
+    )
+    _rename(page, "Browser", "Shopper")
+    _open_review(page, "b.png")
+    page.wait_for_selector("#diagram-review-problem:not([hidden])", timeout=5_000)
+    problem = page.inner_text("#diagram-review-problem")
+
+    assert errors == []
+    assert (
+        problem
+        == "Your last edit of a.png is not saved. The service did not save the edit."
+    )
+
+
+def test_a_save_waits_for_the_save_in_flight_and_the_newest_edit_stays(
+    image_form,
+):
+    """The review sends one save at a time: an edit made while a save is in
+    flight goes after that save's answer, so the service stores the newest
+    edit even where the network holds the older save."""
+    page, errors = image_form
+    _two_rows_in_review(page)
+    page.evaluate(
+        """() => {
+          const send = window.fetch;
+          window.puts = 0;
+          window.answered = 0;
+          window.fetch = (url, init = {}) => {
+            if (init.method !== 'PUT') return send(url, init);
+            window.puts += 1;
+            const go = () => send(url, init).finally(() => { window.answered += 1; });
+            if (window.puts > 1) return go();
+            return new Promise((resolve) => { window.releaseFirst = () => resolve(go()); });
+          };
+        }"""
+    )
+    _rename(page, "Browser", "First")
+    page.evaluate("fireSaves()")
+    _rename(page, "First", "Second")
+    page.evaluate("fireSaves()")
+    sent_while_held = page.evaluate("window.puts")
+    page.evaluate("window.releaseFirst()")
+    page.wait_for_function("() => window.puts === 2 && window.answered === 2")
+    stored = _stored_names(page, 0)
+
+    assert errors == []
+    assert sent_while_held == 1
+    assert "Second" in stored

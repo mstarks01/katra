@@ -61,7 +61,8 @@ names an expired row gets the refusal for a missing Owner File. When the
 person removes the row from the form, the server deletes the row at once.
 From the remove on, no route of the form answers the reading. If the model call
 still runs, the call can still write its row, and the server deletes that row
-at the end of the call. Where that delete fails, the row stays until the sweep
+at the end of the call, before the next reading of the account starts. Where
+that delete fails, the row stays until the sweep
 of its lifetime.
 
 **A reading spends from the Account's token window.** Before the model call,

@@ -123,12 +123,18 @@ const formDiagrams = (() => {
 
   // ---- the review ----
 
-  const closeReview = () => {
-    if (review) review.destroy();
+  // Close the review. With `keep`, the review sends the waiting edit at
+  // once, and the promise gives the error of that save, or "". Without it,
+  // the review drops the waiting edit.
+  const closeReview = (keep) => {
+    let saved = Promise.resolve("");
+    if (review && keep) saved = review.close();
+    else if (review) review.destroy();
     review = null;
     open = null;
     el("diagram-review").hidden = true;
     el("diagram-review-host").replaceChildren();
+    return saved;
   };
 
   const say = (id) => (text) => {
@@ -152,13 +158,20 @@ const formDiagrams = (() => {
     return (listed.body || []).find((each) => each.id === row.readingId) || null;
   };
 
+  // The review of the row opens after the save of the closed review's
+  // waiting edit, so it reads that edit where the row is the same.
   const openReview = async (row) => {
-    closeReview();
+    const left = open;
+    const saved = closeReview(true);
     open = row;
     el("diagram-review-name").textContent = row.name;
     say("diagram-review-problem")("");
     say("diagram-review-notice")("");
     el("diagram-review").hidden = false;
+    // The line stays where another review opened during the save.
+    const error = await saved;
+    if (error) say("diagram-review-problem")(`Your last edit of ${left.name} is not saved. ${error}`);
+    if (open !== row) return;
     const reading = await readingOf(row);
     if (open !== row) return;
     if (!reading) {
