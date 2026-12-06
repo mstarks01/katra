@@ -3716,7 +3716,10 @@ def test_escape_and_a_click_outside_close_the_pinned_image(browser):
     page.mouse.move(5, 890)
     pinned_again = large.is_visible()
     page.mouse.click(5, 890)
-    after_click = (large.is_visible(), page.get_attribute(".reading-thumb", "aria-expanded"))
+    after_click = (
+        large.is_visible(),
+        page.get_attribute(".reading-thumb", "aria-expanded"),
+    )
     page.close()
 
     assert errors == []
@@ -9116,7 +9119,11 @@ def test_cancel_during_the_read_of_a_files_image_keeps_the_page(image_form):
     with page.expect_file_chooser() as chosen:
         page.click("#upload-file-button")
     chosen.value.set_files(
-        {"name": "net.png", "mimeType": "image/png", "buffer": base64.b64decode(TINY_PNG)}
+        {
+            "name": "net.png",
+            "mimeType": "image/png",
+            "buffer": base64.b64decode(TINY_PNG),
+        }
     )
     page.wait_for_selector("#upload-dialog[open]")
     page.click("#upload-save")
@@ -9160,8 +9167,16 @@ def test_a_refused_image_shows_on_its_row_and_the_wait_line_counts_each_state(
         page.click("#upload-computer")
     chosen.value.set_files(
         [
-            {"name": "big.png", "mimeType": "image/png", "buffer": b"\0" * (MAX_IMAGE_BYTES + 1)},
-            {"name": "ok.png", "mimeType": "image/png", "buffer": base64.b64decode(TINY_PNG)},
+            {
+                "name": "big.png",
+                "mimeType": "image/png",
+                "buffer": b"\0" * (MAX_IMAGE_BYTES + 1),
+            },
+            {
+                "name": "ok.png",
+                "mimeType": "image/png",
+                "buffer": base64.b64decode(TINY_PNG),
+            },
         ]
     )
     page.wait_for_selector("#diagram-rows li:has-text('ok.png · Needs review')")
