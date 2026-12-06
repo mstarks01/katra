@@ -2,6 +2,7 @@
 
 A reading holds no emoji, as no other stored Source does: :func:`flatten`
 removes each one from the model's read, and a :class:`TypedDfd` refuses one.
+A read whose names the removal empties, or makes equal, fails the flatten.
 
 A model reads an image into an :class:`ImageRead`. That schema keeps the
 groups that the model sees, nested ones and plain ones too, and each edge end
@@ -103,7 +104,7 @@ def _no_emoji(value: str) -> str:
     return value
 
 
-#: The texts of a reading: as the model output's, with no emoji.
+#: The texts of a reading: the same limits as the model's read, and no emoji.
 _PlainName = Annotated[_Name, AfterValidator(_no_emoji)]
 _PlainAttribute = Annotated[_Attribute, AfterValidator(_no_emoji)]
 _PlainData = Annotated[_Data, AfterValidator(_no_emoji)]

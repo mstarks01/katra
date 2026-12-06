@@ -339,6 +339,10 @@ class TestNoEmoji:
         with pytest.raises(ValidationError):
             flatten(read([node("\U0001f512")]))
 
+    def test_two_names_that_differ_only_in_emoji_fail_the_flatten(self):
+        with pytest.raises(ValidationError, match="unique"):
+            flatten(read([node("\U0001f512 Vault"), node("\U0001f511 Vault")]))
+
     def test_a_reading_refuses_an_emoji(self):
         with pytest.raises(ValidationError, match="emoji"):
             TypedDfd.model_validate(
