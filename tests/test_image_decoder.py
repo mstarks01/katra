@@ -2,8 +2,8 @@
 
 Each test image comes from ``test_images``, a test binary of the decoder's
 crate that writes an image with the ``image`` crate's encoders, or from the
-PNG writer below. ``cargo build --release --locked --manifest-path
-image_decoder/Cargo.toml`` builds the decoder and the two test binaries.
+PNG writer below. ``cargo build --release --locked``, run in
+``image_decoder/``, builds the decoder and the two test binaries.
 """
 
 from __future__ import annotations

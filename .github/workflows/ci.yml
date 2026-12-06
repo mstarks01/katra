@@ -245,6 +245,20 @@ jobs:
           npm ci --ignore-scripts --prefix diagram_reader
           npm run build --prefix diagram_reader
 
+      # The image decoder (#2589) is a static Rust binary. The runner's rustup
+      # reads rust-toolchain.toml in image_decoder/, so it installs the pinned
+      # Rust release and the musl target, and .cargo/config.toml there selects
+      # that target. --locked builds the reviewed Cargo.lock, and Cargo checks
+      # each crate against its hash. The build writes the decoder and the two
+      # test binaries of tests/test_image_decoder.py. The fetch gets each
+      # locked crate of each platform, so that the licence lint of
+      # tests/test_license_lints.py reads each one.
+      - name: Build the image decoder
+        working-directory: image_decoder
+        run: |
+          cargo fetch --locked
+          cargo build --release --locked
+
       # Playwright installs Chromium's system libraries with apt, and a slow
       # Ubuntu mirror can hold that download for many minutes. The job keeps
       # the downloaded .deb files in the Actions cache, keyed by the runner

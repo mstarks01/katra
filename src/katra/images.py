@@ -138,8 +138,7 @@ def decode_image(data: bytes) -> ImageReading:
     if not DECODER.is_file():
         raise ImageDecoderMissing(
             f"the image decoder is not built: {DECODER} does not exist;"
-            " run: cargo build --release --locked --manifest-path"
-            " image_decoder/Cargo.toml"
+            " run: cd image_decoder && cargo build --release --locked"
         )
     try:
         done = subprocess.run(

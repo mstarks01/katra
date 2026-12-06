@@ -89,7 +89,15 @@ STAGES: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
         (
             r"FROM rust:[0-9.]+-slim-bookworm@sha256:[0-9a-f]{64} AS decoder",
             r"COPY image_decoder/ \./",
-            r"RUN cargo build --release --locked --bin katra-image-decoder",
+            (
+                r"RUN cargo build --release --locked --bin katra-image-decoder"
+                r" && mkdir -p out/licences"
+                r" && cp target/x86_64-unknown-linux-musl/release"
+                r"/katra-image-decoder out/"
+                r' && cd "\$CARGO_HOME/registry/src"'
+                r" && find \. -mindepth 3 -maxdepth 3 -iname 'licen\[cs\]e\*'"
+                r" -exec cp --parents \{\} /decoder/out/licences/ \\;"
+            ),
         ),
         ("WORKDIR /decoder",),
     ),
@@ -137,11 +145,11 @@ STAGES: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
             r"COPY --from=python-deps /app/\.venv /app/\.venv",
             # The diagram reader's bundle, its licence notices and its SBOM.
             r"COPY --from=node /reader/dist /app/diagram_reader/dist",
-            # The image decoder, at the path that katra.images reads.
+            # The image decoder, at the path that katra.images reads, and
+            # the licence files of its crates.
             (
-                r"COPY --from=decoder /decoder/target/x86_64-unknown-linux-musl"
-                r"/release/katra-image-decoder /app/image_decoder/target"
-                r"/x86_64-unknown-linux-musl/release/katra-image-decoder"
+                r"COPY --from=decoder /decoder/out"
+                r" /app/image_decoder/target/x86_64-unknown-linux-musl/release"
             ),
             # The application code.
             r"COPY \. /app",
@@ -493,19 +501,19 @@ def _changed(old: str, new: str) -> str:
         pytest.param(
             'CMD ["python", "-m", "webapp.main"]',
             'CMD ["python", "-m", "webapp.main"]\nFROM scratch AS extra',
-            "4 stages, and the list names 3",
+            "5 stages, and the list names 4",
             id="a new stage",
         ),
         pytest.param(
             "COPY . /app",
             "RUN mkdir /app/cache\nCOPY . /app",
-            "stage image: 7 layers, and the list names 6",
+            "stage image: 8 layers, and the list names 7",
             id="a new layer",
         ),
         pytest.param(
             "COPY . /app",
             "COPY src /app/src\nCOPY webapp /app/webapp",
-            "stage image: layer 6 is not on the list: COPY src /app/src",
+            "stage image: layer 7 is not on the list: COPY src /app/src",
             id="the code in two layers",
         ),
         pytest.param(

@@ -24,11 +24,17 @@ RUN npm run build \
 # the PNG, JPEG, WebP, GIF, BMP and TIFF decoders only. rust-toolchain.toml
 # pins the Rust release and adds the static musl target, and
 # .cargo/config.toml selects that target. Cargo checks each locked crate
-# against the hash in Cargo.lock.
+# against the hash in Cargo.lock. The binary is MIT and Apache-2.0 code, so
+# the stage puts the licence files of each fetched crate in out/licences/,
+# beside the binary.
 FROM rust:1.100.1-slim-bookworm@sha256:e7e97f5b70b6b2ddad4aa07a235d2cf56863618ea254483aebf9e93fbac6f3bc AS decoder
 WORKDIR /decoder
 COPY image_decoder/ ./
-RUN cargo build --release --locked --bin katra-image-decoder
+RUN cargo build --release --locked --bin katra-image-decoder \
+    && mkdir -p out/licences \
+    && cp target/x86_64-unknown-linux-musl/release/katra-image-decoder out/ \
+    && cd "$CARGO_HOME/registry/src" \
+    && find . -mindepth 3 -maxdepth 3 -iname 'licen[cs]e*' -exec cp --parents {} /decoder/out/licences/ \;
 
 # The locked Python dependencies of the web app: the `web` group, and each
 # extra that KATRA_EXTRAS names, separated by spaces: `bedrock` for the
@@ -64,7 +70,7 @@ RUN groupadd --system --gid 10001 katra \
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 COPY --from=python-deps /app/.venv /app/.venv
 COPY --from=node /reader/dist /app/diagram_reader/dist
-COPY --from=decoder /decoder/target/x86_64-unknown-linux-musl/release/katra-image-decoder /app/image_decoder/target/x86_64-unknown-linux-musl/release/katra-image-decoder
+COPY --from=decoder /decoder/out /app/image_decoder/target/x86_64-unknown-linux-musl/release
 COPY . /app
 
 # The image listens on each address of the container and keeps the default

@@ -21,9 +21,11 @@ import asyncio
 import json
 import os
 import socket
+import struct
 import sys
 import sysconfig
 import tempfile
+import zlib
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -40,6 +42,7 @@ from katra import deployment
 from katra.conformance import REFERENCE_MODELS
 from katra.diagrams import BUNDLE, DiagramRefusal, DiagramStructure, read_diagram
 from katra.graph import CRITIC_ROLE, FrameworkNodes, Lane
+from katra.images import DecodedImage, decode_image
 from katra.jobs import JobRecord, PipelineCompleted
 from katra.objects import (
     OBJECT_BUCKET_VAR,
@@ -145,6 +148,29 @@ def read_a_diagram() -> None:
     reading = read_diagram("flowchart LR\n  a --> b\n")
     if not isinstance(reading, DiagramStructure):
         raise ImageCheckFailed(f"the diagram reader answered {reading!r}")
+
+
+def _chunk(kind: bytes, body: bytes) -> bytes:
+    return (
+        struct.pack(">I", len(body))
+        + kind
+        + body
+        + struct.pack(">I", zlib.crc32(kind + body))
+    )
+
+
+def decode_an_image() -> None:
+    """The decoder writes a white PNG of 2 × 1 px as a PNG of the same size,
+    in its sandbox (#2589)."""
+    png = (
+        b"\x89PNG\r\n\x1a\n"
+        + _chunk(b"IHDR", struct.pack(">IIBBBBB", 2, 1, 8, 2, 0, 0, 0))
+        + _chunk(b"IDAT", zlib.compress(b"\x00" + b"\xff" * 6))
+        + _chunk(b"IEND", b"")
+    )
+    reading = decode_image(png)
+    if not isinstance(reading, DecodedImage) or reading.sent_size != (2, 1):
+        raise ImageCheckFailed(f"the image decoder answered {reading!r}")
 
 
 #: A probe in the place of the diagram reader. It reads a JSON object on
@@ -396,6 +422,7 @@ def make_an_rds_token() -> None:
 RUN_TIME_CHECKS: dict[str, Callable[[], None]] = {
     "a scripted job completes": run_a_scripted_job,
     "the diagram reader reads a flowchart": read_a_diagram,
+    "the image decoder decodes a PNG": decode_an_image,
     "litellm sends a Bedrock request": send_a_bedrock_request,
     "litellm counts the tokens of each reference model": (
         count_the_tokens_of_each_reference_model
