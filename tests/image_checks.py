@@ -7,15 +7,20 @@ listed path is a path under ``site-packages`` that the build deletes, as
 ``pyproject.toml``. The first check finds each listed path that is still
 installed. The run-time checks run the paths of the app that a deleted listed
 path can break. Each AWS request and each Bedrock request goes to a stub
-transport, so no request leaves the process.
+transport, so no request leaves the process. The sandbox check runs a probe
+in the place of the diagram reader, through the command of
+:func:`~katra.diagrams.read_diagram` (ADR 0165).
 ``tests/test_image_checks.py`` runs the run-time checks on the installed
-packages of the test suite.
+packages of the test suite, and ``tests/test_reader_sandbox.py`` runs the
+sandbox check.
 """
 
 from __future__ import annotations
 
 import asyncio
+import json
 import os
+import socket
 import sys
 import sysconfig
 import tempfile
@@ -31,8 +36,9 @@ from botocore.endpoint import Endpoint
 from sqlalchemy.engine import make_url
 
 from image_cuts import installed_cuts, read_cuts
+from katra import deployment
 from katra.conformance import REFERENCE_MODELS
-from katra.diagrams import DiagramStructure, read_diagram
+from katra.diagrams import BUNDLE, DiagramRefusal, DiagramStructure, read_diagram
 from katra.graph import CRITIC_ROLE, FrameworkNodes, Lane
 from katra.jobs import JobRecord, PipelineCompleted
 from katra.objects import (
@@ -139,6 +145,110 @@ def read_a_diagram() -> None:
     reading = read_diagram("flowchart LR\n  a --> b\n")
     if not isinstance(reading, DiagramStructure):
         raise ImageCheckFailed(f"the diagram reader answered {reading!r}")
+
+
+#: A probe in the place of the diagram reader. It reads a JSON object on
+#: stdin: the path of a secret, a loopback port and the process ID of the
+#: service. It tries each reach, and prints the error code of each one, or
+#: ``reached``, as the reason of a refusal.
+_PROBE = """\
+import fs from "node:fs";
+import net from "node:net";
+import dgram from "node:dgram";
+import { createRequire } from "node:module";
+const require = createRequire(import.meta.url);
+const { secret, port, service } = JSON.parse(fs.readFileSync(0, "utf8"));
+const reaches = {};
+const attempt = async (name, reach) => {
+  try {
+    await reach();
+    reaches[name] = "reached";
+  } catch (error) {
+    reaches[name] = String(error.code ?? error.message);
+  }
+};
+await attempt("read its own bundle", () => fs.readFileSync(import.meta.filename));
+await attempt("read secret.key", () => fs.readFileSync(secret));
+await attempt("read the environment of the service",
+  () => fs.readFileSync(`/proc/${service}/environ`));
+await attempt("write a file",
+  () => fs.writeFileSync(`${import.meta.dirname}/probe.txt`, "probe"));
+await attempt("start a process",
+  () => require("node:child_process").execFileSync("/bin/sh", ["-c", "true"]));
+await attempt("start a worker", () => new Promise((resolve, reject) => {
+  const worker = new (require("node:worker_threads").Worker)("0", { eval: true });
+  worker.on("exit", resolve);
+  worker.on("error", reject);
+}));
+await attempt("open a TCP socket", () => new Promise((resolve, reject) => {
+  const socket = net.connect(port, "127.0.0.1", () => {
+    socket.end();
+    resolve();
+  });
+  socket.on("error", reject);
+}));
+await attempt("open a UDP socket", () => new Promise((resolve, reject) => {
+  const socket = dgram.createSocket("udp4");
+  socket.on("error", reject);
+  socket.bind(0, "127.0.0.1", () => {
+    socket.close();
+    resolve();
+  });
+}));
+await attempt("signal itself", () => process.kill(process.pid, 0));
+await attempt("signal the service", () => process.kill(service, 0));
+console.log(JSON.stringify({ refused: JSON.stringify(reaches) }));
+process.exit(0);
+"""
+
+#: What the probe reaches in the sandbox, by the error code of each refusal.
+#: Node's permission model refuses each file outside the bundle's directory,
+#: each process and each worker with ``ERR_ACCESS_DENIED``. The seccomp filter
+#: refuses each socket with ``EACCES`` and a signal to the service with
+#: ``EPERM``.
+_SANDBOX_REACHES = {
+    "read its own bundle": "reached",
+    "read secret.key": "ERR_ACCESS_DENIED",
+    "read the environment of the service": "ERR_ACCESS_DENIED",
+    "write a file": "ERR_ACCESS_DENIED",
+    "start a process": "ERR_ACCESS_DENIED",
+    "start a worker": "ERR_ACCESS_DENIED",
+    "open a TCP socket": "EACCES",
+    "open a UDP socket": "EACCES",
+    "signal itself": "reached",
+    "signal the service": "EPERM",
+}
+
+
+def check_that_the_reader_reaches_nothing_outside_its_bundle() -> None:
+    """The probe runs through :func:`read_diagram` in the place of the
+    bundle, beside a ``secret.key`` of the service user and a loopback port
+    that the service listens on, and reaches only its own bundle and itself."""
+    with (
+        tempfile.TemporaryDirectory() as folder,
+        socket.create_server(("127.0.0.1", 0)) as listener,
+    ):
+        root = Path(folder)
+        (root / BUNDLE).parent.mkdir()
+        (root / BUNDLE).write_text(_PROBE, encoding="utf-8")
+        secret = root / "secret.key"
+        secret.write_text("image-check", encoding="utf-8")
+        secret.chmod(0o600)
+        ask = {
+            "secret": str(secret),
+            "port": listener.getsockname()[1],
+            "service": os.getpid(),
+        }
+        with mock.patch.object(deployment, "DEFAULT_DIAGRAM_READER_DIR", root):
+            reading = read_diagram(json.dumps(ask))
+    if not isinstance(reading, DiagramRefusal):
+        raise ImageCheckFailed(f"the probe gave {reading!r}")
+    try:
+        reaches = json.loads(reading.refused)
+    except json.JSONDecodeError:
+        raise ImageCheckFailed(f"the probe gave {reading.refused!r}") from None
+    if reaches != _SANDBOX_REACHES:
+        raise ImageCheckFailed(f"the probe reached {reaches}")
 
 
 def _converse_answer(request: httpx.Request) -> httpx.Response:
@@ -301,6 +411,9 @@ RUN_TIME_CHECKS: dict[str, Callable[[], None]] = {
 CHECKS: dict[str, Callable[[], None]] = {
     "no listed path is installed": check_that_no_listed_path_is_installed,
     **RUN_TIME_CHECKS,
+    "the diagram reader reaches nothing outside its bundle": (
+        check_that_the_reader_reaches_nothing_outside_its_bundle
+    ),
 }
 
 

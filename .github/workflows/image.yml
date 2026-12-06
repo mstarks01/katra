@@ -140,6 +140,14 @@ jobs:
       - name: Check that the app runs as a user that is not root
         run: test "$(docker exec katra id -u)" != 0
 
+      # The app is not dumpable (ADR 0165), so a process of its user, such as
+      # the diagram reader, cannot read the environment of the app.
+      - name: Check that another process of the user cannot read the app's environment
+        run: |
+          if docker exec katra cat /proc/1/environ > /dev/null; then
+            exit 1
+          fi
+
       # The diagram reader reads one flowchart at the start, and logs a
       # warning when Node or its bundle cannot read it. The image holds the
       # reader as one bundle and no node_modules (ADR 0160). The bundle holds
@@ -221,9 +229,11 @@ jobs:
       # pyproject.toml (ADR 0161). tests/image_checks.py checks that no listed
       # path is installed, and runs the paths of the app that a deleted listed
       # path can break. The container has no network, so no request reaches a
-      # vendor. Then the step checks the peak memory and the peak task count
-      # of the checks.
-      - name: Check that the image runs without the listed paths
+      # vendor. The sandbox check runs a probe through the command of the
+      # diagram reader, and checks that the probe cannot read a secret, open a
+      # socket, start a process or signal the app (ADR 0165). Then the step
+      # checks the peak memory and the peak task count of the checks.
+      - name: Check that the image runs without the listed paths and in the sandbox
         run: |
           docker run --rm --network none -e KATRA_OFFLINE=1 \
             --read-only --cap-drop ALL --security-opt no-new-privileges:true \

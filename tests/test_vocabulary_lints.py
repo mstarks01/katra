@@ -124,6 +124,14 @@ UNIONS = (UnionType, Union)
 #: suppression: the constant still has to stay a subset, which
 #: :func:`test_no_declaration_outlives_its_subset` checks.
 PARTIAL: dict[tuple[str, str], str] = {
+    ("katra.sandbox", "READER_DENIED"): (
+        "the system calls that the reader's filter refuses outright; the filter"
+        " reads clone and each signal call by its first argument"
+    ),
+    ("katra.sandbox", "_SIGNALS"): (
+        "the system calls that send a signal; each other call that the filter"
+        " reads makes a socket, a process, a namespace or a mount"
+    ),
     ("katra.graph", "_SHARED_TIER_NODES"): (
         "the shared nodes that call a model; every other shared node runs code"
         " only and has no tier"
