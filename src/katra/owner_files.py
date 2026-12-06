@@ -56,6 +56,13 @@ IMAGE_FORMAT: ImageFormat = "image/png"
 #: the PNG of an image.
 FileFormat = Literal[SourceFormat, ImageFormat]
 
+#: How a page names each format of an Owner File: the label of each row of
+#: :data:`FORMATS`, and the image.
+FORMAT_LABELS: dict[FileFormat, str] = {
+    **{name: row.label for name, row in FORMATS.items()},
+    IMAGE_FORMAT: "PNG image",
+}
+
 #: What one :meth:`~katra.jobs.WorkStore.add_file` call did.
 #: ``name_in_use`` and ``over_limit`` refuse the upload.
 FileAdmission = Literal["added", "name_in_use", "over_limit"]

@@ -39,6 +39,7 @@ RECENT_LOGIN = {
     "work.delete_any",
     "controls.change_any",
     "controls.delete_any",
+    "files.change_any",
     "files.delete_any",
     "settings.change",
     "settings.delete",

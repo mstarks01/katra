@@ -181,6 +181,19 @@ _CONTROL_ROUTES: tuple[tuple[str, str, Verb], ...] = (
 )
 
 
+#: The method, the path and the verb of each route of an image file and the
+#: review of its readings (ADR 0164).
+_IMAGE_FILE_ROUTES: tuple[tuple[str, str, Verb], ...] = (
+    ("GET", "/workspace/files/{file_id}/image", "read"),
+    ("GET", "/files/{file_id}/reading", "read"),
+    ("GET", "/workspace/files/{file_id}/readings", "read"),
+    ("POST", "/workspace/files/{file_id}/readings", "change"),
+    ("PUT", "/workspace/files/{file_id}/readings/{reading_id}", "change"),
+    ("POST", "/workspace/files/{file_id}/readings/{reading_id}/confirm", "change"),
+    ("DELETE", "/workspace/files/{file_id}/readings/{reading_id}", "change"),
+)
+
+
 #: The method, the path and the verb of each route of the Teams page.
 _TEAM_ROUTES: tuple[tuple[str, str, Verb], ...] = (
     ("GET", "/teams", "read"),
@@ -368,6 +381,19 @@ ROUTES: dict[tuple[str, str], RouteRow] = {
         target="file_id",
         kind="file",
     ),
+    ("POST", "/workspace/files/images"): RouteRow(
+        credential="session", family="files", verb="create"
+    ),
+    **{
+        (method, path): RouteRow(
+            credential="session",
+            family="files",
+            verb=verb,
+            target="file_id",
+            kind="file",
+        )
+        for method, path, verb in _IMAGE_FILE_ROUTES
+    },
     ("GET", "/controls"): RouteRow(
         credential="session", family="controls", verb="create"
     ),
