@@ -58,7 +58,7 @@ function mountReadingEditor(container, reading, { typeNouns, limits, imageUrl, o
   const typeWords = type => capital(kindNouns[TYPES[type].kind]);
   const BOUNDARY = typeNouns.boundary;
   const FLOW = typeNouns.flow;
-  const UNPLACED = `No ${BOUNDARY} stated`;
+  const UNPLACED = modelDiagram.unplacedName(typeNouns);
   // The noun of what the image drew an open end at (katra.readings.DrawnKind).
   const DRAWN = {
     "trust_boundary": BOUNDARY,
@@ -180,9 +180,10 @@ function mountReadingEditor(container, reading, { typeNouns, limits, imageUrl, o
       removeFlows(f => f.key === key);
     }
   };
-  // Whether one end of `flow` may point at the element `key`: at any
-  // element but the element of its other end.
-  const mayEndAt = (flow, side, key) => !touchesEnd(flow[side === "source" ? "destination" : "source"], "element", key);
+  // Whether a data flow end may point at the element `key`, where `other`
+  // is its other end: at any element but the element of the other end.
+  const mayJoin = (other, key) => !touchesEnd(other, "element", key);
+  const otherEnd = (flow, side) => flow[side === "source" ? "destination" : "source"];
   // Point one end of a data flow at an element. The person's end needs no
   // mark of the edge-end rules.
   const pointEnd = (flow, side, key) => {
@@ -405,7 +406,10 @@ function mountReadingEditor(container, reading, { typeNouns, limits, imageUrl, o
   const boundaryOptions = [{ value: "", text: UNPLACED }];
   const elementOptions = (side, flow) => {
     const end = flow[side];
-    const all = elements.filter(e => mayEndAt(flow, side, e.key)).map(e => ({ value: e.key, text: e.name }));
+    // The current end stays a choice, also where a reading holds a data flow
+    // from an element to itself.
+    const all = elements.filter(e => touchesEnd(end, "element", e.key) || mayJoin(otherEnd(flow, side), e.key))
+      .map(e => ({ value: e.key, text: e.name }));
     if (end.kind === "element") return all;
     const members = end.kind === "trust_boundary"
       ? elements.filter(e => e.boundary === end.key).map(e => e.key)
@@ -435,7 +439,7 @@ function mountReadingEditor(container, reading, { typeNouns, limits, imageUrl, o
           ...boundaries.map(b => ({ value: b.key, text: b.name }))], e.boundary || "",
         value => { e.boundary = value || null; change(); })),
         field(`Add a ${FLOW} to`, choice("connect", [{ value: "", text: "Choose an element" },
-          ...elements.filter(other => mayEndAt({ source: { kind: "element", key: e.key } }, "destination", other.key)).map(other => ({ value: other.key, text: other.name }))], "",
+          ...elements.filter(other => mayJoin({ kind: "element", key: e.key }, other.key)).map(other => ({ value: other.key, text: other.name }))], "",
         value => { if (value) { selected = addFlow(e.key, value); change(); openLabel(selected); } })),
         deleteButton(item, "Delete element")];
     }
@@ -670,7 +674,7 @@ function mountReadingEditor(container, reading, { typeNouns, limits, imageUrl, o
       return;
     }
     if (drag.kind === "trust_boundary") {
-      const moving = drawn.querySelector(`g.zone[data-zone="${CSS.escape(drag.key)}"]`);
+      const moving = nodeOf(drag);
       moving.classList.add("lifted");
       moving.setAttribute("transform", `translate(${(event.clientX - drag.x) / m.a} 0)`);
       const { columns, at } = slotAt(event.clientX, drag.key);
@@ -682,7 +686,7 @@ function mountReadingEditor(container, reading, { typeNouns, limits, imageUrl, o
       return;
     }
     // A dragged element lifts and follows the pointer, above the others.
-    const moving = drawn.querySelector(`g.element[data-element="${CSS.escape(drag.key)}"]`);
+    const moving = nodeOf(drag);
     if (!moving.classList.contains("lifted")) {
       moving.classList.add("lifted");
       drawn.append(moving);
@@ -700,7 +704,7 @@ function mountReadingEditor(container, reading, { typeNouns, limits, imageUrl, o
     dragged = true;
     if (done.kind === "connect") {
       const target = under(event, "g.element");
-      if (target && mayEndAt({ source: { kind: "element", key: done.from } }, "destination", target.dataset.element)) {
+      if (target && mayJoin({ kind: "element", key: done.from }, target.dataset.element)) {
         selected = addFlow(done.from, target.dataset.element);
         change();
         openLabel(selected);
@@ -709,7 +713,7 @@ function mountReadingEditor(container, reading, { typeNouns, limits, imageUrl, o
     } else if (done.kind === "end") {
       const target = under(event, "g.element");
       const flow = flowBy(done.flow);
-      if (target && mayEndAt(flow, done.end, target.dataset.element)) {
+      if (target && mayJoin(otherEnd(flow, done.end), target.dataset.element)) {
         pointEnd(flow, done.end, target.dataset.element);
         change();
         return;

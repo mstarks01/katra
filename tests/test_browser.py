@@ -3276,8 +3276,65 @@ def test_confirm_is_refused_where_the_server_refuses_the_reading(browser):
     assert errors == []
     assert seen == [(False, False), (False, False), (True, True)]
     assert "Point each such end at an element" in reason
-    assert len(confirmed) == 1, [len(r["elements"]) for r in confirmed]
+    assert len(confirmed) == 1
     require_confirmable(TypedDfd.model_validate(confirmed[-1]))
+
+
+def test_the_reading_editor_refuses_a_value_it_does_not_know(browser):
+    """A type, a direction or a drawn kind with no row in the editor throws
+    when the editor mounts, also where the value names a property that each
+    object has."""
+    page, errors = _editor_page(browser, _reading())
+    refusals = []
+    for field, at, key, value in (
+        ("elements", 0, "type", "toString"),
+        ("data_flows", 0, "direction", "constructor"),
+        ("end_marks", 0, "drawn_kind", "toString"),
+    ):
+        reading = _reading()
+        reading[field][at][key] = value
+        refusals.append(
+            page.evaluate(
+                "(r) => { try { mount(r); return null; } catch (e) { return e.message; } }",
+                reading,
+            )
+        )
+    page.close()
+
+    assert errors == []
+    assert all("which the editor does not know" in (r or "") for r in refusals), (
+        refusals
+    )
+
+
+def test_a_data_flow_to_its_own_element_keeps_its_ends_in_the_editor(browser):
+    """The "From" and "To" choices of a data flow from an element to itself
+    show that element, though a new end may not point at the element of the
+    other end."""
+    reading = _reading()
+    reading["data_flows"].append(
+        {
+            "source": {"kind": "element", "name": "Worker"},
+            "destination": {"kind": "element", "name": "Worker"},
+            "direction": "one_way",
+            "data": "retries",
+            "protocol": "",
+            "origin": "read",
+        }
+    )
+    page, errors = _editor_page(browser, reading)
+    page.click("text.flow-label >> text=retries")
+    shown = [
+        page.eval_on_selector(
+            f'.reading-selected select[data-field="{side}"]',
+            "s => s.selectedOptions[0].textContent",
+        )
+        for side in ("source", "destination")
+    ]
+    page.close()
+
+    assert errors == []
+    assert shown == ["Worker", "Worker"]
 
 
 def test_the_reading_editor_marks_a_crossing_as_the_model_does(browser):
