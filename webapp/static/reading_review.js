@@ -55,8 +55,16 @@ function mountReadingReview(host, row, {
     const dfd = unsaved;
     unsaved = null;
     const saved = await readingRequest("PUT", url, { dfd }, "The service did not save the edit.");
-    if (saved.error) problem(saved.error);
-    else if (!unsaved) problem("");
+    if (saved.error) {
+      problem(saved.error);
+      return;
+    }
+    // The server decides each origin. With no newer edit waiting, the
+    // editor's lists are the ones it saved, in the same order.
+    if (!unsaved) {
+      problem("");
+      editor.takeOrigins(saved.body.dfd);
+    }
   };
 
   const onChange = (dfd) => {
@@ -82,6 +90,7 @@ function mountReadingReview(host, row, {
       return;
     }
     problem("");
+    if (!unsaved) editor.takeOrigins(done.body.dfd);
     confirmed(done.body);
   };
 

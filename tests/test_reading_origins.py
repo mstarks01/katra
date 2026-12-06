@@ -286,3 +286,23 @@ def test_a_second_item_of_the_key_of_a_read_item_is_read_too():
         ["read", "read", "read", "read"],
         ["read", "read", "read"],
     )
+
+
+def test_each_flow_to_an_element_in_one_open_end_of_the_draft_is_read():
+    """One draft flow with an open end matches each element in its trust
+    boundary or plain group. So each of several edited flows from it to
+    those elements is ``read``, and the report mark gives none of them a
+    mark: the safe error."""
+    data = READ.model_dump(mode="json")
+    data["data_flows"] = [
+        dfd_flow("Customer", "Web App", "Login")
+        | {"destination": {"kind": "trust_boundary", "name": "Internal Network"}}
+    ]
+    read = TypedDfd.model_validate(data)
+    split = read.model_dump(mode="json")
+    split["data_flows"] = [
+        dfd_flow("Customer", "Web App", "Login"),
+        dfd_flow("Customer", "Orders DB", "Login"),
+    ]
+    decided = decide(read, TypedDfd.model_validate(split))
+    assert origins(decided)[2] == ["read", "read"]

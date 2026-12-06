@@ -737,7 +737,10 @@ and no model does.
   draft can be each element in its trust boundary or plain group, so an end
   that the analyst points at one of them stays held. An item matches each
   draft item of its key, so a second item of one key is `read` too; the
-  mark then gives neither a mark.
+  mark then gives neither a mark. In the same way, one draft flow with an
+  open end matches each element in its trust boundary or plain group, so
+  each of several flows that the analyst draws from it to those elements is
+  `read`, and none gets a mark.
 - An element or a trust boundary gets the mark where exactly one item of the
   job's confirmed readings carries its Element ID, from `derive_element_id`,
   and that item has the `origin` `added`.

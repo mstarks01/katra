@@ -146,7 +146,9 @@ def decided_origins(read: TypedDfd, dfd: TypedDfd) -> TypedDfd:
       ``added``.
 
     An item matches each item of ``read`` of its key, so two items of one
-    key are both ``read``; the report mark gives neither a mark.
+    key are both ``read``; the report mark gives neither a mark. In the same
+    way, one flow of ``read`` with an open end matches each element in it,
+    so each of several edited flows to those elements is ``read``.
 
     The work is linear in the items: each key is built once, and each edited
     flow checks its two pairs against each flow of ``read`` by set lookups,
