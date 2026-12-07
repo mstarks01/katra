@@ -244,7 +244,7 @@ def build_startup(env: Mapping[str, str]) -> Startup:
     try:
         deployment = Deployment.from_env(env)
         deployment.runner(deployment.carried_frameworks)
-        images = image_model(deployment)
+        images = image_upload(deployment)
     except ConfigError as exc:
         logger.error("the Deployment did not build: %s", exc)
         tiers = deployment.tiers if deployment is not None else None
@@ -269,7 +269,7 @@ def build_startup(env: Mapping[str, str]) -> Startup:
     )
 
 
-def image_model(deployment: Deployment) -> ImageModel | ImagesOff:
+def image_upload(deployment: Deployment) -> ImageModel | ImagesOff:
     """The model that ``read_image`` runs on in ``deployment``, or why image
     upload is off: the image decoder is not built (ADR 0167), or the model
     reads no image (ADR 0166). The build of its adapter runs the checks of

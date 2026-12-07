@@ -193,14 +193,15 @@ BUILD_HINT = (
 
 
 def _cargo() -> str | None:
-    """The cargo on ``PATH``, else the one that rustup installs in
-    ``$CARGO_HOME/bin``, which a shell that has not read rustup's profile
-    line does not have on ``PATH``."""
-    if found := shutil.which("cargo"):
-        return found
+    """Rustup's cargo in ``$CARGO_HOME/bin``, else the cargo on ``PATH``.
+
+    Rustup's comes first: only it reads ``rust-toolchain.toml``, and a shell
+    that has not read rustup's profile line, or that also has a
+    distribution's cargo, does not find it on ``PATH``.
+    """
     home = Path(os.environ.get("CARGO_HOME", Path.home() / ".cargo"))
-    cargo = home / "bin" / "cargo"
-    return str(cargo) if cargo.is_file() else None
+    rustup = home / "bin" / "cargo"
+    return str(rustup) if rustup.is_file() else shutil.which("cargo")
 
 
 #: The reason :func:`build_decoder` gives where no cargo is installed.

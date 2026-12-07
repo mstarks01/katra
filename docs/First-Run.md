@@ -22,13 +22,16 @@ reader from them, so that start needs a network connection. Where the
 install fails, the app logs a warning that names the command to run.
 
 The app reads diagram images with a small Rust program in `image_decoder/`.
-Where that program is not built, the app builds it at its start with
-`cargo build --release --locked`. The first build installs the Rust release
-that `image_decoder/rust-toolchain.toml` pins, so it needs rustup and a network
-connection, and it can take some minutes. A distribution's `cargo` package
-does not read that file, so its build fails. Where the build fails, the app
-starts with image upload off, and the log, the Files page and the analysis
-form say why.
+At each start where Rust is installed, the app builds it with
+`cargo build --release --locked`. Cargo builds only what changed, so this is
+quick where the program is up to date. The first build installs the Rust
+release that `image_decoder/rust-toolchain.toml` pins, so it needs rustup and a
+network connection, and it can take some minutes. A distribution's `cargo`
+package does not read that file, so its build fails; the app uses rustup's
+cargo first where both are installed. Where the build fails and no program is
+built, the app starts with image upload off, and the log, the Files page and
+the analysis form say why. Where a program is built and a new build fails, the
+app runs the program it has and logs why.
 
 ## 2. Select models and provide credentials
 

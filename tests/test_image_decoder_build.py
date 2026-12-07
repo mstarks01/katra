@@ -35,9 +35,11 @@ class TestTheBuild:
     def test_no_cargo_is_the_reason(self, no_cargo_on_path, built):
         assert build_decoder() == "cargo is not installed"
 
-    def test_rustup_s_cargo_runs_where_path_has_none(
+    def test_rustup_s_cargo_runs_before_the_one_on_path(
         self, no_cargo_on_path, built, monkeypatch
     ):
+        """Only rustup's cargo reads rust-toolchain.toml."""
+        monkeypatch.setattr(shutil, "which", lambda _: "/usr/bin/cargo")
         cargo = no_cargo_on_path / "bin" / "cargo"
         cargo.parent.mkdir(parents=True)
         cargo.touch()
@@ -57,7 +59,9 @@ class TestTheBuild:
             )
         ]
 
-    def test_a_failed_build_gives_its_first_error_line(self, built, monkeypatch):
+    def test_a_failed_build_gives_its_first_error_line(
+        self, no_cargo_on_path, built, monkeypatch
+    ):
         stderr = (
             "   Compiling katra-image-decoder v0.1.0\n"
             "error[E0463]: can't find crate for `std`\n"
@@ -75,7 +79,7 @@ class TestTheBuild:
             "cargo build failed: error[E0463]: can't find crate for `std`"
         )
 
-    def test_a_timeout_says_so(self, built, monkeypatch):
+    def test_a_timeout_says_so(self, no_cargo_on_path, built, monkeypatch):
         def slow(argv, **kwargs):
             raise subprocess.TimeoutExpired(argv, kwargs["timeout"])
 
@@ -84,7 +88,9 @@ class TestTheBuild:
 
         assert build_decoder() == "cargo build took longer than 900 seconds"
 
-    def test_a_build_that_writes_no_decoder_says_so(self, built, monkeypatch):
+    def test_a_build_that_writes_no_decoder_says_so(
+        self, no_cargo_on_path, built, monkeypatch
+    ):
         monkeypatch.setattr(shutil, "which", lambda _: "/usr/bin/cargo")
         monkeypatch.setattr(subprocess, "run", lambda argv, **kwargs: None)
 
