@@ -35,7 +35,7 @@
     el("discard-draft").disabled = state;
   };
 
-  const confirmed = async () => {
+  const onConfirmed = async () => {
     await load();
     show("reading-notice", "The reading is confirmed. Each later analysis that uses this file uses it.");
   };
@@ -59,7 +59,7 @@
       problem: (text) => show("reading-problem", text),
       notice: (text) => show("reading-notice", text),
       busy: setBusy,
-      confirmed,
+      confirmed: onConfirmed,
     });
   };
 

@@ -36,7 +36,7 @@
     if (await recentLogin.refused(answer)) return null;
     if (!answer.ok) {
       const refused = await jsonOf(answer);
-      show("sources-problem", refused?.message || "The change failed.");
+      show("sources-problem", refusalMessage(refused) ?? "The change failed.");
       return null;
     }
     return answer;
@@ -188,7 +188,7 @@
     }
     if (!answer.ok) {
       const refused = await jsonOf(answer);
-      show("source-problem", refused?.message || "The save failed.");
+      show("source-problem", refusalMessage(refused) ?? "The save failed.");
       return;
     }
     el("source-dialog").close();

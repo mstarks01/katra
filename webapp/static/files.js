@@ -168,10 +168,21 @@
     show("upload-problem", "");
     el("upload-dialog").showModal();
   });
-  el("upload-cancel").addEventListener("click", () => {
+  // The image upload whose read runs, and its name. A Cancel during the
+  // read closes the dialog, but the service goes on with the read: the page
+  // then stays on Files and says what the read gave.
+  let reading = null;
+  const cancelUpload = () => {
+    if (reading && reading.sending === pending) {
+      show("files-notice", `The service still reads “${reading.name}”. The page stays here. When the read ends, the page says whether the file is in Files.`);
+      el("upload-save").disabled = false;
+    }
     pending = null;
     el("upload-dialog").close();
-  });
+  };
+  el("upload-cancel").addEventListener("click", cancelUpload);
+  // Escape closes the dialog as Cancel does.
+  el("upload-dialog").addEventListener("cancel", cancelUpload);
   el("upload-save").addEventListener("click", async () => {
     if (!pending) return;
     const name = el("upload-name").value;
@@ -241,9 +252,27 @@
     });
     reader.readAsDataURL(file);
   };
+  // The answer opens the review of the new file, unless the person
+  // cancelled the dialog during the read: the page then stays on Files.
   const saveImage = async (sending, name) => {
+    reading = { sending, name };
     show("upload-problem", "");
     el("upload-fixed-kind").textContent = "The model reads the image. This can take a minute.";
+    // A line of the read's outcome: in the dialog while it stays open, and
+    // above the list after a Cancel. A refusal with the service's message
+    // (`known`) means that the service kept no file. Any other answer, or a
+    // lost one, does not say, so the page says that it does not know and
+    // reads the list again.
+    const fault = (message, known) => {
+      const line = known ? message : `The page does not know whether “${name}” is in Files. ${message}`;
+      if (!known) load();
+      if (pending === sending) {
+        show("upload-problem", line);
+        return;
+      }
+      show("files-notice", "");
+      show("files-problem", known ? `“${name}” is not in Files. ${message} To try again, upload the image again.` : line);
+    };
     try {
       const saved = await fetch("/workspace/files/images", {
         method: "POST",
@@ -251,23 +280,29 @@
         body: JSON.stringify({ name, data: sending.image }),
       });
       if (!saved.ok) {
-        const message = await messageOf(saved, "The service could not read the image. Check Files before you upload again.");
-        if (pending === sending) {
-          show("upload-problem", message);
-          el("upload-fixed-kind").textContent = "Kind: Diagram.";
-        }
+        const message = await messageOf(saved, null);
+        fault(message ?? "The answer did not come from the service. Check Files before you upload again.", message !== null);
+        if (pending === sending) el("upload-fixed-kind").textContent = "Kind: Diagram.";
         return;
       }
       const body = await jsonOf(saved);
-      if (body?.id) {
+      if (pending === sending && body?.id) {
         window.location.assign(`/files/${encodeURIComponent(body.id)}/reading`);
         return;
       }
+      if (pending === sending) {
+        pending = null;
+        el("upload-dialog").close();
+        el("upload-save").disabled = false;
+      }
+      show("files-notice", `“${body?.name ?? name}” is in Files. Select Review to check its reading.`);
       await load();
     } catch {
-      if (pending === sending) show("upload-problem", "The connection was interrupted. Check Files before you upload again.");
+      fault("The connection was interrupted. Check Files before you upload again.", false);
     } finally {
-      el("upload-save").disabled = false;
+      if (reading && reading.sending === sending) reading = null;
+      // A Cancel during the read gave Save back to the next upload.
+      if (pending === sending) el("upload-save").disabled = false;
     }
   };
 

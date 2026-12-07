@@ -12,9 +12,9 @@ const passkeys = (() => {
   async function post(path, body) {
     const reply = await fetch(path, {method: "POST", headers: {"Content-Type": "application/json"},
       body: JSON.stringify(body || {})});
-    const data = await reply.json().catch(() => ({}));
+    const data = (await jsonOf(reply)) || {};
     if (!reply.ok) {
-      const refused = new Error(data.message || "The request failed.");
+      const refused = new Error(refusalMessage(data) ?? "The request failed.");
       refused.reason = data.reason;
       throw refused;
     }

@@ -1882,6 +1882,8 @@ PAGE_SCRIPTS = {
     "webapp/main.py": (
         "sidebar.js",
         "service_answer.js",
+        "passkey.js",
+        "recent_login.js",
         "workspace.js",
         "answer_editor.js",
         "question_list.js",
@@ -1937,11 +1939,14 @@ PAGE_SCRIPTS = {
     "webapp/report_page.py": (
         "sidebar.js",
         "service_answer.js",
+        "passkey.js",
+        "recent_login.js",
         "answer_editor.js",
         "question_list.js",
         "model_diagram.js",
         "report_view.js",
     ),
+    "webapp/login.py": ("service_answer.js", "passkey.js"),
     "webapp/page.py": "theme.js",
     "webapp/offline_sitting.py": "offline_sitting.js",
     "webapp/report_view.html": (
@@ -1960,23 +1965,123 @@ EVAL_PAGES = frozenset(
 )
 
 
-def test_each_workspace_script_reads_a_refusal_through_message_of():
-    """A plain error page is not JSON, so a refusal's message has a fallback.
-    The lint finds a read of the parsed answer's message in one expression,
-    with no fallback; ``messageOf`` of service_answer.js is the read with
-    one."""
-    unguarded = re.compile(
-        r"\.json\(\)\)\??\.message"
-        r"|\.json\(\)\.catch\(\(\) => \(\{\}\)\)\)\??\.message"
+#: Each name whose ``.message`` a page script may read itself, and why. Each
+#: other read of a ``.message`` is a read of a body of this service, which
+#: ``refusalMessage`` of service_answer.js reads.
+OWN_MESSAGE_READS = {
+    "error": "an Error that a ``catch`` of the page binds",
+    "err": "an Error that a ``catch`` of the page binds",
+    "row": "the message that form_diagrams.js keeps on a row of its own list",
+}
+
+#: The names that hold an Error only where a ``catch`` binds them.
+CAUGHT_NAMES = frozenset({"error", "err"})
+
+#: A read of a ``.message``, with the name or the call that it reads from.
+MESSAGE_READ = re.compile(r"([\w\]\)]+)\??\.message\b")
+
+
+def _bound_by_catch(script: str, name: str, at: int) -> bool:
+    """Whether the last binding of ``name`` before ``at`` in ``script`` is a
+    ``catch``: ``catch (name)`` or a ``.catch(`` handler with the parameter
+    ``name``. These other bindings hold a value that is not an Error that the
+    page caught, and the set is closed:
+
+    - a ``const``, ``let`` or ``var`` of the name, also in a list whose
+      earlier items hold no parenthesis, brace or bracket;
+    - a ``const``, ``let`` or ``var`` that destructures an object or an
+      array into the name, also with a default;
+    - a parameter of a ``function``, also a destructured one;
+    - a parameter of an arrow function, in a list, destructured or bare.
+
+    A call argument and a key of an object do not bind the name."""
+    word = rf"(?<![\w.$:]){name}\b(?!\s*:)"
+    caught = re.compile(rf"catch\s*\(\s*{name}\s*\)|\.catch\(\s*\(?\s*{name}\b")
+    other = re.compile(
+        rf"(?:const|let|var)\s+(?:[^;(){{}}\[\]]*,\s*)?{word}"
+        rf"|(?:const|let|var)\s*[{{\[][^;=]*{word}\s*[,}}\]=]"
+        rf"|function\s*\w*\s*\([^)]*{word}\b"
+        rf"|\([^()]*{word}[^()]*\)\s*=>"
+        rf"|(?<![\w.$]){name}(?=\s*=>)"
     )
+    spans = [match.span() for match in caught.finditer(script, 0, at)]
+    bindings = [(start, True) for start, _ in spans] + [
+        (match.start(), False)
+        for match in other.finditer(script, 0, at)
+        if not any(start <= match.start() < end for start, end in spans)
+    ]
+    return bool(bindings) and max(bindings)[1]
+
+
+def _message_reads(script: str) -> list[str]:
+    """Each read of a ``.message`` in ``script`` that is not one of
+    :data:`OWN_MESSAGE_READS`, and each read of ``error.message`` or
+    ``err.message`` whose name a ``catch`` does not bind."""
+    return [
+        match.group(1)
+        for match in MESSAGE_READ.finditer(script)
+        if match.group(1) not in OWN_MESSAGE_READS
+        or (
+            match.group(1) in CAUGHT_NAMES
+            and not _bound_by_catch(script, match.group(1), match.start())
+        )
+    ]
+
+
+def test_the_message_lint_finds_a_body_read_through_an_error_name():
+    """A body that a script names ``error`` is not an Error, so the lint finds
+    its message; an Error that a ``catch`` binds passes."""
+    caught = (
+        "try { go(); } catch (error) {"
+        " log(error); log(error, 1); report({ error });"
+        " xs.forEach((errors) => errors.length);"
+        " const { reading, error: failed } = answer;"
+        " for (const row of rows) { send(row, error); }"
+        " shown(error.message); }"
+    )
+    caught_err = "try { go(); } catch (err) { xs.forEach((error) => log(error)); show(err.message); }"
+    handler = "go().catch((err) => shown(err.message));"
+    bodies = [
+        'errors.map((error) => h("li", {}, error.message))',
+        caught + " const { error } = await jsonOf(answer); show(error.message);",
+        caught + " const { error = null } = body; show(error.message);",
+        caught + " const [error] = items; show(error.message);",
+        caught + " let first, error = body; show(error.message);",
+        caught + " const first = 1, error = body; show(error.message);",
+        caught + " rows.map(({ error }) => error.message);",
+        caught + " function shown(error) { show(error.message); }",
+    ]
+
+    assert [_message_reads(each) for each in (caught, caught_err, handler)] == [[]] * 3
+    assert [_message_reads(body)[-1:] for body in bodies] == [["error"]] * len(bodies)
+
+
+def test_each_workspace_script_reads_a_message_through_refusal_message():
+    """A plain error page is not JSON, and a JSON body can hold an empty or a
+    non-string message, so a message of this service has one reader:
+    ``refusalMessage`` of service_answer.js, which ``messageOf`` calls. The
+    lint finds each other read of a ``.message`` in each script of the
+    workspace."""
     served = {
         name
         for page, scripts in PAGE_SCRIPTS.items()
         if page not in EVAL_PAGES
         for name in ((scripts,) if isinstance(scripts, str) else scripts)
-    }
-    found = {name: unguarded.findall(page_javascript(name)) for name in served}
+    } - {"service_answer.js"}
+    found = {name: _message_reads(page_javascript(name)) for name in served}
     assert {name: hits for name, hits in found.items() if hits} == {}
+
+
+def test_the_login_pages_read_each_answer_through_service_answer():
+    """The login pages load service_answer.js before their own script, so
+    their script reads each answer through ``jsonOf`` and each message
+    through ``messageOf`` or ``refusalMessage``: it holds no ``.json()`` and
+    no other read of a ``.message``."""
+    from webapp.login import _PASSKEY_SCRIPT
+    from webapp.page import client_script
+
+    own = _PASSKEY_SCRIPT.split(client_script("passkey.js"), 1)[1]
+    assert (re.findall(r"\.json\(\)", own), _message_reads(own)) == ([], [])
 
 
 #: Each client component that no page loads, with the test that mounts it.
@@ -2029,12 +2134,10 @@ def test_the_reading_editor_knows_each_value_of_a_reading():
 
 #: Each script that calls ``.json()``, with the count of its calls and the
 #: count of them that have no ``.catch(`` directly on them. ``jsonOf`` of
-#: service_answer.js is the one read, and each page loads that script.
-#: passkey.js reads its own answers, since the login pages load no
-#: service_answer.js.
+#: service_answer.js is the one read, and each page that reads a refusal
+#: loads that script.
 JSON_READS: dict[str, tuple[int, int]] = {
     "service_answer.js": (1, 0),
-    "passkey.js": (1, 0),
     # "Log out" reads the answer's next page on each page, also the plain
     # page of a member, which loads no service_answer.js.
     "sidebar.js": (1, 0),

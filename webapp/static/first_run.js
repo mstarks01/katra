@@ -435,13 +435,15 @@
           toLogin();
           return;
         }
-        fail(refusal?.message ?? "The service could not start the analysis. Try again.");
+        fail(refusalMessage(refusal) ?? "The service could not start the analysis. Try again.");
         return;
       }
       if (!started.ok) {
         fail(await messageOf(started, "The service could not start the analysis. Try again."));
-        // A chosen file or Control can be gone: the list shows it as missing.
-        if (chosen.size) loadFiles();
+        // A chosen file, a diagram's reading or a Control can be gone: the
+        // lists show it as missing.
+        if (chosen.size || formDiagrams.fileIds().length) loadFiles();
+        formDiagrams.recheck();
         formControls.load();
         return;
       }
@@ -699,7 +701,7 @@
       // A refusal can carry a contradiction beside its message, so the page
       // reads the body once here.
       const data = await jsonOf(response);
-      const problem = data?.message ?? "The service did not save these answers. Retry.";
+      const problem = refusalMessage(data) ?? "The service did not save these answers. Retry.";
       if (response.ok && data) {
         acknowledge(sent);
         // A batch that left edits behind is followed by the next one.
@@ -1303,7 +1305,8 @@
     }
     try {
       if (!response.ok || !data) {
-        refuse(data?.message ? `${unsaved} ${data.message}` : unsaved);
+        const said = refusalMessage(data);
+        refuse(said ? `${unsaved} ${said}` : unsaved);
         return false;
       }
       answerProblem.hidden = true;
@@ -1877,7 +1880,7 @@
         const item = document.createElement("li");
         const code = document.createElement("code");
         code.textContent = issue.code;
-        item.append(code, " " + issue.message);
+        item.append(code, " " + (refusalMessage(issue) ?? ""));
         issues.append(item);
       }
       fail(lead, issues);
@@ -1888,7 +1891,7 @@
     });
     stream.addEventListener("failed", (event) => {
       stream.close();
-      fail(JSON.parse(event.data).message);
+      fail(refusalMessage(JSON.parse(event.data)) ?? "The analysis failed.");
     });
   };
 

@@ -1657,7 +1657,7 @@ _LOGIN_PAGE = (
 
 _PASSKEY_SCRIPT = (
     '"use strict";\n'
-    + client_scripts("passkey.js")
+    + client_scripts("service_answer.js", "passkey.js")
     + r"""
 const shown = (message) => { document.getElementById("error").textContent = message || ""; };
 const setup = document.getElementById("setup");
@@ -1694,12 +1694,16 @@ if (setup) {
   // page adds the provider. An administrator's passkeys still log in.
   document.getElementById("people-oidc").addEventListener("click", async () => {
     try {
-      const listed = await (await fetch("/identity-sources/list")).json();
-      const passkeySource = listed.sources.find((source) => source.kind === "passkey");
+      const listedAnswer = await fetch("/identity-sources/list");
+      if (!listedAnswer.ok) throw new Error(await messageOf(listedAnswer, "The change failed."));
+      const listed = await jsonOf(listedAnswer);
+      const passkeySource = Array.isArray(listed?.sources)
+        ? listed.sources.find((source) => source.kind === "passkey") : null;
+      if (!passkeySource) throw new Error("The change failed.");
       const answer = await fetch(`/identity-sources/${encodeURIComponent(passkeySource.id)}/status`,
         {method: "PUT", headers: {"Content-Type": "application/json"},
           body: JSON.stringify({enabled: false})});
-      if (!answer.ok) throw new Error((await answer.json()).message);
+      if (!answer.ok) throw new Error(await messageOf(answer, "The change failed."));
       location.assign("/identity-sources");
     } catch (error) { shown(error.message || "The change failed."); }
   });
@@ -1715,9 +1719,13 @@ if (invitation) {
     if (!code) return;
     const answer = await fetch("/invitation/oidc", {method: "POST",
       headers: {"Content-Type": "application/json"}, body: JSON.stringify({code})});
-    const data = await answer.json().catch(() => ({}));
+    const data = (await jsonOf(answer)) || {};
     if (answer.status === 409 && data.passkey) { invitation.hidden = false; return; }
-    if (!answer.ok) { shown(data.message || "The invitation is not valid."); return; }
+    if (!answer.ok) { shown(refusalMessage(data) ?? "The invitation is not valid."); return; }
+    if (typeof data.source !== "string" || typeof data.next !== "string") {
+      shown("The invitation is not valid.");
+      return;
+    }
     document.getElementById("invitation-provider-rule").textContent =
       `An administrator invited you. Log in through ${data.source} to make your account.`;
     const go = document.getElementById("invitation-provider-go");
@@ -1745,6 +1753,10 @@ if (link) {
     if (!code) { shown("The link holds no Link Code. Open the link that you got."); return; }
     try { started = await passkeys.post("/link/options", {code}); }
     catch (error) { shown(error.message); return; }
+    if (typeof started?.account !== "string" || !Array.isArray(started.passkeys)) {
+      shown("The service did not answer as expected. Open the link again.");
+      return;
+    }
     document.getElementById("link-account").textContent =
       `This Link Code adds a passkey to the account ${started.account}.`;
     const list = document.getElementById("link-passkeys");
@@ -1779,8 +1791,9 @@ if (providers) {
   // The identity providers first, and the passkey button below (user story 8).
   (async () => {
     const answer = await fetch("/login/sources");
-    if (!answer.ok) return;
-    (await answer.json()).sources.forEach((source) => {
+    const listed = answer.ok ? await jsonOf(answer) : null;
+    if (!Array.isArray(listed?.sources)) return;
+    listed.sources.forEach((source) => {
       const button = document.createElement("button");
       button.type = "button";
       button.textContent = source.available

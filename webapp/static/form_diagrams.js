@@ -25,8 +25,15 @@ const formDiagrams = (() => {
     failed: "Failed",
     missing: "Missing: this diagram expired or was deleted. Add the image again.",
   };
-  // The states that hold back "Prepare analysis".
-  const WAITING = new Set(["reading", "review", "failed", "missing"]);
+  // The states that hold back "Prepare analysis", each with its words in the
+  // line under it, in the order of that line.
+  const WAIT_WORDS = {
+    reading: "reading",
+    review: "to review",
+    failed: "failed",
+    missing: "missing",
+  };
+  const WAITING = new Set(Object.keys(WAIT_WORDS));
   const FILES_NOTE = "Confirm changes the reading in Files, and each later analysis that uses this file uses it.";
 
   const rows = [];
@@ -52,6 +59,9 @@ const formDiagrams = (() => {
 
   // ---- the list ----
 
+  // How many image rows hold back "Prepare analysis".
+  const waitingCount = () => rows.filter((row) => WAITING.has(row.state)).length;
+
   const draw = () => {
     const list = el("diagram-rows");
     const lines = rows.map((row) => {
@@ -68,9 +78,13 @@ const formDiagrams = (() => {
     // The Mermaid upload's row stays first.
     list.replaceChildren(el("diagram-note"), ...lines);
     list.hidden = !rows.length && !mermaid();
-    const waiting = rows.filter((row) => WAITING.has(row.state)).length;
+    const waiting = waitingCount();
+    const counts = Object.entries(WAIT_WORDS)
+      .map(([state, words]) => [rows.filter((row) => row.state === state).length, words])
+      .filter(([count]) => count)
+      .map(([count, words]) => `${count} ${words}`);
     const hint = el("diagram-wait");
-    hint.textContent = waiting === 1 ? "1 diagram needs review." : `${waiting} diagrams need review.`;
+    hint.textContent = `${waiting === 1 ? "1 diagram is" : `${waiting} diagrams are`} not ready: ${counts.join(", ")}.`;
     hint.hidden = !waiting;
     changed();
   };
@@ -91,7 +105,7 @@ const formDiagrams = (() => {
     if (asked.status === 404) setState(row, "missing");
     else if (asked.error) return;
     else if (asked.body.state === "reading") setState(row, "reading");
-    else if (asked.body.state === "failed") setState(row, "failed", asked.body.message);
+    else if (asked.body.state === "failed") setState(row, "failed", refusalMessage(asked.body) ?? "The service did not read this image.");
     else {
       row.reading = asked.body;
       setState(row, asked.body.state === "confirmed" ? "confirmed" : "review");
@@ -256,14 +270,17 @@ const formDiagrams = (() => {
     reader.readAsDataURL(file);
   });
 
-  const addDirect = async (file, fail) => {
+  // An image over the size limit gets a Failed row with the reason, so the
+  // refusal shows beside the image's name.
+  const addDirect = async (file) => {
+    const row = { key: nextKey++, source: "direct", name: file.name, file, readingId: null, reading: null };
+    rows.push(row);
     if (file.size > IMAGES.max_bytes) {
-      fail(`${file.name}: ${IMAGES.too_large}`);
+      setState(row, "failed", IMAGES.too_large);
+      draw();
       return;
     }
-    const row = { key: nextKey++, source: "direct", name: file.name, file, readingId: null, reading: null };
     setState(row, "reading");
-    rows.push(row);
     draw();
     let data;
     try {
@@ -297,14 +314,13 @@ const formDiagrams = (() => {
     isImage,
     redraw: draw,
     count: () => rows.length,
-    // How many image rows hold back "Prepare analysis".
-    waiting: () => rows.filter((row) => WAITING.has(row.state)).length,
+    waiting: waitingCount,
     // The reading ID of each image row, in the order of the list.
     readingIds: () => rows.map((row) => row.readingId),
     // Add each image of a direct upload, one row each, while the analysis
     // has room for another source. `room` is how many more sources fit.
     async addImages(files, room, fail) {
-      await Promise.all(within(files, room, fail).map((file) => addDirect(file, fail)));
+      await Promise.all(within(files, room, fail).map(addDirect));
     },
     // The Files images that the Files dialog ticks, in its order, from the
     // Files list `files`, while the analysis has room for more: `room()`
@@ -322,11 +338,23 @@ const formDiagrams = (() => {
     // The one room rule of the form's sources, for the text files too.
     within,
     fileIds: () => rows.filter((row) => row.source === "files").map((row) => row.fileId),
+    // Ask again for the reading of each direct row that holds one, so a
+    // reading that the service no longer holds shows as Missing.
+    async recheck() {
+      await Promise.all(rows.filter((row) => row.source === "direct" && row.readingId).map(askDirect));
+      // A review stays on no row whose reading is gone.
+      if (open && open.state === "missing") closeReview();
+      draw();
+    },
     // Read the state of each Files row again from the Files list `files`.
     refreshFiles(files) {
       for (const row of rows.filter((each) => each.source === "files")) {
-        if (open === row) continue;
-        fromFile(row, files.find((file) => file.id === row.fileId));
+        const file = files.find((each) => each.id === row.fileId);
+        // The open review keeps its row's state, unless the file is gone:
+        // the review then closes, and the row shows Missing.
+        if (open === row && file) continue;
+        if (open === row) closeReview();
+        fromFile(row, file);
       }
       draw();
     },

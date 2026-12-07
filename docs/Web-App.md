@@ -411,33 +411,40 @@ transcripts and Mermaid diagrams that you add to any of your analyses
   `DELETE /workspace/files/{file_id}` removes the row, the text or the image,
   and the readings of the file, and keeps nothing.
 - **Upload a diagram image.** Where the model row of `read_image` states
-  `reads_images`, the page also takes a PNG, JPEG, WebP, GIF, BMP or TIFF
-  image of 10 MB or less (`MAX_IMAGE_BYTES` in `katra.images`). Otherwise the
-  page offers no image, and `POST /workspace/files/images` refuses one. The
-  page sends the name and the image's bytes as base64 in JSON. The server
-  refuses a HEIC file by its first bytes and asks for a JPEG or a PNG export.
-  It decodes the image in the sandbox, keeps the decoded PNG as the file, and
-  reads it at once into a draft **Reading**, so the upload takes as long as
-  one model call. Where the reading fails, the server keeps no file, and the
-  dialog shows the reason. The list shows the format "PNG image" and the state
-  of the file's readings, with a "Review" link.
-- **Review a reading.** `/files/{file_id}/reading` mounts the reading editor
-  on the file's draft, or on its confirmed reading where the file holds no
-  draft. The thumbnail is the PNG that `GET /workspace/files/{file_id}/image`
-  serves. The page saves each edit of a draft, one save at a time, so the
-  service keeps the newest edit. An edit of a confirmed reading
+  `reads_images`, the page also takes a PNG, JPEG, WebP, GIF, BMP or TIFF image
+  of 10 MB or less (`MAX_IMAGE_BYTES` in `katra.images`). Otherwise the page
+  offers no image, and `POST /workspace/files/images` refuses one. The page
+  sends the name and the image's bytes as base64 in JSON. The server refuses a
+  HEIC file by its first bytes and asks for a JPEG or a PNG export. It decodes
+  the image in the sandbox, keeps the decoded PNG as the file, and reads it at
+  once into a draft **Reading**, so the upload takes as long as one model call.
+  Where the reading fails, the server keeps no file, and the dialog shows the
+  reason. The answer opens the review of the new file. Cancel or Escape during
+  the read closes the dialog. The server goes on with the read, and the page
+  stays on Files. When the read ends, the page names the file in Files, or says
+  why the file is not there. Where the answer is lost, or is not a refusal with
+  the service's message, the page says, in the dialog or above the list, that it
+  does not know whether the file is in Files, and reads the list again. The list
+  shows the format "PNG image" and the state of the file's readings, with a
+  "Review" link.
+- **Review a reading.** `/files/{file_id}/reading` mounts the reading editor on
+  the file's draft, or on its confirmed reading where the file holds no draft.
+  The thumbnail is the PNG that `GET /workspace/files/{file_id}/image` serves. A
+  click on the thumbnail pins the large image open. Escape and a click outside
+  the thumbnail close it. The page saves each edit of a draft, one save at a
+  time, so the service keeps the newest edit. An edit of a confirmed reading
   goes with its confirm. The server checks each reading again, and the page
   shows its refusal, such as an emoji in a name or a data flow that ends at a
-  trust boundary. "Read again" writes a new draft beside the confirmed
-  reading, and a second "Read again" replaces that draft. "Read again"
-  discards the draft and its unsaved edit. "Read again" decodes
-  the stored PNG, so the reading takes the size of the upload from the file,
-  and the page still shows "shrunk from W × H to W × H". An administrator's
-  "Read again" on another account's file reserves that account's tokens and
-  takes that account's one place in the image decode. The confirm of a draft
-  deletes the confirmed reading that it replaces, and a discard deletes the
-  draft. A draft stays until you confirm it, discard it or delete the image.
-  The delete of an image deletes its readings (ADR 0164).
+  trust boundary. "Read again" writes a new draft beside the confirmed reading,
+  and a second "Read again" replaces that draft. "Read again" discards the draft
+  and its unsaved edit. "Read again" decodes the stored PNG, so the reading
+  takes the size of the upload from the file, and the page still shows "shrunk
+  from W × H to W × H". An administrator's "Read again" on another account's
+  file reserves that account's tokens and takes that account's one place in the
+  image decode. The confirm of a draft deletes the confirmed reading that it
+  replaces, and a discard deletes the draft. A draft stays until you confirm it,
+  discard it or delete the image. The delete of an image deletes its readings
+  (ADR 0164).
 
 The plus button in the description box opens a menu with two items. "Upload
 from computer" reads a file from your computer. "Select from Files" opens a
@@ -470,9 +477,10 @@ other sources of the form.
   `429`. The direct upload keeps no file:
   the reading row holds the image name and lasts one day (ADR 0164).
 - **The states.** Each image row shows *Reading*, *Failed* with the reason,
-  *Review* or *Confirmed*. A Files image enters the list with the state of its
-  Files reading; with a draft and a confirmed reading, the form uses the
-  confirmed one.
+  *Review* or *Confirmed*. An image over 10 MB gets a *Failed* row with the
+  size refusal, and the page sends nothing. A Files image enters the list
+  with the state of its Files reading; with a draft and a confirmed reading,
+  the form uses the confirmed one.
 - **The review.** "Review" opens the reading editor under the list, one row at
   a time and in any order. "Open" opens a confirmed row again. The edits and
   the confirm of a direct row go to `PUT /workspace/readings/{reading_id}` and
@@ -498,8 +506,12 @@ other sources of the form.
   (`BUSY_TRIES`, `BUSY_WAIT_SECONDS`, `DECODE_TIMEOUT_SECONDS`). A try that
   meets the refusal spends nothing.
 - **The wait.** "Prepare analysis" stays disabled while a row is *Reading*,
-  *Review*, *Failed* or *Missing*, and a line says how many diagrams need
-  review.
+  *Review*, *Failed* or *Missing*. A line counts the rows of each such state,
+  such as "3 diagrams are not ready: 1 reading, 1 to review, 1 failed."
+- **A refusal.** Where the service refuses the submission, the form reads
+  Files again and asks again for the reading of each direct row. The row of
+  a gone Files image or of a gone reading shows *Missing*, and an open review
+  of that row closes.
 - **A login.** The form that the page keeps over a login holds each row's
   reading ID and never an image. After the login, the form reads each ID
   again. A reading that expired, that was deleted or that another account
