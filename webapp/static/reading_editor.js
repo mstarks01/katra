@@ -598,13 +598,14 @@ function mountReadingEditor(container, reading, {
       rows.push({ item: { kind: "trust_boundary", key: b.key }, label: `${capital(BOUNDARY)} ${b.name}`,
         why: ["The model made up this name."] }));
     elements.forEach(e => {
+      const between = e.boundary === null ? joined(e) : [];
       const why = [
         e.name_stated ? null : "The model made up this name.",
         e.type !== "unknown" ? null
           : e.origin !== ORIGINS.added && !added.has(e.key) ? "The model could not tell the type." : "Choose a type.",
         added.has(e.key) ? `The reading added this element, because a ${FLOW} ends at an empty ${BOUNDARY} or group of this name.` : null,
-        e.boundary !== null || joined(e).length < 2 ? null
-          : `Its ${FLOW}s reach more than one ${BOUNDARY}: ${listed(joined(e).map(b => b.name))}. If it sits between them,`
+        between.length < 2 ? null
+          : `Its ${FLOW}s reach more than one ${BOUNDARY}: ${listed(between.map(b => b.name))}. If it sits between them,`
             + ` as a firewall does, put it in a ${BOUNDARY} of its own, or keep it in "${UNPLACED}".`,
       ].filter(Boolean);
       if (why.length) rows.push({ item: { kind: "element", key: e.key }, label: e.name, why });

@@ -3906,55 +3906,59 @@ def test_the_reading_editor_draws_each_column_as_wide_as_its_elements(browser):
 
 
 def test_the_check_list_names_an_unplaced_element_between_trust_boundaries(browser):
-    """A firewall in no trust boundary, with data flows into the DMZ and the
-    LAN, gets a note in the list to check that names both; an unplaced
-    router whose flows reach no trust boundary, and a placed switch whose
-    flows reach two, get none."""
-    from katra.readings import (
-        ImageRead,
-        ReadEdge,
-        ReadEnd,
-        ReadGroup,
-        ReadNode,
-        flatten,
-    )
+    """An element in no trust boundary whose data flows reach two or more
+    gets a note in the list to check that names each once, in the reading's
+    order; a flow end at a trust boundary counts as that trust boundary. A
+    placed element that reaches two, and an unplaced one that reaches one,
+    get none."""
 
-    def node(name, group):
-        return ReadNode(
-            name=name, technology="", type="process", group=group, name_stated=True
-        )
+    def zone(name):
+        return {"name": name, "name_stated": True, "origin": "read"}
 
-    def edge(source, target):
-        return ReadEdge(
-            source=ReadEnd(kind="node", name=source),
-            target=ReadEnd(kind="node", name=target),
-            direction="two_ways",
-            data="",
-            protocol="",
-        )
+    def element(name, boundary):
+        return {
+            "name": name,
+            "technology": "",
+            "type": "process",
+            "trust_boundary": boundary,
+            "name_stated": True,
+            "origin": "read",
+        }
 
-    read = ImageRead(
-        outcome="dfd",
-        groups=tuple(
-            ReadGroup(name=name, kind="trust_zone", parent=None, name_stated=True)
-            for name in ("DMZ Segment", "LAN Segment")
-        ),
-        nodes=(
-            node("Internet", None),
-            node("Router", None),
-            node("Firewall", None),
-            node("DMZ Switch", "DMZ Segment"),
-            node("LAN Switch", "LAN Segment"),
-        ),
-        edges=(
-            edge("Internet", "Router"),
-            edge("Router", "Firewall"),
-            edge("Firewall", "DMZ Switch"),
-            edge("Firewall", "LAN Switch"),
-            edge("DMZ Switch", "LAN Switch"),
-        ),
-    )
-    page, errors = _editor_page(browser, flatten(read).model_dump(mode="json"))
+    def flow(source, destination, kind="element"):
+        return {
+            "source": {"kind": "element", "name": source},
+            "destination": {"kind": kind, "name": destination},
+            "direction": "two_ways",
+            "data": "",
+            "protocol": "",
+            "origin": "read",
+        }
+
+    reading = {
+        "trust_boundaries": [zone("DMZ"), zone("LAN"), zone("Management")],
+        "elements": [
+            element("Firewall", None),
+            element("Backup", None),
+            element("DMZ Switch", "DMZ"),
+            element("DMZ Server", "DMZ"),
+            element("LAN Switch", "LAN"),
+            element("Admin PC", "Management"),
+        ],
+        "data_flows": [
+            flow("Firewall", "DMZ Switch"),
+            flow("Firewall", "DMZ Server"),
+            flow("Firewall", "LAN Switch"),
+            flow("Firewall", "Management", kind="trust_boundary"),
+            flow("LAN Switch", "DMZ Switch"),
+            flow("LAN Switch", "Admin PC"),
+            flow("Backup", "Admin PC"),
+        ],
+        "end_marks": [],
+        "added_elements": [],
+        "open_groups": [],
+    }
+    page, errors = _editor_page(browser, reading)
     rows = page.locator(".reading-check li").all_inner_texts()
     page.close()
 
@@ -3962,9 +3966,9 @@ def test_the_check_list_names_an_unplaced_element_between_trust_boundaries(brows
     noted = [row for row in rows if "sits between them" in row]
     assert noted == [
         (
-            "Firewall Its data flows reach more than one trust boundary: DMZ Segment"
-            " and LAN Segment. If it sits between them, as a firewall does, put it in a trust"
-            ' boundary of its own, or keep it in "No trust boundary stated".'
+            "Firewall Its data flows reach more than one trust boundary: DMZ, LAN"
+            " and Management. If it sits between them, as a firewall does, put it in"
+            ' a trust boundary of its own, or keep it in "No trust boundary stated".'
         )
     ]
 
