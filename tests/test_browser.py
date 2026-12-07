@@ -3925,10 +3925,10 @@ def test_the_check_list_names_an_unplaced_element_between_trust_boundaries(brows
             "origin": "read",
         }
 
-    def flow(source, destination, source_kind="element", kind="element"):
+    def flow(source, destination, source_kind="element", destination_kind="element"):
         return {
             "source": {"kind": source_kind, "name": source},
-            "destination": {"kind": kind, "name": destination},
+            "destination": {"kind": destination_kind, "name": destination},
             "direction": "two_ways",
             "data": "",
             "protocol": "",
