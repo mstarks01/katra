@@ -1988,8 +1988,11 @@ def _bound_by_catch(script: str, name: str, at: int) -> bool:
     name binds a value that is not an Error that the page caught."""
     caught = re.compile(rf"catch\s*\(\s*{name}\s*\)|\.catch\(\s*\(?\s*{name}\b")
     other = re.compile(
-        rf"(?:const|let|var)\s+{name}\b|\(\s*{name}\s*[,)]|,\s*{name}\s*[,)]"
+        rf"(?:const|let|var)\s+{name}\b"
+        rf"|function\s*\w*\s*\([^)]*(?<![\w.$]){name}\b"
+        rf"|\([^()]*(?<![\w.$]){name}\s*(?:,[^()]*)?\)\s*=>"
         rf"|(?<![\w.$]){name}(?=\s*=>)"
+        rf"|\{{[^{{}}]*(?<![\w.$:]){name}\s*[,}}]"
     )
     spans = [match.span() for match in caught.finditer(script, 0, at)]
     bindings = [(start, True) for start, _ in spans] + [
@@ -2018,15 +2021,17 @@ def _message_reads(script: str) -> list[str]:
 def test_the_message_lint_finds_a_body_read_through_an_error_name():
     """A body that a script names ``error`` is not an Error, so the lint finds
     its message; an Error that a ``catch`` binds passes."""
-    body = 'errors.map((error) => h("li", {}, error.message))'
-    caught = "try { go(); } catch (error) { shown(error.message); }"
+    caught = "try { go(); } catch (error) { log(error); shown(error.message); }"
     handler = "go().catch((err) => shown(err.message));"
+    bodies = [
+        'errors.map((error) => h("li", {}, error.message))',
+        caught + " const { error } = await jsonOf(answer); show(error.message);",
+        caught + " rows.map(({ error }) => error.message);",
+        caught + " function shown(error) { show(error.message); }",
+    ]
 
-    assert (_message_reads(body), _message_reads(caught), _message_reads(handler)) == (
-        ["error"],
-        [],
-        [],
-    )
+    assert (_message_reads(caught), _message_reads(handler)) == ([], [])
+    assert [_message_reads(body)[-1:] for body in bodies] == [["error"]] * len(bodies)
 
 
 def test_each_workspace_script_reads_a_message_through_refusal_message():
