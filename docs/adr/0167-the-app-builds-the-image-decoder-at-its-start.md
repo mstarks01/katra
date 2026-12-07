@@ -25,8 +25,9 @@ also left the old binary in place.
 before it serves, as it installs the diagram reader. Cargo builds only what
 changed, so the build is quick where the decoder is up to date, and a changed
 source is built again. The build checks each crate against `Cargo.lock`. It
-waits at most 900 seconds. The app finds cargo on `PATH`, else in
-`$CARGO_HOME/bin`, where rustup puts it.
+waits at most 900 seconds. The app uses rustup's cargo in `$CARGO_HOME/bin`
+first, else the cargo on `PATH`: only rustup's cargo reads
+`rust-toolchain.toml`.
 
 **The app installs no Rust.** That would download and run an installer at a
 start. Where no cargo is installed and no decoder is built, the app starts with
