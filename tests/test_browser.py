@@ -3905,6 +3905,70 @@ def test_the_reading_editor_draws_each_column_as_wide_as_its_elements(browser):
     assert sorted(widths) == [one, one, four]
 
 
+def test_the_check_list_names_an_unplaced_element_between_trust_boundaries(browser):
+    """A firewall in no trust boundary, with data flows into the DMZ and the
+    LAN, gets a note in the list to check that names both; an unplaced
+    router whose flows reach no trust boundary, and a placed switch whose
+    flows reach two, get none."""
+    from katra.readings import (
+        ImageRead,
+        ReadEdge,
+        ReadEnd,
+        ReadGroup,
+        ReadNode,
+        flatten,
+    )
+
+    def node(name, group):
+        return ReadNode(
+            name=name, technology="", type="process", group=group, name_stated=True
+        )
+
+    def edge(source, target):
+        return ReadEdge(
+            source=ReadEnd(kind="node", name=source),
+            target=ReadEnd(kind="node", name=target),
+            direction="two_ways",
+            data="",
+            protocol="",
+        )
+
+    read = ImageRead(
+        outcome="dfd",
+        groups=tuple(
+            ReadGroup(name=name, kind="trust_zone", parent=None, name_stated=True)
+            for name in ("DMZ Segment", "LAN Segment")
+        ),
+        nodes=(
+            node("Internet", None),
+            node("Router", None),
+            node("Firewall", None),
+            node("DMZ Switch", "DMZ Segment"),
+            node("LAN Switch", "LAN Segment"),
+        ),
+        edges=(
+            edge("Internet", "Router"),
+            edge("Router", "Firewall"),
+            edge("Firewall", "DMZ Switch"),
+            edge("Firewall", "LAN Switch"),
+            edge("DMZ Switch", "LAN Switch"),
+        ),
+    )
+    page, errors = _editor_page(browser, flatten(read).model_dump(mode="json"))
+    rows = page.locator(".reading-check li").all_inner_texts()
+    page.close()
+
+    assert errors == []
+    noted = [row for row in rows if "sits between them" in row]
+    assert noted == [
+        (
+            "Firewall Its data flows reach more than one trust boundary: DMZ Segment"
+            " and LAN Segment. If it sits between them, as a firewall does, put it in a trust"
+            ' boundary of its own, or keep it in "No trust boundary stated".'
+        )
+    ]
+
+
 def test_the_reading_editor_uses_the_stride_terms(browser):
     """The editor names an element, a data flow and a trust boundary in the
     STRIDE terms, an element with no trust boundary is under "No trust
