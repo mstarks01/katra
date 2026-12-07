@@ -282,10 +282,16 @@ def model_info(vendor: Vendor, model: str) -> dict[str, Any] | None:
     return info if info["key"] in _litellm.model_cost else None
 
 
-@cache
 def tool_models(name: VendorName) -> tuple[str, ...]:
     """The chat models that call tools on the vendor ``name``, from the
-    pinned map.
+    pinned map (:func:`_tool_entries`)."""
+    return tuple(sorted(_tool_entries(name)))
+
+
+@cache
+def _tool_entries(name: VendorName) -> dict[str, bool]:
+    """Each chat model that calls tools on the vendor ``name``, with whether
+    the pinned map marks it with ``supports_vision``.
 
     **The one reader of the model list that the Settings page suggests.** A
     name is listed where the map marks it a chat model that calls tools, the
@@ -296,7 +302,7 @@ def tool_models(name: VendorName) -> tuple[str, ...]:
     """
     vendor = vendor_for(name)
     provider = vendor.litellm_provider
-    names = set()
+    entries = {}
     for key, info in _litellm.model_cost.items():
         filed = info.get("litellm_provider") or ""
         usable = (
@@ -311,8 +317,8 @@ def tool_models(name: VendorName) -> tuple[str, ...]:
             vendor.validate_model(model, "the litellm map")
         except ValueError:
             continue
-        names.add(model)
-    return tuple(sorted(names))
+        entries[model] = bool(info.get("supports_vision"))
+    return entries
 
 
 def takes_thinking(vendor: Vendor, model: str) -> bool:
@@ -455,9 +461,7 @@ def image_models(name: VendorName) -> tuple[str, ...]:
     ``read_image`` runs on: each one that :func:`reads_images` passes, from
     :func:`tool_models` and from the vendor's own list."""
     vendor = vendor_for(name)
-    names = {
-        model for model in tool_models(name) if _mapped_reads_images(vendor, model)
-    }
+    names = {model for model, vision in _tool_entries(name).items() if vision}
     for model in listed_image_models(name):
         try:
             vendor.validate_model(model, f"the model list of {name}")

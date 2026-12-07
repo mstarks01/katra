@@ -20,11 +20,10 @@ a row that stated it. So an operator who used only the Settings page got no
 image upload. The Files page then said only that it keeps text and Mermaid
 files.
 
-The pinned LiteLLM map marks image models with `supports_vision`. The map
-lags each new model. On 2026-12-07 it held 6 OpenRouter chat models that call
-tools, and neither `openrouter/openai/gpt-6-luna-pro` nor
-`openrouter/anthropic/claude-sonnet-5`. A rule on the map alone refuses most
-current OpenRouter models.
+The pinned LiteLLM map marks image models with `supports_vision`. On
+2026-12-07, the map of LiteLLM 1.104.0 held 300 OpenRouter chat models that
+call tools, and marked 234 of them. The map lags each new model, so a rule on
+the map alone refuses a new image model until the next LiteLLM pin.
 
 ## Decision
 

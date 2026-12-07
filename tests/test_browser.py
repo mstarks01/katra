@@ -1733,6 +1733,40 @@ def test_a_tier_model_suggests_the_models_of_the_vendor_just_chosen(browser, tmp
     assert "Not in the model list" in note
 
 
+def test_the_model_of_read_image_suggests_only_the_models_that_read_images(
+    browser, tmp_path
+):
+    """The tier that read_image runs on suggests image models alone, for the
+    vendor just chosen too; the other tier suggests every tool model."""
+    from katra.model_gate import image_models, tool_models
+    from tests.test_settings_env import hand_written, settings_app
+
+    app, _ = settings_app(tmp_path, hand_written(KATRA_MODEL_BASE_MODEL="not-one"))
+    base, strong = (
+        'tr[data-key="tiers.base.model"]',
+        'tr[data-key="tiers.strong.model"]',
+    )
+    for url in serve(app):
+        page, errors = opened(browser, url + "/settings")
+        page.wait_for_selector(base)
+        lists = [page.locator(f"{base} input").get_attribute("list")]
+        page.select_option('tr[data-key="tiers.base.vendor"] select', "openai")
+        lists.append(page.locator(f"{base} input").get_attribute("list"))
+        offered = page.locator(f"#{lists[-1]} option").evaluate_all(
+            "(options) => options.map((option) => option.value)"
+        )
+        other = page.locator(f"{strong} input").get_attribute("list")
+        note = page.locator(base).inner_text()
+        page.close()
+    assert errors == [], f"the settings page raised: {errors}"
+    assert lists[-1] == "image-models-openai"
+    assert all(name.startswith("image-models-") for name in lists)
+    assert other.startswith("models-")
+    assert offered == list(image_models("openai"))
+    assert set(offered) < set(tool_models("openai"))
+    assert "The save refuses a model that reads no image" in note
+
+
 def test_a_saved_vendor_that_names_an_object_key_still_draws_the_table(
     browser, tmp_path
 ):
