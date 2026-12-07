@@ -510,7 +510,8 @@ other sources of the form.
   such as "3 diagrams are not ready: 1 reading, 1 to review, 1 failed."
 - **A refusal.** Where the service refuses the submission, the form reads
   Files again and asks again for the reading of each direct row. The row of
-  a gone Files image or of a gone reading shows *Missing*.
+  a gone Files image or of a gone reading shows *Missing*, and an open review
+  of that row closes.
 - **A login.** The form that the page keeps over a login holds each row's
   reading ID and never an image. After the login, the form reads each ID
   again. A reading that expired, that was deleted or that another account

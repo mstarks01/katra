@@ -9624,13 +9624,12 @@ def test_an_answer_with_no_id_closes_the_dialog_and_gives_save_back(image_form):
     page.wait_for_selector("#upload-dialog[open]")
     page.click("#upload-save")
     page.wait_for_selector("#files-notice:not([hidden])")
+    notice = page.inner_text("#files-notice")
     upload_to_files(page, "notes.txt", "Ana: hi")
     page.wait_for_selector("#upload-dialog[open]")
 
     assert errors == []
-    assert page.inner_text("#files-notice") == (
-        "“net.png” is in Files. Select Review to check its reading."
-    )
+    assert notice == "“net.png” is in Files. Select Review to check its reading."
     assert page.is_enabled("#upload-save")
 
 
