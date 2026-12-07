@@ -263,9 +263,12 @@ to text before submitting; there is no multipart upload and no file parsing.
 The service removes each emoji from the text of each source before it
 stores the source. An emoji goes with its selectors, its skin-tone modifiers,
 its joiners and the other parts of its sequence, and one sequence counts as
-one emoji. A character such as U+2764 followed by U+FE0F is an emoji, but the
-same character with no U+FE0F is text and stays. The service refuses a source
-of only emoji with `400`, because the removal leaves no text.
+one emoji. An emoji is each character with the Unicode property `Emoji`,
+such as U+2194 (↔) or U+2764 (❤), but not the characters that the service
+keeps: `#`, `*`, the digits 0 to 9, © (U+00A9), ® (U+00AE) and ™ (U+2122).
+A kept character followed by U+FE0F or U+20E3 is an emoji too, and goes.
+The service refuses a source of only emoji with `400`, because the removal
+leaves no text.
 
 ```json
 201 Created
