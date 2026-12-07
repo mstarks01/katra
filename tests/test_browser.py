@@ -9129,7 +9129,7 @@ def image_form(browser, tiers, monkeypatch):
     reader = ImageModel(model=scripted(), selection=SELECTION, sampling=SAMPLING)
     app = create_app(
         Startup(
-            settings=stub_settings(image_model=reader),
+            settings=stub_settings(images=reader),
             carried_frameworks=CARRIED,
             tiers=tiers,
             error=None,

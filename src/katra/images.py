@@ -203,12 +203,17 @@ def _cargo() -> str | None:
     return str(cargo) if cargo.is_file() else None
 
 
+#: The reason :func:`build_decoder` gives where no cargo is installed.
+NO_CARGO = "cargo is not installed"
+
+
 def build_decoder() -> str | None:
     """Build the decoder in ``image_decoder/`` from its locked crates, and
-    give why it is still missing, or ``None`` where it is built."""
+    give why the build failed, or ``None`` where it passed. Cargo builds again
+    only what changed, so a build of a decoder that is up to date is quick."""
     cargo = _cargo()
     if cargo is None:
-        return "cargo is not installed"
+        return NO_CARGO
     try:
         subprocess.run(
             [cargo, "build", "--release", "--locked", "--bin", DECODER.name],
@@ -219,11 +224,21 @@ def build_decoder() -> str | None:
             check=True,
         )
     except subprocess.CalledProcessError as exc:
-        last = exc.stderr.strip().splitlines()[-1:] or ["no output"]
-        return f"cargo build failed: {last[0]}"
+        return f"cargo build failed: {_first_error(exc.stderr)}"
+    except subprocess.TimeoutExpired:
+        return f"cargo build took longer than {BUILD_TIMEOUT_SECONDS} seconds"
     except (OSError, subprocess.SubprocessError) as exc:
         return f"cargo build did not run: {exc}"
     return None if DECODER.is_file() else f"cargo build wrote no {DECODER}"
+
+
+def _first_error(stderr: str) -> str:
+    """The first ``error`` line of cargo's output, which names the cause; the
+    last line only counts the errors. The last line where none starts with
+    ``error``."""
+    lines = stderr.strip().splitlines()
+    errors = [line for line in lines if line.startswith("error")]
+    return (errors or lines or ["no output"])[0 if errors else -1]
 
 
 class ImageDecoderMissing(RuntimeError):

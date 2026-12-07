@@ -149,7 +149,7 @@ from katra.authorization import (
 from katra.config_files import stored_secret
 from katra.diagrams import install_reader, reader_fault
 from katra.frameworks import package_for
-from katra.images import BUILD_HINT, DECODER, build_decoder
+from katra.images import BUILD_HINT, DECODER, NO_CARGO, build_decoder
 from katra.log_lines import LOG_CONFIG, RequestIds
 from katra.model_tiers import ModelTierConfig
 from katra.network import HSTS, NetworkSettings, network_settings
@@ -740,16 +740,28 @@ def prepare_diagram_reader() -> None:
 
 
 def prepare_image_decoder() -> None:
-    """Build the image decoder where it is not built, as
-    :func:`prepare_diagram_reader` installs the diagram reader (ADR 0122).
+    """Build the image decoder where cargo is installed, so a decoder whose
+    source changed is built again (ADR 0167).
 
-    Where the build fails, it logs a warning that names the reason and the
-    fix, and it returns, so the app still starts with image upload off.
+    Cargo builds only what changed. Where the build fails, it logs a warning
+    that names the reason, and it returns, so the app still starts: with the
+    decoder it has, or with image upload off and the fix in the warning. An
+    install with a decoder and no cargo, such as the container image, logs
+    nothing.
     """
-    if DECODER.is_file():
+    built = DECODER.is_file()
+    if not built:
+        logger.info("building the image decoder; a first build can take minutes")
+    fault = build_decoder()
+    if fault is None or (built and fault == NO_CARGO):
         return
-    logger.info("building the image decoder; a first build can take minutes")
-    if fault := build_decoder():
+    if built:
+        logger.warning(
+            "the image decoder did not build again, so the app runs the decoder"
+            " it has: %s",
+            fault,
+        )
+    else:
         logger.warning(
             "the image decoder is not built, so image upload is off: %s; %s",
             fault,

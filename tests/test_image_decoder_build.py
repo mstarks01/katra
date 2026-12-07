@@ -1,4 +1,4 @@
-"""The build of the image decoder at the start of the app (ADR 0166)."""
+"""The build of the image decoder at the start of the app (ADR 0167)."""
 
 from __future__ import annotations
 
@@ -9,10 +9,10 @@ import subprocess
 import pytest
 
 from katra import images
-from katra.images import BUILD_HINT, build_decoder
+from katra.images import BUILD_HINT, NO_CARGO, build_decoder
 from tests.test_settings_save import App
 from webapp import main
-from webapp.image_files import NO_DECODER_BUILT, NO_IMAGES, images_off
+from webapp.cell import DECODER_NOT_BUILT, MODEL_READS_NO_IMAGE, images_off
 
 
 @pytest.fixture
@@ -57,16 +57,32 @@ class TestTheBuild:
             )
         ]
 
-    def test_a_failed_build_gives_its_last_line(self, built, monkeypatch):
+    def test_a_failed_build_gives_its_first_error_line(self, built, monkeypatch):
+        stderr = (
+            "   Compiling katra-image-decoder v0.1.0\n"
+            "error[E0463]: can't find crate for `std`\n"
+            "  = note: the `x86_64-unknown-linux-musl` target may not be installed\n"
+            "error: could not compile `katra-image-decoder` due to 1 previous error\n"
+        )
+
         def fail(argv, **kwargs):
-            raise subprocess.CalledProcessError(
-                101, argv, stderr="Compiling\nerror: no musl target\n"
-            )
+            raise subprocess.CalledProcessError(101, argv, stderr=stderr)
 
         monkeypatch.setattr(shutil, "which", lambda _: "/usr/bin/cargo")
         monkeypatch.setattr(subprocess, "run", fail)
 
-        assert build_decoder() == "cargo build failed: error: no musl target"
+        assert build_decoder() == (
+            "cargo build failed: error[E0463]: can't find crate for `std`"
+        )
+
+    def test_a_timeout_says_so(self, built, monkeypatch):
+        def slow(argv, **kwargs):
+            raise subprocess.TimeoutExpired(argv, kwargs["timeout"])
+
+        monkeypatch.setattr(shutil, "which", lambda _: "/usr/bin/cargo")
+        monkeypatch.setattr(subprocess, "run", slow)
+
+        assert build_decoder() == "cargo build took longer than 900 seconds"
 
     def test_a_build_that_writes_no_decoder_says_so(self, built, monkeypatch):
         monkeypatch.setattr(shutil, "which", lambda _: "/usr/bin/cargo")
@@ -76,47 +92,78 @@ class TestTheBuild:
 
 
 class TestTheStart:
-    def test_a_built_decoder_builds_nothing(self, monkeypatch, tmp_path, caplog):
+    @pytest.fixture
+    def decoder(self, monkeypatch, tmp_path):
         decoder = tmp_path / "decoder"
-        decoder.touch()
         monkeypatch.setattr(main, "DECODER", decoder)
-        monkeypatch.setattr(main, "build_decoder", pytest.fail)
+        return decoder
+
+    def test_a_built_decoder_builds_again_and_logs_nothing(
+        self, decoder, monkeypatch, caplog
+    ):
+        """Cargo builds only what changed, so a source that changed since the
+        last build is built again."""
+        decoder.touch()
+        builds = []
+        monkeypatch.setattr(main, "build_decoder", lambda: builds.append(1))
+
+        with caplog.at_level(logging.INFO, logger="webapp"):
+            main.prepare_image_decoder()
+
+        assert builds == [1]
+        assert not caplog.records
+
+    def test_a_built_decoder_and_no_cargo_log_nothing(
+        self, decoder, monkeypatch, caplog
+    ):
+        """The container image holds a decoder and no cargo."""
+        decoder.touch()
+        monkeypatch.setattr(main, "build_decoder", lambda: NO_CARGO)
 
         with caplog.at_level(logging.INFO, logger="webapp"):
             main.prepare_image_decoder()
 
         assert not caplog.records
 
-    def test_a_failed_build_warns_with_the_fix_and_the_app_starts(
-        self, monkeypatch, tmp_path, caplog
+    def test_a_failed_rebuild_keeps_the_decoder_and_says_why(
+        self, decoder, monkeypatch, caplog
     ):
-        monkeypatch.setattr(main, "DECODER", tmp_path / "missing")
-        monkeypatch.setattr(main, "build_decoder", lambda: "cargo is not installed")
+        decoder.touch()
+        monkeypatch.setattr(main, "build_decoder", lambda: "cargo build failed: x")
+
+        with caplog.at_level(logging.INFO, logger="webapp"):
+            main.prepare_image_decoder()
+
+        [warning] = caplog.records
+        assert "runs the decoder it has: cargo build failed: x" in warning.getMessage()
+
+    def test_a_failed_build_warns_with_the_fix_and_the_app_starts(
+        self, decoder, monkeypatch, caplog
+    ):
+        monkeypatch.setattr(main, "build_decoder", lambda: NO_CARGO)
 
         with caplog.at_level(logging.INFO, logger="webapp"):
             main.prepare_image_decoder()
 
         [warning] = [r for r in caplog.records if r.levelname == "WARNING"]
-        assert "cargo is not installed" in warning.getMessage()
+        assert NO_CARGO in warning.getMessage()
         assert BUILD_HINT in warning.getMessage()
 
 
 class TestThePages:
-    def test_the_reason_names_the_decoder_where_it_is_missing(
-        self, monkeypatch, tmp_path
-    ):
-        monkeypatch.setattr("webapp.image_files.DECODER", tmp_path / "missing")
-        assert images_off() == NO_DECODER_BUILT
-        decoder = tmp_path / "decoder"
-        decoder.touch()
-        monkeypatch.setattr("webapp.image_files.DECODER", decoder)
-        assert images_off() == NO_IMAGES
+    def test_the_reason_names_each_cause(self):
+        assert images_off(decoder_built=True, model_reads=True) is None
+        assert images_off(decoder_built=False, model_reads=True).reason == (
+            f"Image upload is off. {DECODER_NOT_BUILT}"
+        )
+        both = images_off(decoder_built=False, model_reads=False).reason
+        assert DECODER_NOT_BUILT in both
+        assert MODEL_READS_NO_IMAGE in both
 
     def test_a_missing_decoder_turns_image_upload_off(self, monkeypatch, tmp_path):
         decoder = tmp_path / "decoder"
         decoder.touch()
         monkeypatch.setattr("webapp.cell.DECODER", decoder)
-        monkeypatch.setattr("webapp.image_files.DECODER", decoder)
         (tmp_path / "on").mkdir(mode=0o700)
         (tmp_path / "off").mkdir(mode=0o700)
         assert '"reads_images": true' in App(tmp_path / "on").client.get("/files").text
@@ -125,4 +172,5 @@ class TestThePages:
         page = App(tmp_path / "off").client.get("/files").text
 
         assert '"reads_images": false' in page
-        assert NO_DECODER_BUILT in page
+        assert DECODER_NOT_BUILT in page
+        assert MODEL_READS_NO_IMAGE not in page

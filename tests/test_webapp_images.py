@@ -36,13 +36,14 @@ from tests.test_image_reading import DECODED, SAMPLING, SELECTION, scripted
 from tests.test_webapp import (
     CARRIED,
     LOOPBACK,
+    MODEL_OFF,
     SAME_ORIGIN,
     posted,
     stub_settings,
     uploaded,
 )
 from webapp.cell import Startup
-from webapp.image_files import IMAGE_BODY_LIMIT, NO_IMAGES, REFUSAL_STATUS
+from webapp.image_files import IMAGE_BODY_LIMIT, REFUSAL_STATUS
 from webapp.login import NOT_FOUND
 from webapp.main import create_app
 from webapp.workspace import Workspace
@@ -73,7 +74,7 @@ class Images:
         self.model = scripted() if model is None else model
         reader = ImageModel(model=self.model, selection=SELECTION, sampling=SAMPLING)
         startup = Startup(
-            settings=stub_settings(image_model=reader if reads_images else None),
+            settings=stub_settings(images=reader if reads_images else MODEL_OFF),
             carried_frameworks=CARRIED,
             tiers=tiers,
             error=None,
@@ -135,14 +136,17 @@ class TestTheUpload:
             assert page.status_code == 200
             assert (".png" in page.text.split('accept="')[1].split('"')[0]) is accepted
             assert f'"reads_images": {str(reads).lower()}' in page.text
-            assert (NO_IMAGES in page.text) is not reads
+            assert (MODEL_OFF.reason in page.text) is not reads
 
     def test_an_upload_is_refused_where_the_row_does_not_read_images(self, tiers):
         app = Images(tiers, reads_images=False)
         refused = app.client.post(
             "/workspace/files/images", json=image_body(), headers=SAME_ORIGIN
         )
-        assert (refused.status_code, refused.json()["message"]) == (409, NO_IMAGES)
+        assert (refused.status_code, refused.json()["message"]) == (
+            409,
+            MODEL_OFF.reason,
+        )
         assert app.client.get("/workspace/files").json() == []
 
     def test_an_upload_keeps_the_decoded_png_and_reads_it_at_once(self, images):
