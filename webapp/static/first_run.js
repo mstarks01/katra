@@ -306,6 +306,11 @@
     if (images.length) formDiagrams.addImages(images, sourceRoom(), fail);
     const kept = {};
     for (const file of files.filter((each) => !images.includes(each))) {
+      const off = formDiagrams.imageOff(file.name);
+      if (off) {
+        fail(off);
+        continue;
+      }
       const read = await textFile.read(file, maxUploadBytes, "The page reads");
       if (read.error) {
         fail(read.error);

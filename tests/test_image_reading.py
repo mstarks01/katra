@@ -40,7 +40,6 @@ from katra.ladder import MAX_REASKS
 from katra.model_gate import ModelGateError
 from katra.model_tiers import (
     SUPPORTED_VERSION,
-    ModelConfigError,
     ModelTierConfig,
     TierSelection,
     load_model_tiers,
@@ -56,9 +55,7 @@ from tests.factories import PROJECT_ROOT, declared_env, sample_selection
 from tests.memory_job_store import InMemoryJobStore
 
 SAMPLING = TierSampling(max_output_tokens=16_384)
-SELECTION = TierSelection(
-    vendor="anthropic", model="claude-sonnet-5", reads_images=True
-)
+SELECTION = TierSelection(vendor="anthropic", model="claude-sonnet-5")
 PNG = b"\x89PNG\r\n\x1a\nnot-decoded-here"
 DECODED = DecodedImage(png=PNG, source_size=(3000, 1500), sent_size=(2576, 1288))
 BUDGET = BudgetPolicy(
@@ -210,7 +207,7 @@ def _tiers(vendor: str) -> ModelTierConfig:
         "version": SUPPORTED_VERSION,
         "review_independence": "shared",
         "tiers": {
-            "base": {"vendor": vendor, "model": base, "reads_images": True},
+            "base": {"vendor": vendor, "model": base},
             "strong": {"vendor": vendor, "model": strong},
         },
     }
@@ -238,7 +235,12 @@ def _build(tiers: ModelTierConfig, sampling_toml: str | None = None, tmp_path=No
 
 class TestTheBuildCheck:
     """At the build, offline, the request that LiteLLM gets for each Vendor
-    with ``reads_images`` holds one ``image_url`` part in a user message."""
+    holds one ``image_url`` part in a user message, where the model of
+    ``read_image`` reads images."""
+
+    @pytest.fixture(autouse=True)
+    def every_model_reads_images(self, monkeypatch):
+        monkeypatch.setattr("katra.binding.reads_images", lambda *_: True)
 
     @pytest.mark.parametrize("vendor", VENDOR_NAMES)
     def test_each_vendor_s_request_keeps_its_image(self, vendor):
@@ -264,14 +266,11 @@ class TestTheBuildCheck:
         with pytest.raises(ModelGateError, match="needs max_output_tokens"):
             _build(_tiers("openai"), bare, tmp_path)
 
-    def test_the_check_reads_no_vision_flag_of_the_model_map(self, monkeypatch):
-        """``supports_vision`` is a claim in a data file: the check builds the
-        request instead, so a map that says no changes nothing."""
-        import litellm
+    def test_a_model_that_reads_no_image_skips_the_check(self, monkeypatch, tmp_path):
+        monkeypatch.setattr("katra.binding.reads_images", lambda *_: False)
+        bare = "version = 6\n[tiers.base]\n[tiers.strong]\n"
 
-        monkeypatch.setattr(litellm, "supports_vision", lambda *_, **__: False)
-
-        assert _build(_tiers("anthropic"))
+        assert _build(_tiers("openai"), bare, tmp_path)
 
 
 class TestTheTokenTable:
@@ -400,12 +399,13 @@ class TestTheReading:
         assert refusal.cause == "schema"
         assert store.readings == []
 
-    def test_a_row_that_does_not_read_images_makes_no_call(self, decode, store):
+    def test_a_model_that_reads_no_image_makes_no_call(
+        self, decode, store, monkeypatch
+    ):
+        monkeypatch.setattr("katra.image_reading.reads_images", lambda *_: False)
         model = scripted()
 
-        refusal = run(
-            model, store, selection=SELECTION.model_copy(update={"reads_images": False})
-        )
+        refusal = run(model, store)
 
         assert isinstance(refusal, ReadingRefusal)
         assert refusal.cause == "model"
@@ -705,65 +705,31 @@ def job_record():
 
 
 class TestTheModelRow:
-    def test_only_read_image_or_a_tier_row_states_reads_images(self):
+    def test_the_file_states_no_reads_images(self):
+        """The code decides whether a model reads images (ADR 0166)."""
         raw = {
             "version": SUPPORTED_VERSION,
             "review_independence": "shared",
             "tiers": {
-                tier: {"vendor": "openai", "model": "gpt-4o"}
-                for tier in ("base", "strong")
-            },
-            "nodes": {
-                "extract": {"vendor": "openai", "model": "gpt-4o", "reads_images": True}
+                "base": {"vendor": "openai", "model": "gpt-4o", "reads_images": True},
+                "strong": {"vendor": "openai", "model": "gpt-4o"},
             },
         }
 
-        with pytest.raises(ValueError, match='nodes."extract": reads_images'):
-            ModelTierConfig.model_validate(raw)
-        raw["nodes"] = {"read_image": raw["nodes"]["extract"]}
-        assert (
-            ModelTierConfig.model_validate(raw).resolve_model("read_image").reads_images
-        )
-
-    @pytest.mark.parametrize(
-        ("tiers", "nodes"),
-        [
-            ({"strong": True}, {}),
-            ({"base": True}, {"read_image": True}),
-        ],
-    )
-    def test_a_row_that_read_image_does_not_run_on_cannot_state_it(self, tiers, nodes):
-        raw = {
-            "version": SUPPORTED_VERSION,
-            "review_independence": "shared",
-            "tiers": {
-                tier: {
-                    "vendor": "openai",
-                    "model": "gpt-4o",
-                    "reads_images": tiers.get(tier, False),
-                }
-                for tier in ("base", "strong")
-            },
-            "nodes": {
-                node: {"vendor": "openai", "model": "gpt-4o", "reads_images": flag}
-                for node, flag in nodes.items()
-            },
-        }
-
-        with pytest.raises(ValueError, match="read_image runs on"):
+        with pytest.raises(ValueError, match="reads_images"):
             ModelTierConfig.model_validate(raw)
 
-    def test_an_environment_model_of_another_row_is_accepted(self, tmp_path):
+    def test_an_environment_model_replaces_the_model_of_read_image(self, tmp_path):
         path = tmp_path / "model_tiers.toml"
         path.write_text(
             f'version = {SUPPORTED_VERSION}\nreview_independence = "shared"\n'
-            '[tiers.base]\nvendor = "openai"\nmodel = "gpt-4o"\nreads_images = true\n'
+            '[tiers.base]\nvendor = "openai"\nmodel = "gpt-4o"\n'
             '[tiers.strong]\nvendor = "openai"\nmodel = "gpt-4o"\n'
         )
 
-        tiers = load_model_tiers(path, env={"KATRA_MODEL_STRONG_MODEL": "gpt-4.1"})
+        tiers = load_model_tiers(path, env={"KATRA_MODEL_BASE_MODEL": "gpt-4.1"})
 
-        assert tiers.resolve_model("read_image").reads_images
+        assert tiers.resolve_model("read_image").model == "gpt-4.1"
 
     def test_a_tier_with_no_pair_names_the_nodes_that_need_it(self):
         raw = {
@@ -778,16 +744,3 @@ class TestTheModelRow:
 
         with pytest.raises(ValueError, match=r"base \(run by read_image\)"):
             ModelTierConfig.model_validate(raw)
-
-    def test_an_environment_model_cannot_take_the_file_s_reads_images(self, tmp_path):
-        """reads_images states a fact of the model in the file, so a variable
-        that replaces that model is refused."""
-        path = tmp_path / "model_tiers.toml"
-        path.write_text(
-            f'version = {SUPPORTED_VERSION}\nreview_independence = "shared"\n'
-            '[tiers.base]\nvendor = "openai"\nmodel = "gpt-4o"\nreads_images = true\n'
-            '[tiers.strong]\nvendor = "openai"\nmodel = "gpt-4o"\n'
-        )
-
-        with pytest.raises(ModelConfigError, match="reads_images"):
-            load_model_tiers(path, env={"KATRA_MODEL_BASE_MODEL": "gpt-4.1"})

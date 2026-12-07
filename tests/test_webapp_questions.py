@@ -719,6 +719,7 @@ const settle = () => new Promise((r) => setTimeout(r, 0));
 #: What the form reads of the image upload: a service that reads no image.
 _DIAGRAM_IMAGES = {
     "reads_images": False,
+    "off": "Image upload is off.",
     "extensions": [".png"],
     "max_bytes": 64,
     "too_large": "Too large.",

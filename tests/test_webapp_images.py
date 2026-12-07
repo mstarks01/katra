@@ -135,6 +135,7 @@ class TestTheUpload:
             assert page.status_code == 200
             assert (".png" in page.text.split('accept="')[1].split('"')[0]) is accepted
             assert f'"reads_images": {str(reads).lower()}' in page.text
+            assert (NO_IMAGES in page.text) is not reads
 
     def test_an_upload_is_refused_where_the_row_does_not_read_images(self, tiers):
         app = Images(tiers, reads_images=False)

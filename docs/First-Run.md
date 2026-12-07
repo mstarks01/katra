@@ -60,6 +60,8 @@ Start the app as [step 3](#3-start-the-local-app) states, and open
 diagnostic page, and that page links to the Settings page.
 
 1. In **Models**, choose a vendor and type a model for each tier.
+   The `base` model reads the diagram images, so its list holds only the
+   models that read images, and the save refuses another model there.
 2. In **Credentials**, type the key of each vendor that a tier uses. The page
    shows a key field for each vendor that you choose.
 3. Click **Check and save**.

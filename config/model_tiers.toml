@@ -111,18 +111,17 @@ review_independence = "shared"
 # vendor = "<vertex|anthropic|openai|bedrock|gemini|openrouter>"
 # model = "<model>"
 #
-# A MODEL THAT READS IMAGES says so with `reads_images = true` in the row that
-# read_image runs on: the base tier row, or the override of read_image. The
-# loader refuses the key on every other row. read_image reads no image on a
-# row that does not say so. No page uploads an image yet. The build
-# checks offline that the request for each such row holds the image in a user
-# message. It does not ask the model map whether the model reads images:
-# choose a model that does.
+# THE MODEL OF read_image MUST READ IMAGES: the base tier model, or the model
+# of an override of read_image. The code decides which models read images
+# (ADR 0166): the pinned LiteLLM map first, then the vendor's own list of
+# models where the vendor publishes one that names the input types (OpenRouter
+# does). Where the model reads no image, the pages take no image, and the
+# Settings page refuses a save. The build checks offline that the request of
+# read_image holds the image in a user message.
 #
 # [nodes."read_image"]
 # vendor = "<vertex|anthropic|openai|bedrock|gemini|openrouter>"
 # model = "<model>"
-# reads_images = true
 #
 # A VENDOR THAT ALLOWS MORE THAN ONE CREDENTIAL MODE declares which one this
 # deployment uses, here or in KATRA_MODEL_CREDENTIALS_{VENDOR}. Bedrock is

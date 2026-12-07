@@ -34,6 +34,7 @@ that must re-run the probe, rather than a silent dependency bump.
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 import sys
@@ -41,8 +42,14 @@ from collections.abc import Callable, Mapping
 from functools import cache
 from typing import Any, Literal
 
+import httpx
+
+from katra.config_files import env_flag
 from katra.errors import ConfigError
+from katra.offline import OFFLINE_ENV
 from katra.vendors import SchemaRule, Vendor, VendorName, vendor_for
+
+logger = logging.getLogger(__name__)
 
 
 class ModelGateError(ConfigError):
@@ -336,6 +343,128 @@ def no_thinking_models(name: VendorName) -> tuple[str, ...]:
     return tuple(
         model for model in tool_models(name) if not takes_thinking(vendor, model)
     )
+
+
+#: OpenRouter's public list of models. The read sends no key.
+OPENROUTER_MODELS_URL = "https://openrouter.ai/api/v1/models"
+
+#: The bounds of one read of a vendor's list of models.
+MODEL_LIST_TIMEOUT_SECONDS = 5.0
+MODEL_LIST_MAX_BYTES = 16 * 1024 * 1024
+
+
+def _openrouter_image_models() -> frozenset[str]:
+    """The models on OpenRouter's list that take an image and call tools.
+
+    Each row of ``data`` names its input types in
+    ``architecture.input_modalities`` and its request fields in
+    ``supported_parameters``. A row without one of the two is not an image
+    model here. A body that is not JSON raises :class:`ValueError`, and one
+    that is not an object with a ``data`` list raises :class:`TypeError`.
+    """
+    body = bytearray()
+    with (
+        httpx.Client(timeout=MODEL_LIST_TIMEOUT_SECONDS) as client,
+        client.stream("GET", OPENROUTER_MODELS_URL) as response,
+    ):
+        response.raise_for_status()
+        for chunk in response.iter_bytes():
+            body += chunk
+            if len(body) > MODEL_LIST_MAX_BYTES:
+                raise ValueError(
+                    f"the list is larger than {MODEL_LIST_MAX_BYTES} bytes"
+                )
+    parsed = json.loads(body)
+    rows = parsed.get("data") if isinstance(parsed, dict) else None
+    if not isinstance(rows, list):
+        raise TypeError("the list holds no data array")
+    return frozenset(
+        row["id"]
+        for row in rows
+        if isinstance(row, dict)
+        and isinstance(row.get("id"), str)
+        and "image" in _strings(row.get("architecture"), "input_modalities")
+        and "tools" in _strings(row, "supported_parameters")
+    )
+
+
+def _strings(table: object, key: str) -> tuple[str, ...]:
+    """The strings of the list ``table[key]``: none where either is absent."""
+    found = table.get(key) if isinstance(table, dict) else None
+    if not isinstance(found, list):
+        return ()
+    return tuple(item for item in found if isinstance(item, str))
+
+
+#: Each vendor's reader of its own list of the models that read images, for a
+#: model that the pinned map does not hold (ADR 0166). ``None`` where the
+#: vendor publishes no list that names the input types of each model.
+IMAGE_MODEL_LISTS: dict[VendorName, Callable[[], frozenset[str]] | None] = {
+    "vertex": None,
+    "anthropic": None,
+    "openai": None,
+    "bedrock": None,
+    "gemini": None,
+    "openrouter": _openrouter_image_models,
+}
+
+#: The lists that a read found, by vendor. A failed read stores nothing, so
+#: the next question reads the list again.
+_listed: dict[VendorName, frozenset[str]] = {}
+
+
+def listed_image_models(name: VendorName) -> frozenset[str]:
+    """The models that the vendor ``name``'s own list marks as image models.
+
+    Empty where the vendor has no such list, where offline mode is on, and
+    where the read fails. A failure logs its reason, and the question then
+    reads as "the model reads no image", so the check fails closed.
+    """
+    reader = IMAGE_MODEL_LISTS[name]
+    if reader is None or env_flag(os.environ, OFFLINE_ENV):
+        return frozenset()
+    if name not in _listed:
+        try:
+            _listed[name] = reader()
+        except (httpx.HTTPError, ValueError, TypeError) as exc:
+            logger.warning("the model list of %s could not be read: %s", name, exc)
+            return frozenset()
+    return _listed[name]
+
+
+def _mapped_reads_images(vendor: Vendor, model: str) -> bool:
+    info = model_info(vendor, model)
+    return info is not None and bool(info.get("supports_vision"))
+
+
+def reads_images(vendor: Vendor, model: str) -> bool:
+    """Whether the model reads an image (ADR 0166).
+
+    **The one reader of the question.** The build, the image pages and the
+    Settings page ask it. The pinned map answers first. For a model that the
+    map does not mark, the vendor's own list answers, where
+    :data:`IMAGE_MODEL_LISTS` has a reader for the vendor.
+    """
+    return _mapped_reads_images(vendor, model) or model in listed_image_models(
+        vendor.name
+    )
+
+
+def image_models(name: VendorName) -> tuple[str, ...]:
+    """The models that the Settings page suggests for the row that
+    ``read_image`` runs on: each one that :func:`reads_images` passes, from
+    :func:`tool_models` and from the vendor's own list."""
+    vendor = vendor_for(name)
+    names = {
+        model for model in tool_models(name) if _mapped_reads_images(vendor, model)
+    }
+    for model in listed_image_models(name):
+        try:
+            vendor.validate_model(model, f"the model list of {name}")
+        except ValueError:
+            continue
+        names.add(model)
+    return tuple(sorted(names))
 
 
 #: Each :data:`~katra.vendors.SchemaRule`, as the function that

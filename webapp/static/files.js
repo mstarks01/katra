@@ -7,8 +7,8 @@
   // The image upload: whether the service reads images, the extensions that
   // select it, and the most bytes of an image (katra.images).
   const images = JSON.parse(el("image_upload").textContent);
-  const isImage = (name) => images.reads_images
-    && images.extensions.some((extension) => name.toLowerCase().endsWith(extension));
+  const hasImageName = (name) => images.extensions.some((extension) => name.toLowerCase().endsWith(extension));
+  const isImage = (name) => images.reads_images && hasImageName(name);
   el("image-hint").hidden = !images.reads_images;
   const cell = (text, className) => {
     const td = document.createElement("td");
@@ -136,6 +136,10 @@
     }
     if (isImage(file.name)) {
       pickImage(file, pick);
+      return;
+    }
+    if (hasImageName(file.name)) {
+      show("files-problem", images.off);
       return;
     }
     const read = await textFile.read(file, limits.max_bytes, "Files keeps");

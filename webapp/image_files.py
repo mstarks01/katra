@@ -134,10 +134,12 @@ BUSY_TRIES = math.ceil(1.5 * DECODE_TIMEOUT_SECONDS / BUSY_WAIT_SECONDS)
 #: holds the type of the fault.
 _READING_FAULT = "The service could not read the image. Remove it and try again."
 
-#: The answer where the read_image row does not state reads_images.
+#: The answer where the model of read_image reads no image, and the text of
+#: the Files page and the analysis form for a picked image then.
 NO_IMAGES = (
-    "This service reads no image: the model of read_image does not state"
-    " reads_images. Ask the operator."
+    "Image upload is off: the model that reads diagram images reads no image."
+    " An administrator can choose a model that reads images on the Settings"
+    " page."
 )
 
 #: The answer where the decoder cannot run. The log holds the fault.
@@ -799,6 +801,8 @@ class ImageUpload(TypedDict):
     """What the Files page and the analysis form read of the image upload."""
 
     reads_images: bool
+    #: Why the pages take no image, where they take none.
+    off: str | None
     extensions: list[str]
     max_bytes: int
     format: str
@@ -809,9 +813,11 @@ class ImageUpload(TypedDict):
 def image_upload_fields(current: Current) -> ImageUpload:
     """What the Files page and the analysis form read of the image upload:
     whether the service reads images, the extensions that select the image
-    upload, and the most bytes of an image."""
+    upload, the most bytes of an image, and why the pages take no image."""
+    reads = current.image_model is not None
     return {
-        "reads_images": current.image_model is not None,
+        "reads_images": reads,
+        "off": None if reads else NO_IMAGES,
         "extensions": list(IMAGE_EXTENSIONS),
         "max_bytes": MAX_IMAGE_BYTES,
         "format": IMAGE_FORMAT,

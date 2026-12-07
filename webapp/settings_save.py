@@ -34,8 +34,8 @@ from katra.account_model import TIMEOUT_RANGES, timeout_refusal
 from katra.audit import Actor, AuditEntry, AuditRow
 from katra.config_files import secret_refusal, value_refusal
 from katra.errors import ConfigError
-from katra.model_gate import NoThinkingLevel
-from katra.model_tiers import ModelTierConfig
+from katra.model_gate import NoThinkingLevel, reads_images
+from katra.model_tiers import READ_IMAGE_NODE, ModelTierConfig, tier_named
 from katra.secret_key import (
     CIPHERTEXT_FIELD,
     SECRET_KEY_FILE_VAR,
@@ -59,7 +59,12 @@ from katra.settings_variables import (
     settings_env,
 )
 from katra.vendors import VENDORS
-from webapp.settings_page import CHANGED_SAMPLING, SETTINGS, sampling_key
+from webapp.settings_page import (
+    CHANGED_SAMPLING,
+    SETTINGS,
+    sampling_key,
+    tier_setting_key,
+)
 from webapp.settings_view import shown_value
 
 logger = logging.getLogger(__name__)
@@ -247,6 +252,25 @@ def _unused_keys(tiers: ModelTierConfig | None) -> frozenset[str]:
     )
 
 
+def _image_refusal(tiers: ModelTierConfig | None) -> Refusal | None:
+    """The refusal of a save that leaves ``read_image`` on a model that
+    reads no image (ADR 0166). It names the model row of the tier, where
+    ``read_image`` runs on a tier."""
+    if tiers is None:
+        return None
+    binding = tiers.binding_of(READ_IMAGE_NODE)
+    selection = tiers.selection_for(binding)
+    if reads_images(selection.vendor_entry, selection.model):
+        return None
+    tier = tier_named(binding)
+    return Refusal(
+        None if tier is None else tier_setting_key(tier, "model"),
+        f"{selection.model} on {selection.vendor} reads no image, and"
+        f" read_image runs on it. Choose a model from the list, which holds"
+        f" only the models that read images.",
+    )
+
+
 def _refusal_of(error: ConfigError) -> Refusal:
     """The refusal of a build error, on the row that it names where one does."""
     key = (
@@ -375,6 +399,9 @@ async def apply_save(
         built = await asyncio.to_thread(build, env)
         if built.error is not None:
             return SaveRefused((_refusal_of(built.error),))
+        # The answer can read a vendor's list of models, so a thread asks.
+        if refusal := await asyncio.to_thread(_image_refusal, built.tiers):
+            return SaveRefused((refusal,))
         unused = _unused_keys(built.tiers)
         kept = {var for var in plan.secrets if var not in unused}
         changes = settings_changes(

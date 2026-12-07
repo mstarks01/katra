@@ -55,9 +55,10 @@ from katra.deployment import (
     config_path,
 )
 from katra.errors import ConfigError
-from katra.model_gate import no_thinking_models, tool_models
+from katra.model_gate import image_models, no_thinking_models, tool_models
 from katra.model_tiers import (
     LLM_NODES,
+    READ_IMAGE_NODE,
     TIER_NAMES,
     ModelTierConfig,
     TierName,
@@ -68,6 +69,7 @@ from katra.model_tiers import (
     setting_node,
     tier_key,
     tier_named,
+    tier_of_node,
     upstreams_env_var_for,
 )
 from katra.network import network_defaults
@@ -267,6 +269,7 @@ def settings_view(
             row.pop("value")
             row.pop("shipped", None)
         rows.append(row)
+    nodes = _node_models(files, merged)
     return {
         "error": None if error is None else str(error),
         "revision": stored.revision,
@@ -288,8 +291,10 @@ def settings_view(
         ],
         "vendor_rows": [tier_setting_key(tier, "vendor") for tier in TIER_NAMES],
         "override_vendors": _override_vendors(files),
-        "nodes": _node_models(files, merged),
+        "nodes": nodes,
         "models": {vendor: list(tool_models(vendor)) for vendor in VENDOR_NAMES},
+        "image_models": {vendor: list(image_models(vendor)) for vendor in VENDOR_NAMES},
+        "image_row": _image_row(nodes["rows"]),
         "no_thinking": {
             vendor: list(no_thinking_models(vendor)) for vendor in VENDOR_NAMES
         },
@@ -494,6 +499,19 @@ def _node_models(files: _Files, merged: Mapping[str, str]) -> dict[str, Any]:
         "refusal": None,
         "rows": [_node_row(tiers, node) for node in _node_keys(tiers)],
     }
+
+
+def _image_row(node_rows: list[dict[str, Any]]) -> str | None:
+    """The model row of the tier that ``read_image`` runs on, whose list
+    holds only the models that read images. ``None`` where the file gives
+    ``read_image`` an override: the page sets no override."""
+    overridden = any(
+        row["node"] == READ_IMAGE_NODE and row["source"] == "override"
+        for row in node_rows
+    )
+    return (
+        None if overridden else tier_setting_key(tier_of_node(READ_IMAGE_NODE), "model")
+    )
 
 
 def _node_keys(tiers: ModelTierConfig) -> list[str]:
