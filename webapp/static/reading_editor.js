@@ -367,7 +367,7 @@ function mountReadingEditor(container, reading, {
       typeNouns, crossings: crossings(shown.data_flows), assumed: new Set(), paint: node => node,
       flowLabels: Object.fromEntries(shown.data_flows.map(f => [f.id, flowWords(flowBy(f.id))])),
       ariaLabel: () => `The reading drawn: each element, ${FLOW} and ${BOUNDARY}`,
-      emptyBoundaries: true, fillWidth: figure.clientWidth, columnOrder: order,
+      emptyBoundaries: true, columnOrder: order,
     });
     // An open label editor stays over the new drawing, in its place: a move
     // of its node takes the focus from it, and the focus loss closes it.
@@ -934,13 +934,6 @@ function mountReadingEditor(container, reading, {
     }
   });
 
-  // The columns fill the width of the editor, so a new width draws again.
-  let frame = 0;
-  const resized = () => {
-    cancelAnimationFrame(frame);
-    frame = requestAnimationFrame(render);
-  };
-  window.addEventListener("resize", resized);
   // Escape closes the large image where it shows, and a click outside the
   // thumbnail closes the pinned image. With a label editor open, Escape
   // closes only that editor.
@@ -975,8 +968,6 @@ function mountReadingEditor(container, reading, {
       render();
     },
     destroy() {
-      cancelAnimationFrame(frame);
-      window.removeEventListener("resize", resized);
       document.removeEventListener("keydown", unpin, true);
       document.removeEventListener("click", unpin, true);
       container.replaceChildren();
