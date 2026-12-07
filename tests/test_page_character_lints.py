@@ -37,8 +37,8 @@ _ENTITY = re.compile(r"&(?:#[0-9]+|#[xX][0-9a-fA-F]+|[A-Za-z][A-Za-z0-9]*);")
 #: A CSS escape: a backslash and one to six hexadecimal digits.
 _CSS_ESCAPE = re.compile(r"\\([0-9a-fA-F]{1,6})")
 
-#: A CSS escape that a script writes in a string literal: the backslash is
-#: doubled, as in ``el.style.content = '"\\26A0"'``.
+#: A CSS escape that a script or a Python module writes in a string literal:
+#: the backslash is doubled, as in ``el.style.content = '"\\26A0"'``.
 _SCRIPT_CSS_ESCAPE = re.compile(r"\\\\([0-9a-fA-F]{1,6})")
 
 #: The character that CSS reads for an escape past U+10FFFF.
@@ -46,7 +46,7 @@ _CSS_REPLACEMENT = 0xFFFD
 
 #: The escape forms that each kind of file can write.
 _FORMS_BY_SUFFIX = {
-    ".py": ("code", "name", "entity"),
+    ".py": ("code", "name", "entity", "script-css"),
     ".js": ("code", "entity", "script-css"),
     ".html": ("code", "entity", "css"),
     ".css": ("css",),
@@ -107,7 +107,8 @@ def test_the_app_s_own_pages_hold_no_emoji():
     """Each page file (``.html``, ``.js``, ``.css``) and each Python file
     under the source roots holds no raw emoji and no raw U+FE0F, and no
     escape of one. The lint reads every Python file, and not only the ones
-    that write page text, so no module can hide an emoji."""
+    that write page text, so no module can hide an emoji. A path in a string,
+    such as ``C:\\\\Users\\\\2600``, reads as a CSS escape and fails the lint."""
     held: dict[str, list[str]] = {}
     for path in source_files(*PYTHON, suffixes=tuple(_FORMS_BY_SUFFIX)):
         text = path.read_text(encoding="utf-8")
@@ -134,6 +135,7 @@ def test_the_app_s_own_pages_hold_no_emoji():
         (r"<p>C:\data\26A0abc</p>", ".html", set()),
         (r"""el.style.content = '"\\26A0"';""", ".js", {"U+26A0"}),
         (r"const digits = /\\d+/; const path = 'C:\\data\\26A0abc';", ".js", set()),
+        (r'style = "content: \\26A0"', ".py", {"U+26A0"}),
         (r'"\u2192 &rarr; \2192 \N{CHECK MARK}"', ".py", set()),
         (r'"\u{110000}"', ".js", {"an escape past U+10FFFF: 110000"}),
         (r'"\UFFFFFFFF"', ".py", {"an escape past U+10FFFF: FFFFFFFF"}),
@@ -155,6 +157,7 @@ def test_the_app_s_own_pages_hold_no_emoji():
         "css-path-in-html",
         "css-in-a-script-string",
         "script-regex-and-path",
+        "css-in-a-python-string",
         "plain-signs",
         "braced-past-range",
         "eight-past-range",
