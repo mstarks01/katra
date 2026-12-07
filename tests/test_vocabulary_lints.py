@@ -699,6 +699,11 @@ OPEN: dict[tuple[str, str], str] = {
         "requirement IDs of the catalog the package loads, which the catalog and"
         " not a Literal states; a test holds them to its documentation sections"
     ),
+    ("katra.emoji", "EMOJI"): (
+        "code points read from the pinned emoji-data.txt at import, so the file"
+        " and not a Literal states them; ALLOWED_EMOJI is the Literal of the"
+        " characters that the set leaves out"
+    ),
     ("katra.compact", "OMITTABLE_FIELDS"): (
         "field names read off a pydantic model at import, so the model and not"
         " a Literal states them"
