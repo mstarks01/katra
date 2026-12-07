@@ -68,5 +68,9 @@ name the Settings page.
   once. The start then waits for that read: at most 15 seconds after the
   host name resolves. A start whose read fails turns image upload off until
   the next save of the settings or the next start.
+- The build runs the image-request check on the row of `read_image`
+  whenever its model reads images, and that check needs `max_output_tokens`
+  in the row's sampling block. A sampling file that drops that bound fails
+  the build where its model reads images.
 - A vendor that later publishes the input types of its models gets a reader
   in `IMAGE_MODEL_LISTS`, and needs no other change.
