@@ -571,20 +571,42 @@ function mountReadingEditor(container, reading, {
       deleteButton(item, `Delete ${FLOW}`)];
   };
 
+  // The trust boundaries that the data flows of the element `e` reach, in the
+  // order of the reading. An element in no trust boundary whose flows reach
+  // two or more can sit between them, as a firewall with an interface in
+  // each does; the person chooses where it goes.
+  const joined = e => {
+    const zoneOf = end => (end.kind === "element" ? elementBy(end.key).boundary
+      : end.kind === "trust_boundary" ? end.key : null);
+    const mine = end => end.kind === "element" && end.key === e.key;
+    const reached = new Set(flows.flatMap(f => [
+      mine(f.source) ? zoneOf(f.destination) : null,
+      mine(f.destination) ? zoneOf(f.source) : null,
+    ]));
+    return boundaries.filter(b => reached.has(b.key));
+  };
+  const listed = names => (names.length < 3 ? names.join(" and ")
+    : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`);
+
   // Each item to check: each name the model made up, each type it could not
-  // tell, each element and each data flow end of the edge-end rules, and each
-  // data flow that the gate does not check.
+  // tell, each element and each data flow end of the edge-end rules, each
+  // element in no trust boundary between two or more, and each data flow
+  // that the gate does not check.
   const checks = () => {
     const rows = [];
     boundaries.filter(b => !b.name_stated).forEach(b =>
       rows.push({ item: { kind: "trust_boundary", key: b.key }, label: `${capital(BOUNDARY)} ${b.name}`,
         why: ["The model made up this name."] }));
     elements.forEach(e => {
+      const between = e.boundary === null ? joined(e) : [];
       const why = [
         e.name_stated ? null : "The model made up this name.",
         e.type !== "unknown" ? null
           : e.origin !== ORIGINS.added && !added.has(e.key) ? "The model could not tell the type." : "Choose a type.",
         added.has(e.key) ? `The reading added this element, because a ${FLOW} ends at an empty ${BOUNDARY} or group of this name.` : null,
+        between.length < 2 ? null
+          : `Its ${FLOW}s reach more than one ${BOUNDARY}: ${listed(between.map(b => b.name))}. If it sits between them,`
+            + ` as a firewall does, put it in a ${BOUNDARY} of its own, or keep it in "${UNPLACED}".`,
       ].filter(Boolean);
       if (why.length) rows.push({ item: { kind: "element", key: e.key }, label: e.name, why });
     });
