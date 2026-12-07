@@ -21,6 +21,7 @@ from katra.certification import CertificationGate
 from katra.controls import ControlLimits
 from katra.deployment import Deployment
 from katra.image_reading import ImageModel
+from katra.images import DECODER
 from katra.job_answers import JobAnswers, RunnerFor
 from katra.jobs import WorkStore
 from katra.model_gate import reads_images
@@ -236,11 +237,14 @@ def build_startup(env: Mapping[str, str]) -> Startup:
 
 def image_model(deployment: Deployment) -> ImageModel | None:
     """The model that ``read_image`` runs on in ``deployment``, or ``None``
-    where that model reads no image (ADR 0166). The build of
+    where that model reads no image or the image decoder is not built
+    (ADR 0166). The build of
     its adapter runs the checks of each binding, the image-request check too."""
     binding = deployment.tiers.binding_of(READ_IMAGE_NODE)
     selection = deployment.tiers.selection_for(binding)
-    if not reads_images(selection.vendor_entry, selection.model):
+    if not DECODER.is_file() or not reads_images(
+        selection.vendor_entry, selection.model
+    ):
         return None
     adapters = build_tier_adapters(
         deployment.tiers, deployment.sampling, deployment.resilience, env=deployment.env

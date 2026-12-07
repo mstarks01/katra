@@ -49,7 +49,9 @@ from katra.image_reading import (
     read_image,
 )
 from katra.images import (
+    BUILD_HINT,
     DECODE_TIMEOUT_SECONDS,
+    DECODER,
     IMAGE_EXTENSIONS,
     MAX_IMAGE_BYTES,
     TOO_LARGE_FILE,
@@ -134,13 +136,24 @@ BUSY_TRIES = math.ceil(1.5 * DECODE_TIMEOUT_SECONDS / BUSY_WAIT_SECONDS)
 #: holds the type of the fault.
 _READING_FAULT = "The service could not read the image. Remove it and try again."
 
-#: The answer where the model of read_image reads no image, and the text of
-#: the Files page and the analysis form for a picked image then.
+#: Why image upload is off where the model of read_image reads no image.
 NO_IMAGES = (
     "Image upload is off: the service cannot confirm that the model that reads"
     " diagram images reads images. An administrator can choose a model that"
     " reads images on the Settings page."
 )
+#: Why image upload is off where the image decoder is not built.
+NO_DECODER_BUILT = (
+    "Image upload is off: the image decoder of this service is not built. The"
+    f" operator can {BUILD_HINT}."
+)
+
+
+def images_off() -> str:
+    """Why image upload is off: the answer of each image route and the text
+    of the Files page and the analysis form for a picked image."""
+    return NO_IMAGES if DECODER.is_file() else NO_DECODER_BUILT
+
 
 #: The answer where the decoder cannot run. The log holds the fault.
 _NO_DECODER = "The service cannot read images now. Ask the operator."
@@ -306,7 +319,7 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
         )
         reader = current.image_model
         if reader is None:
-            return json_message(409, NO_IMAGES)
+            return json_message(409, images_off())
         data = await _image_bytes(upload)
         if isinstance(data, Response):
             return data
@@ -418,7 +431,7 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
         current = cell.read()
         reader = current.image_model
         if reader is None:
-            return json_message(409, NO_IMAGES)
+            return json_message(409, images_off())
         found = await store.file_png(file_id, granted_owner(request))
         if found is None:
             return json_message(404, _NO_SUCH_FILE)
@@ -583,7 +596,7 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
             current = cell.read()
             reader = current.image_model
             if reader is None:
-                return NO_IMAGES
+                return images_off()
             try:
                 outcome = await read_image(
                     data,
@@ -628,7 +641,7 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
             ),
         )
         if current.image_model is None:
-            return json_message(409, NO_IMAGES)
+            return json_message(409, images_off())
         owner = granted_owner(request)
         data = await _image_bytes(upload)
         if isinstance(data, Response):
@@ -817,7 +830,7 @@ def image_upload_fields(current: Current) -> ImageUpload:
     reads = current.image_model is not None
     return {
         "reads_images": reads,
-        "off": None if reads else NO_IMAGES,
+        "off": None if reads else images_off(),
         "extensions": list(IMAGE_EXTENSIONS),
         "max_bytes": MAX_IMAGE_BYTES,
         "format": IMAGE_FORMAT,

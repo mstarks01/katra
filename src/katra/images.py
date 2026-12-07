@@ -30,9 +30,12 @@ sandbox that cannot start, raises :class:`ImageDecoderMissing`.
 from __future__ import annotations
 
 import json
+import os
+import shutil
 import struct
 import subprocess
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Literal, assert_never, get_args
 
 from katra import sandbox, sandbox_runner
@@ -173,6 +176,54 @@ class ImageRefusal:
 
 
 DecodeOutcome = DecodedImage | ImageRefusal
+
+
+#: The longest wait for a build of the decoder. A first build can install the
+#: pinned Rust release of ``image_decoder/rust-toolchain.toml`` and fetch each
+#: locked crate.
+BUILD_TIMEOUT_SECONDS = 900
+
+#: What a person runs where the decoder is not built. A distribution's cargo
+#: package ignores ``rust-toolchain.toml``, so it lacks the pinned release and
+#: the musl target.
+BUILD_HINT = (
+    "install Rust with rustup (https://rustup.rs), not a distribution package,"
+    " then start the app again"
+)
+
+
+def _cargo() -> str | None:
+    """The cargo on ``PATH``, else the one that rustup installs in
+    ``$CARGO_HOME/bin``, which a shell that has not read rustup's profile
+    line does not have on ``PATH``."""
+    if found := shutil.which("cargo"):
+        return found
+    home = Path(os.environ.get("CARGO_HOME", Path.home() / ".cargo"))
+    cargo = home / "bin" / "cargo"
+    return str(cargo) if cargo.is_file() else None
+
+
+def build_decoder() -> str | None:
+    """Build the decoder in ``image_decoder/`` from its locked crates, and
+    give why it is still missing, or ``None`` where it is built."""
+    cargo = _cargo()
+    if cargo is None:
+        return "cargo is not installed"
+    try:
+        subprocess.run(
+            [cargo, "build", "--release", "--locked", "--bin", DECODER.name],
+            cwd=DEFAULT_IMAGE_DECODER_DIR,
+            capture_output=True,
+            text=True,
+            timeout=BUILD_TIMEOUT_SECONDS,
+            check=True,
+        )
+    except subprocess.CalledProcessError as exc:
+        last = exc.stderr.strip().splitlines()[-1:] or ["no output"]
+        return f"cargo build failed: {last[0]}"
+    except (OSError, subprocess.SubprocessError) as exc:
+        return f"cargo build did not run: {exc}"
+    return None if DECODER.is_file() else f"cargo build wrote no {DECODER}"
 
 
 class ImageDecoderMissing(RuntimeError):
