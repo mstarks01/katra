@@ -783,8 +783,9 @@ class TestTheBedrockFormRuleAgainstThePinnedMap:
 
 def test_the_settings_lists_print_nothing(capsys):
     """litellm prints a provider list for each OpenRouter model that its
-    thinking check cannot route; the Settings page asks that check of each
-    listed model, so each page load wrote 51 such lines to the log."""
+    thinking check cannot route, and the Settings page asks that check of
+    each listed model. The cache is cleared, so the check runs here."""
+    no_thinking_models.cache_clear()
     for name in VENDOR_NAMES:
         no_thinking_models(name)
 
