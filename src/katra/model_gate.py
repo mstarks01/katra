@@ -122,6 +122,9 @@ def _import_litellm_hermetically() -> Any:
     # enough.
     import litellm
 
+    # litellm prints banners to stdout, such as a provider list each time a
+    # check meets a model name that it cannot route on its own.
+    litellm.suppress_debug_info = True
     # litellm adds a handler to its loggers, which writes plain text. Without
     # it, each litellm line goes up to the root handler, which writes JSON
     # (ADR 0145). litellm's DiagnosticProcessingFilter on each of its loggers

@@ -115,7 +115,7 @@ from collections.abc import (
     Mapping,
     Sequence,
 )
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 from typing import (
     TYPE_CHECKING,
@@ -842,4 +842,7 @@ if __name__ == "__main__":
         network.origin,
     )
     prepare_diagram_reader()
-    Server(server_config(web_app, network)).run()
+    # At Ctrl+C the server shuts down, then sends the signal again, which
+    # ends the process as a KeyboardInterrupt. uvicorn.run() catches it too.
+    with suppress(KeyboardInterrupt):
+        Server(server_config(web_app, network)).run()
