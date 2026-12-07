@@ -1987,7 +1987,8 @@ def _bound_by_catch(script: str, name: str, at: int) -> bool:
     ``name``. These other bindings hold a value that is not an Error that the
     page caught, and the set is closed:
 
-    - a ``const``, ``let`` or ``var`` of the name, also in a list;
+    - a ``const``, ``let`` or ``var`` of the name, also in a list whose
+      earlier items hold no call, array or object;
     - a ``const``, ``let`` or ``var`` that destructures an object or an
       array into the name, also with a default;
     - a parameter of a ``function``, also a destructured one;
