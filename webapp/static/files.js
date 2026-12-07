@@ -271,7 +271,7 @@
         return;
       }
       show("files-notice", "");
-      show("files-problem", known ? `“${name}” is not in Files. ${message}` : line);
+      show("files-problem", known ? `“${name}” is not in Files. ${message} To try again, upload the image again.` : line);
     };
     try {
       const saved = await fetch("/workspace/files/images", {
@@ -293,6 +293,7 @@
       if (pending === sending) {
         pending = null;
         el("upload-dialog").close();
+        el("upload-save").disabled = false;
       }
       show("files-notice", `“${body?.name ?? name}” is in Files. Select Review to check its reading.`);
       await load();

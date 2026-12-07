@@ -1880,7 +1880,7 @@
         const item = document.createElement("li");
         const code = document.createElement("code");
         code.textContent = issue.code;
-        item.append(code, " " + issue.message);
+        item.append(code, " " + (refusalMessage(issue) ?? ""));
         issues.append(item);
       }
       fail(lead, issues);
@@ -1891,7 +1891,7 @@
     });
     stream.addEventListener("failed", (event) => {
       stream.close();
-      fail(JSON.parse(event.data).message);
+      fail(refusalMessage(JSON.parse(event.data)) ?? "The analysis failed.");
     });
   };
 

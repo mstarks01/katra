@@ -105,7 +105,7 @@ const formDiagrams = (() => {
     if (asked.status === 404) setState(row, "missing");
     else if (asked.error) return;
     else if (asked.body.state === "reading") setState(row, "reading");
-    else if (asked.body.state === "failed") setState(row, "failed", asked.body.message);
+    else if (asked.body.state === "failed") setState(row, "failed", refusalMessage(asked.body) ?? "The service did not read this image.");
     else {
       row.reading = asked.body;
       setState(row, asked.body.state === "confirmed" ? "confirmed" : "review");
@@ -342,13 +342,19 @@ const formDiagrams = (() => {
     // reading that the service no longer holds shows as Missing.
     async recheck() {
       await Promise.all(rows.filter((row) => row.source === "direct" && row.readingId).map(askDirect));
+      // A review stays on no row whose reading is gone.
+      if (open && open.state === "missing") closeReview();
       draw();
     },
     // Read the state of each Files row again from the Files list `files`.
     refreshFiles(files) {
       for (const row of rows.filter((each) => each.source === "files")) {
-        if (open === row) continue;
-        fromFile(row, files.find((file) => file.id === row.fileId));
+        const file = files.find((each) => each.id === row.fileId);
+        // The open review keeps its row's state, unless the file is gone:
+        // the review then closes, and the row shows Missing.
+        if (open === row && file) continue;
+        if (open === row) closeReview();
+        fromFile(row, file);
       }
       draw();
     },

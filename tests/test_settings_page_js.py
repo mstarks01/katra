@@ -126,6 +126,32 @@ eval(scriptText + `
 """)
 
 
+def test_a_refused_save_shows_the_page_words_for_a_message_of_another_shape():
+    """A refused save lists each error of the answer through
+    ``refusalMessage``: an ``errors`` value that is not a list gives the
+    refusal's own message, and an error whose message is not a string gives
+    the page's own words."""
+    _run(r"""
+let answer;
+globalThis.fetch = async () => answer;
+eval(scriptText + `
+(async () => {
+  const shown = () => text(document.getElementById("save-errors"));
+  answer = { ok: false, status: 400, json: async () => ({ errors: "bad", message: "The save is refused." }) };
+  change(rowOf("tiers.base.vendor"), "openai");
+  await save();
+  assert(shown().includes("The save is refused."), shown());
+  answer = { ok: false, status: 400, json: async () => ({ errors: [{ message: 5 }] }) };
+  change(rowOf("tiers.base.vendor"), "anthropic");
+  change(rowOf("tiers.base.vendor"), "openai");
+  await save();
+  assert(shown().includes("A setting is not valid."), shown());
+  assert(!shown().includes("5"), shown());
+})().catch((error) => { console.error(error); process.exitCode = 1; });
+`);
+""")
+
+
 def test_the_reset_lists_what_it_clears_and_sends_only_the_typed_words():
     """Where no loaded key matches the stored key ID, the banner lists what the
     reset clears, and its button sends the reset only after the typed words."""

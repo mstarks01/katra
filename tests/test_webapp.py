@@ -1882,6 +1882,8 @@ PAGE_SCRIPTS = {
     "webapp/main.py": (
         "sidebar.js",
         "service_answer.js",
+        "passkey.js",
+        "recent_login.js",
         "workspace.js",
         "answer_editor.js",
         "question_list.js",
@@ -1937,11 +1939,14 @@ PAGE_SCRIPTS = {
     "webapp/report_page.py": (
         "sidebar.js",
         "service_answer.js",
+        "passkey.js",
+        "recent_login.js",
         "answer_editor.js",
         "question_list.js",
         "model_diagram.js",
         "report_view.js",
     ),
+    "webapp/login.py": ("service_answer.js", "passkey.js"),
     "webapp/page.py": "theme.js",
     "webapp/offline_sitting.py": "offline_sitting.js",
     "webapp/report_view.html": (
@@ -1960,48 +1965,86 @@ EVAL_PAGES = frozenset(
 )
 
 
-#: A read of a refusal's message through a name that holds the parsed body,
-#: outside ``refusalMessage``. Both refusal lints read it.
-BODY_MESSAGE_READ = (
-    r"(?<![.\w])(?:body|data|payload|refused|refusal|reply)\??\.message\b"
-)
+#: Each name whose ``.message`` a page script may read itself, and why. Each
+#: other read of a ``.message`` is a read of a body of this service, which
+#: ``refusalMessage`` of service_answer.js reads.
+OWN_MESSAGE_READS = {
+    "error": "an Error that the page throws or catches",
+    "err": "an Error that the page throws or catches",
+    "row": "the message that form_diagrams.js keeps on a row of its own list",
+}
+
+#: A read of a ``.message``, with the name or the call that it reads from.
+MESSAGE_READ = re.compile(r"([\w\]\)]+)\??\.message\b")
 
 
-def test_each_workspace_script_reads_a_refusal_through_refusal_message():
+def _message_reads(script: str) -> list[str]:
+    """Each read of a ``.message`` in ``script`` that is not one of
+    :data:`OWN_MESSAGE_READS`."""
+    return [
+        held for held in MESSAGE_READ.findall(script) if held not in OWN_MESSAGE_READS
+    ]
+
+
+def test_each_workspace_script_reads_a_message_through_refusal_message():
     """A plain error page is not JSON, and a JSON body can hold an empty or a
-    non-string message, so a refusal's message has one reader:
+    non-string message, so a message of this service has one reader:
     ``refusalMessage`` of service_answer.js, which ``messageOf`` calls. The
-    lint finds a read of the message of a parsed answer, in one expression
-    or through a name that holds the body."""
-    unguarded = re.compile(
-        r"\.json\(\)\)\??\.message"
-        r"|\.json\(\)\.catch\(\(\) => \(\{\}\)\)\)\??\.message"
-        rf"|{BODY_MESSAGE_READ}"
-    )
+    lint finds each other read of a ``.message`` in each script of the
+    workspace."""
     served = {
         name
         for page, scripts in PAGE_SCRIPTS.items()
         if page not in EVAL_PAGES
         for name in ((scripts,) if isinstance(scripts, str) else scripts)
     } - {"service_answer.js"}
-    found = {name: unguarded.findall(page_javascript(name)) for name in served}
+    found = {name: _message_reads(page_javascript(name)) for name in served}
     assert {name: hits for name, hits in found.items() if hits} == {}
 
 
 def test_the_login_pages_read_each_answer_through_service_answer():
     """The login pages load service_answer.js before their own script, so
-    their script reads each answer through ``jsonOf`` and each refusal's
-    message through ``messageOf`` or ``refusalMessage``: it holds no
-    ``.json()`` and no read of a body's message."""
+    their script reads each answer through ``jsonOf`` and each message
+    through ``messageOf`` or ``refusalMessage``: it holds no ``.json()`` and
+    no other read of a ``.message``."""
     from webapp.login import _PASSKEY_SCRIPT
     from webapp.page import client_script
 
     own = _PASSKEY_SCRIPT.split(client_script("passkey.js"), 1)[1]
-    reads = re.findall(
-        rf"\.json\(\)|{BODY_MESSAGE_READ}",
-        own,
-    )
-    assert reads == []
+    assert (re.findall(r"\.json\(\)", own), _message_reads(own)) == ([], [])
+
+
+def test_each_page_that_loads_passkey_js_loads_service_answer_js_first():
+    """passkey.js reads each answer through service_answer.js, so each call of
+    ``client_scripts`` in the app that names passkey.js names
+    service_answer.js before it. ``admin_page`` puts service_answer.js before
+    the scripts of each administration page."""
+    calls = {
+        source.name: re.findall(
+            r"client_scripts\((.*?)\)", source.read_text(encoding="utf-8"), re.DOTALL
+        )
+        for source in (PROJECT_ROOT / "webapp").glob("*.py")
+    }
+    loads = [
+        (module, re.findall(r'"([\w.]+\.js)"', call))
+        for module, found in calls.items()
+        for call in found
+    ]
+    wrong = [
+        (module, names)
+        for module, names in loads
+        if "passkey.js" in names
+        and (
+            "service_answer.js" not in names
+            or names.index("service_answer.js") > names.index("passkey.js")
+        )
+    ]
+    with_passkey = {module for module, names in loads if "passkey.js" in names}
+    admin = (PROJECT_ROOT / "webapp" / "admin_pages.py").read_text(encoding="utf-8")
+
+    assert wrong == []
+    assert {"login.py", "main.py", "report_page.py"} <= with_passkey
+    assert 'client_scripts("sidebar.js", "service_answer.js", *scripts)' in admin
 
 
 #: Each client component that no page loads, with the test that mounts it.

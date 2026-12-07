@@ -8792,6 +8792,156 @@ def test_the_setup_asks_which_source_logs_other_people_in(browser, tiers, second
     assert errors == [], f"the page raised: {errors}"
 
 
+@pytest.fixture
+def login_pages(browser, tiers):
+    """A page of the app with no Session, after a finished setup, and the
+    script errors of the page."""
+    from tests.factories import in_thread, seed_login
+
+    app = web.app_for(tiers, web.PausingRunner(catalog=False), catalog=False)
+    in_thread(seed_login(app.state.access.tables.accounts, "administrator"))
+    served = serve(app, log_in=False)
+    context = _new_context(browser, next(served))
+    page = context.new_page()
+    errors: list[str] = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    yield page, errors
+    context.close()
+    next(served, None)
+
+
+def _answer(route, body: object, status: int = 200) -> None:
+    route.fulfill(status=status, content_type="application/json", body=json.dumps(body))
+
+
+@pytest.mark.parametrize(
+    "body", [{}, {"source": "Corp"}, {"source": 5, "next": "/x"}, None]
+)
+def test_an_invitation_answer_of_another_shape_is_not_valid(login_pages, body):
+    """An invitation answer with no string ``source`` and ``next`` offers no
+    button: the page says that the invitation is not valid."""
+    page, errors = login_pages
+    page.route("**/invitation/oidc", lambda route: _answer(route, body))
+    page.goto("/invitation#code=" + "a" * 43)
+    page.wait_for_function("() => document.getElementById('error').textContent")
+
+    assert errors == []
+    assert page.inner_text("#error") == "The invitation is not valid."
+    assert page.text_content("#invitation-provider-go") == ""
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"account": 5, "passkeys": []},
+        {"account": "bob"},
+        {"account": "bob", "passkeys": "x"},
+    ],
+)
+def test_a_link_code_answer_of_another_shape_stops_the_page(login_pages, body):
+    """A Link Code answer with no string ``account`` or no list of passkeys
+    stops the page with a line, and Create a passkey stays off."""
+    page, errors = login_pages
+    page.route("**/link/options", lambda route: _answer(route, body))
+    page.goto("/link#code=" + "a" * 43)
+    page.wait_for_function("() => document.getElementById('error').textContent")
+
+    assert errors == []
+    assert page.inner_text("#error") == (
+        "The service did not answer as expected. Open the link again."
+    )
+    assert page.is_disabled("#link button[type=submit]")
+
+
+@pytest.mark.parametrize("body", [{"sources": "x"}, {}, None])
+def test_a_login_sources_answer_of_another_shape_draws_no_provider(login_pages, body):
+    """A list of login sources that is not a list draws no provider button,
+    and the page raises no error."""
+    page, errors = login_pages
+    with page.expect_response("**/login/sources"):
+        page.route("**/login/sources", lambda route: _answer(route, body))
+        page.goto("/login")
+    page.wait_for_timeout(200)
+
+    assert errors == []
+    assert page.locator("#providers button").count() == 0
+
+
+@pytest.mark.parametrize(
+    ("status", "body", "line"),
+    [
+        (403, {"message": "Log in again."}, "Log in again."),
+        (200, {"sources": []}, "The change failed."),
+        (200, {"sources": "x"}, "The change failed."),
+    ],
+)
+def test_the_oidc_choice_of_the_setup_reads_the_list_of_sources_by_its_shape(
+    browser, tiers, status, body, line
+):
+    """The OIDC choice of the setup reads the list of identity sources: a
+    refusal shows the service's message, and a list with no passkey source
+    shows the page's own line. The passkey source stays on."""
+    from dataclasses import replace
+    from urllib.parse import urlsplit
+
+    from tests.factories import memory_store
+    from tests.test_login import CODE
+    from tests.test_webapp import startup_for
+    from webapp.main import create_app
+    from webapp.workspace import Workspace
+
+    app = create_app(
+        startup_for(tiers),
+        Workspace(store=memory_store()),
+        env={**os.environ, "KATRA_SETUP_CODE": CODE},
+    )
+    served = serve(app, log_in=False)
+    base = next(served)
+    network = app.state.access.network
+    app.state.access.network = replace(
+        network, origin=replace(network.origin, port=urlsplit(base).port)
+    )
+    context = _new_context(browser, base)
+    opened = context.new_page()
+    errors: list[str] = []
+    opened.on("pageerror", lambda error: errors.append(str(error)))
+    try:
+        cdp = context.new_cdp_session(opened)
+        cdp.send("WebAuthn.enable")
+        cdp.send(
+            "WebAuthn.addVirtualAuthenticator",
+            {
+                "options": {
+                    "protocol": "ctap2",
+                    "transport": "internal",
+                    "hasResidentKey": True,
+                    "hasUserVerification": True,
+                    "isUserVerified": True,
+                }
+            },
+        )
+        opened.goto(f"/setup#code={CODE}")
+        opened.fill("#name", "Ada")
+        opened.get_by_role("button", name="Make a passkey").click()
+        opened.wait_for_selector("#second:not([hidden])")
+        opened.get_by_role("button", name="Skip").click()
+        opened.wait_for_selector("#people-source:not([hidden])")
+        opened.route(
+            "**/identity-sources/list",
+            lambda route: _answer(route, body, status),
+        )
+        opened.get_by_role("button", name="An OIDC provider").click()
+        opened.wait_for_function("() => document.getElementById('error').textContent")
+        shown = opened.inner_text("#error")
+        path = urlsplit(opened.url).path
+    finally:
+        context.close()
+        next(served, None)
+
+    assert errors == []
+    assert (shown, path) == (line, "/setup")
+
+
 #: The factory model's login flow, whose stated protocol "HTTPS" no word of
 #: the description states.
 LOGIN = "flow:entity:customer>process:web-app>login"
@@ -9294,7 +9444,10 @@ def test_a_refused_read_after_an_escape_says_the_file_is_not_in_files(
     )
 
     assert seen == (
-        "“net.png” is not in Files. The model could not read the image.",
+        (
+            "“net.png” is not in Files. The model could not read the image. To try"
+            " again, upload the image again."
+        ),
         True,
         True,
     )
@@ -9442,6 +9595,104 @@ def test_an_answer_not_from_the_service_says_the_page_does_not_know(
         " not come from the service. Check Files before you upload again."
     )
     assert page.inner_text("#files-list td.name") == "notes"
+
+
+def test_an_answer_with_no_id_closes_the_dialog_and_gives_save_back(image_form):
+    """A read whose answer names no file closes the dialog, says that the
+    file is in Files, and leaves Save on for the next upload."""
+    import base64
+
+    page, errors = image_form
+    page.goto("/files")
+    page.route(
+        "**/workspace/files/images",
+        lambda route: route.fulfill(
+            status=201,
+            content_type="application/json",
+            body=json.dumps({"name": "net.png"}),
+        ),
+    )
+    with page.expect_file_chooser() as chosen:
+        page.click("#upload-file-button")
+    chosen.value.set_files(
+        {
+            "name": "net.png",
+            "mimeType": "image/png",
+            "buffer": base64.b64decode(TINY_PNG),
+        }
+    )
+    page.wait_for_selector("#upload-dialog[open]")
+    page.click("#upload-save")
+    page.wait_for_selector("#files-notice:not([hidden])")
+    upload_to_files(page, "notes.txt", "Ana: hi")
+    page.wait_for_selector("#upload-dialog[open]")
+
+    assert errors == []
+    assert page.inner_text("#files-notice") == (
+        "“net.png” is in Files. Select Review to check its reading."
+    )
+    assert page.is_enabled("#upload-save")
+
+
+def _prepare_ready(page) -> None:
+    page.fill("#analysis-name", "Image analysis")
+    open_frameworks(page)
+    page.locator('input[name="framework"]').first.check()
+    close_frameworks(page)
+
+
+def test_a_gone_reading_closes_its_open_review(image_form):
+    """Where the service refuses the analysis while the review of a direct
+    row is open, and that row's reading is gone, the review closes and the
+    row shows as Missing."""
+    page, errors = image_form
+    _prepare_ready(page)
+    _add_images(page, "net.png")
+    page.wait_for_selector("#diagram-rows li:has-text('net.png · Needs review')")
+    page.click("#diagram-rows >> text=Review")
+    page.click("#diagram-review .reading-confirm button")
+    page.wait_for_selector("#diagram-rows li:has-text('net.png · Confirmed')")
+    page.click("#diagram-rows li:has-text('net.png') >> text=Open")
+    page.wait_for_selector("#diagram-review-host .reading-editor")
+    page.evaluate(
+        "(id) => fetch('/workspace/readings/' + id, {method: 'DELETE'})",
+        page.evaluate("formDiagrams.readingIds()[0]"),
+    )
+    with page.expect_response("**/analyze"):
+        page.click("#go")
+    page.wait_for_selector("#diagram-rows li:has-text('net.png · Missing')")
+
+    assert errors == []
+    assert page.is_hidden("#diagram-review")
+    assert page.locator("#diagram-review-host .reading-editor").count() == 0
+
+
+def test_a_gone_files_image_closes_its_open_review(image_form):
+    """Where Files no longer holds the image of a row whose review is open,
+    the next read of Files closes the review, and the row shows as
+    Missing."""
+    page, errors = image_form
+    added = _files_image(page, "Network")
+    _prepare_ready(page)
+    page.click("#upload")
+    page.click("#upload-files")
+    page.wait_for_selector("#files-dialog[open] #files-rows label")
+    page.check("#files-rows input[type=checkbox]")
+    page.click("#files-select")
+    page.click("#diagram-rows >> text=Review")
+    page.click("#diagram-review .reading-confirm button")
+    page.wait_for_selector("#diagram-rows li:has-text('Network · Confirmed')")
+    page.click("#diagram-rows li:has-text('Network') >> text=Open")
+    page.wait_for_selector("#diagram-review-host .reading-editor")
+    page.evaluate(
+        "(id) => fetch('/workspace/files/' + id, {method: 'DELETE'})", added["id"]
+    )
+    with page.expect_response("**/analyze"):
+        page.click("#go")
+    page.wait_for_selector("#diagram-rows li:has-text('Network · Missing')")
+
+    assert errors == []
+    assert page.is_hidden("#diagram-review")
 
 
 def test_a_direct_reading_gone_before_prepare_shows_its_row_as_missing(

@@ -441,7 +441,7 @@ function showErrors(errors) {
   const box = document.getElementById("save-errors");
   box.replaceChildren(
     h("b", {}, "The settings were not saved."),
-    h("ul", {}, errors.map((error) => h("li", {}, error.message))),
+    h("ul", {}, errors.map((error) => h("li", {}, refusalMessage(error) ?? "A setting is not valid."))),
   );
   box.hidden = false;
 }
@@ -522,7 +522,9 @@ async function save() {
       showSaved();
       return;
     }
-    showErrors(payload?.errors ?? [{ message: refusalMessage(payload) ?? `The save failed with status ${response.status}.` }]);
+    showErrors(Array.isArray(payload?.errors) && payload.errors.length
+      ? payload.errors
+      : [{ message: refusalMessage(payload) ?? `The save failed with status ${response.status}.` }]);
   } finally {
     saving = false;
     layout.inert = false;
