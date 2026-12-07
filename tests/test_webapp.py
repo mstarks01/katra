@@ -1994,10 +1994,10 @@ def _bound_by_catch(script: str, name: str, at: int) -> bool:
     - a parameter of an arrow function, in a list, destructured or bare.
 
     A call argument and a key of an object do not bind the name."""
-    word = rf"(?<![\w.$:]){name}(?!\s*:)"
+    word = rf"(?<![\w.$:]){name}\b(?!\s*:)"
     caught = re.compile(rf"catch\s*\(\s*{name}\s*\)|\.catch\(\s*\(?\s*{name}\b")
     other = re.compile(
-        rf"(?:const|let|var)\s+(?:[^;=]*,\s*)?{name}\b"
+        rf"(?:const|let|var)\s+(?:[^;(){{}}\[\]]*,\s*)?{word}"
         rf"|(?:const|let|var)\s*[{{\[][^;=]*{word}\s*[,}}\]=]"
         rf"|function\s*\w*\s*\([^)]*{word}\b"
         rf"|\([^()]*{word}[^()]*\)\s*=>"
@@ -2032,8 +2032,13 @@ def test_the_message_lint_finds_a_body_read_through_an_error_name():
     its message; an Error that a ``catch`` binds passes."""
     caught = (
         "try { go(); } catch (error) {"
-        " log(error); log(error, 1); report({ error }); shown(error.message); }"
+        " log(error); log(error, 1); report({ error });"
+        " xs.forEach((errors) => errors.length);"
+        " const { reading, error: failed } = answer;"
+        " for (const row of rows) { send(row, error); }"
+        " shown(error.message); }"
     )
+    caught_err = "try { go(); } catch (err) { xs.forEach((error) => log(error)); show(err.message); }"
     handler = "go().catch((err) => shown(err.message));"
     bodies = [
         'errors.map((error) => h("li", {}, error.message))',
@@ -2041,11 +2046,12 @@ def test_the_message_lint_finds_a_body_read_through_an_error_name():
         caught + " const { error = null } = body; show(error.message);",
         caught + " const [error] = items; show(error.message);",
         caught + " let first, error = body; show(error.message);",
+        caught + " const first = 1, error = body; show(error.message);",
         caught + " rows.map(({ error }) => error.message);",
         caught + " function shown(error) { show(error.message); }",
     ]
 
-    assert (_message_reads(caught), _message_reads(handler)) == ([], [])
+    assert [_message_reads(each) for each in (caught, caught_err, handler)] == [[]] * 3
     assert [_message_reads(body)[-1:] for body in bodies] == [["error"]] * len(bodies)
 
 
