@@ -28,10 +28,11 @@ from katra.model_gate import (
     check_supported,
     emulates_structured_output,
     native_structured_output,
+    no_thinking_models,
     output_ceiling,
     takes_thinking,
 )
-from katra.vendors import VENDORS, vendor_for
+from katra.vendors import VENDOR_NAMES, VENDORS, vendor_for
 
 GEMINI = "gemini-2.5-pro"
 VERTEX_CLAUDE = "claude-sonnet-4-6"
@@ -778,3 +779,13 @@ class TestTheBedrockFormRuleAgainstThePinnedMap:
             if "claude-" not in key and claude_generation(key)
         ]
         assert not false_positives, false_positives
+
+
+def test_the_settings_lists_print_nothing(capsys):
+    """litellm prints a provider list for each OpenRouter model that its
+    thinking check cannot route; the Settings page asks that check of each
+    listed model, so each page load wrote 51 such lines to the log."""
+    for name in VENDOR_NAMES:
+        no_thinking_models(name)
+
+    assert capsys.readouterr().out == ""
