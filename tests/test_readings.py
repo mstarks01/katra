@@ -145,6 +145,27 @@ class TestTheFlatten:
             ("Laptop", None),
         ]
 
+    def test_a_network_cloud_is_a_trust_boundary_that_holds_its_entity(self):
+        """The instruction reads a cloud such as the Internet as a trust zone
+        and its entity of the same name: the flatten keeps both, and the line
+        to the cloud stays a data flow."""
+        dfd = flatten(
+            read(
+                [
+                    node("Internet", group="Internet", type="external_entity"),
+                    node("Router"),
+                ],
+                [group("Internet")],
+                [edge("node:Internet", "node:Router", direction="two_ways")],
+            )
+        )
+        assert [b.name for b in dfd.trust_boundaries] == ["Internet"]
+        assert [(e.name, e.type, e.trust_boundary) for e in dfd.elements] == [
+            ("Internet", "external_entity", "Internet"),
+            ("Router", "process", None),
+        ]
+        assert ends(dfd) == [(element_end("Internet"), element_end("Router"))]
+
     def test_each_item_records_that_it_was_read(self):
         dfd = flatten(read([node("A", group="Z")], [group("Z")]))
         assert {e.origin for e in (*dfd.elements, *dfd.trust_boundaries)} == {"read"}
