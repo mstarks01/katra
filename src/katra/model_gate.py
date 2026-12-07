@@ -416,7 +416,7 @@ IMAGE_MODEL_LISTS: dict[VendorName, Callable[[], frozenset[str]] | None] = {
 
 #: The lists that a read found, by vendor. A failed read stores nothing, so
 #: the next question reads the list again.
-_listed: dict[VendorName, frozenset[str]] = {}
+_listed: dict[str, frozenset[str]] = {}
 
 
 def listed_image_models(name: VendorName) -> frozenset[str]:

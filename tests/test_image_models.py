@@ -45,7 +45,7 @@ def _serve(monkeypatch, body: bytes, status: int = 200) -> list[httpx.Request]:
         return httpx.Response(status, content=body)
 
     client = partial(httpx.Client, transport=httpx.MockTransport(answer))
-    monkeypatch.setattr(model_gate.httpx, "Client", client)
+    monkeypatch.setattr(httpx, "Client", client)
     return sent
 
 
