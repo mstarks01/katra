@@ -953,3 +953,37 @@ def test_the_word_choice_scan_finds_one_when_there_is_one():
     )
 
     assert _word_choices(ast.parse(probe)) == [(5, "payload")]
+
+
+def test_each_page_that_loads_passkey_js_loads_service_answer_js_first():
+    """passkey.js reads each answer through service_answer.js, so each call of
+    ``client_scripts`` in the app that names passkey.js names
+    service_answer.js before it. ``admin_page`` puts service_answer.js before
+    the scripts of each administration page."""
+    calls = {
+        source.name: re.findall(
+            r"client_scripts\((.*?)\)", source.read_text(encoding="utf-8"), re.DOTALL
+        )
+        for source in source_files(*PYTHON)
+        if source.relative_to(REPO_ROOT).parts[0] == "webapp"
+    }
+    loads = [
+        (module, re.findall(r'"([\w.]+\.js)"', call))
+        for module, found in calls.items()
+        for call in found
+    ]
+    wrong = [
+        (module, names)
+        for module, names in loads
+        if "passkey.js" in names
+        and (
+            "service_answer.js" not in names
+            or names.index("service_answer.js") > names.index("passkey.js")
+        )
+    ]
+    with_passkey = {module for module, names in loads if "passkey.js" in names}
+    admin = (REPO_ROOT / "webapp" / "admin_pages.py").read_text(encoding="utf-8")
+
+    assert wrong == []
+    assert {"login.py", "main.py", "report_page.py"} <= with_passkey
+    assert 'client_scripts("sidebar.js", "service_answer.js", *scripts)' in admin
