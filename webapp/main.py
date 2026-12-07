@@ -149,6 +149,7 @@ from katra.authorization import (
 from katra.config_files import stored_secret
 from katra.diagrams import install_reader, reader_fault
 from katra.frameworks import package_for
+from katra.images import BUILD_HINT, DECODER, NO_CARGO, build_decoder
 from katra.log_lines import LOG_CONFIG, RequestIds
 from katra.model_tiers import ModelTierConfig
 from katra.network import HSTS, NetworkSettings, network_settings
@@ -738,6 +739,36 @@ def prepare_diagram_reader() -> None:
         logger.warning("the diagram reader cannot read a diagram Source: %s", fault)
 
 
+def prepare_image_decoder() -> None:
+    """Build the image decoder where cargo is installed, so a decoder whose
+    source changed is built again (ADR 0167).
+
+    Cargo builds only what changed. Where the build fails, it logs a warning
+    that names the reason, and it returns, so the app still starts: with the
+    decoder it has, or with image upload off and the fix in the warning. An
+    install with a decoder and no cargo, such as the container image, logs
+    nothing.
+    """
+    built = DECODER.is_file()
+    if not built:
+        logger.info("building the image decoder; a first build can take minutes")
+    fault = build_decoder()
+    if fault is None or (built and fault == NO_CARGO):
+        return
+    if built:
+        logger.warning(
+            "the image decoder did not build again, so the app runs the decoder"
+            " it has: %s",
+            fault,
+        )
+    else:
+        logger.warning(
+            "the image decoder is not built, so image upload is off: %s; %s",
+            fault,
+            BUILD_HINT,
+        )
+
+
 def _is_set(env: Mapping[str, str], var: str) -> bool:
     """Whether ``env`` sets ``var``, or holds the stored secret of ``var``
     (:func:`~katra.config_files.stored_secret`)."""
@@ -842,6 +873,7 @@ if __name__ == "__main__":
         network.origin,
     )
     prepare_diagram_reader()
+    prepare_image_decoder()
     # At Ctrl+C the server shuts down, then sends the signal again, which
     # ends the process as a KeyboardInterrupt. uvicorn.run() catches it too.
     with suppress(KeyboardInterrupt):

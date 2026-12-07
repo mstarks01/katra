@@ -47,6 +47,7 @@ from tests.test_image_reading import (
 from tests.test_webapp import (
     CARRIED,
     LOOPBACK,
+    MODEL_OFF,
     SAME_ORIGIN,
     WEBAPP_LIMITS,
     posted,
@@ -55,7 +56,7 @@ from tests.test_webapp import (
 from tests.test_webapp_images import image_body
 from webapp import image_files
 from webapp.cell import Startup
-from webapp.image_files import FORM_READINGS_FULL, MISSING_DIAGRAM, NO_IMAGES
+from webapp.image_files import FORM_READINGS_FULL, MISSING_DIAGRAM
 from webapp.main import create_app
 from webapp.workspace import Workspace
 
@@ -95,7 +96,7 @@ class Form:
         self.model = scripted() if model is None else model
         reader = ImageModel(model=self.model, selection=SELECTION, sampling=SAMPLING)
         startup = Startup(
-            settings=stub_settings(image_model=reader if reads_images else None),
+            settings=stub_settings(images=reader if reads_images else MODEL_OFF),
             carried_frameworks=CARRIED,
             tiers=tiers,
             error=None,
@@ -279,7 +280,7 @@ class TestTheDirectUpload:
             )
             assert (refused.status_code, refused.json()["message"]) == (
                 409,
-                NO_IMAGES,
+                MODEL_OFF.reason,
             )
 
     @pytest.mark.parametrize("name", ["Uploaded diagram", "white\u202eboard", ""])

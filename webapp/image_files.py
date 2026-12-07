@@ -76,7 +76,7 @@ from katra.readings import (
     new_reading_id,
 )
 from katra.system_model import ELEMENT_TYPE_NOUNS
-from webapp.cell import Cell, Current
+from webapp.cell import Cell, Current, ImagesOff
 from webapp.login import NOT_FOUND, shown
 from webapp.page import (
     SIDEBAR,
@@ -134,13 +134,6 @@ BUSY_TRIES = math.ceil(1.5 * DECODE_TIMEOUT_SECONDS / BUSY_WAIT_SECONDS)
 #: holds the type of the fault.
 _READING_FAULT = "The service could not read the image. Remove it and try again."
 
-#: The answer where the model of read_image reads no image, and the text of
-#: the Files page and the analysis form for a picked image then.
-NO_IMAGES = (
-    "Image upload is off: the service cannot confirm that the model that reads"
-    " diagram images reads images. An administrator can choose a model that"
-    " reads images on the Settings page."
-)
 
 #: The answer where the decoder cannot run. The log holds the fault.
 _NO_DECODER = "The service cannot read images now. Ask the operator."
@@ -304,9 +297,9 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
                 refusal_text,
             ),
         )
-        reader = current.image_model
-        if reader is None:
-            return json_message(409, NO_IMAGES)
+        reader = current.images
+        if isinstance(reader, ImagesOff):
+            return json_message(409, reader.reason)
         data = await _image_bytes(upload)
         if isinstance(data, Response):
             return data
@@ -416,9 +409,9 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
         """Read the image again into a draft beside the confirmed reading. A
         draft that the file holds goes in the same transaction (ADR 0164)."""
         current = cell.read()
-        reader = current.image_model
-        if reader is None:
-            return json_message(409, NO_IMAGES)
+        reader = current.images
+        if isinstance(reader, ImagesOff):
+            return json_message(409, reader.reason)
         found = await store.file_png(file_id, granted_owner(request))
         if found is None:
             return json_message(404, _NO_SUCH_FILE)
@@ -581,9 +574,9 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
             if entry.removed:
                 return None
             current = cell.read()
-            reader = current.image_model
-            if reader is None:
-                return NO_IMAGES
+            reader = current.images
+            if isinstance(reader, ImagesOff):
+                return reader.reason
             try:
                 outcome = await read_image(
                     data,
@@ -627,8 +620,8 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
                 refusal_text,
             ),
         )
-        if current.image_model is None:
-            return json_message(409, NO_IMAGES)
+        if isinstance(current.images, ImagesOff):
+            return json_message(409, current.images.reason)
         owner = granted_owner(request)
         data = await _image_bytes(upload)
         if isinstance(data, Response):
@@ -792,7 +785,7 @@ def upload_accept(current: Current) -> str:
     """The ``accept`` list of the upload input of the Files page and of the
     analysis form: the text formats, and each image extension where the
     service reads images."""
-    if current.image_model is None:
+    if isinstance(current.images, ImagesOff):
         return UPLOAD_ACCEPT
     return UPLOAD_ACCEPT + escape("," + ",".join(IMAGE_EXTENSIONS))
 
@@ -814,10 +807,10 @@ def image_upload_fields(current: Current) -> ImageUpload:
     """What the Files page and the analysis form read of the image upload:
     whether the service reads images, the extensions that select the image
     upload, the most bytes of an image, and why the pages take no image."""
-    reads = current.image_model is not None
+    off = current.images if isinstance(current.images, ImagesOff) else None
     return {
-        "reads_images": reads,
-        "off": None if reads else NO_IMAGES,
+        "reads_images": off is None,
+        "off": None if off is None else off.reason,
         "extensions": list(IMAGE_EXTENSIONS),
         "max_bytes": MAX_IMAGE_BYTES,
         "format": IMAGE_FORMAT,

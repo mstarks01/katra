@@ -5,7 +5,8 @@ mode: the local app calls the models you configure.
 
 ## 1. Install
 
-You need Python 3.11 or newer, [uv](https://docs.astral.sh/uv/) and Node 22.13 or newer.
+You need Python 3.11 or newer, [uv](https://docs.astral.sh/uv/), Node 22.13 or newer
+and Rust from [rustup](https://rustup.rs).
 
 ```sh
 git clone https://github.com/mstarks01/katra.git
@@ -19,6 +20,18 @@ Linux; on another host, the app refuses each job with a diagram Source. At its
 first start, the app installs the parsers' locked packages and builds the
 reader from them, so that start needs a network connection. Where the
 install fails, the app logs a warning that names the command to run.
+
+The app reads diagram images with a small Rust program in `image_decoder/`.
+At each start where Rust is installed, the app builds it with
+`cargo build --release --locked`. Cargo builds only what changed, so this is
+quick where the program is up to date. The first build installs the Rust
+release that `image_decoder/rust-toolchain.toml` pins, so it needs rustup and a
+network connection, and it can take some minutes. A distribution's `cargo`
+package does not read that file, so its build fails; the app uses rustup's
+cargo first where both are installed. Where the build fails and no program is
+built, the app starts with image upload off, and the log, the Files page and
+the analysis form say why. Where a program is built and a new build fails, the
+app runs the program it has and logs why.
 
 ## 2. Select models and provide credentials
 

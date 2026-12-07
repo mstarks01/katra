@@ -30,9 +30,12 @@ sandbox that cannot start, raises :class:`ImageDecoderMissing`.
 from __future__ import annotations
 
 import json
+import os
+import shutil
 import struct
 import subprocess
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Literal, assert_never, get_args
 
 from katra import sandbox, sandbox_runner
@@ -173,6 +176,70 @@ class ImageRefusal:
 
 
 DecodeOutcome = DecodedImage | ImageRefusal
+
+
+#: The longest wait for a build of the decoder. A first build can install the
+#: pinned Rust release of ``image_decoder/rust-toolchain.toml`` and fetch each
+#: locked crate.
+BUILD_TIMEOUT_SECONDS = 900
+
+#: What a person runs where the decoder is not built. A distribution's cargo
+#: package ignores ``rust-toolchain.toml``, so it lacks the pinned release and
+#: the musl target.
+BUILD_HINT = (
+    "install Rust with rustup (https://rustup.rs), not a distribution package,"
+    " then start the app again"
+)
+
+
+def _cargo() -> str | None:
+    """Rustup's cargo in ``$CARGO_HOME/bin``, else the cargo on ``PATH``.
+
+    Rustup's comes first: only it reads ``rust-toolchain.toml``, and a shell
+    that has not read rustup's profile line, or that also has a
+    distribution's cargo, does not find it on ``PATH``.
+    """
+    home = Path(os.environ.get("CARGO_HOME", Path.home() / ".cargo"))
+    rustup = home / "bin" / "cargo"
+    return str(rustup) if rustup.is_file() else shutil.which("cargo")
+
+
+#: The reason :func:`build_decoder` gives where no cargo is installed.
+NO_CARGO = "cargo is not installed"
+
+
+def build_decoder() -> str | None:
+    """Build the decoder in ``image_decoder/`` from its locked crates, and
+    give why the build failed, or ``None`` where it passed. Cargo builds again
+    only what changed, so a build of a decoder that is up to date is quick."""
+    cargo = _cargo()
+    if cargo is None:
+        return NO_CARGO
+    try:
+        subprocess.run(
+            [cargo, "build", "--release", "--locked", "--bin", DECODER.name],
+            cwd=DEFAULT_IMAGE_DECODER_DIR,
+            capture_output=True,
+            text=True,
+            timeout=BUILD_TIMEOUT_SECONDS,
+            check=True,
+        )
+    except subprocess.CalledProcessError as exc:
+        return f"cargo build failed: {_first_error(exc.stderr)}"
+    except subprocess.TimeoutExpired:
+        return f"cargo build took longer than {BUILD_TIMEOUT_SECONDS} seconds"
+    except (OSError, subprocess.SubprocessError) as exc:
+        return f"cargo build did not run: {exc}"
+    return None if DECODER.is_file() else f"cargo build wrote no {DECODER}"
+
+
+def _first_error(stderr: str) -> str:
+    """The first ``error`` line of cargo's output, which names the cause; the
+    last line only counts the errors. The last line where none starts with
+    ``error``."""
+    lines = stderr.strip().splitlines()
+    errors = [line for line in lines if line.startswith("error")]
+    return (errors or lines or ["no output"])[0 if errors else -1]
 
 
 class ImageDecoderMissing(RuntimeError):

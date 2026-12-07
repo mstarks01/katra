@@ -81,7 +81,7 @@ from tests.factories import (
     seed_account,
 )
 from webapp.accounts_page import MAX_ACCOUNTS_BODY_BYTES
-from webapp.cell import Settings, Startup
+from webapp.cell import Settings, Startup, images_off
 from webapp.files_page import FilesLimits, file_refusals
 from webapp.identity_sources import MAX_SOURCE_BODY_BYTES
 from webapp.image_files import IMAGE_BODY_LIMIT
@@ -126,7 +126,11 @@ CARRIED: tuple[FrameworkName, ...] = ("stride", "asvs")
 COMPLETE_OPTIONS: dict[FrameworkName, dict] = {"stride": {}, "asvs": {"level": 2}}
 
 
-def stub_settings(runner=None, catalog: bool = False, image_model=None) -> Settings:
+#: The cell of a service whose model reads no image.
+MODEL_OFF = images_off(decoder_built=True, model_reads=False)
+
+
+def stub_settings(runner=None, catalog: bool = False, images=MODEL_OFF) -> Settings:
     """The deployment's settings over a stub runner, as ``build_startup`` reads
     them off a real one.
 
@@ -147,7 +151,7 @@ def stub_settings(runner=None, catalog: bool = False, image_model=None) -> Setti
         carries_catalog=catalog,
         max_owner_files=WEBAPP_MAX_OWNER_FILES,
         control_limits=WEBAPP_CONTROL_LIMITS,
-        image_model=image_model,
+        images=images,
     )
 
 
