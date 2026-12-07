@@ -163,6 +163,13 @@ DECLARED: dict[str, str] = {
         " it, and a row that serves more than one family takes the largest"
         " rule of them."
     ),
+    "src/katra/model_gate.py": (
+        "IMAGE_MODEL_LISTS is a table keyed by vendor: the reader of each"
+        " vendor's own list of the models that read images, and None for each"
+        " vendor that publishes no such list (ADR 0166). OPENROUTER_MODELS_URL"
+        " and _openrouter_image_models are the one reader in it, and each names"
+        " the vendor whose list it reads."
+    ),
     "src/katra/conformance.py": (
         "REFERENCE_MODELS is a table keyed by vendor: the pair the offline"
         " capability matrix profiles for each row. A vendor missing from it"

@@ -4,7 +4,8 @@ draft **Reading** (ADRs 0162, 0164).
 :func:`read_image` does each step in this order, and code decides each step
 but the reading itself:
 
-1. It refuses a model row that does not state ``reads_images``, and a
+1. It refuses a model that reads no image
+   (:func:`~katra.model_gate.reads_images`), and a
    second image of an owner while the first one decodes.
 2. It reserves the estimate of :func:`~katra.image_requests.reserved_tokens`
    from the Account's token window, in the same atomic step as a job's
@@ -59,6 +60,7 @@ from katra.images import (
     ImageRefusal,
     decode_image,
 )
+from katra.model_gate import reads_images
 from katra.model_tiers import READ_IMAGE_NODE, TierSelection
 from katra.offline import LiveInferenceRefused
 from katra.readings import (
@@ -166,10 +168,9 @@ async def read_image(
     """
     if keep_file is not None and (owner_file_id is not None or name is not None):
         raise ValueError("a Files upload names its file through keep_file alone")
-    if not reader.selection.reads_images:
+    if not reads_images(reader.selection.vendor_entry, reader.selection.model):
         return ReadingRefusal(
-            "The model of read_image does not state reads_images, so the"
-            " service reads no image.",
+            "The model of read_image reads no image, so the service reads no image.",
             "model",
         )
     output_bound = reader.sampling.max_output_tokens

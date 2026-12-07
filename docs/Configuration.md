@@ -428,16 +428,26 @@ These keys can carry an override:
 | `critic/<framework>` | the framework's critic, and its re-ask |
 | `analyze/<framework>/<lane>` | one lane that the package declares |
 
-**`reads_images` states that a model reads images.** Set
-`reads_images = true` on the row that `read_image` runs on: the `base` tier
-row, or `[nodes."read_image"]` where it has one. `read_image` reads no image on
-a row that does not state it, and the loader refuses the key on every other
-row. The build checks each such row offline: the request that LiteLLM gets for
-an image must hold one `image_url` part with the PNG in a user message, and the
-row's sampling block must set `max_output_tokens`. The service does not ask the
-model map whether the model reads images, so choose a model that does. A
-`KATRA_MODEL_<TIER>_MODEL` variable cannot replace the model of that row while
-it states `reads_images`: put `read_image` on an override of its own instead.
+**The code decides which models read images.** `read_image` runs on the
+`base` tier model, or on `[nodes."read_image"]` where it has one. That model
+must read images (ADR 0166). `katra.model_gate.reads_images` decides: the
+pinned LiteLLM map answers first, from its `supports_vision` flag. For a model
+that the map does not mark, the vendor's own list of models answers, where
+`IMAGE_MODEL_LISTS` has a reader for the vendor. OpenRouter's public list
+names the input types of each model, so OpenRouter has a reader. The other
+vendors have none, so the map alone answers for them. Both answers test image
+input alone. The read sends no key, waits at most 5 seconds for each network
+step, stops at the first chunk after 10 seconds or past 16 MB, and does not
+run while `KATRA_OFFLINE` is set. A failed read logs its reason, the model
+then reads no image, and no new read starts for 60 seconds. The Settings
+refusal names the reason of the failed read.
+
+Where the model reads no image, the Files page and the analysis form take no
+image and say why, and the Settings page refuses a save. The Settings page
+offers only the models that read images on the row of `read_image`. The build
+checks the row offline: the request that LiteLLM gets for an image must hold
+one `image_url` part with the PNG in a user message, and the row's sampling
+block must set `max_output_tokens`.
 
 **`read_image` runs on the `base` tier.** A deployment that gives an override
 to `extract`, `repair`, `assert` and `capabilities` still needs a `base` pair,

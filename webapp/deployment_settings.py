@@ -4,6 +4,7 @@ save and its reset of the lost secrets (ADRs 0093, 0150, 0153)."""
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
@@ -234,7 +235,10 @@ class DeploymentSettings:
             )
             stored = await self._rows.read()
             self._apply_timeouts(stored.values)
-            return settings_view(self._process_env, stored, self._keys, None)
+            # The view can read a vendor's list of models, so a thread runs it.
+            return await asyncio.to_thread(
+                settings_view, self._process_env, stored, self._keys, None
+            )
         return outcome
 
     async def reset_lost_secrets(self, actor: Actor) -> bool:
@@ -253,7 +257,9 @@ class DeploymentSettings:
         """The data of the Settings page, with the error of the cell in its
         banner where the Deployment did not build."""
         stored = await self._rows.read()
-        return settings_view(self._process_env, stored, self._keys, self._cell.error())
+        return await asyncio.to_thread(
+            settings_view, self._process_env, stored, self._keys, self._cell.error()
+        )
 
 
 def _refused_save(found: Sequence[Refusal]) -> JSONResponse:

@@ -45,8 +45,8 @@ Eight build-time gates fire per binding, so a misconfiguration fails before any
 paid call rather than dying on node one of a paid-for job:
 
 * the supported-param check (:mod:`katra.model_gate`);
-* the image-request check below, for a binding whose row states
-  ``reads_images``. It builds the request of ``read_image`` through the
+* the image-request check below, for the binding of ``read_image`` where its
+  model reads images (:func:`~katra.model_gate.reads_images`). It builds the request of ``read_image`` through the
   binding's own translator, offline, and refuses a request that does not hold
   exactly one ``image_url`` part in a user message;
 * the output-ceiling check below, which the supported-param check cannot make.
@@ -104,9 +104,11 @@ from katra.model_gate import (
     check_supported,
     input_ceiling,
     output_ceiling,
+    reads_images,
     takes_thinking,
 )
 from katra.model_tiers import (
+    READ_IMAGE_NODE,
     Binding,
     ModelTierConfig,
     ReviewIndependence,
@@ -612,7 +614,9 @@ def _adapter(
         resilience=resilience,
         env=env,
     )
-    if selection.reads_images:
+    if binding == tiers.binding_of(READ_IMAGE_NODE) and reads_images(
+        vendor, selection.model
+    ):
         _check_image_request(build, selection, tier_sampling, source)
     # The tier's configuration — the credential, the seed, the reasoning
     # effort, the request timeout — stays on the translator, which is the
@@ -745,8 +749,8 @@ def _check_image_request(
                 raise ModelGateError(
                     f"{source}: the {rung} request that LiteLLM gets for an image"
                     f" holds {len(found)} image_url part(s), and {len(whole)} with"
-                    " PNG data in a user message; it must hold exactly one. Set"
-                    " reads_images only on a row whose request keeps the image"
+                    " PNG data in a user message; it must hold exactly one. Choose"
+                    " a model for read_image whose request keeps the image"
                 )
 
 

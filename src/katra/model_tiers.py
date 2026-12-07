@@ -384,12 +384,6 @@ class TierSelection(BaseModel):
 
     vendor: VendorName
     model: str
-    #: Whether the operator states that this model reads an image. Only a row
-    #: that states it can run ``read_image``, and the build checks offline that
-    #: the image request of its vendor holds the image (#2593). The service
-    #: never reads LiteLLM's ``supports_vision``: a flag in a data file is not
-    #: the operator's choice of model.
-    reads_images: bool = False
 
     @property
     def vendor_entry(self) -> Vendor:
@@ -522,26 +516,6 @@ class ModelTierConfig(BaseModel):
             validate_model_string(
                 selection.model, selection.vendor, source=f'nodes."{node}".model'
             )
-        reader = self.binding_of(READ_IMAGE_NODE)
-        problems = [
-            f"{source}: reads_images is a fact only read_image reads, and"
-            f" read_image runs on {reader}; set it on that row"
-            for source, selection in (
-                *(
-                    (f"tiers.{tier}", selection)
-                    for tier, selection in sorted(self.tiers.items())
-                    if tier != reader
-                ),
-                *(
-                    (f'nodes."{node}"', selection)
-                    for node, selection in sorted(self.nodes.items())
-                    if node != reader
-                ),
-            )
-            if selection.reads_images
-        ]
-        if problems:
-            raise ValueError("; ".join(problems))
         problems = self.independence_breaches()
         problems += self._credential_mode_problems()
         problems += self._charge_mode_problems()
@@ -963,13 +937,6 @@ def _apply_env_overrides(raw: dict[str, object], env: Mapping[str, str]) -> None
         table = tiers_raw.setdefault(tier, {})
         if not isinstance(table, dict):
             raise ModelConfigError(f"tiers.{tier}: not a table")
-        reads_here = READ_IMAGE_NODE in nodes_on_tiers(raw.get("nodes")).get(tier, ())
-        if model is not None and reads_here and table.get("reads_images"):
-            raise ModelConfigError(
-                f"{model_var} replaces the model of tiers.{tier}, whose row states"
-                " reads_images for the model of the file. Set the model in the"
-                " file, or put read_image on an override of its own"
-            )
         for var, value in ((vendor_var, vendor), (model_var, model)):
             if value is None:
                 continue

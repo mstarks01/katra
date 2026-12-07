@@ -410,10 +410,10 @@ transcripts and Mermaid diagrams that you add to any of your analyses
   own copy of the text or of the confirmed reading.
   `DELETE /workspace/files/{file_id}` removes the row, the text or the image,
   and the readings of the file, and keeps nothing.
-- **Upload a diagram image.** Where the model row of `read_image` states
-  `reads_images`, the page also takes a PNG, JPEG, WebP, GIF, BMP or TIFF image
+- **Upload a diagram image.** Where the model of `read_image` reads images
+  (ADR 0166), the page also takes a PNG, JPEG, WebP, GIF, BMP or TIFF image
   of 10 MB or less (`MAX_IMAGE_BYTES` in `katra.images`). Otherwise the page
-  offers no image, and `POST /workspace/files/images` refuses one. The page
+  says why it takes no image, and `POST /workspace/files/images` refuses one. The page
   sends the name and the image's bytes as base64 in JSON. The server refuses a
   HEIC file by its first bytes and asks for a JPEG or a PNG export. It decodes
   the image in the sandbox, keeps the decoded PNG as the file, and reads it at
@@ -463,8 +463,8 @@ kind of each copied file, and the label of each diagram reading with the words
 
 One list under the description box holds each diagram of the analysis: the
 Mermaid upload, each image of the direct upload, and each image from Files.
-"Upload from computer" takes several images at once, where the model row of
-`read_image` states `reads_images`. Each image is 10 MB or less
+"Upload from computer" takes several images at once, where the model of
+`read_image` reads images. Each image is 10 MB or less
 (`MAX_IMAGE_BYTES`), and the list holds at most `max_sources` sources with the
 other sources of the form.
 

@@ -73,6 +73,15 @@ function suggests(row) {
   return vendor ? pending(vendor) : null;
 }
 
+// The row that read_image runs on suggests only the models that read images;
+// the server's `model_gate.image_models` decides each one.
+const imageRow = (row) => row.key === SETTINGS.image_row;
+const listId = (row) => `${imageRow(row) ? "image-models" : "models"}-${suggests(row)}`;
+function suggested(row, vendor) {
+  const lists = imageRow(row) ? SETTINGS.image_models : SETTINGS.models;
+  return Object.hasOwn(lists, vendor) ? lists[vendor] : [];
+}
+
 function change(row, value) {
   // A removal where this page saved no row removes nothing.
   const unchanged = value === null ? row.source !== "page" : value === (row.value ?? "");
@@ -88,7 +97,7 @@ function textControl(row) {
     type: "text", "aria-label": row.label, value: pending(row) ?? "", placeholder,
     maxlength: String(SETTINGS.value_chars),
   };
-  if (suggests(row)) attrs.list = `models-${suggests(row)}`;
+  if (suggests(row)) attrs.list = listId(row);
   const input = h("input", attrs);
   input.addEventListener("input", () => change(row, input.value));
   // A model decides what its tier's thinking row offers, so a finished edit
@@ -261,13 +270,15 @@ function shownValue(row) {
   return h("code", {}, row.value);
 }
 
-// A model that the pinned litellm map does not list still runs.
+// A model that the pinned litellm map does not list still runs, except on the
+// row of read_image, whose model must read images.
 function modelNote(row) {
   const value = pending(row);
   const vendor = suggests(row);
-  if (!vendor || value == null) return null;
-  const known = Object.hasOwn(SETTINGS.models, vendor) ? SETTINGS.models[vendor] : [];
-  return known.includes(value) ? null : hint("Not in the model list. A check still runs it.");
+  if (!vendor || value == null || suggested(row, vendor).includes(value)) return null;
+  return imageRow(row)
+    ? hint("Not in the list of models that read images. The save checks whether it reads images.")
+    : hint("Not in the model list. A check still runs it.");
 }
 
 // A reset removes the line, so it is offered only where a shipped value exists.
@@ -361,6 +372,9 @@ function modelLists() {
   lists.replaceChildren(
     ...Object.entries(SETTINGS.models).map(([vendor, models]) =>
       h("datalist", { id: `models-${vendor}` }, models.map((model) => h("option", { value: model }))),
+    ),
+    ...Object.entries(SETTINGS.image_models).map(([vendor, models]) =>
+      h("datalist", { id: `image-models-${vendor}` }, models.map((model) => h("option", { value: model }))),
     ),
   );
 }

@@ -44,8 +44,8 @@ const formDiagrams = (() => {
   let changed = () => {};
   let mermaid = () => false;
 
-  const isImage = (name) => IMAGES.reads_images
-    && IMAGES.extensions.some((extension) => name.toLowerCase().endsWith(extension));
+  const hasImageName = (name) => IMAGES.extensions.some((extension) => name.toLowerCase().endsWith(extension));
+  const isImage = (name) => IMAGES.reads_images && hasImageName(name);
   const directUrl = (row) => `/workspace/readings/${encodeURIComponent(row.readingId)}`;
   const filesBase = (row) => `/workspace/files/${encodeURIComponent(row.fileId)}`;
   const button = (text, onClick, className = "quiet") => {
@@ -312,6 +312,8 @@ const formDiagrams = (() => {
       mermaid = hasMermaid;
     },
     isImage,
+    // Why the form takes no image, for an image name where it takes none.
+    imageOff: (name) => (!IMAGES.reads_images && hasImageName(name) ? IMAGES.off : null),
     redraw: draw,
     count: () => rows.length,
     waiting: waitingCount,

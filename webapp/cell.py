@@ -23,6 +23,7 @@ from katra.deployment import Deployment
 from katra.image_reading import ImageModel
 from katra.job_answers import JobAnswers, RunnerFor
 from katra.jobs import WorkStore
+from katra.model_gate import reads_images
 from katra.model_tiers import READ_IMAGE_NODE, ModelTierConfig
 from katra.sources import SourceLimits
 
@@ -47,8 +48,8 @@ class Settings:
     max_owner_files: int
     #: The bounds on the Controls of each account (ADR 0127).
     control_limits: ControlLimits
-    #: The model of ``read_image``, or ``None`` where its row does not state
-    #: ``reads_images``: the Files page then offers no image (ADR 0164).
+    #: The model of ``read_image``, or ``None`` where that model reads no
+    #: image: the Files page then offers no image (ADRs 0164, 0166).
     image_model: ImageModel | None
     gate: CertificationGate | None = None
 
@@ -235,11 +236,11 @@ def build_startup(env: Mapping[str, str]) -> Startup:
 
 def image_model(deployment: Deployment) -> ImageModel | None:
     """The model that ``read_image`` runs on in ``deployment``, or ``None``
-    where its row does not state ``reads_images`` (ADR 0164). The build of
+    where that model reads no image (ADR 0166). The build of
     its adapter runs the checks of each binding, the image-request check too."""
     binding = deployment.tiers.binding_of(READ_IMAGE_NODE)
     selection = deployment.tiers.selection_for(binding)
-    if not selection.reads_images:
+    if not reads_images(selection.vendor_entry, selection.model):
         return None
     adapters = build_tier_adapters(
         deployment.tiers, deployment.sampling, deployment.resilience, env=deployment.env
