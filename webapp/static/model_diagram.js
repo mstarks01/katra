@@ -108,13 +108,11 @@ const modelDiagram = (() => {
   //   screen reader;
   // - emptyBoundaries: true draws a column for a trust boundary with no
   //   element;
-  // - fillWidth: a width in pixels that the columns fill, each column as wide
-  //   as the others;
   // - columnOrder: the trust boundary IDs in the order of their columns; a
   //   trust boundary it does not name goes after them.
   function draw(model, {
     typeNouns, crossings, flowLabels, assumed, paint, ariaLabel,
-    emptyBoundaries = false, fillWidth = 0, columnOrder = null,
+    emptyBoundaries = false, columnOrder = null,
   }) {
     const nodes = KINDS.flatMap(([field, kind]) => (model[field] || []).map(e => ({ kind, e })));
     const nouns = kindNouns(typeNouns);
@@ -181,9 +179,8 @@ const modelDiagram = (() => {
         : orders(used).reduce((kept, order) => (spread(order) < spread(kept) ? order : kept));
     const columns = unplaced.members.length ? [...best, unplaced] : best;
 
-    // Each column is as wide as its fullest row, or with `fillWidth` as wide
-    // as every other column. Each element takes the slot nearest the
-    // elements it talks to, so the flows run straight.
+    // Each column is as wide as its fullest row. Each element takes the slot
+    // nearest the elements it talks to, so the flows run straight.
     const D = DIAGRAM;
     const columnOf = new Map();
     columns.forEach((column, l) => column.members.forEach(i => columnOf.set(i, l)));
@@ -193,16 +190,12 @@ const modelDiagram = (() => {
       return [...byRow.values()];
     });
     const slots = cells.map(rowsOf => Math.max(1, ...rowsOf.map(row => row.length)));
-    const natural = slots.map(n => 2 * D.inset + n * D.nodeW + (n - 1) * D.slotGap);
-    const even = fillWidth
-      ? Math.max(...natural, (fillWidth - 2 * D.pad - (natural.length - 1) * D.columnGap) / natural.length) : 0;
-    const columnW = natural.map(w => even || w);
-    const centring = natural.map((w, l) => (columnW[l] - w) / 2);
+    const columnW = slots.map(n => 2 * D.inset + n * D.nodeW + (n - 1) * D.slotGap);
     const columnX = [];
     let right = D.pad;
     columnW.forEach((w, l) => { columnX[l] = right; right += w + D.columnGap; });
     const width = right - D.columnGap + D.pad;
-    const slotX = (l, s) => columnX[l] + centring[l] + D.inset + s * (D.nodeW + D.slotGap);
+    const slotX = (l, s) => columnX[l] + D.inset + s * (D.nodeW + D.slotGap);
     const slotOf = new Map();
     cells.forEach((rowsOf, l) => rowsOf.forEach(row => row.forEach((i, at) =>
       slotOf.set(i, at + Math.floor((slots[l] - row.length) / 2)))));
@@ -221,7 +214,7 @@ const modelDiagram = (() => {
         row.sort((a, b) => want.get(a) - want.get(b) || a - b);
         let from = 0;
         row.forEach((i, at) => {
-          const nearest = Math.round((want.get(i) - D.nodeW / 2 - columnX[l] - centring[l] - D.inset)
+          const nearest = Math.round((want.get(i) - D.nodeW / 2 - columnX[l] - D.inset)
             / (D.nodeW + D.slotGap));
           const slot = Math.min(Math.max(nearest, from), slots[l] - (row.length - at));
           slotOf.set(i, slot);
@@ -246,8 +239,8 @@ const modelDiagram = (() => {
       "aria-label": ariaLabel({ elements: nodes.length, flows: flows.length, boundaries: used.length }),
     });
     // The drawing keeps about its own size: it never grows far past it, and
-    // below 72% of it the figure scrolls. With `fillWidth` it fills the width.
-    root.style.maxWidth = fillWidth ? "none" : `${Math.round(width * 1.1)}px`;
+    // below 72% of it the figure scrolls.
+    root.style.maxWidth = `${Math.round(width * 1.1)}px`;
     root.style.minWidth = `${Math.round(width * 0.72)}px`;
     const defs = svg("defs");
     ["", "crosses"].forEach(kind => {

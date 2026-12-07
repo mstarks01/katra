@@ -2750,8 +2750,7 @@ def test_the_export_image_of_a_case_repeats_its_bytes(browser):
 def test_the_drawing_takes_each_option_of_the_shared_module(browser):
     """``model_diagram.js`` draws an empty trust boundary on request, puts the
     columns in a given order with the unnamed ones after it and "No trust
-    boundary stated" last, makes the columns equal where they fill a width,
-    and draws the arrowheads of each direction."""
+    boundary stated" last, and draws the arrowheads of each direction."""
     page, errors = _diagram_page(browser)
     drawn = page.evaluate(
         """(model) => {
@@ -2770,8 +2769,7 @@ def test_the_drawing_takes_each_option_of_the_shared_module(browser):
       };
       return {
         plain: draw({}),
-        options: draw({ emptyBoundaries: true, columnOrder: ['boundary:b', 'boundary:a'],
-          fillWidth: 1600 }),
+        options: draw({ emptyBoundaries: true, columnOrder: ['boundary:b', 'boundary:a'] }),
       };
     }""",
         _OPTIONS_MODEL,
@@ -2784,8 +2782,6 @@ def test_the_drawing_takes_each_option_of_the_shared_module(browser):
     assert len(set(plain["widths"])) > 1
     assert options["zones"] == ["boundary:b", "boundary:a", "boundary:c", ""]
     assert options["unplaced"] == "No trust boundary stated"
-    assert len(set(options["widths"])) == 1
-    assert options["width"] == pytest.approx(1600, abs=1)
     assert options["heads"] == {
         "f1": [False, True],
         "f2": [True, True],
@@ -3841,6 +3837,74 @@ def test_the_reading_editor_draws_an_image_file_on_a_canvas(browser):
     assert images == 0
 
 
+def test_the_reading_editor_draws_each_column_as_wide_as_its_elements(browser):
+    """A network diagram: a LAN of four workstations in a row, a DMZ of two
+    elements in a column, and a chain with no trust boundary. Each column is
+    as wide as its elements need, so the drawing fits a wide editor with no
+    scrollbar and no space added around the narrow columns."""
+    from katra.readings import (
+        ImageRead,
+        ReadEdge,
+        ReadEnd,
+        ReadGroup,
+        ReadNode,
+        flatten,
+    )
+
+    def node(name, group):
+        return ReadNode(
+            name=name, technology="", type="process", group=group, name_stated=True
+        )
+
+    def edge(source, target):
+        return ReadEdge(
+            source=ReadEnd(kind="node", name=source),
+            target=ReadEnd(kind="node", name=target),
+            direction="one_way",
+            data="",
+            protocol="",
+        )
+
+    pcs = [f"LAN Workstation {n}" for n in range(1, 5)]
+    read = ImageRead(
+        outcome="dfd",
+        groups=tuple(
+            ReadGroup(name=name, kind="trust_zone", parent=None, name_stated=True)
+            for name in ("DMZ Segment", "LAN Segment")
+        ),
+        nodes=(
+            node("Internet", None),
+            node("Router", None),
+            node("Firewall", None),
+            node("DMZ Server", "DMZ Segment"),
+            node("DMZ Switch", "DMZ Segment"),
+            node("LAN Switch", "LAN Segment"),
+            *(node(pc, "LAN Segment") for pc in pcs),
+        ),
+        edges=(
+            edge("Internet", "Router"),
+            edge("Router", "Firewall"),
+            edge("DMZ Server", "DMZ Switch"),
+            *(edge("LAN Switch", pc) for pc in pcs),
+        ),
+    )
+    page, errors = _editor_page(
+        browser, flatten(read).model_dump(mode="json"), width=1600
+    )
+    figure = page.locator("figure.reading-drawing")
+    fits = figure.evaluate("f => f.scrollWidth <= f.clientWidth")
+    widths = page.evaluate(
+        """() => [...document.querySelectorAll('figure.reading-drawing g.zone')].map(g =>
+      Number(g.querySelector('rect').getAttribute('width')))"""
+    )
+    page.close()
+
+    assert errors == []
+    assert fits
+    one, four = 2 * 14 + 128, 2 * 14 + 4 * 128 + 3 * 18
+    assert sorted(widths) == [one, one, four]
+
+
 def test_the_reading_editor_uses_the_stride_terms(browser):
     """The editor names an element, a data flow and a trust boundary in the
     STRIDE terms, an element with no trust boundary is under "No trust
@@ -3848,7 +3912,7 @@ def test_the_reading_editor_uses_the_stride_terms(browser):
     page, errors = _editor_page(browser, _reading())
     page.click(_element_at("Web app"))
     text = page.locator("#host").inner_text()
-    drawn = page.locator("g.zone.unplaced").text_content()
+    drawn = " ".join(page.locator("g.zone.unplaced tspan").all_text_contents())
     swatch = page.locator(".reading-legend svg").first.bounding_box()
     page.close()
 
