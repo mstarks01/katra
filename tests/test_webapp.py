@@ -1984,15 +1984,24 @@ MESSAGE_READ = re.compile(r"([\w\]\)]+)\??\.message\b")
 def _bound_by_catch(script: str, name: str, at: int) -> bool:
     """Whether the last binding of ``name`` before ``at`` in ``script`` is a
     ``catch``: ``catch (name)`` or a ``.catch(`` handler with the parameter
-    ``name``. A ``const``, a ``let``, a ``var`` or another parameter of that
-    name binds a value that is not an Error that the page caught."""
+    ``name``. These other bindings hold a value that is not an Error that the
+    page caught, and the set is closed:
+
+    - a ``const``, ``let`` or ``var`` of the name, also in a list;
+    - a ``const``, ``let`` or ``var`` that destructures an object or an
+      array into the name, also with a default;
+    - a parameter of a ``function``, also a destructured one;
+    - a parameter of an arrow function, in a list, destructured or bare.
+
+    A call argument and a key of an object do not bind the name."""
+    word = rf"(?<![\w.$:]){name}(?!\s*:)"
     caught = re.compile(rf"catch\s*\(\s*{name}\s*\)|\.catch\(\s*\(?\s*{name}\b")
     other = re.compile(
-        rf"(?:const|let|var)\s+{name}\b"
-        rf"|function\s*\w*\s*\([^)]*(?<![\w.$]){name}\b"
-        rf"|\([^()]*(?<![\w.$]){name}\s*(?:,[^()]*)?\)\s*=>"
+        rf"(?:const|let|var)\s+(?:[^;=]*,\s*)?{name}\b"
+        rf"|(?:const|let|var)\s*[{{\[][^;=]*{word}\s*[,}}\]=]"
+        rf"|function\s*\w*\s*\([^)]*{word}\b"
+        rf"|\([^()]*{word}[^()]*\)\s*=>"
         rf"|(?<![\w.$]){name}(?=\s*=>)"
-        rf"|\{{[^{{}}]*(?<![\w.$:]){name}\s*[,}}]"
     )
     spans = [match.span() for match in caught.finditer(script, 0, at)]
     bindings = [(start, True) for start, _ in spans] + [
@@ -2021,11 +2030,17 @@ def _message_reads(script: str) -> list[str]:
 def test_the_message_lint_finds_a_body_read_through_an_error_name():
     """A body that a script names ``error`` is not an Error, so the lint finds
     its message; an Error that a ``catch`` binds passes."""
-    caught = "try { go(); } catch (error) { log(error); shown(error.message); }"
+    caught = (
+        "try { go(); } catch (error) {"
+        " log(error); log(error, 1); report({ error }); shown(error.message); }"
+    )
     handler = "go().catch((err) => shown(err.message));"
     bodies = [
         'errors.map((error) => h("li", {}, error.message))',
         caught + " const { error } = await jsonOf(answer); show(error.message);",
+        caught + " const { error = null } = body; show(error.message);",
+        caught + " const [error] = items; show(error.message);",
+        caught + " let first, error = body; show(error.message);",
         caught + " rows.map(({ error }) => error.message);",
         caught + " function shown(error) { show(error.message); }",
     ]

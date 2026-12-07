@@ -8865,7 +8865,7 @@ def test_a_link_code_answer_of_another_shape_stops_the_page(login_pages, body):
 def test_the_login_page_draws_a_provider_only_for_a_list_of_sources(
     login_pages, body, buttons
 ):
-    """A list of login sources that is not a list draws no provider button,
+    """An answer whose ``sources`` is not a list draws no provider button,
     and the page raises no error. A list draws one button for each source."""
     page, errors = login_pages
     # Count each body that the page reads, so the test reads the page after
