@@ -356,19 +356,20 @@ def no_thinking_models(name: VendorName) -> tuple[str, ...]:
 OPENROUTER_MODELS_URL = "https://openrouter.ai/api/v1/models"
 
 #: The bounds of one read of a vendor's list of models: the wait for each
-#: network step, the whole read, and its body. OpenRouter's list was 920 KB
-#: on 2026-12-07.
+#: network step, the time after which the read stops at its next chunk, and
+#: the body. The lookup of the host name has no bound of its own.
 MODEL_LIST_TIMEOUT_SECONDS = 5.0
 MODEL_LIST_TOTAL_SECONDS = 2 * MODEL_LIST_TIMEOUT_SECONDS
 MODEL_LIST_MAX_BYTES = 16 * 1024 * 1024
+#: How long a failed read keeps the next question from a new read.
+MODEL_LIST_RETRY_SECONDS = 60.0
 
 
 def _openrouter_image_models() -> frozenset[str]:
-    """The models on OpenRouter's list that take an image and call tools.
+    """The models on OpenRouter's list that take an image.
 
     Each row of ``data`` names its input types in
-    ``architecture.input_modalities`` and its request fields in
-    ``supported_parameters``. A row without one of the two is not an image
+    ``architecture.input_modalities``. A row without them is not an image
     model here. A body that is not JSON raises :class:`ValueError`, and one
     that is not an object with a ``data`` list raises :class:`TypeError`.
     """
@@ -399,7 +400,6 @@ def _openrouter_image_models() -> frozenset[str]:
         if isinstance(row, dict)
         and isinstance(row.get("id"), str)
         and "image" in _strings(row.get("architecture"), "input_modalities")
-        and "tools" in _strings(row, "supported_parameters")
     )
 
 
@@ -423,28 +423,43 @@ IMAGE_MODEL_LISTS: dict[VendorName, Callable[[], frozenset[str]] | None] = {
     "openrouter": _openrouter_image_models,
 }
 
-#: The lists that a read found, by vendor. A failed read stores nothing, so
-#: the next question reads the list again.
+#: The lists that a read found, by vendor.
 _listed: dict[str, frozenset[str]] = {}
+#: The last failed read of each vendor's list: its time and its reason.
+_failures: dict[str, tuple[float, str]] = {}
 
 
 def listed_image_models(name: VendorName) -> frozenset[str]:
     """The models that the vendor ``name``'s own list marks as image models.
 
     Empty where the vendor has no such list, where offline mode is on, and
-    where the read fails. A failure logs its reason, and the question then
-    reads as "the model reads no image", so the check fails closed.
+    where the read fails, so the check fails closed. A failure logs its
+    reason and keeps it for :func:`list_failure`, and no new read starts for
+    :data:`MODEL_LIST_RETRY_SECONDS`.
     """
     reader = IMAGE_MODEL_LISTS[name]
     if reader is None or env_flag(os.environ, OFFLINE_ENV):
         return frozenset()
-    if name not in _listed:
-        try:
-            _listed[name] = reader()
-        except (httpx.HTTPError, ValueError, TypeError) as exc:
-            logger.warning("the model list of %s could not be read: %s", name, exc)
-            return frozenset()
+    if name in _listed:
+        return _listed[name]
+    failed = _failures.get(name)
+    if failed is not None and time.monotonic() - failed[0] < MODEL_LIST_RETRY_SECONDS:
+        return frozenset()
+    try:
+        _listed[name] = reader()
+    except (httpx.HTTPError, ValueError, TypeError, RecursionError) as exc:
+        logger.warning("the model list of %s could not be read: %s", name, exc)
+        _failures[name] = (time.monotonic(), str(exc) or type(exc).__name__)
+        return frozenset()
+    _failures.pop(name, None)
     return _listed[name]
+
+
+def list_failure(name: VendorName) -> str | None:
+    """Why the last read of the vendor ``name``'s list failed, or ``None``
+    where no read failed since the last read that passed."""
+    failed = _failures.get(name)
+    return None if failed is None else failed[1]
 
 
 def reads_images(vendor: Vendor, model: str) -> bool:

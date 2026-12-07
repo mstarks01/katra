@@ -332,6 +332,21 @@ class TestARefusedSave:
         assert "reads no image" in error["message"]
         assert app.stored().revision == 1
 
+    def test_a_failed_list_read_names_its_reason_in_the_refusal(
+        self, tmp_path, monkeypatch
+    ):
+        monkeypatch.setattr("webapp.settings_save.reads_images", lambda *_: False)
+        monkeypatch.setattr(
+            "webapp.settings_save.list_failure", lambda _: "the list took too long"
+        )
+        app = App(tmp_path)
+
+        refused = save(app.client, {"tiers.base.model": OTHER_MODEL})
+
+        [error] = refused.json()["errors"]
+        assert "cannot confirm" in error["message"]
+        assert "the list took too long" in error["message"]
+
     def test_the_row_of_read_image_suggests_only_image_models(self, tmp_path):
         data = page_data(App(tmp_path).client.get("/settings"))
 

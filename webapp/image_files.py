@@ -137,9 +137,9 @@ _READING_FAULT = "The service could not read the image. Remove it and try again.
 #: The answer where the model of read_image reads no image, and the text of
 #: the Files page and the analysis form for a picked image then.
 NO_IMAGES = (
-    "Image upload is off: the model that reads diagram images reads no image."
-    " An administrator can choose a model that reads images on the Settings"
-    " page."
+    "Image upload is off: the service cannot confirm that the model that reads"
+    " diagram images reads images. An administrator can choose a model that"
+    " reads images on the Settings page."
 )
 
 #: The answer where the decoder cannot run. The log holds the fault.

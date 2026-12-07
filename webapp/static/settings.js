@@ -277,7 +277,7 @@ function modelNote(row) {
   const vendor = suggests(row);
   if (!vendor || value == null || suggested(row, vendor).includes(value)) return null;
   return imageRow(row)
-    ? hint("Not in the list of models that read images. The save refuses a model that reads no image.")
+    ? hint("Not in the list of models that read images. The save checks whether it reads images.")
     : hint("Not in the model list. A check still runs it.");
 }
 

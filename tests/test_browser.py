@@ -1764,7 +1764,7 @@ def test_the_model_of_read_image_suggests_only_the_models_that_read_images(
     assert other.startswith("models-")
     assert offered == list(image_models("openai"))
     assert set(offered) < set(tool_models("openai"))
-    assert "The save refuses a model that reads no image" in note
+    assert "The save checks whether it reads images" in note
 
 
 def test_a_saved_vendor_that_names_an_object_key_still_draws_the_table(

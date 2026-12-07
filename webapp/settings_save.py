@@ -34,7 +34,7 @@ from katra.account_model import TIMEOUT_RANGES, timeout_refusal
 from katra.audit import Actor, AuditEntry, AuditRow
 from katra.config_files import secret_refusal, value_refusal
 from katra.errors import ConfigError
-from katra.model_gate import NoThinkingLevel, reads_images
+from katra.model_gate import NoThinkingLevel, list_failure, reads_images
 from katra.model_tiers import READ_IMAGE_NODE, ModelTierConfig, tier_named
 from katra.secret_key import (
     CIPHERTEXT_FIELD,
@@ -263,12 +263,18 @@ def _image_refusal(tiers: ModelTierConfig | None) -> Refusal | None:
     if reads_images(selection.vendor_entry, selection.model):
         return None
     tier = tier_named(binding)
-    return Refusal(
-        None if tier is None else tier_setting_key(tier, "model"),
+    failure = list_failure(selection.vendor)
+    message = (
         f"{selection.model} on {selection.vendor} reads no image, and"
-        f" read_image runs on it. Choose a model from the list, which holds"
-        f" only the models that read images.",
+        " read_image runs on it. Choose a model from the list, which holds"
+        " only the models that read images."
+        if failure is None
+        else f"The service cannot confirm that {selection.model} on"
+        f" {selection.vendor} reads images: the list of models of"
+        f" {selection.vendor} could not be read ({failure}). Save again in"
+        " a minute."
     )
+    return Refusal(None if tier is None else tier_setting_key(tier, "model"), message)
 
 
 def _refusal_of(error: ConfigError) -> Refusal:

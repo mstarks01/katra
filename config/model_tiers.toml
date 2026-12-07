@@ -111,8 +111,8 @@ review_independence = "shared"
 # vendor = "<vertex|anthropic|openai|bedrock|gemini|openrouter>"
 # model = "<model>"
 #
-# THE MODEL OF read_image MUST READ IMAGES: the base tier model, or the model
-# of an override of read_image. The code decides which models read images
+# THE MODEL OF read_image READS THE DIAGRAM IMAGES: the base tier model, or
+# the model of an override of read_image. The code decides which models read images
 # (ADR 0166): the pinned LiteLLM map first, then the vendor's own list of
 # models where the vendor publishes one that names the input types (OpenRouter
 # does). Where the model reads no image, the pages take no image, and the

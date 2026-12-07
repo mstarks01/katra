@@ -36,16 +36,19 @@ the reading guard and the Settings page ask it.
 with `supports_vision` reads images. For another model, the vendor's own list
 of models answers, where that list names the input types of each model.
 `IMAGE_MODEL_LISTS` holds one reader for each vendor, or `None`. OpenRouter's
-public list names the input types and the request fields of each model, so a
-model there reads images where its inputs hold `image` and its fields hold
-`tools`. The other vendors have no reader, so the map alone answers for them.
+public list names the input types of each model, so a model there reads
+images where its inputs hold `image`. Both answers test image input alone. The
+other vendors have no reader, so the map alone answers for them.
 
 **A read of a list is bounded and fails closed.** The read sends no key. It
-waits at most 5 seconds for each network step, stops after 10 seconds in
-total, and reads at most 16 MB. OpenRouter's list was 920 KB on 2026-12-07. It does not run while
-`KATRA_OFFLINE` is set. A failed read logs its reason, stores nothing, and the
-model then reads no image. The next question reads the list again. A list
-that a read found stays for the life of the process.
+waits at most 5 seconds for each network step, stops at the first chunk after
+10 seconds, and reads at most 16 MB. The lookup of the host name has no bound
+of its own. OpenRouter's list was 920 KB on 2026-12-07. The read does not run
+while `KATRA_OFFLINE` is set. A failed read logs its reason and keeps it, and
+the model then reads no image. No new read starts for 60 seconds after a
+failure. The save refusal names the reason, and the image pages say that the
+service cannot confirm image support. A list that a read found stays for the
+life of the process.
 
 **The Settings page offers only image models for `read_image`.** The model
 row of the tier that `read_image` runs on suggests only the models that
@@ -62,6 +65,8 @@ name the Settings page.
   the wrong answer. The build's offline image-request check still runs on the
   row of `read_image`.
 - The Settings page and the start of the web app can read OpenRouter's list
-  once. The start then waits for that read, at most 10 seconds.
+  once. The start then waits for that read: at most 15 seconds after the
+  host name resolves. A start whose read fails turns image upload off until
+  the next save of the settings or the next start.
 - A vendor that later publishes the input types of its models gets a reader
   in `IMAGE_MODEL_LISTS`, and needs no other change.

@@ -11,11 +11,12 @@ import pytest
 from katra import model_gate
 from katra.model_gate import (
     image_models,
+    list_failure,
     listed_image_models,
     reads_images,
 )
 from katra.offline import OFFLINE_ENV
-from katra.vendors import vendor_for
+from katra.vendors import VENDOR_NAMES, vendor_for
 
 #: A model that the pinned map does not hold.
 UNMAPPED = "openai/a-model-the-map-does-not-hold"
@@ -34,6 +35,7 @@ def online(monkeypatch):
     """A process that reads lists: offline mode off, and no list read yet."""
     monkeypatch.delenv(OFFLINE_ENV, raising=False)
     monkeypatch.setattr(model_gate, "_listed", {})
+    monkeypatch.setattr(model_gate, "_failures", {})
 
 
 def _serve(monkeypatch, body: bytes, status: int = 200) -> list[httpx.Request]:
@@ -77,9 +79,10 @@ class TestTheVendorList:
         ]
         assert "authorization" not in sent[0].headers
 
-    def test_a_model_needs_image_input_and_tools(self, online, monkeypatch):
+    def test_a_model_needs_image_input_alone(self, online, monkeypatch):
+        """The map answers on image input alone, so the list does too."""
         rows = [
-            _row("a/both", ["text", "image"], ["tools", "seed"]),
+            _row("a/tools", ["text", "image"], ["tools", "seed"]),
             _row("a/no-tools", ["text", "image"], ["seed"]),
             _row("a/text-only", ["text"], ["tools"]),
             _row("a/odd-shapes", "image", None),
@@ -89,7 +92,7 @@ class TestTheVendorList:
         ]
         _serve(monkeypatch, json.dumps({"data": rows}).encode())
 
-        assert listed_image_models("openrouter") == {"a/both"}
+        assert listed_image_models("openrouter") == {"a/tools", "a/no-tools"}
 
     @pytest.mark.parametrize(
         ("body", "status"),
@@ -97,6 +100,7 @@ class TestTheVendorList:
             (b"[]", 200),
             (b'{"data": {}}', 200),
             (b"not json", 200),
+            (b'{"data": ' + b"[" * 100_000 + b"]" * 100_000 + b"}", 200),
             (b'{"data": []}', 503),
         ],
     )
@@ -107,6 +111,22 @@ class TestTheVendorList:
 
         assert not reads_images(vendor_for("openrouter"), UNMAPPED)
         assert model_gate._listed == {}
+        assert list_failure("openrouter")
+
+    def test_a_failure_holds_back_a_new_read_and_a_pass_clears_it(
+        self, online, monkeypatch
+    ):
+        sent = _serve(monkeypatch, b"not json")
+        assert not listed_image_models("openrouter")
+        assert not listed_image_models("openrouter")
+        assert len(sent) == 1
+
+        monkeypatch.setattr(model_gate, "MODEL_LIST_RETRY_SECONDS", -1)
+        _serve(
+            monkeypatch, json.dumps({"data": [_row(UNMAPPED, ["image"], [])]}).encode()
+        )
+        assert listed_image_models("openrouter") == {UNMAPPED}
+        assert list_failure("openrouter") is None
 
     def test_a_list_larger_than_the_bound_is_refused(self, online, monkeypatch):
         monkeypatch.setattr(model_gate, "MODEL_LIST_MAX_BYTES", 8)
@@ -131,8 +151,9 @@ class TestTheVendorList:
 
 
 def test_each_suggested_image_model_reads_images():
-    for name in ("anthropic", "openai", "gemini"):
+    """``_tool_entries`` is a second reader of the flag, held here to
+    :func:`reads_images` for every vendor."""
+    for name in VENDOR_NAMES:
         vendor = vendor_for(name)
-        models = image_models(name)
-        assert models
-        assert all(reads_images(vendor, model) for model in models)
+        assert all(reads_images(vendor, model) for model in image_models(name))
+    assert image_models("anthropic")
