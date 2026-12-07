@@ -38,6 +38,7 @@ import json
 import logging
 import os
 import sys
+import time
 from collections.abc import Callable, Mapping
 from functools import cache
 from typing import Any, Literal
@@ -284,22 +285,22 @@ def model_info(vendor: Vendor, model: str) -> dict[str, Any] | None:
 
 def tool_models(name: VendorName) -> tuple[str, ...]:
     """The chat models that call tools on the vendor ``name``, from the
-    pinned map (:func:`_tool_entries`)."""
-    return tuple(sorted(_tool_entries(name)))
-
-
-@cache
-def _tool_entries(name: VendorName) -> dict[str, bool]:
-    """Each chat model that calls tools on the vendor ``name``, with whether
-    the pinned map marks it with ``supports_vision``.
+    pinned map.
 
     **The one reader of the model list that the Settings page suggests.** A
     name is listed where the map marks it a chat model that calls tools, the
     map files it under the vendor's provider or one of its sub-maps (such as
     ``vertex_ai-anthropic_models``), and :meth:`Vendor.validate_model` passes
-    it. The list only suggests: the map lags each new model, so a name that
-    it does not hold still runs.
+    it (:func:`_tool_entries`). The list only suggests: the map lags each new
+    model, so a name that it does not hold still runs.
     """
+    return tuple(sorted(_tool_entries(name)))
+
+
+@cache
+def _tool_entries(name: VendorName) -> dict[str, bool]:
+    """Each model that :func:`tool_models` lists, with whether its entry in
+    the pinned map has ``supports_vision``."""
     vendor = vendor_for(name)
     provider = vendor.litellm_provider
     entries = {}
@@ -354,8 +355,11 @@ def no_thinking_models(name: VendorName) -> tuple[str, ...]:
 #: OpenRouter's public list of models. The read sends no key.
 OPENROUTER_MODELS_URL = "https://openrouter.ai/api/v1/models"
 
-#: The bounds of one read of a vendor's list of models.
+#: The bounds of one read of a vendor's list of models: the wait for each
+#: network step, the whole read, and its body. OpenRouter's list was 920 KB
+#: on 2026-12-07.
 MODEL_LIST_TIMEOUT_SECONDS = 5.0
+MODEL_LIST_TOTAL_SECONDS = 2 * MODEL_LIST_TIMEOUT_SECONDS
 MODEL_LIST_MAX_BYTES = 16 * 1024 * 1024
 
 
@@ -369,6 +373,7 @@ def _openrouter_image_models() -> frozenset[str]:
     that is not an object with a ``data`` list raises :class:`TypeError`.
     """
     body = bytearray()
+    deadline = time.monotonic() + MODEL_LIST_TOTAL_SECONDS
     with (
         httpx.Client(timeout=MODEL_LIST_TIMEOUT_SECONDS) as client,
         client.stream("GET", OPENROUTER_MODELS_URL) as response,
@@ -379,6 +384,10 @@ def _openrouter_image_models() -> frozenset[str]:
             if len(body) > MODEL_LIST_MAX_BYTES:
                 raise ValueError(
                     f"the list is larger than {MODEL_LIST_MAX_BYTES} bytes"
+                )
+            if time.monotonic() > deadline:
+                raise ValueError(
+                    f"the list took longer than {MODEL_LIST_TOTAL_SECONDS} seconds"
                 )
     parsed = json.loads(body)
     rows = parsed.get("data") if isinstance(parsed, dict) else None
@@ -438,11 +447,6 @@ def listed_image_models(name: VendorName) -> frozenset[str]:
     return _listed[name]
 
 
-def _mapped_reads_images(vendor: Vendor, model: str) -> bool:
-    info = model_info(vendor, model)
-    return info is not None and bool(info.get("supports_vision"))
-
-
 def reads_images(vendor: Vendor, model: str) -> bool:
     """Whether the model reads an image (ADR 0166).
 
@@ -451,9 +455,10 @@ def reads_images(vendor: Vendor, model: str) -> bool:
     map does not mark, the vendor's own list answers, where
     :data:`IMAGE_MODEL_LISTS` has a reader for the vendor.
     """
-    return _mapped_reads_images(vendor, model) or model in listed_image_models(
-        vendor.name
-    )
+    info = model_info(vendor, model)
+    if info is not None and info.get("supports_vision"):
+        return True
+    return model in listed_image_models(vendor.name)
 
 
 def image_models(name: VendorName) -> tuple[str, ...]:

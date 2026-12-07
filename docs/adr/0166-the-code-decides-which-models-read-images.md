@@ -40,8 +40,9 @@ public list names the input types and the request fields of each model, so a
 model there reads images where its inputs hold `image` and its fields hold
 `tools`. The other vendors have no reader, so the map alone answers for them.
 
-**A read of a list is bounded and fails closed.** The read sends no key,
-waits at most 5 seconds, and reads at most 16 MB. It does not run while
+**A read of a list is bounded and fails closed.** The read sends no key. It
+waits at most 5 seconds for each network step, stops after 10 seconds in
+total, and reads at most 16 MB. OpenRouter's list was 920 KB on 2026-12-07. It does not run while
 `KATRA_OFFLINE` is set. A failed read logs its reason, stores nothing, and the
 model then reads no image. The next question reads the list again. A list
 that a read found stays for the life of the process.
@@ -61,6 +62,6 @@ name the Settings page.
   the wrong answer. The build's offline image-request check still runs on the
   row of `read_image`.
 - The Settings page and the start of the web app can read OpenRouter's list
-  once. The start then waits for that read, at most 5 seconds.
+  once. The start then waits for that read, at most 10 seconds.
 - A vendor that later publishes the input types of its models gets a reader
   in `IMAGE_MODEL_LISTS`, and needs no other change.

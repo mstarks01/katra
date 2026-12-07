@@ -3869,6 +3869,17 @@ ONE_READERS: dict[str, _OneReader] = {
         },
         "",
     ),
+    "whether a model reads images (ADR 0166)": _OneReader(
+        lambda node: isinstance(node, ast.Constant) and node.value == "supports_vision",
+        ("src/katra/model_gate.py", "reads_images"),
+        {
+            ("src/katra/model_gate.py", "_tool_entries"): (
+                "it reads the flag of each map entry that the Settings list"
+                " offers, and a test holds each listed model to reads_images"
+            ),
+        },
+        "",
+    ),
     "the binding of each node": _OneReader(
         lambda node: _calls(node, "tier_of_node"),
         ("src/katra/model_tiers.py", "binding_of"),

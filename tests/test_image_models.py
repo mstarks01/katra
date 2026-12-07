@@ -114,6 +114,13 @@ class TestTheVendorList:
 
         assert listed_image_models("openrouter") == frozenset()
 
+    def test_a_read_over_the_deadline_is_refused(self, online, monkeypatch):
+        monkeypatch.setattr(model_gate, "MODEL_LIST_TOTAL_SECONDS", -1)
+        _serve(monkeypatch, b'{"data": []}')
+
+        assert listed_image_models("openrouter") == frozenset()
+        assert model_gate._listed == {}
+
     def test_the_settings_list_holds_the_listed_models(self, online, monkeypatch):
         _serve(
             monkeypatch,

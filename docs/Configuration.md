@@ -436,7 +436,8 @@ that the map does not mark, the vendor's own list of models answers, where
 `IMAGE_MODEL_LISTS` has a reader for the vendor. OpenRouter's public list
 names the input types of each model, so OpenRouter has a reader. The other
 vendors have none, so the map alone answers for them. The read sends no key,
-waits at most 5 seconds, and does not run while `KATRA_OFFLINE` is set. A
+stops after 10 seconds or 16 MB, and does not run while `KATRA_OFFLINE` is
+set. A
 failed read logs its reason, and the model then reads no image.
 
 Where the model reads no image, the Files page and the analysis form take no
