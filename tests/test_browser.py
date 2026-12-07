@@ -3925,27 +3925,31 @@ def test_the_reading_editor_uses_the_stride_terms(browser):
         assert word not in text.lower(), word
 
 
-def test_destroy_removes_the_window_listeners_of_the_editor(browser):
-    """``destroy`` removes each window listener that the editor added, and
-    empties its container."""
+def test_destroy_removes_the_document_listeners_of_the_editor(browser):
+    """``destroy`` removes the two document listeners that the editor adds,
+    for Escape and for a click outside the pinned image, adds no window
+    listener, and empties its container."""
     page, errors = _editor_page(browser, _reading())
     session = page.context.new_cdp_session(page)
 
-    def listeners() -> int:
-        window = session.send("Runtime.evaluate", {"expression": "window"})
-        found = session.send(
-            "DOMDebugger.getEventListeners", {"objectId": window["result"]["objectId"]}
+    def listeners(target: str) -> int:
+        found = session.send("Runtime.evaluate", {"expression": target})
+        return len(
+            session.send(
+                "DOMDebugger.getEventListeners",
+                {"objectId": found["result"]["objectId"]},
+            )["listeners"]
         )
-        return len(found["listeners"])
 
-    mounted = listeners()
+    mounted = {target: listeners(target) for target in ("window", "document")}
     page.evaluate("editor.destroy()")
-    destroyed = listeners()
+    destroyed = {target: listeners(target) for target in ("window", "document")}
     empty = page.evaluate("document.getElementById('host').childElementCount")
     page.close()
 
     assert errors == []
-    assert mounted == destroyed + 1
+    assert mounted["window"] == destroyed["window"]
+    assert mounted["document"] == destroyed["document"] + 2
     assert empty == 0
 
 
