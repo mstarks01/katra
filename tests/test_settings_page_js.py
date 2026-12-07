@@ -37,7 +37,7 @@ const rows = [
     key_saved: false, vendor: "anthropic", modes: ["api_key"] },
 ];
 const settings = { revision: 1, rows, modes: { anthropic: ["api_key"], openai: ["api_key"] },
-  vendor_rows: ["tiers.base.vendor"], override_vendors: [], nodes: { file: null, refusal: null, rows: [] }, models: {}, iam: [], unknown: [],
+  vendor_rows: ["tiers.base.vendor"], override_vendors: [], nodes: { file: null, refusal: null, rows: [] }, models: {}, image_models: {}, image_row: null, iam: [], unknown: [],
   error: null, reset: null, reset_words: "reset the secrets", ...__PAGE__ };
 const ids = Object.fromEntries([
   "settings", "settings-rows", "model-lists", "settings-search", "changes-list",
