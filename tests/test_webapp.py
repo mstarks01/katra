@@ -1988,7 +1988,7 @@ def _bound_by_catch(script: str, name: str, at: int) -> bool:
     page caught, and the set is closed:
 
     - a ``const``, ``let`` or ``var`` of the name, also in a list whose
-      earlier items hold no call, array or object;
+      earlier items hold no parenthesis, brace or bracket;
     - a ``const``, ``let`` or ``var`` that destructures an object or an
       array into the name, also with a default;
     - a parameter of a ``function``, also a destructured one;
