@@ -3908,7 +3908,7 @@ def test_the_reading_editor_draws_each_column_as_wide_as_its_elements(browser):
 def test_the_check_list_names_an_unplaced_element_between_trust_boundaries(browser):
     """An element in no trust boundary whose data flows reach two or more
     gets a note in the list to check that names each once, in the reading's
-    order; a flow end at a trust boundary counts as that trust boundary. A
+    order; a flow either way, and a flow end at a trust boundary, count. A
     placed element that reaches two, and an unplaced one that reaches one,
     get none."""
 
@@ -3925,9 +3925,9 @@ def test_the_check_list_names_an_unplaced_element_between_trust_boundaries(brows
             "origin": "read",
         }
 
-    def flow(source, destination, kind="element"):
+    def flow(source, destination, source_kind="element", kind="element"):
         return {
-            "source": {"kind": "element", "name": source},
+            "source": {"kind": source_kind, "name": source},
             "destination": {"kind": kind, "name": destination},
             "direction": "two_ways",
             "data": "",
@@ -3947,9 +3947,9 @@ def test_the_check_list_names_an_unplaced_element_between_trust_boundaries(brows
         ],
         "data_flows": [
             flow("Firewall", "DMZ Switch"),
-            flow("Firewall", "DMZ Server"),
+            flow("DMZ Server", "Firewall"),
             flow("Firewall", "LAN Switch"),
-            flow("Firewall", "Management", kind="trust_boundary"),
+            flow("Management", "Firewall", source_kind="trust_boundary"),
             flow("LAN Switch", "DMZ Switch"),
             flow("LAN Switch", "Admin PC"),
             flow("Backup", "Admin PC"),
