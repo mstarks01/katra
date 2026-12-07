@@ -3941,16 +3941,25 @@ def test_destroy_removes_the_document_listeners_of_the_editor(browser):
             )["listeners"]
         )
 
-    mounted = {target: listeners(target) for target in ("window", "document")}
+    def counts() -> dict[str, int]:
+        return {target: listeners(target) for target in ("window", "document")}
+
     page.evaluate("editor.destroy()")
-    destroyed = {target: listeners(target) for target in ("window", "document")}
+    destroyed = counts()
     empty = page.evaluate("document.getElementById('host').childElementCount")
+    page.evaluate("(reading) => mount(reading)", _reading())
+    mounted = counts()
+    page.evaluate("editor.destroy()")
+    again = counts()
     page.close()
 
     assert errors == []
-    assert mounted["window"] == destroyed["window"]
-    assert mounted["document"] == destroyed["document"] + 2
     assert empty == 0
+    assert mounted == {
+        "window": destroyed["window"],
+        "document": destroyed["document"] + 2,
+    }
+    assert again == destroyed
 
 
 def _large_reading() -> dict:
