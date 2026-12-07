@@ -80,8 +80,6 @@ Otherwise set `outcome` to `dfd`, and write these items.
    boundary drawn as a line is two `trust_zone` groups, one on each side.
    A cloud shape that stands for a network, such as the Internet or a WAN, is
    a `trust_zone` group with the cloud's name, also where it holds no item.
-   Where it holds no item, also write one `external_entity` node with the
-   cloud's name in that group, and end each line to the cloud at that node.
 4. The `group` of a node is the innermost group that holds it, or null.
 5. An edge for each line or arrow between two items. Each end names a node or
    a group by its name. Its `direction` is `one_way` for one arrowhead (from
