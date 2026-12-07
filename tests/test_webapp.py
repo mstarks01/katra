@@ -1969,21 +1969,64 @@ EVAL_PAGES = frozenset(
 #: other read of a ``.message`` is a read of a body of this service, which
 #: ``refusalMessage`` of service_answer.js reads.
 OWN_MESSAGE_READS = {
-    "error": "an Error that the page throws or catches",
-    "err": "an Error that the page throws or catches",
+    "error": "an Error that a ``catch`` of the page binds",
+    "err": "an Error that a ``catch`` of the page binds",
     "row": "the message that form_diagrams.js keeps on a row of its own list",
 }
+
+#: The names that hold an Error only where a ``catch`` binds them.
+CAUGHT_NAMES = frozenset({"error", "err"})
 
 #: A read of a ``.message``, with the name or the call that it reads from.
 MESSAGE_READ = re.compile(r"([\w\]\)]+)\??\.message\b")
 
 
+def _bound_by_catch(script: str, name: str, at: int) -> bool:
+    """Whether the last binding of ``name`` before ``at`` in ``script`` is a
+    ``catch``: ``catch (name)`` or a ``.catch(`` handler with the parameter
+    ``name``. A ``const``, a ``let``, a ``var`` or another parameter of that
+    name binds a value that is not an Error that the page caught."""
+    caught = re.compile(rf"catch\s*\(\s*{name}\s*\)|\.catch\(\s*\(?\s*{name}\b")
+    other = re.compile(
+        rf"(?:const|let|var)\s+{name}\b|\(\s*{name}\s*[,)]|,\s*{name}\s*[,)]"
+        rf"|(?<![\w.$]){name}(?=\s*=>)"
+    )
+    spans = [match.span() for match in caught.finditer(script, 0, at)]
+    bindings = [(start, True) for start, _ in spans] + [
+        (match.start(), False)
+        for match in other.finditer(script, 0, at)
+        if not any(start <= match.start() < end for start, end in spans)
+    ]
+    return bool(bindings) and max(bindings)[1]
+
+
 def _message_reads(script: str) -> list[str]:
     """Each read of a ``.message`` in ``script`` that is not one of
-    :data:`OWN_MESSAGE_READS`."""
+    :data:`OWN_MESSAGE_READS`, and each read of ``error.message`` or
+    ``err.message`` whose name a ``catch`` does not bind."""
     return [
-        held for held in MESSAGE_READ.findall(script) if held not in OWN_MESSAGE_READS
+        match.group(1)
+        for match in MESSAGE_READ.finditer(script)
+        if match.group(1) not in OWN_MESSAGE_READS
+        or (
+            match.group(1) in CAUGHT_NAMES
+            and not _bound_by_catch(script, match.group(1), match.start())
+        )
     ]
+
+
+def test_the_message_lint_finds_a_body_read_through_an_error_name():
+    """A body that a script names ``error`` is not an Error, so the lint finds
+    its message; an Error that a ``catch`` binds passes."""
+    body = 'errors.map((error) => h("li", {}, error.message))'
+    caught = "try { go(); } catch (error) { shown(error.message); }"
+    handler = "go().catch((err) => shown(err.message));"
+
+    assert (_message_reads(body), _message_reads(caught), _message_reads(handler)) == (
+        ["error"],
+        [],
+        [],
+    )
 
 
 def test_each_workspace_script_reads_a_message_through_refusal_message():

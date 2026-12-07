@@ -8853,18 +8853,39 @@ def test_a_link_code_answer_of_another_shape_stops_the_page(login_pages, body):
     assert page.is_disabled("#link button[type=submit]")
 
 
-@pytest.mark.parametrize("body", [{"sources": "x"}, {}, None])
-def test_a_login_sources_answer_of_another_shape_draws_no_provider(login_pages, body):
+@pytest.mark.parametrize(
+    ("body", "buttons"),
+    [
+        ({"sources": "x"}, 0),
+        ({}, 0),
+        (None, 0),
+        ({"sources": [{"id": "corp", "name": "Corp", "available": True}]}, 1),
+    ],
+)
+def test_a_login_sources_answer_of_another_shape_draws_no_provider(
+    login_pages, body, buttons
+):
     """A list of login sources that is not a list draws no provider button,
-    and the page raises no error."""
+    and the page raises no error. A list draws one button for each source."""
     page, errors = login_pages
-    with page.expect_response("**/login/sources"):
-        page.route("**/login/sources", lambda route: _answer(route, body))
-        page.goto("/login")
-    page.wait_for_timeout(200)
+    # Count each body that the page reads, so the test reads the page after
+    # the script read the answer.
+    page.add_init_script(
+        """(() => {
+          const read = Response.prototype.json;
+          window.bodiesRead = 0;
+          Response.prototype.json = function () {
+            return read.call(this).finally(() => { window.bodiesRead += 1; });
+          };
+        })()"""
+    )
+    page.route("**/login/sources", lambda route: _answer(route, body))
+    page.goto("/login")
+    page.wait_for_function("() => window.bodiesRead >= 1")
+    page.evaluate("() => new Promise((done) => setTimeout(done, 0))")
 
     assert errors == []
-    assert page.locator("#providers button").count() == 0
+    assert page.locator("#providers button").count() == buttons
 
 
 @pytest.mark.parametrize(

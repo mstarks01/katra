@@ -441,7 +441,7 @@ function showErrors(errors) {
   const box = document.getElementById("save-errors");
   box.replaceChildren(
     h("b", {}, "The settings were not saved."),
-    h("ul", {}, errors.map((error) => h("li", {}, refusalMessage(error) ?? "A setting is not valid."))),
+    h("ul", {}, errors.map((entry) => h("li", {}, refusalMessage(entry) ?? "A setting is not valid."))),
   );
   box.hidden = false;
 }
