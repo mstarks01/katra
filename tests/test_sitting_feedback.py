@@ -324,7 +324,7 @@ def test_submitted_case_remains_clickable_as_read_only(tmp_path: Path):
     client, session = client_for(tree)
     row = next(row for row in session.refresh() if row.case_id == CASE)
     assert row.state == "signed"
-    assert row.pressable is False, "writes stay protected by the existing allow-list"
+    assert row.pressable is False, "writes stay protected by the existing allow list"
 
     read_only = client.get(f"/api/read-only?case={CASE}")
     assert read_only.status_code == 200

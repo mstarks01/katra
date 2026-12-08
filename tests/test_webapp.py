@@ -114,7 +114,7 @@ def tiers():
 
 
 # What the offline lane's install "carries", and so what its picker offers and
-# its allow-list admits. Both packages, because one of them declares a required
+# its allow list admits. Both packages, because one of them declares a required
 # option and the other declares none — which is the whole of what the picker
 # has to tell apart.
 CARRIED: tuple[FrameworkName, ...] = ("stride", "asvs")
@@ -135,7 +135,7 @@ def stub_settings(runner=None, catalog: bool = False, images=MODEL_OFF) -> Setti
     them off a real one.
 
     The runner serves every selection, so the whole selection path —
-    allow-list, options validation, one report block per picked framework —
+    allow list, options validation, one report block per picked framework —
     runs with no model and no cost. The selection's own resolver is what
     refuses a missing option, so that refusal is exercised here rather than
     mocked out.
@@ -214,7 +214,7 @@ def posted(text: str, frameworks: Sequence[FrameworkName] = CARRIED) -> dict:
 
     Every carried framework by default, which is the state the form ships in.
     Each one carries the complete options for its package, so a body from here
-    is one the allow-list and the options models both accept.
+    is one the allow list and the options models both accept.
     """
     return {
         "sources": [
@@ -705,11 +705,11 @@ def test_a_source_with_the_reserved_label_is_refused(client, kind):
 
 
 def test_a_framework_this_install_does_not_carry_is_refused(tiers):
-    """The allow-list's real job, which the closed type does not do for it.
+    """The allow list's real job, which the closed type does not do for it.
 
     A name this repo cannot spell is refused by ``FrameworkName`` before this
     app sees it. A name it *can* spell, on an install that does not carry it,
-    reaches the allow-list — and only the allow-list refuses it. So this drives
+    reaches the allow list — and only the allow list refuses it. So this drives
     an install narrowed to one package and posts the other.
     """
     narrow, withheld = CARRIED[0], CARRIED[1]
@@ -739,7 +739,7 @@ def test_a_framework_this_install_does_not_carry_is_refused(tiers):
 
     # The decisive one. Dropping the check rather than refusing on it leaves
     # this a 200 that quietly runs `narrow` alone — a submission answered by a
-    # selection nobody made, which is the failure the allow-list exists to stop.
+    # selection nobody made, which is the failure the allow list exists to stop.
     assert submit(narrow, withheld).status_code == 422
 
 
@@ -753,7 +753,7 @@ def test_a_framework_this_install_does_not_carry_is_refused(tiers):
     ],
 )
 def test_a_submission_this_install_cannot_serve_is_refused(client, frameworks, status):
-    """Deny by default (A01): the allow-list runs before an engine exists. A
+    """Deny by default (A01): the allow list runs before an engine exists. A
     selection refusal is a 422, as on ``/v1`` (ADR 0148); a body of another
     shape is a 400."""
     body = posted("A web app talks to a database.")
@@ -2088,6 +2088,85 @@ def test_the_login_pages_read_each_answer_through_service_answer():
     assert (re.findall(r"\.json\(\)", own), _message_reads(own)) == ([], [])
 
 
+def test_each_script_reads_next_through_next_of():
+    """Each client script and the login pages' own script read the ``next``
+    of an answer only through ``nextOf`` of service_answer.js."""
+    found = {
+        name: NEXT_READ.findall(script)
+        for name, script in _client_and_login_scripts().items()
+        if name != "service_answer.js"
+    }
+    assert {name: hits for name, hits in found.items() if hits} == {}
+
+
+#: A call of the browser's WebAuthn API.
+CREDENTIAL_CALL = re.compile(r"navigator\s*\.\s*credentials\s*\.\s*(?:create|get)\b")
+
+#: The passkey steps of passkey.js whose bodies may call the browser's
+#: WebAuthn API, each after ``expected`` reads its options.
+PASSKEY_STEPS = ("created", "asserted")
+
+
+def _without_function(script: str, name: str) -> str:
+    """``script`` with the body of ``async function <name>`` removed."""
+    start = script.index("{", script.index(f"async function {name}("))
+    depth = 0
+    for end, char in enumerate(script[start:], start):
+        depth += {"{": 1, "}": -1}.get(char, 0)
+        if depth == 0:
+            return script[:start] + script[end + 1 :]
+    raise AssertionError(f"the body of {name} does not close")
+
+
+def _credential_calls(scripts: dict[str, str]) -> dict[str, int]:
+    """Each script that calls the browser's WebAuthn API outside the passkey
+    steps of passkey.js, with the count of its calls."""
+    found = {}
+    for name, script in scripts.items():
+        if name == "passkey.js":
+            for step in PASSKEY_STEPS:
+                script = _without_function(script, step)
+        if calls := len(CREDENTIAL_CALL.findall(script)):
+            found[name] = calls
+    return found
+
+
+def _client_and_login_scripts() -> dict[str, str]:
+    """Each client script, and the login pages' own script as ``login.py``."""
+    from webapp.login import _PASSKEY_SCRIPT
+    from webapp.page import client_script
+
+    own = _PASSKEY_SCRIPT.split(client_script("passkey.js"), 1)[1]
+    return {name: page_javascript(name) for name in STATIC_SCRIPTS} | {"login.py": own}
+
+
+def test_only_the_passkey_steps_call_the_browser_webauthn_api():
+    """``created`` and ``asserted`` of passkey.js are the only callers of
+    ``navigator.credentials.create`` and ``navigator.credentials.get``, so
+    ``expected`` reads each set of WebAuthn options before the browser call."""
+    scripts = _client_and_login_scripts()
+
+    assert _credential_calls(scripts) == {}
+    assert len(CREDENTIAL_CALL.findall(scripts["passkey.js"])) == len(PASSKEY_STEPS)
+
+
+def test_the_webauthn_lint_finds_a_second_call():
+    """A browser call outside the passkey steps, in passkey.js or in another
+    script, fails the lint."""
+    scripts = _client_and_login_scripts()
+    planted = {
+        "passkey.js": scripts["passkey.js"]
+        + "\nconst again = () => navigator.credentials.get({publicKey: {}});",
+        "own_account.js": "navigator.credentials . create({publicKey: {}});",
+    }
+
+    assert _credential_calls(planted) == {"passkey.js": 1, "own_account.js": 1}
+
+
+#: A read of the ``next`` of an answer. A spread such as ``...next`` is not one.
+NEXT_READ = re.compile(r"(?<!\.\.)\??\.next\b")
+
+
 #: Each client component that no page loads, with the test that mounts it.
 #: A page that loads one names it in :data:`PAGE_SCRIPTS`.
 COMPONENT_SCRIPTS = {
@@ -2142,9 +2221,6 @@ def test_the_reading_editor_knows_each_value_of_a_reading():
 #: loads that script.
 JSON_READS: dict[str, tuple[int, int]] = {
     "service_answer.js": (1, 0),
-    # "Log out" reads the answer's next page on each page, also the plain
-    # page of a member, which loads no service_answer.js.
-    "sidebar.js": (1, 0),
 }
 
 

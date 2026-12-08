@@ -231,7 +231,7 @@ schema version of these parts. It does not include the input or the output.
 Those are represented elsewhere—or, for the full output, by the report itself.
 
 **Certification** compares the fingerprints observed in a completed report
-with a deployment-local allow-list in `config/blessed-fingerprints.toml`. It can
+with a deployment-local allow list in `config/blessed-fingerprints.toml`. It can
 show that the model, sampling, instructions and build were a setup the operator
 approved. It does not certify finding accuracy, guarantee repeatability, or
 certify the input.

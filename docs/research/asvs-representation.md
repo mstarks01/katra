@@ -161,7 +161,7 @@ a cookie, a cipher, a hash function, TLS, and a file upload limit. Each requirem
 - `V6.2.1` reads a password's **minimum length** ("at least 8 characters").
 - `V6.2.4` reads whether a **breached-password check** runs, against "the top 3000 passwords".
 - `V7.2.3` reads a reference token's **entropy** ("at least 128 bits").
-- `V9.1.2` reads a token's **algorithm allowlist**, and whether it excludes `None`.
+- `V9.1.2` reads a token's **algorithm allow list**, and whether it excludes `None`.
 - `V10.4.3` reads an authorization code's **lifetime** ("up to 10 minutes for L1 and L2").
 - `V11.3.2` reads a cipher's **name and mode** ("AES with GCM").
 - `V12.1.1` reads a TLS **version** ("TLS 1.2 and TLS 1.3").

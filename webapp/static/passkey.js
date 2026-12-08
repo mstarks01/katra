@@ -20,12 +20,35 @@ const passkeys = (() => {
     }
     return data;
   }
+  const object = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+  const base64url = (value) => typeof value === "string" && /^[A-Za-z0-9_-]+$/.test(value);
+  // The WebAuthn options of an answer, or a throw of the page's line. The
+  // browser call needs a `challenge` as a base64url string. A registration
+  // (`kind` "create") also needs an `rp` object, a `user` whose `id` is a
+  // base64url string and whose `name` and `displayName` are strings, and a
+  // list of `pubKeyCredParams`. The list of credentials
+  // (`excludeCredentials` or `allowCredentials`) is absent or a list of
+  // objects whose `id` is a base64url string. Every WebAuthn call reads its
+  // options through it.
+  function expected(options, kind) {
+    const listed = object(options)
+      ? options[kind === "create" ? "excludeCredentials" : "allowCredentials"] : null;
+    const shaped = object(options) && base64url(options.challenge)
+      && (listed === undefined
+        || (Array.isArray(listed) && listed.every((c) => object(c) && base64url(c.id))))
+      && (kind !== "create" || (object(options.rp) && object(options.user)
+        && base64url(options.user.id) && typeof options.user.name === "string"
+        && typeof options.user.displayName === "string" && Array.isArray(options.pubKeyCredParams)));
+    if (!shaped) throw new Error(UNEXPECTED_ANSWER);
+    return options;
+  }
   // `created` and `asserted` leave `options` as the server sent them, so a
   // page can call them again after a cancel.
   // A device that holds a passkey of the account refuses a registration with
   // an `InvalidStateError`; `created` throws one message in its place, and
   // `next` names the step that the page offers.
   async function created(options, next = "Use another device.") {
+    expected(options, "create");
     const publicKey = {...options, challenge: bytes(options.challenge),
       user: {...options.user, id: bytes(options.user.id)},
       excludeCredentials: (options.excludeCredentials || []).map((c) => ({...c, id: bytes(c.id)}))};
@@ -42,6 +65,7 @@ const passkeys = (() => {
       clientExtensionResults: {}};
   }
   async function asserted(options) {
+    expected(options, "get");
     const publicKey = {...options, challenge: bytes(options.challenge),
       allowCredentials: (options.allowCredentials || []).map((c) => ({...c, id: bytes(c.id)}))};
     const got = await navigator.credentials.get({publicKey});
@@ -66,10 +90,12 @@ const passkeys = (() => {
     const options = await post("/account/confirm/options");
     if (options.provider) {
       const started = await post("/account/confirm/oidc", {page: location.pathname});
-      location.assign(started.next);
+      const next = nextOf(started, {provider: true});
+      if (next === null) throw new Error(UNEXPECTED_ANSWER);
+      location.assign(next);
       return new Promise(() => {});
     }
-    const allowed = options.allowCredentials.map((c) => c.id);
+    const allowed = (expected(options, "get").allowCredentials || []).map((c) => c.id);
     const credential = await asserted(options);
     if (!allowed.includes(credential.id)) {
       throw new Error("This passkey is of another account, so Katra kept your session."

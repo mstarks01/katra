@@ -71,13 +71,13 @@ signs it destroys the evidence the method rests on. So a **Draft Sitting** lives
 cannot reach a pull request.
 [Issue #370](https://github.com/mstarks01/katra/issues/370) holds its shape.
 
-**A new guard replaces the cardinality gate.** The allowlist builds itself from the changed
+**A new guard replaces the cardinality gate.** The allow list builds itself from the changed
 paths under every touched case prefix, so `_check_scope` no longer refuses a second case's
 files. `_new_sittings` carries the replacement, because it already returns the problem
 "appends no sitting entry": a case directory in the diff with no new `reviews` entry that
 names the author refuses the submission. A reader cannot carry a case they did not sit.
 
-> **Amended by [#388](https://github.com/mstarks01/katra/issues/388).** The allowlist
+> **Amended by [#388](https://github.com/mstarks01/katra/issues/388).** The allow list
 > no longer builds itself from the changed paths. Under each touched case it names the case
 > metadata, the reader's own `REVIEW-<login>.md`, and one claim file per framework the case
 > declares. A sitting may change an answer, never the question it answers, so an edit to the

@@ -33,7 +33,7 @@ origin is `http://localhost:<port>`, and the default bind is `127.0.0.1`. A
 container image binds `0.0.0.0` and keeps the `localhost` origin. The
 documented quick-start command publishes the port on the host's loopback only,
 as `docker run -p 127.0.0.1:8000:8000`, so only the host computer reaches a
-first install. The `Host` allowlist is the origin's host, and the OIDC redirect URI is the origin plus the
+first install. The `Host` allow list is the origin's host, and the OIDC redirect URI is the origin plus the
 callback path. No forwarded header sets the scheme or the host.
 
 **The app can serve TLS itself, and a proxy is optional.** The app reads a

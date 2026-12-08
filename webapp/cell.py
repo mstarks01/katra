@@ -178,7 +178,7 @@ class Startup:
     no analysis can run on a model nobody chose — fail-closed, but explained.
 
     ``carried_frameworks`` is what this install carries, which is what the picker
-    offers and what the one submission allow-lists against. It is not itself a
+    offers and what the one submission checks against. It is not itself a
     selection and it is never used as one: a submission names its own, and the
     form ships with every box unticked.
     """

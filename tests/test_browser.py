@@ -9142,6 +9142,144 @@ def test_the_oidc_choice_of_the_setup_reads_the_list_of_sources_by_its_shape(
     assert (shown, path) == (line, "/setup")
 
 
+UNEXPECTED_ANSWER = "The service did not answer as expected."
+
+
+@pytest.mark.parametrize(
+    ("body", "path", "provider"),
+    [
+        ({"next": "/"}, "/", "/"),
+        ({"next": "/account#end-others"}, "/account#end-others", "/account#end-others"),
+        (
+            {"next": "https://idp.example/authorize?state=s"},
+            None,
+            "https://idp.example/authorize?state=s",
+        ),
+        ({"next": "//idp.example/authorize"}, None, None),
+        ({"next": "/\\idp.example/authorize"}, None, None),
+        ({"next": "https:///authorize"}, None, "https://authorize/"),
+        ({"next": "https:authorize"}, None, "https://authorize/"),
+        ({"next": "https:/authorize"}, None, "https://authorize/"),
+        ({"next": "https:evil.example"}, None, "https://evil.example/"),
+        ({"next": "http://idp.example/authorize"}, None, None),
+        ({"next": "javascript:alert(1)"}, None, None),
+        ({"next": "/\t/evil.example"}, None, None),
+        ({"next": "/\n/evil.example"}, None, None),
+        ({"next": "/\r\\evil.example"}, None, None),
+        ({"next": "https:// x"}, None, None),
+        ({"next": "https://\t"}, None, None),
+        ({"next": "account"}, None, None),
+        ({"next": 5}, None, None),
+        ({}, None, None),
+        (None, None, None),
+        ("/", None, None),
+    ],
+)
+def test_next_of_reads_each_shape_of_a_next_answer(login_pages, body, path, provider):
+    """``nextOf`` gives the URL that the parser reads from a ``next``: a path
+    of this site, as an absolute URL of its origin, and an https URL only
+    where the answer starts a login through a provider. It gives null for
+    each other shape."""
+    page, errors = login_pages
+    page.goto("/login")
+
+    read = page.evaluate(
+        "(body) => [nextOf(body), nextOf(body, {provider: true})]", body
+    )
+    origin = page.evaluate("() => location.origin")
+
+    def url(value):
+        return origin + value if value and value.startswith("/") else value
+
+    assert errors == []
+    assert read == [url(path), url(provider)]
+
+
+@pytest.mark.parametrize(
+    "body",
+    [{}, {"next": 5}, {"next": "//idp.example"}, {"next": "javascript:alert(1)"}],
+)
+def test_a_provider_answer_with_a_next_of_another_shape_stays_on_the_login_page(
+    login_pages, body
+):
+    """A provider login whose answer names no path and no https URL in
+    ``next`` opens no page: the login page shows its line."""
+    from urllib.parse import urlsplit
+
+    page, errors = login_pages
+    sources = {"sources": [{"id": "corp", "name": "Corp", "available": True}]}
+    page.route("**/login/sources", lambda route: _answer(route, sources))
+    page.route("**/login/sources/corp", lambda route: _answer(route, body))
+    page.goto("/login")
+    page.get_by_role("button", name="Log in with Corp").click()
+    page.wait_for_function("() => document.getElementById('error').textContent")
+
+    assert errors == []
+    assert page.inner_text("#error") == UNEXPECTED_ANSWER
+    assert urlsplit(page.url).path == "/login"
+
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        {},
+        {"challenge": 5},
+        {"challenge": "abc", "allowCredentials": "x"},
+        {"challenge": "abc", "allowCredentials": [{"id": 5}]},
+    ],
+)
+def test_login_options_of_another_shape_stop_the_passkey_login(login_pages, options):
+    """WebAuthn options with no base64url ``challenge``, or with a list of
+    credentials of another shape, make no browser call: the login page shows
+    its line."""
+    page, errors = login_pages
+    page.route("**/login/options", lambda route: _answer(route, options))
+    page.goto("/login")
+    page.get_by_role("button", name="Log in with a passkey").click()
+    page.wait_for_function("() => document.getElementById('error').textContent")
+
+    assert errors == []
+    assert page.inner_text("#error") == UNEXPECTED_ANSWER
+
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        {"challenge": "abc"},
+        {
+            "challenge": "abc",
+            "rp": {"name": "Katra"},
+            "user": {"id": 5, "name": "ada", "displayName": "Ada"},
+            "pubKeyCredParams": [],
+        },
+        {
+            "challenge": "abc",
+            "rp": {"name": "Katra"},
+            "user": {"id": "dXNlcg", "name": "ada", "displayName": "Ada"},
+        },
+    ],
+)
+def test_invitation_options_of_another_shape_stop_the_registration(
+    login_pages, options
+):
+    """Registration options with no ``rp``, no ``user`` of the needed shape or
+    no ``pubKeyCredParams`` make no browser call: the Invitation page shows
+    its line."""
+    page, errors = login_pages
+    page.route(
+        "**/invitation/oidc", lambda route: _answer(route, {"passkey": True}, 409)
+    )
+    page.route("**/invitation/options", lambda route: _answer(route, options))
+    page.goto("/invitation#code=" + "a" * 43)
+    page.wait_for_selector("#invitation:not([hidden])")
+    page.fill("#name", "Ada")
+    page.get_by_role("button", name="Make a passkey").click()
+    page.wait_for_function("() => document.getElementById('error').textContent")
+
+    assert errors == []
+    assert page.inner_text("#error") == UNEXPECTED_ANSWER
+
+
 #: The factory model's login flow, whose stated protocol "HTTPS" no word of
 #: the description states.
 LOGIN = "flow:entity:customer>process:web-app>login"

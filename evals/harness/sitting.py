@@ -390,7 +390,7 @@ def document_name(submitted_by: str) -> str:
     submission's answers, which the read-only view serves. The name still
     carries the submitting login, so a rendering says whose answers it shows.
 
-    **It carries the submitting login, never the reader's.** The allowlist
+    **It carries the submitting login, never the reader's.** The allow list
     derives this name from the authenticated account, so a name the diff
     supplies can never widen what a pull request may write — which stays true
     however the read was arranged.
@@ -1169,7 +1169,7 @@ class Store:
     submitted_by: str
     #: Who read the case: the same login, or ``ANONYMOUS``. It reaches the
     #: record and stops there, so it never names a draft file, a document or
-    #: an allowlist entry.
+    #: an allow-list entry.
     submitted_for: str
     #: Where this reader's **Draft Sitting**s live, outside the repository.
     drafts: Path

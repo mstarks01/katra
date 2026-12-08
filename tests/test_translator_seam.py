@@ -4,7 +4,7 @@
 partially trusted dependency by position rather than by design: it holds the
 provider credentials, it reaches the network, and a compromise of it is a
 compromise of the application. Running it behind a real boundary — a separate
-constrained process, an egress allowlist, its own narrowly scoped credentials —
+constrained process, an egress allow list, its own narrowly scoped credentials —
 is deployment work this repository does not do, because this repository ships no
 deployment packaging. ADR 0015 accepts the substrate; `docs/Architecture.md`
 states the residual risk.
@@ -214,7 +214,7 @@ def test_no_forbidden_kwarg_is_configurable(kwarg):
 
     Two closed sets, checked together because a value only has to be
     expressible in one of them to reach the adapter: the sampling model forbids
-    unknown fields, and the env override surface is an explicit allowlist. The
+    unknown fields, and the env override surface is an explicit allow list. The
     third source, the vendor's credential table, is a per-vendor constant in
     code and is checked below.
     """
