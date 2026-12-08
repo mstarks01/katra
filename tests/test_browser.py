@@ -3826,7 +3826,7 @@ def test_the_reading_editor_draws_an_image_file_on_a_canvas(browser):
         " const bytes = Uint8Array.from(atob(png), c => c.charCodeAt(0));"
         " mountReadingEditor(document.getElementById('host'), reading,"
         f" {{ ...{json.dumps(options)}, imageFile: new Blob([bytes]),"
-        " confirmNote: 'A note above Confirm.',"
+        " confirmNote: 'A note above Confirm.', categories: false,"
         " onChange: () => {}, onConfirm: () => {} }); };"
         "</script>"
     )

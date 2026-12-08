@@ -20,7 +20,7 @@
 // - confirmNote: a line above the Confirm button, or null;
 // - categories: whether the panel of a selected element shows the threat
 //   categories of its type, with their hint and the note of a type change.
-//   showCategories(on) changes it. Off by default;
+//   showCategories(on) changes it;
 // - onChange(reading): called with the edited TypedDfd after each edit;
 // - onConfirm(reading): called with the TypedDfd when the person confirms it.
 //   The server checks the reading again and stays the authority.
@@ -34,10 +34,10 @@
 // Every name in a reading is untrusted. Each one goes in as textContent or as
 // an attribute value through setAttribute, never as markup.
 function mountReadingEditor(container, reading, {
-  typeNouns, limits, imageUrl = null, imageFile = null, confirmNote = null, categories = false, onChange, onConfirm,
+  typeNouns, limits, imageUrl = null, imageFile = null, confirmNote = null, categories, onChange, onConfirm,
 }) {
-  if (!typeNouns || !limits || !onChange || !onConfirm) {
-    throw new Error("mountReadingEditor needs typeNouns, limits, onChange and onConfirm.");
+  if (!typeNouns || !limits || typeof categories !== "boolean" || !onChange || !onConfirm) {
+    throw new Error("mountReadingEditor needs typeNouns, limits, categories, onChange and onConfirm.");
   }
   const SVG_NS = "http://www.w3.org/2000/svg";
   const html = (tag, attributes = {}, ...children) => {

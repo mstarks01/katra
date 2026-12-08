@@ -577,7 +577,8 @@ def _framework_fields(frameworks: Sequence[FrameworkName]) -> str:
     :meth:`~katra.job_answers.JobAnswers.submit`.
 
     The box of a package whose element types select its lanes carries
-    ``data-element-categories``, which the reading editor of the form reads.
+    ``data-element-categories``, which the diagram review of the form
+    (``form_diagrams.js``) reads.
     """
     rows = []
     for name in frameworks:

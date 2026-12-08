@@ -429,10 +429,7 @@ transcripts and Mermaid diagrams that you add to any of your analyses
   "Review" link.
 - **Review a reading.** `/files/{file_id}/reading` mounts the reading editor on
   the file's draft, or on its confirmed reading where the file holds no draft.
-  Under the type of the selected element, six squares show the STRIDE
-  categories to consider for that type. After a type change, the squares and
-  a note show the categories that the element lost or gained since the person
-  selected it.
+  The page shows no threat categories.
   The thumbnail is the PNG that `GET /workspace/files/{file_id}/image` serves. A
   click on the thumbnail pins the large image open. Escape and a click outside
   the thumbnail close it. The page saves each edit of a draft, one save at a
@@ -497,6 +494,12 @@ other sources of the form.
   so the close drops it. Each review opens after the saves and the confirms
   that the closed reviews still send. Where that save fails, a line names the
   row whose last edit the service did not keep.
+  While the form selects a framework whose element types select its lanes,
+  six squares under the type of the selected element show the threat
+  categories to consider for that type. After a type change, the squares and
+  a note show the categories that the element lost or gained since the person
+  selected it. A tick or an untick of a framework shows or hides the squares
+  in the open review.
 - **Remove.** Each row has Remove in every state. On a direct row,
   `DELETE /workspace/readings/{reading_id}` deletes the reading at once. From
   then on, no route of the form answers the reading. Where the call still
