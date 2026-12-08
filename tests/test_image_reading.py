@@ -194,6 +194,15 @@ class TestTheRequest:
         assert request.config.response_schema is ImageRead
         assert request.config.max_output_tokens == SAMPLING.max_output_tokens
 
+    def test_rule_1_leaves_a_network_cloud_to_rule_3(self):
+        instruction = image_request(PNG, SAMPLING).config.system_instruction
+        assert isinstance(instruction, str)
+
+        rule_1 = instruction.split("\n1. ")[1].split("\n2. ")[0]
+        assert "cloud shape that stands for a network is not a node" in " ".join(
+            rule_1.split()
+        )
+
     def test_the_model_fills_a_schema_of_closed_sets(self):
         schema = json.dumps(ImageRead.model_json_schema())
 
