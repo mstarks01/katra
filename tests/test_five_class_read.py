@@ -143,17 +143,24 @@ def test_a_path_that_holds_no_code_needs_no_read(path):
 
 
 def test_a_body_with_every_class_passes():
-    assert check.missing(f"Intro.\n\n{FULL_SECTION}\n\n## Checks\n\nAll pass.") == []
+    assert (
+        check.missing(
+            f"Intro.\n\n{FULL_SECTION}\n\n## Checks\n\nAll pass.",
+            check.HEADING,
+            check.CLASSES,
+        )
+        == []
+    )
 
 
 def test_a_body_with_no_heading_names_the_heading():
     body = FULL_SECTION.replace(check.HEADING, "## Review")
-    assert check.missing(body) == [check.HEADING]
+    assert check.missing(body, check.HEADING, check.CLASSES) == [check.HEADING]
 
 
 def test_a_body_that_leaves_out_a_class_names_it():
     body = FULL_SECTION.replace("A shape not listed", "A shape")
-    assert check.missing(body) == ["A shape not listed"]
+    assert check.missing(body, check.HEADING, check.CLASSES) == ["A shape not listed"]
 
 
 LAST = f"5. **{check.CLASSES[-1]}**: none."
@@ -162,22 +169,22 @@ LAST = f"5. **{check.CLASSES[-1]}**: none."
 @pytest.mark.parametrize("heading", ["## Docs", "# Docs"])
 def test_a_class_under_the_next_heading_does_not_count(heading):
     body = FULL_SECTION.replace(LAST, f"{heading}\n\n{LAST}")
-    assert check.missing(body) == [check.CLASSES[-1]]
+    assert check.missing(body, check.HEADING, check.CLASSES) == [check.CLASSES[-1]]
 
 
 def test_a_subheading_inside_the_section_keeps_the_section_open():
     body = FULL_SECTION.replace(LAST, f"### Last\n\n{LAST}")
-    assert check.missing(body) == []
+    assert check.missing(body, check.HEADING, check.CLASSES) == []
 
 
 def test_a_name_wrapped_over_two_lines_counts():
     body = FULL_SECTION.replace("A bound predicted, not", "A bound predicted,\r\nnot")
-    assert check.missing(body) == []
+    assert check.missing(body, check.HEADING, check.CLASSES) == []
 
 
 def test_a_lone_carriage_return_ends_a_line():
     body = FULL_SECTION.replace(LAST, f"## Docs\r{LAST}")
-    assert check.missing(body) == [check.CLASSES[-1]]
+    assert check.missing(body, check.HEADING, check.CLASSES) == [check.CLASSES[-1]]
 
 
 @pytest.mark.parametrize(
@@ -190,24 +197,30 @@ def test_a_lone_carriage_return_ends_a_line():
     ids=["comment", "backtick-fence", "tilde-fence"],
 )
 def test_a_section_that_does_not_render_does_not_count(hide):
-    assert check.missing(f"Intro.\n\n{hide(FULL_SECTION)}") == [check.HEADING]
+    assert check.missing(
+        f"Intro.\n\n{hide(FULL_SECTION)}", check.HEADING, check.CLASSES
+    ) == [check.HEADING]
 
 
 def test_a_class_inside_a_comment_does_not_count():
     body = FULL_SECTION.replace(LAST, f"<!-- {LAST} -->")
-    assert check.missing(body) == [check.CLASSES[-1]]
+    assert check.missing(body, check.HEADING, check.CLASSES) == [check.CLASSES[-1]]
 
 
 def test_an_empty_entry_is_named():
     body = FULL_SECTION.replace(
         f"**{check.CLASSES[1]}**: none.", f"**{check.CLASSES[1]}**:"
     )
-    assert check.missing(body) == [f"text after {check.CLASSES[1]}"]
+    assert check.missing(body, check.HEADING, check.CLASSES) == [
+        f"text after {check.CLASSES[1]}"
+    ]
 
 
 def test_the_names_on_one_line_are_not_a_read():
     body = f"{check.HEADING}\n\n" + ", ".join(check.CLASSES) + ": none."
-    assert check.missing(body) == [f"text after {name}" for name in check.CLASSES[:-1]]
+    assert check.missing(body, check.HEADING, check.CLASSES) == [
+        f"text after {name}" for name in check.CLASSES[:-1]
+    ]
 
 
 def test_a_before_the_code_section_with_every_class_passes():
@@ -593,7 +606,7 @@ def test_a_skeleton_with_no_commits_has_no_prompt_read(repo):
     body = _skeleton(repo)
     assert check.PROMPT_HEADING not in body
     filled = body.replace(check.PLACEHOLDER, "none found.")
-    assert check.missing(filled) == []
+    assert check.missing(filled, check.HEADING, check.CLASSES) == []
     assert check.missing(filled, check.BEFORE_HEADING, check.RECURRING) == []
 
 

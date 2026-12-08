@@ -302,9 +302,7 @@ def section(body: str, heading: str) -> str | None:
     return "\n".join(rest[:end])
 
 
-def missing(
-    body: str, heading: str = HEADING, names: Iterable[str] = CLASSES
-) -> list[str]:
+def missing(body: str, heading: str, names: Iterable[str]) -> list[str]:
     """What the body lacks: the heading, each name its section does not name,
     and each name with no text between it and the next entry.
 
