@@ -574,12 +574,12 @@ function mountReadingEditor(container, reading, {
       stride.includes(l) ? "on" : conditional.includes(l) ? "conditional" : lost.includes(l) ? "lost" : null,
       gained.includes(l) ? "gained" : null].filter(Boolean).join(" ") }, l);
     const text = lost.length && gained.length
-      ? `${as}, STRIDE no longer lists ${named(lost)} for this element, and now also lists ${named(gained)}.`
-      : lost.length ? `${as}, STRIDE no longer lists ${named(lost)} for this element.`
-        : gained.length ? `${as}, STRIDE also lists ${named(gained)}.` : "";
+      ? `${as}, this element no longer gets ${named(lost)}, and now also gets ${named(gained)}.`
+      : lost.length ? `${as}, this element no longer gets ${named(lost)}.`
+        : gained.length ? `${as}, this element also gets ${named(gained)}.` : "";
     strideNote = text;
     const label = [
-      `STRIDE categories: ${stride.split("").join(", ") || "none"}`,
+      `Threat categories: ${stride.split("").join(", ") || "none"}`,
       conditional && `conditional: ${conditional.split("").join(", ")}`,
       lost.length && `lost: ${lost.join(", ")}`,
       gained.length && `gained: ${gained.join(", ")}`,

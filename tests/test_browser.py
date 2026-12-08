@@ -4130,14 +4130,14 @@ def test_the_stride_squares_compare_a_type_with_the_type_at_selection(browser):
     ]
     assert live_hidden == ["first", "status", "polite", False, 1, ""]
     assert process == {
-        "label": "STRIDE categories: S, T, R, I, D, E",
+        "label": "Threat categories: S, T, R, I, D, E",
         "squares": dict.fromkeys("STRIDE", "on"),
         "titles": _STRIDE_TITLES,
         "hint": "Threat categories to consider for a process.",
         "note": None,
     }
     assert as_store["label"] == (
-        "STRIDE categories: T, I, D; conditional: R; lost: S, E"
+        "Threat categories: T, I, D; conditional: R; lost: S, E"
     )
     assert as_store["squares"] == {
         "S": "lost",
@@ -4151,8 +4151,8 @@ def test_the_stride_squares_compare_a_type_with_the_type_at_selection(browser):
         "Threat categories to consider for a data store. R applies when it holds logs."
     )
     assert as_store["note"] == (
-        "As a data store, STRIDE no longer lists S (spoofing),"
-        " E (elevation of privilege) for this element."
+        "As a data store, this element no longer gets S (spoofing),"
+        " E (elevation of privilege)."
     )
     assert as_entity["squares"] == {
         "S": "on",
@@ -4167,12 +4167,12 @@ def test_the_stride_squares_compare_a_type_with_the_type_at_selection(browser):
         " Its other threats go on its data flows."
     )
     assert as_entity["note"] == (
-        "As an external entity, STRIDE no longer lists T (tampering),"
+        "As an external entity, this element no longer gets T (tampering),"
         " I (information disclosure), D (denial of service),"
-        " E (elevation of privilege) for this element."
+        " E (elevation of privilege)."
     )
     assert as_unknown == {
-        "label": "STRIDE categories: none; lost: S, T, R, I, D, E",
+        "label": "Threat categories: none; lost: S, T, R, I, D, E",
         "squares": dict.fromkeys("STRIDE", "lost"),
         "titles": _STRIDE_TITLES,
         "hint": (
@@ -4180,9 +4180,9 @@ def test_the_stride_squares_compare_a_type_with_the_type_at_selection(browser):
             " categories. Choose a type."
         ),
         "note": (
-            'With the type "Type not sure", STRIDE no longer lists S (spoofing),'
+            'With the type "Type not sure", this element no longer gets S (spoofing),'
             " T (tampering), R (repudiation), I (information disclosure),"
-            " D (denial of service), E (elevation of privilege) for this element."
+            " D (denial of service), E (elevation of privilege)."
         ),
     }
     assert entity["squares"] == {
@@ -4195,7 +4195,7 @@ def test_the_stride_squares_compare_a_type_with_the_type_at_selection(browser):
     }
     assert entity["note"] is None
     assert entity_as_store["label"] == (
-        "STRIDE categories: T, I, D; conditional: R; lost: S; gained: T, I, D"
+        "Threat categories: T, I, D; conditional: R; lost: S; gained: T, I, D"
     )
     assert entity_as_store["squares"] == {
         "S": "lost",
@@ -4206,8 +4206,8 @@ def test_the_stride_squares_compare_a_type_with_the_type_at_selection(browser):
         "E": "",
     }
     assert entity_as_store["note"] == (
-        "As a data store, STRIDE no longer lists S (spoofing) for this element,"
-        " and now also lists T (tampering), I (information disclosure),"
+        "As a data store, this element no longer gets S (spoofing),"
+        " and now also gets T (tampering), I (information disclosure),"
         " D (denial of service)."
     )
     assert entity_as_process["squares"] == {
@@ -4219,14 +4219,14 @@ def test_the_stride_squares_compare_a_type_with_the_type_at_selection(browser):
         "E": "gained on",
     }
     assert entity_as_process["note"] == (
-        "As a process, STRIDE also lists T (tampering), I (information disclosure),"
+        "As a process, this element also gets T (tampering), I (information disclosure),"
         " D (denial of service), E (elevation of privilege)."
     )
     assert panel_hidden
     assert again["squares"] == dict.fromkeys("STRIDE", "on")
     assert again["note"] is None
     assert unknown == {
-        "label": "STRIDE categories: none",
+        "label": "Threat categories: none",
         "squares": dict.fromkeys("STRIDE", ""),
         "titles": _STRIDE_TITLES,
         "hint": (
@@ -4244,7 +4244,7 @@ def test_the_stride_squares_compare_a_type_with_the_type_at_selection(browser):
         "E": "",
     }
     assert unknown_as_store["note"] == (
-        "As a data store, STRIDE also lists T (tampering), R (repudiation),"
+        "As a data store, this element also gets T (tampering), R (repudiation),"
         " I (information disclosure), D (denial of service)."
     )
 
