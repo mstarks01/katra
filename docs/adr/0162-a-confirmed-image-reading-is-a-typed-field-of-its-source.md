@@ -35,21 +35,25 @@ confirmed.
 
 **Code flattens the model's groups at upload.** The model reports the groups
 that it sees, nested ones and plain ones too. Before the person sees the
-reading, code gives each node the nearest `trust_zone` group that contains it,
+reading, code gives each node the nearest trust zone group that contains it,
 drops each plain group, moves an edge end at a plain group to that group's
-nearest `trust_zone` group, and makes each trust zone stand alone. The reading
+nearest trust zone group, and makes each trust zone stand alone. A trust zone
+group is a `trust_zone` group or a `network` group: a `network` group is a
+cloud shape that stands for a network, such as the Internet. The reading
 that the person checks and confirms holds flat trust zones only. A fixed rule
 over known facts places each node, so code applies it, and the model does not.
 
 **Each edge end is a node before the person confirms.** A System Model data
 flow ends at an element, never at a trust boundary. Code points an edge end at
 a trust zone to the one node in that zone. When the zone holds no node, code
-adds a node of type `unknown` in the zone, named after it, and points the end
-there. When a node already holds that name, code adds no node, and the end
+adds a node in the zone, named after it, and points the end there. The added
+node in a `network` zone is an `external_entity`, because a node that a
+network stands for is outside the drawn system; in any other zone it is
+`unknown`. When a node already holds that name, code adds no node, and the end
 stays for the person. When the zone holds two or more nodes, the person points
 the end at one of them, or adds a node of type `unknown` in the zone.
 
-An edge end at a plain group with no `trust_zone` group above it follows the
+An edge end at a plain group with no trust zone group above it follows the
 same rule. Code points it at the one node in the group, or adds one unplaced
 node of type `unknown` named after an empty group. When a node already holds
 that name, or the group holds two or more nodes, the end stays for the person.
@@ -58,9 +62,10 @@ The draft marks each end that these rules point or leave open, with the zone
 or group that the image drew it at, and each node that they add. For each
 plain group that an open end names, the draft lists the nodes in the group
 once. The page lists each mark for the person to check. It refuses a confirm
-while an end is not a node, and while the reading holds more elements, trust
-boundaries and data flows than a System Model may. The confirm drops the
-marks. The confirmed reading records no field for the origin of an end: a
+while an end is not a node, while the mark of an added node stays, and while
+the reading holds more elements, trust boundaries and data flows than a System
+Model may. The person accepts, changes the type of, or deletes each added
+node, and each of these drops its mark. The confirm drops the other marks. The confirmed reading records no field for the origin of an end: a
 confirmed end is the person's claim.
 
 **The typed DFD is a field of the Source.** A `diagram` Source from a

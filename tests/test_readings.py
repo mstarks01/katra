@@ -3,15 +3,20 @@ edge-end rules (ADR 0162)."""
 
 from __future__ import annotations
 
+from typing import get_args
+
 import pytest
 from pydantic import ValidationError
 
 from katra.model_size import MAX_ELEMENTS
 from katra.readings import (
+    GROUP_RULES,
     MAX_READ_ITEMS,
     DfdEnd,
     EndMark,
+    GroupKind,
     ImageRead,
+    NotConfirmable,
     OpenGroup,
     ReadingRow,
     TypedDfd,
@@ -145,23 +150,43 @@ class TestTheFlatten:
             ("Laptop", None),
         ]
 
-    def test_a_line_to_an_empty_network_cloud_ends_at_an_element_in_it(self):
-        """The instruction reads a cloud such as the Internet as a trust zone,
-        also where it holds no item. A line to the empty zone ends at the
-        element that the flatten makes in it, of a type the person sets."""
+    def test_a_line_to_an_empty_network_ends_at_an_external_entity_in_it(self):
+        """The instruction reads a cloud such as the Internet as a ``network``
+        group, also where it holds no item. A line to the empty network ends
+        at the element that the flatten makes in it, and code types that
+        element as an external entity."""
         dfd = flatten(
             read(
                 [node("Router")],
-                [group("Internet")],
+                [group("Internet", kind="network")],
                 [edge("group:Internet", "node:Router", direction="two_ways")],
             )
         )
         assert [b.name for b in dfd.trust_boundaries] == ["Internet"]
         assert [(e.name, e.type, e.trust_boundary) for e in dfd.elements] == [
             ("Router", "process", None),
-            ("Internet", "unknown", "Internet"),
+            ("Internet", "external_entity", "Internet"),
         ]
+        assert dfd.added_elements == ("Internet",)
         assert ends(dfd) == [(element_end("Internet"), element_end("Router"))]
+
+    def test_a_network_is_a_trust_boundary_as_a_trust_zone_is(self):
+        """A node takes its nearest ``network`` group, and a line to a plain
+        group inside a network moves to the network."""
+        dfd = flatten(
+            read(
+                [node("User"), node("Partner API", group="Hosts")],
+                [
+                    group("WAN", kind="network"),
+                    group("Hosts", kind="group", parent="WAN"),
+                ],
+                [edge("node:User", "group:Hosts")],
+            )
+        )
+        assert [b.name for b in dfd.trust_boundaries] == ["WAN"]
+        assert dfd.elements[1].trust_boundary == "WAN"
+        assert dfd.end_marks[0].drawn_kind == "trust_boundary"
+        assert ends(dfd) == [(element_end("User"), element_end("Partner API"))]
 
     def test_each_item_records_that_it_was_read(self):
         dfd = flatten(read([node("A", group="Z")], [group("Z")]))
@@ -190,6 +215,9 @@ class TestTheFlatten:
             "Go",
             False,
         )
+
+    def test_each_group_kind_has_one_rule(self):
+        assert set(GROUP_RULES) == set(get_args(GroupKind))
 
 
 class TestTheEdgeEnds:
@@ -391,6 +419,24 @@ class TestTheConfirm:
         )
         with pytest.raises(ValueError, match="trust boundary"):
             require_confirmable(dfd)
+
+    def test_confirm_is_refused_until_the_analyst_accepts_each_added_element(self):
+        """The analyst accepts, changes or deletes each element that the
+        edge-end rules added; the page then drops its mark."""
+        dfd = flatten(
+            read(
+                [node("API")],
+                [group("Partner"), group("Internet", kind="network")],
+                [
+                    edge("node:API", "group:Partner"),
+                    edge("node:API", "group:Internet"),
+                ],
+            )
+        )
+        with pytest.raises(NotConfirmable, match="Partner, Internet"):
+            require_confirmable(dfd)
+        accepted = dfd.model_copy(update={"added_elements": ()})
+        assert require_confirmable(accepted) is accepted
 
     def test_a_reading_whose_ends_are_elements_confirms(self):
         dfd = flatten(read([node("A"), node("B")], [], [edge("node:A", "node:B")]))
