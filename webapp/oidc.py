@@ -112,8 +112,8 @@ class Client:
     memory, for one request."""
 
     client_id: str
+    method: TokenAuthMethod
     secret: str = ""
-    method: TokenAuthMethod = "client_secret_basic"
 
 
 def _https(document: Mapping[str, Any], name: str) -> str:

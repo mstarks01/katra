@@ -877,10 +877,11 @@ File**: the OAuth client JSON of a Google web application, the OIDC adapter
 JSON of a Keycloak confidential client, or the output of
 `az ad app credential reset` (ADR 0168). Register the redirect URI that the
 page shows, `<Public Origin>/login/callback`, at the provider. The **Copy**
-button beside it puts it on the clipboard. The save takes the client
-authentication from the discovery document: `client_secret_basic` where the
-provider states it or states no list, else `client_secret_post`. The save loads the discovery document and checks that it names the
-issuer exactly, offers PKCE with `S256`, and publishes an `RS256` signing key.
+button beside it puts it on the clipboard. The save loads the discovery
+document and checks that it names the issuer exactly, offers PKCE with `S256`,
+and publishes an `RS256` signing key. The save takes the client authentication
+from the same document: `client_secret_basic` where the provider states it or
+states no list, else `client_secret_post`. The source card shows the method.
 Where the document names a pushed authorization request endpoint, the save
 sends one such request, which checks the client ID, the secret and the
 redirect URI together. A failed check names the check and changes nothing

@@ -66,6 +66,7 @@
     };
     add("Issuer", source.issuer);
     add("Client ID", source.client_id);
+    add("Client authentication", source.token_endpoint_auth_method);
     add("Client secret", source.secret_set ? `set, changed ${day(source.secret_changed_at)}` : "");
     add("API audience", source.api_audience);
     add("Who can log in", source.kind === "passkey" ? "people with an Invitation"
@@ -188,13 +189,10 @@
       group_roles: roles,
     };
     const file = editing ? "" : text("source-client-file");
-    if (file) {
-      // The server reads the issuer, the client ID and the secret from the
-      // file, and refuses a body that also gives one of the three.
-      body.client_file = file;
-    } else if (!editing) {
-      body.issuer = text("source-issuer");
-    }
+    // The server reads the issuer, the client ID and the secret from a file,
+    // and refuses a body that also gives one of the three.
+    if (file) body.client_file = file;
+    if (!editing && text("source-issuer")) body.issuer = text("source-issuer");
     const claim = el("source-mfa-claim").value;
     const values = text("source-mfa-values").split(",").map((v) => v.trim()).filter(Boolean);
     if (editing && claim) body.mfa_rule = {claim, values};

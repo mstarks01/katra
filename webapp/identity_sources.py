@@ -27,7 +27,7 @@ import asyncio
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, get_args
 from uuid import uuid4
 
 from fastapi import FastAPI, Request
@@ -127,13 +127,10 @@ def source_client(row: SourceRow, keys: LoadedKeys) -> oidc.Client | None:
     """The client of Katra at the OIDC source ``row``, or ``None`` where the
     source has no web client or its secret does not decrypt."""
     secret = plain_secret(row, keys)
-    if row.client_id is None or secret is None:
+    method = row.token_endpoint_auth_method
+    if row.client_id is None or method is None or secret is None:
         return None
-    return oidc.Client(
-        client_id=row.client_id,
-        secret=secret,
-        method=row.token_endpoint_auth_method or "client_secret_basic",
-    )
+    return oidc.Client(client_id=row.client_id, method=method, secret=secret)
 
 
 _Text = Annotated[str, Field(min_length=1, max_length=256), AfterValidator(plain_name)]
@@ -188,10 +185,10 @@ class _SourceBody(BaseModel):
             admits="open" if self.group_claim else self.admits,
             group_claim=self.group_claim,
             group_roles=dict(self.group_roles),
-            mfa_rule=self.rule(),
+            mfa_rule=self.mfa(),
         )
 
-    def rule(self) -> MfaRule | None:
+    def mfa(self) -> MfaRule | None:
         """The MFA rule of the body."""
         if self.mfa_rule is None:
             return None
@@ -266,8 +263,9 @@ _SOURCE_REFUSED: dict[SourceRefusal, tuple[int, str]] = {
 
 _NEEDS_SECRET = "A source with a client ID needs its secret."
 _NO_CLIENT_METHOD = (
-    "The provider states no client authentication that Katra supports:"
-    " client_secret_basic or client_secret_post."
+    "The provider states no client authentication that Katra supports: "
+    + " or ".join(get_args(TokenAuthMethod))
+    + "."
 )
 _UNREADABLE = "The client secret of this source cannot be read. Give the secret again."
 
@@ -304,7 +302,7 @@ async def _discovered_source(
         if client_id is not None:
             if found.method is None:
                 raise _Refused(422, _NO_CLIENT_METHOD)
-            client = oidc.Client(client_id, secret, found.method)
+            client = oidc.Client(client_id, method=found.method, secret=secret)
             await asyncio.to_thread(
                 oidc.push_authorization,
                 state.requests,
@@ -454,7 +452,7 @@ def add_identity_source_routes(app: FastAPI) -> None:
         row = await gate.tables.identity_sources.identity_source(source_id)
         if row is None or row.kind != "oidc" or row.issuer is None:
             return json_message(404, _SOURCE_REFUSED["no-source"][1])
-        rule = body.rule()
+        rule = body.mfa()
         if rule is not None and rule != row.mfa_rule:
             tested = await _test_claims(request)
             proven = (

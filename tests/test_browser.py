@@ -8844,7 +8844,9 @@ def test_the_identity_sources_page_draws_each_source_as_text(
     monkeypatch.setattr(
         webapp.oidc_login,
         "source_client",
-        lambda source, keys: Client(client_id=source.client_id),
+        lambda source, keys: Client(
+            client_id=source.client_id, method="client_secret_basic"
+        ),
     )
     app = web.app_for(tiers, web.PausingRunner(catalog=False), catalog=False)
     served = serve(app)
