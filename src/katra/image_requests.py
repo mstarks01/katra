@@ -64,11 +64,11 @@ the `note` in your own words.
 
 Otherwise set `outcome` to `dfd`, and write these items.
 
-1. A node for each box, shape or icon that is a component of the system. A
-   cloud shape that stands for a network is not a node; rule 3 makes it a
-   group. Give its `name` as the image writes it. If the image gives no name,
-   make one up from what the shape shows, and set `name_stated` to false. Give
-   its `technology` where the image states one, else an empty string.
+1. A node for each box, shape or icon that is a component of the system. Give
+   its `name` as the image writes it. If the image gives no name, make one up
+   from what the shape shows, and set `name_stated` to false. Give its
+   `technology` where the image states one, else an empty string. A cloud
+   shape that stands for a network is not a node; rule 3 makes it a group.
 2. The `type` of a node: `external_entity` for a person, a client or a system
    outside the drawn system, `process` for a component that does work,
    `data_store` for a database, a queue, a bucket or a file store, else
