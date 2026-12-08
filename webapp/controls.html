@@ -7,7 +7,8 @@
 <script nonce="__CSP_NONCE__"><!--theme--></script>
 <style nonce="__CSP_NONCE__"><!--workspace_style-->
   .notice { border-left:3px solid var(--accent); background:var(--soft); padding:10px 14px; margin:12px 0; border-radius:4px; }
-  .controls-table-wrap { overflow-x:auto; margin-top:16px; }
+  /* A positioned box holds the hidden "Actions" label, so the label scrolls with the table and does not widen the page. */
+  .controls-table-wrap { position:relative; overflow-x:auto; margin-top:16px; }
   table.controls { display:table; width:100%; min-width:640px; border-collapse:collapse; font-size:14px; }
   table.controls th, table.controls td { min-width:0; text-align:left; padding:12px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
   table.controls th:first-child, table.controls td:first-child { width:32px; padding-left:0; }

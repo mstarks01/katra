@@ -4757,6 +4757,31 @@ def test_the_files_page_filters_by_name_kind_and_format(page):
     assert names() == ["network.mmd"]
 
 
+def _widths(page, wrap: str) -> dict:
+    """The widths of the page and of the table box ``wrap``."""
+    return page.evaluate(
+        """(wrap) => { const box = document.querySelector(wrap);
+          return { page: document.documentElement.scrollWidth, screen: innerWidth,
+                   table: box.scrollWidth, box: box.clientWidth }; }""",
+        wrap,
+    )
+
+
+def test_a_phone_scrolls_the_files_table_inside_its_box(page):
+    """The table is wider than a phone, so it scrolls in its box, and the
+    page stays at the width of the screen."""
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.goto("/files")
+    name = "a-long-transcript-of-the-design-workshop-for-the-orders-service.txt"
+    upload_to_files(page, name, "Ana: hi")
+    page.wait_for_selector("#upload-dialog[open]")
+    page.click("#upload-save")
+    page.wait_for_selector("#files-list tr")
+    widths = _widths(page, ".files-table-wrap")
+    assert widths["table"] > widths["box"], widths
+    assert widths["page"] <= widths["screen"], widths
+
+
 def choose_from_files(page):
     """Tick the first file in the "Select from Files" dialog and select it."""
     page.click("#upload")
@@ -5439,6 +5464,16 @@ def test_a_narrow_screen_shows_each_row_without_a_side_scroll(page):
     assert row.locator(".row-more").get_attribute("open") == ""
     page.click('button[aria-label="Edit A"]')
     assert _fits_the_screen(page)
+
+
+def test_a_screen_narrower_than_the_controls_table_scrolls_it_inside_its_box(page):
+    """At 700 px the wide columns show and the table is wider than its box,
+    so it scrolls in its box, and the page stays at the width of the screen."""
+    page.set_viewport_size({"width": 700, "height": 844})
+    _two_kept_controls(page)
+    widths = _widths(page, ".controls-table-wrap")
+    assert widths["table"] > widths["box"], widths
+    assert widths["page"] <= widths["screen"], widths
 
 
 def test_a_narrow_screen_names_each_row_as_the_wide_chip_does(page):

@@ -6,7 +6,8 @@
 <title>Files · Katra</title>
 <script nonce="__CSP_NONCE__"><!--theme--></script>
 <style nonce="__CSP_NONCE__"><!--workspace_style-->
-  .files-table-wrap { overflow-x:auto; margin-top:16px; }
+  /* A positioned box holds the hidden "Actions" label, so the label scrolls with the table and does not widen the page. */
+  .files-table-wrap { position:relative; overflow-x:auto; margin-top:16px; }
   table.files { display:table; width:100%; border-collapse:collapse; font-size:14px; }
   table.files th, table.files td { text-align:left; padding:8px; border-bottom:1px solid var(--line); vertical-align:middle; }
   table.files td.name { overflow-wrap:anywhere; }
