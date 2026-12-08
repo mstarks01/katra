@@ -128,14 +128,16 @@ RULES: dict[HeldRule, str] = {
 class Section(NamedTuple):
     """A section that the body of a change holds."""
 
-    #: The names the section lists. The empty tuple stands for the names that
-    #: :func:`to_read` gives for the change.
+    #: The names the section lists, where :attr:`from_change` is false.
     names: tuple[str, ...]
     #: What the check prints when the body holds the section.
     holds: str
     #: What the check prints when the body lacks it, with ``{lacking}`` for
     #: what :func:`missing` names and ``{names}`` for the names it lists.
     lacks: str
+    #: Whether the section lists the names that :func:`to_read` gives for the
+    #: change in place of :attr:`names`.
+    from_change: bool = False
 
 
 #: Each section that a change to a code path can need, by heading, in the order
@@ -165,15 +167,17 @@ SECTIONS: dict[Heading, Section] = {
         " The entry for a held phrase says what the pull request did with it:"
         " changed it by a measured change, with the ledger row, or kept it"
         f" ({HELD.name}).",
+        from_change=True,
     ),
 }
 
 
 def needed(prompts: Sequence[str]) -> dict[Heading, Sequence[str]]:
     """Each section of :data:`SECTIONS` with a name to list, against its names.
-    ``prompts`` fills the section whose names :func:`to_read` gives."""
+    ``prompts`` fills each section whose names come from the change."""
     filled = {
-        heading: section.names or prompts for heading, section in SECTIONS.items()
+        heading: prompts if section.from_change else section.names
+        for heading, section in SECTIONS.items()
     }
     return {heading: names for heading, names in filled.items() if names}
 

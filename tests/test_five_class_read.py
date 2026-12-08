@@ -11,6 +11,7 @@ import tomllib
 from fnmatch import fnmatchcase
 from itertools import permutations
 from pathlib import Path
+from typing import get_args
 
 import pytest
 
@@ -570,6 +571,10 @@ def test_a_skeleton_passes_once_filled_and_fails_with_a_row_left_out(repo):
         assert _run(repo, base, head, "\n".join(lines[:row] + lines[row + 1 :])) == 1
         unfilled = lines[:row] + [blank[row]] + lines[row + 1 :]
         assert _run(repo, base, head, "\n".join(unfilled)) == 1
+
+
+def test_each_heading_has_a_section():
+    assert set(check.SECTIONS) == set(get_args(check.Heading))
 
 
 @pytest.mark.parametrize("argv", [["--skeleton", "x"], ["x"], []])
