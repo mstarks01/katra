@@ -188,6 +188,10 @@ function mountReadingEditor(container, reading, {
       return `A ${FLOW} end is a ${BOUNDARY} or a group, not an element. Point each such end at an element.`
         + ` Ends to point: ${open}.`;
     }
+    const waiting = elements.filter(e => added.has(e.key)).map(e => e.name);
+    if (waiting.length) {
+      return `The reading added ${listed(waiting)}. Accept, change or delete each element that the reading added.`;
+    }
     const items = elements.length + boundaries.length + flows.length;
     if (items > limits.items) {
       return `The reading holds ${items} items, over the ${limits.items} that a model may hold.`
@@ -594,10 +598,13 @@ function mountReadingEditor(container, reading, {
     if (item.kind === "element") {
       const e = elementBy(item.key);
       return [html("h3", {}, "Selected element"), ...notes(e),
+        ...(added.has(e.key) ? [html("div", { class: "reading-actions" },
+          html("button", { type: "button", "data-field": "accept",
+            on: { click: () => { added.delete(e.key); change(); } } }, "Accept"))] : []),
         field("Name", input("name", e.name, limits.name, (value, control) => rename(e, elements, value, control))),
         field("Technology", input("technology", e.technology, limits.name, value => { e.technology = value; change(); })),
         field("Type", choice("type", Object.keys(TYPES).map(type => ({ value: type, text: typeWords(type) })), e.type,
-          value => { e.type = value; change(); })),
+          value => { e.type = value; added.delete(e.key); change(); })),
         strideOf(e),
         field(capital(BOUNDARY), choice("boundary", [...boundaryOptions,
           ...boundaries.map(b => ({ value: b.key, text: b.name }))], e.boundary || "",
@@ -685,9 +692,10 @@ function mountReadingEditor(container, reading, {
       const between = e.boundary === null ? joined(e) : [];
       const why = [
         e.name_stated ? null : "The model made up this name.",
-        e.type !== "unknown" ? null
-          : e.origin !== ORIGINS.added && !added.has(e.key) ? "The model could not tell the type." : "Choose a type.",
-        added.has(e.key) ? `The reading added this element, because a ${FLOW} ends at an empty ${BOUNDARY} or group of this name.` : null,
+        e.type !== "unknown" || added.has(e.key) ? null
+          : e.origin !== ORIGINS.added ? "The model could not tell the type." : "Choose a type.",
+        added.has(e.key) ? `The reading added this element, because a ${FLOW} ends at an empty ${BOUNDARY} or group of this name.`
+          + " Accept it, change its type, or delete it." : null,
         between.length < 2 ? null
           : `Its ${FLOW}s reach more than one ${BOUNDARY}: ${listed(between.map(b => b.name))}. If it sits between them,`
             + ` as a firewall does, put it in a ${BOUNDARY} of its own, or keep it in "${UNPLACED}".`,

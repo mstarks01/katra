@@ -3240,13 +3240,15 @@ def test_the_reading_editor_lists_what_to_check(browser):
     """The list "To check" holds each made-up name, each type the model could
     not tell, the element and each data flow end of the edge-end rules, and
     the data flow that the gate does not check, and a click selects the item.
-    An element that the edge-end rules added asks for a type: the model drew
-    no element there."""
+    An element that the edge-end rules added asks the person to accept it,
+    change its type or delete it: the model drew no element there."""
     page, errors = _editor_page(browser, _reading())
     rows = page.locator(".reading-check li").all_inner_texts()
     labels = page.locator(".reading-check li button").all_inner_texts()
     page.click(".reading-check button >> text=/Partner/ >> nth=0")
     selected = page.locator(".reading-selected h3").inner_text()
+    page.select_option('.reading-selected select[data-field="type"]', "process")
+    typed = page.locator(".reading-check li").all_inner_texts()
     page.close()
 
     assert errors == []
@@ -3260,10 +3262,12 @@ def test_the_reading_editor_lists_what_to_check(browser):
     assert "The model made up this name." in rows[0]
     assert "The model could not tell the type." in rows[1]
     assert "The reading added this element" in rows[2]
-    assert "Choose a type." in rows[2] and "could not tell" not in rows[2]
+    assert "Accept it, change its type, or delete it." in rows[2]
+    assert "could not tell" not in rows[2]
     assert "end is the trust boundary Core, not an element, so the gate" in rows[3]
     assert "The image drew the destination end at the trust boundary Partner" in rows[4]
     assert selected == "Selected element"
+    assert not any("The reading added" in row for row in typed)
 
 
 def _wide_reading(items: int) -> dict:
@@ -3295,9 +3299,10 @@ def _wide_reading(items: int) -> dict:
 def test_confirm_is_refused_where_the_server_refuses_the_reading(browser):
     """The editor refuses Confirm on the rule of
     :func:`~katra.readings.require_confirmable`, which the server applies
-    again: while a data flow end is not an element, and while the reading
-    holds more items than a System Model may. A reading that the rule
-    admits goes to ``onConfirm``."""
+    again: while a data flow end is not an element, while an element that the
+    edge-end rules added waits for the person, and while the reading holds
+    more items than a System Model may. Accept drops the mark of an added
+    element, and a reading that the rule admits goes to ``onConfirm``."""
     from katra.model_size import MAX_ELEMENTS
     from katra.readings import TypedDfd, require_confirmable
 
@@ -3323,6 +3328,18 @@ def test_confirm_is_refused_where_the_server_refuses_the_reading(browser):
     page.select_option(
         '.reading-selected select[data-field="destination"]', label="Worker"
     )
+    waiting = (
+        page.is_enabled("text=Confirm"),
+        server_admits(_last_change(page).model_dump(mode="json")),
+        page.locator(".reading-confirm .reading-refusal").inner_text(),
+    )
+    page.click(".reading-check button >> text=Partner")
+    page.click('.reading-selected button[data-field="accept"]')
+    accepted = (
+        page.is_enabled("text=Confirm"),
+        server_admits(_last_change(page).model_dump(mode="json")),
+        page.locator(".reading-check li").all_inner_texts(),
+    )
     page.click("text=Confirm")
     confirmed = page.evaluate("confirmed")
     page.close()
@@ -3330,6 +3347,10 @@ def test_confirm_is_refused_where_the_server_refuses_the_reading(browser):
     assert errors == []
     assert seen == [(False, False), (False, False), (True, True)]
     assert "Point each such end at an element" in reason
+    assert waiting[:2] == (False, False)
+    assert "The reading added Partner." in waiting[2]
+    assert accepted[:2] == (True, True)
+    assert not any("The reading added" in row for row in accepted[2])
     assert len(confirmed) == 1
     require_confirmable(TypedDfd.model_validate(confirmed[-1]))
 

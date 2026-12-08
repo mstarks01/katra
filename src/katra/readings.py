@@ -10,16 +10,20 @@ at a node or at a group. :func:`flatten` then applies the fixed rules that
 ADR 0162 gives to code, so the person reviews a :class:`TypedDfd` with flat
 trust boundaries only:
 
-- each node takes the nearest ``trust_zone`` group that contains it, and a
+- a ``trust_zone`` group and a ``network`` group are each a trust boundary
+  (:data:`GROUP_RULES`);
+- each node takes the nearest trust boundary group that contains it, and a
   node with none is unplaced;
 - each plain group goes, and an edge end at a plain group moves to that
-  group's nearest ``trust_zone`` group;
-- an edge end at a trust boundary, or at a plain group with no ``trust_zone``
+  group's nearest trust boundary group;
+- an edge end at a trust boundary, or at a plain group with no trust boundary
   group above it, points at the one element in it. Where it holds no element,
-  code adds one ``unknown`` element named after it, unless an element already
-  holds that name. Otherwise the end stays open for the person, and
-  :func:`require_confirmable` refuses the reading until the person points it
-  at an element.
+  code adds one element named after it, unless an element already holds that
+  name: an ``external_entity`` in a network, else an ``unknown`` element.
+  :func:`require_confirmable` refuses the reading until the person accepts,
+  changes or deletes each added element. Otherwise the end stays open for the
+  person, and :func:`require_confirmable` refuses the reading until the person
+  points it at an element.
 
 The draft marks each end that these rules pointed or left open, and each
 element that they added, so the review page can list them. :func:`confirmed`
@@ -36,7 +40,7 @@ import re
 from collections.abc import Callable, Sequence
 from datetime import datetime, timedelta
 from operator import attrgetter
-from typing import Annotated, Literal, Self
+from typing import Annotated, Literal, NamedTuple, Self
 from uuid import uuid4
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
@@ -49,6 +53,7 @@ __all__ = [
     "DIRECT_READING_LIFETIME",
     "ELEMENT_COLUMNS",
     "FLOW_COLUMNS",
+    "GROUP_RULES",
     "MAX_READ_ITEMS",
     "READING_ID",
     "DfdBoundary",
@@ -61,6 +66,7 @@ __all__ = [
     "EndKind",
     "EndMark",
     "EndSide",
+    "GroupKind",
     "ImageFacts",
     "ImageRead",
     "NotConfirmable",
@@ -80,11 +86,31 @@ __all__ = [
 
 #: The type of an element, or ``unknown`` where the image shows none.
 ElementType = Literal["external_entity", "process", "data_store", "unknown"]
-#: What a group of the image is: a trust zone, or a plain group that changes
-#: no analysis.
-GroupKind = Literal["trust_zone", "group"]
+#: What a group of the image is: a trust zone, a network that a cloud shape
+#: stands for (such as the Internet), or a plain group that changes no
+#: analysis.
+GroupKind = Literal["trust_zone", "group", "network"]
 #: The arrowheads of an edge: one way, two ways, or none.
 Direction = Literal["one_way", "two_ways", "none"]
+
+
+class GroupRule(NamedTuple):
+    """What the flatten does with a group of one kind: whether the group is a
+    trust boundary, and the type of the element that the edge-end rules add
+    where a data flow ends at the group and it holds no element."""
+
+    is_trust_boundary: bool
+    added_type: ElementType
+
+
+#: **The one rule of each group kind**. Code types the element of an empty
+#: network as an external entity; the model judges only that the cloud is a
+#: network. The person sets the type of any other added element.
+GROUP_RULES: dict[GroupKind, GroupRule] = {
+    "trust_zone": GroupRule(is_trust_boundary=True, added_type="unknown"),
+    "network": GroupRule(is_trust_boundary=True, added_type="external_entity"),
+    "group": GroupRule(is_trust_boundary=False, added_type="unknown"),
+}
 #: Why an image holds no DFD.
 NoDfdReason = Literal["not_a_diagram", "other_diagram", "unreadable", "other"]
 #: Who wrote an item: the reading, or the person in the review. The store
@@ -340,7 +366,8 @@ class TypedDfd(_Shape):
     elements: tuple[DfdElement, ...] = Field(max_length=2 * MAX_READ_ITEMS)
     data_flows: tuple[DfdFlow, ...] = Field(max_length=MAX_READ_ITEMS)
     #: The draft's marks of the edge-end rules: each end they pointed or left
-    #: open, and each element they added. The confirm drops them.
+    #: open, and each element they added. The person drops the mark of an
+    #: added element, and the confirm drops the other marks.
     end_marks: tuple[EndMark, ...] = Field(max_length=2 * MAX_READ_ITEMS)
     added_elements: tuple[_PlainName, ...] = Field(max_length=MAX_READ_ITEMS)
     open_groups: tuple[OpenGroup, ...] = Field(max_length=MAX_READ_ITEMS)
@@ -407,12 +434,19 @@ class NotConfirmable(ValueError):
 
 
 def require_confirmable(dfd: TypedDfd) -> TypedDfd:
-    """``dfd``, or :class:`NotConfirmable` while a flow end is not an element
-    or while the reading holds more items than a System Model may."""
+    """``dfd``, or :class:`NotConfirmable` while a flow end is not an element,
+    while an element that the edge-end rules added waits for the person, or
+    while the reading holds more items than a System Model may."""
     if dfd.open_ends():
         raise NotConfirmable(
             f"{dfd.open_ends()} data flow end(s) are a trust boundary or a group;"
             " point each end at an element"
+        )
+    if dfd.added_elements:
+        raise NotConfirmable(
+            "the reading added these elements where a data flow ends at an empty"
+            f" trust boundary or group: {', '.join(dfd.added_elements)}; accept,"
+            " change or delete each one"
         )
     if dfd.items() > MAX_ELEMENTS:
         raise NotConfirmable(
@@ -461,14 +495,14 @@ def flatten(read: ImageRead) -> TypedDfd:
 
     def zone_of(name: str | None) -> str | None:
         # The parents make no cycle, so the walk ends.
-        while name is not None and groups[name].kind != "trust_zone":
+        while name is not None and not GROUP_RULES[groups[name].kind].is_trust_boundary:
             name = groups[name].parent
         return name
 
     boundaries = tuple(
         DfdBoundary(name=group.name, name_stated=group.name_stated, origin="read")
         for group in read.groups
-        if group.kind == "trust_zone"
+        if GROUP_RULES[group.kind].is_trust_boundary
     )
     elements = [
         DfdElement(
@@ -490,7 +524,7 @@ def flatten(read: ImageRead) -> TypedDfd:
             DfdElement(
                 name=name,
                 technology="",
-                type="unknown",
+                type=GROUP_RULES[groups[name].kind].added_type,
                 trust_boundary=zone,
                 name_stated=stated[name],
                 origin="read",
@@ -516,8 +550,9 @@ def flatten(read: ImageRead) -> TypedDfd:
 
     def members(kind: DrawnKind, name: str) -> list[str]:
         # The elements that an end drawn at ``name`` may point at. An empty
-        # trust boundary or plain group gets one ``unknown`` element named
-        # after it, unless an element already holds that name.
+        # trust boundary or plain group gets one element named after it, of
+        # the type that its kind's rule adds, unless an element already holds
+        # that name.
         held = (
             [e.name for e in elements if e.trust_boundary == name]
             if kind == "trust_boundary"
