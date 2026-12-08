@@ -452,6 +452,19 @@ def test_a_failed_case_has_one_reader():
     assert _sites(reads) == [("evals/harness/artifact.py", "_failed_cases")]
 
 
+def test_a_sum_of_two_token_usage_records_has_one_reader():
+    """Only ``usage_sum`` adds two **TokenUsage** records field by field.
+
+    A second sum that walks the fields skips a field the record gains, or adds
+    one that the first sum leaves out. Every other site calls ``usage_sum``.
+    """
+
+    def walks_the_fields(node: ast.AST) -> bool:
+        return _is_attribute(node, "model_fields", "TokenUsage")
+
+    assert _sites(walks_the_fields) == [("evals/harness/instruments.py", "usage_sum")]
+
+
 def test_a_zone_has_one_reader():
     """Only ``is_zone`` asks whether an element ID names a Trust Boundary."""
 

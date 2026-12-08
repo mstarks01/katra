@@ -1,18 +1,18 @@
 """``run.py usage``: the tokens one case uses, and the models that use them.
 
-Reads each finished sweep record under a runs root and groups the records by
-mode, framework selection and tier models. For each group it prints the mean
-tokens per case, in total and per node. A record's ``node_usage`` sums every
-case the sweep ran, so the mean divides by the cases the sweep ran: the
-``cases`` list less the ``stopped`` list. A sweep record holds no time, so the
-date range comes from the file times. It runs no model and reads no
-credential.
+Reads each finished sweep record under a runs root through
+:func:`~evals.harness.artifact.load_artifact`, and groups the records by mode,
+framework selection and tier models. For each group it prints the mean tokens
+per case, in total and per node. A record's ``node_usage`` sums every case the
+sweep ran, so the mean divides by the cases in ``mode_output``
+(:meth:`~evals.harness.artifact.EvalArtifact.ran_cases`). A sweep record holds
+no time, so the date range comes from the file times. It runs no model and
+reads no credential.
 """
 
 from __future__ import annotations
 
 import argparse
-import json
 import sys
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -20,12 +20,14 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Literal, get_args
 
-from pydantic import ValidationError
-
+from evals.harness.artifact import NotAnArtifact, load_artifact
+from evals.harness.baseline import usage_of
+from evals.harness.envelope import printable
 from evals.harness.instruments import usage_sum
 from evals.harness.provenance import REPO_ROOT
 from katra.frameworks import PACKAGES
 from katra.graph import Lane
+from katra.markdown_loader import RESOLVE_ERRORS, inside
 from katra.report import TokenUsage
 
 RUNS_ROOT = REPO_ROOT / "evals" / "runs"
@@ -33,6 +35,10 @@ DEFAULT_PATTERN = "**/*.json"
 
 #: The value printed where a record does not hold the field.
 UNRECORDED = "unrecorded"
+
+#: What one file can raise past the loader: the loader's own refusal, a
+#: nesting too deep to parse, and a block of the wrong shape.
+FILE_ERRORS = (*RESOLVE_ERRORS, TypeError, KeyError, AttributeError)
 
 #: The token counts printed, each a :class:`~katra.report.TokenUsage` field.
 Column = Literal[
@@ -87,13 +93,24 @@ class Group:
 
 
 def lane_group(node: str) -> str:
-    """``node``, or its framework's lane-agent prefix and ``*`` for a lane agent."""
-    for framework in PACKAGES:
-        # The empty lane leaves the prefix that every lane of the framework shares.
-        prefix = Lane(framework, "").node_name
+    """``node``, or its framework's lane-agent prefix and ``*`` for a lane agent.
+
+    The longest prefix is tried first, so a framework whose name starts with
+    another framework's name keeps its own lanes.
+    """
+    # The empty lane leaves the prefix that every lane of the framework shares.
+    prefixes = sorted(
+        (Lane(framework, "").node_name for framework in PACKAGES), key=len, reverse=True
+    )
+    for prefix in prefixes:
         if node.startswith(prefix):
             return f"{prefix}*"
     return node
+
+
+def shown(text: str) -> str:
+    """``text`` with each control character written as its escape, on one line."""
+    return printable(text).replace("\n", r"\n")
 
 
 def frameworks_label(frameworks: object) -> str:
@@ -131,37 +148,29 @@ def models_label(models: object) -> str:
 
 
 def read_sweep(path: Path) -> SweepUsage | None:
-    """The usage of the sweep record at ``path``, or ``None`` for another file.
+    """The usage of the sweep record at ``path``, or ``None`` for another record.
 
-    ``None`` where the file is not a JSON object, holds no ``node_usage`` or an
-    empty one, or ran no case. Raises :class:`OSError` or :class:`ValueError`
-    for a file it cannot read, and :class:`~pydantic.ValidationError` for a
-    usage record that :class:`~katra.report.TokenUsage` refuses.
+    ``None`` where the artifact holds no ``node_usage``, an empty one, or ran
+    no case. Raises :class:`~evals.harness.artifact.NotAnArtifact` for a file
+    that is not a sweep record, and an error of :data:`FILE_ERRORS` for a
+    record the loader or a block reader refuses.
     """
-    raw = json.loads(path.read_text(encoding="utf-8"))
-    if not isinstance(raw, dict):
+    artifact = load_artifact(path)
+    if not artifact.carries("node_usage"):
         return None
-    node_usage = raw.get("node_usage")
-    cases = raw.get("cases")
-    if not isinstance(node_usage, dict) or not node_usage:
+    nodes = usage_of(artifact)
+    ran = len(artifact.ran_cases())
+    if not nodes or not ran:
         return None
-    if not isinstance(cases, list):
-        return None
-    ran = len(set(cases) - set(raw.get("stopped") or ()))
-    if not ran:
-        return None
+    frameworks = (
+        artifact.block("frameworks") if artifact.carries("frameworks") else None
+    )
+    models = artifact.block("models") if artifact.carries("models") else None
     return SweepUsage(
-        key=(
-            str(raw.get("mode", UNRECORDED)),
-            frameworks_label(raw.get("frameworks")),
-            models_label(raw.get("models")),
-        ),
+        key=(artifact.mode, frameworks_label(frameworks), models_label(models)),
         cases=ran,
         day=datetime.fromtimestamp(path.stat().st_mtime, UTC).date(),
-        nodes={
-            node: TokenUsage.model_validate(fields)
-            for node, fields in node_usage.items()
-        },
+        nodes=nodes,
     )
 
 
@@ -177,12 +186,12 @@ def _row(name: str, usage: TokenUsage, cases: int) -> str:
     means = "".join(
         f" {round(getattr(usage, column) / cases):>12,}" for column in COLUMNS
     )
-    return f"  {name:28}{means}"
+    return f"  {shown(name):28}{means}"
 
 
 def render_group(key: GroupKey, group: Group) -> list[str]:
     """One group's block: its key, its counts and its mean tokens per case."""
-    mode, frameworks, models = key
+    mode, frameworks, models = map(shown, key)
     total = TokenUsage()
     for usage in group.nodes.values():
         total = usage_sum(total, usage)
@@ -193,7 +202,8 @@ def render_group(key: GroupKey, group: Group) -> list[str]:
         f"models {models}",
         (
             f"records {group.records}, cases {group.cases},"
-            f" file dates {group.first} to {group.last} (UTC)"
+            f" file dates {group.first} to {group.last}"
+            " (UTC file modification times, not run times)"
         ),
         f"  {'mean tokens per case':28}{headings}",
         _row("all nodes", total, group.cases),
@@ -221,25 +231,23 @@ def command_usage(args: argparse.Namespace) -> int:
     root: Path = args.root
     patterns: Sequence[str] = args.patterns
     try:
-        paths = sorted(
-            {
-                path
-                for pattern in patterns
-                for path in root.glob(pattern)
-                if path.is_file()
-            }
-        )
+        matches = {path for pattern in patterns for path in root.glob(pattern)}
     except (NotImplementedError, ValueError) as error:
         print(f"cannot read the pattern: {error}", file=sys.stderr)
         return 1
+    paths = sorted(path for path in matches if inside(root, path))
+    outside = sum(1 for path in matches if path.is_file() and not inside(root, path))
     sweeps: list[SweepUsage] = []
     other = 0
-    unreadable = 0
+    refused = 0
     for path in paths:
         try:
             sweep = read_sweep(path)
-        except (OSError, ValueError, ValidationError):
-            unreadable += 1
+        except NotAnArtifact:
+            other += 1
+            continue
+        except FILE_ERRORS:
+            refused += 1
             continue
         if sweep is None:
             other += 1
@@ -250,7 +258,8 @@ def command_usage(args: argparse.Namespace) -> int:
         lines += [*render_group(key, group), ""]
     lines.append(
         f"Sweep records read: {len(sweeps)}. Other files skipped: {other}."
-        f" Files unreadable: {unreadable}."
+        f" Records refused by the loader: {refused}."
+        f" Matches outside the root refused: {outside}."
     )
     print("\n".join(lines))
     return 0

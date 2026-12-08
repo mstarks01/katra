@@ -39,7 +39,7 @@ def estimate_tokens(text: str) -> int:
 RESOLVE_ERRORS = (OSError, RuntimeError, ValueError)
 
 
-def _inside(root: Path, path: Path) -> bool:
+def inside(root: Path, path: Path) -> bool:
     """Whether ``path`` resolves to a readable file under ``root``.
 
     One reader for "is this file mine to read". A name resolving outside the
@@ -137,7 +137,7 @@ class MarkdownLoader:
         """
         texts = {}
         for path in sorted(self._root.rglob("*.md")):
-            if not _inside(self._root, path):
+            if not inside(self._root, path):
                 continue
             name = path.relative_to(self._root).with_suffix("").as_posix()
             try:

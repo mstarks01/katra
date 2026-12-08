@@ -604,7 +604,7 @@ def _reprice(
     artifact_name: str,
     node_routes: Mapping[str, str],
 ) -> tuple[float, int] | None:
-    """One recorded sweep's usage, as if this run's models had served it, and its case count.
+    """One recorded sweep's usage, as if this run's models had served it, and the cases it ran.
 
     ``None`` rather than a number whenever the answer would rest on a guess:
     an artifact that will not load, a node provenance never recorded, a node
@@ -646,7 +646,7 @@ def _reprice(
         calls.append((route, route, usage))
     if not calls:
         return None
-    return price_calls(calls, rates=rates).total_usd, len(artifact.cases)
+    return price_calls(calls, rates=rates).total_usd, len(artifact.ran_cases())
 
 
 def _render(estimate: Estimate) -> str:
