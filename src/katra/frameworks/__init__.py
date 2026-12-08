@@ -59,6 +59,7 @@ from katra.model_tiers import (
     is_lane_slug,
     lane_key,
 )
+from katra.readings import ElementType
 from katra.system_model import SystemModel
 
 __all__ = [
@@ -67,6 +68,7 @@ __all__ = [
     "PACKAGES",
     "PRECONDITION_RESULTS",
     "SCHEMAS",
+    "ElementCategories",
     "FrameworkPackage",
     "FrameworkPackageError",
     "FrameworkSchemas",
@@ -76,6 +78,8 @@ __all__ = [
     "PreconditionFacts",
     "PreconditionResult",
     "PredicateReader",
+    "ThreatCategory",
+    "TypeCategories",
     "Unit",
     "UnitGrain",
     "check_unit",
@@ -327,6 +331,42 @@ class Unit:
 
 
 @dataclass(frozen=True)
+class ThreatCategory:
+    """One threat category that the reading editor shows as a square: its
+    letter on the square, and its name in the title and the notes."""
+
+    letter: str
+    name: str
+
+
+@dataclass(frozen=True)
+class TypeCategories:
+    """The threat categories of one element type, by letter.
+
+    ``letters`` apply to each element of the type. ``conditional`` apply only
+    in the case that ``hint`` states. ``hint`` is the line under the squares,
+    and it names the categories to consider, never a finding.
+    """
+
+    letters: tuple[str, ...]
+    conditional: tuple[str, ...]
+    hint: str
+
+
+@dataclass(frozen=True)
+class ElementCategories:
+    """The threat categories that the type of an element selects.
+
+    ``categories`` holds each category in the order of the squares, and
+    ``by_type`` holds the categories of each
+    :data:`~katra.readings.ElementType`, with no type missing and no other key.
+    """
+
+    categories: tuple[ThreatCategory, ...]
+    by_type: Mapping[ElementType, TypeCategories]
+
+
+@dataclass(frozen=True)
 class FrameworkPackage:
     """One security framework as an object the service can run.
 
@@ -409,11 +449,14 @@ class FrameworkPackage:
         unit of the scope list a draft can be refused on: a framework with no
         catalog has no scope unit, and it still offers its lanes as Control
         units.
-    ``lanes_by_element_type``
-        Whether the type of an element selects which of this package's lanes
-        apply to the element. The reading editor of the analysis form shows
-        the threat categories of each element type while a package with this
-        property is selected.
+    ``element_categories``
+        The threat categories that the type of an element selects, as an
+        :class:`ElementCategories` table, or ``None`` where the type of an
+        element selects none of this package's lanes. The reading editor of
+        the analysis form shows the squares of each table of a selected
+        package. The package refuses to build where the table misses an
+        element type, names another key, or names a letter it does not
+        declare.
     """
 
     name: FrameworkName
@@ -431,13 +474,18 @@ class FrameworkPackage:
     rank: Callable[[Claim], Band]
     units: tuple[Unit, ...]
     control_unit_of: Callable[[Claim], str]
-    lanes_by_element_type: bool
+    element_categories: ElementCategories | None
 
     def __post_init__(self) -> None:
         if issues := _unit_issues(self):
             raise FrameworkPackageError(
                 f"framework package {self.name!r} declares ill-formed units: "
                 + "; ".join(issues)
+            )
+        if issues := _category_issues(self.element_categories):
+            raise FrameworkPackageError(
+                f"framework package {self.name!r} declares ill-formed element"
+                " categories: " + "; ".join(issues)
             )
 
     def rules_for(self, lane: str) -> tuple[Rule, ...]:
@@ -489,6 +537,29 @@ def _unit_issues(package: FrameworkPackage) -> list[str]:
         - counts.keys()
     ):
         issues.append(f"units sit inside no unit of the table: {', '.join(orphans)}")
+    return issues
+
+
+def _category_issues(table: ElementCategories | None) -> list[str]:
+    """The table covers each element type, and each type names only declared,
+    distinct letters."""
+    if table is None:
+        return []
+    letters = Counter(category.letter for category in table.categories)
+    issues: list[str] = []
+    if repeated := sorted(letter for letter, count in letters.items() if count > 1):
+        issues.append(f"categories repeat {', '.join(repeated)}")
+    types = set(get_args(ElementType))
+    if missing := sorted(types - table.by_type.keys()):
+        issues.append(f"no categories for the types {', '.join(missing)}")
+    if extra := sorted(table.by_type.keys() - types):
+        issues.append(f"categories for unknown types {', '.join(extra)}")
+    for element_type, row in table.by_type.items():
+        named = [*row.letters, *row.conditional]
+        if stray := sorted(set(named) - letters.keys()):
+            issues.append(f"{element_type} names undeclared letters {', '.join(stray)}")
+        if len(named) != len(set(named)):
+            issues.append(f"{element_type} names a letter twice")
     return issues
 
 

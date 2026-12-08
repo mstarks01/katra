@@ -5,7 +5,7 @@
 //   const editor = mountReadingEditor(container, reading, {
 //     typeNouns, limits, imageUrl, imageFile, confirmNote, categories, onChange, onConfirm });
 //   editor.takeOrigins(saved);
-//   editor.showCategories(on);
+//   editor.showCategories(tables);
 //   editor.destroy();
 //
 // - reading: a TypedDfd of katra.readings, as JSON;
@@ -18,9 +18,12 @@
 //   on a canvas, because the page policy allows no blob: or data: image.
 //   With neither, the thumbnail says that the page holds no image;
 // - confirmNote: a line above the Confirm button, or null;
-// - categories: whether the panel of a selected element shows the threat
-//   categories of its type, with their hint and the note of a type change.
-//   showCategories(on) changes it;
+// - categories: the tables of threat categories that the panel of a selected
+//   element shows, one row of squares for each, with the hint and the note
+//   of a type change; an empty list shows none. Each table is the
+//   ElementCategories of a framework package, as JSON:
+//   { categories: [{ letter, name }], types: { <ElementType>: { letters,
+//   conditional, hint } } }. showCategories(tables) changes it;
 // - onChange(reading): called with the edited TypedDfd after each edit;
 // - onConfirm(reading): called with the TypedDfd when the person confirms it.
 //   The server checks the reading again and stays the authority.
@@ -36,7 +39,7 @@
 function mountReadingEditor(container, reading, {
   typeNouns, limits, imageUrl = null, imageFile = null, confirmNote = null, categories, onChange, onConfirm,
 }) {
-  if (!typeNouns || !limits || typeof categories !== "boolean" || !onChange || !onConfirm) {
+  if (!typeNouns || !limits || !Array.isArray(categories) || !onChange || !onConfirm) {
     throw new Error("mountReadingEditor needs typeNouns, limits, categories, onChange and onConfirm.");
   }
   const SVG_NS = "http://www.w3.org/2000/svg";
@@ -59,30 +62,14 @@ function mountReadingEditor(container, reading, {
   // The noun of each drawing kind, which the type picker also shows.
   const kindNouns = modelDiagram.kindNouns(typeNouns);
   const notSure = `With the type "${capital(kindNouns.unknown)}"`;
-  // The STRIDE categories, by letter, in the order of the squares.
-  const STRIDE = {
-    S: "spoofing", T: "tampering", R: "repudiation", I: "information disclosure",
-    D: "denial of service", E: "elevation of privilege",
-  };
   // Each element type of a reading (katra.readings.ElementType): the System
-  // Model field that the drawing reads, the drawing's kind, and the letters of
-  // the STRIDE categories that STRIDE-per-element gives the type. A
-  // conditional letter applies only in a stated case, which the hint names.
-  // `as` starts the note of a type change, and `hint` is the line under the
-  // squares. The hint names the categories to consider, never a finding.
+  // Model field that the drawing reads, the drawing's kind, and `as`, which
+  // starts the note of a type change.
   const TYPES = {
-    "external_entity": { field: "external_entities", kind: "entity", stride: "SR", conditional: "",
-      as: `As an ${kindNouns.entity}`,
-      hint: `Threat categories to consider for an ${kindNouns.entity}. Its other threats go on its ${kindNouns.flow}s.` },
-    "process": { field: "processes", kind: "process", stride: Object.keys(STRIDE).join(""), conditional: "",
-      as: `As a ${kindNouns.process}`,
-      hint: `Threat categories to consider for a ${kindNouns.process}.` },
-    "data_store": { field: "data_stores", kind: "store", stride: "TID", conditional: "R",
-      as: `As a ${kindNouns.store}`,
-      hint: `Threat categories to consider for a ${kindNouns.store}. R applies when it holds logs.` },
-    "unknown": { field: "unknowns", kind: "unknown", stride: "", conditional: "",
-      as: notSure,
-      hint: `${notSure}, this element gets no threat categories. Choose a type.` },
+    "external_entity": { field: "external_entities", kind: "entity", as: `As an ${kindNouns.entity}` },
+    "process": { field: "processes", kind: "process", as: `As a ${kindNouns.process}` },
+    "data_store": { field: "data_stores", kind: "store", as: `As a ${kindNouns.store}` },
+    "unknown": { field: "unknowns", kind: "unknown", as: notSure },
   };
   // Each direction of a reading (katra.readings.Direction): the drawing's
   // direction, and its words.
@@ -153,11 +140,11 @@ function mountReadingEditor(container, reading, {
   // the squares compare its type with this one. A re-render keeps it, and a
   // new selection sets it again.
   let typeAtSelection = null;
-  // The note of a type change for the selected element, which `strideOf`
+  // The notes of a type change for the selected element, which `categoriesOf`
   // writes at each draw of the panel and `showPanels` gives the live region.
-  let strideNote = "";
-  // Whether the panel of a selected element shows the squares.
-  let showsCategories = categories;
+  let categoryNotes = [];
+  // The tables of threat categories that the panel of a selected element shows.
+  let shownTables = categories;
 
   const elementBy = key => elements.find(e => e.key === key);
   const boundaryBy = key => boundaries.find(b => b.key === key);
@@ -349,8 +336,8 @@ function mountReadingEditor(container, reading, {
   // The live region of the note of a type change. It stays in one place in
   // the editor, outside the panel that each draw builds again, so a screen
   // reader reads each new text.
-  const strideLive = html("p", { class: "sr-only", role: "status", "aria-live": "polite" });
-  const root = html("div", { class: "reading-editor" }, tools, figure, legend, selectedPanel, strideLive, checkPanel,
+  const categoryLive = html("p", { class: "sr-only", role: "status", "aria-live": "polite" });
+  const root = html("div", { class: "reading-editor" }, tools, figure, legend, selectedPanel, categoryLive, checkPanel,
     confirmNote ? html("p", { class: "hint reading-confirm-note" }, confirmNote) : null,
     html("div", { class: "reading-confirm" }, confirmButton, confirmReason));
   container.replaceChildren(root);
@@ -573,35 +560,38 @@ function mountReadingEditor(container, reading, {
     item.origin === ORIGINS.added ? "You added this item." : null,
   ].filter(Boolean).map(text => html("p", { class: "reading-note" }, text));
 
-  // The STRIDE squares of the element `e`: a filled square for each category
-  // of its type, a dashed one for a conditional category, a marked one for a
-  // category that the type at selection had and this type has not, and a
-  // ring on a category that this type adds. A note names the lost or the
-  // gained categories.
-  const strideOf = e => {
-    const letters = type => TYPES[type].stride + TYPES[type].conditional;
-    const { stride, conditional, as, hint } = TYPES[e.type];
+  // The squares of one table of threat categories for the element `e`: a
+  // filled square for each category of its type, a dashed one for a
+  // conditional category, a marked one for a category that the type at
+  // selection had and this type has not, and a ring on a category that this
+  // type adds. A note names the lost or the gained categories.
+  const categoriesOf = (table, e) => {
+    const all = table.categories.map(c => c.letter);
+    const names = Object.fromEntries(table.categories.map(c => [c.letter, c.name]));
+    const letters = type => [...table.types[type].letters, ...table.types[type].conditional];
+    const { letters: on, conditional, hint } = table.types[e.type];
     const before = letters(typeAtSelection.type);
     const now = letters(e.type);
-    const lost = Object.keys(STRIDE).filter(l => before.includes(l) && !now.includes(l));
-    const gained = Object.keys(STRIDE).filter(l => !before.includes(l) && now.includes(l));
-    const named = list => listed(list.map(l => `${l} (${STRIDE[l]})`));
-    const square = l => html("span", { title: STRIDE[l], "data-letter": l, class: ["category-square",
-      stride.includes(l) ? "on" : conditional.includes(l) ? "conditional" : lost.includes(l) ? "lost" : null,
+    const lost = all.filter(l => before.includes(l) && !now.includes(l));
+    const gained = all.filter(l => !before.includes(l) && now.includes(l));
+    const named = list => listed(list.map(l => `${l} (${names[l]})`));
+    const square = l => html("span", { title: names[l], "data-letter": l, class: ["category-square",
+      on.includes(l) ? "on" : conditional.includes(l) ? "conditional" : lost.includes(l) ? "lost" : null,
       gained.includes(l) ? "gained" : null].filter(Boolean).join(" ") }, l);
+    const { as } = TYPES[e.type];
     const text = lost.length && gained.length
       ? `${as}, this element no longer gets ${named(lost)}; it now also gets ${named(gained)}.`
       : lost.length ? `${as}, this element no longer gets ${named(lost)}.`
         : gained.length ? `${as}, this element also gets ${named(gained)}.` : "";
-    strideNote = text;
+    if (text) categoryNotes.push(text);
     const label = [
-      `Threat categories: ${stride.split("").join(", ") || "none"}`,
-      conditional && `conditional: ${conditional.split("").join(", ")}`,
+      `Threat categories: ${on.join(", ") || "none"}`,
+      conditional.length && `conditional: ${conditional.join(", ")}`,
       lost.length && `lost: ${lost.join(", ")}`,
       gained.length && `gained: ${gained.join(", ")}`,
     ].filter(Boolean).join("; ");
     return html("div", { class: "reading-categories" },
-      html("div", { class: "category-squares", role: "img", "aria-label": label }, Object.keys(STRIDE).map(square)),
+      html("div", { class: "category-squares", role: "img", "aria-label": label }, all.map(square)),
       html("p", { class: "reading-note" }, hint),
       text ? html("p", { class: `category-change ${lost.length ? "lost" : "gained"}` }, text) : null);
   };
@@ -617,7 +607,7 @@ function mountReadingEditor(container, reading, {
         field("Technology", input("technology", e.technology, limits.name, value => { e.technology = value; change(); })),
         field("Type", choice("type", Object.keys(TYPES).map(type => ({ value: type, text: typeWords(type) })), e.type,
           value => { setType(e, value); change(); })),
-        ...(showsCategories ? [strideOf(e)] : []),
+        ...shownTables.map(table => categoriesOf(table, e)),
         field(capital(BOUNDARY), choice("boundary", [...boundaryOptions,
           ...boundaries.map(b => ({ value: b.key, text: b.name }))], e.boundary || "",
         value => { e.boundary = value || null; change(); })),
@@ -736,10 +726,11 @@ function mountReadingEditor(container, reading, {
       ? document.activeElement.dataset.field : null;
     if (selected?.kind !== "element") typeAtSelection = null;
     else if (typeAtSelection?.key !== selected.key) typeAtSelection = { key: selected.key, type: elementBy(selected.key).type };
-    strideNote = "";
+    categoryNotes = [];
     selectedPanel.hidden = !selected;
     selectedPanel.replaceChildren(...(selected ? editorOf(selected) : []));
-    if (strideLive.textContent !== strideNote) strideLive.textContent = strideNote;
+    const categoryNote = categoryNotes.join(" ");
+    if (categoryLive.textContent !== categoryNote) categoryLive.textContent = categoryNote;
     if (focused) {
       const again = selectedPanel.querySelector(`[data-field="${CSS.escape(focused)}"]`);
       if (again) again.focus({ preventScroll: true });
@@ -1081,10 +1072,10 @@ function mountReadingEditor(container, reading, {
   render();
 
   return {
-    // Show or hide the squares, the hint and the note of a type change.
-    showCategories(on) {
-      if (on === showsCategories) return;
-      showsCategories = on;
+    // Show the squares, the hint and the note of a type change of each table
+    // in `tables`, or none for an empty list.
+    showCategories(tables) {
+      shownTables = tables;
       steady(showPanels);
     },
     takeOrigins(saved) {

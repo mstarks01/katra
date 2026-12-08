@@ -248,5 +248,5 @@ ASVS = FrameworkPackage(
     units=_units(),
     control_unit_of=_control_unit_of,
     # A chapter applies by what the system is, not by an element's type.
-    lanes_by_element_type=False,
+    element_categories=None,
 )

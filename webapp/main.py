@@ -116,6 +116,7 @@ from collections.abc import (
     Sequence,
 )
 from contextlib import asynccontextmanager, suppress
+from dataclasses import asdict
 from pathlib import Path
 from typing import (
     TYPE_CHECKING,
@@ -148,7 +149,7 @@ from katra.authorization import (
 )
 from katra.config_files import stored_secret
 from katra.diagrams import install_reader, reader_fault
-from katra.frameworks import package_for
+from katra.frameworks import ElementCategories, package_for
 from katra.images import BUILD_HINT, DECODER, NO_CARGO, build_decoder
 from katra.log_lines import LOG_CONFIG, RequestIds
 from katra.model_tiers import ModelTierConfig
@@ -561,9 +562,23 @@ _NO_FRAMEWORK = (
 #: hidden submit still submits by the Enter key; a disabled one does not.
 _SUBMIT_OFF = " disabled"
 
-#: The attribute of the box of a framework whose element types select its
-#: lanes. The diagram review of the form (``form_diagrams.js``) reads it.
-_ELEMENT_CATEGORIES = " data-element-categories"
+
+def _categories_json(table: ElementCategories) -> dict[str, object]:
+    """A package's table of element categories in the shape that the reading
+    editor (``reading_editor.js``) takes."""
+    return {
+        "categories": [asdict(category) for category in table.categories],
+        "types": {kind: asdict(row) for kind, row in table.by_type.items()},
+    }
+
+
+def _categories_attribute(table: ElementCategories | None) -> str:
+    """The ``data-element-categories`` attribute of the box of a package, with
+    the package's table as JSON, or nothing where the package has no table.
+    The diagram review of the form (``form_diagrams.js``) reads it."""
+    if table is None:
+        return ""
+    return f' data-element-categories="{escape(json.dumps(_categories_json(table)))}"'
 
 
 def _framework_fields(frameworks: Sequence[FrameworkName]) -> str:
@@ -581,9 +596,8 @@ def _framework_fields(frameworks: Sequence[FrameworkName]) -> str:
     frameworks is what rules on the answer, in
     :meth:`~katra.job_answers.JobAnswers.submit`.
 
-    The box of a package whose element types select its lanes carries
-    ``data-element-categories``, which the diagram review of the form
-    (``form_diagrams.js``) reads.
+    The box of a package with element categories carries its table in
+    ``data-element-categories`` (:func:`_categories_attribute`).
     """
     rows = []
     for name in frameworks:
@@ -591,9 +605,7 @@ def _framework_fields(frameworks: Sequence[FrameworkName]) -> str:
             _option_control(name, field, annotation)
             for field, annotation in _option_fields(name)
         )
-        categories = (
-            _ELEMENT_CATEGORIES if package_for(name).lanes_by_element_type else ""
-        )
+        categories = _categories_attribute(package_for(name).element_categories)
         rows.append(
             f'<div class="pick"><label><input type="checkbox" name="framework"'
             f' value="{escape(name)}"{categories}> <b>{escape(name)}</b></label>'

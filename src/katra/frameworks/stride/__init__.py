@@ -21,10 +21,13 @@ from katra.claims import (
     derive_severity_level,
 )
 from katra.frameworks import (
+    ElementCategories,
     FrameworkPackage,
     IdRule,
     KnowledgeTables,
     PreconditionResult,
+    ThreatCategory,
+    TypeCategories,
     Unit,
     lane_of,
 )
@@ -36,7 +39,7 @@ from katra.frameworks.stride.record import (
     DraftThreat,
 )
 from katra.frameworks.stride.rules import PREDICATE_READERS, RULES
-from katra.system_model import SystemModel
+from katra.system_model import ELEMENT_TYPE_NOUNS, SystemModel
 
 __all__ = ["CASES", "NOTES", "STRIDE", "StrideOptions"]
 
@@ -198,6 +201,49 @@ def _control_unit_of(claim: Claim) -> str:
     return lane_of(claim) or ""
 
 
+def _element_categories() -> ElementCategories:
+    """STRIDE-per-element: the categories that each element type gets.
+
+    A data store gets R only where it holds logs. The hint for the unknown
+    type names the type the way the type picker of the reading editor does.
+    """
+    entity, process, store, flow = (
+        ELEMENT_TYPE_NOUNS[prefix] for prefix in ("entity", "process", "store", "flow")
+    )
+    consider = "Threat categories to consider for"
+    return ElementCategories(
+        categories=tuple(
+            ThreatCategory(letter=CATEGORY_LETTERS[lane], name=lane.replace("-", " "))
+            for lane in STRIDE_CATEGORIES
+        ),
+        by_type=MappingProxyType(
+            {
+                "external_entity": TypeCategories(
+                    letters=("S", "R"),
+                    conditional=(),
+                    hint=f"{consider} an {entity}. Its other threats go on its {flow}s.",
+                ),
+                "process": TypeCategories(
+                    letters=tuple(CATEGORY_LETTERS[lane] for lane in STRIDE_CATEGORIES),
+                    conditional=(),
+                    hint=f"{consider} a {process}.",
+                ),
+                "data_store": TypeCategories(
+                    letters=("T", "I", "D"),
+                    conditional=("R",),
+                    hint=f"{consider} a {store}. R applies when it holds logs.",
+                ),
+                "unknown": TypeCategories(
+                    letters=(),
+                    conditional=(),
+                    hint='With the type "Type not sure", this element gets no'
+                    " threat categories. Choose a type.",
+                ),
+            }
+        ),
+    )
+
+
 STRIDE = FrameworkPackage(
     name="stride",
     version=STRIDE_VERSION,
@@ -228,6 +274,5 @@ STRIDE = FrameworkPackage(
         for lane in STRIDE_CATEGORIES
     ),
     control_unit_of=_control_unit_of,
-    # STRIDE-per-element: an element's type gives it its categories.
-    lanes_by_element_type=True,
+    element_categories=_element_categories(),
 )

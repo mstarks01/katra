@@ -13,18 +13,25 @@ only thing that differs from what this install actually carries.
 
 from __future__ import annotations
 
+from dataclasses import fields, replace
+from typing import get_args
+
 import pytest
 
 from katra.frameworks import (
     PACKAGES,
     PRECONDITION_RESULTS,
+    ElementCategories,
+    FrameworkPackage,
     FrameworkPackageError,
     PreconditionError,
+    TypeCategories,
     _readable,
     run_precondition,
     validate_package,
 )
 from katra.markdown_loader import MarkdownLoader, MarkdownNotFoundError
+from katra.readings import ElementType
 from tests.factories import (
     PROJECT_ROOT,
     package_answering,
@@ -276,8 +283,6 @@ def test_a_severity_field_that_is_not_a_severity_fails_the_gate():
     The readers find it by name, so a record that declares the name with
     another type passes every other check and raises in the first job.
     """
-    from dataclasses import replace
-
     from katra.frameworks.stride.record import DraftThreat
 
     class WordSeverity(DraftThreat):
@@ -287,3 +292,49 @@ def test_a_severity_field_that_is_not_a_severity_fails_the_gate():
 
     with pytest.raises(FrameworkPackageError, match="declares severity as"):
         validate_package(package, STRIDE_ROOT)
+
+
+def test_a_package_that_does_not_declare_element_categories_cannot_be_built():
+    """The member has no default: a package states its table or ``None``."""
+    stride = PACKAGES["stride"]
+    members = {field.name: getattr(stride, field.name) for field in fields(stride)}
+    del members["element_categories"]
+
+    with pytest.raises(TypeError, match="element_categories"):
+        FrameworkPackage(**members)
+
+
+def _categories_by_type(by_type: dict[str, TypeCategories]) -> ElementCategories:
+    """A copy of STRIDE's table with ``by_type`` in place of its rows."""
+    table = PACKAGES["stride"].element_categories
+    assert table is not None
+    return ElementCategories(categories=table.categories, by_type=by_type)  # type: ignore[arg-type]
+
+
+def test_each_table_covers_each_element_type_and_no_other():
+    """Each carried table holds a row for each element type of a reading."""
+    for package in PACKAGES.values():
+        table = package.element_categories
+        assert table is None or set(table.by_type) == set(get_args(ElementType))
+
+
+@pytest.mark.parametrize(
+    ("change", "named"),
+    [
+        (lambda rows: rows.pop("data_store"), "data_store"),
+        (lambda rows: rows.update(trust_boundary=rows["process"]), "trust_boundary"),
+        (
+            lambda rows: rows.update(process=TypeCategories(("Q",), (), "Hint.")),
+            "Q",
+        ),
+    ],
+    ids=["missing type", "extra type", "undeclared letter"],
+)
+def test_an_ill_formed_category_table_fails_when_the_package_is_built(change, named):
+    stride = PACKAGES["stride"]
+    assert stride.element_categories is not None
+    rows = dict(stride.element_categories.by_type)
+    change(rows)
+
+    with pytest.raises(FrameworkPackageError, match=named):
+        replace(stride, element_categories=_categories_by_type(rows))
