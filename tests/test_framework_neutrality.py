@@ -34,6 +34,7 @@ import importlib
 import inspect
 import pkgutil
 import re
+from collections.abc import Iterable
 from pathlib import Path
 from types import FunctionType
 
@@ -529,7 +530,8 @@ def framework_named_identifiers() -> dict[str, set[str]]:
 
 #: The tree of :data:`~tests.source_tree.PYTHON` a browser gets its words from:
 #: markup assigned to a module-level name, the ``title=`` an app is constructed
-#: with, and the standalone templates.
+#: with, the standalone templates, and the string and template literals of each
+#: client script.
 PAGES = "webapp"
 
 #: A comment inside a page's own script or style. Skipped for the reason the
@@ -550,21 +552,151 @@ def page_text() -> dict[str, list[tuple[int, str]]]:
     A framework's name reaches a page through the report, never through a
     constant. Anything a package's records rule on differently — the question a
     reviewer answers, say — is a table keyed by framework, read per finding.
+    A client script holds no such table: every string it holds is page text.
     """
     found: dict[str, list[tuple[int, str]]] = {}
-    for path in source_files(*PYTHON, suffixes=(".py", ".html")):
+    for path in source_files(*PYTHON, suffixes=(".py", ".html", ".js")):
         if not path.is_relative_to(REPO_ROOT / PAGES):
             continue
-        relative = path.relative_to(REPO_ROOT).as_posix()
-        if path.suffix == ".py":
-            lines = _rendered_lines(path)
-            if lines:
-                found[relative] = lines
+        source = path.read_text(encoding="utf-8")
+        if path.suffix == ".js":
+            lines = script_strings(source)
+        elif path.suffix == ".py":
+            lines = _uncommented(_rendered_lines(path))
         else:
-            found[relative] = list(
-                enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
-            )
+            lines = _uncommented(enumerate(source.splitlines(), 1))
+        if lines:
+            found[path.relative_to(REPO_ROOT).as_posix()] = lines
     return found
+
+
+def _uncommented(lines: Iterable[tuple[int, str]]) -> list[tuple[int, str]]:
+    """The numbered markup lines that are not a comment of an inline script."""
+    return [(number, line) for number, line in lines if not PAGE_COMMENT.search(line)]
+
+
+#: A punctuator after which a ``/`` opens a regular expression, not a division.
+_REGEX_AFTER_PUNCTUATOR = frozenset("([{,;:=!&|?+-*%<>~^")
+
+#: A keyword after which a ``/`` opens a regular expression, not a division.
+_REGEX_AFTER_KEYWORD = frozenset(
+    {"return", "typeof", "case", "do", "else", "in", "instanceof", "new", "of"}
+    | {"void", "delete", "throw", "yield", "await"}
+)
+
+#: The characters of a JavaScript name or number.
+_WORD = re.compile(r"[\w$]+")
+
+
+def script_strings(source: str) -> list[tuple[int, str]]:
+    """Each line of each string and template literal in one script, numbered.
+
+    A small lexer, so the scan needs no JavaScript parser. It skips ``//`` and
+    ``/* */`` comments and regular expressions, and it reads the code inside a
+    template's ``${...}`` as code. A script it cannot lex to the end raises
+    ``ValueError``, so a shape it does not know fails the lint loudly.
+    """
+    found: list[tuple[int, str]] = []
+    holes: list[int] = []  # the brace depth inside each open ``${``
+    previous = ""
+    index = 0
+
+    def template_text(start: int) -> int:
+        """Keep the template text from ``start``; the index after its end."""
+        nonlocal previous
+        index = start
+        while not source.startswith(("`", "${"), index):
+            if index >= len(source):
+                raise ValueError(
+                    f"an open template literal at line {_line(source, start)}"
+                )
+            index += 2 if source[index] == "\\" else 1
+        found.extend(_numbered(source, start, index))
+        if source[index] == "`":
+            previous = "string"
+            return index + 1
+        holes.append(0)
+        previous = "{"
+        return index + 2
+
+    while index < len(source):
+        char = source[index]
+        regex_may_open = (
+            not previous
+            or previous in _REGEX_AFTER_PUNCTUATOR
+            or previous in _REGEX_AFTER_KEYWORD
+        )
+        if source.startswith("//", index):
+            line_end = source.find("\n", index)
+            index = len(source) if line_end < 0 else line_end
+        elif source.startswith("/*", index):
+            end = source.find("*/", index + 2)
+            if end < 0:
+                raise ValueError(f"an open comment at line {_line(source, index)}")
+            index = end + 2
+        elif char in "'\"":
+            end = _closing(source, index, char)
+            found.extend(_numbered(source, index + 1, end))
+            index, previous = end + 1, "string"
+        elif char == "`":
+            index = template_text(index + 1)
+        elif char == "/" and regex_may_open:
+            index, previous = _closing(source, index, "/") + 1, "regex"
+            if flags := _WORD.match(source, index):
+                index = flags.end()
+        elif char == "}" and holes and holes[-1] == 0:
+            holes.pop()
+            index = template_text(index + 1)
+        elif source.startswith(("++", "--"), index):
+            index, previous = index + 2, "operand"
+        elif word := _WORD.match(source, index):
+            # A property name after a ``.`` is never a keyword.
+            name = "operand" if previous == "." else word.group()
+            index, previous = word.end(), name
+        else:
+            if holes and char in "{}":
+                holes[-1] += 1 if char == "{" else -1
+            if not char.isspace():
+                previous = char
+            index += 1
+    if holes:
+        raise ValueError("an open template literal at the end of the script")
+    return found
+
+
+def _numbered(source: str, start: int, end: int) -> list[tuple[int, str]]:
+    """Each line of ``source[start:end]``, with its line number in ``source``."""
+    first = _line(source, start)
+    return [
+        (first + offset, line)
+        for offset, line in enumerate(source[start:end].splitlines())
+    ]
+
+
+def _closing(source: str, start: int, quote: str) -> int:
+    """The index of the quote that closes the literal opened at ``start``.
+
+    A ``\\`` escapes the next character. In a regular expression a ``/`` inside
+    a ``[...]`` class does not close it. A line end closes no such literal.
+    """
+    in_class = False
+    index = start + 1
+    while index < len(source) and source[index] != "\n":
+        char = source[index]
+        if char == "\\":
+            index += 2
+            continue
+        if quote == "/" and char in "[]":
+            in_class = char == "["
+        elif char == quote and not in_class:
+            return index
+        index += 1
+    raise ValueError(f"an open {quote} literal at line {_line(source, start)}")
+
+
+def _line(source: str, index: int) -> int:
+    """The line number of ``index`` in ``source``."""
+    return source.count("\n", 0, index) + 1
 
 
 def _rendered_lines(source: Path) -> list[tuple[int, str]]:
@@ -1075,11 +1207,7 @@ def test_no_page_names_a_framework():
     a title or a button is wrong for every job that did not name it.
     """
     named = {
-        name: [
-            (number, line.strip())
-            for number, line in lines
-            if IN_WORD.search(line) and not PAGE_COMMENT.search(line)
-        ]
+        name: [(number, line.strip()) for number, line in lines if IN_WORD.search(line)]
         for name, lines in page_text().items()
     }
     named = {name: hits for name, hits in named.items() if hits}
@@ -1090,6 +1218,47 @@ def test_no_page_names_a_framework():
         " from the finding being shown — through a table keyed by framework"
         " where the wording differs, as webapp/review.py's QUESTIONS does."
     )
+
+
+#: One script with each shape the lexer reads, and the text it must keep.
+SCRIPT_SHAPES = r"""// a line comment: STRIDE
+/* a block comment
+   that spans lines: ASVS */
+const single = 'single \'quoted\'';
+const double = "double \"quoted\"";
+const quote = /["'`]\/[/]/g.test(single) ? 6 / 2 : 1;
+const template = `before ${double.replace(/'/, "inner")} after
+second line ${ { key: `nested` }.key }`;
+let n = i++ / 2 + "after an increment" + x / 3;
+const halved = obj.in / 2; const y = "after a property" / 1;
+const ratio = (a) / b + "after a paren" + [a][0] / 2 + "after a bracket" + c / 3;
+function f() { return /"/.test(single) ? "kept" : 0; }
+"""
+
+
+def test_the_script_lexer_reads_each_shape():
+    """Comments and regular expressions give no text; every literal gives its own."""
+    assert script_strings(SCRIPT_SHAPES) == [
+        (4, r"single \'quoted\'"),
+        (5, r"double \"quoted\""),
+        (7, "before "),
+        (7, "inner"),
+        (7, " after"),
+        (8, "second line "),
+        (8, "nested"),
+        (9, "after an increment"),
+        (10, "after a property"),
+        (11, "after a paren"),
+        (11, "after a bracket"),
+        (12, "kept"),
+    ]
+
+
+@pytest.mark.parametrize("source", ["'open", "`open ${", "/* open", "x = /open"])
+def test_the_script_lexer_raises_on_an_open_literal(source):
+    """A script it cannot lex to the end fails the lint rather than passing it."""
+    with pytest.raises(ValueError, match="open"):
+        script_strings(source)
 
 
 def _hooks(base: type) -> list[str]:
