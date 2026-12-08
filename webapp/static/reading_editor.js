@@ -214,6 +214,12 @@ function mountReadingEditor(container, reading, {
     if (!unique(name, list, item.key)) return "Another item of this kind holds this name.";
     return null;
   };
+  // Set the type of the element `e`. A new type drops the mark of an element
+  // that the reading added: the person chose its type.
+  const setType = (e, type) => {
+    if (type !== e.type) added.delete(e.key);
+    e.type = type;
+  };
   const touchesEnd = (end, kind, key) => end.kind === kind && end.key === key;
   const removeFlows = gone => {
     flows = flows.filter(f => !gone(f));
@@ -598,13 +604,13 @@ function mountReadingEditor(container, reading, {
     if (item.kind === "element") {
       const e = elementBy(item.key);
       return [html("h3", {}, "Selected element"), ...notes(e),
-        ...(added.has(e.key) ? [html("div", { class: "reading-actions" },
+        ...(added.has(e.key) && e.type !== "unknown" ? [html("div", { class: "reading-actions" },
           html("button", { type: "button", "data-field": "accept",
             on: { click: () => { added.delete(e.key); change(); } } }, "Accept"))] : []),
         field("Name", input("name", e.name, limits.name, (value, control) => rename(e, elements, value, control))),
         field("Technology", input("technology", e.technology, limits.name, value => { e.technology = value; change(); })),
         field("Type", choice("type", Object.keys(TYPES).map(type => ({ value: type, text: typeWords(type) })), e.type,
-          value => { e.type = value; added.delete(e.key); change(); })),
+          value => { setType(e, value); change(); })),
         strideOf(e),
         field(capital(BOUNDARY), choice("boundary", [...boundaryOptions,
           ...boundaries.map(b => ({ value: b.key, text: b.name }))], e.boundary || "",
@@ -695,7 +701,7 @@ function mountReadingEditor(container, reading, {
         e.type !== "unknown" || added.has(e.key) ? null
           : e.origin !== ORIGINS.added ? "The model could not tell the type." : "Choose a type.",
         added.has(e.key) ? `The reading added this element, because a ${FLOW} ends at an empty ${BOUNDARY} or group of this name.`
-          + " Accept it, change its type, or delete it." : null,
+          + (e.type === "unknown" ? " Choose a type, or delete it." : " Accept it, change its type, or delete it.") : null,
         between.length < 2 ? null
           : `Its ${FLOW}s reach more than one ${BOUNDARY}: ${listed(between.map(b => b.name))}. If it sits between them,`
             + ` as a firewall does, put it in a ${BOUNDARY} of its own, or keep it in "${UNPLACED}".`,
@@ -819,7 +825,7 @@ function mountReadingEditor(container, reading, {
             inputs[0].focus();
             return false;
           }
-          if (type) thing.type = type.value;
+          if (type) setType(thing, type.value);
         }
       }
       closed = true;
